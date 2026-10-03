@@ -1,4 +1,3 @@
-// assistant.ts — Day's one standing assistant (Q1–Q4, 2026-09-30; reverses the 09-22 "no Day agent" ruling). One conversation Day owns, found by its `day-assistant` ref and respawned when it is gone; the grants it holds over every worker in Workers' feed, a chunk of at most 128 each, a chunk re-minted under a fresh epoch whenever its set changes (ruling 15); the words it is briefed and prompted with; and the prose it reads the day and the workers in. The model writes words and judgements; everything here is an `if`. No Tend value; nothing here reaches node.
 
 import type { SessionSummary } from "tend"
 
@@ -19,18 +18,13 @@ import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from ".
 
 export const ASSISTANT_REF_KIND = "day-assistant"
 export const ASSISTANT_NAME = "Day assistant"
-/** The once-a-day mark the morning planner's prompt is keyed by. */
 export const MORNING_PLAN_RULE = "assistant-plan"
 
-/** A grant takes 1–128 exact resources (ruling 15): every worker is read, across as many grants as that takes. */
 export const GRANT_RESOURCES_AT_MOST = 128
 
-/** A spawn the daemon committed may not yet stand in the session list the caller was handed: trust the saved id this long. */
 const SPAWN_SETTLES_MS = 60_000
 
-/** A grant as last minted — or saved before minting, `isMinted` false until the daemon answered. `isReviewed` once it carries mail under Day's review (answer 2, 2026-10-01); one minted before stands for nothing and is replaced. */
 export type AssistantGrant = { sessionId: string; epoch: string; resources: string[]; isMinted: boolean; isReviewed?: boolean }
-/** What Day keeps of its assistant: the session it last spawned and when, how many grant epochs it has used, the grants over the workers standing now, one per chunk of at most 128, and — DAY-05 — what Brian ticked for it and the grant that carries that reach. */
 export type AssistantRecord = { sessionId: string | null; spawnedAt: Instant; epochs: number; grants: AssistantGrant[]; reach?: Reach }
 
 export const NO_ASSISTANT: AssistantRecord = { sessionId: null, spawnedAt: 0, epochs: 0, grants: [] }
@@ -41,7 +35,6 @@ type Refd = Pick<SessionSummary, "id" | "refs">
 
 export const isAssistantSession = (session: Refd): boolean => session.refs?.some((ref) => ref.kind === ASSISTANT_REF_KIND) === true
 
-/** The assistant standing now: the one the board holds by its ref, alive first; else the one Day just spawned; else none. */
 export const standingAssistant = (sessions: readonly SessionSummary[], record: AssistantRecord, now: Instant): { id: string; alive: boolean } | null => {
   const held = sessions.filter(isAssistantSession).sort((left, right) => Number(right.alive) - Number(left.alive))[0]
   if (held !== undefined) return { id: held.id, alive: held.alive }
@@ -49,7 +42,6 @@ export const standingAssistant = (sessions: readonly SessionSummary[], record: A
   return null
 }
 
-/** Whether an action's caller is Day's assistant, by the ref the board holds for it. */
 export const isAssistantCaller = (caller: { kind: string; sessionId?: string }, sessions: readonly SessionSummary[]): boolean =>
   caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isAssistantSession(session))
 
@@ -59,24 +51,20 @@ export const ONLY_THE_ASSISTANT = "Only Day's assistant proposes this way; Brian
 const isStanding = (fact: DayWorkerLifecycleFact): fact is DayWorkerLifecycleFact & { sessionId: string } =>
   fact.sessionId !== null && fact.lifecycle !== "retired" && boundedLine(fact.sessionId, 128)
 
-/** Every worker session in the feed, once each, in the feed's order. */
 const workerSessionsOf = (feed: DayWorkerFeed): string[] =>
   feed.status === "missing" ? [] : [...new Set(everyWorkerOf(feed.workers).filter(isStanding).map((fact) => fact.sessionId))]
 
 const chunksOf = (values: readonly string[]): string[][] =>
   Array.from({ length: Math.ceil(values.length / GRANT_RESOURCES_AT_MOST) }, (_, index) => values.slice(index * GRANT_RESOURCES_AT_MOST, (index + 1) * GRANT_RESOURCES_AT_MOST))
 
-/** Every worker session the assistant reads, sorted, in chunks a grant each can carry. */
 export const grantedChunksOf = (feed: DayWorkerFeed): string[][] => chunksOf([...workerSessionsOf(feed)].sort())
 
-/** Every grant the assistant holds is minted under an epoch of this name; a call journaled under one is the assistant's. */
 const ASSISTANT_EPOCH = "assistant-"
 
 export const isAssistantEpoch = (epoch: string): boolean => epoch.startsWith(ASSISTANT_EPOCH)
 
 const sameList = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every((each, index) => each === right[index])
 
-/** What the tick owes the grants: the record to save first, the grants to revoke, and those to mint — a chunk unchanged keeps its epoch (minted again only when its mint was never answered); a changed chunk takes the next epoch and revokes the one it replaces; a chunk no longer needed, or every grant with no assistant or no workers, is revoked. A revoked epoch is never minted again. */
 export type GrantPlan = { record: AssistantRecord; revokes: AssistantGrant[]; mints: AssistantGrant[] }
 
 const isStandingFor = (sessionId: string, chunk: readonly string[]) => (grant: AssistantGrant | undefined): grant is AssistantGrant =>
@@ -98,27 +86,20 @@ export const grantPlanOf = (record: AssistantRecord, sessionId: string | null, c
 
 export const readOperationsOf = (workersId: string): string[] => [`actions.${workersId}.readWorkerTranscript`]
 
-/** The mail verb the assistant reaches workers by, now under a reviewed grant rather than a session capability (answer 2, 2026-10-01). */
 export const ASSISTANT_MAIL = "sessions.send"
 
-/** What each of the assistant's grants carries, minted `review: "issuer"`: the transcript read, which Day's review lets through without a model, and mail, which it judges. */
 export const assistantOperationsOf = (workersId: string): string[] => [...readOperationsOf(workersId), ASSISTANT_MAIL]
 
-/** Day's own verbs the assistant is granted as a session, by name. */
 export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec", "proposeTonight", "proposeRepository", "actions", "proposeAction", "noteFriction", "frictionFacts", "proposeRetrospective"] as const
-/** Backlog's reads the assistant may make (the refusal audit): enough to judge what blocks a ticket before it proposes a way round it. Never a Backlog write: a write there lands on the tracker at once. */
 export const backlogReadsOf = (backlogId: string): string[] => [`actions.${backlogId}.read`, `actions.${backlogId}.search`]
 
-/** What the assistant may reach as a session: Day's verbs above and Backlog's reads. Mail to workers (Q3) rides its reviewed grants, never a capability: a reviewed grant gates its calls only where no unreviewed scope admits them too. */
 export const assistantScopesOf = (dayId: string, backlogId: string): { resources: string[]; operations: string[] }[] => [
   { operations: ASSISTANT_VERBS.map((verb) => `actions.${dayId}.${verb}`), resources: ["@action"] },
   { operations: backlogReadsOf(backlogId), resources: ["@action"] },
 ]
 
-/** The skill the assistant's brief is: carried by its conversation on whichever program it runs, never words in a message Brian did not write. */
 export const ASSISTANT_SKILL = "day-assistant"
 
-/** The assistant's standing brief, as its skill. Rulings, not preferences: proposals only (Q1), mail to workers allowed (Q3), Goals read from disk (v8), prose not JSON (B9), and never where Brian is (v9). */
 export const assistantSkillOf = (dayId: string, workersId: string, backlogId: string): string => [
   `---\nname: ${ASSISTANT_SKILL}\ndescription: You are Brian's Day assistant. Read this skill before your first reply in every conversation; it is your standing brief.\n---`,
   "You are Brian's Day assistant. Your job: keep Brian focused on what matters today, and keep his workers organized.",
@@ -144,7 +125,6 @@ export const assistantSkillOf = (dayId: string, workersId: string, backlogId: st
   "Write your replies and your tool inputs as short plain prose. Never paste JSON at Brian.",
 ].join("\n\n")
 
-/** The 08:00 planner's one prompt (Q4, plan B8): the cut is a conversation that ends in a proposal. */
 export const morningPlanOf = (day: PlanningDay, reportId: string, lastNight: readonly string[] = [], held: readonly { title: string; question: string }[] = []): string => [
   `Good morning. Plan today, ${day}.`,
   ...(lastNight.length === 0 ? [] : [["Last night, as Day recorded it. Tell Brian in your own words, what waits on him first:", ...lastNight.map((line) => `  ${line}`)].join("\n")]),
@@ -154,7 +134,6 @@ export const morningPlanOf = (day: PlanningDay, reportId: string, lastNight: rea
   "Then tidy: go through To close and the workers, file what belongs in a folder, and propose a tidy for any worker that is done with.",
 ].join("\n\n")
 
-/** The prompt Wrap up sends once per planning day: close what the day leaves open. */
 export const wrapUpTidyOf = (day: PlanningDay): string => [
   `Brian wrapped up ${day}.`,
   "Read the day and the workers again. Go through To close: name each back-burner block past a day and each old Later row to Brian with what you would do, in one line each. File the workers that belong in a folder, and propose a tidy with proposeTidy for any worker that is done with.",
@@ -162,16 +141,13 @@ export const wrapUpTidyOf = (day: PlanningDay): string => [
   "Last, look back at today's friction with frictionFacts: note what you noticed and nobody recorded yet, and if a station's friction warrants it, propose a retrospective on it with proposeRetrospective. It is your judgment; a day can have none.",
 ].join("\n\n")
 
-/** The once-a-day mark Wrap up's tidy prompt is keyed by. */
 export const WRAP_UP_TIDY_RULE = "assistant-tidy"
 
-/** Talk to Day's composer opens holding this the first time each day (DAY-09: planning is a first message, not a press of its own); the once-a-day mark it is keyed by. */
 export const PLAN_SUGGESTION = "Re-cut the rest of today"
 export const PLAN_SUGGESTION_RULE = "assistant-suggest"
 
 const clipped = (value: string, max: number): string => clip(oneLine(value), max)
 
-/** The worker a block's start stands in, by slot: the block's title, or none. */
 const blockOfWorker = (state: State, slot: string): string => {
   const start = state.starts.filter((each) => (each.state === "accepted" || each.state === "started") && each.slot === slot).at(-1)
   const block = start === undefined ? undefined : state.blocks.find((each) => each.id === start.block)
@@ -185,20 +161,17 @@ const folderCountOf = (folder: DayWorkerFolder): string => {
   return folder.workers.length === 0 ? "empty" : countWord(folder.workers.length, "worker")
 }
 
-/** The folders Workers published, by the names a tidy must use; none when the feed predates published folders. */
 const foldersLinesOf = (folders: readonly DayWorkerFolder[] | undefined): string[] => {
   if (folders === undefined) return []
   if (folders.length === 0) return ["Folders: none yet."]
   return [`Folders (name one exactly so in proposeTidy): ${folders.map((folder) => `${folder.name} · ${folderCountOf(folder)}`).join("; ")}`]
 }
 
-/** A worker's folder, once Workers publishes its folders: unknown before then, so said only when known. */
 const folderWordsOf = (fact: DayWorkerLifecycleFact, folders: readonly DayWorkerFolder[] | undefined): string[] => {
   if (folders === undefined) return []
   return [fact.folder === undefined ? "unfiled" : `folder ${fact.folder}`]
 }
 
-/** The feed as the assistant reads it: the folders, then one worker a line: `id · title · state · block · folder · needs you · your tidy`. */
 export const workersProseOf = (feed: DayWorkerFeed, state: State): string => {
   if (feed.status === "missing") return "Workers has published nothing yet: no workers are known."
   const lines = everyWorkerOf(feed.workers).filter(isStanding).map((fact) =>
@@ -209,7 +182,6 @@ export const workersProseOf = (feed: DayWorkerFeed, state: State): string => {
 
 const DAY_MS = 24 * 60 * 60 * 1_000
 
-/** What the day leaves open (the closure list): each back-burner block past a day, and each Later row older than yesterday. */
 const toCloseOf = (state: State, clock: PlanningClock, now: Instant): string[] => [
   ...state.closure.flatMap((entry) => {
     const block = state.blocks.find((each) => each.id === entry.block)
@@ -218,7 +190,6 @@ const toCloseOf = (state: State, clock: PlanningClock, now: Instant): string[] =
   ...staleLaterOf(state, clock, now).map((row) => `${row.id} · ${titleOf(row.name)} · in Later since ${clock.dateOf(row.at)}`),
 ]
 
-/** The day as the assistant reads it: the time, Goals, blocks, Later, what is to close, meetings, Backlog's items, PRs' pull requests, the specs asked of Backlog, tonight's list, the repositories Workers manages and last night, and what it already proposed. Ids are there so proposals can name them. */
 export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, items: Items, pending: readonly string[], prs: PrFeed, night: { tonight: readonly string[]; lastNight: readonly string[] } = { tonight: [], lastNight: [] }, repositories: readonly string[] = []): string => {
   const today = clock.dayOf(now)
   const bounds = clock.boundsOf(today)
@@ -258,7 +229,6 @@ const isGrant = (value: unknown): value is AssistantGrant =>
   isRecord(value) && boundedLine(value.sessionId, 200) && boundedLine(value.epoch, 128) && isStringArray(value.resources) && value.resources.length <= GRANT_RESOURCES_AT_MOST && typeof value.isMinted === "boolean" &&
   (value.isReviewed === undefined || typeof value.isReviewed === "boolean")
 
-/** The grants as written: a list, or — written before ruling 15 — the one `grant`, or none; a `shelf` written before ruling 10 is not read. */
 const grantsFrom = (value: Record<string, unknown>): AssistantGrant[] | null => {
   if (Array.isArray(value.grants)) return value.grants.every(isGrant) ? value.grants.map(grantCopy) : null
   if (value.grant === undefined || value.grant === null) return []

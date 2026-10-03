@@ -1,5 +1,3 @@
-/** Authored HR proof with orderly reload/restart recovery.
- * Not a reusable store: overlapping generations, expiry and withdrawal remain unproven. */
 import { open, readFile, rename, rm } from "node:fs/promises"
 import { dirname } from "node:path"
 import { defineStation, local, type ActionCaller, type Tend, type Terminal } from "tend"
@@ -77,7 +75,6 @@ const register = (tend: Tend<Draw>, caller: ActionCaller, input: { requestId: st
   return resultOf(record)
 })
 
-// The sole system double is a terminal that records no process or provider work.
 const terminal: Terminal = {
   id: "human-request-fixture",
   spawn: () => ({ result: Promise.resolve(crypto.randomUUID()), retire: async () => {} }),

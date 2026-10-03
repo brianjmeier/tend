@@ -1,9 +1,4 @@
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * A39 / AG-02: Workers runs on any program the catalog offers, and every one
- * of them carries Workers' skills; how each program reads skills is its own
- * adapter's, never Workers'.
- */
 
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
@@ -21,7 +16,6 @@ const SKILLS = ["tend-pairing", "board-drawing", "worker-monitors", "worker-dele
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
   guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra }), stationIoFixture().io))
 
-/** Every launch file a program declares, prepared where the daemon would. */
 const prepared = (program: AgentProgram): Record<string, string> =>
   Object.fromEntries(Object.entries(program.files ?? {}).map(([name, source]) => [name, `/prepared/${createHash("sha256").update(source).digest("hex")}-${name}`]))
 
@@ -31,7 +25,6 @@ const launchOf = (program: AgentProgram) => program.command({
   environment: { HOME: "/home/me", PATH: "/usr/bin" },
 })
 
-/** The skills a program carries, by name. */
 const taughtTo = (program: AgentProgram): readonly string[] => Object.keys(program.skills ?? {})
 
 test("a station names the program new Workers start on; pi when it names none; an unknown one is refused when the station loads", () => {

@@ -1,4 +1,3 @@
-// command-center.ts — the Backlog's own ⌘K (opened by the Filters press, `/` and the catalog's `Filter…` row): Needs you · Filters, one section per clause with `or` between them · This ticket · Page · Jump to, typing narrowing every section, a filter word opening its values inline, every filter choice a `filters` dispatch the daemon saves with the other clauses as they stood. Imports presentation, priority, sources/contract, lib/search-fields. Safe in a view bundle.
 
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
@@ -12,7 +11,6 @@ export type Folds = { readonly later: boolean; readonly notNow: boolean }
 
 export type CommandCenterOptions = {
   readonly draw: BacklogDrawLike
-  /** The row under the pointer or the focus — This ticket's subject. */
   readonly highlighted: DrawnRow | null
   readonly folds: Folds
   readonly dispatch: (action: string, input: object) => void
@@ -24,7 +22,6 @@ export type CommandCenterOptions = {
   readonly query?: string
 }
 
-/* ——— the filter, edited one facet at a time ——— */
 
 const RELATIVES = ["current", "next", "previous"] as const
 const ANY = "any"
@@ -36,17 +33,14 @@ const withoutFacet = (clause: FilterClause, facet: Facet): FilterClause => {
 
 const toggled = (values: readonly Status[], value: Status): Status[] => (values.includes(value) ? values.filter((held) => held !== value) : [...values, value])
 
-/** The clause with one facet chosen: `any` and `anyone` clear it, a status toggles inside the list (the not-done set where none was named). */
 const withFacet = (clause: FilterClause, facet: Facet, value: string): FilterClause => {
   if (facet === "status") return { ...clause, status: toggled(clause.status ?? NOT_DONE, value as Status) }
   if (value === ANY || value === "anyone") return withoutFacet(clause, facet)
   return { ...clause, [facet]: value }
 }
 
-/** The clauses as the page edits them: an empty filter is one clause with nothing chosen. */
 const grown = (clauses: readonly FilterClause[]): readonly FilterClause[] => (clauses.length === 0 ? [{}] : clauses)
 
-/** The one clause takes the choice; the others stand as they were, so the OR keeps each AND group its own. */
 export const chosen = (clauses: readonly FilterClause[], at: number, facet: Facet, value: string): FilterClause[] =>
   grown(clauses).map((clause, index) => (index === at ? withFacet(clause, facet, value) : clause))
 
@@ -57,7 +51,6 @@ const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], cho
   project: (value) => String(value),
 }
 
-/** A facet left out narrows nothing: what its row says, and the value that reads as chosen. */
 const UNCHOSEN: Readonly<Record<Facet, { readonly word: string; readonly value: string }>> = {
   assignee: { word: "Anyone", value: "anyone" },
   cycle: { word: "Any", value: ANY },
@@ -65,7 +58,6 @@ const UNCHOSEN: Readonly<Record<Facet, { readonly word: string; readonly value: 
   project: { word: "Any", value: ANY },
 }
 
-/** What the clause's facet stands at, as its row's subtitle, in the chip's words. */
 const facetValue = (clause: FilterClause, facet: Facet, choices: FilterChoices | undefined): string => {
   const held = clause[facet]
   return held === undefined ? UNCHOSEN[facet].word : FACET_WORD[facet](held, choices)
@@ -85,7 +77,6 @@ const cycleChoices = (filter: FilterState): Choice[] => {
   return [
     ...RELATIVES.map((relative) => ({ value: relative, title: capitalized(relative), ...(numberOf(relative) === undefined ? {} : { subtitle: `Cycle ${numberOf(relative)}` }) })),
     { value: ANY, title: "Any" },
-    /* A literal number is a stale-able choice: it stands after the relative words, its dates beside it. */
     ...cycles.map((cycle) => ({ value: String(cycle.number), title: String(cycle.number), subtitle: [cycle.starts, cycle.ends].filter((date) => date !== undefined).join(" → ") || "a cycle by number" })),
   ]
 }
@@ -110,9 +101,7 @@ const matches = (text: string, terms: readonly string[]): boolean => {
   return terms.every((term) => folded.includes(term))
 }
 
-/* ——— the mode ——— */
 
-/** The ruled sections, in order; typing narrows all of them, and a facet word (`cycle`) lists that facet's values in Filters. */
 export function backlogCommandCenter(options: CommandCenterOptions): CommandCenterMode {
   const { draw, highlighted, folds, dispatch, open, openPr, openOutside, copy, fold } = options
   const filter = draw.filter
@@ -120,7 +109,6 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
   const clauses = grown(filter.current)
   const clauseLabel = (at: number): string => (at === 0 ? "Filters" : "or")
 
-  /** The choice dispatched, the center stays open on that selection so the next choice composes on it, not on the draw it opened over. */
   const choose = (at: number, facet: Facet, value: string): CommandCenterMode => {
     const next = chosen(clauses, at, facet, value)
     dispatch("filters", { clauses: next })
@@ -199,14 +187,12 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
   }
 }
 
-/* ——— This ticket ——— */
 
 type TicketHands = Pick<CommandCenterOptions, "dispatch" | "open" | "openPr" | "openOutside" | "copy">
 
 const PRESS_ICON: Readonly<Record<NonNullable<DrawnRow["press"]>, IconName>> = { spec: "pencil", start: "bolt", open: "git", answer: "send", post: "send", stop: "square", unmute: "bell_off" }
 const MOVE_PLATES: readonly (keyof typeof STATUS_OF_PLATE)[] = ["now", "next", "later"]
 
-/** The highlighted row's verbs, as its ⋯ menu and its keys offer them. */
 export const ticketRows = (row: DrawnRow, terms: readonly string[], hands: TicketHands): CommandCenterItem[] => {
   const { dispatch, open, openPr, openOutside, copy } = hands
   const pr = prRefOf(row)

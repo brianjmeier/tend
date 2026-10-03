@@ -1,4 +1,3 @@
-// refinement-record.ts — the prep Backlog keeps (refinement.ts), one durable file beside its state. A file that does not read as a prep is none. Imports refinement (types), lib/decode, lib/durable-file.
 
 import { isRecord } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"

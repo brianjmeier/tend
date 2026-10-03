@@ -1,3 +1,2 @@
-# See the root bunfig.toml: the DOM stands before react-dom loads.
 [test]
 preload = ["../tooling/bun-version-guard.ts", "../packages/renderer/test-support/test-dom.ts"]

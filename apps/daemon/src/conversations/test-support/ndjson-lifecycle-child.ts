@@ -1,6 +1,3 @@
-/** A real private process for the child owner's lifecycle proofs; it speaks
- *  a two-word wire — `{ping: id}` answers `{pong: id}` — and never loads an
- *  agent or a model. Control lines: `{do: "..."}`. */
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -15,9 +12,6 @@ if (args.includes("--ignore-term")) {
   process.on("SIGTERM", () => writeFileSync(join(directory, "term"), "received"))
   holdWhileParentLives()
 }
-/* What a worker's shell leaves behind (CS-08): a busy loop backgrounded in
-   this process's group, never waited on, that outlives this process unless
-   the group is ended as a unit — but not the test run. */
 if (args.includes("--background-loop")) {
   const loop = spawnBusyLoop(process.ppid)
   loop.unref()

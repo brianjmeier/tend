@@ -18,7 +18,6 @@ import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import { openTestSourceJournal, prepareTestSource, startTestHosting } from "../test-support/test-daemon"
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
-/** Evaluation counters that canonical controllers publish on the global object. */
 const globals = globalThis as Record<string, unknown>, globalKeys: string[] = []
 afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
@@ -49,7 +48,6 @@ const world = async () => {
   return { options, source, input }
 }
 
-/** A write that fails exactly once at `phase`, before or after that record reaches disk. */
 const interruptOnce = (phase: string, timing: "before" | "after", message: string): typeof writeOwnerFile => {
   let armed = true
   return async (path, text, mode) => {
@@ -1002,7 +1000,6 @@ test("rejection records validate their reason, stage evidence and replacement ad
   const world = await replacementWorld()
   const wrong = { ...world.input, operation: { ...world.input.operation, expectedStationId: "wrong" } }
   expect((await world.owner.journal.replace(world.owner.journal.scope, "rejected", wrong, world.replacement)).status).toBe("rejected")
-  /* On disk in the pre-rename spelling (ADR 2026-09-30); read the way the journal reads it. */
   const records = await Promise.all((await readdir(world.setup.options.journalDirectory)).map(async name =>
     fromPreRenameSpelling(JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))) as any))
   expect(records.some(record => record.reason === "expected-station")).toBe(true)

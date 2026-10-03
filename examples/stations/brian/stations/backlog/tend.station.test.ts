@@ -1,17 +1,4 @@
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * The Backlog station as the daemon drives it — through `actions.<name>.run`
- * with the testing kit's sessions and an explicit caller — over a fake
- * Linear, a private state root and the daemon's requests. What is proven: who may
- * call what; a worker's report is filed and a person's refused; Brian's
- * update writes to the source and the draw shows it; the saved filter is a
- * file of its own that the draw reads back; a session's ask goes onto the
- * ticket as a comment and the next comment answers it as mail; the spec
- * session is spawned wearing its ticket; a row says when it needs Brian;
- * a spec conversation opens with him on New ticket, Spec with me or another
- * station's file-and-spec, reads the shared checkout, and writes the ticket
- * and its spec in one step.
- */
 
 import { afterEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
@@ -59,9 +46,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let listed = tickets.map(ticket)
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch } | { kind: "removed"; ticket: string } | { kind: "unblocked" | "blocked"; ticket: string; blockedBy: string })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-  /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
-  /* The shared checkout, named and never cloned: which repository each conversation asked for, and whether the tick warmed it. */
   const readied: string[] = []
   const warmed: string[] = []
   const checkouts: SharedCheckouts = { ready: async (repository) => { readied.push(repository); return reading.checkout }, warm: async (repository) => { warmed.push(repository) }, settled: async () => {} }
@@ -90,7 +75,6 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     }),
   })
   const kit = conversationTestKit()
-  /* The daemon's requests, under its own rules: what another station asks Backlog. */
   const requests = requestTestKit({ stations: ["backlog", "day", "workers"] })
   const draws: BacklogDraw[] = []
   const mail: { id: string; body: string }[] = []
@@ -102,9 +86,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
-      /* Archived: off the board, recorded. */
       archive: async (id: string) => { archived.push(id); await kit.sessions.archive(id) },
-      /* Where a session stands: on the board while the kit lists it. */
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
@@ -183,7 +165,6 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
-  /* Another Backlog over the same state root reads the same selection: the file is the memory. */
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
@@ -205,7 +186,6 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: spec.id })
   f.kit.rest(spec.id)
-  /* Another Backlog over the same state root reads the report the first one filed: it is on disk beside the state, not in memory. */
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
     workers: { workspacesFor: () => f.workspaces },
@@ -446,11 +426,9 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   const [asked] = f.requests.props("backlog").asked
   expect(asked).toMatchObject({ kind: "delegate", to: "workers", outcome: { state: "pending" } })
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { handle: asked!.id } } })
-  /* Before the upgrade the ask stood on the old queue, and Workers had launched it into slot-1. */
   const old = join(f.state, "tend", "requests", "workers")
   mkdirSync(old, { recursive: true })
   writeFileSync(join(old, `${asked!.id}.json`), JSON.stringify({ id: asked!.id, kind: "delegate", from: "backlog", to: "workers", input: asked!.input, openedAt: asked!.openedAt, outcome: { state: "settled", result: { slot: "slot-1" }, at: "2026-09-15T10:01:00.000Z" } }))
-  /* The upgraded daemon holds no request yet; Backlog, built again over the same state root, carries it. */
   const daemon = requestTestKit({ stations: ["backlog", "workers"] })
   const entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline" as const, supervisor: null, root: "slot-1", origin: { kind: "station" as const, stationId: "backlog", goal: "Build THE-1" }, goal: "Build THE-1" }]
   const listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
@@ -466,7 +444,6 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   await again.loop!.run(tend, ctx())
   expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
   expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { handle: asked!.id } } })
-  /* Workers answers the carried request as its file says; Backlog finds the builder in slot-1, and Start asks for no second one. */
   const workers = { tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers"), fallback: null } }
   await answerCarried(workers, legacyQueue("workers", join(f.state, "tend", "requests")), ["delegate"])
   await again.loop!.run(tend, ctx())
@@ -475,7 +452,6 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
 })
 
-/* ——— spec conversations ——— */
 
 const conversationOf = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.kit.conversations.find((conversation) => conversation.id === id)!
 
@@ -744,7 +720,6 @@ test("Day's unblock takes away what makes one ticket block another, and its rebl
   expect(f.happened).toHaveLength(before)
 })
 
-/* ——— refinement prep (DAY-03) ——— */
 
 const MEETING = { title: "Sprint Grooming", start: NOW + 26 * 3_600_000, end: NOW + 27 * 3_600_000 }
 const PREP_TICKETS = [{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Deadline digest", status: "backlog" as const, assignee: null, cycle: null, blockedBy: ["THE-1"] }, { id: "THE-7", title: "Invoice export", project: "Billing", status: "backlog" as const }]

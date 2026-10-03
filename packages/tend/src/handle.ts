@@ -1,7 +1,3 @@
-/**
- * The SDK handle (§5) and the wire types it speaks: what every closure Tend
- * calls receives as `tend`, and the shapes its verbs and reads carry.
- */
 
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
@@ -307,11 +303,6 @@ export type AgentChoice = {
  *  discards the lower layers' model, effort and account. */
 export type AgentOverride = Partial<AgentChoice>
 
-// ---------------------------------------------------------------------------
-// Conversations (chat-surface plan §5) — the verbs and reads for a session
-// whose program is an agent spoken to over RPC. The agent credential gets
-// none of these; stations reach their own sessions, the user reaches all.
-// ---------------------------------------------------------------------------
 
 /** A file already snapshotted into one machine's Tend-owned store. The id
  *  is opaque to callers; prompts may reference it only on that machine. */
@@ -561,7 +552,7 @@ export type StationChange = {
   body: string
 }
 
-export type StationHistoryInput = { stationId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
+export type StationHistoryInput = { stationId: string;  limit?: number }
 
 export type StationHistoryReceipt = { stationId: string; changes: readonly StationChange[] }
 /** One action an agent of another station can be granted — `access: "all"`,
@@ -590,7 +581,7 @@ export type StationActionListing = {
 export type StationLoadInput = {
   /** Stable operation identity; reuse it to recover the original captured source. */
   requestId: string
-  source: { machine: string; directory: string; /** Required for remote source: describes the author's intended bytes. */ expectedManifest?: StationLoadManifest }
+  source: { machine: string; directory: string;  expectedManifest?: StationLoadManifest }
   destinationName: string
   /** Replacement requires the expected canonical source identity and digest. */
   operation: { kind: "create" } | { kind: "replace"; expectedStationId: string; expectedSourceDigest: string }
@@ -609,7 +600,7 @@ export type StationLoadReceipt = {
   change?: StationChange
 }
 
-export type StationSourceInput = { stationId: string; /** Also return every file's bytes, base64. */ files?: boolean }
+export type StationSourceInput = { stationId: string;  files?: boolean }
 
 /** A station hosted from a directory outside the stations root, for one
  *  of the caller's sessions. `owner.stationId` names the calling station;
@@ -924,12 +915,8 @@ export interface Tend<Region = unknown, Card = unknown> {
 /** One stroke on a board (§board-geometry). `set` merges plain fields over
  *  a shape — never its id, kind, or link; those have their own ops. */
 export type BoardOp =
-  /** `at` places the shape at an index (clamped) instead of on top — how
-   *  an undone remove returns to its place in the z-order. */
   | { op: "add"; shape: BoardShape; at?: number }
   | { op: "set"; id: string; fields: Record<string, unknown> }
-  /** The whole shape rewritten under its own id, in place; its link may
-   *  only ride through unchanged (link/unlink are the paths). */
   | { op: "replace"; shape: BoardShape }
   | { op: "remove"; id: string }
   | { op: "select"; ids: string[] }
@@ -937,9 +924,7 @@ export type BoardOp =
   | { op: "unlink"; id: string }
   | { op: "clear" }
   | { op: "rename"; name: string }
-  /** Close into board history; the complete drawing remains restorable. */
   | { op: "drop" }
-  /** Restore the named board from history. Must be the patch's only op. */
   | { op: "restore" }
 
 export type BoardPatchInput = {

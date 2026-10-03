@@ -1,21 +1,3 @@
-/**
- * The Mermaid type harness (BD-53): one Board with one diagram, drawn by
- * the real renderer, for the gate and the evidence shots.
- *
- *   mermaid-types.html?fixture=04-sequence.mmd&appearance=dark
- *   mermaid-types.html?source=<encoded>&w=400&h=300&companion=phone
- *   mermaid-types.html?none=1            a board with no diagram at all
- *   mermaid-types.html?select=1          the diagram selected (its handles)
- *   mermaid-types.html?far=1             the diagram at 2000,40 — off screen
- *                                        at 1:1 until the camera pans to it
- *
- * A fixture is fetched from `./fixtures/<name>` — the gate serves the
- * type table's directory there. The renderer is on `window.tendDiagrams`
- * so the gate can ask it what Mermaid registered, and the secured
- * configuration as Mermaid holds it after a render is
- * `window.tendSecuredConfig()`, so the gate can prove a hostile source
- * changed none of it.
- */
 
 import "../../../packages/kit/src/design-system.css"
 
@@ -34,8 +16,6 @@ import { getVisualState } from "./visual-fixtures"
 
 installScreenMark()
 ;(window as unknown as { tendDiagrams: typeof mermaidRenderer }).tendDiagrams = mermaidRenderer
-/* Lazily, like Mermaid itself: the probe names Mermaid's API, and the
-   entry chunk must hold no word of it. */
 ;(window as unknown as { tendSecuredConfig: () => Promise<Record<string, unknown>> }).tendSecuredConfig = () =>
   import("./secured-config").then((probe) => probe.securedConfig(loadMermaid(), SECURED_KEYS))
 
@@ -116,8 +96,6 @@ const apply = (ops: readonly BoardOp[]) => {
   board = { ...board, revision: board.revision + 1, shapes: next, ...(selection === undefined ? {} : { selection }) }
   render()
 }
-/* A native comparison can accept a drag's ordinary board patch and
- * republish it without a daemon. The legacy diagram mode stays inert. */
 const client = createVisualTendClient(getVisualState("whiteboard"), { patchBoard: async input => { if (nativeEr || nativeClass) apply(input.ops) } })
 const render = () => mount.render(
   <BoardCanvas

@@ -1,4 +1,3 @@
-/** Copy-owned publication history; never part of a draft's captured source. */
 import { Database } from "bun:sqlite"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -13,7 +12,6 @@ export type PublicationAttempt = {
   readonly input: StationLoadInput
   readonly digest: string
   readonly receipt: StationLoadReceipt | null
-  /** A rejection cannot establish whether the daemon admitted publication. */
   readonly failure: string | null
 }
 
@@ -59,8 +57,6 @@ export const publicationHistory = (draftsRoot: string) => {
       if (retained !== null) db.query("INSERT OR IGNORE INTO discarded (id) VALUES (?)").run(id)
     }),
     restore: (id: string) => using(db => { db.query("DELETE FROM discarded WHERE id = ?").run(id) }),
-    /** JSON history commits separately before dispatch. This second database
-     *  supplies exclusion only, released by process death as in delivery/state.ts. */
     async exclusive<T>(run: () => Promise<T>): Promise<T> {
       ensureDirectory()
       const lock = new Database(join(directory, "publication-lock.sqlite"), { create: true })

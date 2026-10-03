@@ -5,7 +5,6 @@ import { pi as piProgram } from "../../packages/tend/src/agents"
 import { RESERVED_SETTINGS } from "../../apps/daemon/src/conversations/conversation-state"
 import { closeWorlds, expectOk, openWorld } from "../../tests/acceptance/world"
 
-/** The value a program setting wears in a transcript: the program's own word. */
 const worn = (transcript: { program: { settings: readonly { id: string; value?: unknown }[] } }, setting: string): unknown =>
   transcript.program.settings.find(entry => entry.id === setting)?.value
 
@@ -20,7 +19,6 @@ const programOptions = (executable: string) => ({
   ],
 })
 
-/** No prompt or provider call: exercise the installed program through Tend. */
 export const verifyLivePi = async (executable: string) => {
   if (!isAbsolute(executable) || !await Bun.file(executable).exists()) {
     throw new Error("Pass an absolute path to an already installed Pi executable.")
@@ -28,8 +26,6 @@ export const verifyLivePi = async (executable: string) => {
   const world = await openWorld()
   let primaryFailure: unknown
   try {
-    /* The station declares the probe's program: a revive derives the launch
-       again from the station's program, never from the spawn's. */
     const directory = join(world.stationsRoot, "live-pi")
     await mkdir(directory)
     await writeFile(join(directory, "tend.station.ts"), `
@@ -98,6 +94,5 @@ if (import.meta.main) {
   if (args.length !== 2 || args[0] !== "--pi") {
     throw new Error("Usage: bun run tooling/verification/live-pi.ts --pi /absolute/path/to/pi")
   }
-  // Only the small evidence summary is emitted, after complete owner teardown.
   console.log(JSON.stringify(await verifyLivePi(args[1]!), null, 2))
 }

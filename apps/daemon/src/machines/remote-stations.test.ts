@@ -220,7 +220,6 @@ const sshAnswer = (exitCode: number, stdout = ""): SshCommandResult => ({
   stderr: "",
 })
 
-/** A gateway over the carried Linux artifacts with a test-owned SSH runner. */
 const carriedGateway = (options: {
   readonly runner: SshProcessRunner
   readonly runtimeDirectory: string
@@ -236,7 +235,6 @@ const carriedGateway = (options: {
     ...options,
   })
 
-/** A runner whose only canonical lookup stays held until the test releases it. */
 const heldLookupRunner = () => {
   const lookupStarted = Promise.withResolvers<void>()
   const abortObserved = Promise.withResolvers<void>()
@@ -876,11 +874,8 @@ const fakeWorld = (
   activeFingerprints: Array<string | null>,
   options?: {
     collectFiles?: () => Promise<StationTransferFile[]>
-    /** The skew the fake machine's deployment adopted (CS-04). */
     skew?: RemoteMachineHandle["skew"]
-    /** A stream that ends at once, so the supervisor narrates reconnecting. */
     streamEndsImmediately?: boolean
-    /** What the host answers the held question with when it does not hold the generation. */
     askRefusal?: () => Error
   },
 ) => {
@@ -968,7 +963,6 @@ test("a source transfer rides the upload deadline, not the control-command budge
   expect(upload?.deadlineMs).toBeGreaterThanOrEqual(UPLOAD_DEADLINE_FLOOR_MS)
   expect(world.deadlines.find((call) => call.name === "host.activate")?.deadlineMs).toBeUndefined()
 
-  // A removal tombstone carries no files; it stays a control command.
   await expect(world.coordinator.removeStation("workers")).resolves.toBe(true)
   const tombstone = world.calls.length - 1 - [...world.calls].reverse().findIndex((call) => call.name === "host.sync" && call.input.removed === true)
   expect(tombstone).toBeGreaterThan(0)
@@ -1101,9 +1095,6 @@ test("a skew the deployment adopted is the machine's visible fact while it recon
     await awaitRetained(
       () => world.merger.current().stations[0]?.frame?.kind === "reconnecting",
     )
-    /* The typed connection state's sentence comes first (CS-03) — the
-       attempt it names climbs while the fake redials — and the skew's
-       follows it. */
     const frame = world.merger.current().stations[0]?.frame
     expect(frame?.kind).toBe("reconnecting")
     expect(frame?.detail).toMatch(/^The machine "brian@dev.internal" is unreachable\./)
@@ -1235,8 +1226,6 @@ test("suspension invalidates a sync paused before remote ownership is published"
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
     title: "Workers", host: "dev-brian", terminalId: "fake",
   }
-  /* Establish an ordinary active remote declaration with the fake world's
-     client, then start a newer source collection under this coordinator. */
   await world.coordinator.syncStation({ ...input, fingerprint: "fp-1" })
   const syncing = world.coordinator.syncStation({ ...input, fingerprint: "fp-2" })
   await collectionEntered
@@ -1276,8 +1265,6 @@ test("a suspended generation fences an in-flight explicit activation", async () 
   const client: DaemonChannelClient = {
     openConversationStream: async () => { throw new Error("unused") },
     rpc: async (name, input) => {
-      /* An older generation stands active, so fp-1 is a real update whose
-         only activation is the explicit one under test. */
       if (name === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: "fp-0" }
       if (name !== "host.activate") throw new Error(`unexpected ${name}`)
       activationCalls += 1
@@ -1447,8 +1434,6 @@ test("confirmed unchanged ownership restores an active generation lost with the 
   expect(calls).toEqual(["host.activate"])
   calls.length = 0
 
-  /* A re-provisioned daemon has the same canonical machine and channel
-     address but a new empty /tmp hosting root. */
   activeFingerprint = null
   stagedFingerprint = null
   await coordinator.syncStation(declaration)
@@ -2862,8 +2847,6 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
     await initial.coordinator.stop()
 
-    /* The host refusing the recovered proof is a disagreement the sync
-       leaves standing: pending, unconfirmed, for a reload to speak. */
     refuseConfirmation = true
     const restarted = open()
     await restarted.coordinator.ready()
@@ -2982,14 +2965,11 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
   try {
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
-    /* The host commits fp-2 but the receipt never lands in the ledger. */
     confirmationWriteFails = true
     await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(writeFailure.message)
     expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
     expect(await confirmed()).toBe(false)
 
-    /* The recovery sync hears the proof again, and the ledger refuses again:
-       nothing is confirmed, so nothing may read as current. */
     await expect(coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow(
       writeFailure.message,
     )
@@ -2997,7 +2977,6 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
     expect(await confirmed()).toBe(false)
     expect(activations).toEqual(["fp-1", "fp-2", "fp-2"])
 
-    /* Once the write lands, the same recovery clears the version. */
     confirmationWriteFails = false
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
     expect(merger.current().stations[0]?.pendingVersion).toBeNull()
@@ -3076,7 +3055,6 @@ test("a lost activation response is recovered by the next sync without a reload"
   try {
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
-    /* The host activates fp-2 and the answer is lost on the way back. */
     loseResponse = true
     await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(
       `The machine "${machineId}" is unreachable.`,
@@ -3084,15 +3062,11 @@ test("a lost activation response is recovered by the next sync without a reload"
     expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
     expect(await confirmed()).toBe(false)
 
-    /* The reconnect's sync finds fp-2 already active: the proof is asked
-       for again and the ledger confirms — no "outdated" chip, no reload. */
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
     expect(merger.current().stations[0]?.pendingVersion).toBeNull()
     expect(await confirmed()).toBe(true)
     expect(activations).toEqual(["fp-1", "fp-2", "fp-2"])
 
-    /* Confirmed and unchanged, the next sync is the ordinary re-activation
-       of a standing generation — nothing pending, no second proof asked. */
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
     expect(merger.current().stations[0]?.pendingVersion).toBeNull()
     await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(
@@ -3961,7 +3935,6 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   await waitFor(() => sleeps.length > 0)
   expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([100])
   const reconnecting = merger.current()
-  /* The frame names the state (CS-03): a dropped stream, first attempt. */
   expect(reconnecting.stations[0]).toEqual({
     ...firstSnapshot.stations[0],
     updatedRevision: reconnecting.revision,
@@ -3995,8 +3968,6 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
     200,
     100,
   ])
-  /* Every step of the reconnect is narrated (CS-03): the drop, the failed
-     attempt, the next attempt, then the recovered stream's first snapshot. */
   expect(narration).toEqual([
     "provisioning:Uploading the Tend daemon to dev-brian…",
     "ready",
@@ -4397,9 +4368,6 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
   await expect(coordinator.syncStation(input)).resolves.toBeUndefined()
   await expect(coordinator.syncStation(input)).resolves.toBeUndefined()
 
-  /* The second sync finds fp-1 active and asks for its proof again; the
-     answer is lost again, so nothing is confirmed and the version stays
-     pending rather than cached as complete. */
   expect(syncs).toBe(2)
   expect(activations).toBe(2)
   expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-1" })
@@ -5474,8 +5442,6 @@ test("coordinator stop closes synchronous condition mutation", async () => {
   expect(world.merger.current()).toEqual(stoppedSnapshot)
 })
 
-/** One coordinator holding exactly one pinned station, over a client the
- *  test drives — the shape every release case starts from. */
 const pinnedWorld = async (options: {
   readonly rpc?: (name: string) => void
 } = {}) => {
@@ -5572,8 +5538,6 @@ test("a release drops the pin even when the machine holding it cannot be reached
 
   await world.coordinator.releaseStation("workers")
 
-  /* The tombstone was attempted and lost; the pin goes anyway — an
-     unreachable machine is the whole reason this verb exists. */
   expect(world.calls).toEqual(["host.sync"])
   expect(world.entries()).toEqual([])
   expect(world.coordinator.ownershipClaims()).toEqual([])

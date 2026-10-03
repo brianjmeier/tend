@@ -1,9 +1,3 @@
-/** Descriptor-anchored filesystem operations for source capture/publication.
- * One future daemon owner constructs this adapter and closes it after its work
- * drains. Creation synchronizes files and directories; this is not a durable
- * publication transaction and grants no source authority. Cleanup checks are
- * observations, never an inode-CAS against arbitrary concurrent same-UID edits.
- */
 import { dlopen, ptr, read, toArrayBuffer } from "bun:ffi"
 import { constants, openSync, closeSync, fstatSync, readSync, writeSync, fsyncSync } from "node:fs"
 import { isAbsolute, normalize } from "node:path"
@@ -28,13 +22,9 @@ export class SourceTreeMoveError extends Error {
   }
 }
 export type SourceTreeExchangeIntent = { readonly left: RecordedSourceTree; readonly right: RecordedSourceTree }
-/** Each record follows its original tree identity into the opposite location. */
 export type SourceTreeExchangeReceipt = SourceTreeExchangeIntent
 export class SourceTreeExchangeError extends Error {
   readonly cleanupDisposition = "disarmed" as const
-  /** `unchanged` means no native exchange was attempted, not that an external
-   * writer left either tree unchanged. `exchanged` retains a verified pair
-   * without confirmed barriers; `ambiguous` cannot attest to the final pair. */
   constructor(readonly intent: SourceTreeExchangeIntent, readonly outcome: "unchanged" | "exchanged" | "ambiguous", cause: unknown) {
     super("Source exchange requires explicit recovery; automatic cleanup of both trees is disarmed.", { cause })
   }
@@ -53,12 +43,9 @@ export class SourceTreeCreationError extends Error {
 
 export type StationSourceDirectory = { close(): void }
 export type StationSourceFilesystem = {
-  /** An already-authorized absolute path; every component must be a directory,
-   * never a symlink. Configured aliases must be resolved before admission. */
   openRoot(path: string): StationSourceDirectory
   openDirectory(parent: StationSourceDirectory, name: string): StationSourceDirectory
   readFile(parent: StationSourceDirectory, path: string, byteLength: number): Uint8Array
-  /** Atomic no-clobber rename, not source-inode CAS or crash durability. */
   renameAbsent(from: StationSourceDirectory, name: string, to: StationSourceDirectory, target: string): void
   identity(directory: StationSourceDirectory): SourceDirectoryIdentity
   sync(directory: StationSourceDirectory): void
@@ -67,12 +54,7 @@ export type StationSourceFilesystem = {
   describeOwnedTree(tree: OwnedSourceTree): RecordedSourceTree
   adoptTree(parent: StationSourceDirectory, record: RecordedSourceTree): OwnedSourceTree
   moveOwnedTree(tree: OwnedSourceTree, parent: StationSourceDirectory, name: string): RecordedSourceTree
-  /** Atomically swaps two owned trees, verifies both bindings and contents, and
-   * syncs both parents. It is not inode-CAS against concurrent external edits. */
   exchangeOwnedTrees(left: OwnedSourceTree, right: OwnedSourceTree): SourceTreeExchangeReceipt
-  /** Internal precondition: a durable owner has acknowledged this record.
-   * Calling release irrevocably disarms automatic cleanup, even if it throws.
-   * The filesystem does not prove that acknowledgement or write a journal. */
   releaseOwnedTree(tree: OwnedSourceTree, record: RecordedSourceTree): void
   removeOwnedTree(tree: OwnedSourceTree): void
   close(): void
@@ -117,7 +99,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     mkdirat: { args: ["i32", "ptr", "u32"], returns: "i32" },
     unlinkat: { args: ["i32", "ptr", "i32"], returns: "i32" },
   } as const
-  // No ordinary-rename fallback: a missing symbol is an admission failure.
   const native = process.platform === "darwin"
     ? dlopen("/usr/lib/libSystem.B.dylib", {
       ...shared,
@@ -215,7 +196,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
   const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
   const names = (fd: number): string[] => {
     requireEnumeration()
-    // openat(".") gives the directory stream its own offset and transfers FD custody.
     const copy = native.symbols.openat(fd, ptr(Buffer.from(".\0")), directoryFlags, 0)
     if (copy === -1) failed("openat enumeration")
     const stream = enumeration!.symbols.fdopendir(copy)
@@ -330,7 +310,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
       if (!expected || !sameIdentity(entry.identity, expected.identity) || (entry.bytes === undefined) !== (expected.bytes === undefined) || (entry.bytes && !(held.complete ? entry.bytes.equals(expected.bytes!) : entry.bytes.equals(expected.bytes!.subarray(0, entry.bytes.length))))) throw new Error("The owned source tree changed.")
     }
   }
-  /** The record custody expects, from retained entries rather than a fresh inspection. */
   const expectedRecord = (held: Custody): RecordedSourceTree => {
     const snapshot = inspected(held.fd!, [...held.entries.values()])
     return Object.freeze({ parentIdentity: identity(held.parent), name: held.name, treeIdentity: held.identity!, source: snapshot.source, directories: snapshot.directories })
@@ -521,8 +500,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
       return withCleanup(() => {
         io.beforeMove?.()
         if (rename(held.parent, ptr(Buffer.from(held.name + "\0")), nextParent, ptr(Buffer.from(name + "\0")), renameFlag) === -1) failed("renameAbsent")
-        // A source-entry substitution can move a different inode. Until the
-        // destination is verified, neither location may receive cleanup rights.
         held.phase = "ambiguous"; held.moveIntent = intent
         try {
           const moved = openChild(nextParent, name, directoryFlags)
@@ -562,8 +539,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
         binding(a, leftParent, records.left, true); binding(b, rightParent, records.right, true)
         binding(a, leftParent, records.left, false); binding(b, rightParent, records.right, false)
       }
-      // From this point either failure path retains both names for the caller's
-      // durable owner. Neither shutdown nor a later remove may infer custody.
       a.phase = b.phase = "ambiguous"; a.exchangeIntent = b.exchangeIntent = intent
       let outcome: SourceTreeExchangeError["outcome"] = "unchanged"
       try {
@@ -573,8 +548,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
         verify(false)
         io.beforeExchange?.()
         outcome = "ambiguous"
-        // Darwin RENAME_SWAP and Linux RENAME_EXCHANGE both use bit 1. No
-        // fallback renames: unsupported filesystems must refuse the exchange.
         if (rename(a.parent, ptr(Buffer.from(a.name + "\0")), b.parent, ptr(Buffer.from(b.name + "\0")), 2) === -1) failed("renameExchange")
         io.afterExchange?.()
         verify(true)
@@ -595,8 +568,6 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     },
     releaseOwnedTree(tree, input) {
       const held = owned(tree)
-      // This comes before fallible validation/I/O: once the caller has handed
-      // custody to its durable owner, shutdown must never reclaim that tree.
       held.phase = "released"
       let expected: RecordedSourceTree | undefined
       try {

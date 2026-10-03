@@ -1,10 +1,3 @@
-/**
- * JSON paint: a value copied as the JSON it will travel as, or refused with
- * the path that JSON cannot carry. The daemon takes draws, action results
- * and request bodies through this one walk, and the request test kit
- * (`tend/testing`) takes them through it too, so a test refuses exactly what
- * the daemon would.
- */
 
 import {
   isBigIntObject,
@@ -20,9 +13,6 @@ const booleanValueOf = Boolean.prototype.valueOf
 const stringValueOf = String.prototype.valueOf
 const bigintValueOf = BigInt.prototype.valueOf
 
-/** JSON unwraps genuine primitive wrapper internal slots after `toJSON`.
- *  Calling the intrinsics directly works across realms and ignores a
- *  wrapper's user-overridable `valueOf` property. */
 const boxedPrimitiveOf = (
   value: object,
 ): string | number | boolean | bigint | typeof notBoxedPrimitive => {
@@ -31,18 +21,9 @@ const boxedPrimitiveOf = (
   if (isBooleanObject(value)) return booleanValueOf.call(value)
   if (isStringObject(value)) return stringValueOf.call(value)
   if (isBigIntObject(value)) return bigintValueOf.call(value)
-  /* Boxed Symbol values are ordinary empty records to JSON. */
   return notBoxedPrimitive
 }
 
-/**
- * Copy `value` as the JSON it will travel as, or refuse naming the path.
- * `Date` and friends serialize through their own `toJSON`, faithfully to
- * what the wire will carry.
- */
-/* Exported again the moment it grew a second caller: action results cross
-   the wire as JSON too, and hosting refuses what JSON cannot carry with the
-   same walk and the same path-naming voice. */
 export const toJsonPaint = (value: unknown, path: string): unknown => {
   const ancestors = new Set<object>()
   const copy = (
@@ -99,10 +80,6 @@ export const toJsonPaint = (value: unknown, path: string): unknown => {
         copied.length = length
         for (let index = 0; index < length; index += 1) {
           const entry = current[index]
-          /* A hole must remain a hole so the eventual JSON write carries
-             `null`, while an explicit unsupported value is still refused.
-             Reading first matches JSON and avoids a non-native `has` trap for
-             every ordinary present value. */
           if (entry !== undefined || index in current) {
             copied[index] = copy(
               entry,
@@ -135,7 +112,6 @@ export const toJsonPaint = (value: unknown, path: string): unknown => {
   return copy(value, path, "")
 }
 
-/** Equality of already-normalized JSON paint; key order is not meaning. */
 export const sameJsonPaint = (left: unknown, right: unknown): boolean => {
   if (left === right) return true
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false

@@ -1,8 +1,3 @@
-/**
- * The SDK's tool catalogue (§4, §5): the verbs and reads written once
- * beside the interface, the schema each advertises, and the decoder that
- * holds every built-in call to it. Daemon-facing; an author never reads it.
- */
 
 import type { ConversationRead } from "../../protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
@@ -17,8 +12,6 @@ import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
 import type { MessageDelivery, StationChangeMessage, Tend } from "./handle"
 import { wellFormedName } from "./refusals"
 
-/** JSON Schema carried by the wire's derived tool descriptions. Draw values
- *  deliberately use `{}`: Tend transports them and never reads their shape. */
 type MethodName<Value, Prefix extends string = ""> = {
   [Key in keyof Value & string]: Value[Key] extends (
     ...args: never[]
@@ -29,10 +22,7 @@ type MethodName<Value, Prefix extends string = ""> = {
       : never
 }[keyof Value & string]
 
-/** Public lifecycle machinery and the deprecated `contexts` alias are not
- *  call paths. */
 type TendNonToolKey = "manage" | "contexts"
-/** Handle-only powers: reachable by trusted station code, never a wire verb. */
 type TendHandleOnlyPath =
   | "stations.host"
   | "stations.release"
@@ -299,16 +289,12 @@ export const TEND_TOOL_DEFINITIONS = [
         displayName: displayNameToolSchema,
         subtitle: { type: "string" },
         refs: sessionRefsToolSchema,
-        /* Exactly one of launch/conversation — a union the schema subset
-           cannot spell; the implementation refuses the rest. */
         launch: launchToolSchema,
         conversation: {
           type: "object",
           additionalProperties: false,
           required: [],
           properties: {
-            /* The program the conversation starts on, by catalog id; absent,
-               the station's declared agent (AG-03). */
             program: { type: "string" },
             prompt: { type: "string" },
             cwd: { type: "string" },
@@ -319,7 +305,6 @@ export const TEND_TOOL_DEFINITIONS = [
               additionalProperties: false,
               required: ["modelId"],
               properties: {
-                /* Absent for a program that names its models by a bare id (Claude Code, Codex). */
                 provider: { type: "string" },
                 modelId: { type: "string" },
               },
@@ -327,8 +312,6 @@ export const TEND_TOOL_DEFINITIONS = [
             thinkingLevel: { type: "string" },
           },
         },
-        /* A shape on a whiteboard that will stand for the new session —
-           written in the same accept as the session record. */
         link: {
           type: "object",
           additionalProperties: false,
@@ -339,9 +322,7 @@ export const TEND_TOOL_DEFINITIONS = [
             shape: nonEmptyStringToolSchema,
           },
         },
-        /* The delegating session, in the same station: the child's tether. */
         parent: nonEmptyStringToolSchema,
-        /* Kept out of every list until sessions.show; openable by id. */
         unlisted: { type: "boolean" },
       },
     },
@@ -468,18 +449,14 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         body: nonEmptyStringToolSchema,
-        /* Addressed to the person; retained as durable message metadata. */
         to: { type: "string", enum: ["user"] },
         requestId: requestIdToolSchema,
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },
         delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
-        /* Station code's inline tags; the wire refuses them from anyone. */
         tags: { type: "array", items: { type: "string" } },
       },
     },
-    /* The target stays explicit: an agent may speak to any session on its
-       hosting daemon, so nothing here is implied by the credential. */
     agent: { omit: ["advanceInputRevision", "tags"] },
   },
   {
@@ -510,17 +487,12 @@ export const TEND_TOOL_DEFINITIONS = [
             },
           },
         },
-        /* A delivery mode the program declared (SDK-03 `modes`), in the
-           program's own words; an undeclared one is refused with them. */
         mode: { type: "string", minLength: 1, maxLength: 80 },
-        /* The typed words the composer's ↑ / ↓ keep; null keeps none. */
         recall: { type: ["string", "null"] },
         requestId: requestIdToolSchema,
         expectedInputRevision: { type: "number" },
       },
     },
-    /* No agent projection: the agent credential gets no conversation
-       verbs — an agent prompting agents is a decision nobody made. */
   },
   {
     name: "sessions.draft",
@@ -569,9 +541,6 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         requestId: nonEmptyStringToolSchema,
-        /* {kind:"choice", value} | {kind:"text", text} | {kind:"cancelled"}
-           — a union the schema subset cannot spell; the implementation
-           refuses the rest. */
         answer: { type: "object" },
       },
     },
@@ -588,8 +557,6 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         setting: nonEmptyStringToolSchema,
-        /* A choice's or a text's value; null for an action. Absent reads as
-           null. */
         value: { type: ["string", "null"], maxLength: 4096 },
         targetModel: { type: "object", additionalProperties: false, required: ["value"], properties: {
           value: nonEmptyStringToolSchema,
@@ -638,9 +605,6 @@ export const TEND_TOOL_DEFINITIONS = [
               id: nonEmptyStringToolSchema,
               ids: { type: "array", items: nonEmptyStringToolSchema },
               at: { type: "number" },
-              /* A shape and a set's fields are read whole by the board
-                 module, exact for their kind; the catalogue only carries
-                 them. */
               shape: {},
               fields: {},
               session: nonEmptyStringToolSchema,
@@ -650,8 +614,6 @@ export const TEND_TOOL_DEFINITIONS = [
         },
       },
     },
-    /* The session stays explicit: a worker draws on the board it is linked
-       on, which is another conversation's — so nothing is implied away. */
     agent: { omit: [] },
   },
   {
@@ -671,8 +633,6 @@ export const TEND_TOOL_DEFINITIONS = [
         as: { type: "string", enum: ["image"] },
       },
     },
-    /* `session` stays advertised for the same reason as the patch: a linked
-       worker reads the board it was drawn on. */
     agent: { omit: [] },
   },
   {
@@ -691,8 +651,6 @@ export const TEND_TOOL_DEFINITIONS = [
         state: { type: "string", enum: ["open", "resolved", "all"] },
       },
     },
-    /* Like the board read: a linked worker reads the comments on the board
-       it was drawn on, which is another conversation's. */
     agent: { omit: [] },
   },
   {
@@ -856,8 +814,6 @@ export const TEND_TOOL_DEFINITIONS = [
         limit: { type: "number" },
       },
     },
-    /* `id` stays advertised so the refusal for another session's inbox is
-       the daemon's own sentence rather than an unknown-key complaint. */
     agent: { omit: [] },
   },
   {
@@ -991,8 +947,6 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: requestIdToolSchema,
         stationId: stationIdToolSchema,
-        /* Exactly one of result/refusal — a union the schema subset cannot
-           spell; the decoder below refuses the rest. */
         result: {},
         refusal: { type: "string", minLength: 1, maxLength: REQUEST_REFUSAL_MAX_LENGTH },
       },
@@ -1010,8 +964,6 @@ export const TEND_TOOL_DEFINITIONS = [
       required: ["id"],
       properties: { id: requestIdToolSchema },
     },
-    /* A session that opens requests forgets its own answered ones, or its
-       bound would fill for good. */
     agent: { omit: [] },
   },
   {
@@ -1084,9 +1036,6 @@ type DefinedTendEntry = (typeof TEND_TOOL_DEFINITIONS)[number]
 
 type CataloguedKinds = { [Entry in DefinedTendEntry as Entry["name"]]: Entry["kind"] }
 
-/* The catalogue is pinned to the interface in both directions and on both
-   kinds: a missing entry, a read filed as a verb, or a verb filed as a read
-   all fail to compile here rather than at some caller's expense. */
 const catalogueMatchesInterface: CataloguedKinds extends Record<TendVerbName, "verb"> &
   Record<TendReadName, "read">
   ? true
@@ -1137,9 +1086,6 @@ const TRANSCRIPT_FIELDS_BY_READ: Record<TranscriptRead, readonly string[]> = {
   content: ["id", "read", "contentId", "offset"],
 }
 
-/* The rules the JSON Schema cannot say: cross-field requirements of a
-   station load, a transcript read's page-or-content exclusivity, and the
-   integer laws on limits and offsets. */
 const expectStationLoadInput = (decoded: Record<string, unknown>): void => {
   const source = decoded.source as Record<string, unknown>
   if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote station source requires source.expectedManifest describing the intended bytes.")
@@ -1159,7 +1105,6 @@ const expectStationHistoryInput = (decoded: Record<string, unknown>): void => {
   }
 }
 
-/* A settle is exactly one answer, and a refusal is one line. */
 const expectRequestSettleInput = (decoded: Record<string, unknown>): void => {
   if (Object.hasOwn(decoded, "result") === Object.hasOwn(decoded, "refusal")) {
     throw new Error("requests.settle takes exactly one of result or refusal.")

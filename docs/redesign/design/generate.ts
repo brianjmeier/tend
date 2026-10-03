@@ -1,4 +1,3 @@
-/** Generate both design canvases and all artboards; optional --out isolates the output. */
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";

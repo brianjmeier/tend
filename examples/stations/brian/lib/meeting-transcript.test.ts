@@ -1,10 +1,3 @@
-/**
- * Reading a meeting's transcript into proposals (DAY-04), the piece every
- * meeting flow shares — DAY-03's Sprint Grooming adopts it: the meeting as
- * the calendar names it, whether it recurs, which ended, the words that find
- * its Fireflies transcript, the monitor that waits for a slow one, what to
- * take out of it, and the one table of where each action point goes.
- */
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { describe, expect, test } from "bun:test"

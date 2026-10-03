@@ -8,7 +8,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Geist:wght@400;500;600&display=swap">
 <style>
-/* Layout: Tend desk — nav · board (dotted sheet holding one authored HTML shape + hand notes) · decision rail. Tokens are Tend's S2 roles. */
 :root {
   --paper: #f7f7f5;
   --paper-deep: #f0f0ee;
@@ -142,7 +141,6 @@ svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor;
 .drafts-bar { position: sticky; bottom: 16px; margin: 0 auto; width: max-content; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-pop); font-size: 13px; z-index: 6; }
 .pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50% 50% 50% 0; background: var(--accent); color: var(--accent-fg); font: 600 11px/22px var(--sans); text-align: center; box-shadow: var(--shadow-pop); pointer-events: none; }
 
-/* ——— the authored document: scriptless, reads only the tokens it is handed ——— */
 .frame.doc { background: none; border: 0; box-shadow: none; }
 .doc { padding: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 40px 48px; align-items: start; }
 .doc > section { min-width: 0; }
@@ -248,7 +246,6 @@ svg .gate-ci .when-pass, svg .gate-ci .when-fail { display: none; }
 .out { flex-wrap: wrap; }
 .out small { color: var(--muted); font-size: 11.5px; flex-basis: 100%; padding-left: 14px; }
 
-/* ——— the rail (Tend chrome) ——— */
 .side { border-left: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: minmax(0, auto) minmax(150px, 1fr) auto; min-height: 0; }
 .side .call { overflow-y: auto; }
 .call { padding: 16px 18px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
@@ -355,7 +352,6 @@ svg .gate-ci .when-pass, svg .gate-ci .when-fail { display: none; }
           <div class="shape" id="shape">
             <div class="shape-label mono"><svg class="i" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><b id="shape-name">board</b><span id="shape-meta">html · by reviewer · at 8cc634c · 21:14</span></div>
 
-            <!-- ============ REVIEW: authored HTML shape (scriptless) ============ -->
             <article class="frame doc" id="doc-review">
               <section class="verdict" id="r-top">
                 <div class="eyebrow">Approve · held for CI</div>
@@ -590,7 +586,6 @@ svg .gate-ci .when-pass, svg .gate-ci .when-fail { display: none; }
               </section>
             </article>
 
-            <!-- ============ FIX: authored HTML shape (scriptless, illustrative) ============ -->
             <article class="frame doc" id="doc-fix" hidden>
               <section class="verdict" id="f-top">
                 <div class="eyebrow">Fix ready · not pushed</div>
@@ -858,7 +853,6 @@ function renderCall() {
   }
 }
 
-/* One click acts. A hard-to-reverse act waits five seconds with an Undo before it happens. */
 const UNDO_SECONDS = 5;
 let pendingAct = null;
 
@@ -1066,7 +1060,6 @@ board.addEventListener("click", (e) => {
   openNoteBox(pin, { n: pins, label });
 });
 
-/* Board comments work as Tend's do: each pin is a draft until Send delivers them all to the session as one message. */
 const drafts = [];
 
 function openNoteBox(pin, target) {

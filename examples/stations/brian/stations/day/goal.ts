@@ -1,6 +1,3 @@
-// goal.ts — an independent named Goal. Its id, not a project or repository,
-// owns its revision history. Blocks may point to one Goal by id; any number
-// may point to the same one. A repository is optional station, never identity.
 
 import { titleOf } from "./block"
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
@@ -43,7 +40,6 @@ export const reviseGoal = (goals: readonly Goal[], id: string, written: string, 
   return goals.map((goal) => goal.id === id ? revised : goal)
 }
 
-/** Attach exactly one Goal to a block, or remove the attachment; one Day Undo step. */
 export const attachGoal = (state: State, blockId: string, goalId: string | null, at: Instant): State => {
   const block = state.blocks.find((entry) => entry.id === blockId)
   if (block === undefined) throw new Error(`There is no block ${blockId} in the day.`)

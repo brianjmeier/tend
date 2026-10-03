@@ -1,8 +1,3 @@
-/**
- * `sessions.programs` read hostile (C8): the renderer's provider menu reads
- * every row through this decoder, so a malformed answer is refused whole,
- * never cast into a menu that says one thing and does another.
- */
 
 import { expect, test } from "bun:test"
 

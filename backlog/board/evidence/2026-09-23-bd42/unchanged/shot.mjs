@@ -1,15 +1,3 @@
-/**
- * The "without ?probe=pen the board is unchanged" shot: the fixture board
- * opened the way board-proof opens it (Planner, then Notifications rollout),
- * with no probe parameter, at one profile's size.
- *
- *   PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
- *   TEND_CHROMIUM=/opt/pw-browsers/chromium-1194/chrome-linux/chrome \
- *   node shot.mjs <harness base url> <out.png> <width> <height> mouse|touch
- *
- * Run once against a dev server of the base branch and once against the
- * head branch; the two PNGs are compared byte for byte (sha256.txt).
- */
 import { chromium } from "playwright"
 
 const [base, out, width, height, input] = process.argv.slice(2)

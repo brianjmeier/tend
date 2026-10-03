@@ -1,27 +1,3 @@
-/**
- * The preview: run Bun's bundler over a draft with the daemon's fences —
- * the entry for the daemon (`target: "bun"`, the SDK's three doors
- * external, `tend/testing` refused), the view for the browser (React, the
- * icons and the kit external; `node:`, the bare builtins and the daemon
- * SDK refused anywhere in the view's graph; `@ui/` resolved against the
- * shared ui roots the daemon probes; the served size bound) — and hand
- * back what it said, as a fact.
- *
- * It runs in a bounded child, never in this process: the daemon keeps its
- * own builds out of process because the bundler retains native memory per
- * build, and a copied station should not undo that. The child is the
- * script below, written next to the build output; it uses `Bun.build` with
- * plugins because the fences are refusals a command line cannot spell.
- *
- * This is a preview, not the activation, and not the daemon's compiler:
- * that lives in `apps/daemon/src/stations/station-view.ts` and
- * `station-build.ts`, reachable from copy-owned code only once CA-03 ships
- * its harness and documented command. Until then this mirrors its fences
- * (tables kept below, each naming its source) and differs in what it does
- * not do: the styles pipeline, and the full import chain in a refusal —
- * here the refusal names the importing file and the specifier. The load
- * receipt is the authority.
- */
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -33,37 +9,22 @@ import type { CompileFacts } from "./types"
 export type Compiler = (draft: { readonly directory: string }) => Promise<CompileFacts>
 
 export type BunCompilerOptions = {
-  /** The bun executable; absent uses the `bun` on PATH. */
   readonly bun?: string
   readonly timeoutMs?: number
   readonly maxOutputBytes?: number
 }
 
-/** The doors the daemon synthesizes for an entry (`station-build.ts`,
- *  `builtinModules`); anything else under `tend/` resolves as Bun resolves
- *  and fails with Bun's own sentence. */
 export const ENTRY_EXTERNALS: readonly string[] = ["tend", "tend/terminals", "tend/agents"]
-/** What the renderer serves a view at import time
- *  (`packages/protocol/src/station-view-surface.ts`, `STATION_VIEW_MODULES`). */
 export const VIEW_EXTERNALS: readonly string[] = ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "lucide-react", "tend/kit"]
-/** The daemon SDK a view may never reach (`DAEMON_SDK_SPECIFIERS`). */
 export const DAEMON_SDK_SPECIFIERS: readonly string[] = ["tend", "tend/terminals", "tend/agents", "tend/testing"]
-/** The user's shared component layer (`SHARED_UI_ALIAS`) and where the
- *  daemon looks for it: inside the tree first, then beside the stations
- *  root the directory sits under (`station-view-resolution.ts`). */
 export const SHARED_UI_ALIAS = "@ui/"
-/** What a built view may weigh (`MAXIMUM_STATION_VIEW_BYTES`). */
 export const MAXIMUM_STATION_VIEW_BYTES = 512 * 1024
-/** The daemon's sentence for an entry that imports its test kit. */
 export const TESTING_REFUSAL = "tend/testing serves your tests — a running station must not import it."
 
 export const MAXIMUM_DETAIL = 1_000
 
 const ANSI = /\u001b\[[0-9;]*m/g
 
-/** The bundler's own sentences — every `error:` line with the location
- *  beneath it — as one bounded line. Used when the child died instead of
- *  answering. */
 export const compileDetailOf = (output: string): string => {
   const lines = output.replace(ANSI, "").split("\n").map((line) => line.trim())
   const facts: string[] = []
@@ -79,7 +40,6 @@ export const compileDetailOf = (output: string): string => {
   return detail.length > MAXIMUM_DETAIL ? `${detail.slice(0, MAXIMUM_DETAIL - 1)}…` : detail
 }
 
-/** The tables the child fences with, handed over as its second argument. */
 export type PreviewTables = {
   readonly entry: string
   readonly view: string
@@ -92,15 +52,8 @@ export type PreviewTables = {
   readonly testingRefusal: string
 }
 
-/** The daemon's probe order for `@ui/…`: the carried copy inside the tree,
- *  then the `ui` directory beside the stations root the draft sits under. */
 export const sharedUiRootsFor = (directory: string): readonly string[] => [join(directory, ".tend-ui"), join(directory, "..", "..", "ui")]
 
-/**
- * The child. Plain JavaScript for `bun` to run, kept free of template
- * literals so it can live in one; it prints one JSON line — the
- * `CompileFacts` — and exits 0 whenever it could answer at all.
- */
 export const PREVIEW_WORKER = String.raw`
 const { builtinModules } = await import("node:module")
 const { realpath, stat } = await import("node:fs/promises")
@@ -240,8 +193,6 @@ const drain = async (stream: ReadableStream<Uint8Array>, maximum: number): Promi
   return new TextDecoder().decode(Buffer.concat(chunks))
 }
 
-/** One bounded child through `tend.manage`: this activation owns it, a
- *  timeout ends it, and retirement tears it down. */
 const runBounded = (
   tend: Pick<Tend, "manage">,
   argv: readonly string[],

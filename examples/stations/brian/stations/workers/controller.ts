@@ -19,54 +19,26 @@ export type {
 } from "./lib/worker-delegation";
 export type { WorkerRole } from "./lib/worker-roster";
 
-/* ————— pairing on Workers (docs/pairing-on-workers.md) ————— */
 
-/**
- * The draw the Workers region and desk read: the roster's projection plus
- * three plain facts per session — where its Files stand (`files`), what
- * its agent is pointing at (`reveal`) and what its monitors last said
- * (`monitors`, docs/worker-monitors.md). Absent on a projection built by
- * hand, so every reader treats them as optional.
- */
 export type WorkersDraw = WorkersProjection & {
-	/** The configured GitHub login, so a branch chip drops its owner prefix (R3). */
 	login?: string;
 	files?: Readonly<Record<string, DeskFiles>>;
 	reveal?: Readonly<Record<string, DeskReveal>>;
 	monitors?: MonitorFacts;
-	/** When each Worker last said it moved its own tree (DK-12). */
 	treeMoved?: Readonly<Record<string, string>>;
 };
 
-/** The draw: the roster's projection with its pairing facts (files,
- *  reveal), its monitors, and the folders its Workers are filed in.
- *  Folders are this station's own record — Tend core never reads a field
- *  of them (concepts.md). */
 export type WorkerRegion = WorkersDraw & {
 	folders?: FolderRecord;
-	/** Day's pending tidy proposals whose Worker still stands for their act (Q9): a row each, for the person to confirm or dismiss. */
 	tidy?: readonly DaySuggestion[];
-	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
 	asks?: readonly Ask[];
-	/** The catalog's names, for the intake's repository choice. */
 	repositories?: readonly string[];
-	/** The catalog's default repository, if it has one. */
 	defaultRepository?: string;
-	/** Where this station's workers run, in the setting's own word. */
 	machine?: string;
 };
 
-/** The root name a Worker's files are addressed by: its durable slot. */
 const rootNameOf = (slot: string): string => `worker:${slot}`;
 
-/**
- * The root a Worker's desk stands on, read off the roster: an isolated
- * Worker's managed clone, or the shared checkout it joined. `null` for a
- * Worker still provisioning (no workspace yet) and for a foreign one — a
- * session dragged in from elsewhere works in a checkout Tend never
- * provisioned, and the desk has no Files for it. No new configuration: the
- * roster already records the path per slot.
- */
 export const workerRoot = (
 	worker: Pick<WorkerSummary | RosterEntry, "slot" | "workspace">,
 ): DeskRoot | null => {
@@ -79,16 +51,9 @@ export const workerRoot = (
 	};
 };
 
-/** A foreign Worker — the one refusal with words of its own, kept apart
- *  from "no workspace yet". */
 export const isForeign = (worker: Pick<WorkerSummary | RosterEntry, "workspace">): boolean =>
 	worker.workspace !== undefined && worker.workspace.mode === "foreign";
 
-/**
- * The projection with its pairing facts: one `files` entry per Worker on
- * the board with a root, and the cues the backend holds for sessions still
- * here. Archived and departed Workers have left the board and get no entry.
- */
 export const withDeskFacts = (
 	projection: WorkersProjection,
 	sessions: readonly { id: string }[],

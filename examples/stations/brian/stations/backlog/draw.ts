@@ -1,4 +1,3 @@
-// draw.ts — the store as the daemon draws it: the rows with what only the draw adds (the refs the builder's session wears, the open ask to Brian, a wait on another party), the switches, the filter and the read's age. Imports asks, filters, presentation (types), view, lib/asks.
 
 import { askOnTicket, waitOnTicket } from "./asks"
 import { choicesOf, clauseDrawn, type Filters } from "./filters"
@@ -22,17 +21,14 @@ const rowWaitOf = (asks: readonly Ask[], row: Row): string | null => {
   return standing === null ? null : wordsOf(standing).text
 }
 
-/** Each ref once: what the ticket keeps first, then what its builder's session wears now. */
 const wornOnce = (refs: readonly WornRef[]): WornRef[] => refs.filter((ref, index) => refs.findIndex((other) => isSameRef(ref, other)) === index)
 
-/** What the draw reads beside the store: the filters file, the refs Workers' roster says a builder wears, the source's facets once read, the open asks, and the clock. */
 export type DrawWorld = {
   filters: Filters
   refsOf: (sessionId: string | null) => WornRef[]
   facets: Facets | null
   asks: readonly Ask[]
   now: () => number
-  /** The refinement prep as Backlog last published it (DAY-03). */
   refinement: Refinement
 }
 

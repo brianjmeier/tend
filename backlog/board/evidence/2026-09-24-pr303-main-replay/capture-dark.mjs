@@ -1,6 +1,3 @@
-/** Complete the existing PR #303 capture.mjs with dark iPad and phone states.
- * Run against the visual harness: node capture-dark.mjs <base-url> <output-dir>.
- * TEND_CHROMIUM may name an installed Chromium; no browser is downloaded. */
 import { chromium } from "playwright"
 import { join } from "node:path"
 

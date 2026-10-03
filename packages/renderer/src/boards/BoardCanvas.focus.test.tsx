@@ -1,8 +1,3 @@
-/**
- * A shape the host points at: the board frames it — or the element inside
- * an HTML page — and marks it for a moment, once per nonce. And a board a
- * desk opens fitted to its width, so only its height scrolls.
- */
 
 import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
@@ -37,7 +32,6 @@ const session = (boards: Record<string, BoardRecord>): TendBoardSession => ({
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 
-/** The test DOM measures nothing, so the sheet is the fallback 800×600. */
 const SHEET = { width: 800, height: 600 }
 
 const timersByHand = () => {
@@ -131,7 +125,6 @@ describe("a shape the host points at", () => {
     const fitted = it.viewBox()
     expect(it.shows(far)).toBe(true)
     expect(fitted[2]).toBeGreaterThan(800)
-    /* The board changing under the same request asks for nothing more. */
     it.rerender({ shape: "far", element: null, nonce: 1 }, { ...drawing, revision: 2 })
     expect(it.viewBox()).toEqual(fitted)
     it.rerender({ shape: "far", element: null, nonce: 2 })
@@ -163,7 +156,6 @@ describe("a shape the host points at", () => {
 
   test("names an element inside an HTML page: once the page has loaded, the element is framed and marked, not the page", async () => {
     const it = mount({ shape: "page", element: { selector: "#t" }, nonce: 1 })
-    /* The test DOM lays every element at the page's corner, with no size. */
     await waitFor(() => expect(it.mark()?.getAttribute("data-board-focus")).toBe("element"))
     expect(it.viewBox()).toEqual([page.x - 400, page.y - 300, 800, 600])
     expect(Number(it.mark()!.getAttribute("x"))).toBe(page.x - 4)
@@ -210,7 +202,6 @@ describe("a board opened to its width", () => {
     expect(opened.scale).toBeCloseTo(720 / 1440, 10)
     expect(opened.x).toBeCloseTo(40, 8)
     expect(opened.y).toBeCloseTo(40, 8)
-    /* A drawing that fits the sheet at that width stands centered. */
     expect(widthCamera([{ id: "a", kind: "rect", x: 0, y: 0, w: 1440, h: 100 }], SHEET)).toEqual({ scale: 0.5, x: 40, y: 275 })
     expect(widthCamera([], SHEET)).toEqual({ x: 0, y: 0, scale: 1 })
 
@@ -219,7 +210,6 @@ describe("a board opened to its width", () => {
     const svg = () => view.getByRole("img", { name: /tall|other/ })
     const viewBox = () => svg().getAttribute("viewBox")!.split(" ").map((value) => Number(Number(value).toFixed(6)))
     expect(viewBox()).toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
-    /* Fit and ⇧1 fit the same width the board opened on. */
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
     expect(viewBox()).not.toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
     fireEvent.click(view.getByRole("button", { name: "Fit the drawing" }))

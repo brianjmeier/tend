@@ -100,8 +100,6 @@ describe("capture resolves the declared alias once and stores the canonical targ
     const root = access.roots[0]!
     if (root.kind !== "external") throw new Error("expected an external root")
     expect(root.anchor).toBe(realpathSync(target))
-    /* The state directory itself may sit behind the platform's /var alias:
-       an owned root still lands relative to the canonical directory. */
     const ownedStateDir = await captureTranscriptAccess({ stateDir, roots: [stateDir], epoch: 5 })
     expect(ownedStateDir.roots).toEqual([{ kind: "owned", relative: "" }])
   })

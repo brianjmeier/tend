@@ -1,5 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 07 contrast: the Claude desk's + starts a NEW conversation on its own agent, Claude Code. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   await page.locator("aside[aria-label=Sidebar]").getByRole("button", { name: "Add to Claude desk" }).click()

@@ -1,22 +1,3 @@
-// workflow-board.ts — what Workers draws on the orchestrator's board for its
-// workflow. The rules, countable:
-//
-//  1. Workers writes a node box's `link` and `color`, nothing else of it.
-//  2. A node box links the sub-Worker standing in it — the one who entered
-//     first — else the last one who stood there, so a finished node still
-//     opens its Worker. Every other Worker who stood there is a chip under
-//     the box, linked to its session and coloured by its own stay.
-//  3. Colour: `muted` pending · `accent` working · `green` done · `brick`
-//     failed (a last stay whose outcome starts with "fail").
-//  4. One arrow per (from, to) pair: the board's own when someone drew one,
-//     else one Workers adds when a Worker took that hop. A taken arrow is
-//     `green`; one Workers drew is `amber` until taken. An untaken board
-//     arrow is left alone, and an arrow's text is never Workers'.
-//  5. Workers never writes text the person typed, positions or sizes of their
-//     shapes, and never removes a shape it did not add. Its own shapes — the
-//     frame, its caption, the owner card, the chips — it may move or remove,
-//     and never adds the frame or the owner card back once the person
-//     removed them.
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
 import { readWholeBoard } from "tend/kit";
 
@@ -40,9 +21,6 @@ const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && 
 
 const prefix = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}`;
 
-/** Rules 1 and 5 in one place: the ops that bring a shape to what Workers
- *  wants of it — the fields that differ in one set, the link when it differs
- *  (null: no link) — and nothing more. */
 const bringTo = (shape: BoardShape, want: { readonly fields?: Readonly<Record<string, unknown>>; readonly link?: string | null }): BoardOp[] => {
 	const held = shape as unknown as Readonly<Record<string, unknown>>;
 	const differing = Object.entries(want.fields ?? {}).filter(([key, value]) => (key === "color" ? colourOf(shape) : held[key]) !== value);
@@ -52,12 +30,9 @@ const bringTo = (shape: BoardShape, want: { readonly fields?: Readonly<Record<st
 	return [...ops, { op: "link", id: shape.id, session: want.link }];
 };
 
-/* ————— nodes and their chips (rules 1–3) ————— */
 
-/** The session a node's box opens: the first standing, else the last who stood. */
 const boxSession = (node: WorkflowNode): string | null => occupantsOf(node)[0] ?? node.stays.at(-1)?.session ?? null;
 
-/** Everyone else who stood in the node, once each, by their latest stay. */
 const chippedStays = (node: WorkflowNode): Stay[] => {
 	const box = boxSession(node);
 	const latest = new Map<string, Stay>();
@@ -69,7 +44,6 @@ export const chipShapeId = (record: Pick<WorkflowRecord, "owner">, node: Workflo
 
 const CHIP = { h: 56, gap: 8 } as const;
 
-/** A chip is as wide as its node's box, side by side under it. */
 const chipBox = (box: Box, index: number): Box => ({ x: box.x + index * (box.w + CHIP.gap), y: box.y + box.h + CHIP.gap, w: box.w, h: CHIP.h });
 
 const isChipOf = (record: WorkflowRecord, node: WorkflowNode) => (shape: BoardShape): boolean => shape.id.startsWith(`${prefix(record)}-${node.id}-`);
@@ -91,7 +65,6 @@ const nodeOps = (record: WorkflowRecord, node: WorkflowNode, shape: BoardShape, 
 	return [...own, ...removed, ...chips];
 };
 
-/* ————— arrows (rule 4) ————— */
 
 export const arrowShapeId = (record: Pick<WorkflowRecord, "owner">, from: string, to: string): string => `${prefix(record)}-${from}-${to}`;
 
@@ -109,7 +82,6 @@ const edgeOps = (edge: WorkflowEdge, from: WorkflowNode, to: WorkflowNode, shape
 	return colour === null ? [] : bringTo(shape, { fields: { color: colour } });
 };
 
-/* ————— the frame, its caption and the owner card (rule 5) ————— */
 
 export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-frame`;
 export const captionShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-caption`;
@@ -119,7 +91,6 @@ const FRAME_PAD = 28;
 const OWNER_CARD = { w: 184, h: 64, gap: 24 } as const;
 const CAPTION_INSET = { x: 12, y: 6 } as const;
 
-/** The node boxes and the chips under them, padded; null when no node box is on the board. */
 const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
 	const boxes = record.nodes.flatMap((node) => {
 		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
@@ -135,7 +106,6 @@ const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
 
 const captionAt = (frame: Box) => ({ x: frame.x + CAPTION_INSET.x, y: frame.y + CAPTION_INSET.y });
 
-/** The frame and its caption: added behind everything at first, re-fitted to the boxes on every draw, never added back once removed. */
 const frameOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] => {
 	if (record.frame === "removed") return [];
 	const existing = board.shapes.find((shape) => shape.id === frameShapeId(record));
@@ -151,7 +121,6 @@ const frameOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] 
 	return [...bringTo(existing, { fields: bounds }), ...(caption === undefined ? [] : bringTo(caption, { fields: { ...captionAt(bounds), text: name } }))];
 };
 
-/** The owner card under the frame's left edge, linked to the orchestrator: the one who runs the workflow is a tap away too. */
 const ownerOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] => {
 	if (record.ownerCard === "removed") return [];
 	const id = ownerShapeId(record);
@@ -164,7 +133,6 @@ const ownerOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] 
 	return bringTo(existing, { fields: { x: at.x, y: at.y }, link: record.owner });
 };
 
-/** The ops that bring the board to what the record says, and nothing more. */
 const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
 	const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
 	const nodes = new Map(record.nodes.map((node) => [node.id, node]));
@@ -183,7 +151,6 @@ const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
 	return bounds === null ? own : [...frameOps(record, board, bounds), ...own, ...ownerOps(record, board, bounds)];
 };
 
-/** What the record should say of its own shapes once `ops` landed: one the draw added is `drawn`; one that was drawn and the board no longer holds was the person's removal. */
 export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readonly BoardOp[]): Pick<WorkflowRecord, "frame" | "ownerCard"> => {
 	const after = (held: OwnShape | undefined, id: string): OwnShape | undefined => {
 		if (held === "removed") return held;
@@ -194,7 +161,6 @@ export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readon
 	return { ...opt("frame", after(record.frame, frameShapeId(record))), ...opt("ownerCard", after(record.ownerCard, ownerShapeId(record))) };
 };
 
-/** Rule 5's other half: a box that stops being a node loses only what Workers gave it, and its chips go. */
 const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], board: Board): BoardOp[] =>
 	nodes.flatMap((node): BoardOp[] => {
 		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
@@ -205,7 +171,6 @@ const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], boar
 export const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
 	readWholeBoard(tend, { session: record.owner, board: record.board });
 
-/** Read the orchestrator's board and patch it to the record. */
 export const drawWorkflow = async (tend: Pick<Tend, "board">, record: WorkflowRecord, released: readonly WorkflowNode[] = []): Promise<{ ops: BoardOp[]; board: Board }> => {
 	const board = await readWorkflowBoard(tend, record);
 	const ops = [...releaseOps(record, released, board), ...workflowOps(record, board)];

@@ -1,8 +1,3 @@
-/**
- * Tend's switch note read hostile: the renderer shows each program it names
- * as its mark, model and effort, so the facts beside the words are decoded
- * exactly — a mark is path data or nothing, a name one bounded line.
- */
 
 import { expect, test } from "bun:test"
 

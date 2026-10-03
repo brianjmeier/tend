@@ -1,14 +1,3 @@
-/**
- * The Workers page and desk after pairing landed (docs/pairing-on-workers.md),
- * in happy-dom over a draw built by hand: a row has one destination — its
- * Worker's desk, here on press, beside on ▣, a new tab on ⌘-click; a
- * Worker whose agent cued wears the cue as a chip, never a jump; the `Desk`
- * export is the Worker desk over that Worker's own root — its name
- * over `Worker · machine · repo · branch`, its clone's tree, every call
- * naming its root — and a Worker without a workspace has no Files. The
- * presentation titles each Worker's desk with the Worker's own name, so a
- * desk tab never prints the session id.
- */
 
 import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
@@ -87,8 +76,6 @@ const stageOf = (
   openSession: (id, how) => sessions.push({ id, how }),
 })
 
-/** The kit hooks the page reads (`useStationView`, `useSessionAffordances`)
- *  need the shell's runtime around the region. */
 const runtime: TendViewRuntime = {
   station: { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"],
   titleId: "workers-title",
@@ -167,11 +154,7 @@ test("a board shape's New worker lets the draft that stood before it go once the
   expect(calls.filter((call) => call.action === "discardDraft")).toEqual([{ action: "discardDraft", input: { slot: "earlier-slot" } }])
 })
 
-/* ————— the page ————— */
 
-/** The station's own settings as the shell lends them: the schema and
- *  values a station declares, plus the two hands — save the file, or hand
- *  the refusal to an agent. */
 const settingsStage = (
   values: Readonly<Record<string, unknown>>,
   configure: (next: Readonly<Record<string, unknown>>) => void = () => {},
@@ -258,20 +241,16 @@ describe("the Workers page", () => {
         <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf(opened, sessions)} />
       </TendViewProvider>,
     )
-    /* The cue is a chip after repo · branch — read from the draw's reveal, keyed by session. */
     const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
     expect(within(fixRow).getByText("reveal · focus.tsx · lines 127–130")).toBeDefined()
     expect(within(fixRow).getByText("tend")).toBeDefined()
     const bareRow = view.getByText("Dragged in from elsewhere").closest("[role=button]") as HTMLElement
     expect(within(bareRow).queryByText(/^reveal · /)).toBeNull()
-    /* Opening a Worker IS pairing with it, so no row verb says so. */
     expect(within(fixRow).queryByRole("button", { name: "Pair" })).toBeNull()
 
-    /* The row's own press opens this Worker's desk in the focused pane. */
     fireEvent.click(fixRow)
     expect(opened).toEqual([{ key: sessionKey(fix.id), how: "replace" }])
 
-    /* ▣ puts the same desk beside it, and ⌘-click opens it as a new tab. */
     fireEvent.click(within(fixRow).getByRole("button", { name: "Open beside" }))
     fireEvent.click(fixRow, { metaKey: true })
     expect(opened).toEqual([
@@ -279,18 +258,10 @@ describe("the Workers page", () => {
       { key: sessionKey(fix.id), how: "beside" },
       { key: sessionKey(fix.id), how: "tab" },
     ])
-    /* Never a session tab, and the key is the one every entry point spells
-       for a session (DK-09), so ⌘K and the sidebar land on this same tab. */
     expect(sessions).toEqual([])
-    /* Nothing was asked of the daemon for the page. */
     expect(d.calls).toEqual([])
   })
 
-  /* By state folds by what a row means to Brian (WK-01), not by whether a
-     process is alive: an ask, a run, a finished lane and a lane left for a
-     week stand under four plates, the Done and Idle plates' headers archive
-     all of theirs, counted, through the station's archive (review 2 q4), the
-     Idle plate says its rule (q3), and a Done row's Archive is a row verb. */
   test("plates by work — Needs you · Working · Done · Idle — Archive all N on Done and Idle archives each of its slots, Idle says its rule, a Done row offers Archive", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
@@ -312,25 +283,17 @@ describe("the Workers page", () => {
         <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    /* The plates, in order, each counting its rows. */
     const plates = view.getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)
     expect(plates).toEqual(["Needs you1", "Working1", "Done1", "Idle2"])
-    /* The asking row's second line is the question itself (ledger 127). */
     const asksRow = view.getByText("Which schema?").closest("[role=button]") as HTMLElement
     expect(within(asksRow).getByText("Which schema should the migration target?")).toBeDefined()
-    /* The branch chip is the branch's tail, not the whole path (WK-04), less Brian's own login (R3). */
     expect(within(asksRow).getByText("the-4932-review-bot")).toBeDefined()
-    /* A Done row's Archive is its lead act (R8): a glyph AT REST in the
-       lead slot, the ⋯ beside it, rename and open beside behind hover to
-       their left — never a four-glyph cluster. A Working row has no Archive. */
     const doneRow = view.getByText("Inspect the trace").closest("[role=button]") as HTMLElement
     expect(within(doneRow).queryByRole("button", { name: "Archive" })).toBeNull()
     expect(within(doneRow).queryByRole("button", { name: "Rename" })).toBeNull()
     expect(within(doneRow).getByRole("button", { name: "Open beside" }).closest(".opacity-0")).toBeNull()
     const runsRow = view.getByText("Upgrade Bun").closest("[role=button]") as HTMLElement
     expect(within(runsRow).queryByRole("button", { name: "Archive" })).toBeNull()
-    /* The ⋯ stands at rest on every row with a session, faint, and the age
-       is still the grid's third cell on each (DK-05). */
     for (const each of [asksRow, runsRow, doneRow]) {
       const more = within(each).getByRole("button", { name: "More" })
       expect(more.closest(".opacity-0")).toBeNull()
@@ -339,23 +302,14 @@ describe("the Workers page", () => {
       expect((each.children[2] as HTMLElement).className).toContain("tabular-nums")
       expect(each.children[1]!.contains(more)).toBe(true)
     }
-    /* The Idle plate states its rule beside its name. */
     expect(view.getByText(`nothing said for ${IDLE_DAYS}d`)).toBeDefined()
-    /* Archive all is a glyph whose words carry its count (R4), on Done and
-       Idle, nowhere else; the Idle one archives each idle slot, and no other. */
     expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 1", ""], ["Archive all 2", ""]])
     fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
     await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-idle-a", "slot:s-w-idle-b"]))
-    /* And the Done plate's Archive all sweeps the same slot. */
     fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
     await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-idle-a", "slot:s-w-idle-b", "slot:s-w-done"]))
   })
 
-  /* Review 2.4 / 2.7: a child's ask bubbles to its parent's row — the
-     parent stands under Needs you, amber, and says the count — and the
-     asking row itself shows Answer without a hover, which opens its desk
-     the way pressing the row does. The parent, amber for its child, has
-     no Answer of its own: the child's row carries it. */
   test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const parent: Session = { ...session("w-parent", "Extract sprint grooming"), lastActiveAt: hours(2) }
@@ -375,30 +329,22 @@ describe("the Workers page", () => {
         <WorkersView draw={region} sessions={[parent, asks, quiet]} frame={null} dispatch={daemon().dispatch} stage={stageOf(opened, [])} />
       </TendViewProvider>,
     )
-    /* One plate: Needs you, holding the parent. */
     expect(view.getAllByRole("button", { expanded: true }).filter((button) => button.textContent?.startsWith("Needs you")).map((plate) => plate.textContent)).toEqual(["Needs you1"])
     const parentRow = view.getByText("Extract sprint grooming").closest("[role=button]") as HTMLElement
     expect(within(parentRow).getByText("needs you · 1 of 2")).toBeDefined()
     expect(within(parentRow).queryByRole("button", { name: "Answer" })).toBeNull()
-    /* The asking child's Answer is drawn without a hover and opens its desk. */
     const childRow = view.getByText("deadline worker").closest("[role=button]") as HTMLElement
     const answer = within(childRow).getByRole("button", { name: "Answer" })
     expect(answer.closest(".opacity-0")).toBeNull()
-    /* As the row's lead verb (kit F1), not a hover forced on: the row wears
-       no hover wash and the maintenance glyphs stay hidden at rest — the ⋯
-       alone stands beside the lead (R8). */
     expect(childRow.className.split(" ")).not.toContain("bg-hover")
     expect(within(childRow).queryByRole("button", { name: "Rename" })).toBeNull()
     expect(within(childRow).getByRole("button", { name: "More" }).closest(".opacity-0")).toBeNull()
     fireEvent.click(answer)
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
-    /* The quiet sibling neither asks nor answers. */
     const quietRow = view.getByText("spike worker").closest("[role=button]") as HTMLElement
     expect(within(quietRow).queryByRole("button", { name: "Answer" })).toBeNull()
   })
 
-  /* WK-03: the ⋯ menu is one right-click away; the row's words are not
-     for selecting; the whole name and the whole branch ride as tooltips. */
   test("right-click on a row opens the session menu at the pointer instead of WebKit's own, and the row's words carry their tooltips unselectable", () => {
     const menus: Array<{ id: string; at: { x: number; y: number } }> = []
     const stage: RegionStage = { ...stageOf([], []), sessionMenu: (id, at) => menus.push({ id, at }) }
@@ -409,7 +355,6 @@ describe("the Workers page", () => {
       </TendViewProvider>,
     )
     const row = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
-    /* fireEvent answers false when the default was prevented — WebKit's menu never shows. */
     expect(fireEvent.contextMenu(row, { clientX: 240, clientY: 96 })).toBe(false)
     expect(menus).toEqual([{ id: fix.id, at: { x: 240, y: 96 } }])
     expect(row.className.split(" ")).toContain("select-none")
@@ -417,8 +362,6 @@ describe("the Workers page", () => {
     expect(view.getByText("the-4932-review-bot").getAttribute("title")).toBe("feature/brian/the-4932-review-bot")
   })
 
-  /* R1: a monitored Worker wears one chip over all its monitors, never one
-     per monitor; the monitors themselves stand in the chip's title. */
   test("a Worker's monitors fold into one chip that names each in its title, worded only when one alerts", () => {
     const monitor = (id: string, name: string, status: "ok" | "alert") => ({ id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3 })
     const view = render(
@@ -429,15 +372,11 @@ describe("the Workers page", () => {
     const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
     const chip = within(fixRow).getByText("1 of 3 alert")
     expect(chip.getAttribute("title")).toBe("ci · ok\nlint · alert\ndeploy · ok")
-    /* Amber once one needs a look (R1) — the chip's own tone, through the kit. */
     expect(chip.getAttribute("data-tone")).toBe("amber")
     expect(within(fixRow).queryByText(/^monitor · /)).toBeNull()
     expect(within(fixRow).queryByText("lint")).toBeNull()
   })
 
-  /* R3: the draw says whose login the branches carry; the chip drops it
-     and keeps the whole branch as its title, and By branch still folds on
-     the whole branch, never the chip. */
   test("the branch chip drops Brian's own login and caps, the title and the By branch plate keep the whole branch", () => {
     const branch = "brian/the-4932-rework-the-pr-reason-lines-and-such"
     const workers = [worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/clones/fix", repository: "tend", branch })]
@@ -451,8 +390,6 @@ describe("the Workers page", () => {
     expect(view.getByRole("button", { expanded: true }).textContent).toBe(`${branch}1`)
   })
 
-  /* Fable's missed list: the two Clear presses were the page's only worded
-     presses without a glyph. Both wear ✕ now, and both still archive. */
   test("Clear on a lost launch and Clear failed (N) in the header carry a glyph and archive the slot", async () => {
     const lost: WorkerSummary = { ...worker("s-lost", "w-lost", "Port the guards", undefined), sessionId: null, state: "failed", failure: { at: fix.createdAt!, message: "spawn refused" } }
     const region = draw({
@@ -462,7 +399,6 @@ describe("the Workers page", () => {
       reveal: {},
     })
     const d = daemon()
-    /* The header's verbs live in the shell's title slot; the harness lends one. */
     const titleActions = document.createElement("span")
     document.body.append(titleActions)
     const view = render(
@@ -480,8 +416,6 @@ describe("the Workers page", () => {
     titleActions.remove()
   })
 
-  /* Optimistic by default: the row leaves at the press, before the station
-     answers, and comes back beside the refusal when it says no. */
   test("Clear takes the row off the page at once and puts it back with the refusal", async () => {
     const lost: WorkerSummary = { ...worker("s-lost", "w-lost", "Port the guards", undefined), sessionId: null, state: "failed", failure: { at: fix.createdAt!, message: "spawn refused" } }
     const region = draw({
@@ -503,9 +437,6 @@ describe("the Workers page", () => {
     expect(view.getByText("The clone is still in use.")).toBeDefined()
   })
 
-  /* REL-14: a Worker with sub-Workers leaves with all of them at the
-     press — off this page and, through the shell, off every other surface —
-     while the station archives the subtree; a refusal brings it all back. */
   test("archiving a Worker takes it and its sub-Workers off every surface at the press, and a refusal brings them back with the reason", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const lead: Session = { ...session("w-lead", "Ship the importer"), lastActiveAt: hours(13) }
@@ -538,8 +469,6 @@ describe("the Workers page", () => {
     expect(view.getByText("The clone holds unpushed work.")).toBeDefined()
   })
 
-  /* WK-03: a set of rows, built from the focused row by shift-click or
-     ⇧↓, archived once from the strip over the plates. */
   test("shift-click selects a range from the focused row, the strip's Archive archives each slot, ⇧↓ extends, Esc clears", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const names = ["Alpha", "Bravo", "Charlie", "Delta"]
@@ -560,8 +489,6 @@ describe("the Workers page", () => {
     )
     const rowOf = (name: string) => view.getByText(name).closest("[role=button]") as HTMLElement
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
-    /* Focus Alpha (the shell hears it, A7a), then shift-click Charlie: the
-       range is Alpha … Charlie, drawn selected, and nothing opened. */
     act(() => rowOf("Alpha").focus())
     expect(focusedRows).toEqual([all[0]!.id])
     fireEvent.mouseDown(rowOf("Charlie"), { shiftKey: true })
@@ -569,14 +496,11 @@ describe("the Workers page", () => {
     const strip = view.getByRole("toolbar", { name: "Selection" })
     expect(within(strip).getByText("3 selected")).toBeDefined()
     expect(names.map((name) => rowOf(name).hasAttribute("data-selected"))).toEqual([true, true, true, false])
-    /* The ring followed the press to Charlie, so ⇧↓ goes on from there: the
-       range grows one row down and the ring moves with it. */
     expect(document.activeElement).toBe(rowOf("Charlie"))
     fireEvent.keyDown(rowOf("Charlie"), { key: "ArrowDown", shiftKey: true })
     expect(document.activeElement).toBe(rowOf("Delta"))
     expect(within(strip).getByText("4 selected")).toBeDefined()
     expect(names.map((name) => rowOf(name).hasAttribute("data-selected"))).toEqual([true, true, true, true])
-    /* Esc lets it go; a fresh shift-click without a focused anchor selects the row alone. */
     fireEvent.keyDown(rowOf("Delta"), { key: "Escape" })
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
     expect(names.some((name) => rowOf(name).hasAttribute("data-selected"))).toBe(false)
@@ -586,21 +510,15 @@ describe("the Workers page", () => {
     fireEvent.mouseDown(rowOf("Bravo"), { shiftKey: true })
     fireEvent.click(rowOf("Bravo"), { shiftKey: true })
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByText("3 selected")).toBeDefined()
-    /* Esc lets the set go with the ring on Bravo; a shift-click up to Alpha
-       selects the two, and Archive from the strip archives each slot in
-       order. */
     expect(document.activeElement).toBe(rowOf("Bravo"))
     fireEvent.keyDown(rowOf("Bravo"), { key: "Escape" })
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
     fireEvent.mouseDown(rowOf("Alpha"), { shiftKey: true })
     fireEvent.click(rowOf("Alpha"), { shiftKey: true })
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByText("2 selected")).toBeDefined()
-    /* (Each Idle row carries its own Archive; the strip's is the one over the set.) */
     fireEvent.click(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Archive" }))
     await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-bravo"]))
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
-    /* ⌫ on a row archives the set, not the shell's one focused row: the key
-       never reaches the window the shell listens on. */
     let reachedWindow = 0
     const count = () => reachedWindow++
     window.addEventListener("keydown", count)
@@ -615,7 +533,6 @@ describe("the Workers page", () => {
 
 })
 
-/* ————— what the shell may print about this station ————— */
 
 describe("the presentation", () => {
   test("titles each Worker's desk with the Worker's own name and targets that desk, so a desk tab never prints the session id and the sidebar lands on the desk", () => {
@@ -626,8 +543,6 @@ describe("the presentation", () => {
       [fix.id, "Fix the wheel focus ring", { desk: sessionKey(fix.id) }],
       [bare.id, "Dragged in from elsewhere", { desk: sessionKey(bare.id) }],
     ])
-    /* No row is titled with a join key, and none targets the bare session:
-       the desk composes the conversation, so nothing is lost on the way. */
     for (const row of rows) {
       expect(row.title).not.toBe(row.id)
       expect("session" in row.target).toBe(false)
@@ -635,7 +550,6 @@ describe("the presentation", () => {
   })
 })
 
-/* ————— the desk ————— */
 
 const deskProps = (staged: string, d: ReturnType<typeof daemon>, opened: Array<{ key: string; how: string | undefined }> = []): DeskProps<WorkerRegion, WorkerCard> => ({
   draw: draw(),
@@ -656,7 +570,6 @@ const rememberingFiles = (props: DeskProps<WorkerRegion, WorkerCard>): DeskProps
   })),
 })
 
-/* ————— done: the Worker's word, and Brian's call at the head of its conversation ————— */
 
 function HeadConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode; readonly attach?: () => string | null }) {
   return <div data-conversation={sessionId}>{head}</div>
@@ -794,8 +707,6 @@ describe("a Worker that said it is done", () => {
     expect(row.closest("[data-plate]")?.getAttribute("data-plate") ?? view.getByText("Needs you")).toBeTruthy()
   })
 
-  /* Done is not the end (2026-09-30): pushed or merged, the person may still
-     follow up in the same session, so nothing offers to end it. */
   test("its desk leads the conversation with the ask: the summary and — with a PR — Babysit here, the station's own verb; nothing offers to end the session", async () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(42)} Conversation={HeadConversation} />)
@@ -833,7 +744,6 @@ describe("a Worker that said it is done", () => {
 
 })
 
-/* ————— R10: a row that needs you carries the ask and takes the answer ————— */
 
 describe("a row that needs you carries the ask and takes the answer (R10)", () => {
   afterEach(() => setScreenWidth(1440))
@@ -850,7 +760,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     files: {},
     reveal: {},
   })
-  /** The station's `answer`, recorded; a refusal when the test says so. */
   const answering = (refuse: string | null = null) => {
     const calls: Array<Record<string, unknown>> = []
     let release: (() => void) | null = null
@@ -869,8 +778,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const asks = asking("w-scope", "Previews V2 Prototyping Reuse", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: [{ value: "dashboard", label: "dashboard-only" }, { value: "shared-worker", label: "shared with the notifications worker" }] }, "reading the ticket")
     const a = answering()
     const opened: Array<{ key: string; how: string | undefined }> = []
-    /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
-       and its default is proven once, in the kit's tip.test.tsx. */
     const view = render(standKit(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
@@ -878,13 +785,10 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
       { tipDelay: 0 },
     ))
     const row = rowOf(view, "Previews V2 Prototyping Reuse")
-    /* The ask, not the hand, is the second line — in ink. */
     const hand = row.querySelector("[data-hand]") as HTMLElement
     expect(hand.textContent).toBe("Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?")
     expect(hand.className).toContain("text-ink")
     expect(within(row).queryByText("reading the ticket")).toBeNull()
-    /* No Answer lead on line one; the options are line two's end, each cut
-       at 16 characters with the whole option as its tooltip. */
     expect(within(row).queryByRole("button", { name: "Answer" })).toBeNull()
     const lead = row.querySelector("[data-hand-lead]") as HTMLElement
     expect(hand.nextElementSibling).toBe(lead)
@@ -897,22 +801,14 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     })
     expect([...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)).toContain("shared with the notifications worker")
     expect(presses[0]!.querySelector("svg")).not.toBeNull()
-    /* Pressing an option answers that request with that option, through the
-       station's `answer`; the row is busy while it is in flight and did
-       not open. */
     fireEvent.click(presses[1]!)
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r1", answer: { kind: "choice", value: "shared-worker" } }]))
-    /* A busy press drops its tooltip for the reason's native title, so the
-       pressed options are fresh elements. */
     const working = within(lead).getAllByRole("button")
     expect(working[0]!.getAttribute("aria-busy")).toBe("true")
     expect((working[0]! as HTMLButtonElement).disabled).toBe(true)
     expect(opened).toEqual([])
     await act(async () => a.release())
     await waitFor(() => expect(working[0]!.getAttribute("aria-busy")).not.toBe("true"))
-    /* The ask still stands until the draw says so — nothing is faked — but
-       an answered ask stays answered: no second press until the glance
-       carries the next request. */
     expect(row.querySelector("[data-hand-lead]")).not.toBeNull()
     expect((working[0]! as HTMLButtonElement).disabled).toBe(true)
     view.rerender(
@@ -923,7 +819,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const after = rowOf(view, "Previews V2 Prototyping Reuse")
     expect(after.querySelector("[data-hand-lead]")).toBeNull()
     expect(within(after).getByText("working")).toBeDefined()
-    /* The row's own click still opens the desk. */
     fireEvent.click(after)
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
   })
@@ -940,7 +835,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(within(lead).getAllByRole("button").map((press) => press.textContent || press.getAttribute("aria-label"))).toEqual(["a", "b", "More options"])
     fireEvent.click(within(lead).getByRole("button", { name: "More options" }))
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
-    /* Exactly three stand as three. */
     const three = asking("w-three", "Three lanes", "Which lane?", { requestId: "r2", kind: "select", options: [{ value: "a", label: "a" }, { value: "b", label: "b" }, { value: "c", label: "c" }] })
     view.rerender(
       <TendViewProvider runtime={runtime}>
@@ -948,9 +842,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
       </TendViewProvider>,
     )
     expect(within(rowOf(view, "Three lanes").querySelector("[data-hand-lead]") as HTMLElement).getAllByRole("button").map((press) => press.textContent)).toEqual(["a", "b", "c"])
-    /* A select that also takes the person's own words says so on the glance
-       (`allowFreeform`), never as an option of its own: the words are the
-       desk's — the ⋯ stands for them (ledger 269). */
     const freeform = asking("w-free", "Free lanes", "Which lane?", { requestId: "r3", kind: "select", options: [{ value: "a", label: "a" }, { value: "b", label: "b" }, { value: "c", label: "c" }], allowFreeform: true })
     view.rerender(
       <TendViewProvider runtime={runtime}>
@@ -1025,8 +916,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     view.unmount()
 
     const b = answering()
-    /* A second dialog is a new request. Reusing r40 after remount would
-       correctly preserve the accepted answer until the draw clears it. */
     const next = asking("w-multi", "Multi lane", "Which lanes?", { requestId: "r40-next", kind: "select", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], allowFreeform: true, multiple: true })
     const second = render(
       <TendViewProvider runtime={runtime}>
@@ -1087,7 +976,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const leadOf = () => rowOf(view, "Swap it").querySelector("[data-hand-lead]") as HTMLElement
     fireEvent.click(within(leadOf()).getByRole("radio", { name: "A" }))
     fireEvent.input(within(leadOf()).getByRole("textbox", { name: "Why?" }), { target: { value: "because" } })
-    /* A different request replaces it: the old entries do not ride along. */
     view.rerender(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={regionOf([second])} sessions={[second]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
@@ -1096,7 +984,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     await waitFor(() => expect((within(leadOf()).getByRole("radio", { name: "A" }) as HTMLInputElement).checked).toBe(false))
     expect((within(leadOf()).getByRole("textbox", { name: "Why?" }) as HTMLInputElement).value).toBe("")
     expect((within(leadOf()).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
-    /* The same request refused keeps every entry for the retry. */
     const b = answering("the daemon said no")
     view.rerender(
       <TendViewProvider runtime={runtime}>
@@ -1117,8 +1004,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const first = asking("w-stale", "Stale lane", "First?", { requestId: "r60", kind: "select", options })
     const second = asking("w-stale", "Stale lane", "Second?", { requestId: "r61", kind: "select", options })
     const a = answering()
-    /* This renderer follows a session's next address only after it answered
-       there; a stale answer must not count as one. */
     const followsAfterAnswer = (requestId: string) => askFollowThrough.addressToFollow("w-stale", { requestId, open: "https://follow.example.test" })
     const view = render(
       <TendViewProvider runtime={runtime}>
@@ -1141,8 +1026,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.click(press())
     await waitFor(() => expect(a.calls).toHaveLength(2))
     expect(a.calls[1]).toMatchObject({ requestId: "r61" })
-    /* The replacement's own answer does count: this renderer follows the
-       next address once. */
     await act(async () => a.release())
     await waitFor(() => expect(followsAfterAnswer("probe-answered")).toBe("https://follow.example.test"))
   })
@@ -1209,14 +1092,10 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.click(third())
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r7", answer: { kind: "choice", value: verdicts[2]!.value } }]))
     await act(async () => a.release())
-    /* Answered once: another verdict does not wake for the same request —
-       the daemon would only say it is no longer pending. */
     await waitFor(() => expect(third().getAttribute("aria-busy")).not.toBe("true"))
     expect((within(lead).getByRole("button", { name: "Refuse" }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(within(lead).getByRole("button", { name: "Refuse" }))
     expect(a.calls).toHaveLength(1)
-    /* A glance with no verdicts (an older daemon's) sends the person to the
-       desk rather than guess at a yes or a no. */
     const bare = asking("w-bare", "Bare permission", "Run it?", { requestId: "r8", kind: "permission" })
     view.rerender(
       <TendViewProvider runtime={runtime}>
@@ -1249,7 +1128,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.click(within(lead).getByRole("button", { name: "Yes" }))
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: resting.id, requestId: "ask:split", answer: { kind: "choice", value: "Yes" } }]))
     await act(async () => a.release())
-    /* The wait: the place in the word, no attention, a reply field for Brian's paste. */
     const wait = rowOf(view, "Export builder")
     expect(within(wait).getByText("Asked on THE-2")).toBeDefined()
     expect(wait.querySelector("[data-state]")?.getAttribute("data-state")).toBe("settled")
@@ -1271,7 +1149,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: permission.id, requestId: "r10", answer: { kind: "choice", value: "permit-once" } }]))
     await act(async () => a.release())
     expect(opened).toEqual([])
-    /* The glance carries the secret with its address: opened once, here. */
     const address = "https://accounts.google.com/o/oauth2/auth?client_id=fake"
     const secret = asking("w-gcloud", "Read the staging bucket", "Paste the Google authorization code", { requestId: "r11", kind: "secret", open: address })
     view.rerender(
@@ -1289,7 +1166,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     await act(async () => a.release())
     await waitFor(() => expect(field.value).toBe(""))
     expect(row().textContent).not.toContain("4/0AX-code")
-    /* Re-drawn, the same ask opens nothing twice. */
     view.rerender(
       <TendViewProvider runtime={doorway}>
         <WorkersView draw={regionOf([secret])} sessions={[secret]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
@@ -1317,9 +1193,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(field.getAttribute("placeholder")).toBe("Reply…")
     const reply = field.closest("[data-reply]") as HTMLElement
     expect(reply.lastElementChild?.textContent).toBe("⏎")
-    /* A selection stands (a shift-click), so ⌫ and Esc on the page would
-       archive and clear it: from the field they do neither, and ⏎ in the
-       field never opens the row. */
     fireEvent.click(row, { shiftKey: true })
     expect(view.getByRole("toolbar", { name: "Selection" })).toBeDefined()
     fireEvent.input(field, { target: { value: "The projection lane's" } })
@@ -1328,13 +1201,9 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(archived).toEqual([])
     fireEvent.keyDown(field, { key: "ArrowDown", shiftKey: true })
     expect(document.activeElement).not.toBe(row)
-    /* Esc clears the draft, not the selection. */
     fireEvent.keyDown(field, { key: "Escape" })
     expect(field.value).toBe("")
     expect(view.getByRole("toolbar", { name: "Selection" })).toBeDefined()
-    /* ⇧⏎ is the browser's newline; with one in the draft the hint says the
-       three keys. ⏎ sends the words and clears the field once the daemon
-       took them. */
     fireEvent.input(field, { target: { value: "Keep the guard fail-closed." } })
     fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
     expect(a.calls).toEqual([])
@@ -1345,7 +1214,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(field.disabled).toBe(true)
     await act(async () => a.release())
     await waitFor(() => expect(field.value).toBe(""))
-    /* Sent: the field rests until the glance carries the next ask. */
     expect(field.disabled).toBe(true)
     expect(opened).toEqual([])
   })
@@ -1379,7 +1247,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
         <WorkersView draw={regionOf([wrote, asks])} sessions={[wrote, asks]} frame={null} dispatch={answering().dispatch} stage={stageOf(opened, [])} />
       </TendViewProvider>,
     )
-    /* Words without a shape (an older daemon, or no dialog): Answer → desk. */
     expect(within(rowOf(view, "Grooming")).getByRole("button", { name: "Answer" })).toBeDefined()
     expect(rowOf(view, "Grooming").querySelector("[data-hand-lead]")).toBeNull()
     setScreenWidth(390)
@@ -1453,8 +1320,6 @@ describe("the Workers desk", () => {
 	const view = render(<Desk {...props} />)
 	fireEvent.click(view.getByRole("button", { name: `Send worker reply · ${fix.id}` }))
 	await waitFor(() => expect(calls).toHaveLength(1))
-	/* A composer retry reuses its original id, and the daemon consumes this
-	   top-level metadata before validating the authored action's input. */
 	fireEvent.click(view.getByRole("button", { name: `Send worker reply · ${fix.id}` }))
 	await waitFor(() => expect(calls).toHaveLength(2))
 	const expected = { action: "replyToWorker", input: {
@@ -1478,13 +1343,9 @@ describe("the Workers desk", () => {
     expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
     await waitFor(() => expect(d.of("filesList").map((call) => [call.input.sessionId, call.input.root, call.input.path])).toEqual([[fix.id, "worker:s-fix", ""]]))
     expect(await view.findByRole("button", { name: "a.ts" })).toBeDefined()
-    /* The cue is a mark in the file it names, never a row above the desk
-       (DK-03). Its file is not the one open, so what stands here is the
-       path bar's glyph — and the cue alone opened nothing. */
     expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
     expect(view.getByRole("button", { name: "Reveal the agent's lines · focus.tsx" })).toBeDefined()
     expect(d.of("filesRead")).toEqual([])
-    /* Opening a file reads it with the whole identity: session, machine, the Worker's root, path. */
     fireEvent.click(view.getByRole("button", { name: "a.ts" }))
     await waitFor(() => expect(d.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[fix.id, machine, "worker:s-fix", "a.ts"]]))
   })
@@ -1511,7 +1372,6 @@ describe("the Workers desk", () => {
   })
 })
 
-/* ————— folders (the page's fifth grouping) ————— */
 
 const folders = {
   folders: [
@@ -1522,8 +1382,6 @@ const folders = {
   sort: { "f-deep": "manual" as const, "f-empty": "manual" as const },
 }
 
-/** The page's verbs live in the shell's title slot, so the harness lends
- *  one — `RegionActions` renders nothing without it. */
 const foldered = (d: ReturnType<typeof daemon>) => {
   const titleActions = document.createElement("span")
   document.body.append(titleActions)
@@ -1532,7 +1390,6 @@ const foldered = (d: ReturnType<typeof daemon>) => {
       <WorkersView draw={draw({ folders })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
     </TendViewProvider>,
   )
-  /* The page starts By state; folders are the grouping the person chooses. */
   openMenu(view.getByRole("button", { name: "Group by" }))
   fireEvent.click(view.getByRole("menuitem", { name: "By folder" }))
   return { view, verbs: within(titleActions) }
@@ -1543,7 +1400,6 @@ describe("the Workers page, by folder", () => {
     const { view } = foldered(daemon())
     const plates = [...view.container.querySelectorAll("[data-folder]")].map((node) => node.getAttribute("data-folder"))
     expect(plates).toEqual(["f-deep", "f-empty", "unfiled"])
-    /* A folder you just made is a place to drop into, so it is drawn empty. */
     expect(view.getByText("Notifications")).toBeDefined()
     const deep = view.container.querySelector("[data-folder='f-deep']") as HTMLElement
     expect(within(deep).getByText("Fix the wheel focus ring")).toBeDefined()
@@ -1641,12 +1497,10 @@ describe("the grouping the sidebar follows", () => {
         <WorkersView draw={draw({ folders: { ...folders, grouping: "folder" } })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    /* Published as folders: the page is already foldered, no press needed. */
     expect(view.container.querySelector("[data-folder='f-deep']")).not.toBeNull()
     openMenu(view.getByRole("button", { name: "Group by" }))
     fireEvent.click(view.getByRole("menuitem", { name: "By branch" }))
     expect(d.of("groupWorkers")[0]!.input).toEqual({ by: "branch" })
-    /* The choice stands while the draw catches up. */
     expect(view.container.querySelector("[data-folder='f-deep']")).toBeNull()
   })
 })
@@ -1678,7 +1532,6 @@ describe("the way back out of a folder", () => {
         <WorkersView draw={draw({ folders: everyoneFiled })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    /* At rest there is nothing unfiled, so no plate stands for it. */
     expect(view.container.querySelector("[data-folder='unfiled']")).toBeNull()
     const grip = view.getByRole("button", { name: "Carry Fix the wheel focus ring" })
     fireEvent.keyDown(grip, { key: " " })
@@ -1732,7 +1585,6 @@ describe("Workers composed tool presentation", () => {
   })
 })
 
-/* ————— New worker drafts on the desk ————— */
 
 describe("a New worker draft on its desk", () => {
   const drafting = { ...session("w-draft", "worker:slot-a · New worker"), unlisted: true as const }
@@ -1866,7 +1718,6 @@ describe("Day suggests (rulings 9, 10 — 2026-09-30)", () => {
   })
 })
 
-/* ————— New worker, at the press ————— */
 
 describe("New worker at the press", () => {
   afterEach(() => { forgetPendingDraft() })
@@ -1882,7 +1733,6 @@ describe("New worker at the press", () => {
     ...runtime,
     station: { ...runtime.station, agent: "claude-code", agentLabel: "Claude Code", draw: region, sessions: people } as TendViewRuntime["station"],
   })
-  /** A daemon whose New worker answer waits until the test lets it go. */
   const slowDaemon = () => {
     const calls: Array<{ action: string; input: object }> = []
     let answer: (value: object) => void = () => {}

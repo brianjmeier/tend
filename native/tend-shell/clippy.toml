@@ -1,3 +1,2 @@
-# Tests may unwrap and expect: a failing assertion is the test's own report.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

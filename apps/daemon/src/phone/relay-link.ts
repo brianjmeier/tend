@@ -1,9 +1,3 @@
-/**
- * One daemon endpoint's outbound carrier to the Tend relay.
- *
- * Home and machine authority deliberately live in small adapters. This
- * module owns only their common mechanics: redial, sealed pipes, and liveness.
- */
 
 import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 
@@ -13,24 +7,12 @@ import type { SealKey } from "./seal"
 import { realTimers, type Timers } from "../runtime/timers"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
-/** The app's relay: the Cloudflare Worker (relay/worker.ts), free to run
- *  and blind to what it carries. Settings › Phone lets a person dial
- *  another; TEND_RELAY_URL and <state>/relay.url are a developer's. */
 export const DEFAULT_RELAY_URL = "wss://tend-relay.tend-relay.workers.dev/hosts"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_SEND_CEILING_BYTES = ANSWER_SEND_CEILING_BYTES
 export const RELAY_LINK_SEND_STALL_MS = ANSWER_SEND_STALL_MS
-/** The link probes its relay every thirty seconds — a hibernating
- *  Durable Object bills each wake, and the relay's own silence bound is a
- *  minute — and gives a pong ten seconds. A late pong is a missed
- *  heartbeat: the next probe goes at once, and only the policy's count of
- *  misses (four by default, never one) hangs the line up. */
 export const RELAY_LINK_HEARTBEAT_INTERVAL_MS = 30_000
 export const RELAY_LINK_HEARTBEAT_TIMEOUT_MS = 10_000
-/** The relay greets a dialled home at once; a socket that opens and never
- *  says hello is a dead hop, not a slow one. The greeting also waits out
- *  the relay's own authentication budgets — five silent seconds plus ten
- *  admitted ones — so this is longer than either. */
 export const RELAY_LINK_HELLO_DEADLINE_MS = 20_000
 
 import {
@@ -49,19 +31,10 @@ import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
 
-/** Where the link-up line goes: the daemon log (CS-01), or a test's. */
 export type RelayLinkLog = Pick<DaemonLog, "info">
 
-/** What the relay said it was in its hello, as far as the daemon repeats
- *  it: a build shaped like one, and the doors it named from `RELAY_DOORS`. */
 export type RelayFacts = { readonly build?: string; readonly doors?: readonly RelayDoor[] }
 
-/** The hello's `version` and `doors`, read tolerantly and narrowly: a
- *  relay too old to say either is still a relay, and a malformed field is
- *  an absent one. The relay is one the user pasted, so what it says goes
- *  to the log, the status and Settings only through the vocabulary — a
- *  build is bounded like every build identity (64 characters), a door is
- *  one of the three words, and a list naming none is not a list. */
 export const relayFactsOf = (
   control: Extract<RelayControl, { t: "hello" }>,
 ): RelayFacts => {
@@ -73,11 +46,9 @@ export const relayFactsOf = (
   }
 }
 
-/** The one line the daemon logs when its relay link comes up. */
 export const relayLinkUpLine = (relayUrl: string, facts: RelayFacts): string =>
   `The relay link is up: ${relayUrl} (build ${facts.build ?? "unknown"}, doors ${facts.doors?.join(", ") ?? "unknown"}).`
 
-/** What the link needs of a socket — the browser-shaped WebSocket Bun ships. */
 export type LinkSocket = {
   binaryType: string
   readonly readyState: number
@@ -93,16 +64,9 @@ export type LinkSocket = {
 
 export type RelayLink = {
   status(): HomeLinkStatus
-  /** Dial, and keep dialing until told otherwise. A terminal refusal is
-   *  forgotten: this is the person's hand. */
   connect(): void
-  /** Hang up and stay off. */
   disconnect(): void
-  /** The world moved (a wake, a network path): a pending redial goes now
-   *  from the first rung, a connected link is probed at once. A terminal
-   *  refusal is not a thing a wake fixes and stays. */
   rearm(): void
-  /** Sealed pipes open through this link right now. */
   readonly pipes: number
   stop(): Promise<void>
 }
@@ -119,24 +83,19 @@ const createRelayLink = (options: {
   scope: DaemonScope
   relayUrl?: string
   authentication: RelayLinkAuthentication
-  /** The arm's door behind an authenticated sealed pipe. */
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
   timers?: Timers
   now?: () => number
   report?: (message: string) => void
   log?: RelayLinkLog
-  /** This endpoint's seal key; without one, a phone's pipe is closed
-   *  unopened. Each pipe rides the socket under its own id. */
   sealKey?: SealKey
   openSealedPipe?: SealedPipeFactory
   subtle?: SubtleCrypto
-  /** Authority-specific controls allowed only after a relay greeting. */
   afterHello?: (send: (control: PairingCodeControl) => boolean) => void
   onDisconnected?: () => void
   endpointKind: "home" | "machine"
   disconnectReason: string
-  /** How many late pongs the link tolerates before hanging up. */
   missesBeforeDead?: number
 }): RelayLink => {
   const missesBeforeDead = options.missesBeforeDead ?? HEARTBEAT_MISSES_BEFORE_DEAD
@@ -157,7 +116,6 @@ const createRelayLink = (options: {
   let socket: LinkSocket | undefined
   let origin: string | undefined
   let since: number | undefined
-  /* What the relay said it was, kept while the line is up. */
   let relayFacts: RelayFacts = {}
   let detail: string | undefined
   let failures = 0
@@ -166,8 +124,6 @@ const createRelayLink = (options: {
   let heartbeatDeadline: ArmedDeadline | undefined
   let heartbeatNonce = 0
   let missed = 0
-  /* The typed state (CS-03): why the last attempt failed, when the link
-     lost the relay, and whether the relay refused this endpoint for good. */
   let lastReason: ConnectionFailureReason | undefined
   let disconnectedSince: number | undefined
   let terminal: string | undefined
@@ -245,7 +201,6 @@ const createRelayLink = (options: {
     scheduleRedial()
   }
 
-  /** Probe the relay now: a ping, and the pong's deadline. */
   const probe = (live: LinkSocket) => {
     if (socket !== live || state !== "connected") return
     heartbeatNonce = heartbeatNonce === Number.MAX_SAFE_INTEGER ? 0 : heartbeatNonce + 1
@@ -263,7 +218,6 @@ const createRelayLink = (options: {
         lose(live, "the relay stopped acknowledging liveness", true, "deadline")
         return
       }
-      /* Tolerated: say so, and ask again at once rather than in thirty seconds. */
       probe(live)
     })
   }
@@ -277,7 +231,6 @@ const createRelayLink = (options: {
     }, RELAY_LINK_HEARTBEAT_INTERVAL_MS)
   }
 
-  /** The typed state the status carries; `undefined` while off. */
   const connection = (): ConnectionState | undefined => {
     switch (state) {
       case "off":
@@ -294,11 +247,6 @@ const createRelayLink = (options: {
     }
   }
 
-  /** A phone opened a pipe on this endpoint: a sealed door answers it
-   *  through the same arm door, its frames riding the socket as chunks
-   *  under the pipe's id. Without a key the pipe is closed unopened — and
-   *  the phone is told why, in the seal's own refusal, rather than being
-   *  left to read a plain close as the home hanging up. */
   const openPipe = (live: LinkSocket, id: number) => {
     if (options.sealKey === undefined && options.openSealedPipe === undefined) {
       send(live, { t: "pipe-close", id, code: SEAL_REFUSED_CODE, reason: "this door has no key" })
@@ -366,15 +314,9 @@ const createRelayLink = (options: {
       owner, requestClose, pipes: new Map(),
     }
     generation = current
-    /* The greeting has a deadline: a socket that opens into a hop that
-       never answers used to read "connecting" forever. */
-    /* Why this side is closing the socket, for the close event that follows:
-       a close may land before the closer's own `lose` runs. */
     let closingFor: ConnectionFailureReason | undefined
     const greeting = armDeadline({ ms: RELAY_LINK_HELLO_DEADLINE_MS, timers }, () => {
       if (socket !== live || state !== "connecting") return
-      /* Close under the liveness code first: losing the socket retires its
-         generation, whose own close would otherwise say "retiring". */
       closingFor = "deadline"
       requestClose(4408, "the relay did not greet in time")
       report(`[tend ${options.endpointKind}] the relay did not greet in time`)
@@ -442,10 +384,6 @@ const createRelayLink = (options: {
             return
           }
           case "refused":
-            /* Terminal: the relay will say the same thing on every dial
-               until the credential or the generation changes. The close
-               that follows lands in `failed` with no redial; `connect()`
-               — a person's hand, a new relay, a rotation — starts over. */
             detail = control.reason
             terminal = control.reason
             report(
@@ -456,7 +394,6 @@ const createRelayLink = (options: {
             return
         }
       }
-      /* A binary frame is a pipe's: the phone's sealed bytes. */
       const bytes =
         event.data instanceof ArrayBuffer
           ? new Uint8Array(event.data)
@@ -469,7 +406,6 @@ const createRelayLink = (options: {
       current.pipes.get(chunk.id)?.receive(chunk.data)
     }
     const onError = () => {
-      /* close follows; nothing to say twice. */
     }
     const onClose = (event: { code: number; reason: string }) => {
       closingSocket = true
@@ -557,7 +493,6 @@ export type LegacyHomeRelayLink = RelayLink & {
   setCode(digest: string | null, expiresAt?: number): void
 }
 
-/** The legacy adapter alone can advertise a pairing code. */
 export const createLegacyHomeRelayLink = (options: {
   scope: DaemonScope
   relayUrl?: string
@@ -611,7 +546,6 @@ export const createLegacyHomeRelayLink = (options: {
   })
   return {
     ...link,
-    /* A spread copies a getter's value, not the getter; the count is live. */
     get pipes() {
       return link.pipes
     },
@@ -632,7 +566,6 @@ export type MachineLinkIdentity = {
 
 export type MachineLink = RelayLink
 
-/** The machine adapter structurally has no pairing-code control. */
 export const createMachineLink = (options: {
   scope: DaemonScope
   relayUrl?: string

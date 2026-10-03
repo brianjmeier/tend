@@ -1,5 +1,4 @@
 #!/bin/bash
-# Reload a context whose source changed in the world: host.reload with the pending fingerprint, over RPC (setup only).
 source "$(dirname "$0")/env.sh"
 CTX="${1:?usage: reload.sh <contextId>}"
 TEND_SOCK="$SOCK" "$BUN" "$KIT/snapshot.mjs" > "$TEND_RUN/snapshot.json"

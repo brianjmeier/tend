@@ -1,18 +1,3 @@
-/**
- * The §6 input schema language — a JSON Schema subset, and nothing else.
- *
- * Each field is a `"string"` / `"number"` / `"boolean"` shorthand or an
- * object node — `{ type, optional?, enum?, description? }` for scalars,
- * `{ type: "array", items }`, `{ type: "object", properties }` — with
- * unknown keys refused like the wire envelope's. Absent `optional` means
- * required, at every depth. `enum` fits strings and numbers.
- *
- * One declaration drives every consumer: `validateInputSchema` gates a
- * station at activation, `expandToJsonSchema` produces the exact schema
- * adapters receive, and `validateActionInput` enforces it before `run`.
- * `InferActionInput` derives the TypeScript shape the same declaration
- * promises; `decodeToolInput` executes the built-in tool schemas.
- */
 
 import { speakably } from "./refusals"
 
@@ -158,7 +143,6 @@ const validateNode = (node: unknown, path: string): void => {
   }
 }
 
-/** Gate a declaration: the whole grammar, refused with the path named. */
 export const validateInputSchema = (schema: unknown): void => {
   if (!isRecord(schema)) {
     speakably("The input schema must be an object of named fields.")
@@ -173,7 +157,6 @@ type NormalizedNode = Exclude<SchemaNode, string>
 const normalize = (node: SchemaNode): NormalizedNode =>
   typeof node === "string" ? { type: node } : node
 
-/** Whether a declared field must be present: absent `optional` means required. */
 export const isRequiredNode = (node: SchemaNode): boolean =>
   normalize(node).optional !== true
 
@@ -202,8 +185,6 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   isRecord(value) &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value))
 
-/* Bounds are in code points, each one or two UTF-16 units: a unit count
-   inside both bounds settles it without the spread. */
 const isOutsideLengthBounds = (
   text: string,
   minLength = 0,
@@ -457,7 +438,6 @@ const decodeToolNode = (
   return value
 }
 
-/** Decode one built-in tool input from the same JSON Schema adapters see. */
 export const decodeToolInput = (
   schema: ToolJsonSchema,
   value: unknown,
@@ -504,11 +484,9 @@ const expandProperties = (
   }
 }
 
-/** The mechanical JSON Schema expansion adapters serve (§5, §6). */
 export const expandToJsonSchema = (schema: ActionInputSchema): ToolJsonSchema =>
   expandProperties(schema)
 
-/** Execute the same action schema adapters receive. */
 export const validateActionInput = (
   schema: ActionInputSchema,
   value: unknown,

@@ -2,7 +2,6 @@ import { useRef, useState } from "react"
 
 import { FOCUS_RING, Press, cx, useOverlayFocus } from "../../../kit/src/index"
 
-/** Rename is a session verb, even when an authored desk replaces its header. */
 export function RenameSessionDialog({
   name,
   onSave,

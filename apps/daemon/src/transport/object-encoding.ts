@@ -3,7 +3,6 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { encodeStreamObject, encodeStreamObjectFailure, platformGzip, STREAM_BLOCK_BYTES, STREAM_BOARD_MAX_BYTES, StreamObjectError, type EncodeStreamObjectOptions, type StreamCodec } from "../../../../packages/protocol/src/stream-objects"
 import { report, reporterOf, type Report } from "../runtime/report"
 
-/** One daemon-owned codec pool, shared by streams. No cache retains previous revisions. */
 export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?: StreamCodec; report?: Report }) => {
   type Job = { bytes: Uint8Array; options: Parameters<StreamCodec>[1]; abort: AbortController; resolve(value: Uint8Array): void; reject(error: unknown): void; detach(): void }
   const waiting: Job[] = [], running = new Set<Job>()
@@ -26,8 +25,6 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
     running.add(job)
     scope.runFork(Effect.promise(async () => {
       try {
-        // Promise-only codecs may complete entirely in microtasks. A real
-        // event-loop turn between blocks lets control sockets and timers run.
         await new Promise<void>(resolve => setImmediate(resolve))
         if (job.abort.signal.aborted || closed) throw cancelled()
         const bytes = await (options.gzip ?? platformGzip)(job.bytes, { maxOutputBytes: job.options.maxOutputBytes, signal: job.abort.signal })
@@ -66,8 +63,6 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
   return { gzip, patient, close: () => scope.close(), get activeJobs() { return running.size }, get pendingJobs() { return waiting.length } }
 }
 
-/** Publication only stores immutable object references. Serialization begins on pull.
- * Finish the current revision, then encode the newest pending one. */
 export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { onCancel?: () => void | Promise<void>; mapObject?: (value: unknown) => unknown } = {}) => {
   const abort = new AbortController()
   let pending: unknown, hasPending = false, cancelled = false

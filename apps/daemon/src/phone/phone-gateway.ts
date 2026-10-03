@@ -2,31 +2,6 @@ import { Effect } from "effect"
 import { createSerialWorker } from "../runtime/serial-worker"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
-/**
- * The phone gateway: the reading daemon's network arm, end to end.
- *
- * The Unix socket trusts its holder — no header means the user. A network
- * listener cannot inherit that, so the gateway owns the credential the plan
- * adds (mobile-app-plan.md §3.2) and the door that checks it. Pairing is
- * physical-presence-shaped: the desktop mints a short code, the phone
- * exchanges it for a credential — a secret it keeps, or the public half of
- * a key it made — and the code dies on its first success, its tenth minute,
- * or its fifth wrong guess. From then on the phone proves itself for a
- * session (device-sessions.ts) and rides a cookie, or presents the secret
- * as a bearer; both are asked again per streamed chunk, so a revoke ends a
- * stream at once.
- *
- * One module holds the whole arm: the durable document (`gateway.json`,
- * 0600, replaced whole), the live pairing code, the addresses it may bind,
- * the listener (the private address, and loopback for anything that
- * forwards to it), the door, the pairing and session routes, the phone app
- * it serves at `/`, the bounds a network arm keeps, and the home link — the
- * outbound line to the Tend relay (home-link.ts) that lets a phone reach
- * this home daemon from anywhere. What it does NOT own is the daemon's route table:
- * `open()` is handed the daemon's routes (`ArmRoutes`) and answers every
- * request past the door through them, as a paired phone. The shapes the
- * desktop and the phone read are in `phone-gateway-wire.ts`.
- */
 
 import { mkdir, readFile } from "node:fs/promises"
 import { networkInterfaces } from "node:os"
@@ -89,34 +64,23 @@ import type { RearmReason } from "../../../../packages/protocol/src/connection-s
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
-/** Device tokens are 48 hex — a namespace agent credentials (32 hex) can
- *  never collide with, so the arm can refuse one by shape alone. */
 export const DEVICE_TOKEN_PATTERN = /^[0-9a-f]{48}$/
 export { PAIRING_CODE_ALPHABET, normalizePairingCode }
 export const PAIRING_CODE_TTL_MS = 10 * 60_000
 export const PAIRING_CODE_MAX_ATTEMPTS = 5
-/** A device's last-seen stamp is written at most this often. */
 export const LAST_SEEN_WRITE_INTERVAL_MS = 60_000
-/** The network arm's answer bound — `uds.rs`'s, adopted server-side. */
 export const GATEWAY_RESPONSE_BOUND = 1024 * 1024
-/** The sentence the arm speaks for a phone app that was never built in. */
 export const PHONE_APP_MISSING_SENTENCE = "The phone app was not built into this Tend."
 
 export type GatewayDevice = {
   readonly id: string
   readonly name: string
-  /** How this device proves itself (device-sessions.ts): a secret's digest
-   *  — the raw secret is never stored — or the public half of its key. */
   readonly credential: DeviceCredentialRecord
   readonly pairedAt: string
   readonly lastSeenAt?: string
-  /** Which door the device last came through: the private address, or
-   *  the away link. */
   readonly lastSeenVia?: GatewayDoor
 }
 
-/** Who this home daemon is to the relay: an id phones carry in their URL and a
- *  secret only the relay ever hears — both minted here at first run. */
 export type HomeIdentity = RelayIdentity
 
 export type GatewayDocument = {
@@ -124,15 +88,10 @@ export type GatewayDocument = {
   readonly port: number
   readonly devices: readonly GatewayDevice[]
   readonly home?: HomeIdentity
-  /** The seal key (seal.ts): what a phone pins this Mac by, minted at
-   *  first run beside the home identity — kept until `rekey` replaces it. */
   readonly seal?: SealKey
-  /** The relay this home dials, when the person chose one; absent means
-   *  the app's default. "Bring your own relay" is this one field. */
   readonly relayUrl?: string
 }
 
-/** A relay URL a person may set: a WebSocket URL, nothing else. */
 export const decodeRelayUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined
   const trimmed = value.trim()
@@ -151,9 +110,6 @@ export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
   devices: [],
 }
 
-// ---------------------------------------------------------------------------
-// Codes and tokens — pure.
-// ---------------------------------------------------------------------------
 
 export type { RandomSource }
 
@@ -162,19 +118,14 @@ const defaultRandom: RandomSource = secureRandom
 export const mintDeviceToken = (random: RandomSource = defaultRandom): string =>
   Buffer.from(random(24)).toString("hex")
 
-/** A home id: 26 base32 letters (130 bits) — unguessable, and the only
- *  thing a phone's URL says about its home daemon. */
 export const mintHomeIdentity = (
   random: RandomSource = defaultRandom,
 ): HomeIdentity => mintRelayIdentity(random)
 
-/** `XXXX-XXXX` over the unambiguous alphabet, rejection-sampled so every
- *  letter is equally likely. */
 export const mintPairingCode = (random: RandomSource = defaultRandom): string => {
   const letters: string[] = []
   while (letters.length < 8) {
     for (const byte of random(16)) {
-      /* 31 letters: bytes ≥ 248 would bias the tail, so they are skipped. */
       if (byte >= 248) continue
       letters.push(PAIRING_CODE_ALPHABET[byte % PAIRING_CODE_ALPHABET.length]!)
       if (letters.length === 8) break
@@ -183,15 +134,11 @@ export const mintPairingCode = (random: RandomSource = defaultRandom): string =>
   return `${letters.slice(0, 4).join("")}-${letters.slice(4).join("")}`
 }
 
-// ---------------------------------------------------------------------------
-// The live pairing code — one code, its clock and its guess budget.
-// ---------------------------------------------------------------------------
 
 export type PairingAttempt = "paired" | "refused" | "burnt"
 
 export type LivePairingCode = {
   mint(): PairingCode
-  /** The live code, or null once it expired, paired, or burnt. */
   current(): PairingCode | null
   attempt(typed: string): PairingAttempt
 }
@@ -244,17 +191,11 @@ export const createLivePairingCode = (options: {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The document.
-// ---------------------------------------------------------------------------
 
 
 const isDigest = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
 
-/** A device's credential as the document spells it — and the shape the
- *  document spelled before sessions existed (`tokenDigest` alone), which
- *  is a secret credential by another name. */
 const decodeCredential = (value: Record<string, unknown>): DeviceCredentialRecord | undefined => {
   if (isDigest(value.tokenDigest)) return { kind: "secret", digest: value.tokenDigest }
   const credential = value.credential
@@ -292,8 +233,6 @@ const decodeDevice = (value: unknown): GatewayDevice | undefined => {
   }
 }
 
-/** Tolerant: a malformed document is the default one, a malformed device
- *  is dropped — the daemon must boot whatever the file holds. */
 export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
   if (!isRecord(value)) return DEFAULT_GATEWAY_DOCUMENT
   const port =
@@ -337,19 +276,14 @@ export const parseGatewayDocument = (text: string): GatewayDocument => {
   }
 }
 
-/** One canonical private snapshot, shared by the normal owner-file store and
- * the one-time remote maintenance publisher. The input has already crossed
- * the decoder boundary, so unknown on-disk fields never hitch a ride. */
 export const encodeGatewayDocument = (document: GatewayDocument): string =>
   `${JSON.stringify(document, null, 2)}\n`
 
-/** The durable `gateway.json`: read whole, replaced whole. */
 export type GatewayDocumentFile = {
   load(): Promise<GatewayDocument>
   save(document: GatewayDocument): Promise<void>
 }
 
-/** `<stateDirectory>/gateway.json`, private to the user, replaced whole. */
 export const gatewayDocumentAt = (stateDirectory: string): GatewayDocumentFile => {
   const path = join(stateDirectory, GATEWAY_DOCUMENT_NAME)
   return {
@@ -365,21 +299,16 @@ export const gatewayDocumentAt = (stateDirectory: string): GatewayDocumentFile =
     },
     save: async (document) => {
       await mkdir(stateDirectory, { recursive: true })
-      /* The digest file is the user's alone whatever the umask says. */
       await writeOwnerFile(path, encodeGatewayDocument(document), 0o600)
     },
   }
 }
 
-// ---------------------------------------------------------------------------
-// Addresses — where the arm may bind.
-// ---------------------------------------------------------------------------
 
 type InterfaceTable = Readonly<
   Record<string, ReadonlyArray<{ family: string | number; internal: boolean; address: string }> | undefined>
 >
 
-/** Tailscale (and any CGNAT overlay) hands out 100.64.0.0/10. */
 const isCarrierGradeNat = (address: string): boolean => {
   const octets = address.split(".").map(Number)
   return octets[0] === 100 && octets[1]! >= 64 && octets[1]! <= 127
@@ -387,12 +316,8 @@ const isCarrierGradeNat = (address: string): boolean => {
 
 const isLinkLocal = (address: string): boolean => address.startsWith("169.254.")
 
-/** Global unicast IPv6 (2000::/3): an address the whole internet can
- *  route to — the one kind of public door a home has without a relay. */
 const isGlobalIpv6 = (address: string): boolean => /^[23][0-9a-f]{0,3}:/i.test(address)
 
-/** The overlay address first, then LAN addresses in interface order, then
- *  global IPv6 — never a loopback, never 0.0.0.0. */
 export const discoverGatewayAddresses = (
   interfaces: InterfaceTable = networkInterfaces() as InterfaceTable,
 ): GatewayAddress[] => {
@@ -419,9 +344,6 @@ export const discoverGatewayAddresses = (
   ]
 }
 
-/** An explicit bind address for the arm — `TEND_GATEWAY_BIND` — when the
- *  discovered preference is wrong for a machine (a VPN interface, a test
- *  on loopback). Refuses the wildcard: the arm never listens everywhere. */
 export const explicitBindAddress = (value: string | undefined): string | undefined => {
   if (value === undefined || value.trim().length === 0) return undefined
   const address = value.trim()
@@ -431,35 +353,21 @@ export const explicitBindAddress = (value: string | undefined): string | undefin
   return address
 }
 
-// ---------------------------------------------------------------------------
-// The gateway — what the daemon holds.
-// ---------------------------------------------------------------------------
 
 export type PairingOutcome =
-  /** `token` is present only for a secret-credential pairing: the one
-   *  time the raw secret exists outside the phone. */
   | { readonly kind: "paired"; readonly deviceId: string; readonly token?: string }
   | { readonly kind: "refused" }
   | { readonly kind: "burnt" }
 
-/** The daemon's routes as the arm answers them: every request past the
- *  door goes through `wire` as the phone the door resolved; `health` is
- *  the open probe. Handed to `open()` by the daemon server. */
 export type ArmRoutes = {
   wire(request: Request, pathname: string, phone: PairedPhone): Promise<Response>
   health(): Response
 }
 
-/** How the arm listens — one bound socket; Bun's by default, a fake under
- *  test. Port 0 asks for an ephemeral one; `port` answers what was bound. */
 export type ArmSocket = { readonly port: number; stop(): Promise<void> }
-/** A phone's sealed pipe on the arm's own `/pipe`: the listener hands the
- *  socket's two verbs in, and gets the door's two back. */
 export type ArmPipe = (socket: {
   send(bytes: Uint8Array): boolean
   close(code: number, reason: string): void
-  /** Bytes the phone has not read yet — the door paces itself by it, so
-   *  a slow phone never fills the socket past what it can carry. */
   buffered(): number | undefined
 }) => { receive(bytes: Uint8Array): void; close(): void }
 export type ArmListen = (binding: {
@@ -467,7 +375,6 @@ export type ArmListen = (binding: {
   hostname: string
   port: number
   fetch: (request: Request) => Promise<Response>
-  /** Present when this arm opens sealed pipes at `/pipe`. */
   pipe?: ArmPipe
 }) => ArmSocket
 
@@ -476,14 +383,6 @@ export const ARM_PIPE_PATH = "/pipe"
 const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
   type Data = { door?: ReturnType<ArmPipe>; closedHere?: true }
   const sockets = new Set<Bun.ServerWebSocket<Data>>()
-  /* Pipes this listener closed itself — a refusal, a stringy frame, the
-     goodbye at stop. Bun 1.3.x never counts one of those down again: its
-     close callback fires, the phone hears the close and the descriptor is
-     gone, yet `server.pendingWebSockets` keeps it, so `server.stop(true)`
-     waits on that stale count forever. A pipe the phone closed, or one
-     `stop(true)` closes itself, is counted down properly. This ledger is
-     what lets the listener tell a retired server from one still owing a
-     pipe without loosening its close bound. */
   let closedHere = 0
   let retired: (() => void) | undefined
   const closeHere = (ws: Bun.ServerWebSocket<Data>, code: number, reason: string) => {
@@ -506,7 +405,6 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
       return fetch(request)
     },
     websocket: {
-      // A sealed upload control, AEAD tag, and relay request-id prefix.
       maxPayloadLength: REQUEST_FRAME_BOUND + 16 + 4,
       open(ws) {
         sockets.add(ws)
@@ -535,8 +433,6 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
       },
     },
   })
-  /* Retired: every accepted pipe has said its close, nothing is in flight,
-     and what Bun still counts is only pipes this listener closed itself. */
   const isRetired = () =>
     sockets.size === 0 && server.pendingRequests === 0 && server.pendingWebSockets <= closedHere
   const settleIfRetired = () => { if (retired !== undefined && isRetired()) retired() }
@@ -544,12 +440,6 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
     port: server.port ?? port,
     stop: async () => {
       try {
-        /* The goodbye first, so a phone hears why rather than a bare hangup;
-           each close callback fires as the frame goes out, and one turn of
-           the loop lets a peer on this same loop read it before the hangup.
-           `stop(true)` then closes the listening socket, aborts anything in
-           flight and hangs up any pipe left, all before it returns — only
-           its promise waits. */
         if (sockets.size > 0) {
           for (const socket of sockets) closeHere(socket, 1001, "the daemon is stopping")
           await Bun.sleep(0)
@@ -569,43 +459,22 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
   }
 }
 
-/** The door a request came in by, as the gateway labels it out of band:
- *  the route a signed proof must name there (none: no signed session opens),
- *  whether it is the arm's own plain listener, and whether a device secret
- *  opens anything there at all. */
 type DoorLabel = { readonly route: string | undefined; readonly direct: boolean; readonly secrets: boolean }
 
 export type PhoneGateway = {
-  /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
   openSealedPipe: import("./relay-link").SealedPipeFactory
   status(): GatewayStatus
   setEnabled(enabled: boolean): Promise<GatewayStatus>
   mintCode(): GatewayStatus
   revoke(deviceId: string): Promise<GatewayStatus>
-  /** Dial another relay from now on (null: the app's default). The link
-   *  is redialed at once; a URL that is not a WebSocket's is refused. */
   setRelayUrl(url: string | null): Promise<GatewayStatus>
-  /** A new seal key: every phone that pinned the old one is unpaired and
-   *  must scan again, so every device leaves with it and a fresh code is
-   *  minted while the gateway is on. */
   rekey(): Promise<GatewayStatus>
-  /** The home link's redial started over — a wake, a network path. */
   rearm(reason: RearmReason): void
-  /** Who this home daemon is to the relay — minted once, kept forever. */
   home(): HomeIdentity
-  /** The device this bearer names, or undefined — never throws. */
   authorizeDevice(token: string): GatewayDevice | undefined
-  /** Stamp a device seen through a door; written at most once a minute. */
   touch(deviceId: string, via?: GatewayDoor): Promise<void>
-  /** A code and a name pair a device; a public key makes it a key-holding
-   *  device, its absence a secret-holding one (the raw secret comes back). */
   pair(typed: string, name: string, publicKey?: JsonWebKey): Promise<PairingOutcome>
-  /** The arm's door, in process, for a request something forwarded here —
-   *  the home link's sealed door — after decrypting and authenticating its frames. */
   answerFromAway(request: Request): Promise<Response>
-  /** Answer the daemon's routes on the arm from now on: binds when the
-   *  document says enabled (a refused port is spoken, never fatal) and
-   *  dials the relay. */
   open(routes: ArmRoutes): Promise<void>
   stop(): Promise<void>
 }
@@ -613,24 +482,16 @@ export type PhoneGateway = {
 export const createPhoneGateway = async (options: {
   scope: DaemonScope
   timers: Timers
-  /** Which live phone-home doors this daemon owns. `off` has no gateway. */
   placement?: Exclude<PhoneHomePlacement, "off">
   document: GatewayDocumentFile
   addresses?: () => readonly GatewayAddress[]
-  /** Overrides the discovered preference; drawn in the status as the address. */
   bind?: string
-  /** The phone app served at `/`; absent answers a sentence. */
   phoneApp?: PhoneAppFiles
-  /** The Tend relay the home link dials; absent, the gateway has no away link. */
   relay?: { url: string; dial?: (url: string) => LinkSocket; timers?: Timers }
-  /** The machine route id a machine link carries to `openSealedPipe` — the
-   *  route a signed proof must name there. It comes from the machine's own
-   *  credential; absent, a carried pipe opens no signed session. */
   machineRoute?: string
   listen?: ArmListen
   now?: () => number
   random?: RandomSource
-  /** Where a boot-time bind failure is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }): Promise<PhoneGateway> => {
   let acceptingTransitions = true
@@ -673,18 +534,8 @@ export const createPhoneGateway = async (options: {
     now,
     ...(options.random === undefined ? {} : { random: options.random }),
   })
-  /* Which door a request came in by, told to `answer` out of band — never
-     read from the request. `route` is what a signed proof must name at that
-     door; `direct` is the arm's own plain listener, whose page lives on the
-     arm's own origin, so the arm is that page's door and names its
-     audience itself. Every sealed line has a native door in front of it
-     that names the audience; the gateway never does there. */
   const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false, secrets: true }
   const directArm: DoorLabel = { route: HOME_ROUTE, direct: true, secrets: true }
-  /* A secret names no audience: it is a LAN page's bearer, and a machine is
-     reached only through a native door, which always holds a key. So a
-     secret opens nothing on a machine's route — a LAN phone's secret, copied
-     with the Mac's devices, never becomes a key to every machine. */
   const machineDoor: DoorLabel = { route: options.machineRoute, direct: false, secrets: false }
   let document = await bootAwait(options.document.load())
   if (document.home === undefined) {
@@ -694,16 +545,11 @@ export const createPhoneGateway = async (options: {
       )
     }
     if (placement !== "relay-only") {
-      /* First local run: the home's relay identity, kept with the devices.
-         A machine-carried gateway has no home link and deliberately owns no
-         home secret; its separately fenced machine credential is the carrier. */
       document = { ...document, home: mintHomeIdentity(options.random) }
       await bootAwait(options.document.save(document))
     }
   }
   if (document.seal === undefined) {
-    // Every gateway, including a machine-carried one, owns its own durable seal.
-    // The relay credential authenticates its carrier and never supplies this key.
     document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
     await bootAwait(options.document.save(document))
   }
@@ -712,7 +558,6 @@ export const createPhoneGateway = async (options: {
     sealKey === undefined ? null : await bootAwait(sealFingerprint(crypto.subtle, sealKey.publicJwk))
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
-  /** The link the document asks for: the person's relay, else the app's. */
   const buildLink = (): HomeLink | undefined => {
     const relay = options.relay
     const url = document.relayUrl ?? relay?.url
@@ -728,8 +573,6 @@ export const createPhoneGateway = async (options: {
       now,
     })
   }
-  /** The relay is told the live code as a digest, so a phone can find this
-   *  home from the code alone — never the code itself. */
   const tellRelayCode = () => {
     if (link === undefined) return
     const live = document.enabled ? code.current() : null
@@ -739,13 +582,8 @@ export const createPhoneGateway = async (options: {
     }
     link.setCode(digestSecret(normalizePairingCode(live.code)), Date.parse(live.expiresAt))
   }
-  /* The arm has two doors on one port: the private address the phone
-     types at home, and loopback — where anything that forwards to the arm
-     speaks to, so a Wi-Fi change never moves it. */
   let door: ArmSocket | undefined
   let loopbackDoor: ArmSocket | undefined
-  /** The same arm on a global IPv6 address, when the Mac has one: the
-   *  one public door a home has without a relay. */
   let ipv6Door: { socket: ArmSocket; address: string } | undefined
   let liveAddress: string | undefined
   let lastSeenWritten = new Map<string, number>()
@@ -757,8 +595,6 @@ export const createPhoneGateway = async (options: {
   const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> => {
     return durable.update(revise, (next) => { document = next }).then(() => {})
   }
-  /* Enable/disable run one at a time: a switch flipped twice never leaves
-     the document saying off under a live listener. */
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
     return transitionWorker.serialize(work)
@@ -781,25 +617,17 @@ export const createPhoneGateway = async (options: {
     const deviceId = sessions.deviceOf(sessionId)
     if (deviceId === undefined) return undefined
     const device = deviceById(deviceId)
-    /* A revoked device's session is ended the moment it is asked about. */
     if (device === undefined) sessions.end(sessionId)
     return device
   }
 
   const status = (): GatewayStatus => {
-    /* Listening: the address the listener actually holds, not today's
-       preference — the QR must name a door that is open. One interface
-       walk answers both the preference and the list. */
     const known = placement === "relay-only" ? [] : addresses()
     const address = (door === undefined ? preferredOf(known)?.address : liveAddress) ?? null
     const port = door?.port ?? document.port
     const url = address === null || door === undefined ? null : `http://${address}:${port}`
     const live = code.current()
     const away = link?.status() ?? null
-    /* The QR carries the away link or nothing: a phone is never handed the
-       private address (that door is the daemon's, for scripts). Beside the
-       code rides the fingerprint — the phone pins this Mac by it from then
-       on, whichever line it comes in on. */
     const codeUrl =
       away?.url === undefined || away.url === null
         ? null
@@ -825,8 +653,6 @@ export const createPhoneGateway = async (options: {
     }
   }
 
-  /** Hang up the link and dial again with what the document says now —
-   *  another relay, or another key behind the same relay. */
   const restartLink = async (): Promise<void> => {
     const old = link
     link = undefined
@@ -839,8 +665,6 @@ export const createPhoneGateway = async (options: {
     }
   }
 
-  /** Where a sealed pipe reaches this Mac right now, nearest first: the
-   *  arm's own door on the LAN, on a global IPv6 address, then the relay. */
   const lines = (): GatewayLine[] => {
     const found: GatewayLine[] = []
     if (door !== undefined && liveAddress !== undefined) {
@@ -873,15 +697,12 @@ export const createPhoneGateway = async (options: {
   }
   scope.own(closeCarriedDoors)
 
-  /** The arm's own sealed door: a phone on the LAN or on the IPv6 door
-   *  opens a pipe here, and nothing between them reads a byte. */
   const armPipe: ArmPipe = (socket) => {
     if (!acceptingAnswers || !sealedDoors.accepting) {
       socket.close(1001, "the daemon is stopping")
       return { receive() {}, close() {} }
     }
     if (sealKey === undefined) {
-      /* A door with no key of its own: the pipe is refused unopened. */
       socket.close(SEAL_REFUSED_CODE, "this door has no key")
       return { receive: () => {}, close: () => {}, sealed: false }
     }
@@ -896,7 +717,6 @@ export const createPhoneGateway = async (options: {
     })
   }
 
-  // --- the door and the routes -------------------------------------------
 
   const servePhoneApp = async (pathname: string): Promise<Response> => {
     const file = await options.phoneApp?.file(pathname)
@@ -918,20 +738,13 @@ export const createPhoneGateway = async (options: {
   }
 
 
-  /** Where the phone came in from: https when a TLS terminator in front
-   *  says so, plain http on the LAN. The session cookie is marked Secure
-   *  exactly then. */
   const arrivedOverHttps = (request: Request): boolean =>
     (request.headers.get("x-forwarded-proto") ?? "").toLowerCase().startsWith("https") ||
     new URL(request.url).protocol === "https:"
 
-  /** The sealed relay door names its public host; direct LAN requests do not. */
   const doorOf = (request: Request): GatewayDoor =>
     request.headers.has("x-forwarded-host") ? "away" : "home"
 
-  /** A page that is not this daemon's must not ride a phone's cookie: any
-   *  request naming an Origin must name the served one. Scripts without an
-   *  Origin (curl, bun) pass — they hold no cookie jar to abuse. */
   const originAllowed = (request: Request): boolean => {
     const origin = request.headers.get("origin")
     if (origin === null) return true
@@ -957,7 +770,6 @@ export const createPhoneGateway = async (options: {
   const pair: PhoneGateway["pair"] = async (typed, name, publicKey) => {
     if (!acceptingAnswers) throw new Error("The phone gateway has stopped.")
     const attempt = code.attempt(typed)
-    /* A spent or burnt code is no longer anyone's to look up. */
     tellRelayCode()
     if (attempt !== "paired") return { kind: attempt }
     const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
@@ -1005,8 +817,6 @@ export const createPhoneGateway = async (options: {
     }
   }
 
-  /** Who a signed proof must name at this door: its route and this
-   *  gateway's seal as it stands now (a rekey moves it). */
   const audienceAt = (via: DoorLabel): LineAudience | undefined =>
     via.route === undefined || fingerprint === null ? undefined : { route: via.route, fingerprint }
 
@@ -1026,8 +836,6 @@ export const createPhoneGateway = async (options: {
     if (device === undefined) return unpairedResponse()
     if (proof.kind === "secret" && !via.secrets) return refusedResponse()
     if (proof.kind === "outdated") {
-      /* 426, never 401 or 403: a page from before the audience reads those
-         as a device to forget, and this one keeps its key and its pairing. */
       return errorResponse(SESSION_PROOF_OUTDATED_SENTENCE, {
         status: 426,
         code: SESSION_PROOF_OUTDATED_CODE,
@@ -1035,7 +843,6 @@ export const createPhoneGateway = async (options: {
     }
     const outcome = await sessions.open(device, proof, audienceAt(via))
     if (outcome.kind === "refused") return refusedResponse()
-    /* The phone's previous session, if it still carried one, is over. */
     const previous = sessionCookieOf(request.headers.get("cookie"))
     if (previous !== undefined) sessions.end(previous)
     return new Response(
@@ -1056,7 +863,6 @@ export const createPhoneGateway = async (options: {
     const written = lastSeenWritten.get(deviceId)
     const known = document.devices.find((device) => device.id === deviceId)
     if (known === undefined) return
-    /* A door change is worth a write at once; the same door waits a minute. */
     if (
       written !== undefined &&
       at - written < LAST_SEEN_WRITE_INTERVAL_MS &&
@@ -1082,10 +888,6 @@ export const createPhoneGateway = async (options: {
     })
   }
 
-  /* The door (mobile-app-plan.md §3.1): the same routes on a network
-     address, behind a device. The socket's rule — no header is the user —
-     is inverted here: no device, no answer. The open doors are the health
-     probe, the pairing exchange, and the session handshake. */
   const routeAnswer = async (
     request: Request,
     via: DoorLabel,
@@ -1130,9 +932,6 @@ export const createPhoneGateway = async (options: {
     }
     if (request.method === "POST" && pathname === "/v1/session") return serveSession(request, via)
 
-    /* A session cookie, or — the secret's own proof, the posture a
-       plain-http page already has — the secret as a bearer. Both are asked
-       again per streamed chunk so a revoke ends a stream at once. */
     const sessionId = sessionCookieOf(request.headers.get("cookie"))
     const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")
     const digest =
@@ -1145,8 +944,6 @@ export const createPhoneGateway = async (options: {
           : undefined
     const device = stillPaired()
     if (device === undefined) {
-      /* A cookie the daemon no longer knows — expired, or a daemon that
-         restarted — is a session to renew, not a device to pair again. */
       return sessionId !== undefined && digest === undefined
         ? errorResponse("This session has ended.", { status: 401, code: SESSION_EXPIRED_CODE })
         : unpairedResponse()
@@ -1158,7 +955,6 @@ export const createPhoneGateway = async (options: {
       return new Response(null, { status: 204 })
     }
     if (request.method === "GET" && pathname === "/v1/lines") {
-      /* Today's doors, for the phone to try nearest first next time. */
       return Response.json({ fingerprint, lines: lines() } satisfies LinesAnswer, {
         headers: { "cache-control": "no-store" },
       })
@@ -1187,7 +983,7 @@ export const createPhoneGateway = async (options: {
     const finish = (reason?: unknown): Promise<void> => {
       if (cleanup !== undefined) return cleanup
       retired = true
-      try { output?.close() } catch { /* The consumer already cancelled or errored. */ }
+      try { output?.close() } catch {  }
       cleanup = (async () => {
         try { await reader?.cancel(reason) }
         catch (error) {
@@ -1337,7 +1133,6 @@ export const createPhoneGateway = async (options: {
     return reply.promise
   }
 
-  // --- the listener and the link -----------------------------------------
 
   const startListening = async (): Promise<void> => {
     if (
@@ -1364,8 +1159,6 @@ export const createPhoneGateway = async (options: {
     }
     door = opened
     liveAddress = hostname
-    /* A global IPv6 address is a door the internet can reach without a
-       relay; one that refuses is no door, never a failed gateway. */
     const ipv6 = addresses().find((entry) => entry.kind === "ipv6")
     if (ipv6 !== undefined && options.bind === undefined) {
       try {
@@ -1393,8 +1186,6 @@ export const createPhoneGateway = async (options: {
   const setEnabled: PhoneGateway["setEnabled"] = (enabled) =>
     serialized(async () => {
       if (enabled === document.enabled) {
-        /* Already on: make sure it listens, and hand the desktop a fresh
-           code either way — the switch is where pairing starts. */
         if (enabled) {
           await startListening()
           code.mint()
@@ -1404,8 +1195,6 @@ export const createPhoneGateway = async (options: {
         return status()
       }
       if (enabled) {
-        /* Bind first: an address already taken must refuse here, with the
-           document still saying off. */
         await persist((current) => ({ ...current, enabled: true }))
         try {
           await startListening()
@@ -1417,7 +1206,6 @@ export const createPhoneGateway = async (options: {
             }`,
           )
         }
-        /* On means pairable: the switch shows a code at once. */
         code.mint()
         link?.connect()
         tellRelayCode()
@@ -1538,8 +1326,6 @@ export const createPhoneGateway = async (options: {
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       routes = daemon
       if (link === undefined) {
-        /* buildLink answers undefined without a relay option — a
-           machine-carried door has no home link of its own. */
         link = buildLink()
         tellRelayCode()
       }
@@ -1548,8 +1334,6 @@ export const createPhoneGateway = async (options: {
         await startListening()
         link?.connect()
       } catch (error) {
-        /* A boot must not die for a port: the gateway stays enabled in
-           the document, off in fact, and the desktop's switch shows it. */
         report(`[tend] The phone gateway could not listen on ${bindAddress()}:${document.port}:`, error)
       }
     },

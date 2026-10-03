@@ -1,20 +1,7 @@
-/** Shared component resolution for station discovery, view bundles, and styles. */
 import { stat } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { CARRIED_UI_DIRECTORY, SHARED_UI_ALIAS } from "../../../../packages/protocol/src/station-view-surface"
 
-/**
- * Where a station's shared components live: the `ui` directory beside the
- * stations root. A station directory is one level under that root, so the
- * rule is one derivation everywhere — discovery, hosting, and the editor
- * types all agree by construction.
- *
- * The derivation takes the **logical** station directory, the path the board
- * addresses, never its realpath: a station directory that is a symlink still
- * belongs to the stations root it is linked into, and canonicalizing first
- * would send discovery to a `ui` directory beside the link's target while the
- * view built against the one beside the root.
- */
 export const sharedUiRootFor = (stationDirectory: string): string =>
   resolve(stationDirectory, "..", "..", "ui")
 
@@ -26,9 +13,6 @@ const isFile = async (path: string): Promise<boolean> => {
   }
 }
 
-/** The probe order for a station's shared components: the carried copy a
- *  transfer materialized inside the tree first, then the authored root
- *  beside the stations directory. */
 export const sharedUiProbeRootsFor = (
   stationDirectory: string,
 ): readonly string[] => [
@@ -36,12 +20,6 @@ export const sharedUiProbeRootsFor = (
   sharedUiRootFor(stationDirectory),
 ]
 
-/**
- * Resolves one `@ui/…` specifier to a real file under the first probe root
- * that holds it, or throws the speakable sentence the build surfaces. The
- * alias accepts plain descending paths only — no `..`, no absolute
- * segments — so a view can never alias its way out of the shared directory.
- */
 export const resolveSharedUiModule = async (
   specifier: string,
   probeRoots: readonly string[],

@@ -19,12 +19,6 @@ import { commentBatchMessage, createBoardComments, PERSON_ONLY_COMMENT_MESSAGE, 
 import { createSessionBoards, type SessionBoards } from "./session-boards"
 import { MAIL_MAX_MESSAGES } from "./session-mail"
 
-/**
- * Board comments from the outside: what the person's drafts, sends and
- * deletes do to the document, what every other hand may see and do, and
- * where each bound refuses. The clock and the ids are handed in, so every
- * stamp is a fact the test states.
- */
 
 let runtime: ReturnType<typeof createDaemonRuntime>
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -129,7 +123,6 @@ const onTitle = { shape: "page", element: { selector: "#title", text: "First" },
 const onNote = { shape: "note", at: { x: 100, y: 10 } }
 const review = { session: "sess-plan", board: "review" }
 
-/** The session's mailbox at its bound: the next message is refused. */
 const fillMailbox = (world: World, id: string) =>
   world.writer.write((document: StateDocument) => ({
     ...document,
@@ -172,9 +165,7 @@ describe("the person's drafts", () => {
       createdAt: "2026-09-23T10:00:00.000Z",
     }
     expect(world.board().comments).toEqual([draft])
-    /* A comment is not a stroke: the drawing's revision stands. */
     expect(world.board().revision).toBe(revision)
-    /* The snapshot every device streams carries it — the iPad's draft is on the desk. */
     const snapshot = projectSnapshot(world.writer.current())
     const streamed = snapshot.stations[0]!.sessions[0]!.conversation!.boards!.review!
     expect(streamed.comments).toEqual([draft])
@@ -205,8 +196,6 @@ describe("the person's drafts", () => {
       'An element is picked inside an HTML shape; "note" is a rect.',
     )
     expect(await refusal(world.comments.draft({ ...review, target: onNote, body: "   " }, person))).toBe("A comment needs words.")
-    /* The element's box at the press rides the draft, whole; a box that
-       is no box is refused. */
     const measured = { ...onTitle, element: { ...onTitle.element, box: { x: 24, y: 12, w: 300, h: 40 } } }
     expect(await refusal(world.comments.draft({ ...review, target: { ...measured, element: { ...measured.element, box: { x: 0, y: 0, w: -1, h: 0 } } }, body: "?" }, person))).toContain("element's box")
     const { comment: withBox } = await world.comments.draft({ ...review, target: measured, body: "Keep the pin here." }, person)
@@ -215,7 +204,6 @@ describe("the person's drafts", () => {
     expect(await refusal(world.comments.draft({ session: "sess-plan", board: "missing", target: onNote, body: "?" }, person))).toBe(
       'The session "sess-plan" holds no board "missing".',
     )
-    /* A shape with no box — an arrow — pins at the point alone. */
     await world.comments.draft({ ...review, target: { shape: "pointer", at: { x: 150, y: 60 } }, body: "Why this way?" }, person)
     expect(world.board().comments?.[0]?.target).toEqual({ shape: "pointer", at: { x: 150, y: 60 } })
     expect(world.board().comments).toHaveLength(1)
@@ -224,18 +212,12 @@ describe("the person's drafts", () => {
 
   test("a point pressed on the shape as the person's hand painted it — a move still in flight — keeps its place on the shape as committed", async () => {
     const world = await openWorld()
-    /* The desk painted "note" at (300, 500) while its move was in flight;
-       the committed note still stands at (0, 0). The press is a quarter
-       along and a quarter down the painted box, and the pin keeps exactly
-       that place on the note wherever it stands. */
     const painted = { shape: "note", at: { x: 330, y: 510 }, box: { x: 300, y: 500, w: 120, h: 40 } }
     await world.comments.draft({ ...review, target: painted, body: "Here." }, person)
     expect(world.board().comments?.[0]?.target).toEqual({ shape: "note", at: { x: 30, y: 10 }, box: { x: 0, y: 0, w: 120, h: 40 } })
-    /* A box the point cannot be placed in is refused, and nothing is kept. */
     expect(await refusal(world.comments.draft({ ...review, target: { ...painted, box: { x: 300, y: 500, w: 0, h: 40 } }, body: "?" }, person))).toBe(
       "A comment's box is the shape as it was pressed: a positive width and height.",
     )
-    /* A shape with no box keeps the point alone, whatever box was sent. */
     await world.comments.draft({ ...review, target: { shape: "pointer", at: { x: 150, y: 60 }, box: { x: 0, y: 0, w: 10, h: 10 } }, body: "Why?" }, person)
     expect(world.board().comments?.[1]?.target).toEqual({ shape: "pointer", at: { x: 150, y: 60 } })
     expect(world.board().comments).toHaveLength(2)
@@ -262,23 +244,19 @@ describe("a draft is the person's alone", () => {
     await world.comments.draft({ ...review, target: onNote, body: "UNSENT WORDS" }, person)
     expect(world.board().comments?.map((comment) => comment.state)).toEqual(["sent", "draft"])
 
-    /* The drawing read carries no comment at all, for any hand. */
     for (const hand of [own, plannerCode, person]) {
       const read = await world.boards.read({ session: "sess-plan", board: "review" }, hand)
       expect(JSON.stringify(read)).not.toContain("UNSENT WORDS")
       expect("boards" in read && "shapes" in read.boards.review! ? read.boards.review : undefined).not.toHaveProperty("comments")
     }
-    /* The comment read answers sent comments only — whoever asks. */
     for (const hand of [own, plannerCode, person]) {
       const listed = await world.comments.list({ session: "sess-plan", state: "all" }, hand)
       expect(listed.boards.review?.comments.map((comment) => comment.id)).toEqual(["bc-1"])
       expect(JSON.stringify(listed)).not.toContain("UNSENT WORDS")
     }
-    /* A credentialed stream reads the snapshot without it. */
     const snapshot = projectSnapshot(world.writer.current())
     expect(JSON.stringify(snapshot)).toContain("UNSENT WORDS")
     expect(JSON.stringify(withoutDraftCommentsInSnapshot(snapshot))).not.toContain("UNSENT WORDS")
-    /* A draft's id answers an agent exactly as an id nobody wrote. */
     const drafted = await refusal(world.comments.reply({ ...review, comment: "bc-2", body: "?" }, own))
     const nobody = await refusal(world.comments.reply({ ...review, comment: "bc-99", body: "?" }, own))
     expect(drafted).toBe('The board "review" holds no comment "bc-2".')
@@ -342,7 +320,6 @@ describe("sending a batch", () => {
       expect(await refusal(world.comments.send(input, person))).toContain(message)
       expect(standing()).toEqual(held)
     }
-    /* Over the one-message bound: the words stay the person's to trim. */
     for (let index = 0; index < 4; index += 1) {
       await world.comments.draft({ ...review, target: onNote, body: "x".repeat(BOARD_COMMENT_MAX_CHARS) }, person)
     }
@@ -387,7 +364,6 @@ describe("the thread", () => {
       { author: "user", body: "Better.", at: "2026-09-23T10:01:00.000Z" },
       { author: { station: "planner" }, body: "Logged.", at: "2026-09-23T10:01:00.000Z" },
     ])
-    /* The stream carries the thread as it lands. */
     const streamed = projectSnapshot(world.writer.current()).stations[0]!.sessions[0]!.conversation!.boards!.review!
     expect(streamed.comments?.[0]?.replies).toHaveLength(3)
     await world.writer.close()
@@ -421,8 +397,6 @@ describe("the thread", () => {
     await fillMailbox(world, "sess-plan")
     expect(await refusal(world.comments.reply({ ...review, comment: "bc-1", body: "Any news?" }, person))).toContain("is full")
     expect(world.board().comments?.[0]).not.toHaveProperty("replies")
-    /* A station board's comment sent to a session since archived: the
-       thread is the person's still, and there is nobody to tell. */
     const notes = { station: "planner", board: "notes" }
     await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
@@ -529,12 +503,10 @@ describe("closing a board the person is commenting on", () => {
       expect(await refusal(world.boards.patch({ ...review, ops: [{ op: "drop" }] }, hand))).toBe(refused)
       expect(world.board().comments?.map((comment) => comment.body)).toEqual(["UNSENT WORDS"])
     }
-    /* Sent, the comment goes where the board goes: into its history. */
     await world.comments.send({ ...review, to: "sess-plan" }, person)
     await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, own)
     await world.boards.patch({ ...review, ops: [{ op: "restore" }] }, own)
     expect(world.board().comments?.map((comment) => comment.state)).toEqual(["sent"])
-    /* The person's own close is the person's choice. */
     await world.comments.draft({ ...review, target: onNote, body: "later" }, person)
     await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, phone)
     expect(() => world.board()).toThrow("no board review")
@@ -598,7 +570,6 @@ describe("the bounds", () => {
       }
     }
     expect(refused).toMatch(/^The comments on the board "review" would be \d+ bytes; a board's comments are at most 262144 bytes — delete resolved comments to make room\.$/)
-    /* The drawing is still drawn: comments never count against it. */
     await world.boards.patch({ ...review, ops: [{ op: "add", shape: { ...note, id: "more", x: 400 } }] }, own)
     expect(world.board().shapes.map((shape) => shape.id)).toContain("more")
     await world.writer.close()
@@ -609,7 +580,6 @@ describe("the bounds", () => {
     await world.comments.draft({ ...review, target: onNote, body: "keep me" }, person)
     await world.boards.patch({ ...review, ops: [{ op: "set", id: "note", fields: { x: 40 } }] }, own)
     await world.boards.patch({ ...review, ops: [{ op: "clear" }] }, person)
-    /* A comment on a shape that is gone still stands at its point. */
     expect(world.board().shapes).toEqual([])
     expect(world.board().comments?.map((comment) => comment.body)).toEqual(["keep me"])
     await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, person)
@@ -620,9 +590,6 @@ describe("the bounds", () => {
 
   test("what the schema admits in code points the writer still bounds in the decoder's own measure", async () => {
     const world = await openWorld()
-    /* 300 emoji are 300 code points and 600 UTF-16 units: the tool schema
-       admits them, the board decoder would not — so the write refuses rather
-       than leaving a document the next boot cannot read. */
     const quote = "😀".repeat(300)
     const element = { selector: "#title", text: quote }
     expect(await refusal(world.comments.draft({ ...review, target: { ...onTitle, element }, body: "wide" }, person))).toContain("text must be at most 300 characters")

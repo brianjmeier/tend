@@ -1,11 +1,3 @@
-/**
- * The local receipt of a station activation.
- *
- * A pin is deliberately only the pair that activation already accepted. It
- * is never watched or treated as a second source of station declarations.
- * The controller bundle is kept as a file for boot to import; its exact bytes
- * come back beside it so hosting can retain them for later view-only reloads.
- */
 
 import { mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -17,7 +9,6 @@ const PIN_FILENAME = "pin.json"
 const STATION_FILENAME = "station.mjs"
 const VIEW_FILENAME = "view.js"
 
-/** A failed view keeps its builder's diagnostic, bounded so a receipt stays small. */
 export const MAXIMUM_PIN_VIEW_DETAIL_LENGTH = 4096
 
 export type StationPinView =
@@ -25,7 +16,6 @@ export type StationPinView =
   | { readonly status: "absent" }
   | { readonly status: "failed"; readonly detail: string }
 
-/** The outcome as the record stores it: built source lives in view.js. */
 type StoredPinView =
   | { readonly status: "built" }
   | { readonly status: "absent" }
@@ -34,7 +24,6 @@ type StoredPinView =
 export type StationPin = {
   fingerprint: string
   activationFingerprint: string
-  /** The bundle file boot imports; `stationSource` is its exact bytes. */
   stationPath: string
   stationSource: Uint8Array
   view: StationPinView
@@ -67,7 +56,6 @@ const decodePin = (value: unknown): {
   }
   let view: StoredPinView
   if (hasExactKeys(value, ["buildId", "fingerprint", "activationFingerprint", "hasView"]) && typeof value.hasView === "boolean") {
-    // Legacy receipts never retained failed-view diagnostics.
     view = { status: value.hasView ? "built" : "absent" }
   } else if (hasExactKeys(value, ["version", "buildId", "fingerprint", "activationFingerprint", "view"]) && value.version === 2 && isRecord(value.view)) {
     const raw = value.view
@@ -83,7 +71,6 @@ const decodePin = (value: unknown): {
   }
 }
 
-/** Read one receipt, refusing a malformed or incompatible stored pair. */
 export const readStationPin = async (input: {
   stateDirectory: string
   directoryName: string
@@ -123,14 +110,6 @@ export const readStationPin = async (input: {
   }
 }
 
-/**
- * Replace one activation receipt after the new pair is already running. A
- * crash between the removal and the rename leaves no pin, which the next
- * boot already treats as an honest disk activation — narrower than the
- * window boot covers anyway, so no rollback ceremony is owed. The parent
- * is fsynced so the rename survives power loss, matching the durability
- * of the other stored generations.
- */
 export const writeStationPin = async (input: {
   stateDirectory: string
   directoryName: string
@@ -170,7 +149,6 @@ export const writeStationPin = async (input: {
   }
 }
 
-/** Remove receipts whose local source directories no longer exist. */
 export const pruneStationPins = async (input: {
   stateDirectory: string
   directoryNames: ReadonlySet<string>
@@ -190,7 +168,6 @@ export const pruneStationPins = async (input: {
   )
 }
 
-/** Forget a receipt when the directory now belongs to another machine. */
 export const removeStationPin = async (input: {
   stateDirectory: string
   directoryName: string

@@ -1,4 +1,3 @@
-// report.ts — what the retrospective worker files as its last word, and the one schema it files it through: `{findings, edits, facts}`, each list present even when empty. A missing field is refused by name — "Finding 2 needs `subject`." A run on a station's friction (DAY-06) files through its own schema: `{findings, improvements, facts}` — each finding a flow that was awkward or went wrong, each improvement a change staged behind the person's Allow. Imports memory (types and the enums). No Tend import: the schema is a plain declaration.
 
 import { FRICTION_QUESTION, isSeverity, LANDING_QUESTIONS, SEVERITIES, type Edit, type Fact, type Finding, type Improvement, type Report } from "./memory"
 
@@ -83,7 +82,6 @@ export const reportOf = (input: ReportInput): Report => ({
   facts: list(input.facts, "facts").map(factOf),
 })
 
-/* ——— a run on a station's friction (DAY-06) ——— */
 
 const frictionFindingInput = {
   type: "object",
@@ -125,7 +123,6 @@ const improvementOf = (given: Partial<Improvement>, index: number): Improvement 
   return { askId: text(given.askId, owner, "askId"), stationId: text(given.stationId, owner, "stationId"), subject: text(given.subject, owner, "subject"), why: text(given.why, owner, "why") }
 }
 
-/** A friction run's last word: its findings as the report holds them (the eighth question), and the improvements it staged. */
 export const frictionReportOf = (input: FrictionReportInput): { report: Report; improvements: Improvement[] } => ({
   report: { findings: list(input.findings, "findings").map(frictionFindingOf), edits: [], facts: list(input.facts, "facts").map(factOf) },
   improvements: list(input.improvements, "improvements").map(improvementOf),

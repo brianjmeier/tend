@@ -29,8 +29,6 @@ const world = async () => {
         summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
     }],
   }] }))
-  /* The program's own message objects ride each row's `detail`; the wire
-     carries the item, and a content read answers the item whole. */
   const rows = Array.from({ length: 260 }, (_, n) => {
     const message = { role: "user", content: `${n}: ${"x".repeat(21_000)}` }
     return { item: { role: "user" as const, parts: [{ kind: "text" as const, text: message.content }], detail: message }, cursor: `entry-${n}` }

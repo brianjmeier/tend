@@ -1,10 +1,3 @@
-/**
- * Completion signaling is userland Workers behavior carried entirely by
- * Tend's ordinary session facts, actions, and mail. These tests drive the
- * real station through the wire: inspect reconciles a resting lane, the
- * roster durably claims the transition, and only mailbox content proves what
- * the supervisor was told.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 
@@ -69,8 +62,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     sessionId: string,
     restCount = 1,
   ): Promise<void> => {
-    /* A revived lane re-runs its whole launch before it can rest again —
-       that wait legitimately outlives the default bound on a loaded host. */
     await waitForAgent(world, tag, "rest", restCount, 60_000)
     await waitForRest(world, sessionId)
   }
@@ -164,8 +155,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const secondRest = await mailbox(world, supervisor.sessionId)
       expect(secondRest).toHaveLength(2)
-      /* The lane reported in its FIRST life only: the watermark keeps the
-         second rest honest — no fresh report, so it reads without-reporting. */
       expect(notificationBodies(secondRest)).toEqual([
         expect.stringContaining("came to rest without reporting"),
       ])

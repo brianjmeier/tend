@@ -43,7 +43,6 @@ export const createStationIo = (ports: {
 	};
 };
 
-/** The real adapter, built once by each station's entry. */
 export const realStationIo = (environment: Readonly<Record<string, string | undefined>>): StationIo => createStationIo({
 	clock: {
 		now: Date.now,

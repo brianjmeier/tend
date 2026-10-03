@@ -1,4 +1,3 @@
-// ordering.ts — the one rule the workers' lane, its foot group and the tree count are ordered by: needs you → a boundary within 15 m → working → back-burner → outside → done, and start order inside a group. A boundary lifts only a planned (working) row. A PR's review state maps onto those states for the rows Day manages — an outside row stays outside — and a PR closed without merging needs you; nothing a model says moves a row. Imports time. No Tend import; nothing here reaches node.
 
 import type { Instant } from "./time"
 

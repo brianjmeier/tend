@@ -1,5 +1,3 @@
-// The repositories Workers can point at a Pantry database. A new one is a
-// file beside monorepo.ts and a line here.
 
 import type { DatabaseAdapter } from "./adapter";
 import { monorepo } from "./monorepo";

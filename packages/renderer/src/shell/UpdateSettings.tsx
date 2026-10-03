@@ -31,7 +31,6 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
     let active = true
     let dispose: (() => void) | undefined
     setConnection("connecting")
-    // Listen before reading; both results pass the same revision fence.
     void port.subscribe(next => { if (active) accept(next) }).then(release => {
       if (!active) { release(); return }
       dispose = release

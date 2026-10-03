@@ -1,9 +1,3 @@
-// database-writes.ts — each clone Pantry's configure has touched, by its
-// canonical path: the baseline that puts its env file back (taken once,
-// before the first write), the holder and lease that stand on it, and how
-// often putting it back has failed. Workers is the one writer, in its private
-// state beside its roster (never inside the clone); PRs only reads it, to put
-// a lane's clone back before its own clone cleanup decides.
 
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -16,16 +10,12 @@ import { listShapeOf } from "./private-list";
 import { createPrivateList, defaultRosterRoot } from "./worker-roster";
 import type { WorkflowProfile } from "./workflow-profile";
 
-/** One clone's record. `isLeased` turns false when its lease ends; Workers
- *  then puts the clone back and forgets the record. */
 export type CloneRecord = CloneBaseline & {
 	holder: string;
 	lease: string;
 	isLeased: boolean;
-	/** When Workers last configured it (ms): a renew asked earlier says nothing about this lease. */
 	configuredAt: number;
 	configurationToken: string | null;
-	/** Consecutive failed attempts to put it back, and the last reason. */
 	failures: number;
 	failure?: string;
 };
@@ -101,15 +91,11 @@ export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWrites
 	};
 };
 
-/** The one record: Workers' state root. */
 export const databaseWritesOf = (profile: WorkflowProfile, environment: Readonly<Record<string, string | undefined>>): DatabaseWritesStore =>
 	createDatabaseWrites({ root: defaultRosterRoot(environment, profile.state.namespace("workers")) });
 
-/** A checkout by the path it really stands at, so a clone is one record whoever holds it. */
 export const canonicalClone = (cwd: string): Promise<string> => realpath(cwd).catch(() => cwd);
 
-/** Point `holder`'s clone at a database (Workers only): the record — its
- *  baseline taken now if the clone has none — is written before the env file. */
 export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, now: () => number, newId: () => string): Promise<Configured> => store.serial(async () => {
 	const clone = await canonicalClone(cwd);
 	const plan = await planDatabaseConfig(clone, adapter, lease, connect, await store.of(clone));
@@ -118,7 +104,6 @@ export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: 
 	return plan.configured;
 });
 
-/** Every clone `holder` stands on, put back to its baseline. Reads the record only. */
 export const putClonesBack = (records: DatabaseWritesReader, holder: string): Promise<void> => records.serial(async () => {
 	for (const record of (await records.list()).filter((candidate) => candidate.holder === holder)) await restoreDatabaseConfig(record);
 });

@@ -324,7 +324,7 @@ test("root disposal joins a hung teardown only until the clock bound", async () 
   fire()
   await drain
   await expect(managed).rejects.toBe(retired)
-  expect(cleared).toBe(0) // The winning timer fired; only a losing timer needs cancellation.
+  expect(cleared).toBe(0)
   rejectCleanup(new Error("late private cleanup rejection"))
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(calls).toBe(1)
@@ -382,8 +382,6 @@ test("completed managed jobs detach while their activation remains open", async 
   const runtime = createDaemonRuntime()
   runtimes.push(runtime)
   const parent = runtime.scope("hosting")
-  /* The activation's scope, delegating to the real one and keeping the
-     child the managed-work scope takes from it. */
   const children: DaemonScope[] = []
   const recording: DaemonScope = {
     child: (closeAdmission, beforeDrain) => { const child = parent.child(closeAdmission, beforeDrain); children.push(child); return child },

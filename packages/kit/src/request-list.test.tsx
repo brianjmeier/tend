@@ -42,7 +42,6 @@ describe("the request list", () => {
     expect(rows[0]!.textContent).toContain("14m")
     expect(rows[0]!.textContent).toContain("waiting")
     expect(rows[2]!.textContent).toContain("No machine is free.")
-    /* Who answered stands beside where it stands. */
     expect(rows[1]!.textContent).toContain("settled by Fix 41")
     expect(rows[2]!.textContent).not.toContain(" by ")
   })
@@ -120,7 +119,6 @@ describe("Refuse by hand (Brian, 2026-09-24)", () => {
     fireEvent.click(view.getByRole("button", { name: "Refuse delegate from Backlog" }))
     const field = view.getByRole("textbox", { name: "Why not, in one line" }) as HTMLInputElement
     expect(document.activeElement).toBe(field)
-    /* One row asks at a time; the other row's Refuse is still there. */
     expect(view.getAllByRole("textbox")).toHaveLength(1)
     const send = view.getByRole("button", { name: /^Refuse$/ }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
@@ -157,7 +155,6 @@ describe("Refuse by hand (Brian, 2026-09-24)", () => {
     const alert = await view.findByRole("alert")
     expect(alert.textContent).toBe('Request "req-4" is already refused; a request is answered once.')
     expect((view.getByRole("textbox") as HTMLInputElement).value).toBe("Later.")
-    /* Nothing in the words is an inbox. */
     expect(view.container.textContent!.toLowerCase()).not.toContain("inbox")
   })
 
@@ -170,7 +167,6 @@ describe("Refuse by hand (Brian, 2026-09-24)", () => {
     keep.focus()
     fireEvent.keyDown(keep, { key: "Enter" })
     expect(sent).toEqual([])
-    /* The key is Keep's own: its activation is not cancelled. */
     fireEvent.click(keep)
     expect(view.queryByRole("textbox")).toBeNull()
     expect(sent).toEqual([])
@@ -205,7 +201,6 @@ describe("Refuse by hand (Brian, 2026-09-24)", () => {
     fireEvent.input(view.getByRole("textbox"), { target: { value: "Later." } })
     fireEvent.keyDown(view.getByRole("textbox"), { key: "Enter" })
     const row = view.container.querySelector('[data-request="req-4"]')!
-    /* Focus lands once the hand has answered, on the row that offers nothing now. */
     await waitFor(() => expect(document.activeElement).toBe(row))
     expect(row.getAttribute("data-request-state")).toBe("refused")
     expect(row.querySelectorAll("button")).toHaveLength(0)

@@ -1,8 +1,3 @@
-/**
- * The stage splits for a conversation that holds boards (Q2a) — the
- * Board beside the chat — and stays the chat alone, exactly as
- * before, for one that holds none.
- */
 
 import "../../test-support/test-dom"
 
@@ -183,8 +178,6 @@ describe("the desktop's hand on a board", () => {
       await Promise.resolve()
       await Promise.resolve()
       expect(calls).toEqual([])
-      /* Structural, not a guard: no board column stands on the phone's
-         stage at all. */
       expect(document.querySelector("[data-board]")).toBeNull()
       expect(document.querySelector('[aria-label="Board"]')).toBeNull()
     } finally {

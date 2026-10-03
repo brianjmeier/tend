@@ -19,8 +19,6 @@ const navigationRow = (row: unknown): row is Record<string, unknown> => record(r
   ((typeof row.target.session === "string" && row.target.desk === undefined) ||
     (typeof row.target.desk === "string" && row.target.session === undefined))
 
-/** A press: a row's verb (CK-04) and a menu action share the shape, the
- *  action adding its control. */
 const press = (verb: unknown): verb is Record<string, unknown> => record(verb) && typeof verb.id === "string" &&
   typeof verb.label === "string" && typeof verb.action === "string" && (verb.input === undefined || record(verb.input))
 
@@ -39,7 +37,6 @@ const hasValidNotices = (notices: unknown): boolean => Array.isArray(notices) &&
 const hasValidDisabled = (entry: Record<string, unknown>): boolean =>
   entry.disabled === undefined || (record(entry.disabled) && isOneLine(entry.disabled.reason, MENU_REASON_MAX))
 
-/** A ⋯ entry the station's own view answers: an opaque key, no action. */
 const isOpening = (entry: unknown): boolean => record(entry) && typeof entry.id === "string" &&
   typeof entry.label === "string" && typeof entry.opens === "string" && entry.opens.length > 0 &&
   entry.action === undefined && optionalString(entry.group) && hasValidDisabled(entry)
@@ -53,7 +50,6 @@ const searchRow = (row: unknown): boolean => {
     row.preview.fields.every((field: unknown) => record(field) && typeof field.label === "string" && typeof field.value === "string")
 }
 
-/** The explicit presentation surface is validated once before any shared UI consumes it. */
 export const validPresentation = (value: unknown): value is StationPresentation => {
   if (!record(value) || !optionalString(value.subtitle)) return false
   if (value.boardIntake !== undefined && typeof value.boardIntake !== "function") return false

@@ -12,13 +12,10 @@ export type ManagedCommandResult = {
 
 export type ManagedCommandOptions = {
 	cwd?: string;
-	/** Variables the command needs beyond the daemon's own: spread over `process.env` for this run. */
 	env?: Readonly<Record<string, string>>;
 	timeoutMs?: number;
 	signal?: AbortSignal;
-	/** A caller that reclaims the checkout can join the actual child and its output pipes. */
 	onReaped?: (reaped: Promise<void>) => void;
-	/** Stable telemetry label for the code path that requested the command. */
 	source?: string;
 };
 
@@ -36,10 +33,6 @@ export interface ManagedCommandHost {
 	}): Promise<T>;
 }
 
-/**
- * Run a command that must succeed. A non-zero exit throws with the command's
- * own stderr — the one sentence every reader here used to compose for itself.
- */
 export const runChecked = async (
 	runner: ManagedCommandRunner,
 	argv: readonly string[],
@@ -57,8 +50,6 @@ export const runChecked = async (
 	return result.stdout;
 };
 
-/** `runChecked`, then the stdout as JSON. A body that is not JSON, or not an
- *  object or array, is refused as an invalid response from the command. */
 export const runJson = async (
 	runner: ManagedCommandRunner,
 	argv: readonly string[],
@@ -78,8 +69,6 @@ export const runJson = async (
 
 export type CommandDefaults = { timeoutMs?: number; githubRequests?: { to: string }; };
 
-/** The patience one command gets by default; the budgeted runner escalates
- *  from it on a read that timed out. */
 export const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_TERM_GRACE_MS = 250;
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1_024 * 1_024;
@@ -181,9 +170,6 @@ export const createManagedCommandRunner = (
 				stdout,
 				stderr,
 			]);
-			// A failed pipe rejects `completed` early. Joining each member still
-			// matters: teardown must stop and reap the child before its owner
-			// discards the checkout.
 			const reaped = Promise.allSettled([exited, stdout, stderr]).then(() => undefined);
 			options.onReaped?.(reaped);
 			let completionSettled = false;
@@ -200,12 +186,10 @@ export const createManagedCommandRunner = (
 					io.signal(-child.pid, signal);
 					return;
 				} catch {
-					// The child may have exited or the platform may lack process groups.
 				}
 				try {
 					child.kill(signal);
 				} catch {
-					// The completion promise below remains the reaping authority.
 				}
 			};
 			let timeout: unknown;

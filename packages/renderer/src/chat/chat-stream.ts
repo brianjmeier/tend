@@ -1,15 +1,4 @@
 import type { Timers } from "../../../protocol/src/timers"
-/**
- * The conversation stream, decoded to the envelope: protocol version,
- * stream identity, sequence contiguity — the same discipline as the board
- * stream — and then the four line kinds handed on. A progress event is
- * Tend's own reading vocabulary and is decoded exactly
- * (`conversation-wire.ts`); the snapshot is handed on whole, and the chat
- * controller reads it tolerantly because the pager may defer a field.
- *
- * Shared by both transports: the live harness feeds it fetch bytes, the
- * shell bridge feeds it channel chunks. `\n` is the only delimiter.
- */
 
 import { createStreamObjectConsumer } from "../../../protocol/src/stream-objects"
 import {
@@ -37,7 +26,6 @@ const KEYS_BY_TYPE: Record<string, readonly string[]> = {
   snapshot: [...BASE_KEYS, "state"],
   progress: [...BASE_KEYS, "revision", "event"],
   end: [...BASE_KEYS],
-  /* A quiet stream saying it is still there; nothing for the surface. */
   keepalive: [...BASE_KEYS],
 }
 
@@ -47,7 +35,6 @@ const isCount = (value: unknown): value is number =>
 export interface ChatStreamHandlers {
   readonly timers: Timers
   readonly onLine: (line: TendChatStreamLine) => void
-  /** A line the envelope refuses — reconnect-worthy corruption. */
   readonly onProtocolFailure: (detail: string) => void
   readonly onClosed: () => void
 }
@@ -85,9 +72,6 @@ export const createChatStreamConsumer = (
       )
       return
     }
-    /* The envelope is Tend's own wire: every named key accepted, everything
-       else refused — exactly the board stream's posture. Only the payloads
-       (`state`, `event`) are tolerant. */
     const type = typeof parsed.type === "string" ? parsed.type : ""
     const allowed = KEYS_BY_TYPE[type]
     if (allowed === undefined) {

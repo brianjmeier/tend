@@ -1,17 +1,3 @@
-/**
- * The person's unsent words stay the person's.
- *
- * A draft board comment rides the snapshot so it reaches every device the
- * person holds — the desk, the phone, a board open on the iPad. A stream
- * opened with a session credential (an agent's `tend board`, its
- * `tend sessions`) is not the person, so it is served the same snapshot with
- * every draft taken out. Nothing else changes: the drawing, sent comments
- * and their threads are the same for every reader.
- *
- * The projection hands back the very snapshot it was given when no board in
- * it holds a draft, and projects each upstream snapshot once however many
- * credentialed streams are open.
- */
 
 import type { BoardsRecord } from "../../../../packages/boards/src/board-geometry"
 import { withoutDraftComments } from "../../../../packages/boards/src/board-comments"
@@ -25,7 +11,6 @@ const holdsDraft = (boards: BoardsRecord | undefined): boolean =>
 const withoutDrafts = (boards: BoardsRecord): BoardsRecord =>
   Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, withoutDraftComments(board)]))
 
-/** The snapshot as a hand that is not the person's reads it: no draft. */
 export const withoutDraftCommentsInSnapshot = (snapshot: WireSnapshot): WireSnapshot => {
   const anywhere = snapshot.stations.some(
     (station) =>
@@ -47,8 +32,6 @@ export const withoutDraftCommentsInSnapshot = (snapshot: WireSnapshot): WireSnap
   }
 }
 
-/** A source for credentialed readers: the upstream, drafts taken out, one
- *  projection per upstream snapshot. */
 export const withoutDraftCommentsSource = (upstream: SnapshotSource): SnapshotSource => {
   let seen: WireSnapshot | undefined
   let projected: WireSnapshot | undefined

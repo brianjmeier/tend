@@ -1,5 +1,3 @@
-/** Authored settlement across overlapping activations. Clock and terminal are doubles;
- * provider delivery and process/crash recovery remain outside this proof. */
 import { mkdir, open, readFile, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
@@ -26,8 +24,6 @@ const read = async (path: string): Promise<RequestRecord[]> => {
     throw error
   }
 }
-// Proof-only one-shot pauses around the durable commit. The post-commit pause
-// deliberately ignores cancellation: retirement must join already-issued work.
 const pauseCommit = async (phase: "before-commit" | "after-commit", signal: AbortSignal, proof: { claimed: boolean }) => {
   if (!commitBarrier) return
   try {
@@ -76,10 +72,6 @@ const transact = <T,>(tend: Tend<Draw>, run: (records: RequestRecord[], time: nu
     const path = join(await realpath(dirname(store)), basename(store))
     const lock = `${path}.lock`
     let deadline: number | undefined
-    // Every activation uses the same private lock. Never steal a stale lock;
-    // process-death recovery is deliberately outside this fixture's contract.
-    // A holder is waited out for two seconds of the fixture's clock, which
-    // moves only when the proof moves it.
     for (;;) {
       signal.throwIfAborted()
       try { await mkdir(lock, { mode: 0o700 }); break }
@@ -98,7 +90,6 @@ const transact = <T,>(tend: Tend<Draw>, run: (records: RequestRecord[], time: nu
       const records = await read(path)
       const time = await now()
       signal.throwIfAborted()
-      // Expiry is durable even when the attempted mutation is refused.
       let expired = false
       for (const record of records) if (record.status === "pending" && time >= record.expiresAt) {
         record.status = "expired"
@@ -120,7 +111,6 @@ const transact = <T,>(tend: Tend<Draw>, run: (records: RequestRecord[], time: nu
   })()
   return { result, teardown: async () => {
     cancellation.abort()
-    // Releasing the lock belongs to raw completion, never to cancellation.
     await result.catch(() => {})
   } }
 })
@@ -196,7 +186,6 @@ export default defineStation<Draw>({
       }),
     },
     result: {
-      // All stations may reach this action; the stamped requester identity still owns the result.
       access: "all",
       description: "Recover the requesting agent's durable result for one revision.",
       input: { requestId: "string", version: "number" },

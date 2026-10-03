@@ -1,7 +1,3 @@
-/**
- * Pairing's pure half: the code as it is typed, the fragment as a QR
- * leaves it, the credential in storage, and the exchange's four outcomes.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -24,7 +20,6 @@ describe("the code as it is typed", () => {
     expect(formatPairingCode("7kq4m")).toBe("7KQ4-M")
     expect(formatPairingCode("7KQ4-M2XD")).toBe("7KQ4-M2XD")
     expect(formatPairingCode("7kq4 m2xd extra")).toBe("7KQ4-M2XD")
-    /* 0, O, 1, I, L are not in the alphabet — they drop, not confuse. */
     expect(formatPairingCode("0O1IL7KQ4")).toBe("7KQ4")
     expect(formatPairingCode("")).toBe("")
   })
@@ -33,7 +28,6 @@ describe("the code as it is typed", () => {
     expect(isCompletePairingCode("7KQ4-M2XD")).toBe(true)
     expect(isCompletePairingCode("7KQ4-M2X")).toBe(false)
     expect(isCompletePairingCode("7kq4-m2xd")).toBe(false)
-    /* The desk never mints 0/O/1/I/L; the field refuses them the same way. */
     expect(isCompletePairingCode("ILO0-1234")).toBe(false)
   })
 })
@@ -72,7 +66,6 @@ test("the device name is a short guess from the user agent", () => {
     "Mac browser",
   )
   expect(deviceNameGuess("curl/8.0")).toBe("Device")
-  /* iPadOS Safari and WKWebView both claim to be a Macintosh. */
   expect(deviceNameGuess("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe("iPad")
   expect(deviceNameGuess("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(
     "Mac browser",
@@ -173,7 +166,6 @@ describe("the exchange", () => {
       publicKey,
     })
     expect(outcome).toEqual({ kind: "paired", device: { deviceId: "dev-9" } })
-    /* A secret coming back to a key-holding page is not a Tend answering. */
     const odd = await pairWithCode({
       fetch: async () => Response.json({ deviceId: "dev-9", token: "t".repeat(48) }),
       code: "7KQ4-M2XD",

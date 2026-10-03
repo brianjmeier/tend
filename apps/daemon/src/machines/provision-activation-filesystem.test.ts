@@ -31,11 +31,6 @@ import {
 } from "./provision-activation-filesystem"
 import { expectedUid, outcome } from "./test-support/provision-fence"
 
-/* The Linux cases run the real provision shell scripts, and every process
-   they fork is real time on a loaded machine. The production activation
-   scripts run once, and their output is held to the topology the rollback
-   cases stand by hand (`stand`), so each rollback case runs only the one
-   restore it asserts. */
 
 type Generation = Readonly<{
   runtime: string
@@ -230,7 +225,6 @@ const missing = (path: string): Promise<boolean> =>
     },
   )
 
-/** One private rollback root and the restore protocol's three names in it. */
 type RollbackRoot = Readonly<{
   root: string
   active: string
@@ -251,7 +245,6 @@ const rollbackRoot = async (label: string): Promise<RollbackRoot> => {
   }
 }
 
-/** The candidate's two uploaded artifacts, beside the generations. */
 const candidateSources = (roots: RollbackRoot) => ({
   runtime: join(roots.root, "new-runtime"),
   bundle: join(roots.root, "new-daemon"),
@@ -265,8 +258,6 @@ const writeCandidateSources = async (roots: RollbackRoot): Promise<void> => {
   ])
 }
 
-/** The rejected candidate's files the restore's cleanup has unlinked, in
- *  its order, at each topology a restore stopped mid-cleanup leaves. */
 const cleanupResidues = {
   "cleanup-runtime": ["runtime"],
   "cleanup-manifest": ["runtime", "daemon.mjs"],
@@ -274,17 +265,6 @@ const cleanupResidues = {
 } as const
 type CleanupResidue = keyof typeof cleanupResidues
 
-/**
- * Stands one crash-visible topology of the restore protocol by hand.
- * "fresh" is exactly what the production activation scripts leave (their
- * case compares the two whole): the candidate promoted over hard links to
- * its uploaded artifacts, the predecessor retained. Every later topology is
- * derived from it by the restore's own steps: its two renames (parked, then
- * restored), then its unlinks of the rejected candidate in its order — so a
- * residue carries exactly the inodes, modes and links the restore leaves
- * there. "clean" is the finished restore, and the fresh restore's case
- * compares it whole with what the real restore leaves.
- */
 const stand = async (
   roots: RollbackRoot,
   topology: "fresh" | "clean" | CleanupResidue,
@@ -430,13 +410,6 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "restore from a fresh promotion returns the exact predecessor and removes the candidate",
   async () => {
-    /* On its way the script stands every later crash-visible topology —
-       parked, restored, then the rejected candidate unlinked one file at a
-       time — and proves each before it moves on: `classify` must answer
-       parked, then restored, and `rejected_cleanup_is_safe` holds after
-       every unlink. A restore resumed from parked or restored is this
-       run's suffix; one resumed from each cleanup residue is its own case
-       below, since there `classify` itself must answer `cleaning`. */
     const roots = await rollbackRoot("fresh")
     const clean = await rollbackRoot("stood-clean")
     try {
@@ -450,7 +423,6 @@ test.skipIf(process.platform !== "linux")(
       expect(await missing(roots.previous)).toBe(true)
       expect(await missing(roots.rejected)).toBe(true)
 
-      /* What the real restore leaves is what `stand` derives by its steps. */
       await stand(clean, "clean")
       expect(await snapshot(clean.root)).toEqual(await snapshot(roots.root))
     } finally {
@@ -481,10 +453,6 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-/* A restore resumed from each residue its cleanup can stop at: `classify`
-   must answer `cleaning` for every one — the rejected candidate without its
-   runtime, without its bundle too, and empty — and the restore finishes
-   from there. */
 test.skipIf(process.platform !== "linux").each(
   Object.keys(cleanupResidues) as CleanupResidue[],
 )(

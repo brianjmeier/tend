@@ -5,14 +5,6 @@ export type LinearTicket = {
   project: string | null
 }
 
-/**
- * The planner draws the default components' own region shape
- * (`DefaultRegionDraw` in tend/ui), declared structurally here because
- * station code imports only `tend`: the compiler checks the loop against
- * this declaration, and the default view reads the same fields by
- * convention. Owning the declaration is the deal — change it and ship a
- * view, or keep it and ship none.
- */
 export type PlannerRegion = {
   note?: string
   sections?: Array<{

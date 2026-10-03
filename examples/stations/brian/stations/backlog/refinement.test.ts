@@ -1,10 +1,3 @@
-/**
- * A refinement prep (DAY-03): Brian scopes it each time, by project (and,
- * where he names them, tickets); each project gets its agent, the meeting a
- * presenting agent; the prep publishes per project what is specced, open,
- * proposed and split; once the meeting ended the presenting agent is due to
- * read it.
- */
 
 import { expect, test } from "bun:test"
 

@@ -1,20 +1,8 @@
-/**
- * `git status --porcelain=v2 --branch -z`, read into the desk's words. Pure:
- * the backend runs git and hands the bytes here, so what the desk believes
- * about a tree can be tested without one.
- *
- * The v2 format, NUL-terminated: `# branch.oid <sha>` and `# branch.head
- * <name>` headers; `1 XY …path` for an ordinary change, `2 XY …score path
- * NUL from` for a rename or copy, `u XY …path` for an unmerged path, `? path`
- * for an untracked one. X is the index's letter, Y the working tree's; `.`
- * is no change on that side.
- */
 
 import { createHash } from "node:crypto"
 
 import type { FileChange, FileChangeKind, FilesStatusAnswer } from "./desk-types"
 
-/** More changes than this and the answer says so rather than growing. */
 export const CHANGE_LIMIT = 2000
 
 const kindOfLetter = (letter: string): FileChangeKind | null => {
@@ -34,9 +22,6 @@ const kindOfLetter = (letter: string): FileChangeKind | null => {
   }
 }
 
-/** One change from its two letters: the working tree's word wins over the
- *  index's — the tree is what the desk lists — and staged says whether the
- *  index holds anything at all. */
 const changeOf = (xy: string, path: string, from?: string): FileChange | null => {
   const staged = xy[0] !== "."
   const kind = kindOfLetter(xy[1] ?? ".") ?? kindOfLetter(xy[0] ?? ".")
@@ -83,7 +68,6 @@ export function parseGitStatus(output: string): Extract<FilesStatusAnswer, { kin
     if (line === "1") {
       add(changeOf(xy, parts.slice(8).join(" ")))
     } else if (line === "2") {
-      /* The old path is the next NUL-terminated field, not part of this one. */
       const from = fields[++index]
       add(changeOf(xy, parts.slice(9).join(" "), from))
     } else if (line === "u") {

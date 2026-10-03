@@ -8,12 +8,6 @@ import {
 } from "../../../../packages/protocol/src/conversation-pages"
 import { MAIL_DELIVERY_HEADER as SDK_MAIL_HEADER, type SessionMessage } from "../../../../packages/tend/src/index"
 
-/**
- * What a delivered message SAYS. The watcher's own behaviour is exercised
- * against the real host in `session-mail.test.ts`; this is the wording both
- * sides of the wire agree on — the agent reads it, the transcript prints it,
- * and neither may mistake it for the person speaking.
- */
 
 const message = (
   revision: number,
@@ -72,9 +66,6 @@ describe("mailDeliveryMessage", () => {
     ])
 
     expect(text.indexOf("first")).toBeLessThan(text.indexOf("second"))
-    /* One delivery, not two: six implementation mails are six messages and
-       one reading, which is the difference between a lane that works and a
-       lane that spends its turns being told it has mail. */
     expect(text.split(MAIL_DELIVERY_HEADER)).toHaveLength(2)
   })
 

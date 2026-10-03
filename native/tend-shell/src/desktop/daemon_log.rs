@@ -1,15 +1,3 @@
-//! The daemon's log file, as the shell hands it over.
-//!
-//! The shell spawns the daemon with stdout and stderr on an append-mode
-//! descriptor to `<state>/daemon.log`, so every diagnostic the daemon or its
-//! workers print survives the process. The daemon owns the file while it runs
-//! (`apps/daemon/src/runtime/daemon-log.ts` writes and rotates it in place);
-//! the shell's part is to open it, rotate a full one by rename *before* a
-//! spawn — when nothing holds a descriptor — and to leave its own short line
-//! when it restarts the daemon or gives up on it.
-//!
-//! The three numbers are copies of `packages/protocol/src/daemon-log.ts`; the
-//! test below reads that file and refuses a drift.
 
 use std::{
     fs::{File, OpenOptions},
@@ -32,10 +20,6 @@ fn generation_path(path: &Path, generation: u32) -> PathBuf {
     PathBuf::from(named)
 }
 
-/// Shift `daemon.log` into `daemon.log.1` (and so on up to the kept count)
-/// once it has reached the size. Rename is right here and only here: no
-/// process holds the file between one daemon's exit and the next one's
-/// spawn, so nothing keeps writing into the retired generation.
 pub(crate) fn rotate_if_full(path: &Path, rotate_bytes: u64, generations: u32) -> io::Result<()> {
     let size = match std::fs::metadata(path) {
         Ok(metadata) => metadata.len(),
@@ -69,18 +53,12 @@ fn open_append(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// The descriptor a daemon child is spawned with: the live log, rotated first
-/// when it is full, opened for append so a later daemon never truncates what
-/// an earlier one wrote.
 pub(crate) fn open_daemon_log(state_directory: &Path) -> io::Result<File> {
     let path = daemon_log_path(state_directory);
     rotate_if_full(&path, DAEMON_LOG_ROTATE_BYTES, DAEMON_LOG_GENERATIONS)?;
     open_append(&path)
 }
 
-/// One shell-authored line in the daemon's log, in the daemon's own format:
-/// `<utc time> <level> shell: <message>`. Best effort — a note the shell
-/// cannot write is not a reason to stop supervising.
 pub(crate) fn note(state_directory: &Path, level: &str, message: &str) {
     let path = daemon_log_path(state_directory);
     let Ok(mut file) = open_append(&path) else {
@@ -97,8 +75,6 @@ fn utc_now_iso8601() -> String {
     format_iso8601(now.as_secs(), now.subsec_millis())
 }
 
-/// Civil date from days since 1970-01-01 (Howard Hinnant's algorithm), so the
-/// shell's line sorts beside the daemon's `Date.toISOString()` ones.
 fn format_iso8601(unix_seconds: u64, millis: u32) -> String {
     let days = i64::try_from(unix_seconds / 86_400).unwrap_or(0);
     let seconds_of_day = unix_seconds % 86_400;
@@ -153,9 +129,6 @@ mod tests {
         directory
     }
 
-    /// The shell's copy of the log constants must be the daemon's. Rotation
-    /// on both sides reads the same numbers or one side keeps a file the
-    /// other has already retired.
     #[test]
     fn the_log_constants_match_the_shared_protocol_module() {
         assert_eq!(exported_literal("DAEMON_LOG_FILENAME"), DAEMON_LOG_FILENAME);
@@ -185,7 +158,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(super::generation_path(&path, 3)).unwrap(), "oldest");
         assert!(!super::generation_path(&path, 4).exists(), "a fourth generation was kept");
 
-        // Under the size, nothing moves; a missing file is not an error.
         std::fs::write(&path, "hi").expect("seed a small log");
         rotate_if_full(&path, 3, 3).expect("rotate a small log");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "hi");

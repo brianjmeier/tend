@@ -1,7 +1,5 @@
 import { execSync } from "node:child_process"
 import { helpers } from "./lib.mjs"
-/* 07 a pi conversation moved into "Claude desk" (whose agent is Claude Code) keeps pi; then Tend restarts and the
-   conversation is revived on its own program, and answers. MOVE=<conversation name>; MODE=flow|look. */
 export default async ({ page, shot, log, phone, rpc }) => {
   const h = helpers({ page, phone, log })
   const name = process.env.MOVE
@@ -19,8 +17,6 @@ export default async ({ page, shot, log, phone, rpc }) => {
   await page.getByRole("menuitem", { name: /Move to/ }).click(); await page.waitForTimeout(700)
   await shot("07-move-destinations")
   if (phone && (await page.getByRole("menuitem", { name: "Claude desk" }).count()) === 0) {
-    /* The phone's sheet closes on Move to… without listing the contexts (the menu code is unchanged by #307);
-       the move is sent with the same verb the desktop's menu sends. */
     log("phone: Move to… listed nothing; sessions.move sent:", JSON.stringify(await rpc("sessions.move", { id: process.env.MOVE_ID, contextId: "claude-desk" })))
   } else await page.getByRole("menuitem", { name: "Claude desk" }).click()
   await page.waitForTimeout(3500)
@@ -30,8 +26,6 @@ export default async ({ page, shot, log, phone, rpc }) => {
   await page.waitForTimeout(2500)
   await shot("07-restarting", { wait: 0 })
   await page.waitForTimeout(8000)
-  /* An open conversation does not paint replies after a daemon restart until the page reloads — the same on
-     main c81663e3 (findings/), so the person reopens the page here. */
   await page.reload({ waitUntil: "load" }); await page.waitForTimeout(3000)
   await h.open(name)
   await shot("07-revived")

@@ -1,4 +1,3 @@
-/** Browser proof of native and legacy Mermaid at Fit, with no live Tend install. */
 import { readFile } from "node:fs/promises"
 import { extname, join, resolve } from "node:path"
 import { chromium } from "playwright"

@@ -1,21 +1,6 @@
-/**
- * Which test files take the time (REL-02). Reads a Bun junit report and
- * prints one row per file, slowest first, summing every test case's own
- * time under its `file` attribute — the file-level suite's `time` is not
- * cumulative in Bun's report, the cases' are the truth.
- *
- *   bun test --reporter=junit --reporter-outfile=.cache/junit.xml
- *   bun run tooling/test-durations.ts .cache/junit.xml [--top 30] [--json]
- *
- * Reads the report only; writes nothing.
- */
 
 export type FileDuration = { file: string; seconds: number; tests: number; failed: number }
 
-/** One row per file from the report's `<testcase …>` elements. Attribute
- *  order is Bun's, but each attribute is read by name so order is not
- *  load-bearing. A case is self-closing unless it failed: then it carries
- *  a `<failure>` or `<error>` child up to its closing tag. */
 export const fileDurations = (xml: string): FileDuration[] => {
   const rows = new Map<string, FileDuration>()
   for (const [, attributes, body = ""] of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {

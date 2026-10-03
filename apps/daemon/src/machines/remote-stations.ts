@@ -1,4 +1,3 @@
-/** Local discovery delegated to the machine daemon that will actually host it. */
 
 import { Effect } from "effect"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -103,7 +102,6 @@ const throwShutdownFailures = (
   }
 }
 
-/** The answer a host that predates the held question gives it. */
 const OLDER_HOST_REFUSES_ASK = "host.sync files must be an array."
 
 const isAskedForUpload = (error: unknown): boolean =>
@@ -112,8 +110,6 @@ const isAskedForUpload = (error: unknown): boolean =>
 const packagedArtifactRefused = (): Error =>
   new Error("A packaged Tend artifact could not be read safely.")
 
-/** Read one carried product artifact while the opened descriptor still owns
- * the same bounded regular file named by the standing package path. */
 export const readPackagedArtifact = async (
   path: string,
   maximumSize: number,
@@ -125,10 +121,6 @@ export const readPackagedArtifact = async (
     refused: packagedArtifactRefused,
   })
 
-/** One package-owned descriptor promise is shared by every machine behind a
- * gateway. A rejected read remains cached too: package bytes are immutable for
- * the daemon lifetime, and retrying a changed standing path would split the
- * machine fleet across different artifact facts. */
 export const createPackagedLinuxArtifactDescriptorReader = (
   path: string,
   read: typeof readPackagedArtifact = readPackagedArtifact,
@@ -146,10 +138,6 @@ export const createPackagedLinuxArtifactDescriptorReader = (
       }))
 }
 
-/** Same law for the package's heavy bytes: the runtime archive and the
- *  daemon bundle are immutable for the daemon lifetime, so every machine
- *  behind the gateway shares one read — and one hash — instead of paying
- *  a fresh 64 MiB disk read inside every deploy. */
 const sharedPackagedBytesReader = (
   path: string,
   maximumSize: number,
@@ -161,8 +149,6 @@ const sharedPackagedBytesReader = (
     }))
 }
 
-/** Production gateway: identity, ControlMaster, carried daemon and tunneled
- * client collapse behind the public Machine-shaped boundary. */
 export const createSshMachineGateway = (options: {
   readonly runtime: DaemonRuntime
   readonly linuxRuntimePath: string
@@ -170,7 +156,6 @@ export const createSshMachineGateway = (options: {
   readonly linuxArtifactDescriptorPath: string
   readonly remoteRoot?: string
   readonly runner?: SshProcessRunner
-  /** The clock the SSH pool's deadlines arm on. */
   readonly timers: Timers
   readonly uid?: number
   readonly runtimeDirectory?: string
@@ -180,17 +165,11 @@ export const createSshMachineGateway = (options: {
     state: "ready" | "reconnecting",
   ) => void
   readonly heartbeat?: HeartbeatPolicy
-  /** The reading daemon's state directory: where a person writes a
-   *  machine's downgrade choice (CS-04). Without it no downgrade can be
-   *  chosen and the skew sentence says so. */
   readonly stateDirectory?: string
 }): RemoteMachineGateway => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
   )
-  /* One read — and one hash — per gateway, shared by every machine behind
-     it: the package bytes are immutable for the daemon lifetime, so a
-     per-machine copy would retain the runtime archive once each. */
   const readRuntimeArchive = sharedPackagedBytesReader(
     options.linuxRuntimePath,
     LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
@@ -237,8 +216,6 @@ export const createSshMachineGateway = (options: {
     onState: options.onState,
   })
 
-  // The scope memoizes its closing Promise before running this admission
-  // callback, so every explicit or root-driven stop observes the same one.
   function stop(): Promise<void> {
     return scope.close()
   }
@@ -252,8 +229,6 @@ export const createSshMachineGateway = (options: {
     const provisioners = stopProvisioners()
     void (async () => {
       const provisionerOutcomes = await provisioners
-      // Pool cancellation releases connection-owned calls before we join
-      // lookup producers. Provisioners must relinquish that custody first.
       const poolOutcome = await settleShutdown(() => pool.stop())
       const resolverOutcome = await resolving
       throwShutdownFailures(
@@ -303,9 +278,6 @@ export const createSshMachineGateway = (options: {
           channel = await provisioner.deploy()
           skew = channel.skew
         } catch (error) {
-          /* The frame prints one sentence; the reason lives here, on
-             stderr, for whoever runs the daemon by hand — the app's own
-             launch discards it. Each cause is one line. */
           const lines: string[] = []
           const describe = (value: unknown, depth: number): void => {
             if (depth > 4 || value === undefined || value === null) return
@@ -368,8 +340,6 @@ export const createSshMachineGateway = (options: {
       if (!scope.accepting) return Promise.reject(unavailable(host))
       const reply = Promise.withResolvers<RemoteMachineHandle>()
       void reply.promise.catch(() => undefined)
-      // Register before entering the pool. Public refusal is prompt, while the
-      // uninterruptible producer retains the actual lookup through settlement.
       resolutions.runFork(Effect.promise(async () => {
         try { reply.resolve(await resolve(host)) }
         catch (error) { reply.reject(error) }
@@ -387,7 +357,6 @@ export type RemoteStationCoordinator = {
     | { readonly stationId: string }
     | undefined
   publicationOwnershipForSource(directoryName: string): { stationId: string; sourceDirectory: string; machineId: string; fingerprint: string; host: string } | undefined
-  /** Confirm remote retirement while retaining the existing ledger's recovery custody. */
   retirePublication(stationId: string): Promise<void>
   ownershipClaims(): readonly {
     readonly stationId: string
@@ -399,20 +368,10 @@ export type RemoteStationCoordinator = {
     directoryNames: readonly string[],
     localSources?: readonly { sourceName: string; stationId: string }[],
   ): Promise<void>
-  /** Retain the remote machine's last-good sessions as history while a local
-   * profile activates the same station id. Never contacts the remote host. */
   suspendStation(stationId: string): Promise<void>
-  /** Retire the hosting activation before local discovery forgets it. False
-   *  keeps the declaration eligible for the next reconciliation attempt. */
   removeStation(stationId: string): Promise<boolean>
-  /** The user's hand on the ledger: drop this station's pin so the next
-   *  load honors its definition again. A reachable machine is retired
-   *  first; an unreachable one — the case this exists for — loses the pin
-   *  anyway. Refuses while the pinned machine still reports live sessions. */
   releaseStation(stationId: string): Promise<void>
   setReloadFailure(stationId: string, detail: string | null): void
-  /** Start every machine's redial over from its first rung — a wake from
-   *  sleep or a network-path change, told by the shell. */
   rearm(reason: RearmReason): void
   setCollision(
     stationId: string,
@@ -433,8 +392,6 @@ export type RemoteStationCoordinator = {
   machineForStation(stationId: string): string | undefined
   terminalForStation(stationId: string): string | undefined
   machineIds(): string[]
-  /** Every agent-callable action the machines this daemon reaches host, each
-   *  read from its machine (DAY-07); a machine that cannot answer lists none. */
   actionListings(): Promise<StationActionListing[]>
   withPublicationAuthorityGate<Result>(machineId: string, run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   publicationAuthorityReferenceDigest(machineId: string): string
@@ -443,8 +400,6 @@ export type RemoteStationCoordinator = {
   stop(): Promise<void>
 }
 
-/* A source transfer is a body-sized upload, not a control command: the
-   carried tree rides the upload deadline the provisioner's artifacts use. */
 const transferBytes = (files: readonly StationTransferFile[]): number =>
   files.reduce((total, file) => total + Buffer.byteLength(file.path) + file.contents.length, 0)
 
@@ -523,9 +478,6 @@ export const createRemoteStationCoordinator = (options: {
     }
   >()
   const viewSources = new Map<string, string>()
-  /* Source discovery can be paused before it owns a declaration. A local
-   * handoff invalidates that admission synchronously, so it cannot later
-   * publish a fresh remote claim when its bytes or machine lookup arrive. */
   const sourceIntents = new Map<string, number>()
   let stopped = false
   let shutdownDrain: Promise<void> | undefined
@@ -537,8 +489,6 @@ export const createRemoteStationCoordinator = (options: {
   let publicationAuthorityGated = false
   let admittedOperations = 0
 
-  // The scope memoizes its closing Promise before running this admission
-  // callback, so every explicit or root-driven stop observes the same one.
   function stop(): Promise<void> {
     return scope.close()
   }
@@ -577,8 +527,6 @@ export const createRemoteStationCoordinator = (options: {
     const controller = new AbortController()
     const reply = Promise.withResolvers<T>()
     void reply.promise.catch(() => undefined)
-    // The child is registered before the foreign call. Cancellation starts
-    // synchronously, but its actual Promise remains owned through settlement.
     operations.runFork(Effect.promise(async () => {
       try { reply.resolve(await operation(controller.signal)) }
       catch (error) { reply.reject(error) }
@@ -678,8 +626,6 @@ export const createRemoteStationCoordinator = (options: {
         id: machine.id,
         deployDaemon: async () => {
           const client = await machine.deployDaemon()
-          /* The skew a deployment adopted is the machine's visible fact
-             from here on (CS-04): the frame names it while reconnecting. */
           snapshots.setSkew(machine.skew?.() ?? null)
           return client
         },
@@ -712,8 +658,6 @@ export const createRemoteStationCoordinator = (options: {
         : { wait: options.sleep }),
     })
     const managed = { machine, snapshots, supervisor }
-    /* Canonical installation is deliberately synchronous. Two authored aliases
-       cannot cross an await between observing and claiming this machine id. */
     machines.set(machine.id, managed)
     return managed
   }
@@ -783,11 +727,6 @@ export const createRemoteStationCoordinator = (options: {
     const declaration = await ownership.publish(input, machine, snapshots)
     if (declaration === undefined || !current()) return undefined
     if (stopped) return undefined
-    /* The boot restore names a machine by its canonical id — the only
-       durable spelling — so the merger may still be wearing it as the
-       label. The declaration's host is the human name; now that the
-       declaration durably stands, hand it over — the merger keeps the
-       friendlier of the two. */
     options.merger.machine(machine.id, input.host)
     const client = await running.supervisor.connect()
     if (stopped || !current()) return undefined
@@ -880,17 +819,12 @@ export const createRemoteStationCoordinator = (options: {
 
   void ownership.ready().then(() => {
     if (stopped) return
-    // Restored ownership must reconcile the carried daemon build even when
-    // changed station source is waiting for an explicit reload. Connectivity
-    // runs in the background; it does not activate authored code or gate ready.
     const reportConnect = (machineId: string) => (error: unknown) =>
       defaultReport(`[tend] the machine "${machineId}" could not be reached at boot:`, error instanceof Error ? error.message : error)
     for (const declaration of ownership.values()) {
       void supervisorFor(declaration.machine).supervisor.connect().catch(reportConnect(declaration.machine.id))
     }
     for (const entry of ownership.suspendedValues()) {
-      // Restoration owns the machine immediately, but connectivity never gates
-      // local readiness or grants the suspended station an active declaration.
       void supervisorForSuspended(entry).supervisor.connect().catch(reportConnect(entry.machineId))
     }
   }).then(readyCompletion.resolve, readyCompletion.reject)
@@ -998,10 +932,6 @@ export const createRemoteStationCoordinator = (options: {
       try { publication = await options.issuePublication?.(candidateMachine.id, input.stationId, input.fingerprint) }
       catch (error) {
         if (!(error instanceof Error) || !error.message.startsWith("Publication permissions are full while recovery waits for ")) throw error
-        // Establish the trusted managed channel after a full-authority refusal.
-        // The relay can register and retire old grants before the exact sync is
-        // retried, without publishing an ownership declaration for an ungranted
-        // generation.
         await supervisorFor(candidateMachine).supervisor.connect()
         throw error
       }
@@ -1151,12 +1081,6 @@ export const createRemoteStationCoordinator = (options: {
             revision: number
           }
         | undefined
-      /* The host already runs this exact generation but its receipt never
-         reached the ledger — a `host.activate` answer lost on a channel
-         drop (live-observed 2026-09-10: "outdated" chips a reload alone
-         could clear). Asking again is idempotent: the host answers its
-         active generation with the same proof, so the receipt is recovered
-         here rather than left to a person's reload. */
       const recoveringReceipt =
         sync.activeFingerprint === input.fingerprint &&
         declaration?.confirmed !== true
@@ -1176,17 +1100,11 @@ export const createRemoteStationCoordinator = (options: {
         } catch (error) {
           if (stopped || !current()) return
           if (isUnavailable(machine.id, error)) {
-            /* Lost again: still unconfirmed, so still pending — the next
-               reconnect asks once more. */
             if (recoveringReceipt) snapshots.setPending(input.stationId, input.fingerprint)
             snapshots.setState("reconnecting")
             if (publicationSync) throw error
             return
           }
-          /* A refused proof for the generation the host says it runs is a
-             real disagreement, not a lost answer: the version stays pending
-             and the reload speaks the refusal. A fresh activation refused
-             is the caller's to hear. */
           if (!recoveringReceipt) throw error
         }
         if (stopped) return
@@ -1203,10 +1121,6 @@ export const createRemoteStationCoordinator = (options: {
       if (activated === undefined) {
         await ownership.persist()
       } else {
-        /* A proof in hand is not yet a confirmation: the version clears only
-           once the receipt is durably in the ledger for the generation still
-           held. A failed write or a fenced generation leaves it pending, so
-           the next sync asks again instead of the chip lying "current". */
         const generation: RemoteActivationGeneration = {
           stationId: input.stationId,
           machineId: machine.id,
@@ -1259,8 +1173,6 @@ export const createRemoteStationCoordinator = (options: {
       await ready
       const declaration = await ownership.suspend(stationId)
       if (declaration === undefined) return
-      /* The ledger now fences stale confirmations before the presentation
-       * changes. Keep the supervisor alive for retained session routing. */
       stations.delete(stationId)
       declaration.snapshots.suspendStation(stationId)
       pruneViewSources(declaration.machine.id, stationId)
@@ -1277,9 +1189,6 @@ export const createRemoteStationCoordinator = (options: {
         declaration.machine.id,
       )
       if (live > 0) throw sessionsStillLive(stationId, declaration.host, live)
-      /* Told first, forgotten second: a machine that answers stops running
-         the station, and one that cannot be reached is exactly the case
-         this verb exists for — the pin goes either way. */
       if (await retireStation(stationId, signal)) return
       if (stopped) throw notHeld(stationId)
       await ownership.forget(stationId, declaration)

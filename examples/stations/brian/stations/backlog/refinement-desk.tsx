@@ -4,7 +4,6 @@ import type { RefinementProject, RefinementTicket } from "./lib/refinement-items
 import type { BacklogDrawLike, DrawnRow } from "./presentation";
 import { byProjectOf, PROPOSAL_WORD, SPEC_WORD, specStateOfRow, summaryFacts } from "./refinement-view";
 
-/* The REFINEMENT desk (DAY-03): the backlog read by project, not by sprint. With a prep standing, one plate per project Brian put in it — its summary as the plate's facts, the glyph to its agent beside —, each ticket with its spec state, blockers, the questions still open and the proposal waiting for Post; the presenting agent's glyph opens its board. With none, the listed tickets by project. */
 
 const clock = (at: number): string => new Date(at).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

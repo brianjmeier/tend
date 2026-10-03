@@ -16,10 +16,6 @@ import {
 } from "./station-discovery-worker-protocol"
 
 const MAXIMUM_WORKER_RESPONSE_BYTES = 100 * 1024 * 1024
-/* Generous: a large station tree legitimately takes the worker seconds.
-   But a wedged worker must never freeze hosting — every consumer awaits
-   this job, and the single-flight poll would coalesce onto it forever.
-   Expiry kills the child and speaks; the next poll retries fresh. */
 const DEFAULT_WORKER_TIMEOUT_MS = 120_000
 
 const workerCommand = (
@@ -77,24 +73,17 @@ const decodeResponse = (value: unknown): StationDiscoveryWorkerResponse => {
   throw new Error("The station discovery worker returned an invalid response.")
 }
 
-/** A worker's parsed response as its caller receives it: the answered
- *  value, or the refusal raised — a terminal build failure by its own class. */
 export const settleStationDiscoveryResponse = (parsed: unknown): unknown => {
   const response = decodeResponse(parsed)
   if (!response.ok) throw response.terminal === true ? new CapturedSourceBuildFailure(response.message) : new Error(response.message)
   return response.value
 }
 
-/** The speakable refusals a discovery job can end with. They stay plain
- *  `Error`s on purpose: every consumer narrates them across the wire, and
- *  the sentences are part of the surface. */
 const workerStopped = (): Error =>
   new Error("The station discovery worker stopped unexpectedly.")
 const workerResponseInvalid = (): Error =>
   new Error("The station discovery worker returned an invalid response.")
 
-/** Starts the worker process for one job; `Bun.spawn` unless a test wraps it
- *  to hold the very child the bracket owns. */
 export type DiscoveryWorkerSpawn = (options: {
   readonly cmd: string[]
   readonly stdin: "ignore"
@@ -108,8 +97,6 @@ const workerJob = (
   spawn: DiscoveryWorkerSpawn,
 ): Effect.Effect<unknown, Error | SubprocessExceededBudget> =>
   Effect.gen(function* () {
-    /* The scratch directory is a second bracket: acquired before the child,
-       removed after it — on every path, including a killed worker. */
     const directory = yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: () => mkdtemp(join(tmpdir(), "tend-station-discovery-")),
@@ -133,8 +120,6 @@ const workerJob = (
           cmd: workerCommand(requestPath, responsePath),
           stdin: "ignore",
           stdout: "ignore",
-          /* Straight into the daemon log: a station file that prints while
-             it is evaluated, or a worker that dies, leaves its words. */
           stderr: "inherit",
         }),
       ),
@@ -144,7 +129,6 @@ const workerJob = (
     if (exitCode !== 0) {
       return yield* Effect.fail(workerStopped())
     }
-    /* A vanished or unreadable response is the same refusal as a bad one. */
     const responseStats = yield* Effect.tryPromise({
       try: () => stat(responsePath),
       catch: () => workerResponseInvalid(),
@@ -166,19 +150,8 @@ const workerJob = (
       return yield* Effect.fail(workerResponseInvalid())
     }
     return yield* Effect.try({ try: () => settleStationDiscoveryResponse(parsed), catch: (error) => error as Error })
-    /* The outer scope owns the scratch directory: its release runs when the
-       whole job settles, however it settles. The subprocess bracket inside
-       carries its own scope. */
   }).pipe(Effect.scoped)
 
-/**
- * Run one bounded discovery job outside the long-lived daemon. Bun's build
- * graph retains native memory after every call; process lifetime is the only
- * reliable release boundary in Bun 1.3.5. The child, its deadline, and the
- * scratch directory are managed as one bracket (`useBoundedSubprocess`); a
- * wedged worker is killed and spoken about, never parked on.
- */
-/** The failure as the job raised it — a caller tells a terminal build failure from a lost worker by its class, which the fiber's own wrapper would hide. */
 const raised = (error: unknown): unknown =>
   Runtime.isFiberFailure(error) ? Cause.squash(error[Runtime.FiberFailureCauseId]) : error
 

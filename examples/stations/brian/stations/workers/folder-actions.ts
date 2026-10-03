@@ -33,12 +33,6 @@ import type { WorkerRoster } from "./lib/worker-roster";
 type Handle = Tend<WorkerRegion, WorkerCard>;
 type Section = ActionSection<WorkerRegion, WorkerCard>;
 
-/**
- * The folders — the page's fifth grouping: the filing rules read off the
- * roster, the sweep that forgets what nobody sees any more, and the shelf's
- * verbs. `redrawn` and `redrawing` are the station's own redraw, so a folder
- * change is on the page the moment it lands.
- */
 export const folderActions = ({
 	roster,
 	folders,
@@ -52,13 +46,9 @@ export const folderActions = ({
 	steward: StewardRule;
 	redrawn: (tend: Handle, ctx: StationProps) => Promise<void>;
 	redrawing: (section: Section) => Section;
-	/** The instant, in epoch milliseconds: when the page saw the Workers it files. */
 	now: () => number;
 }) => {
 	const stamp = (): string => new Date(now()).toISOString();
-	/** The Workers the filing rules read: slot, session, and who delegated it.
-	 *  The roster records a supervisor by SESSION (the forest reads it that
-	 *  way too), and the rules speak in slots — so it is resolved here, once. */
 	const filingWorkers = async (): Promise<readonly FilingWorker[]> => {
 		const entries = await roster.entries();
 		const slotBySession = new Map(
@@ -72,8 +62,6 @@ export const folderActions = ({
 		}));
 	};
 
-	/** A Worker named by slot or by session id — an agent holds its session
-	 *  id and nothing else, so both are answers. */
 	const slotOf = (workers: readonly FilingWorker[], workerId: string): string => {
 		const found =
 			workers.find((worker) => worker.slot === workerId) ??
@@ -82,21 +70,13 @@ export const folderActions = ({
 		return found.slot;
 	};
 
-	/** What the page can still see, stamped — and a filing nobody has seen
-	 *  for a month forgotten. Written only when it would change, so a loop
-	 *  every 30s does not rewrite the record forever. */
 	const sweep = async (): Promise<void> => {
 		const seen = (await filingWorkers()).map((worker) => worker.slot);
 		const record = await folders.read();
 		if (JSON.stringify(prune(record, seen, new Date(now())).filed) === JSON.stringify(record.filed)) return;
-		/* The read above only decides whether to write; the write itself
-		   prunes the record the store hands it, so a filing that landed in
-		   between is not overwritten. */
 		await folders.update((held) => prune(held, seen, new Date(now())));
 	};
 
-	/** A folder change, drawn the moment it lands so the page never waits for
-	 *  the loop. The shelf's own verbs are the person's and a steward's. */
 	const reshelve = async (
 		tend: Handle,
 		ctx: ActionProps,
@@ -108,15 +88,11 @@ export const folderActions = ({
 		return record;
 	};
 
-	/** A folder Day names by id or by name. */
 	const folderNamed = (record: FolderRecord, named: string): string => {
 		const folder = record.folders.find((candidate) => candidate.id === named) ?? record.folders.find((candidate) => sameLabel(candidate.label, named));
 		if (folder === undefined) throw new Error(`No folder is called “${named}”.`);
 		return folder.id;
 	};
-	/** Day's direct tidy (ruling 10, 2026-09-30): the folders are Workers'
-	 *  collaboration with Day, applied here in the person's place — never a
-	 *  verb an agent reaches. It throws the words of its refusal. */
 	const applyDirect = async (proposal: DirectProposal): Promise<void> => {
 		if (proposal.kind === "newFolder") {
 			await folders.update((held) => addFolder(held, proposal.name, createFolderId).record);
@@ -129,7 +105,6 @@ export const folderActions = ({
 		const slot = slotOf(await filingWorkers(), proposal.workerId);
 		await folders.update((held) => fileWorker(held, slot, folderNamed(held, proposal.folder), stamp()));
 	};
-	/** A Worker started afresh in another's place takes that one's folder. */
 	const carryFiling = async (from: string, to: string): Promise<void> => {
 		await folders.update((held) => {
 			const filing = held.filed[from];

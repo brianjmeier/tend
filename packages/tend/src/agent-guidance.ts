@@ -1,8 +1,5 @@
-/** Editable default sources. Copy only at the author's request; launch never writes user files. */
 export const TEND_BOARD_SKILL_NAME = "tend-board"
 export const TEND_BOARD_DELTA_HEADER = "[tend board]"
-/** The first words of the one message a person's sent batch of board
- *  comments arrives as. */
 export const TEND_BOARD_COMMENTS_HEADER = "[tend board comments]"
 export const TEND_BOARD_SKILL = `---
 name: ${TEND_BOARD_SKILL_NAME}

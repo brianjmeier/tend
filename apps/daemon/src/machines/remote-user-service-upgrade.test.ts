@@ -26,8 +26,6 @@ const observation = (
   ...overrides,
 })
 
-/** One devbox: the unit on disk, the argv the standing process launched
- *  with, and the pid systemd hands the next start. */
 const devbox = (input: {
   readonly installed: UnitRungName
   readonly launchedBy: UnitRungName

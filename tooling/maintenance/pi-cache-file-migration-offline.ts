@@ -1,5 +1,3 @@
-/** One stopped-state replacement of Pi's pinned model-discovery source.
- * No backup, old launch file or transcript is removed by this module. */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
@@ -36,11 +34,8 @@ export type CacheOfflineInput = Readonly<{
   intent: PiCacheFileMigrationIntent
   activeSources: Readonly<Record<string, CacheActiveSourceProof>>
   proveStopped: () => Promise<void>
-  /** Test seam; the operator CLI always uses the two pinned source hashes. */
   testHashes?: Readonly<{ target: string; bytes: number; old: string }>
-  /** Test seam; production pins the reviewed hosted TS bytes above. */
   testActiveSource?: Readonly<{ sha256: string; bytes: number }>
-  /** Test seam for a refused stopped-state commit. */
   saveDocument?: typeof saveStateDocumentFile
 }>
 export type CacheChecked = Readonly<{ original: string; oldSha256: string; nextSha256: string; plan: PiCacheFilePlan; receiptBytes: number }>
@@ -58,7 +53,6 @@ const receiptFor = (checked: Pick<CacheChecked, "oldSha256" | "nextSha256" | "pl
   rawInventory: checked.plan.rawInventory, activeSources: input.activeSources,
 })
 const receiptText = (receipt: CacheReceipt): string => `${JSON.stringify(receipt, null, 2)}\n`
-/** This is the exact on-disk encoding, including whitespace and the final newline. */
 export const cacheReceiptByteLength = (receipt: CacheReceipt): number => Buffer.byteLength(receiptText(receipt))
 export const requireBoundedReceipt = (receipt: CacheReceipt): number => {
   const bytes = cacheReceiptByteLength(receipt)
@@ -253,8 +247,6 @@ const stageSourceAt = async (directory: string, targetHash: string, source: stri
   if (existingStage !== undefined) {
     const staged = await readStage(incoming, [1])
     if (!valid(staged.bytes)) {
-      /* Only this exact new-source temp is cleared; no old source or
-         published file is touched. The backup/receipt retain its cause. */
       await unlink(incoming)
       await syncOwnerDirectory(directory)
     }
@@ -270,7 +262,7 @@ const stageSourceAt = async (directory: string, targetHash: string, source: stri
   }
   const staged = await readStage(incoming, [1])
   if (!valid(staged.bytes)) throw new Error("The cache source stage was incomplete after write.")
-  await link(incoming, final) // Atomic no-replace publication; EEXIST refuses.
+  await link(incoming, final)
   await syncOwnerDirectory(directory)
   const linked = await lstat(final), sourceLink = await lstat(incoming)
   if (linked.dev !== sourceLink.dev || linked.ino !== sourceLink.ino || linked.nlink !== 2 || sourceLink.nlink !== 2) {

@@ -1,13 +1,3 @@
-/**
- * The composer's keys as one pure map (h3 COMPOSER): Enter sends · ⇧Enter
- * breaks the line · ⌘Enter queues a follow-up while a run is live · Tab
- * queues the draft only while a run is live (idle, Tab is ordinary focus
- * traversal — today's Tab-cycles-thinking is retired) · ⌥↑ / ⌥↓ cycle the
- * thinking level · ↑ at the very start / ↓ at the very end walk the sent
- * history (before that the caret moves natively, wrapped lines included) · ⌘S stashes · Esc aborts the live run · / opens the
- * command rows. What a key means when the slash rows, the fork picker or
- * a popover is open is that surface's own; this map is asked afterwards.
- */
 
 export type ComposerKeyFacts = {
   readonly key: string
@@ -15,14 +5,12 @@ export type ComposerKeyFacts = {
   readonly ctrlKey: boolean
   readonly shiftKey: boolean
   readonly altKey: boolean
-  /** The key arrived mid-IME composition: never a verb. */
   readonly composing?: boolean
 }
 
 export type ComposerCommand =
   | { readonly kind: "send" }
   | { readonly kind: "follow-up" }
-  /** Tab with a draft while a run is live: the draft waits for the settle. */
   | { readonly kind: "queue" }
   | { readonly kind: "stash" }
   | { readonly kind: "abort" }
@@ -34,7 +22,6 @@ export const composerCommandOf = (
   facts: {
     readonly running: boolean
     readonly draft: string
-    /** The caret is collapsed at the draft's very start / end. */
     readonly caretAtStart?: boolean
     readonly caretAtEnd?: boolean
   },
@@ -63,7 +50,6 @@ export const composerCommandOf = (
   return null
 }
 
-/** The slash rows open on a draft that is one `/word` and nothing else. */
 export const slashQueryOf = (draft: string): string | null => {
   if (!draft.startsWith("/")) return null
   const token = draft.slice(1)

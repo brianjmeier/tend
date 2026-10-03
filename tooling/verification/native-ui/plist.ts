@@ -1,4 +1,3 @@
-/** Xcode property-list values. Apple's plutil decodes binary containers; XML stays portable. */
 import { execFileSync } from "node:child_process"
 
 export type Plist = string | number | boolean | Buffer | Date | Plist[] | { [key: string]: Plist }
@@ -27,7 +26,6 @@ export function decodePlist(input: Buffer | string): Plist {
     xml = execFileSync("/usr/bin/plutil", ["-convert", "xml1", "-o", "-", "--", "-"],
       { input, timeout: 5000, maxBuffer: 16 * 1024 * 1024 }).toString()
   }
-  // Never expand external entities or accept an internal DTD.
   xml = xml.replace(/^\uFEFF/, "").replace(/<\?xml\s[^?]*\?>/, "").replace(/<!DOCTYPE plist\s[^>[\]]*>/, "").trim()
   let offset = 0
   const invalid = (): never => { throw new Error("Malformed property list") }

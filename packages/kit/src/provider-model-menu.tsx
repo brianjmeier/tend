@@ -12,7 +12,6 @@ export function ProviderModelMenu({ programs, selectedId, currentId, showModels,
   readonly programs: readonly (Pick<ConversationProgram, "id" | "label" | "icon"> & { readonly available?: boolean; readonly reason?: string })[]
   readonly selectedId: string
   readonly currentId: string
-  /** A target program has a safely read model catalog to inspect. */
   readonly showModels?: boolean
   readonly onTab: (id: string) => void
   readonly search: string

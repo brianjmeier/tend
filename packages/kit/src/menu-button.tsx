@@ -13,7 +13,6 @@ import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
 const ITEM =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
 
-/** A picks row as a submenu: options that check in place, a rule, then the verb that takes every one picked. */
 function PicksSubmenu({ item, picks }: { readonly item: MenuItem; readonly picks: MenuPicks }) {
   const { picked, toggle, values, word } = usePicks(picks)
   return (
@@ -182,8 +181,6 @@ export function MenuButton({
     style: asPress ? undefined : { width: box, height: box },
     children: press === undefined ? glyph : <>{glyph}{press.word}</>,
   }
-  /* The sheet closes on its scrim and on Esc (use-dismiss); a press on
-     the sheet is the sheet's own. */
   useDismiss(open && phone, nothingBesidesTheSheet, () => tell(false))
   if (phone) {
     const close = () => tell(false)

@@ -1,10 +1,3 @@
-/**
- * Jev, the answerer the station asks. One POST, typed questions in, typed
- * answers out — Jev writes no text and names no plate. A choice comes back
- * with its probabilities, a score with its rubric legend, a noul as a
- * number from 0 to 1. Every answer is decoded here, so a station only ever
- * sees a question it asked answered in the type it declared.
- */
 
 import { existsSync, readFileSync } from "node:fs"
 

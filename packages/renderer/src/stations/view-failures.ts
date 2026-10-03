@@ -1,21 +1,8 @@
-/**
- * The renderer's own memory of failed station views (UX-09, TDA-01): a
- * RegionView that could not draw its station's view reports the failure
- * here, keyed by station, so the sidebar can wear the navigation cue — the
- * red dot beside the section's count with the reason as its tooltip —
- * before the page is looked at. Renderer-local by design: a client failure
- * is never persisted as daemon state, and a failure is forgotten the
- * moment the slot that reported it recovers or leaves.
- */
 
 import { useEffect, useRef, useSyncExternalStore } from "react"
 
-/** The three failures, named apart: the bundle did not fetch or import
- *  (`fetch`), it imported but is not a component (`module`), it rendered
- *  and crashed (`crash`). */
 export type ViewFailureKind = "fetch" | "module" | "crash"
 
-/** The word each failure prints in the header's state slot. */
 export const VIEW_FAILURE_WORD: Readonly<Record<ViewFailureKind, string>> = {
   fetch: "view not loaded",
   module: "view invalid",
@@ -23,18 +10,12 @@ export const VIEW_FAILURE_WORD: Readonly<Record<ViewFailureKind, string>> = {
 }
 
 export type ViewFailureReport = {
-  /** The bundle that failed — a section's cue applies only while the
-   *  station still names this href, so a replaced bundle's failure is
-   *  forgotten with it. */
   readonly href: string
   readonly kind: ViewFailureKind
   readonly word: string
   readonly sentence: string
 }
 
-/* Every standing failure slot holds its own token: a station drawn in two
-   places (a page tab and a board region) keeps its cue until the last slot
-   recovers. */
 const slots = new Map<string, Map<object, ViewFailureReport>>()
 let snapshot: ReadonlyMap<string, ViewFailureReport> = new Map()
 const listeners = new Set<() => void>()
@@ -70,12 +51,9 @@ export const subscribeViewFailures = (listener: () => void): (() => void) => {
   }
 }
 
-/** The failures standing now, one per station, for the shell's rail. */
 export const useViewFailures = (): ReadonlyMap<string, ViewFailureReport> =>
   useSyncExternalStore(subscribeViewFailures, readViewFailures, readViewFailures)
 
-/** A failure slot's report: held while the slot stands, forgotten when
- *  it recovers or leaves. */
 export const useReportViewFailure = (stationId: string, failure: ViewFailureReport): void => {
   const token = useRef({})
   const { href, kind, word, sentence } = failure
@@ -86,7 +64,6 @@ export const useReportViewFailure = (stationId: string, failure: ViewFailureRepo
   }, [stationId, href, kind, word, sentence])
 }
 
-/** Tests: forget everything. */
 export const resetViewFailures = (): void => {
   slots.clear()
   publish()

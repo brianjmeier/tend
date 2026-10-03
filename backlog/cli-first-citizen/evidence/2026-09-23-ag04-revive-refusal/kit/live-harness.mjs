@@ -1,14 +1,3 @@
-/**
- * The desktop renderer's "live harness" against a real daemon socket, in a
- * plain browser tab. Main's `packages/renderer/live.html` points at a stale
- * `/src/live.tsx` and is not under the desktop vite root, so this script
- * starts the desktop vite config unchanged and adds ONE route, `/live.html`,
- * that boots `packages/renderer/src/shell/live.tsx` (TendApp over
- * createPageTendClient). `/v1` is proxied by the repo's own config to
- * $TEND_LIVE_SOCKET. No product file is touched.
- *
- *   TEND_LIVE_SOCKET=<sock> node live-harness.mjs [port=5174]
- */
 import { resolve } from "node:path"
 import http from "node:http"
 
@@ -19,10 +8,6 @@ const port = Number(process.argv[2] ?? 5174)
 const { createServer } = await import(resolve(repo, "node_modules/vite/dist/node/index.js"))
 
 const liveEntry = resolve(repo, "packages/renderer/src/shell/live.tsx")
-/* Vite's own `/v1` socket proxy streams the request body after the headers,
-   and the Bun 1.4.2 daemon then resets ~40% of those connections (EPIPE ->
-   502). Sending headers and the (small) body in one write is clean, so this
-   forwarder buffers the request body and takes /v1 before vite's proxy. */
 const socketPath = process.env.TEND_LIVE_SOCKET
 const forward = (req, res) => {
   const upstream = http.request(

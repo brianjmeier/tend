@@ -1,10 +1,3 @@
-/**
- * Settings › Credentials (CFG-05b): one row per credential a station on a
- * host declared, grouped by host — dot · name · the stations that declare
- * it · entered or not. A value is never drawn. This host's rows take one
- * through the secret ask's own masked field behind a bare glyph; a remote
- * host's value is entered on that host, so its rows carry status alone.
- */
 
 import { useEffect, useState } from "react"
 

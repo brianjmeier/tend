@@ -1,14 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { FileReference, RootReader } from './rooted-read'
-// Lines are 1-based; columns are 0-based UTF-16 code units, excluding CRLF.
-// Ranges are start-inclusive/end-exclusive. The 500-line bound includes both
-// endpoint lines, including an empty final line. BOM remains an ordinary column.
 export type Position = { line: number; column: number }
 export type Selection = { start: Position; end: Position }
 export const EXCERPT_LIMIT = 32 * 1024
 export const LINE_LIMIT = 500
 export const revisionOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-// ignoreBOM preserves BOM as a literal code point and thus as a selectable column.
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 export function readReference(roots: RootReader, reference: FileReference) {
   const bytes = roots.read(reference)

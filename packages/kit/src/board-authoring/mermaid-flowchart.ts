@@ -24,43 +24,25 @@ export type Destination = { board: string } & (
 
 export type FlowchartInput = {
   destination: Destination
-  /** Full current destination read; use revision 0 and [] only for a new board. */
   board: BoardReadBoard
-  /** Caller-owned insertion identity. Collisions refuse, never overwrite. */
   namespace: string
   origin: { x: number; y: number }
 }
 
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
-/** A namespace: a letter, then up to 23 letters, digits or underscores. */
 export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
 
-/** The smallest box a node is drawn in (BD-25). */
 const BOX_MIN = { w: 96, h: 44 } as const
-/** A rectangular flowchart label wraps before one long sentence widens the
- *  whole rank. Curved and diamond outlines keep their extra horizontal room. */
 const BOX_MAX_WIDTH = 200
-/** Space between ranks, and between neighbours in a rank (BD-25). */
 export const RANK_GAP = 56
 export const NODE_GAP = 48
-/** Space between disconnected parts of one diagram: twice a neighbour's, so
- *  each reads as its own block. */
 export const COMPONENT_GAP = 2 * NODE_GAP
-/** How far new geometry steps past an obstacle it would land on. */
 export const BOX_GAP = 70
-/** How far a self-cycle reaches out of its box: half the tighter gap, so
- *  it never reaches a neighbour's. */
 const LOOP_REACH = Math.min(RANK_GAP, NODE_GAP) / 2
-/** The width a label's one line needs, over its text's: a diamond's and an
- *  ellipse's middle row is narrower than the box around it. */
 const ROOM: Record<Box["kind"], number> = { rect: 1, ellipse: 1.2, diamond: 1.5 }
 
 
-/** A node's own box (BD-25): as wide as its label on one line up to the
- *  flowchart cap, with the room its outline needs; at least the minimum.
- *  `fitBoxToText` then wraps and grows it, including for one unbreakable word,
- *  so the daemon's re-fit leaves it as drawn. */
 function sizeOf(node: Graph["nodes"][number]): { w: number; h: number } {
   const line = boardTextWidth(node.text)
   const label = Math.min(line, BOX_MAX_WIDTH - 2 * BOARD_BOX_TEXT_INSET_PX)
@@ -69,10 +51,6 @@ function sizeOf(node: Graph["nodes"][number]): { w: number; h: number } {
   return { w: fitted.w, h: fitted.h }
 }
 
-/** The layered layout (BD-26, `layered-layout.ts`) of boxes each sized to
- *  their own label (BD-25): ranks run down a TD diagram, up a BT one, across
- *  an LR one and backwards across an RL one; the boxes of a rank share one
- *  height; each parent sits centred over its children. */
 export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const ids = graph.nodes.map(node => node.id)
   const sizes = new Map(graph.nodes.map(node => [node.id, sizeOf(node)]))
@@ -100,8 +78,6 @@ export const selfLoopPoints = (box: Box): Point[] => [
   { x: box.x + box.w / 2, y: box.y - LOOP_REACH },
 ]
 
-/** Arrows and lines bind to the box IDs; only a self-cycle carries
- *  hand-placed points, to stay visible. */
 function layoutArrows(
   graph: Graph, boxes: Map<string, Box>, prefix: string,
   nodeId: (id: string) => string, reserve: (id: string) => string,
@@ -128,8 +104,6 @@ function layoutArrows(
   return { shapes, bends }
 }
 
-/** Everything drawn, bends included: a self-cycle reaches above and right of
- *  its box. A box's reach is the boards package's own bounds. */
 const extentOf = (boxes: Box[], bends: Point[]): Extent => {
   const bounds = boxes.flatMap(box => boardShapeBounds(box) ?? [])
   const xs = [...bounds.flatMap(box => [box.x0, box.x1]), ...bends.map(bend => bend.x)]
@@ -139,7 +113,6 @@ const extentOf = (boxes: Box[], bends: Point[]): Extent => {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
-/** One diagram, from one origin, plus the box extent it occupies. */
 function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id: string) => string): {
   shapes: FlowShape[]; extent: Extent
 } {
@@ -151,11 +124,6 @@ function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id
 
 export const BLOCK_GAP = 120
 
-/** Blocks after the first follow the one before them: below a TD or BT
- *  diagram, right of an LR or RL one.
- *  Stacked by the block's extent, not through `relativePlacement`: that
- *  anchors on one shape's id, and a block is no shape — reuse would need a
- *  synthetic anchor, more code rather than less (WB-07's fourth item, kept). */
 function nextBlockOrigin(at: Point, direction: Direction, extent: Extent): Point {
   const next = isVertical(direction)
     ? { x: at.x, y: extent.y + extent.h + BLOCK_GAP }
@@ -174,7 +142,6 @@ const cover = (bounds: Extent, extent: Extent): Extent => {
   }
 }
 
-/** Every diagram laid out from one origin, each block following the one before it. */
 function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserve: (id: string) => string, occupied: Obstacle[]): {
   shapes: Shape[]; extent: Extent; origin: Point
 } {
@@ -205,8 +172,6 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
   return { shapes, extent: bounds, origin: firstOrigin }
 }
 
-/** Convert the whole source before returning any add operations, with what
- *  the source said that the drawing does not show. */
 export function mermaidFlowchart(source: string, input: FlowchartInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point; unsaid: string[]
 } {

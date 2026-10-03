@@ -1,11 +1,3 @@
-/**
- * Day's side of a backlog refinement (DAY-03): the meeting recognised by a
- * title pattern; reminders, never a start — more of them the heavier the
- * speccing looks; Brian starts the prep one project at a time and Day asks
- * Backlog; what Backlog publishes of the prep becomes Needs you rows in its
- * group with a hop to the agent on each, and at the meeting one summary per
- * project; a block named for the meeting carries the prep's progress.
- */
 
 import { describe, expect, test } from "bun:test"
 

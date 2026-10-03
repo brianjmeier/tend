@@ -1,42 +1,13 @@
-/** move-drag (BD-06): a move and a resize show the real shape, and its
- *  arrows follow every frame. Ported from the 2026-09-23 audit's
- *  desktop-move run, whose fact was "arrow a1 during drag: x=434 (before
- *  434, after 521) → ARROW DID NOT FOLLOW during drag (snaps at release)":
- *  the dragged box was hidden, a dashed copy moved under the cursor, and
- *  "then" kept pointing at the empty old spot until the release.
- *
- *  Every profile plays the same run with a mouse, a finger and a pen, each
- *  read mid-gesture — pressed and moved, not yet lifted:
- *
- *  - "intake" dragged by (+140, +120) screen px, the audit's drag: it is
- *    drawn itself, solid, at the new place; no dashed copy stands; "then"
- *    (a1) ends on its edge, and stands mid-drag where it lands on release;
- *  - "rank" picked and grown by its SE corner (+60, +40): drawn solid at
- *    the new size, with a1, a2 and a3 ending on its edges;
- *  - the agent-drawings fixture 03 (a decision loop an agent drew with
- *    `route: "auto"` arrows), laid on the sheet as the agent's patch:
- *    "Revise" dragged (+120, +90), and every arrow at it — "no" from
- *    "Valid?" and the loop back to "Receive request" — ending on its edge.
- *
- *  Each gesture is undone before the next. Exits non-zero when a moved or
- *  resized shape is not drawn, is dashed, or is not where the pointer has
- *  it, when a dashed copy stands, or when an arrow at it does not end on
- *  its edge mid-gesture. */
 import { centreOf, near, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 type Hand = "mouse" | "finger" | "pen"
 const HANDS: readonly Hand[] = ["mouse", "finger", "pen"]
 
-/** The audit's drag. */
 const DRAG = { x: 140, y: 120 }
-/** The resize: rank's SE corner, out. */
 const GROW = { x: 60, y: 40 }
-/** Revise's drag in the agent's drawing. */
 const REVISE_DRAG = { x: 120, y: 90 }
 const STEPS = 16
 
-/** The agent-drawings audit's fixture 03 (2026-09-23), as the flowchart
- *  helper drew it: four nodes and four auto-routed edges, one a loop. */
 const FIXTURE_03 = [
   { id: "review:0:node:A", kind: "rect", text: "Receive request", x: 0, y: 0, w: 175, h: 90 },
   { id: "review:0:node:B", kind: "diamond", text: "Valid?", x: 0, y: 160, w: 175, h: 90 },
@@ -57,9 +28,6 @@ const FIXTURE_03 = [
 const REVISE = "review:0:node:D"
 const REVISE_ARROWS = ["review:0:edge:2", "review:0:edge:3"]
 
-/** What the sheet draws of a shape and of the lines at it, mid-gesture, in
- *  board units: whether it is drawn, dashed, its box; each line's two
- *  drawn ends and its on-screen left; the dashed copies standing. */
 type Reading = {
   readonly drawn: boolean
   readonly dashed: boolean
@@ -104,7 +72,6 @@ const read = (proof: Proof, id: string, lines: readonly string[]): Promise<Readi
     { id, lines },
   )
 
-/** Whether a point lies on a box's outline, within `within` board units. */
 const onOutline = (point: Point, box: NonNullable<Reading["box"]>, within = 1.5): boolean => {
   const inX = point.x >= box.x - within && point.x <= box.x + box.w + within
   const inY = point.y >= box.y - within && point.y <= box.y + box.h + within
@@ -116,8 +83,6 @@ const onOutline = (point: Point, box: NonNullable<Reading["box"]>, within = 1.5)
 
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
 
-/** A press at `from` walked to `to` in steps, left standing: the hand's
- *  own driver, so the board can be read before the lift. */
 const press = async ({ mouse, finger, pen, settle }: Proof, hand: Hand, from: Point, to: Point): Promise<() => Promise<void>> => {
   if (hand === "mouse") {
     await mouse.move(from)
@@ -142,8 +107,6 @@ const press = async ({ mouse, finger, pen, settle }: Proof, hand: Hand, from: Po
 const tap = async ({ mouse, finger, pen }: Proof, hand: Hand, at: Point): Promise<void> =>
   hand === "mouse" ? mouse.click(at) : hand === "finger" ? finger.tap(at) : pen.tap(at)
 
-/** The mid-gesture checks: the shape drawn solid where the pointer has it,
- *  no dashed copy, and each line at it ending on its edge. */
 const midGesture = (proof: Proof, what: string, mid: Reading, expected: NonNullable<Reading["box"]>, lines: readonly string[]): void => {
   const { fact, check } = proof
   fact(`${what}, mid-gesture (board units)`, mid)
@@ -160,7 +123,6 @@ const midGesture = (proof: Proof, what: string, mid: Reading, expected: NonNulla
   }
 }
 
-/** "intake" dragged by the audit's (+140, +120) with the hand; "then" follows. */
 const dragIntake = async (proof: Proof, hand: Hand): Promise<void> => {
   const { board, keys, fact, check, shot, settle } = proof
   await keys.press("Escape")
@@ -191,7 +153,6 @@ const dragIntake = async (proof: Proof, hand: Hand): Promise<void> => {
   await settle(400)
 }
 
-/** "rank" picked with the hand and grown by its SE corner; a1, a2 and a3 follow. */
 const resizeRank = async (proof: Proof, hand: Hand): Promise<void> => {
   const { board, keys, check, shot, settle } = proof
   const lines = ["a1", "a2", "a3"]
@@ -222,8 +183,6 @@ const resizeRank = async (proof: Proof, hand: Hand): Promise<void> => {
   await settle(400)
 }
 
-/** The agent's drawing on the sheet: the whiteboard cleared and fixture 03
- *  added, as one `board.patch` from the agent, then fitted. */
 const layAgentDrawing = async (proof: Proof): Promise<void> => {
   const { page, board, keys, check, settle, shot } = proof
   await page.evaluate(async (shapes) => {
@@ -240,7 +199,6 @@ const layAgentDrawing = async (proof: Proof): Promise<void> => {
   await shot("agent-drawing-03")
 }
 
-/** "Revise" dragged with the hand; every arrow at it follows. */
 const dragRevise = async (proof: Proof, hand: Hand): Promise<void> => {
   const { board, keys, fact, check, shot, settle } = proof
   await keys.press("Escape")

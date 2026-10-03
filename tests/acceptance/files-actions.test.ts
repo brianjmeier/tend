@@ -11,10 +11,6 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
   test.skip(`the files backend refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
-  // Completion is a strictly narrower capability than files: it owns a detached
-  // process group, and it needs language-server executables this suite never
-  // installs. Absent either, the completion acceptance is reported as the
-  // skipped dependency it is, not as a failure of the file capability.
   const completionUnavailable = !isProvenProcessGroupPlatform() ? UNPROVEN_PROCESS_GROUP
     : !Bun.which('node') || !Bun.which('typescript-language-server') ? 'Existing Node and TypeScript language server executables are required; no installation is performed'
     : undefined

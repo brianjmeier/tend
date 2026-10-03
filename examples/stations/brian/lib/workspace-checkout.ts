@@ -1,6 +1,3 @@
-/* How a checkout gets into a slot: cloned into a private temporary of the
-   root, proved, stamped with the slot's metadata and moved into place whole —
-   or, when a slot already stands, read back from what it holds. */
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,8 +16,6 @@ export type PreparedWorkspace = {
 	created: boolean;
 };
 
-/** A managed root as one verb sees it: the private directory it was proved
- *  to be, the configured path it was asked for, and git run in it. */
 export type ManagedRoot = {
 	readonly path: string;
 	readonly configured: string;
@@ -29,13 +24,9 @@ export type ManagedRoot = {
 
 export const CLONE_TIMEOUT_MS = 20 * 60 * 1_000;
 
-/** A rename refused because a directory already stands at the destination. */
 const isOccupied = (error: unknown): boolean =>
 	hasCode(error, "ENOTEMPTY") || hasCode(error, "EEXIST");
 
-/** A private temporary in the root, torn down unless the work published it
- *  by renaming it away — `rm` with force is a no-op on a name that was
- *  moved. Every clone, claim, and spare goes through here. */
 export const withTemporary = async <T>(
 	root: ManagedRoot,
 	prefix: string,
@@ -49,7 +40,6 @@ export const withTemporary = async <T>(
 	}
 };
 
-/** Clone into the temporary and leave a verified private checkout. */
 export const cloneInto = async (
 	root: ManagedRoot,
 	temporary: string,
@@ -66,7 +56,6 @@ export const cloneInto = async (
 	await assertCheckout(root.path, checkout);
 };
 
-/** The slot that already stands, read back and proved. */
 export const loadExisting = async (
 	root: ManagedRoot,
 	destination: string,
@@ -86,8 +75,6 @@ export const loadExisting = async (
 	};
 };
 
-/** The one publish path: prove the checkout answers for the expected
- *  origin, stamp the slot's metadata, and move it into place whole. */
 export const publishCheckout = async (
 	root: ManagedRoot,
 	temporary: string,
@@ -106,10 +93,6 @@ export const publishCheckout = async (
 	try {
 		await rename(temporary, destination);
 	} catch (error) {
-		/* Another prepare published this slot first. Its checkout is the one
-		   in use — answer it, the temporary is swept behind us — instead of
-		   failing a caller whose discard would delete the winner's checkout
-		   out from under a session already standing in it. */
 		if (!isOccupied(error)) throw error;
 		return loadExisting(root, destination, expected);
 	}

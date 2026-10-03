@@ -4,9 +4,6 @@ import { createFakeTendClient, type TendBoardSession, type TendChatPort } from "
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 import { presentFixtureStation } from "./presentation-fixtures"
 
-/** An entirely local timing fixture. No live socket, agent, or credentials.
- * The controls let a reviewer deliver draft echoes, transcript confirmation,
- * and request responses independently, including the reported bad order. */
 function scenario(changed: () => void) {
   type Handlers = Parameters<TendChatPort["subscribe"]>[1]
   const listeners = new Set<Handlers>()

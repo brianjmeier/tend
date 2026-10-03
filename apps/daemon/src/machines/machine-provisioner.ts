@@ -1,4 +1,3 @@
-/** Provision and join Tend's daemon implementation on Linux/x64 SSH homes. */
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -102,39 +101,21 @@ import { openRemoteForcedUpdateHold, type RemoteForcedUpdateHold } from "./remot
 export type RemoteDaemonChannel = {
   readonly machineId: string
   readonly socketPath: string
-  /** Present exactly when the remote runs a newer Tend than this one and
-   *  no downgrade was chosen: the daemon was joined as it stands. */
   readonly skew?: BuildSkew
 }
 
-/** The person's explicit downgrade choice for one machine: the remote
- *  build they agree to replace with this one. Read at every deployment,
- *  so writing the file and reconnecting is the whole ritual — and spent by
- *  the one attempt it authorizes, so a standing choice never re-arms the
- *  downgrade at the next reconnect. */
 export type DowngradeChoice = Readonly<{
-  /** Where the choice is written — named in the skew sentence. */
   path: string
-  /** The chosen remote build, or undefined when nothing was chosen. */
   read(): Promise<string | undefined>
-  /** Spend the choice: called once the downgrade is decided, before any
-   *  remote mutation, whether or not the attempt then succeeds. */
   consume(): Promise<void>
 }>
 
-/** How long a remote daemon has to answer health with the exact identity
- *  after it was started or adopted. The first run of a generation expands
- *  a runtime and reads a whole state document, so it gets the longer bound
- *  (CS-04: at least 60 s, log-attached). */
 export const REMOTE_READINESS_TIMEOUT_MS = 60_000
 export const REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS = 120_000
 const REMOTE_LOG_TAIL_LINES = 40
 
 export type RemoteDaemonProvisioner = {
-  /** Converge the exact remote deployment and install its local tunnel. */
   deploy(): Promise<RemoteDaemonChannel>
-  /** Close admission, drain exact transaction release, and relinquish
-   * connection-owned work for the subsequent connection-pool stop. */
   stop(): Promise<void>
 }
 
@@ -158,10 +139,6 @@ if [ ! -e "$1" ] && [ ! -L "$1" ]; then exit 2; fi
 [ "$(stat -c %a "$1")" = 700 ]
 `
 
-/* Gate rollout and every later operation require legacy provisioners to stay
- * quiescent: a pre-gate holder that has not published either reserved owner
- * name cannot be observed, and a legacy binary run after gate creation would
- * ignore this protocol. Visible legacy ownership fails closed before create. */
 const INSPECT_TRANSACTION_GATE = `
 set -eu
 gate=$1
@@ -228,10 +205,6 @@ sync -f "$gate"
 sync -f "$(dirname "$gate")"
 `
 
-/** The loader banner is streamed through one bounded parser rather than
- * captured wholesale by the remote shell. Its first line has glibc's exact
- * stable-release suffix; the remaining copyright text participates only in
- * the total bound. */
 export const GLIBC_LOADER_VERSION_AWK = `
 BEGIN { total = 0; found = 0 }
 {
@@ -259,9 +232,6 @@ export const GLIBC_LOADER_VERSION_CHECK = `
 LC_ALL=C "$loader" --version | LC_ALL=C awk '${GLIBC_LOADER_VERSION_AWK}' >/dev/null
 `
 
-/* Linux/x64 alone is not the executable contract. Prove the exact GNU/Linux
- * option surface every later transaction relies on before Tend creates even
- * its private root. The check is deliberately read-only. */
 const PREFLIGHT_TARGET = `
 set -eu
 command -v sh uname stat sha256sum gzip head mv find nohup sed awk cmp readlink curl \
@@ -415,10 +385,6 @@ rm -f -- "$lock" "$candidate" "$closing"
 sync -f "$root"
 `
 
-/* Retire only the exact holder named by this transaction. A partition can
- * leave the remote process alive after the dedicated local SSH process exits,
- * so remote identity is re-proved immediately before each signal. Cleanup is
- * left to the holder's TERM trap or the final exact stale-lock recovery. */
 const STOP_TRANSACTION_LOCK = `
 set -eu
 root=$1
@@ -491,11 +457,6 @@ if holder_is_exact; then
 fi
 `
 
-/* Recovery validates the complete reserved namespace before changing it, but
- * local artifact custody must come first whenever that validated recovery can
- * publish, remove, or restore anything. This read-only precheck is deliberately
- * conservative: any crash-visible generation, upload stage, non-holder owner,
- * or temporary active manifest requires the carried artifacts before recovery. */
 const RECOVERY_MUTATION_CHECK = `
 set -eu
 root=$1
@@ -539,9 +500,6 @@ done
 exit 0
 `
 
-/* An invalid active directory is kept in place until any daemon whose argv
- * names it has been retired. Only then may the locked transaction discard
- * that exact, owner-held Tend shape and recover a previous generation. */
 const DISCARD_INVALID_ACTIVE = `
 set -eu
 active=$1
@@ -599,9 +557,6 @@ rmdir -- "$active"
 sync -f "$(dirname "$active")"
 `
 
-/* Keep the active hard-linked inode plus at most two validated, unreferenced
- * generations of each cache kind. Any malformed Tend-pattern entry fails
- * closed instead of becoming an unsafe recursive-delete target. */
 const GC_ARTIFACT_CACHE = `
 set -eu
 root=$1
@@ -875,10 +830,6 @@ if process_is_exact "$@"; then
 fi
 `
 
-/* The lock is accepted only in the exact compact shape the daemon writes. Its
- * uid, active pair, Linux executable, and complete argv must still agree. A
- * stale/reused pid therefore cannot turn replacement into a signal to another
- * same-user Bun process. */
 const RETIRE_DAEMON = `
 set -eu
 [ -f "$1" ]
@@ -926,11 +877,6 @@ if process_is_exact "$@"; then
 fi
 `
 
-/* Recovery may find the active files absent or structurally incomplete while
- * their daemon still owns the socket. The private lock plus uid, executable
- * pathname (including Linux's deleted marker), and complete argv still form
- * an exact process identity, so this path can retire it without trusting the
- * damaged files. */
 const RETIRE_DAEMON_FOR_RECOVERY = `
 set -eu
 [ -f "$1" ]
@@ -979,9 +925,6 @@ if process_is_exact "$@"; then
 fi
 `
 
-/* A failed health probe does not make a socket ours. Under the exact live
- * provision lock, accept only Tend's private owner-held root, socket and pid
- * record, and unlink only when that recorded process no longer exists. */
 const RECOVER_ORPHAN_SOCKET = `
 set -eu
 root=$1
@@ -1037,9 +980,6 @@ rm -f -- "$socket" "$daemon_lock"
 sync -f "$root"
 `
 
-/** The speakable refusal, with the reason and the local cause behind it
- *  where there is one: a validation, an artifact read or a plan that failed
- *  on this side used to collapse into the bare unreachable sentence. */
 const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?: unknown): Error =>
   new MachineUnavailable({
     machineId,
@@ -1047,11 +987,9 @@ const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?
     ...(cause === undefined ? {} : { cause }),
   })
 
-/* Heavy remote work needs more than the control-command budget; the
-   body-sized deadline is `uploadDeadlineMs` in the shared request limits. */
 const uploadTimeoutMs = uploadDeadlineMs
-const REMOTE_HASH_TIMEOUT_MS = 120_000 // sha256 over ≤256 MiB, loaded disk
-const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
+const REMOTE_HASH_TIMEOUT_MS = 120_000
+const REMOTE_INSTALL_TIMEOUT_MS = 300_000
 
 const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
   isMachineUnavailable(error, machineId)
@@ -1093,29 +1031,21 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly buildId: string
   readonly bunVersion: string
   readonly localSocketPath: string
-  /** A private `/tmp/tend-*` root may be supplied by a bounded smoke or an
-   *  isolated embedding. Normal product provisioning derives its uid root. */
   readonly remoteRoot?: string
   readonly readArtifactDescriptor: () => Promise<LinuxArtifactDescriptor>
   readonly readRuntimeArchive: () => Promise<Uint8Array<ArrayBuffer>>
   readonly readDaemonBundle: () => Promise<Uint8Array<ArrayBuffer>>
   readonly sleep?: (milliseconds: number) => Promise<void>
-  /** The clock the readiness bounds are judged on; tests advance it. */
   readonly now?: () => number
-  /** The machine's human spelling for the skew sentence; the connection's
-   *  host by default. */
   readonly label?: string
   readonly downgradeChoice?: DowngradeChoice
-  /** Test seam for the machine-specific, live socket hold. */
   readonly openUpdateHold?: typeof openRemoteForcedUpdateHold
-  /** Where skew, downgrade and readiness failures are narrated. */
   readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
   const now = options.now ?? Date.now
   const log = options.log ?? daemonLog
   const label = options.label ?? options.connection.host
-  /* Set while a deployment adopts a newer remote; reported on its channel. */
   let adoptedSkew: BuildSkew | undefined
   let deploying: Promise<RemoteDaemonChannel> | undefined
   type Attempt = {
@@ -1204,13 +1134,6 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
-  /**
-   * Builds compare by order (CS-04). An older or incomparable remote is
-   * replaced by this build; a newer one is adopted as it stands — and named,
-   * so the person sees the skew — unless they chose the downgrade by naming
-   * exactly that remote build. Same build, different generation stays a
-   * rebuild the caller converges, as before.
-   */
   const judgeRemoteBuild = async (
     remoteBuildId: string,
   ): Promise<"newer" | "converge"> => {
@@ -1230,10 +1153,6 @@ export const createRemoteDaemonProvisioner = (options: {
       }
     }
     if (choice !== undefined && chosen === remoteBuildId) {
-      /* The choice is spent by this attempt, not by its success: a file
-         that stood would downgrade the machine again at every reconnect,
-         and retry a failed downgrade for a readiness bound each time. A
-         choice that cannot be spent is no choice, for the same reason. */
       let spent = false
       try {
         await choice.consume()
@@ -1260,7 +1179,6 @@ export const createRemoteDaemonProvisioner = (options: {
     return "newer"
   }
 
-  /** The remote daemon log's tail, for a readiness failure's message. */
   const remoteLogTail = async (stateDirectory: string): Promise<string> => {
     try {
       const answer = await runRemote([
@@ -1381,10 +1299,6 @@ export const createRemoteDaemonProvisioner = (options: {
     throw unavailable(options.connection.id)
   }
 
-  /* Readiness is a deadline, not a try count (CS-04): a first run expands
-     a runtime and restores a state document, and 30 polls held at 500 ms
-     gave it ~14 s. The bound is judged on `now`, so a slow machine is not
-     also punished by the poll cadence. */
   const awaitStarted = async (
     socketPath: string,
     stateDirectory: string,
@@ -1407,7 +1321,6 @@ export const createRemoteDaemonProvisioner = (options: {
       if (now() >= deadline) break
       await sleep(backoff.next())
     }
-    /* The host answered every probe; its daemon never came up. */
     return readinessFailure(
       "The started daemon",
       REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS,
@@ -1465,8 +1378,6 @@ export const createRemoteDaemonProvisioner = (options: {
     serviceAlreadyStopped?: boolean
     proveRestored(): Promise<T>
   }>): Promise<T> => {
-    /* systemd stop waits for the service main process. Only then is it safe
-       to restore the byte-bound predecessor generation. */
     if (input.serviceAlreadyStopped !== true) {
       await requireSuccess(input.service.lifecycle.stop)
     }
@@ -1512,7 +1423,6 @@ export const createRemoteDaemonProvisioner = (options: {
         "tend-artifact-state",
         ...argv,
       ],
-      /* The state check hashes the artifact on the remote's disk. */
       { timeoutMs: REMOTE_HASH_TIMEOUT_MS },
     )
     if (answer.exitCode === 0) return "present"
@@ -1674,9 +1584,6 @@ export const createRemoteDaemonProvisioner = (options: {
     const lockPath = plan.provision.lockPath
     for (let attempt = 0; attempt < 50; attempt += 1) {
       if (lifetimeAbort.signal.aborted) throw stoppedCancellation
-      /* A success-first spawn transfers exact holder custody here even if stop
-         fires before this continuation. The first stopped inspection below
-         then drives the normal exact release path. */
       const holder = await raceLifetimeFirstOutcome(() =>
         options.connection.spawnRemote([
           "sh",
@@ -1692,9 +1599,6 @@ export const createRemoteDaemonProvisioner = (options: {
       )
       let retryAfter: number | undefined
       let acquisitionFailure: { readonly error: unknown } | undefined
-      /* Cache hygiene stays under the transaction lock but cannot revoke a
-         separately proved active daemon. Retain its failure for a later real
-         deployment failure while still allowing exact adoption and grant. */
       try {
         for (let poll = 0; poll < transactionLockPublicationPolls; poll += 1) {
           const standing = await inspectTransactionLock(plan, remoteUid, token)
@@ -1718,8 +1622,6 @@ export const createRemoteDaemonProvisioner = (options: {
         acquisitionFailure = { error }
       }
       try {
-        /* Local SSH exit does not prove that its remote holder never
-           published. Require a complete post-retirement missing window. */
         await releaseTransactionLock(
           plan,
           remoteUid,
@@ -1836,8 +1738,6 @@ export const createRemoteDaemonProvisioner = (options: {
 
     if (standing === "mine") {
       try {
-        /* A non-zero exact stop can be a benign race with a successor. The
-           final inspection is the release proof; transport loss is not. */
         await custodyRunRemote([
           "sh",
           "-c",
@@ -1925,8 +1825,6 @@ export const createRemoteDaemonProvisioner = (options: {
             bundleBytes: descriptor.daemonBundle.bytes,
           }
         } catch (error) {
-          /* A local read that failed keeps its cause; an already-tagged
-             refusal passes through with its own. */
           throw isMachineUnavailable(error, options.connection.id)
             ? error
             : unavailable(options.connection.id, "local", error)
@@ -1936,8 +1834,6 @@ export const createRemoteDaemonProvisioner = (options: {
     }
 
     await raceLifetime(() => options.connection.ensureMaster())
-    /* Sequential by law: the first deviation refuses the machine, and no
-       further command is issued to a target that already failed a check. */
     const system = await directRunRemote(["uname", "-s"])
     if (
       system.exitCode !== 0 ||
@@ -2060,8 +1956,6 @@ export const createRemoteDaemonProvisioner = (options: {
         }
         if (persistentService === undefined) {
           try {
-            /* Desired equality and standing safety are deliberately separate:
-               only one stable, internally consistent predecessor may upgrade. */
             await observePersistentRemoteDaemon(installedService, directRunRemote)
             persistentService = installedService
           } catch (error) {
@@ -2222,8 +2116,6 @@ export const createRemoteDaemonProvisioner = (options: {
       ): Promise<void> => {
         let updateHold: RemoteForcedUpdateHold | undefined
         try {
-          /* This connection's forward names only the selected machine. A
-             daemon without the hold route is refused before any retirement. */
           checkpoint()
           await raceLifetime(() => options.connection.forward(options.localSocketPath, socketPath))
           checkpoint()
@@ -2256,8 +2148,6 @@ export const createRemoteDaemonProvisioner = (options: {
         await validateLocalArtifacts()
       }
       const activeState = await recoverTransactionState(daemonPlan, remoteUid)
-      /* Another reader may have completed the exact build while this one
-         waited. Every shared-state decision begins again under the lock. */
       let initial: "missing" | "matching" | "mismatch" | "newer"
       const activePairDamaged = activeState !== "valid"
       let persistentPredecessor:
@@ -2582,8 +2472,6 @@ export const createRemoteDaemonProvisioner = (options: {
           !exactGeneration &&
           (await judgeRemoteBuild(observed.health.buildId)) === "newer"
         ) {
-          /* A healthy newer service is joined untouched: no custody clean,
-             no predecessor, no unit mutation. */
           initial = "newer"
         } else if (exactGeneration) {
           if (custody.previous !== undefined) {
@@ -2627,12 +2515,8 @@ export const createRemoteDaemonProvisioner = (options: {
           },
         )
       }
-      /* A newer remote is adopted as it stands: nothing below may mutate a
-         tree this build does not know. The channel reports the skew. */
       if (initial === "newer") return
       if (activePairDamaged && initial !== "missing") {
-        /* Persistent authority is never repaired through direct PID
-           retirement: systemd is its sole process owner. */
         if (persistentService !== undefined) {
           throw unavailable(options.connection.id)
         }
@@ -2684,10 +2568,6 @@ export const createRemoteDaemonProvisioner = (options: {
         const bundleDirectory = `${artifactRoot}/daemon-${options.buildId}-${bundleDigest}`
         const bundlePath = `${bundleDirectory}/daemon.mjs`
 
-        /* Sequential by law: every command under the transaction lock is
-           gated by the previous command's ownership proof, so a holder exit
-           aborts before any later remote mutation. Parallel pipelines would
-           let a command escape that gate. */
         const runtimeState = await artifactState(ARTIFACT_STATE, [
           runtimeDirectory,
           runtimePath,
@@ -2712,8 +2592,6 @@ export const createRemoteDaemonProvisioner = (options: {
           artifactRoot,
           remoteUid,
         ])
-        /* The two artifacts stage into independent directories through the
-           one multiplexed connection. */
         const stageRuntime = async (): Promise<void> => {
           if (runtimeState !== "missing") return
           const stage = `${runtimeDirectory}.incoming-${stageSuffix()}`
@@ -2757,7 +2635,6 @@ export const createRemoteDaemonProvisioner = (options: {
                 String(runtimeBytes),
                 runtimeDirectory,
               ],
-              /* The install gunzips and double-hashes the artifact. */
               { timeoutMs: REMOTE_INSTALL_TIMEOUT_MS },
             )
           } catch (error) {
@@ -2811,8 +2688,6 @@ export const createRemoteDaemonProvisioner = (options: {
           }
         }
 
-        /* Sequential by the same law: each command's ownership proof gates
-           the next, so the two artifacts stage one after the other. */
         await stageRuntime()
         await stageBundle()
 
@@ -2892,9 +2767,6 @@ export const createRemoteDaemonProvisioner = (options: {
         ) {
           const installed = persistentLaunch
           await stageActivePairCandidate(activePair)
-          /* Quiesce the sole process owner before changing the active path.
-             A lost client can then resume from filesystem custody without an
-             old process running from a renamed generation. */
           await retireHeldDaemon(
             async () => {
               await requireSuccess(installed.lifecycle.stop)
@@ -3076,9 +2948,6 @@ export const createRemoteDaemonProvisioner = (options: {
         retainedMaintenanceFailure = undefined
       } catch (error) {
         if (isStoppedCancellation(error)) throw error
-        /* The failure stays retained for the next deploy's report, but the
-           real cause is named here, now — not attributed later to a deploy
-           that actually succeeded. */
         report(
           `[tend] remote artifact maintenance failed on "${options.connection.id}" ` +
             `(the next deploy will report it):`,

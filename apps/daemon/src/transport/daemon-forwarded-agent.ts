@@ -1,10 +1,3 @@
-/**
- * The daemon-channel assertion for an agent whose action crosses machines.
- *
- * The reading daemon has already verified the session credential. The SSH
- * tunnel is the daemon-to-daemon credential (§5), so only the proved public
- * identity and its one-way replay epoch cross it — never the raw token.
- */
 
 import { STATION_ID, hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 

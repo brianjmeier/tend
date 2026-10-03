@@ -1,4 +1,3 @@
-/** Authority-aware runtime fence entry for current remote clients. */
 
 import type { SshCommandResult } from "./machine-ssh"
 import {

@@ -1,13 +1,5 @@
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
-/**
- * The daemon server's gate suite: what only real seconds can show. Bun
- * runs a `*.gate.ts` file only when `test:gate` names it, never on a plain
- * `bun test`; the suite beside it (`daemon-server.test.ts`) proves the same
- * behaviour on the shared test clock in milliseconds. This file keeps the
- * one witness a fake clock cannot give — that Bun honours the listener's
- * `idleTimeout: 0` past its own 10 s default — and is run before a bump.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
@@ -42,10 +34,6 @@ const startTestDaemon = async (snapshots: SnapshotSource) => {
 }
 
 describe("/v1/board/stream", () => {
-  /* Bun closes a quiet connection after 10 s unless the listener asks for
-     no idle timeout; the daemon asks (`idleTimeout: 0`), and only a real
-     wait past that default shows Bun keeping its word. Twenty-two seconds
-     of silence, then the next snapshot still lands on the same line. */
   test("an idle board stream outlives Bun's default idle timeout", async () => {
     let current = { revision: 1, stations: [] }
     const subscribers = new Set<(snapshot: typeof current) => void>()

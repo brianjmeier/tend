@@ -1,6 +1,4 @@
 import { helpers } from "../../2026-09-23-307-rulings/tour/lib.mjs"
-/* AG-04 A18 follow-through: the session the refusal kept is back in OpenCode's store, so the same Revive loads it,
-   history and all. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   await h.open("OpenCode revive")

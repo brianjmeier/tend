@@ -1,11 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * The AFK rail is the state: `off · on`. Flipping it on stamps a window
- * `{ from, startedBy: "press" }` and logs `AFK on`; Back is the one way off,
- * ending the window with `to` and logging `back`. Both are undoable.
- * Every time in a window is an instant.
- */
 
 import { describe, expect, test } from "bun:test"
 

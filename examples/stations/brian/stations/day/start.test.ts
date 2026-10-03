@@ -32,11 +32,8 @@ const DAY_NORTH = agreeNorth([], { scope: { kind: "project", id: "p-day", name: 
 const OTHER_NORTH = agreeNorth(DAY_NORTH, { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror nothing yet.", steer: [], approver: { kind: "user" }, at: at("09:06") }).norths
 
 const dayWith = (blocks: Block[], over: Partial<State> = {}): State => ({ ...EMPTY_STATE, blocks, norths: OTHER_NORTH, ...over })
-/** The daemon's requests under its own rules: Day asks, Workers answers. */
 const kitOf = (): RequestTestKit => requestTestKit({ stations: ["day", "workers"] })
-/** One pass of `stationId`: its hand on the verbs and its props as of now. */
 const passOf = (kit: RequestTestKit, stationId: string): RequestPass => ({ tend: { requests: kit.handle(stationId) }, ctx: { id: stationId, ...kit.props(stationId) } })
-/** Where each delegate request Day asked stands, as Day's next pass reads it. */
 const standingsOf = (kit: RequestTestKit) => delegations("workers", () => "2026-10-02T12:00:00.000Z").standing(passOf(kit, "day"), [])
 
 const FRICTION = frictionBriefLineOf("day")

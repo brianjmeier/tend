@@ -46,9 +46,6 @@ export const prepareLaunchFiles = async (
   return { files: Object.freeze(files), manifest: Object.freeze(hashes) }
 }
 
-/** The names a program's own `files` would occupy under the conversation's
- *  launch-files directory — the content-addressed shape `prepareLaunchFiles`
- *  writes, derived as pure strings. */
 export const launchFileManifest = (
   sources: Readonly<Record<string, string>> | undefined,
 ): Readonly<Record<string, string>> | undefined => {
@@ -59,7 +56,7 @@ export const launchFileManifest = (
 }
 
 export const verifyLaunchFiles = async (root: string, id: string, manifest: Readonly<Record<string, string>> | undefined) => {
-  if (manifest === undefined) return // Existing recorded launches predate source files.
+  if (manifest === undefined) return
   const hashes = manifest
   if (typeof hashes !== "object" || hashes === null || Array.isArray(hashes)) throw invalid()
   const entries = Object.entries(hashes)
@@ -84,9 +81,6 @@ export const verifyLaunchFiles = async (root: string, id: string, manifest: Read
   } finally { await owned.close() }
 }
 
-/** The prepared files' paths, from the recorded manifest — what a program's
- *  `command` is handed again at a revive that re-derives its launch. Call
- *  after `verifyLaunchFiles` has proved the directory. */
 export const launchFilePaths = (root: string, id: string, manifest: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> | undefined => {
   if (manifest === undefined || Object.keys(manifest).length === 0) return undefined
   const directory = directoryFor(root, id)
@@ -95,7 +89,6 @@ export const launchFilePaths = (root: string, id: string, manifest: Readonly<Rec
 
 export const removeLaunchFiles = (root: string, id: string) => rm(directoryFor(root, id), { recursive: true, force: true })
 
-/** Only this feature's private, unreferenced directories are recovery candidates. */
 export const reconcileLaunchFiles = async (root: string, retained: ReadonlySet<string>) => {
   const names = await readdir(root).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return []

@@ -1,8 +1,4 @@
 import { helpers } from "../../2026-09-23-307-rulings/tour/lib.mjs"
-/* AG-03, the shipped Workers station, customized to start on Claude Code (settings.json program: "claude-code"):
-   07 New worker's intake carries the picker wearing Claude Code's mark (✳); 08 pi picked, the Worker lands on pi
-   (π on its composer, the Workers page). Delegate… from a shape is shown on the Chats step: a desk's own board
-   offers Link…, not Delegate… (BoardCanvas: only where an intake can answer it). */
 export default async ({ page, shot, log, phone, rpc, until, scheme, frame }) => {
   const h = helpers({ page, phone, log })
   const stage = page.locator("main[aria-label=Stage]")
@@ -10,10 +6,8 @@ export default async ({ page, shot, log, phone, rpc, until, scheme, frame }) => 
     const t = document.querySelector("[data-start-picker] button")
     return { label: t?.getAttribute("aria-label"), title: t?.getAttribute("title"), mark: t?.querySelector("[data-program-mark]")?.getAttribute("data-program-mark") }
   })
-  /* AG03_TAKE=2 names a second take on a world where the first Worker already landed (its goal must differ). */
   const goal = `AG-03 ${frame} ${scheme}: say hello from pi${process.env.AG03_TAKE ? ` (take ${process.env.AG03_TAKE})` : ""}`
   const escaped = new RegExp(goal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-  /* A rerun on a world where this frame's Worker already landed goes straight to it. */
   const standing = (await rpc("actions.workers.inspect")).body?.workers?.find((x) => x.goal === goal && x.state === "running")
   if (standing) { log("worker standing", standing.sessionId); return }
   if (phone) { await page.getByText("Workers", { exact: true }).first().click(); await page.waitForTimeout(2500) }
@@ -27,7 +21,6 @@ export default async ({ page, shot, log, phone, rpc, until, scheme, frame }) => 
   log("07 workers picker default", JSON.stringify(await pickerFacts()))
   await shot("07-new-worker-picker-claude-code")
   await page.locator("[data-start-picker] button").click()
-  /* On the phone the rows stand in a bottom sheet on the body; on the desktop in a popover under the row. */
   const menu = phone ? page.locator("[data-menu-sheet][aria-label=Provider]") : page.locator("[data-start-picker] [role=menu]")
   await menu.locator("[role=menuitemradio]").first().waitFor({ timeout: 20_000 })
   await page.waitForTimeout(800)

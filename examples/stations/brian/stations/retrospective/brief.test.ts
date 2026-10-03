@@ -1,13 +1,3 @@
-/**
- * What the retrospective worker is told: the ruling's brief word for word —
- * the three places to look, the seven questions, the sort into edits and
- * facts, never editing the criteria itself — then the world it reads
- * through, the criteria as they stand, the ledger's window one record per
- * line (nothing younger than a day, nothing older than a week), and the
- * report as its last word — a JSON object, never a string. And what a
- * discussion's worker is told: the finding in full, the run's whole report,
- * the seven questions, the standing instruction. No name inside.
- */
 
 import { describe, expect, test } from "bun:test"
 

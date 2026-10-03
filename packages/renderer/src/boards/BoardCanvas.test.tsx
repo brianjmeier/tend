@@ -1,9 +1,3 @@
-/**
- * The Board, from the outside: every kind of shape lands in the SVG
- * as its own element carrying the author's text; a pick dispatches the
- * one op the canvas knows; an arrow at a shape the board lacks draws
- * nothing; a linked shape prints its session's name and state word.
- */
 
 import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
@@ -78,7 +72,6 @@ const board: BoardRecord = {
   selection: ["deliver"],
 }
 
-/** A still press: down and up at one spot. */
 const press = (target: Element, at: { x: number; y: number }, shift = false) => {
   fireEvent.pointerDown(target, { clientX: at.x, clientY: at.y, button: 0, pointerId: 1, shiftKey: shift })
   fireEvent.pointerUp(target, { clientX: at.x, clientY: at.y, pointerId: 1, shiftKey: shift })
@@ -317,10 +310,6 @@ describe("the Board", () => {
   })
 
   test("with a box selected, every tool key — the letters and the digits — switches the tool and C opens the colours; no key opens the editor over its text (BD-03)", () => {
-    /* Each key sheetCommandOf maps, with one labelled box selected: every
-       tool's keys (its letter and, for the drawing tools, Excalidraw's
-       digit — pen.ts's TOOL_KEYS, the strip's letters among them); a key
-       that maps to nothing ("x", "0") is nothing. */
     expect((Object.keys(TOOL_LETTER) as Tool[]).map((tool) => TOOL_KEYS[tool][0]?.toUpperCase())).toEqual(Object.values(TOOL_LETTER))
     const cases: readonly { key: string; pressed?: string; colours?: true }[] = [
       ...(Object.keys(TOOL_KEYS) as Tool[]).flatMap((tool) => TOOL_KEYS[tool].map((key) => ({ key, pressed: TOOL_TITLE[TOOL_GLYPH[tool]] }))),
@@ -472,7 +461,6 @@ describe("the Board", () => {
     expect(shape("intake")?.getAttribute("data-selected")).toBeNull()
     expect(shape("note")?.textContent).toBe("model: sol")
     expect(shape("scribble")?.querySelector("polyline")?.getAttribute("points")).toBe("0,300 10,310")
-    /* An arrow between shapes stops at their edges, not their centers. */
     const line = shape("a1")?.querySelector("line")
     expect(line?.getAttribute("x1")).toBe("100")
     expect(line?.getAttribute("x2")).toBe("200")
@@ -486,7 +474,6 @@ describe("the Board", () => {
     expect(route?.length).toBeGreaterThan(3)
     expect(shape("curve")?.querySelector("[data-arrowhead]")?.getAttribute("points")?.split(" ")).toHaveLength(3)
     expect(view.container.querySelector("marker")).toBeNull()
-    /* Nothing explains itself: no copy on the sheet but the author's. */
     expect(svg.textContent).not.toMatch(/click|drag|select|empty/i)
   })
 
@@ -515,7 +502,6 @@ describe("the Board", () => {
     expect(view.container.querySelector('[data-shape="dangling"]')).toBeNull()
     const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
     expect(arrowEnds(board.shapes[5] as never, byId)).toBeUndefined()
-    /* An arrow naming itself resolves to nothing too. */
     expect(
       arrowEnds({ id: "self", kind: "arrow", from: "self", to: { x: 0, y: 0 } }, byId),
     ).toBeUndefined()
@@ -533,11 +519,6 @@ describe("the Board", () => {
     ).toEqual({ from: { x: 50, y: 0 }, to: { x: 240, y: 0 } })
   })
 
-  /* Review (#115): renaming the evidence card to `file` replaced a
-     `kind: shape.kind` with a shared literal, so an ellipse and a diamond
-     were clipped as rectangles — a diagonal line stopped at the bounding
-     box's corner, visibly off the painted rim. Each drawn kind keeps its
-     own edge; only the file card borrows the rectangle's. */
   test("a line stops at the shape it names — the ellipse's rim, the diamond's facet, the rect's and the card's side", () => {
     const at = (kind: "rect" | "ellipse" | "diamond" | "file") =>
       new Map<string, BoardShape>([
@@ -550,14 +531,11 @@ describe("the Board", () => {
       ])
     const toward = (kind: "rect" | "ellipse" | "diamond" | "file") =>
       arrowEnds({ id: "line", kind: "arrow", from: "shape", to: { x: 200, y: 200 } }, at(kind))!.from
-    /* Half the diagonal of the box, for a rect and for the card. */
     expect(toward("rect")).toEqual({ x: 100, y: 100 })
     expect(toward("file")).toEqual({ x: 100, y: 100 })
-    /* 50/√2 from the centre: the rim, not the corner. */
     const rim = toward("ellipse")
     expect(rim.x).toBeCloseTo(85.355339, 4)
     expect(rim.y).toBeCloseTo(85.355339, 4)
-    /* The facet: |dx|/rx + |dy|/ry = 1. */
     expect(toward("diamond")).toEqual({ x: 75, y: 75 })
   })
 
@@ -580,13 +558,10 @@ describe("the Board", () => {
     expect(glance.getAttribute("role")).toBe("link")
     expect(glance.getAttribute("aria-label")).toBe("Open rank worker")
     expect(glance.getAttribute("data-tone")).toBe("running")
-    /* A 100×40 box has room for the title alone (title · name · state ·
-       hand as the box has room, page 4). */
     expect(glance.querySelector('[data-card="title"]')?.textContent).toBe("worker")
     expect(glance.querySelector('[data-card="name"]')).toBeNull()
     expect(glance.querySelector('[data-card="hand"]')).toBeNull()
     expect(view.container.textContent).not.toMatch(/mail|\d+ (new|unread)/i)
-    /* A 200×100 box carries the whole card: the hand line cut to the box. */
     const roomy: BoardRecord = { ...board, shapes: board.shapes.map((shape) => (shape.id === "w" && shape.kind === "rect" ? { ...shape, w: 200, h: 100 } : shape)) }
     view.rerender(
       <BoardCanvas {...CANVAS_TEST_PROPS}
@@ -599,16 +574,12 @@ describe("the Board", () => {
     const card = view.container.querySelector('[data-glance="w"]')!
     expect(card.querySelector('[data-card="name"]')?.textContent).toBe("rank worker")
     expect(card.querySelector('[data-card="state"] text')?.textContent).toBe("working")
-    /* A live card is a door: the open glyph at the state row's end. */
     expect(card.querySelector("[data-card-open]")).not.toBeNull()
-    /* Left-aligned inside the box's padding (page 4), never centred. */
     expect(card.querySelector('[data-card="title"]')?.getAttribute("x")).toBe("10")
     const hand = card.querySelector('[data-card="hand"]')?.textContent ?? ""
     expect(hand.startsWith("ranking 212")).toBe(true)
     expect(hand.endsWith("…")).toBe(true)
     expect(card.querySelector('[data-card="hand"]')?.getAttribute("class")).toContain("font-sans")
-    /* A press on the glance is the glance's — not a pick of the shape:
-       click = beside, ⌘-click = a tab (page 4 A). */
     press(glance, { x: 0, y: 0 })
     fireEvent.click(glance)
     fireEvent.click(glance, { metaKey: true })
@@ -634,7 +605,6 @@ describe("the Board", () => {
     )
     const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
     expect(state()).toBe("working · Review")
-    /* The same session in a station nobody owns: the word alone. */
     const plain = [{ id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }, busy] }] as unknown as readonly TendBoardStation[]
     view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={plain} />)
     expect(state()).toBe("working")
@@ -672,7 +642,6 @@ describe("the Board", () => {
     const lost = () => view.container.querySelector('[data-glance="lost"]')!
     expect(lost().getAttribute("data-tone")).toBe("running")
     expect(lost().querySelector("circle")).not.toBeNull()
-    /* The snapshot moves on without the reviewer: the canvas remembers its name. */
     view.rerender(
       <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
@@ -683,22 +652,13 @@ describe("the Board", () => {
     )
     expect(lost().getAttribute("data-tone")).toBe("gone")
     expect(lost().hasAttribute("data-gone")).toBe(true)
-    /* The dot draws only when something is going on (ledger 322): gone draws none. */
     expect(lost().querySelector("circle")).toBeNull()
-    /* A gone card is no door: no link role, no open glyph (ledger 185 a);
-       its click only selects (h4). */
     expect(lost().getAttribute("role")).toBeNull()
     expect(lost().querySelector("[data-card-open]")).toBeNull()
-    /* A box with no title of its own prints the name where the title
-       would be, cut to the box. */
     expect(lost().querySelector('[data-card="name"]')?.textContent?.startsWith("old review")).toBe(true)
-    /* The shape keeps its link: the store says so, the canvas draws it. */
     expect(view.container.querySelector('[data-shape="lost"]')).not.toBeNull()
-    /* A gone card is no door: the ↗ leaves with the link role (ledger 185 a). */
     expect(lost().querySelector("path")).toBeNull()
     view.unmount()
-    /* A canvas that never saw the session prints no name line — never the
-       join key; the word `gone` stands under the box's own text. */
     const fresh = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} />)
     const unseen = fresh.container.querySelector('[data-glance="lost"]')!
     expect(unseen.querySelector('[data-card="name"]')).toBeNull()
@@ -718,8 +678,6 @@ describe("the Board", () => {
     )
     const island = () => view.getByRole("toolbar", { name: "Selection" })
     const verbs = () => [...island().querySelectorAll("button")].map((button) => button.textContent).filter((word) => /[A-Z]/.test(word?.[0] ?? "") && word !== "S" && word !== "M" && word !== "L" && word !== "B")
-    /* `deliver` is the one selected box, unlinked and wordy: Delegate… · Link… · Duplicate · Delete —
-       Delegate… only where a hand can take it (a window of its own offers none). */
     expect(verbs()).toEqual(["Delegate…", "Link…", "Duplicate", "Delete"])
     view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} />)
     expect(verbs()).toEqual(["Link…", "Duplicate", "Delete"])
@@ -736,8 +694,6 @@ describe("the Board", () => {
       { session: "sess-plan", board: "plan", ops: [{ op: "link", id: "deliver", session: "sess-w1" }] },
     ])
     expect(view.queryByRole("menu", { name: "Link a session" })).toBeNull()
-    /* Painted at once: the linked box is a card, and its island offers
-       Open beside · Relink · Unlink (h4). */
     expect(view.container.querySelector('[data-glance="deliver"]')?.getAttribute("data-tone")).toBe("running")
     expect(view.container.querySelector('[data-glance="deliver"] [data-card="title"]')?.textContent).toBe("deliver")
     expect(verbs()).toEqual(["Open beside", "Relink", "Unlink", "Duplicate", "Delete"])
@@ -758,7 +714,6 @@ describe("the Board", () => {
     await Promise.resolve()
     expect(it.patches[2]).toEqual({ session: "sess-plan", board: "plan", ops: [{ op: "unlink", id: "deliver" }] })
     expect(view.queryByRole("button", { name: "Relink" })).toBeNull()
-    /* Escape closes the picker and nothing else. */
     fireEvent.click(view.getByRole("button", { name: "Link…" }))
     fireEvent.keyDown(view.getByRole("menu", { name: "Link a session" }), { key: "Escape" })
     expect(view.queryByRole("menu", { name: "Link a session" })).toBeNull()
@@ -828,8 +783,6 @@ describe("the Board", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
-    /* The fitted camera (scale 520/540, offset 265.19/40) puts intake's
-       center at (313, 59) on screen; (10, 10) is empty board. */
     press(svg, { x: 313, y: 59 })
     press(svg, { x: 10, y: 10 })
     await Promise.resolve()
@@ -857,10 +810,6 @@ describe("the Board", () => {
   })
 
   test("the drawing scorecard reads label px from the same Fit this canvas takes", () => {
-    /* BD-23: the scorecard's pure fit in packages/boards must frame a drawing
-       exactly as the canvas does, or its label px would score a camera
-       nobody sees. The worker lifecycle has routed loop-backs and edge
-       labels beyond its boxes, so every part of the bounds rule counts. */
     const fixture = JSON.parse(readFileSync(join(import.meta.dir, "../../../boards/src/drawing-scorecard-fixtures/13-worker-lifecycle.json"), "utf8")) as BoardRecord
     const drawn = scorecardLayout(fixture).shapes
     for (const sheet of Object.values(DRAWING_SHEETS)) {
@@ -880,13 +829,10 @@ describe("the Board", () => {
   })
 
   test("a board's first render fits the camera to its drawing; the camera is kept per board", () => {
-    /* The drawing spans 0..280 × 0..540; the unmeasured canvas is 800×600
-       with a 40px margin, so the height decides: 520/540, centered. */
     const fitted = fitCamera(board.shapes, { width: 800, height: 600 })
     expect(fitted.scale).toBeCloseTo(520 / 540, 10)
     expect(fitted.x).toBeCloseTo((800 - 280 * fitted.scale) / 2, 8)
     expect(fitted.y).toBeCloseTo(40, 8)
-    /* A fit never magnifies a small drawing; an empty one sits at the origin. */
     expect(fitCamera([board.shapes[0]!], { width: 800, height: 600 })).toEqual({
       scale: 1,
       x: 350,
@@ -933,16 +879,12 @@ describe("the Board", () => {
     fireEvent.click(view.getByRole("button", { name: "New board" }))
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
-    /* One patch: the empty stroke and the drawn name 'Board N' (h4). */
     expect(it.patches[0]).toMatchObject({ session: "sess-plan", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
     expect(it.patches[0]?.board).toMatch(/^b-[a-z0-9-]+$/)
     expect(it.patches[0]?.board).not.toBe("plan")
-    /* No words about it: the control is the whole affordance. */
     expect(view.container.textContent).not.toMatch(/add a board|new board/i)
   })
 
-  /* A station's own board — a PR's drawing — reads from the snapshot's
-     station and patches with the station as owner, never a session. */
   const prs: TendBoardStation = {
     id: "prs",
     title: "Pull requests",
@@ -970,7 +912,6 @@ describe("the Board", () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
-    /* The strip shows the wanted board, the sheet stands under its id. */
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
     const svg = view.getByRole("img", { name: "pr:3075" })
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
@@ -981,7 +922,6 @@ describe("the Board", () => {
     expect(it.patches).toHaveLength(1)
     expect(it.patches[0]).toMatchObject({ station: "prs", board: "pr:3075", create: true })
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
-    /* The stroke rides ahead of the snapshot on the empty sheet. */
     expect(svg.querySelector('[data-shape]')).not.toBeNull()
   })
 
@@ -997,7 +937,6 @@ describe("the Board", () => {
     expect(it.patches[0]).toMatchObject({ board: "__proto__", create: true })
   })
 
-  /** A rectangle drawn on the wanted sheet, the way the two tests below draw one. */
   const drawRect = (view: ReturnType<typeof render>, svg: Element) => {
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
@@ -1027,8 +966,6 @@ describe("the Board", () => {
     await act(async () => { finishStart(); for (let turn = 0; turn < 12; turn++) await Promise.resolve() })
     expect(additions()).toHaveLength(2)
     expect(additions()[1]).not.toHaveProperty("create")
-    /* The board was created, then dropped by another hand before this
-       client saw it: its next snapshot still has no board under this id. */
     dropped = true
     view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
     const beforeRetry = it.patches.length
@@ -1087,19 +1024,14 @@ describe("the Board", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
-    /* A second stroke before the snapshot answers draws on the board the
-       first one is starting; it does not start it again. */
     drawRect(view, svg)
     await settleBoardRequests()
-    /* Three patches: the first rect, the first one's selection let go as
-       the tool is picked again, the second rect. Only the first starts. */
     expect(it.patches).toHaveLength(3)
     expect(it.patches[0]).toMatchObject({ board: "pr:3075", create: true })
     expect(it.patches[1]).toMatchObject({ board: "pr:3075", ops: [{ op: "select", ids: [] }] })
     expect(it.patches[1]).not.toHaveProperty("create")
     expect(it.patches[2]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
     expect(it.patches[2]).not.toHaveProperty("create")
-    /* The snapshot carries the board; the hand archives it from the pill. */
     const drawn = it.patches.flatMap((sent) => sent.ops).find((op) => op.op === "add")
     const rect = (drawn as Extract<BoardOp, { op: "add" }>).shape
     view.rerender(
@@ -1111,12 +1043,9 @@ describe("the Board", () => {
     await Promise.resolve()
     expect(it.patches[3]).toMatchObject({ board: "pr:3075", ops: [{ op: "drop" }] })
     expect(it.patches[3]).not.toHaveProperty("create")
-    /* The snapshot lets the board go: the wanted sheet stands empty again,
-       and nothing the hand sent before the drop is painted on it. */
     view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
     expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).toBeNull()
-    /* The next stroke starts the board again. */
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
     expect(it.patches).toHaveLength(5)
@@ -1126,8 +1055,6 @@ describe("the Board", () => {
   })
 
   test("two hands starting the same wanted board: the second's refused start lands as a plain stroke, and the sentence is the start's when that is refused too", async () => {
-    /* The daemon already holds the board another hand started first: a
-       `create` refuses, a plain patch on it lands. */
     const raced: BoardPatchInput[] = []
     const racedClient = createFakeTendClient({ status: "ready" } as never, {
       patchBoard: (input) => {
@@ -1147,13 +1074,11 @@ describe("the Board", () => {
     expect(raced[0]).toMatchObject({ board: "pr:3075", create: true })
     expect(raced[1]).not.toHaveProperty("create")
     expect(raced[1]?.ops).toEqual(raced[0]?.ops)
-    /* No sentence: the stroke landed, and it stays on the sheet. */
     await Promise.resolve()
     expect(view.queryByRole("status")).toBeNull()
     expect(svg.querySelector("[data-shape]")).not.toBeNull()
     cleanup()
 
-    /* A full shelf is a definite refusal, so no plain retry is sent. */
     const full: BoardPatchInput[] = []
     const fullClient = createFakeTendClient({ status: "ready" } as never, {
       patchBoard: (input) => {
@@ -1172,7 +1097,6 @@ describe("the Board", () => {
     drawRect(again, sheet)
     expect((await again.findByRole("status")).textContent).toBe('The station "prs" already holds 8 boards; drop one before drawing a new one.')
     expect(full).toHaveLength(1)
-    /* The refusal drops the pending paint. */
     expect(sheet.querySelector("[data-shape]")).toBeNull()
   })
 
@@ -1195,12 +1119,10 @@ describe("the Board", () => {
     const it = world()
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
     const tools = view.getByRole("toolbar", { name: "Tools" })
-    /* Twelve tools (Comment last), the colour, then the undo/redo pair. */
     expect(tools.querySelectorAll("button")).toHaveLength(15)
     expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
     expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("false")
     expect(view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")).toBe("select")
-    /* The tooltip is data — the name and the key — not a sentence. */
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("title")).toBe("Rectangle · R")
     expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("title")).toBe("Smart draw · S")
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
@@ -1208,18 +1130,15 @@ describe("the Board", () => {
     const svg = view.getByRole("img", { name: "scratch" })
     fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 60, clientY: 30, pointerId: 1 })
-    /* The preview stands while the hand is down. */
     expect(svg.querySelector('[data-preview="rect"] rect')?.getAttribute("width")).toBe("60")
     fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
-    /* One patch: the add, and the new shape selected. */
     expect(it.patches[0]?.ops).toHaveLength(2)
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect", x: 20, y: 10, w: 100, h: 70 } })
     const madeId = (it.patches[0]?.ops[0] as { shape: { id: string } }).shape.id
     expect(madeId).toMatch(/^s-[a-z0-9-]+$/)
     expect(it.patches[0]?.ops[1]).toEqual({ op: "select", ids: [madeId] })
-    /* The drawing tool hands back to select after one shape. */
     expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
     fireEvent.click(view.getByRole("button", { name: "Pencil" }))
     fireEvent.keyDown(window, { key: "Escape" })
@@ -1247,9 +1166,6 @@ describe("the Board", () => {
   })
 
   test("the first shape lands under the pointer and the camera stays put — the sheet never refits under the hand", async () => {
-    /* An empty board: the camera is the origin at 1:1 and the pointer maps
-       straight through. The snapshot then brings the shape back; nothing
-       moves. */
     const it = world()
     const empty = session({ scratch: { revision: 1, shapes: [] } })
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={empty} />)
@@ -1263,10 +1179,8 @@ describe("the Board", () => {
     await Promise.resolve()
     const made = (it.patches[0]?.ops[0] as { shape: BoardRecord["shapes"][number] }).shape
     expect(made).toMatchObject({ kind: "rect", x: 300, y: 200, w: 100, h: 60 })
-    /* Painted at once, before the snapshot answers. */
     expect(svg.querySelector(`[data-shape="${made.id}"] rect`)?.getAttribute("x")).toBe("300")
     expect(viewBox()).toBe("0 0 800 600")
-    /* The snapshot answers with the shape: the camera does not move. */
     view.rerender(
       <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ scratch: { revision: 2, shapes: [made], selection: [made.id] } })} />,
     )
@@ -1280,7 +1194,6 @@ describe("the Board", () => {
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
 
-    /* Deliver starts selected. Its fitted centre is near (496, 59). */
     fireEvent.pointerDown(svg, { clientX: 496, clientY: 59, button: 0, pointerId: 1 })
     expect(svg.querySelector('[data-shape="deliver"]')).not.toBeNull()
     const cx = () => Number(svg.querySelector('[data-shape="deliver"] ellipse')?.getAttribute("cx"))
@@ -1305,7 +1218,6 @@ describe("the Board", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
-    /* A move: intake's center is (313, 59) on screen under the fitted camera. */
     fireEvent.pointerDown(svg, { clientX: 313, clientY: 59, button: 0, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 353, clientY: 59, pointerId: 1 })
     fireEvent.pointerUp(svg, { clientX: 353, clientY: 59, pointerId: 1 })
@@ -1313,11 +1225,9 @@ describe("the Board", () => {
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "set", id: "intake" })
     const moved = (it.patches[0]?.ops[0] as unknown as { fields: { x: number } }).fields.x
     expect(moved).toBeCloseTo(41.5, 0)
-    /* The pending set is painted from the op. */
     expect(Number(svg.querySelector('[data-shape="intake"] rect')?.getAttribute("x"))).toBeCloseTo(moved, 6)
     refuse!(new Error('The session "sess-plan" does not exist.'))
     await view.findByRole("status")
-    /* The refusal drops the pending paint: intake is back where the store holds it. */
     expect(svg.querySelector('[data-shape="intake"] rect')?.getAttribute("x")).toBe("0")
     void settle
   })
@@ -1327,23 +1237,18 @@ describe("the Board", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     const island = view.getByRole("toolbar", { name: "Selection" })
     expect(within(island).getByRole("button", { name: "Delete" }).className).toContain("text-red")
-    /* Duplicate: one patch adding the copy and selecting it — the copy is
-       the selection at once, before the daemon answers. */
     fireEvent.click(view.getByRole("button", { name: "Duplicate" }))
     expect(it.patches[0]?.ops.map((op) => op.op)).toEqual(["add", "select"])
     const copy = (it.patches[0]?.ops[0] as unknown as { shape: { id: string; kind: string; x: number } }).shape
     expect(copy).toMatchObject({ kind: "ellipse", x: 210 })
-    /* Delete takes the selection — the copy. */
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     expect(it.patches[1]?.ops).toEqual([{ op: "remove", id: copy.id }])
-    /* ⌘A: everything the sheet shows; Shift+→: one set per shape that can move. */
     fireEvent.keyDown(window, { key: "a", metaKey: true })
     expect(it.patches[2]?.ops).toEqual([{ op: "select", ids: board.shapes.map((shape) => shape.id) }])
     fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true })
     const nudged = it.patches[3]?.ops ?? []
     expect(nudged).toHaveLength(7)
     expect(nudged[0]).toEqual({ op: "set", id: "intake", fields: { x: 10, y: 0 } })
-    /* ⌘D: one patch of copies of the whole selection. */
     fireEvent.keyDown(window, { key: "d", metaKey: true })
     expect(it.patches[4]?.ops.filter((op) => op.op === "add")).toHaveLength(board.shapes.length)
     expect(it.patches[4]?.ops.at(-1)?.op).toBe("select")
@@ -1372,7 +1277,6 @@ describe("the Board", () => {
     fireEvent.dblClick(view2.container.querySelector('[data-shape="intake"] rect')!)
     expect(again.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
     expect(view2.queryByRole("textbox", { name: "Shape text" })).toBeNull()
-    /* Ungroup from the member alone takes the whole group apart. */
     fireEvent.click(within(view2.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Ungroup" }))
     expect(again.patches[1]?.ops).toEqual([
       { op: "set", id: "intake", fields: { group: null } },
@@ -1406,7 +1310,6 @@ describe("the Board", () => {
       />,
     )
 
-    /* The pill's ⋯ (right-click): Rename · Archive. */
     fireEvent.contextMenu(view.getByRole("tab", { name: "rollout" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Archive" }))
     await Promise.resolve()
@@ -1419,20 +1322,16 @@ describe("the Board", () => {
 
   test("⌘Z undoes the hand's last stroke as one patch and ⌘⇧Z redoes it; the row's pair says the same", async () => {
     const it = world()
-    /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
-       and its default is proven once, in tip.test.tsx. */
     const view = render(standKit(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />, { tipDelay: 0 }))
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
     expect(undo.disabled).toBe(true)
-    /* A disabled press refuses the pointer, so its reason stands on focus. */
     await act(async () => {
       fireEvent.focus(undo)
     })
     expect(tipTexts()).toContain("Nothing to undo")
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     expect(it.patches[0]?.ops).toEqual([{ op: "remove", id: "deliver" }])
-    /* Painted gone at once; ⌘Z brings it back at its index, painted at once. */
     expect(view.container.querySelector('[data-shape="deliver"]')).toBeNull()
     fireEvent.keyDown(window, { key: "z", metaKey: true })
     expect(it.patches[1]?.ops).toEqual([{ op: "add", shape: board.shapes[1], at: 1 }])
@@ -1444,7 +1343,6 @@ describe("the Board", () => {
     expect(it.patches[3]?.ops).toEqual([{ op: "add", shape: board.shapes[1], at: 1 }])
     fireEvent.keyDown(window, { key: "y", metaKey: true })
     expect(it.patches[4]?.ops).toEqual([{ op: "remove", id: "deliver" }])
-    /* A move undoes to a replace of the prior shape, whole. */
     const svg = view.getByRole("img", { name: "rollout" })
     fireEvent.pointerDown(svg, { clientX: 313, clientY: 59, button: 0, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 353, clientY: 59, pointerId: 1 })
@@ -1460,7 +1358,6 @@ describe("the Board", () => {
     expect(wheelCamera({ x: 0, y: 0, scale: 1 }, { deltaX: 10, deltaY: 20, zoom: false, at })).toEqual({ x: -10, y: -20, scale: 1 })
     const once = wheelCamera({ x: 0, y: 0, scale: 1 }, { deltaX: 0, deltaY: -100, zoom: true, at })
     expect(once.scale).toBeCloseTo(1.2, 10)
-    /* The point under the cursor stays under it. */
     expect((at.x - once.x) / once.scale).toBeCloseTo(100, 8)
     let camera = { x: 0, y: 0, scale: 1 }
     for (let notch = 0; notch < 4; notch += 1) camera = wheelCamera(camera, { deltaX: 0, deltaY: -100, zoom: true, at })
@@ -1488,7 +1385,6 @@ describe("the Board", () => {
       ops: [{ op: "set", id: "intake", fields: { text: "intake\nparse the feed" } }],
     })
     expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
-    /* Escape cancels: no patch, and the blur that follows commits nothing. */
     fireEvent.dblClick(view.container.querySelector('[data-shape="intake"] rect')!)
     const again = view.getByRole("textbox", { name: "Shape text" })
     fireEvent.input(again, { target: { value: "abandoned" } })
@@ -1508,23 +1404,15 @@ describe("the Board", () => {
       const toolOn = () => view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")
       fireEvent.click(view.getByRole("button", { name: toolName }))
       const svg = view.getByRole("img", { name: "rollout" })
-      /* The fitted camera puts intake's centre at (313, 59) on screen. A
-         mouse's still press there picks intake and adds nothing — and the
-         tool stays: the ticket asks for a pick, not a tool change, and a
-         pick that landed in Select would turn the next drag on a shape
-         into a move where ink was meant. */
       press(svg, { x: 313, y: 59 })
       expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
       expect(toolOn()).toBe(toolId)
       expect(view.getByRole("button", { name: toolName }).getAttribute("aria-pressed")).toBe("true")
-      /* V keeps the pick and lands where its handles work. */
       fireEvent.keyDown(window, { key: "v" })
       expect(toolOn()).toBe("select")
       expect(it.patches).toHaveLength(1)
       const handle = view.container.querySelector('[data-handle="se"]')
       expect(handle).not.toBeNull()
-      /* A drag of intake's SE handle, by 60 × 20 screen px, resizes intake
-         by that much in board units. */
       const camera = fitCamera(board.shapes, { width: 800, height: 600 })
       const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
       fireEvent.pointerDown(handle!, { clientX: se.x, clientY: se.y, button: 0, pointerId: 2 })
@@ -1539,8 +1427,6 @@ describe("the Board", () => {
       ])
       expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
 
-      /* Back in the ink tool, a second still press and the dblclick the
-         browser fires at the svg (the capture retargets it) open the editor. */
       fireEvent.click(view.getByRole("button", { name: toolName }))
       press(svg, { x: 313, y: 59 })
       press(svg, { x: 313, y: 59 })
@@ -1550,10 +1436,6 @@ describe("the Board", () => {
       fireEvent.keyDown(editor, { key: "Escape" })
       expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
 
-      /* The pen's two taps on intake, in the ink tool: two dots of ink, no
-         pick, and the dblclick they make is ignored — even with a palm
-         resting beside the pen through the second tap, which the sheet
-         drops without counting it as a press. */
       fireEvent.click(view.getByRole("button", { name: toolName }))
       const before = it.patches.length
       for (let tap = 0; tap < 2; tap += 1) {
@@ -1603,8 +1485,6 @@ describe("the Board", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
-    /* From the empty corner across intake (0,0 → 100,40 on the board; the
-       fitted camera puts the origin at (253, 39) on screen — see the move test). */
     fireEvent.pointerDown(svg, { clientX: 240, clientY: 30, button: 0, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 300, clientY: 60, pointerId: 1 })
     expect(svg.querySelector("[data-marquee]")).not.toBeNull()
@@ -1613,7 +1493,6 @@ describe("the Board", () => {
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "select" })
     expect((it.patches[0]?.ops[0] as { ids: string[] }).ids).toContain("intake")
     expect(svg.querySelector("[data-marquee]")).toBeNull()
-    /* The middle button pans whatever the tool: the camera moves, no patch. */
     const viewBox = () => svg.getAttribute("viewBox")
     const before = viewBox()
     fireEvent.pointerDown(svg, { clientX: 400, clientY: 300, button: 1, pointerId: 2 })
@@ -1630,7 +1509,6 @@ describe("the Board", () => {
     expect(island.textContent).toContain("1 selected")
     fireEvent.click(within(island).getByRole("button", { name: "green" }))
     expect(it.patches[0]?.ops).toEqual([{ op: "set", id: "note", fields: { color: "green" } }])
-    /* Painted at once, by name — the tokens resolve it per appearance. */
     expect(view.container.querySelector('[data-shape="note"]')?.getAttribute("data-color")).toBe("green")
     expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("class")).toContain("fill-board-green")
     fireEvent.click(within(island).getByRole("button", { name: "Text size L" }))
@@ -1639,12 +1517,9 @@ describe("the Board", () => {
     fireEvent.click(within(island).getByRole("button", { name: "Bold" }))
     expect(it.patches[2]?.ops).toEqual([{ op: "set", id: "note", fields: { bold: true } }])
     expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("class")).toContain("font-semibold")
-    /* S·M·L·B act on the selection's text shapes; a box alone sends nothing. */
     view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Bold" }))
     expect(it.patches).toHaveLength(3)
-    /* The well: C opens the six swatches; the pick is what the next rect
-       wears — the kit's red is the wire's brick. */
     fireEvent.click(view.getByRole("button", { name: "Colour · ink" }))
     fireEvent.click(within(view.getByRole("group", { name: "Colours" })).getByRole("button", { name: "red" }))
     expect(view.getByRole("button", { name: "Colour · red" })).toBeTruthy()
@@ -1672,11 +1547,9 @@ describe("the Board", () => {
     test("every head draws from the one drawer: a hollow head wears the paper, a filled one the shape's colour, the shaft stops at a closed head's base, the dash dashes the shaft alone", () => {
       const it = world()
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: dressed })} />)
-      /* An arrow without fields draws as it always has: one open head at `to`, the whole shaft. */
       expect(query(view, '[data-shape="free"] [data-arrowhead]')?.getAttribute("data-head")).toBe("arrow")
       expect(query(view, '[data-shape="free"] [data-arrowtail]')).toBeNull()
       expect(query(view, '[data-shape="free"] line')?.getAttribute("x2")).toBe("50")
-      /* The line: a diamond at `from`, a triangle at `to`, both filled with the surface; the shaft between their bases, dashed 6 on 4 off in stroke widths. */
       const line = query(view, '[data-shape="l"]')!
       expect(line.querySelector("[data-arrowtail]")?.tagName.toLowerCase()).toBe("polygon")
       expect(line.querySelector("[data-arrowtail]")?.getAttribute("data-head")).toBe("diamond")
@@ -1688,35 +1561,28 @@ describe("the Board", () => {
       expect([shaft.getAttribute("x1"), shaft.getAttribute("x2")]).toEqual(["16", "88"])
       expect(shaft.getAttribute("stroke-dasharray")).toBe("7.5 5")
       expect(line.querySelector("[data-arrowhead]")?.getAttribute("stroke-dasharray")).toBeNull()
-      /* The filled diamond wears the stroke's colour. */
       expect(query(view, '[data-shape="fd"] [data-arrowhead]')?.getAttribute("class")).toBe("fill-board-brick")
       expect(query(view, '[data-shape="fd"] line')?.getAttribute("x2")).toBe("84")
       expect(query(view, '[data-shape="fd"] line')?.getAttribute("stroke-dasharray")).toBeNull()
     })
 
     test("an island whose row is wider than the sheet wraps and stays inside it; one that fits stands on one row by the selection", () => {
-      /* 1440 px with the conversation panel open leaves the sheet ~720 px;
-         the island with the Ends control is ~800 px on one row. */
       const at = { top: { left: 600, top: 300 }, bottom: { left: 700, top: 360 } }
       const wide = islandPlaceOf(at, { width: 720, height: 800 }, { width: 800, height: 32 }, 800)
       expect(wide.narrow).toBe(true)
       expect(wide.maxWidth).toBe(704)
       expect(wide.left).toBeGreaterThanOrEqual(8)
       expect(wide.left + Math.min(800, wide.maxWidth)).toBeLessThanOrEqual(720 - 8)
-      /* Wrapped to two rows, it stands above the selection within the sheet. */
       const wrapped = islandPlaceOf(at, { width: 720, height: 800 }, { width: 704, height: 72 }, 800)
       expect(wrapped).toEqual({ left: 8, top: 300 - 16 - 72, narrow: true, maxWidth: 704 })
-      /* At 1920 the same row fits: no wrap, its left edge on the handle. */
       const fits = islandPlaceOf(at, { width: 1600, height: 900 }, { width: 800, height: 32 }, 800)
       expect(fits).toEqual({ left: 600 - 3.5, top: 300 - 16 - 32, narrow: false, maxWidth: 1584 })
-      /* Near the sheet's right edge a row that fits slides left, never past the edge. */
       const edge = islandPlaceOf({ top: { left: 1100, top: 300 }, bottom: { left: 1150, top: 360 } }, { width: 1200, height: 900 }, { width: 800, height: 32 }, 800)
       expect(edge.narrow).toBe(false)
       expect(edge.left + 800).toBe(1200 - 8)
     })
 
     test("a bound arrow selected alone, its boxes not, has the island and the Ends control, and a choice patches it alone", () => {
-      /* How an agent's diagram joins its boxes: `a1` runs intake → deliver. */
       const it = world()
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["a1"] } })} />)
       const island = view.getByRole("toolbar", { name: "Selection" })
@@ -1724,7 +1590,6 @@ describe("the Board", () => {
       expect((within(ends).getByRole("combobox", { name: "To end" }) as HTMLSelectElement).value).toBe("arrow")
       fireEvent.change(within(ends).getByRole("combobox", { name: "From end" }), { target: { value: "diamond" } })
       expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "a1", fields: { fromHead: "diamond" } }]])
-      /* The island stands over the arrow's own ends, resolved against the whole board: intake's right side to deliver's left. */
       const a1 = board.shapes.find((shape) => shape.id === "a1")!
       const box = boundsOf([a1], board.shapes)!
       expect(box.x).toBeLessThanOrEqual(100)
@@ -1740,12 +1605,10 @@ describe("the Board", () => {
       const from = () => within(ends()).getByRole("combobox", { name: "From end" }) as HTMLSelectElement
       const to = () => within(ends()).getByRole("combobox", { name: "To end" }) as HTMLSelectElement
       const dash = () => within(ends()).getByRole("button", { name: "Dash" })
-      /* A plain arrow reads as today's drawing: none → arrow, solid. */
       expect(from().value).toBe("none")
       expect(to().value).toBe("arrow")
       expect(dash().getAttribute("aria-pressed")).toBe("false")
       expect([...to().options].map((option) => option.textContent)).toEqual(["None", "Arrow", "Triangle", "Diamond", "Filled diamond"])
-      /* A head: one set, painted at once. */
       fireEvent.change(to(), { target: { value: "triangle" } })
       expect(it.patches[0]?.ops).toEqual([{ op: "set", id: "free", fields: { toHead: "triangle" } }])
       expect(query(view, '[data-shape="free"] [data-arrowhead]')?.getAttribute("data-head")).toBe("triangle")
@@ -1753,12 +1616,10 @@ describe("the Board", () => {
       fireEvent.change(from(), { target: { value: "filled-diamond" } })
       expect(it.patches[1]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "filled-diamond" } }])
       expect(query(view, '[data-shape="free"] [data-arrowtail]')?.getAttribute("data-head")).toBe("filled-diamond")
-      /* Swap: each end takes the other's head. */
       fireEvent.click(within(ends()).getByRole("button", { name: "Swap ends" }))
       expect(it.patches[2]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "triangle", toHead: "filled-diamond" } }])
       expect(from().value).toBe("triangle")
       expect(to().value).toBe("filled-diamond")
-      /* The dash toggles on, then off — off reaches the daemon as `dash: false`, which removes the field. */
       fireEvent.click(dash())
       expect(it.patches[3]?.ops).toEqual([{ op: "set", id: "free", fields: { dash: true } }])
       expect(dash().getAttribute("aria-pressed")).toBe("true")
@@ -1766,7 +1627,6 @@ describe("the Board", () => {
       fireEvent.click(dash())
       expect(it.patches[4]?.ops).toEqual([{ op: "set", id: "free", fields: { dash: false } }])
       expect(query(view, '[data-shape="free"] line')?.getAttribute("stroke-dasharray")).toBeNull()
-      /* Each choice was one undo step: ⌘Z restores the prior ends exactly, one patch per press. */
       fireEvent.keyDown(window, { key: "z", metaKey: true })
       expect(it.patches[5]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "triangle", toHead: "filled-diamond", dash: true } }])
       fireEvent.keyDown(window, { key: "z", metaKey: true })
@@ -1774,10 +1634,6 @@ describe("the Board", () => {
       fireEvent.keyDown(window, { key: "z", metaKey: true })
       expect(it.patches[7]?.ops).toEqual([{ op: "replace", shape: { id: "free", kind: "arrow", from: { x: 0, y: 200 }, to: { x: 50, y: 200 }, fromHead: "filled-diamond", toHead: "triangle" } }])
       expect(from().value).toBe("filled-diamond")
-      /* A head picked with the keyboard's focus left on its select: ⌘Z,
-         pressed where focus stands, undoes that pick (the select keeps its
-         letters and arrows, but has no text of its own to undo), and ⌘⇧Z
-         puts it back. */
       from().focus()
       expect(document.activeElement).toBe(from())
       fireEvent.change(from(), { target: { value: "diamond" } })
@@ -1789,13 +1645,11 @@ describe("the Board", () => {
       fireEvent.keyDown(from(), { key: "z", metaKey: true, shiftKey: true })
       expect(it.patches[10]?.ops).toEqual([{ op: "set", id: "free", fields: { fromHead: "diamond" } }])
       expect(from().value).toBe("diamond")
-      /* A bare letter on the select stays the select's: no tool, no editor, no patch. */
       fireEvent.keyDown(from(), { key: "t" })
       expect(it.patches).toHaveLength(11)
       fireEvent.keyDown(from(), { key: "z", metaKey: true })
       expect(from().value).toBe("filled-diamond")
       from().blur()
-      /* A selection of several: the differing ends read as mixed, and one choice sets all of them in one patch. */
       view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["free", "l", "fd", "intake"] } })} />)
       expect(island().textContent).toContain("4 selected")
       expect(from().value).toBe("")
@@ -1809,7 +1663,6 @@ describe("the Board", () => {
       ])
       expect(to().value).toBe("diamond")
       fireEvent.click(dash())
-      /* Mixed: the next press dashes every one of them. */
       expect(it.patches[13]?.ops).toEqual([
         { op: "set", id: "free", fields: { dash: true } },
         { op: "set", id: "l", fields: { dash: true } },
@@ -1822,7 +1675,6 @@ describe("the Board", () => {
         { op: "set", id: "l", fields: { fromHead: "diamond", toHead: "diamond" } },
         { op: "set", id: "fd", fields: { fromHead: "diamond", toHead: "none" } },
       ])
-      /* A box alone shows no Ends control. */
       view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["intake"] } })} />)
       expect(within(island()).queryByRole("group", { name: "Ends" })).toBeNull()
       await Promise.resolve()
@@ -1861,18 +1713,13 @@ describe("the Board", () => {
     expect(intake.getAttribute("class")).toContain("stroke-board-ink")
     expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
     expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-board-presence")
-    /* The signature is the program that runs the session (h4 'pi · <what>'),
-       by its mark; the name is the mark's accessible name and the pill's
-       tooltip, never text (Brian, 2026-09-23). */
     const presence = view.container.querySelector('[data-presence="sess-w1"]')!
-    /* Ring and label read as one: the label wears the ring's colour, never a state's (BD-40). */
     expect(presence.querySelector(".text-board-presence")).not.toBeNull()
     expect(presence.querySelector(".text-amber, [data-state]")).toBeNull()
     expect(presence.querySelector("svg[data-program-mark='pi']")?.getAttribute("aria-label")).toBe("pi")
     expect(presence.querySelector("[title='pi']")).not.toBeNull()
     expect(presence.textContent).toBe("here")
     expect(view.container.querySelector("[data-handle]")).toBeNull()
-    /* The person's own selection wears the selection's halo and its handles. */
     view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)
     expect(view.container.querySelector('[data-shape="intake"] [data-ring]')?.getAttribute("class")).toContain("stroke-board-selection")
     expect(view.container.querySelector("[data-presence]")).toBeNull()
@@ -1912,13 +1759,11 @@ describe("the Board", () => {
       <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} onCarryOut={(screen, boardId) => carried.push({ ...screen, board: boardId })} />,
     )
     const island = view.container.querySelector("[data-boards-island]")!
-    /* A press that stays under the slop is a press: no zone, no window. */
     fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 1 })
     fireEvent.pointerMove(window, { clientX: 33, clientY: 22, pointerId: 1 })
     expect(view.container.querySelector("[data-new-window-zone]")).toBeNull()
     fireEvent.pointerUp(window, { clientX: 33, clientY: 22, pointerId: 1 })
     expect(carried).toEqual([])
-    /* Carried to within 28px of the right edge: the zone; let go there. */
     fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 2 })
     fireEvent.pointerMove(window, { clientX: 400, clientY: 300, pointerId: 2 })
     expect(view.container.querySelector("[data-new-window-zone]")).toBeNull()
@@ -1927,7 +1772,6 @@ describe("the Board", () => {
     fireEvent.pointerUp(window, { clientX: window.innerWidth - 10, clientY: 300, pointerId: 2 })
     expect(view.container.querySelector("[data-new-window-zone]")).toBeNull()
     expect(carried).toEqual([{ x: window.screenX + window.innerWidth - 10, y: window.screenY + 300, board: "plan" }])
-    /* Carried and let go in the middle: nothing leaves. */
     fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 3 })
     fireEvent.pointerMove(window, { clientX: 400, clientY: 300, pointerId: 3 })
     fireEvent.pointerUp(window, { clientX: 400, clientY: 300, pointerId: 3 })
@@ -1948,10 +1792,8 @@ describe("the Board", () => {
     const it = world()
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
-    /* fireEvent answers false when the key was taken (defaultPrevented). */
     expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(false)
     expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: [] }])
-    /* Inside a field the bare letter is the field's. */
     const field = document.createElement("input")
     document.body.appendChild(field)
     fireEvent.keyDown(field, { key: "r" })
@@ -1988,8 +1830,6 @@ describe("the Board", () => {
       selection: ["a1"],
     }
     const arrow = routedBoard.shapes[3] as Extract<BoardRecord["shapes"][number], { kind: "arrow" }>
-    /* The canvas fits the drawing to the unmeasured viewport on its first
-       paint; the same camera maps a board point to the pointer's. */
     const camera = fitCamera(routedBoard.shapes, { width: 800, height: 600 })
     const onScreen = (point: { x: number; y: number }) => ({
       x: point.x * camera.scale + camera.x,
@@ -2025,13 +1865,10 @@ describe("the Board", () => {
       const to = onScreen({ x: 150, y: -140 })
       fireEvent.pointerDown(handle, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
       fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
-      /* The handles stand down while the hand is drawing; the arrow is
-         drawn as itself, solid, on its new route until the up (BD-06). */
       expect(svg.querySelector("[data-waypoint]")).toBeNull()
       expect(svg.querySelector("[data-preview]")).toBeNull()
       const shaft = svg.querySelector('[data-shape="a1"] > polyline:not([data-arrowhead])')!
       expect(shaft.hasAttribute("stroke-dasharray") || svg.querySelector('[data-shape="a1"]')!.hasAttribute("stroke-dasharray")).toBe(false)
-      /* The curve through the moved waypoint: the route the up will set. */
       const moved = { ...arrow, points: [{ x: 150, y: -140 }, waypoints[1]!], route: "hand" as const }
       const movedEnds = arrowEnds(moved, new Map(routedBoard.shapes.map((shape) => [shape.id, shape])))!
       const curve = renderedArrowRoute(moved, movedEnds.from, movedEnds.to)
@@ -2064,16 +1901,9 @@ describe("the Board", () => {
         <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...routedBoard, selection: ["a1", "mid"] } })} />,
       )
       expect(view.container.querySelector("[data-waypoint]")).toBeNull()
-      /* The group's own four corners still stand. */
       expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
     })
   })
-  /* WB-04-1b: the card on the canvas. Its store arrived with WB-04-1a; here
-     the drawing catches up — drawn, hit, moved, connected, removed, undone
-     through the ops every shape already has. */
-  /* DK-04: a file card — the agent's direction of pointing. Simpler than an
-     evidence card on purpose: a tab with a name, and a path only when the
-     name alone would not say which file. */
   describe("a file card", () => {
     const card: BoardRecord["shapes"][number] = {
       id: "fc",
@@ -2081,8 +1911,6 @@ describe("the Board", () => {
       x: 0,
       y: 0,
       w: 220,
-      /* The drop's own height for a card naming a whole file: room for the
-         head and no more, which is what keeps it the simpler card. */
       h: 40,
       source: { machine: "devbox", root: "tend", path: "apps/dashboard/lib/notification-center/focus.ts" },
     }
@@ -2094,39 +1922,28 @@ describe("the Board", () => {
       const svg = view.getByRole("img", { name: "files" })
       const shape = svg.querySelector('[data-shape="fc"]')!
       expect(shape.getAttribute("data-kind")).toBe("file")
-      /* A card, not a tab: rounded on all four corners (Brian rejected the
-         file-explorer silhouette — a thing on a whiteboard is a card). */
       const face = shape.querySelector("rect.fill-surface")!
       expect(face.getAttribute("rx")).toBe("8")
       expect(shape.querySelector("path.fill-surface")).toBeNull()
       expect(shape.querySelector("[data-file-card-name]")!.textContent).toBe("focus.ts")
-      /* At the drop's own height the card says the file and nothing else —
-         no lines, because it points at none, and no room for the source. */
       expect(shape.querySelector("[data-file-card-lines]")).toBeNull()
       expect(shape.querySelector("[data-file-card-where]")).toBeNull()
       expect(svg.textContent).not.toContain("127")
 
-      /* Given room, it says where it came from. */
       const taller = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: drawn([{ ...card, h: 72 }]) })} />)
       expect(taller.container.querySelector('[data-shape="fc"] [data-file-card-where]')!.textContent).toContain("devbox")
     })
 
     test("two checkouts of the same relative path are told apart, and a card too small to say so carries its whole identity in its title", () => {
       const it = world()
-      /* The same file name, the same relative path, two roots — an ordinary
-         pair of worktrees, and both valid sources. */
       const a = { ...card, id: "a", h: 72, source: { machine: "local", root: "checkout-a", path: "src/index.ts" } }
       const b = { ...card, id: "b", h: 72, x: 300, source: { machine: "local", root: "checkout-b", path: "src/index.ts" } }
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn([a, b]) })} />)
       const where = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-where]`)?.textContent ?? null
       expect(view.container.querySelector('[data-shape="a"] [data-file-card-name]')!.textContent).toBe("index.ts")
-      /* Where it came from is what tells them apart, and the card says it as
-         a matter of course rather than only when it must. */
       expect(where("a")).toBe("local · checkout-a/src")
       expect(where("b")).toBe("local · checkout-b/src")
 
-      /* A card with no room for that line still names itself whole on
-         hover: two cards of one name always differ somewhere in the title. */
       const small = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: drawn([{ ...a, h: 40 }, { ...b, h: 40 }]) })} />)
       expect(small.container.querySelector('[data-shape="a"] [data-file-card-where]')).toBeNull()
       const titleOf = (id: string) => small.container.querySelector(`[data-shape="${id}"] title`)?.textContent ?? null
@@ -2137,19 +1954,14 @@ describe("the Board", () => {
 
     test("truncation never eats the part that tells two checkouts apart: what differs is at the head, and the whole source is on the card besides", () => {
       const it = world()
-      /* The reviewer's case: an ordinary 210px card, and a path long enough
-         that the line cannot print whole. */
       const deep = "packages/renderer/src/boards/index.ts"
       const a = { ...card, id: "a", h: 72, w: 210, source: { machine: "local", root: "checkout-a", path: deep } }
       const b = { ...card, id: "b", h: 72, w: 210, x: 300, source: { machine: "local", root: "checkout-b", path: deep } }
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn([a, b]) })} />)
       const where = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-where]`)!.textContent!
-      /* Cut from the tail, so the machine and the root — which is where two
-         checkouts differ — survive. */
       expect(where("a")).toContain("checkout-a")
       expect(where("b")).toContain("checkout-b")
       expect(where("a")).not.toBe(where("b"))
-      /* And the whole source, however narrow the card. */
       const titleOf = (id: string) => view.container.querySelector(`[data-shape="${id}"] title`)!.textContent
       expect(titleOf("a")).toBe(`local · checkout-a/${deep}`)
       expect(titleOf("b")).toBe(`local · checkout-b/${deep}`)
@@ -2165,20 +1977,13 @@ describe("the Board", () => {
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: linked })} />)
       const line = view.container.querySelector('[data-shape="a-fc"] line')
       expect(line).not.toBeNull()
-      /* It stops before the card's left edge (300), not at its centre. */
       expect(Number(line!.getAttribute("x2"))).toBeLessThan(310)
     })
   })
 
-  /* DK-04: a card arrives by being dragged onto the board, or — for a hand
-     that cannot cross a rail with a drag — by a verb that asks for one. */
   describe("a card carried in from a desk", () => {
-    /* One shape, so the camera has an extent to fit: a board with nothing
-       on it has no bounds and no scale to map a drop through. */
     const empty: BoardRecord = { name: "files", revision: 1, shapes: [{ id: "seed", kind: "rect", x: 0, y: 0, w: 100, h: 40 }] }
     const fileCard = { source: { machine: "devbox", root: "tend", path: "apps/focus.ts" } }
-    /* happy-dom's drag events carry neither a DataTransfer nor pointer
-       coordinates, so both are hung on a plain event by hand. */
     const transfer = (types: readonly string[], data: Record<string, string>) => ({
       types,
       getData: (type: string) => data[type] ?? "",
@@ -2187,8 +1992,6 @@ describe("the Board", () => {
       effectAllowed: "none",
     })
     const drag = (kind: string, types: readonly string[], data: Record<string, string> = {}, at = { x: 100, y: 100 }) => {
-      /* The window's own constructor, not the global: an event built from
-         Node's is refused by happy-dom's `dispatchEvent`. */
       const event = new window.Event(kind, { bubbles: true, cancelable: true })
       Object.assign(event, { clientX: at.x, clientY: at.y, dataTransfer: transfer(types, data) })
       return event
@@ -2205,7 +2008,6 @@ describe("the Board", () => {
       expect(footprint.getAttribute("data-board-drop-footprint")).toBe("file")
       expect(footprint.getAttribute("width")).toBe(String(CARD_DROP_BOX.file.w))
 
-      /* And it goes when the drag leaves. */
       fireEvent.dragLeave(svg)
       expect(view.container.querySelector("[data-board-drop-footprint]")).toBeNull()
     })
@@ -2215,7 +2017,6 @@ describe("the Board", () => {
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} />)
       const svg = view.getByRole("img", { name: "files" })
 
-      /* A file from the desktop, a link, a selection from another app. */
       fireEvent(svg, drag("drop", ["text/plain"], { "text/plain": "hello" }))
       expect(it.patches).toHaveLength(0)
 
@@ -2237,7 +2038,6 @@ describe("the Board", () => {
         "not json",
         "{}",
         JSON.stringify({ source: { machine: "devbox", root: "tend" } }),
-        /* A revision speaks for lines, so it cannot arrive without them. */
         JSON.stringify({ ...fileCard, revision: "a".repeat(64) }),
         JSON.stringify({ ...fileCard, range: { from: 9, to: 4 } }),
       ]
@@ -2269,10 +2069,6 @@ describe("the Board", () => {
         ],
       }
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
-      /* The open is read at a still release, through the sheet's own
-         pointer path — the sheet takes the pointer at the press, so a click
-         on the face would never reach the card in a browser. The fitted
-         camera maps a board point to the screen. */
       const fc = view.container.querySelector('[data-shape="fc"]')!
       const sheet = view.container.querySelector("svg")!
       const camera = fitCamera(drawn.shapes, { width: 800, height: 600 })
@@ -2286,12 +2082,8 @@ describe("the Board", () => {
       expect(captured).toEqual([1])
       expect(it.patches).toEqual([])
       press(view.container.querySelector('[data-shape="ev"]')!, onScreen({ x: 125, y: 136 }))
-      /* The press hands back where to look, never the revision: that is a
-         fact about the card, not a place in the file. */
       expect(opened[1]).toEqual({ ...fileCard.source, range: { from: 12, to: 40 } })
 
-      /* A card is still an ordinary shape under the hand (DK-04): a press
-         that travels moves it, and a shift press picks it — neither opens. */
       fireEvent.click(view.getByRole("button", { name: "Select" }))
       const from = onScreen({ x: 100, y: 20 })
       const to = onScreen({ x: 150, y: 20 })
@@ -2301,13 +2093,9 @@ describe("the Board", () => {
       expect(it.patches).toHaveLength(1)
       const moved = it.patches[0]?.ops[0] as { op: string; id: string; fields: { x: number; y: number } }
       expect([moved.op, moved.id, Math.round(moved.fields.x), Math.round(moved.fields.y)]).toEqual(["set", "fc", 50, 0])
-      /* The move redrew the card; press the card as it stands now. */
       press(view.container.querySelector('[data-shape="fc"]')!, onScreen({ x: 150, y: 20 }), true)
       expect(it.patches[1]?.ops).toEqual([{ op: "select", ids: ["fc"] }])
       expect(opened).toHaveLength(2)
-      /* A finger's tap in Smart draw reports a move or two under the click
-         slop: still a still press, so it opens the card as a mouse's does
-         (one reading of "still", the pen's). */
       fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
       const tapAt = onScreen({ x: 150, y: 20 })
       fireEvent.pointerDown(sheet, { clientX: tapAt.x, clientY: tapAt.y, button: 0, buttons: 1, pointerId: 3, pointerType: "touch" })
@@ -2316,7 +2104,6 @@ describe("the Board", () => {
       expect(opened).toHaveLength(3)
       expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
 
-      /* Without a host to open into, a card is an ordinary shape. */
       const inert = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: drawn })} />)
       expect(inert.container.querySelector('[data-shape="fc"]')!.getAttribute("role")).toBeNull()
     })
@@ -2325,18 +2112,12 @@ describe("the Board", () => {
       const it = world()
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
       expect(it.patches).toHaveLength(1)
-      /* The same nonce again asks for nothing more. */
       view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
       expect(it.patches).toHaveLength(1)
       view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 2 }} />)
       expect(it.patches).toHaveLength(2)
     })
 
-    /* DK-12: a card the desk cannot open is drawn as one. It still names its
-       file and lines — that is the useful half, and pointing at a file on
-       another branch is a fine thing to do — it just stops looking like
-       something that opens. The board works none of this out: it draws the
-       answer the desk gives it, per card. */
     test("a card the desk cannot open is drawn as one, and says which kind of cannot", () => {
       const it = world()
       const drawn: BoardRecord = {
@@ -2348,11 +2129,8 @@ describe("the Board", () => {
       )
       const card = view.container.querySelector('[data-file-card="ev"]')
       expect(card?.getAttribute("data-file-card-reach")).toBe("gone")
-      /* The reason leads the source line and the source stays after it:
-         which checkout a card meant is still worth reading. */
       const where = card?.querySelector("[data-file-card-where]")?.textContent ?? ""
       expect(where).toContain("not on disk")
-      /* And the label says why, for a hand that cannot see the dashes. */
       expect(view.container.querySelector('[aria-label*="not on disk"]')).not.toBeNull()
     })
 
@@ -2399,21 +2177,14 @@ describe("the Board", () => {
       const shape = svg.querySelector('[data-shape="ev"]')!
       expect(shape.getAttribute("data-kind")).toBe("file")
       expect(shape.querySelector("rect")?.getAttribute("width")).toBe("300")
-      /* The name first — a path trimmed from the front used to eat the very
-         thing a reader looks for. */
       const title = shape.querySelector("[data-file-card-name]")!
       expect(title.textContent).toBe("focus.ts")
       expect(title.getAttribute("class")).toContain("font-mono")
-      /* And the lines beside it, never trimmed. */
       expect(shape.querySelector("[data-file-card-lines]")!.textContent).toBe("lines 127–130")
       expect(shape.querySelector("[data-file-card-where]")!.textContent).toBe("devbox · tend/src")
-      /* The hand is the agent's voice alone; a card is a fact. */
       expect(shape.querySelector(".font-hand")).toBeNull()
-      /* The revision is a fact to compare, not a thing to read: it is the
-         daemon's business and the card prints none of it. */
       expect(svg.textContent).not.toContain("a1b2c3")
 
-      /* Too short for a body: the head alone, and the name still whole. */
       const short: BoardRecord = {
         ...pinned,
         shapes: [{ ...card, h: 24, w: 200, source: { ...card.source, path: "apps/dashboard/lib/notification-center/focus.ts" } }],
@@ -2434,10 +2205,7 @@ describe("the Board", () => {
 
   })
 
-  /* BD-05: a drag re-renders what moved, not the whole board. */
   describe("a drag paints what moved", () => {
-    /** Ninety-six shapes: eight copies of a dozen — labelled boxes, arrows
-     *  with and without a label, a line, a text, a path — on a grid. */
     const many = (): BoardShape[] =>
       Array.from({ length: 8 }, (_, copy) => {
         const x = (copy % 4) * 800
@@ -2459,7 +2227,6 @@ describe("the Board", () => {
         ] satisfies BoardShape[]
       }).flat()
 
-    /** The 96-shape board on a camera at 1:1, each shape's paints counted. */
     const counted = () => {
       const it = world()
       const painted = new Map<string, number>()
@@ -2478,9 +2245,6 @@ describe("the Board", () => {
       const { svg, painted } = counted()
       expect(svg.querySelectorAll("[data-shape]")).toHaveLength(96)
       expect(painted.size).toBe(96)
-      /* The press picks intake0 and the first move past the slop starts the
-         move; the fifty moves after that are the drag. Its arrow "then"
-         (a10) follows it (BD-06); nothing else is painted. */
       fireEvent.pointerDown(svg, { clientX: 80, clientY: 28, button: 0, pointerId: 1 })
       fireEvent.pointerMove(svg, { clientX: 90, clientY: 28, pointerId: 1, metaKey: true })
       expect(Number(svg.querySelector('[data-shape="intake0"] rect')?.getAttribute("x"))).toBe(10)
@@ -2493,8 +2257,6 @@ describe("the Board", () => {
       fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1, metaKey: true })
     })
 
-    /** The counted board and a pinch: two fingers down, the second walked
-     *  200 px away over twenty moves (three times their span), both lifted. */
     const pinched = () => {
       const { view, svg, painted } = counted()
       const finger = (pointerId: number, at: { x: number; y: number }) => ({ clientX: at.x, clientY: at.y, pointerId, pointerType: "touch", buttons: 1 })
@@ -2528,14 +2290,8 @@ describe("the Board", () => {
   })
 })
 
-/* UX-20's general case on the board: on the phone every kit Menu is a sheet
-   portaled to the body, past the canvas's own `floatingRef` — so a finger on
-   one of its rows must not read as a press outside the menu (use-dismiss's
-   sheet rule), or the row leaves before its click lands. */
 describe("the phone's sheets (UX-20)", () => {
   afterEach(() => setScreenWidth(1440))
-  /* A finger on a row: the pointer lands (what use-dismiss hears, in the
-     capture phase) and then the tap's click follows. */
   const tap = (element: Element) => {
     fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })
     fireEvent.click(element)
@@ -2571,15 +2327,8 @@ describe("the phone's sheets (UX-20)", () => {
   })
 })
 
-/* BD-06: a move, a resize and a group scale are drawn as the shapes
-   themselves, solid, at the live geometry; every line anchored to them
-   ends on their edge each frame, and an auto-routed arrow attached to them
-   re-routes at most once a frame. Creation previews stay dashed. */
 describe("moving and resizing show the real shape, and its arrows follow (BD-06)", () => {
   type Line = Extract<BoardShape, { kind: "arrow" | "line" }>
-  /* intake → rank by a plain arrow; intake → deliver by a routed one that
-     bends round "block"; far → further by a routed one, round "stone", that
-     nothing here moves. */
   const live = (selection: string[] = []): BoardRecord =>
     routeBoard({
       name: "live",
@@ -2598,7 +2347,6 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
       ],
       selection,
     })
-  /** The frames the live drag waits on, played by hand. */
   const framesByHand = () => {
     const waiting: (() => void)[] = []
     const frames = (callback: () => void) => {
@@ -2616,8 +2364,6 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     }
     return { frames, play }
   }
-  /** The board at 1:1, so a client point is a board point; each arrow the
-   *  canvas routes is counted by id. */
   const mount = (record: BoardRecord) => {
     const it = world()
     const hand = framesByHand()
@@ -2641,10 +2387,8 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     const rect = svg.querySelector(`[data-shape="${id}"] rect`)!
     return { x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")), w: Number(rect.getAttribute("width")), h: Number(rect.getAttribute("height")) }
   }
-  /** Whether the element or anything in it is drawn dashed. */
   const dashed = (element: Element): boolean =>
     element.hasAttribute("stroke-dasharray") || element.querySelector("[stroke-dasharray]") !== null
-  /** The two ends of an arrow as drawn. */
   const drawnEnds = (svg: Element, id: string) => {
     const group = svg.querySelector(`[data-shape="${id}"]`)!
     const line = group.querySelector(":scope > line")
@@ -2654,7 +2398,6 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     const points = group.querySelector(":scope > polyline")!.getAttribute("points")!.split(" ").map((pair) => pair.split(",").map(Number))
     return { from: { x: points[0]![0]!, y: points[0]![1]! }, to: { x: points.at(-1)![0]!, y: points.at(-1)![1]! } }
   }
-  /** Whether a point lies on a box's outline. */
   const onEdge = (point: { x: number; y: number }, box: { x: number; y: number; w: number; h: number }): boolean => {
     const within = (value: number, from: number, to: number) => value >= from - 1e-6 && value <= to + 1e-6
     const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
@@ -2663,7 +2406,6 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
       ((near(point.y, box.y) || near(point.y, box.y + box.h)) && within(point.x, box.x, box.x + box.w))
     )
   }
-  /** An arrow's shaft as drawn: a line's two ends, or a polyline's points. */
   const polylineOf = (svg: Element, id: string) => {
     const { from, to } = drawnEnds(svg, id)
     const shaft = svg.querySelector(`[data-shape="${id}"] > polyline:not([data-arrowhead])`)
@@ -2684,7 +2426,6 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, button: 0, buttons: 1, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 90, clientY: 50, buttons: 1, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 130, clientY: 80, buttons: 1, pointerId: 1 })
-    /* No pointerup: the drag stands. */
     expect(patches).toEqual([])
     expect(svg.querySelector("[data-preview]")).toBeNull()
     const intake = svg.querySelector('[data-shape="intake"]')!
@@ -2713,14 +2454,12 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
 
   test("the same holds for a group resize of two boxes", () => {
     const { svg, patches } = mount(live(["intake", "rank"]))
-    /* The pair's bounds are 0..400 × 0..40: its SE corner is (400, 40). */
     const se = svg.querySelector('[data-handle="se"]:not([data-hit])')!
     fireEvent.pointerDown(se, { clientX: 400, clientY: 40, button: 0, buttons: 1, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 440, clientY: 50, buttons: 1, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 480, clientY: 60, buttons: 1, pointerId: 1 })
     expect(patches).toEqual([])
     expect(svg.querySelector("[data-preview]")).toBeNull()
-    /* ×1.2 across and ×1.5 down, from the NW corner. */
     const intake = { x: 0, y: 0, w: 120, h: 60 }
     const rank = { x: 360, y: 0, w: 120, h: 60 }
     for (const [id, box] of [["intake", intake], ["rank", rank]] as const) {
@@ -2740,13 +2479,10 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     const r1 = record.shapes.find((shape) => shape.id === "r1") as Line
     const r2Before = polylineOf(svg, "r2")
     const r1Before = polylineOf(svg, "r1")
-    /* Both arrows bend: the routes are real. */
     expect(r1Before!.split(" ").length).toBeGreaterThan(2)
     expect(r2Before!.split(" ").length).toBeGreaterThan(2)
     fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, button: 0, buttons: 1, pointerId: 1 })
     expect(routed).toEqual([])
-    /* Two moves inside one frame: no routing in either move. The frame
-       routes the latest geometry once, before it is drawn, and paints it. */
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 60, buttons: 1, pointerId: 1, metaKey: true })
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 100, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual([])
@@ -2754,13 +2490,8 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     expect(routed).toEqual(["r1"])
     const atEighty = drawnRoute(r1, shapesWith(record, { intake: { y: 80 } }))
     expect(polylineOf(svg, "r1")).toBe(atEighty)
-    /* A frame with nothing new routes nothing. */
     play()
     expect(routed).toEqual(["r1"])
-    /* After that idle frame, a move and a second one coalesced into the
-       next frame: still one routing in that frame, of the second. Until the
-       frame, the arrow keeps the last frame's route, its end on the box
-       where it stands now. */
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 70, buttons: 1, pointerId: 1, metaKey: true })
     fireEvent.pointerMove(svg, { clientX: 50, clientY: 80, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual(["r1"])
@@ -2769,18 +2500,13 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     play()
     expect(routed).toEqual(["r1", "r1"])
     expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { y: 60 } })))
-    /* Many moves within a frame are still one. */
     for (let step = 1; step <= 10; step += 1) fireEvent.pointerMove(svg, { clientX: 50 + step, clientY: 80, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual(["r1", "r1"])
     play()
     expect(routed).toEqual(["r1", "r1", "r1"])
-    /* The arrow nothing moved is never routed and never repainted. */
     expect(routed).not.toContain("r2")
     expect(polylineOf(svg, "r2")).toBe(r2Before)
     expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { x: 10, y: 60 } })))
-    /* Released with a frame still waiting: the frame is dropped, and the
-       next drag routes in a frame of its own — its first move is not left
-       on the stored route with nothing coming to route it. */
     fireEvent.pointerMove(svg, { clientX: 70, clientY: 80, buttons: 1, pointerId: 1, metaKey: true })
     fireEvent.pointerUp(svg, { clientX: 70, clientY: 80, pointerId: 1, metaKey: true })
     play()
@@ -2824,9 +2550,6 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
 })
 
 describe("an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08)", () => {
-  /* intake → rank by "then", along y = 20 from intake's right side to
-     rank's left; deliver, an ellipse, and "gate", a diamond, below; the
-     text "note" to the left. */
   const ends: BoardRecord = {
     name: "ends",
     revision: 2,
@@ -2859,7 +2582,6 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
     const line = mount(1, { ...ends, shapes: ends.shapes.map((shape) => (shape.id === "a1" ? { id: "a1", kind: "line", from: "intake", to: { x: 250, y: 120 } } : shape)) })
     expect([...line.svg.querySelectorAll("[data-endpoint]:not([data-hit])")].map((handle) => handle.getAttribute("data-endpoint"))).toEqual(["from", "to"])
     cleanup()
-    /* A box, or two shapes, wear none. */
     expect(mount(1, { ...ends, selection: ["intake"] }).svg.querySelector("[data-endpoint]")).toBeNull()
   })
 
@@ -2880,10 +2602,8 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
       expect(halo!.getAttribute("class")).toContain("stroke-board-selection")
       expect(halo!.getAttribute("class")).toContain("fill-none")
       expect(numberOf(halo!, "stroke-width") * scale).toBeCloseTo(2, 6)
-      /* The stroke's inner edge stands 3 screen px outside the rim. */
       expect((numberOf(halo!, "rx") - numberOf(halo!, "stroke-width") / 2 - 50) * scale).toBeCloseTo(3, 6)
       expect((numberOf(halo!, "ry") - numberOf(halo!, "stroke-width") / 2 - 30) * scale).toBeCloseTo(3, 6)
-      /* The handles stand down, and the arrow is drawn to deliver. */
       expect(svg.querySelector("[data-endpoint]")).toBeNull()
       expect(svg.querySelector("[data-preview]")).toBeNull()
       over({ x: 200, y: 140 })
@@ -2907,14 +2627,11 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
     const diamond = halos(svg)[0]!
     expect(diamond.tagName.toLowerCase()).toBe("polygon")
     expect(diamond.getAttribute("data-bind-target")).toBe("gate")
-    /* The top vertex is above the diamond's, the facets moved 4 px out
-       (the 3 px gap and half the halo) along their normals. */
     const [top] = diamond.getAttribute("points")!.split(" ").map((pair) => pair.split(",").map(Number))
     const grow = 1 + 4 * Math.hypot(1 / 60, 1 / 40)
     expect(top![0]).toBeCloseTo(60, 6)
     expect(top![1]).toBeCloseTo(240 - 40 * grow, 6)
     fireEvent.pointerMove(svg, { clientX: 390, clientY: 50, buttons: 1, pointerId: 1 })
-    /* Over rank, the other end's shape — refused: no halo. */
     expect(halos(svg)).toEqual([])
     fireEvent.pointerUp(svg, { clientX: 390, clientY: 50, pointerId: 1 })
   })
@@ -2979,7 +2696,6 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
       waiting.push(callback)
       return () => void waiting.splice(waiting.indexOf(callback), 1)
     }
-    /* "far" stands beyond rank: "then" re-pointed there is routed round rank. */
     const record: BoardRecord = { ...ends, shapes: [...ends.shapes, { id: "far", kind: "rect", x: 600, y: 0, w: 100, h: 40 }] }
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale: 1 }} liveFrames={frames} />)
     const svg = view.getByRole("img", { name: "ends" })
@@ -3041,7 +2757,6 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
     expect(halos(svg).map((halo) => halo.getAttribute("data-bind-target"))).toEqual(["deliver"])
     fireEvent.pointerMove(svg, { clientX: 500, clientY: 400, buttons: 1, pointerId: 1 })
     expect(halos(svg)).toEqual([])
-    /* Over the text: it is the one outlined, so an accidental bind shows. */
     fireEvent.pointerMove(svg, { clientX: -150, clientY: 125, buttons: 1, pointerId: 1 })
     expect(halos(svg).map((halo) => halo.getAttribute("data-bind-target"))).toEqual(["note"])
     fireEvent.pointerUp(svg, { clientX: 500, clientY: 400, pointerId: 1 })
@@ -3057,7 +2772,6 @@ describe("the Pencil probe (BD-42)", () => {
     fireEvent.pointerMove(svg, { ...pen, clientX: 370, clientY: 340, pressure: 0.9, tiltX: 30, tiltY: 5 })
     fireEvent.pointerUp(svg, { ...pen, clientX: 370, clientY: 340, buttons: 0, pressure: 0 })
   }
-  /** The probe's frames, played by hand. */
   const framesByHand = () => {
     let tick: ((t: number) => void) | null = null
     const frames = (onFrame: (t: number) => void) => {
@@ -3076,7 +2790,6 @@ describe("the Pencil probe (BD-42)", () => {
   const opened = (probe: "pen" | undefined, frames?: (onFrame: (t: number) => void) => () => void) => {
     const it = world()
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TABLET} client={it.client} session={session({ plan: { ...board, selection: [] } })} companion="tablet" {...(probe === undefined ? {} : { probe })} {...(frames === undefined ? {} : { probeFrames: frames })} />)
-    /* Two boards may stand in one document: every query is the view's own. */
     const own = within(view.container)
     fireEvent.click(own.getByRole("button", { name: TOOL_TITLE.pencil }))
     return { ...it, view, svg: own.getByRole("img", { name: "rollout" }) }
@@ -3094,7 +2807,6 @@ describe("the Pencil probe (BD-42)", () => {
     expect(plain.patches.length).toBe(1)
     const kinds = (patches: BoardPatchInput[]) => patches.map((patch) => patch.ops.map((op) => [op.op, (op as { shape?: { kind: string; points?: unknown } }).shape?.kind, (op as { shape?: { points?: unknown } }).shape?.points]))
     expect(kinds(probed.patches)).toEqual(kinds(plain.patches))
-    /* The drawn path's id is minted fresh on each sheet; everything else is the same. */
     const minted = (svg: Element) => svg.outerHTML.replace(/data-shape="s-[a-z0-9-]+"/g, 'data-shape="s-minted"')
     expect(minted(plain.svg)).toBe(minted(probed.svg))
   })
@@ -3108,25 +2820,21 @@ describe("the Pencil probe (BD-42)", () => {
     expect(probeLine(it.view, "hover")).toBe("not seen")
     expect(probe.textContent).toContain("Handwriting")
     expect(probe.textContent).toContain("A pinch on the chrome")
-    /* Handwriting: the pen's pressure and tilt, and the stroke reached the board. */
     ink(it.svg)
     expect(it.patches.length).toBe(1)
     expect(probeLine(it.view, "pointer-types")).toBe("pen")
     expect(probeLine(it.view, "pressure")).toBe("0.30 … 0.90")
     expect(probeLine(it.view, "tilt")).toBe("x 20 … 30° · y 5 … 5°")
     expect(probeLine(it.view, "moves-pen")).toContain("2 moves")
-    /* Whether this DOM's pointer events carry the coalescing methods is read, never guessed. */
     const has = (method: string) => (typeof (createEvent.pointerMove(it.svg) as unknown as Record<string, unknown>)[method] === "function" ? "present" : "absent")
     expect(probeLine(it.view, "coalesced")).toBe(has("getCoalescedEvents"))
     expect(probeLine(it.view, "predicted")).toMatch(new RegExp(`^${has("getPredictedEvents")}`))
-    /* Hover: a pen move with no button, printed on the next frames. */
     fireEvent.pointerMove(it.svg, { ...pen, buttons: 0, pressure: 0, clientX: 320, clientY: 320 })
     fireEvent.pointerMove(it.svg, { ...pen, buttons: 0, pressure: 0, clientX: 325, clientY: 320 })
     expect(probeLine(it.view, "hover")).toBe("not seen")
     hand.play(15)
     expect(probeLine(it.view, "hover")).toMatch(/^yes · .* 2 moves$/)
     expect(probeLine(it.view, "frame-hz")).toBe("120 Hz")
-    /* A fingertip, then a palm; two taps and the dblclick the browser makes of them. */
     const finger = { pointerId: 3, pointerType: "touch", button: 0, buttons: 1, clientX: 80, clientY: 28 }
     fireEvent.pointerDown(it.svg, { ...finger, width: 8, height: 9 })
     fireEvent.pointerUp(it.svg, { ...finger, buttons: 0, width: 8, height: 9 })
@@ -3141,19 +2849,13 @@ describe("the Pencil probe (BD-42)", () => {
     expect(probeLine(it.view, "pinched")).toBe("no · scale 1.00")
     expect(probeLine(it.view, "gesture")).toBe("not seen")
     expect(probeLine(it.view, "rubber-band")).toBe("no · 0 px")
-    /* This DOM has no visual viewport; the line says so rather than printing a fall of 0. */
     expect(probeLine(it.view, "viewport")).toBe("no visualViewport")
-    /* That the probe hears nothing once unmounted is PenProbe.test.tsx's, through its sample seam. */
   })
 })
 
-/* BD-10: hit areas and handles are measured on the screen, whatever the
-   zoom, and sized for what last pressed the sheet. */
 describe("hit areas in screen pixels", () => {
   afterEach(() => setCoarsePointer(false))
 
-  /** The visible squares a selection wears, and the invisible zones over
-   *  them, each read back in screen pixels at the fitted camera. */
   const handlesOf = (root: Element) => ({
     squares: [...root.querySelectorAll("[data-handle]:not([data-hit]), [data-waypoint]:not([data-hit])")],
     hits: [...root.querySelectorAll("[data-hit]")],
@@ -3166,7 +2868,6 @@ describe("hit areas in screen pixels", () => {
 
   const picked: BoardRecord = { ...board, selection: ["intake"] }
   const camera = fitCamera(picked.shapes, { width: 800, height: 600 })
-  /* Intake's centre on screen: a press there keeps the one selection. */
   const intake = { x: 50 * camera.scale + camera.x, y: 20 * camera.scale + camera.y }
   const pressWith = (svg: Element, pointerType: string, pointerId: number) => {
     fireEvent.pointerDown(svg, { clientX: intake.x, clientY: intake.y, button: 0, buttons: 1, pointerId, pointerType })
@@ -3185,7 +2886,6 @@ describe("hit areas in screen pixels", () => {
     expect(sides()).toEqual([7, 7, 7, 7])
     pressWith(svg, "pen", 4)
     expect(sides()).toEqual([12, 12, 12, 12])
-    /* Nothing was picked, moved or drawn by the presses themselves. */
     expect(it.patches).toEqual([])
   })
 
@@ -3215,8 +2915,6 @@ describe("hit areas in screen pixels", () => {
         const y0 = Number(hit.getAttribute("y"))
         const x1 = x0 + Number(hit.getAttribute("width"))
         const y1 = y0 + Number(hit.getAttribute("height"))
-        /* The whole square lies outward of the corner. Opposite zones
-           cannot overlap or cover the selected box's body. */
         const west = corner.endsWith("w")
         const north = corner.startsWith("n")
         expect(west ? x0 : x1).toBeCloseTo(west ? at.x - reach : at.x + reach, 6)
@@ -3248,7 +2946,6 @@ describe("hit areas in screen pixels", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: routed })} />)
     const svg = view.getByRole("img", { name: "routed" })
     const { squares } = handlesOf(svg)
-    /* The arrow's two ends carry zones of their own besides (BD-08). */
     const hits = [...svg.querySelectorAll("[data-waypoint][data-hit]")]
     const endZones = [...svg.querySelectorAll("[data-endpoint][data-hit]")]
     expect(squares.map((square) => square.getAttribute("data-waypoint"))).toEqual(["0", "1"])
@@ -3265,13 +2962,10 @@ describe("hit areas in screen pixels", () => {
     const it = world()
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
-    /* ⌘-wheel about intake's SE corner: the corner stays under the cursor. */
     const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
     const scaleNow = () => 800 / Number(svg.getAttribute("viewBox")!.split(" ")[2])
     for (let notch = 0; notch < 12 && scaleNow() < 4; notch += 1) {
       await act(async () => {
-        /* The DOM under test drops a WheelEvent's modifier and pointer from
-           its init, so they are set on the event itself. */
         const wheel = new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 })
         for (const [key, value] of Object.entries({ metaKey: true, clientX: se.x, clientY: se.y })) Object.defineProperty(wheel, key, { value })
         svg.dispatchEvent(wheel)
@@ -3281,14 +2975,11 @@ describe("hit areas in screen pixels", () => {
     const scale = scaleNow()
     expect(scale).toBeGreaterThan(4)
     const handle = () => svg.querySelector('[data-handle="se"]:not([data-hit])')!
-    /* Zoomed about it, the corner is still at `se` on screen. */
     const at = se
-    /* 2 px is a tap: nothing is sent. */
     fireEvent.pointerDown(handle(), { clientX: at.x, clientY: at.y, button: 0, buttons: 1, pointerId: 2 })
     fireEvent.pointerMove(svg, { clientX: at.x + 2, clientY: at.y, buttons: 1, pointerId: 2 })
     fireEvent.pointerUp(svg, { clientX: at.x + 2, clientY: at.y, pointerId: 2 })
     expect(it.patches).toEqual([])
-    /* 8 px is a drag: under 3 board units at this zoom, and still a resize. */
     fireEvent.pointerDown(handle(), { clientX: at.x, clientY: at.y, button: 0, buttons: 1, pointerId: 3 })
     fireEvent.pointerMove(svg, { clientX: at.x + 8, clientY: at.y, buttons: 1, pointerId: 3 })
     fireEvent.pointerUp(svg, { clientX: at.x + 8, clientY: at.y, pointerId: 3 })
@@ -3298,7 +2989,6 @@ describe("hit areas in screen pixels", () => {
   })
 
   test("zoomed out to 44 %, a click 5 screen px off an arrow's line picks the arrow", () => {
-    /* A long arrow fits the 800 px fallback viewport at 44 %. */
     const wide: BoardRecord = {
       name: "wide",
       revision: 2,
@@ -3314,17 +3004,12 @@ describe("hit areas in screen pixels", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: wide })} />)
     const svg = view.getByRole("img", { name: "wide" })
     const onLine = { x: 400 * wideCamera.scale + wideCamera.x, y: wideCamera.y }
-    /* 7 px off, nothing is under the mouse; 5 px off, the arrow is. */
     press(svg, { x: onLine.x, y: onLine.y + 7 })
     expect(it.patches).toEqual([])
     press(svg, { x: onLine.x, y: onLine.y + 5 })
     expect(it.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["long"] }])
   })
 
-  /** What a browser's hit test would give a screen point: the last rect
-   *  in paint order with a painted fill that holds it — a handle's zone,
-   *  its square, a card's door — else the sheet. Strokes are left out:
-   *  the presses below land clear of any outline. */
   const hitAt = (svg: Element, cam: { x: number; y: number; scale: number }, at: { x: number; y: number }): Element => {
     const board = { x: (at.x - cam.x) / cam.scale, y: (at.y - cam.y) / cam.scale }
     const painted = [...svg.querySelectorAll("rect")].filter((rect) => {
@@ -3353,8 +3038,6 @@ describe("hit areas in screen pixels", () => {
     fireEvent.pointerMove(svg, { ...who, buttons: 1, clientX: to.x, clientY: to.y })
     fireEvent.pointerUp(svg, { ...who, buttons: 0, clientX: to.x, clientY: to.y })
   }
-  /** One box, selected, fitted at 44 %: a long line far below stretches
-   *  the fit. */
   const zoomedOut = (box: { w: number; h: number }): BoardRecord => ({
     name: "far",
     revision: 2,
@@ -3419,9 +3102,6 @@ describe("hit areas in screen pixels", () => {
       }
       if (pointerType === "touch") {
         const { it, view, svg } = mount()
-        /* All four visible 12 px squares overlap on this 8.8×5.3 px box.
-           Even if the browser hands us SE's topmost square, a press nearest
-           NW must grab NW. */
         const covered = svg.querySelector('[data-handle="se"]:not([data-hit])')!
         dragFrom(svg, cam, pointerType, { x: cam.x + 1, y: cam.y + 1 }, { x: -10, y: -10 }, covered)
         const grown = 10 / cam.scale
@@ -3447,17 +3127,11 @@ describe("hit areas in screen pixels", () => {
         return { it, view, svg: view.getByRole("img", { name: "far" }) }
       }
       const nw = { x: cam.x, y: cam.y }
-      /* The lower part of the NW square, just below the corner, dragged
-         10 px up and out: the NW corner follows, the SE corner stays. */
       const grabbed = mount()
       dragFrom(grabbed.svg, cam, pointerType, { x: nw.x, y: nw.y + onSquare }, { x: -10, y: -10 })
       const out = 10 / cam.scale
       expect(grabbed.it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "s", fields: { x: -out, y: -out, w: box.w + out, h: box.h + out } }]])
       grabbed.view.unmount()
-      /* Inside the box, off the squares, a press drags the box itself —
-         however near a corner it lands, and at the box's very middle —
-         whether the browser hands it the box or, where the box leaves
-         its fill unpainted, the corner's zone. */
       for (const at of [
         { x: nw.x + 9, y: nw.y + 8 },
         { x: nw.x + (box.w / 2) * cam.scale, y: nw.y + (box.h / 2) * cam.scale },
@@ -3475,8 +3149,6 @@ describe("hit areas in screen pixels", () => {
   }
 
   test("a selected corner's zone gives way to a neighbour under it, and to a linked card's own door", () => {
-    /* "a" is picked; "b" stands 6 units right of it, inside the reach of
-       a's NE zone; "w" is a linked card, picked in turn below. */
     const plan: BoardRecord = {
       name: "near",
       revision: 2,
@@ -3497,24 +3169,16 @@ describe("hit areas in screen pixels", () => {
       )
       return { it, opened, view, svg: view.getByRole("img", { name: "near" }) }
     }
-    /* 8 px right of a's NE corner and 6 down: in its zone, off its square,
-       on b. b's painted body lies over the zone, so the browser hands b the
-       press; and where a neighbour's body is unpainted and the zone takes
-       the press, the zone yields it all the same. Either way b is picked. */
     const onB = onScreen(100 + 8 / cam.scale, 6 / cam.scale)
     for (const through of ["b", "zone"] as const) {
       const { it, view, svg } = mount(["a"])
       const target = through === "zone" ? svg.querySelector('[data-hit][data-handle="ne"]')! : hitAt(svg, cam, onB)
       if (through === "b") expect(target.getAttribute("data-hit")).toBeNull()
-      /* The up is the sheet's: the press captured the pointer, and the
-         zones stand down mid-gesture. */
       fireEvent.pointerDown(target, { clientX: onB.x, clientY: onB.y, button: 0, pointerId: 1 })
       fireEvent.pointerUp(svg, { clientX: onB.x, clientY: onB.y, pointerId: 1 })
       expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "select", ids: ["b"] }]])
       view.unmount()
     }
-    /* The card picked, a click 8 px inside its NW corner — in the corner's
-       zone, off its square — opens it and changes nothing. */
     const { it, opened, svg } = mount(["w"])
     const inCard = onScreen(8 / cam.scale, 200 + 8 / cam.scale)
     const door = hitAt(svg, cam, inCard)
@@ -3526,7 +3190,6 @@ describe("hit areas in screen pixels", () => {
   })
 
   test("the island stands clear of the handles' zones: 16 px above the selection under a mouse, 22 under a finger", () => {
-    /* One box mid-sheet, with room above it for the island. */
     const tall: BoardRecord = {
       name: "tall",
       revision: 2,
@@ -3543,7 +3206,6 @@ describe("hit areas in screen pixels", () => {
     const it = world()
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: tall })} />)
     const svg = view.getByRole("img", { name: "tall" })
-    /* The island's foot, by its placed top and its (unmeasured) guessed height of 32. */
     const foot = () => Number.parseFloat((view.container.querySelector("[data-island]") as HTMLElement).style.top) + 32
     expect(midTop - foot()).toBeCloseTo(16, 6)
     fireEvent.pointerDown(svg, { clientX: at.x, clientY: at.y, button: 0, buttons: 1, pointerId: 2, pointerType: "touch" })

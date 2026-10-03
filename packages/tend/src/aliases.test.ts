@@ -1,8 +1,3 @@
-/**
- * The one alpha's aliases: the pre-rename names an author or an old caller
- * still writes, and the checks that prove each still reaches its station.
- * Removing the aliases later is this one file.
- */
 
 import { describe, expect, test } from "bun:test"
 

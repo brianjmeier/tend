@@ -2,12 +2,6 @@ import { expect, test } from "bun:test"
 import { decodeBoardShape } from "../../../boards/src/board-geometry"
 import { mermaidMindmap, readMindmap } from "./mermaid-mindmap"
 
-/** Every literal `mermaid-example` fence in the official Mermaid 12.0.0
- * mindmap.md, fetched from the release tag and verified byte-for-byte against
- * its peeled commit 98a0945. Fence line numbers are one-based and inclusive.
- * Source: https://github.com/mermaid-js/mermaid/blob/mermaid%4012.0.0/packages/mermaid/src/docs/syntax/mindmap.md
- * SHA-256: 262394dbc1ab2e4f69be3a06dd9c970ddc6bcf338f877affc631b823c81ae8bc
- */
 const examples = [
   { openLine: 64, closeLine: 67, name: "square", outcome: "native", source: "mindmap\n    id[I am a square]\n" },
   { openLine: 71, closeLine: 74, name: "rounded square", outcome: "native", source: "mindmap\n    id(I am a rounded square)\n" },

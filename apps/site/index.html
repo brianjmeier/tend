@@ -9,20 +9,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* ————————————————————————————— tokens —————————————————————————————
-   Lifted from the app's design system (tend/ui): dark is the default and
-   layers by VALUE — a warm three-step ramp (ground → region → card) behind
-   whisper borders and one soft shadow. Light is the choice, and separates
-   with ink lines instead. */
 :root {
   color-scheme: dark;
-  --paper: #191712;      /* ground */
-  --region: #211e18;     /* a station's surface */
-  --card: #2b2720;       /* a session card */
+  --paper: #191712;
+  --region: #211e18;
+  --card: #2b2720;
   --ink: #f4ead9;
   --muted: #b7ac9a;
   --line: #9c9181;
-  --accent: #d8ab66;     /* warm brass — cobalt reads alien on the warm ramp */
+  --accent: #d8ab66;
   --green: #9cc184;
   --brick: #d99a7c;
   --on-accent: #191712;
@@ -42,7 +37,6 @@
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --hand: "Caveat", cursive;
 }
-/* light is the choice — set by theme-toggle.js */
 :root[data-theme="light"] {
   color-scheme: light;
   --paper: #faf7f0;
@@ -67,7 +61,6 @@
   --grain: color-mix(in srgb, var(--line) 16%, transparent);
 }
 
-/* ————————————————————————————— base ————————————————————————————— */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -89,7 +82,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .mono { font-family: var(--mono); }
 .hand { font-family: var(--hand); }
 
-/* print-voice section label */
 .plabel {
   font-family: var(--mono);
   font-size: 11px;
@@ -102,7 +94,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 }
 .plabel::after { content: ""; height: 1px; flex: 0 0 56px; background: var(--line-soft); }
 
-/* state chips — living states only; the same straight chip the app prints */
 .stamp {
   display: inline-block;
   font-family: var(--sans);
@@ -119,7 +110,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .stamp.needs   { color: var(--brick); }
 .state-quiet { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 
-/* entrance choreography — load-time only, no scroll dependency */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
   .rise { animation: rise .8s cubic-bezier(.2,.65,.25,1) both; }
@@ -129,7 +119,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .rise-4 { animation-delay: .3s; }
 }
 
-/* ————————————————————————————— site header ————————————————————————————— */
 .site-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 22px 0;
@@ -145,7 +134,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .site-nav a:hover { color: var(--ink); }
 @media (max-width: 560px) { .site-nav a.hide-s { display: none; } }
 
-/* ————————————————————————————— hero ————————————————————————————— */
 .hero { padding: 72px 0 30px; max-width: 720px; }
 .hero h1 {
   font-size: clamp(2.5rem, 7vw, 4.4rem);
@@ -174,7 +162,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .btn-ghost:hover { border-color: var(--line); }
 .cta-note { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 
-/* ————————————————————————————— canvas mock ————————————————————————————— */
 .stage { position: relative; padding: 44px 0 96px; }
 .window {
   position: relative;
@@ -247,14 +234,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   grid-template-areas: "title state" "agent state" "scrib scrib";
   column-gap: 10px;
 }
-/* the calm pass: attention tones wear a quiet tick on the card's leading
-   edge — never a ring. Running adds nothing; the stamp already says it. */
 .sess.needs { box-shadow: inset 2.5px 0 0 var(--brick); }
 
-/* the fold — cards pressed flat under their plate (the app's CardStack,
-   closed): the name and its drawn line are the handle, the count rides the
-   line, and up to three pressed edges say how much is held without showing
-   any of it. */
 .stack { margin-top: 4px; }
 .stack .plate { display: flex; align-items: center; gap: 10px; }
 .stack .plate .plate-line { flex: 1; height: 1px; background: var(--line-faint); }
@@ -269,7 +250,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .stack .edges i:nth-child(3) { margin: 0 19px; opacity: .55; }
 
 .sess .s-title { grid-area: title; font-family: var(--mono); font-size: 12.5px; }
-/* the agent's name sits back as a soft chip — a quiet fact, not a sentence */
 .sess .s-agent {
   grid-area: agent; justify-self: start;
   font-family: var(--mono); font-size: 10px; color: var(--muted);
@@ -299,15 +279,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 @keyframes caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .typing::after { animation: none; } }
 
-/* ——— session hand-off — one session leaves a station, travels, arrives in another ———
-   Rest state is the honest still: the card sits in Workers, the arrival slot is closed.
-   Everything below only moves when the cycle is allowed to run (see the script). */
 .ho-slot { display: grid; grid-template-rows: 1fr; }
 .ho-slot > .sess { min-height: 0; overflow: hidden; }
-/* a closed slot gives up its padding and border too — border-box floors the card at 21px otherwise */
 .ho-slot[data-open="no"] { grid-template-rows: 0fr; margin-top: -10px; }
 .ho-slot[data-open="no"] > .sess { padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; }
-/* the card is in the air: both ends hold an open slot — where it left, where it is going */
 .ho-slot > .sess.ho-empty {
   background: transparent;
   border-style: dashed;
@@ -319,7 +294,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line-soft));
 }
 
-/* the card in flight — a real card lifted off the canvas, not a decoration */
 .ho-mover {
   position: absolute; left: 0; top: 0;
   z-index: 6;
@@ -329,7 +303,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 }
 .ho-mover .sess { background: var(--card); box-shadow: var(--shadow-window); }
 
-/* the path it takes, drawn by hand — the canvas is a living surface */
 .ho-trail {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
@@ -365,7 +338,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .termwin .t-head .crumb-dim { transition: color .4s ease; }
 }
 
-/* floating session window — overlaps the canvas like a real open session */
 .termwin {
   position: relative;
   z-index: 3;
@@ -402,7 +374,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 }
 @media (prefers-reduced-motion: reduce) { .term .cursor { animation: none; } }
 
-/* handwritten margin annotation — agent speech */
 .margin-note {
   position: absolute;
   left: -150px; top: 252px;
@@ -423,7 +394,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .termwin { margin: 4px 0 0; }
 }
 
-/* ——————————————————— sections + the voices panel ——————————————————— */
 .section { padding: 84px 0; }
 .section h2 {
   font-size: clamp(1.8rem, 4.4vw, 2.7rem);
@@ -480,7 +450,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .voice + .voice { border-left: none; border-top: 1px solid var(--line-faint); }
 }
 
-/* ————————————————————————————— features ————————————————————————————— */
 .trio {
   margin-top: 46px;
   display: grid;
@@ -533,7 +502,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .mini-term .dim { color: var(--term-dim); }
 @media (max-width: 880px) { .trio { grid-template-columns: 1fr; } }
 
-/* ————————————————————————————— footer ————————————————————————————— */
 footer {
   border-top: 1px solid var(--line-faint);
   margin-top: 40px;
@@ -581,7 +549,6 @@ footer {
   </section>
 </div>
 
-<!-- —————————————————— the canvas —————————————————— -->
 <div class="wrap stage rise rise-4">
   <div class="window" role="img" aria-label="The Tend canvas: stations holding live agent sessions and a floating terminal window open on one session. Each session card carries its agent's own handwritten line about what it is doing; one agent that needs you is calling for attention with a Needs-you stamp and a red note, and a chain of pull requests sits pressed flat as a closed stack under its plate.">
     <div class="titlebar">
@@ -621,7 +588,6 @@ footer {
             <span class="s-state"><span class="stamp needs">Needs you</span></span>
             <span class="scrib tinted">CI went red — I need a call on the fixture.</span>
           </div>
-          <!-- where the handed-over session lands; closed until it arrives -->
           <div class="ho-slot" id="ho-to" data-open="no">
             <div class="sess ho-empty">
               <span class="s-title">Checkout implementation</span>
@@ -630,7 +596,6 @@ footer {
               <span class="scrib">still running — PR Babysitters has it now</span>
             </div>
           </div>
-          <!-- a chained run of PRs, pressed flat under its plate (the fold) -->
           <div class="stack">
             <div class="plate">
               <span class="spec-label">Stack #468</span>
@@ -671,7 +636,6 @@ footer {
             <span class="s-state"><span class="state-quiet">idle</span></span>
             <span class="scrib">ready for review</span>
           </div>
-          <!-- the session that hands itself over; the mover in flight is a clone of this card -->
           <div class="ho-slot" id="ho-from" data-open="yes">
             <div class="sess">
               <span class="s-title">Checkout implementation</span>
@@ -712,7 +676,6 @@ footer {
   </div>
 </div>
 
-<!-- —————————————————— what it does —————————————————— -->
 <div class="wrap section" id="what">
   <div class="plabel">01 · What it does</div>
   <h2>Ten open PRs. One workflow you wrote.</h2>
@@ -771,7 +734,6 @@ footer {
   </div>
 </div>
 
-<!-- —————————————————— how it works —————————————————— -->
 <div class="wrap section" id="how">
   <div class="plabel">02 · How it works</div>
   <h2>Stations are code.</h2>
@@ -829,7 +791,6 @@ footer {
   </div>
 </div>
 
-<!-- —————————————————— the other half —————————————————— -->
 <div class="wrap section" id="write-back">
   <div class="plabel">03 · The other half</div>
   <h2>Your agents write back.</h2>
@@ -890,7 +851,6 @@ footer {
 (function () {
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // live scribble — an agent keeps you posted
   var scrib = document.getElementById("live-scrib");
   var phrases = [
     "rebasing onto main — tests green so far",
@@ -918,10 +878,6 @@ footer {
     setTimeout(tick, 2200);
   }
 
-  // session hand-off — the card leaves Workers, crosses the canvas, arrives in PR Babysitters:
-  // the work is built, its PR is up, and babysitting takes it from here. Stacked columns turn
-  // the crossing into a long vertical leap past a whole station, so the cycle only runs on the
-  // side-by-side layout; narrow and reduced-motion keep the rest state.
   (function handoff() {
     var canvas = document.querySelector(".canvas");
     var from = document.getElementById("ho-from");
@@ -986,12 +942,9 @@ footer {
 
     var run = function () {
       if (!wide.matches) { return; }
-      // the agent says it is finished before anything moves
       scribFrom.textContent = LEAVING_LINE;
 
       at(900, function () {
-        // leave: the card lifts out of Workers and PR Reviewers opens a slot for it.
-        // Workers keeps the hole open — you can see where the session went from.
         var start = boxIn(from);
         mover.appendChild(from.firstElementChild.cloneNode(true));
         mover.querySelectorAll("a").forEach(function (a) { a.removeAttribute("href"); });
@@ -1004,12 +957,9 @@ footer {
         countFrom.textContent = COUNT_FROM_AFTER;
 
         at(520, function () {
-          // travel: aim at the slot PR Reviewers has opened, and draw the way it went
           var end = boxIn(to.firstElementChild);
           mover.classList.add("ho-flying");
           place(end, true);
-          // the trail bows perpendicular to the travel — out into the canvas —
-          // so it reads as an arc whichever way the two stations face each other
           var x0 = start.x + start.w / 2, y0 = start.y + start.h / 2;
           var x1 = end.x + end.w / 2, y1 = end.y + end.h / 2;
           var dx = x1 - x0, dy = y1 - y0;
@@ -1023,7 +973,6 @@ footer {
           trail.classList.add("ho-showing", "ho-drawn");
 
           at(880, function () {
-            // arrive: the same session, in a new station, still running
             var landed = to.firstElementChild;
             landed.classList.remove("ho-empty");
             landed.classList.add("ho-landed");
@@ -1033,7 +982,6 @@ footer {
             if (crumb) { crumb.textContent = "PR Babysitters /"; crumb.classList.add("ho-lit"); }
             at(240, function () { mover.textContent = ""; mover.classList.remove("ho-flying"); });
             at(340, function () { trail.classList.remove("ho-drawn"); });
-            // only now does Workers close over the gap — the hand-off is finished
             at(520, function () { from.dataset.open = "no"; });
             at(1200, function () { landed.classList.remove("ho-landed"); if (crumb) { crumb.classList.remove("ho-lit"); } });
             at(5400, function () { rest(); at(2400, run); });
@@ -1042,7 +990,6 @@ footer {
       });
     };
 
-    // measured positions go stale the moment the canvas reflows, so a resize starts over
     var restart = null;
     window.addEventListener("resize", function () {
       clearTimeout(restart);
@@ -1053,7 +1000,6 @@ footer {
     at(2600, run);
   })();
 
-  // terminal spinner
   var spinner = document.getElementById("spinner");
   if (spinner && !reduced) {
     var frames = ["⠋","⠙","⠹","⠸","⠼","⠴","⠦","⠧","⠇","⠏"];

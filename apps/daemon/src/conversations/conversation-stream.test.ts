@@ -15,12 +15,8 @@ const stateAt = (revision: number, epoch = 1): ConversationState => ({
   status: "idle",
 })
 
-/** A hand-cranked consumer: nothing is read until the test reads, so the
- *  queue really fills and the coalescing law really fires. */
 const world = (options?: {
   current?: () => ConversationState | undefined
-  /** Emitted synchronously inside subscribe — exactly how the host greets
-   *  a live session. */
   greeting?: ConversationStreamLine[]
 }) => {
   let emit: ((line: ConversationStreamLine) => void) | undefined
@@ -87,7 +83,6 @@ describe("the conversation stream source", () => {
     w.emit({ type: "snapshot", state: old })
     w.emit({ type: "hello", epoch: 2 })
     w.emit({ type: "snapshot", state: fresh })
-    /* Already-enqueued bytes remain ordered before the new greeting. */
     expect(await w.read()).toMatchObject({ type: "snapshot", state: { widgets: old.widgets } })
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 2 })
     expect(await w.read()).toMatchObject({ type: "snapshot", state: { epoch: 2, widgets: fresh.widgets } })
@@ -123,33 +118,24 @@ describe("the conversation stream source", () => {
         { type: "snapshot", state: stateAt(1) },
       ],
     })
-    /* Nothing read yet: the hello and the greeting snapshot hold two of the
-       queue's slots. Paint floods in past the rest and must be dropped, not
-       buffered without end. */
     const flood = CONVERSATION_STREAM_QUEUE_LINES + 20
     for (let revision = 2; revision <= flood; revision += 1) {
       w.emit({ type: "progress", revision, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
     }
 
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 1 })
-    /* The greeting snapshot went out with the prime… */
     expect(await w.read()).toMatchObject({
       type: "snapshot",
       state: { revision: 1 },
     })
-    /* …the paint the queue had room for (its slots less the two the
-       greeting held) is delivered in order… */
     let revision = 2
     for (; revision < CONVERSATION_STREAM_QUEUE_LINES; revision += 1) {
       expect(await w.read()).toMatchObject({ type: "progress", revision })
     }
-    /* …and everything dropped past it collapses to ONE catch-up: the
-       authoritative NOW, not a backlog of the remaining lines. */
     expect(await w.read()).toMatchObject({
       type: "snapshot",
       state: { revision: 9 },
     })
-    /* And no progress backlog follows: the next line is fresh work. */
     w.emit({ type: "progress", revision: flood + 1, event: { kind: "settled" } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: flood + 1 })
   })
@@ -164,16 +150,12 @@ describe("the conversation stream source", () => {
     })
     await w.read()
     await w.read()
-    /* Two deltas off one pi chunk arrive in the same tick, before the
-       consumer has pulled again. Before the queue this was already a
-       "lag": the second dropped and the paint darkened. */
     w.emit({ type: "progress", revision: 2, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
     w.emit({ type: "progress", revision: 3, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
     w.emit({ type: "progress", revision: 4, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 2 })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 3 })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 4 })
-    /* No catch-up snapshot follows a burst that was never lost. */
     w.emit({ type: "progress", revision: 5, event: { kind: "settled" } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 5 })
   })
@@ -187,8 +169,6 @@ describe("the conversation stream source", () => {
     })
     await w.read()
     await w.read()
-    /* Everything read, nothing waiting: enqueueing a line re-pulls at once,
-       and a hello or snapshot still marked pending would go out again. */
     w.emit({ type: "hello", epoch: 2 })
     w.emit({ type: "snapshot", state: stateAt(1, 2) })
     w.emit({ type: "progress", revision: 2, event: { kind: "settled" } })
@@ -205,17 +185,14 @@ describe("the conversation stream source", () => {
         { type: "snapshot", state: stateAt(5, 1) },
       ],
     })
-    /* The child dies and a revive greets before anyone read. */
     w.emit({ type: "hello", epoch: 2 })
     w.emit({ type: "snapshot", state: stateAt(3, 2) })
 
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 1 })
-    /* The old epoch's greeting snapshot went out before the new hello… */
     expect(await w.read()).toMatchObject({
       type: "snapshot",
       state: { epoch: 1 },
     })
-    /* …and after the re-greeting, only the new epoch's snapshot follows. */
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 2 })
     expect(await w.read()).toMatchObject({
       type: "snapshot",
@@ -251,7 +228,6 @@ test("an encoding refusal errors the stream and releases a synchronous subscript
 
 test("lost running paint is marked interrupted on the coalesced authoritative snapshot", async () => {
   const w = world({ current: () => ({ ...stateAt(3), status: "running" }), greeting: [{ type: "hello", epoch: 1 }, { type: "snapshot", state: stateAt(1) }] })
-  /* Fill the queue's remaining slots and one more: the one more is the lost paint. */
   for (let revision = 3; revision <= CONVERSATION_STREAM_QUEUE_LINES + 2; revision += 1) {
     w.emit({ type: "progress", revision, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
   }

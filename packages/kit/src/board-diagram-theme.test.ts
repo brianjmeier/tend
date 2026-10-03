@@ -1,10 +1,3 @@
-/**
- * The Mermaid theme is the sheet's surfaces and the board's colours (BD-53): every variable
- * an opaque colour composited over the board's paper, the scales cycling
- * the five hues with a label that reads on each, dark following the
- * appearance, and a token the screen could not resolve falling back to
- * the design reference — never to a colour of Mermaid's.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -60,7 +53,6 @@ describe("the diagram theme", () => {
     expect(light.themeVariables.lineColor).toBe(S2_LIGHT.ink)
     expect(light.themeVariables.primaryBorderColor).toBe(S2_LIGHT.ink)
     expect(light.themeVariables.secondaryColor).toBe(S2_LIGHT.paper_deep)
-    /* The accent wash is 9% accent over the surface: opaque, and pale. */
     expect(light.themeVariables.tertiaryColor).toMatch(/^#[0-9a-f]{6}$/)
     expect(light.themeVariables.tertiaryColor).not.toBe(S2_LIGHT.surface)
     expect(contrastRatio(light.themeVariables.tertiaryColor!, S2_LIGHT.surface)).toBeLessThan(1.3)
@@ -69,7 +61,6 @@ describe("the diagram theme", () => {
     expect(dark.themeVariables.primaryColor).toBe(S2_DARK.surface)
     expect(dark.themeVariables.textColor).toBe(S2_DARK.ink)
     expect(dark.themeVariables.secondaryColor).toBe(S2_DARK.paper_deep)
-    /* Every variable is an opaque colour, the font, or a size. */
     for (const [name, value] of Object.entries({ ...light.themeVariables, ...dark.themeVariables })) {
       if (name === "background" || name === "fontFamily" || name === "fontSize") continue
       expect(value, name).toMatch(/^#[0-9a-f]{6}$/)
@@ -111,7 +102,6 @@ describe("the diagram theme", () => {
         expect(themeVariables[`git${index}`]).toBe(themeVariables[`cScale${index % 5}`]!)
         expect(contrastRatio(themeVariables[`gitBranchLabel${index}`]!, themeVariables[`git${index}`]!)).toBeGreaterThanOrEqual(AA_CONTRAST)
       }
-      /* Five distinct hues before they repeat. */
       expect(new Set([0, 1, 2, 3, 4].map((index) => themeVariables[`cScale${index}`])).size).toBe(5)
     }
   })

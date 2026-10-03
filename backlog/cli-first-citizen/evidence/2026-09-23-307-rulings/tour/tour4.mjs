@@ -1,6 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 06 a provider's permission and question cards (Claude Code and Codex), answered from the card, with the
-   "Sending…" acknowledgement photographed while the answer is held on its way to the daemon. */
 const CASES = [
   ["Asks: Claude Code", "claude-code", "ask me", "permission"],
   ["Asks: Claude Code", "claude-code", "choose", "question"],

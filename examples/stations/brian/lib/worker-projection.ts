@@ -1,8 +1,3 @@
-/**
- * The roster as the region reads it: every durable entry repaired against
- * the sessions this station can actually see, then said as a Worker with a
- * lifecycle state, a depth and a tree — the same order `inspect` answers in.
- */
 import { identityFromDisplayName } from "./display-name";
 import type { CleanupFailure } from "./worker-lifecycle";
 import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerLaunchWorkspace, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
@@ -13,14 +8,6 @@ import type { WorkerResult } from "./worker-diagnostics";
 import { omit } from "./decode";
 import { groupBy } from "./group-by";
 
-/**
- * The lifecycle states the region speaks (§5.4).
- *
- * `returned` is a background Worker that reported and came naturally to rest:
- * still visible, still holding its card, mail, and outcome, waiting for an
- * explicit archive. `resting` is an ordinary frontline pause. `archived` is a
- * Worker whose cleanup completed and whose recipe the roster keeps for restore.
- */
 export type WorkerState =
 	"running" | "resting" | "returned" | "pending" | "failed" | "departed" | "archived";
 
@@ -34,13 +21,9 @@ export type WorkerSummary = {
 	depth: number;
 	goal: string;
 	state: WorkerState;
-	/** Explicit roster retirement. A missing session also reads `departed` in
-	 * `state`, but has no retirement fact and must not become a tombstone. */
 	retirement?: { kind: "archived" | "departed" };
 	workspace?: WorkerWorkspace;
 	failure?: { at: string; message: string };
-	/** When this Worker was delegated; absent on entries written before the
-	 *  roster carried the fact. The region orders by it. */
 	createdAt?: string;
 	outcome?: { at: string; summary: string };
 	workerId?: string;
@@ -81,11 +64,8 @@ export type WorkersProjection = {
 	};
 	groups: WorkerGroup[];
 	workers: WorkerSummary[];
-	/** New worker drafts, off the rows: the workspace each was started on. */
 	drafts?: WorkerDraft[];
 	ungrouped: string[];
-	/** Reclamation that refused: the Worker stayed visible and it is retried
-	 *  on every activation until the clone is really gone. */
 	cleanupFailures: CleanupFailure[];
 };
 
@@ -94,9 +74,6 @@ export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; fail
 const MIGRATED_PREFIX = "migrated:";
 const MAX_DEPTH = 32;
 
-/** Working, in conversation truth: the lane's turn is running or blocked
- *  on a dialog. A session with no glance keeps the terminal-era meaning —
- *  a live process is a working one. */
 export const laneWorking = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true &&
 	(session.conversation === undefined ||
@@ -105,11 +82,6 @@ export const laneWorking = (session: WorkerSession | undefined): boolean =>
 		session.conversation.status === "stopping" ||
 		session.conversation.status === "waiting");
 
-/** At rest: the child is gone, or the conversation settled its turn —
- *  finished or failed. A one-shot process used to exit when its pass ended;
- *  a conversation settles to idle and stays alive — both are the same rest.
- *  Idle at revision zero is a lane still standing up (the record publishes
- *  before the first prompt lands) — starting, never settled. */
 export const laneAtRest = (session: WorkerSession | undefined): boolean =>
 	session !== undefined &&
 	(!session.alive ||
@@ -118,9 +90,6 @@ export const laneAtRest = (session: WorkerSession | undefined): boolean =>
 				session.conversation.status === "failed" ||
 				(session.conversation.status === "idle" && session.conversation.revision > 0))));
 
-/** The card a Worker's session wears — the same words at launch and on
- *  arrival, so a lane that moved back in reads exactly as one that never
- *  left. A session the roster cannot place says so. */
 export const workerCard = (worker: Pick<WorkerSummary, "role" | "workspace"> | undefined): Card => {
 	if (worker === undefined)
 		return { title: "arrived here", chips: ["no roster entry"], tone: "neutral" };
@@ -138,23 +107,12 @@ const chipsOf = (workspace: WorkerWorkspace | undefined): string[] => {
 export const isMigrated = (session: WorkerSession): boolean =>
 	identityFromDisplayName(session.displayName)?.startsWith(MIGRATED_PREFIX) === true;
 
-/** A stable `worker:<slot>` session is proof that the accepted launch won.
- * Drop every pre-session marker together so a late failure from a retired
- * activation cannot overwrite an already-visible Worker. */
 export const withAdoptedSession = (entry: RosterEntry, sessionId: string): RosterEntry => ({
 	...omit(entry, "launch", "launchFailure", "launchFailureMailedAt"),
 	...(entry.launch === undefined ? {} : { recipe: entry.launch }),
 	sessionId,
 });
 
-/**
- * Repair the roster against the sessions the station can actually see.
- *
- * An intent whose spawn was lost to a crash is re-adopted by its
- * `worker:<slot>` display name instead of being spawned again; a worker that
- * left this station is kept as departed audit; a worker that came back is
- * re-adopted.
- */
 export const reconciledEntries = (
 	entries: readonly RosterEntry[],
 	sessions: readonly WorkerSession[],
@@ -166,21 +124,12 @@ export const reconciledEntries = (
 		if (slot !== undefined && !bySlot.has(slot)) bySlot.set(slot, session);
 	}
 	const repairedAll = entries.map((entry): RosterEntry => {
-		// An archived Worker is off the canvas by our own hand: its recipe is
-		// kept for restore and reconciliation leaves it alone.
 		if (entry.archived === true) return entry;
-		// `worker:<slot>` is the crash-safe join key, so a session carrying it
-		// wins over a recorded id that is no longer on the canvas.
 		const adopted = bySlot.get(entry.slot)?.id ?? entry.sessionId;
 		if (adopted === undefined) return omit(entry, "departed");
 		const repaired = withAdoptedSession(entry, adopted);
 		return live.has(adopted) ? omit(repaired, "departed") : { ...repaired, departed: true };
 	});
-	// A Worker that came back re-adopts its identity, but it may only rejoin
-	// supervision if the supervisor it left is still here; otherwise it stops
-	// hanging from a stale id. It keeps its tree while that tree's head is
-	// still here — losing a supervisor is not losing the goal — and becomes a
-	// visible root of its own only when the head has gone too.
 	const heads = new Set(
 		repairedAll
 			.filter(
@@ -228,27 +177,17 @@ export const depthOf = (entry: RosterEntry, bySession: Map<string, RosterEntry>)
 	return depth;
 };
 
-/** The visible lane a Worker belongs to: gone-from-here Workers are audit. */
 export const grouped = (state: WorkerState): boolean => state !== "departed" && state !== "archived";
 
 const isSupervised = (worker: WorkerSummary): worker is WorkerSummary & { supervisor: string } =>
 	worker.supervisor !== null;
 
-/** A Worker's own recency: it last said something, or it was delegated. */
 const recencyOf = (worker: WorkerSummary): string => worker.outcome?.at ?? worker.createdAt ?? "";
 
-/** Delegation order within a sibling set, with slot as the total tiebreak. */
 const byDelegation = (left: WorkerSummary, right: WorkerSummary): number =>
 	(left.createdAt ?? "").localeCompare(right.createdAt ?? "") ||
 	left.slot.localeCompare(right.slot);
 
-/**
- * One tree's members, depth-first preorder from its head: a child follows the
- * supervisor it hangs from, so a grandchild is never separated from its parent
- * by a sibling branch. The walk is cycle-safe, and any member the walk cannot
- * reach — a supervisor that left, a link the roster repaired — is appended
- * rather than dropped, because this region may not hide a Worker.
- */
 const treeOrder = (members: readonly WorkerSummary[], head: WorkerSummary): WorkerSummary[] => {
 	const children = groupBy(members.filter(isSupervised), (member) => member.supervisor);
 	for (const siblings of children.values()) siblings.sort(byDelegation);
@@ -266,19 +205,6 @@ const treeOrder = (members: readonly WorkerSummary[], head: WorkerSummary): Work
 	return ordered;
 };
 
-/**
- * The region's groups (§5.4, §8).
- *
- * Every tree is keyed by its stable `root`. A tree a frontline Worker owns is
- * headed by that peer; a tree the user or a station started is headed by its
- * goal. Background Workers hang beneath at their supervision depth, so a
- * frontline Worker delegated by another Worker is a top-level peer with only a
- * quiet origin indicator, never a nested child.
- *
- * The order is the contract, not the renderer's whim: `inspect` and the region
- * read the same one. Trees come newest-first by the most recent thing that
- * happened in them; members come in reading order down the tree.
- */
 const groupsOf = (workers: readonly WorkerSummary[]): WorkerGroup[] => {
 	const byRoot = groupBy(workers.filter((worker) => grouped(worker.state)), (worker) => worker.root);
 	const recencyOfRoot = new Map(
@@ -385,18 +311,12 @@ export const projectWorkers = (
 	};
 };
 
-/** The lifecycle state one roster entry is in, read against the session it names. */
-/*  Archived once its session has left the board: the removal hook settles
- *  the roster before the daemon commits, and in between the Worker keeps
- *  its place under its supervisor. */
 const stateOf = (entry: RosterEntry, session: WorkerSession | undefined): WorkerState => {
 	if (entry.archived === true && session === undefined) return "archived";
 	if (entry.launchFailure !== undefined) return "failed";
 	if (entry.sessionId === undefined) return "pending";
 	if (entry.departed === true || session === undefined) return "departed";
 	if (!laneAtRest(session)) return "running";
-	// A background Worker at rest has reported and settled; it stays visible
-	// with its card and mail until it is archived.
 	return entry.role === "background" ? "returned" : "resting";
 };
 

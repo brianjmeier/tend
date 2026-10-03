@@ -1,8 +1,3 @@
-/**
- * How the authoring surface refuses: a plain `Error` whose message names
- * the field, thrown where the author meets it. Kept the SDK's own on purpose
- * — the authoring surface imports nothing from the daemon.
- */
 
 import { STATION_ID } from "../../protocol/src/wire-vocabulary"
 

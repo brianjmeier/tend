@@ -1,5 +1,3 @@
-//! Shared desktop/mobile request bounds; TypeScript's request-limits.ts
-//! carries the same limits for daemon and relay.
 pub const REQUEST_BODY_BOUND: usize = 64 * 1024;
 pub const MACHINE_UPLOAD_REQUEST_BODY_BOUND: usize = 16 * 1024 * 1024;
 pub const REQUEST_FRAME_BOUND: usize = MACHINE_UPLOAD_REQUEST_BODY_BOUND.div_ceil(3) * 4 + REQUEST_BODY_BOUND + 1;

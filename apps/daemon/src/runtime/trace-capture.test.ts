@@ -52,7 +52,6 @@ describe("trace capture", () => {
     const size = JSON.stringify(recordAt(1)).length
     const byteLimit = TRACE_RECORD_BYTE_LIMIT
     const fits = Math.floor(byteLimit / size)
-    // The test only proves the bound if the ring overflows: guard the arithmetic.
     expect(fits).toBeGreaterThanOrEqual(2)
     expect(fits).toBeLessThan(8)
     const capture = createTraceCapture({ scope: runtime.scope("services"), byteLimit })
@@ -64,7 +63,6 @@ describe("trace capture", () => {
     expect(full.bytes).toBeLessThanOrEqual(byteLimit)
     expect(starts(full)).toEqual(Array.from({ length: fits }, (_, offset) => 8 - fits + 1 + offset))
     expect(full.dropped.capacity).toBe(8 - fits)
-    // A wide record: too big for the room one eviction makes, admitted after two.
     const wide = recordAt(9, {
       procedure: "p".repeat(TRACE_PROCEDURE_LIMIT),
       arm: "gateway",

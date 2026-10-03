@@ -1,5 +1,3 @@
-// Calendar facts are normalized on ingress. All starts and ends, including a
-// recurrence's original start, are instants; display time belongs to the view.
 
 import type { Instant } from "../time"
 
@@ -15,12 +13,9 @@ export type CalendarOccurrence = OccurrenceIdentity & {
   organizer: boolean
   allDay: boolean
   cancelled: boolean
-  /** The provider's update instant, used to arbitrate copies in one calendar. */
   updatedAt: Instant
 }
 
-/** Calendar-local dates stay dates: an all-day event has no clock instant to
- * place on Day's timed rail. `endDate` is exclusive. */
 export type CalendarAllDayEvent = {
   calendarId: string
   eventId: string
@@ -41,10 +36,8 @@ export const isCalendarDate = (value: unknown): value is string => {
   return Number.isSafeInteger(at) && new Date(at).toISOString().slice(0, 10) === value
 }
 
-/** A collision-free durable key, independent of the provider event id and moved start. */
 export const occurrenceKeyOf = ({ uid, originalStart }: OccurrenceIdentity): string => JSON.stringify([uid, originalStart])
 
-/** Reject malformed persisted marks; a provider event id is never the key. */
 export const isOccurrenceKey = (value: unknown): value is string => {
   if (typeof value !== "string") return false
   try {
@@ -62,7 +55,6 @@ const lex = (left: string, right: string): number => left < right ? -1 : left > 
 
 const allDayKey = (event: CalendarAllDayEvent): string => JSON.stringify([event.uid, event.originalStartDate])
 
-/** A provider's complete window keeps the latest copy of each all-day event. */
 export const latestAllDayEvents = (events: readonly CalendarAllDayEvent[]): CalendarAllDayEvent[] => {
   const current = new Map<string, CalendarAllDayEvent>()
   for (const event of events) {
@@ -76,7 +68,6 @@ export const latestAllDayEvents = (events: readonly CalendarAllDayEvent[]): Cale
   return [...current.values()].sort((a, b) => lex(a.calendarId, b.calendarId) || lex(allDayKey(a), allDayKey(b)))
 }
 
-/** One visible copy per invitation; an all-day date never becomes an AFK cue. */
 export const allDayEventsOn = (events: readonly CalendarAllDayEvent[], selectedIds: readonly string[], day: string): CalendarAllDayEvent[] => {
   const selected = new Set(selectedIds)
   const visible = new Map<string, CalendarAllDayEvent>()
@@ -91,14 +82,12 @@ export const allDayEventsOn = (events: readonly CalendarAllDayEvent[], selectedI
   return [...visible.values()].sort((a, b) => lex(a.title, b.title) || lex(allDayKey(a), allDayKey(b)))
 }
 
-/** Provider copies with equal update instants still settle in stable order. */
 const copyOrder = (left: CalendarOccurrence, right: CalendarOccurrence): number => {
   if (left.updatedAt !== right.updatedAt) return left.updatedAt - right.updatedAt
   const rank = (each: CalendarOccurrence): string => JSON.stringify([each.cancelled, each.eventId, each.start, each.end, each.title, each.response, each.organizer])
   return lex(rank(left), rank(right))
 }
 
-/** A complete sync keeps one current version per calendar and occurrence. */
 export const latestCalendarOccurrences = (occurrences: readonly CalendarOccurrence[]): CalendarOccurrence[] => {
   const current = new Map<string, CalendarOccurrence>()
   for (const occurrence of occurrences) {
@@ -110,11 +99,6 @@ export const latestCalendarOccurrences = (occurrences: readonly CalendarOccurren
   return [...current.values()].sort((left, right) => lex(left.calendarId, right.calendarId) || lex(occurrenceKeyOf(left), occurrenceKeyOf(right)))
 }
 
-/**
- * Resolve newer versions within each selected calendar first, so a tombstone
- * suppresses its old copy without suppressing an accepted copy on another
- * calendar. Then choose one eligible copy for each UID/original-start pair.
- */
 export const eligibleMeetings = (
   occurrences: readonly CalendarOccurrence[],
   selectedCalendarIds: readonly string[],
@@ -137,7 +121,6 @@ export const eligibleMeetings = (
 
 export type CalendarFreshness = { syncedAt: Instant | null; ageMinutes: number | null; stale: boolean }
 
-/** Stale only past thirty minutes; an unknown sync is stale but remains visible. */
 export const calendarFreshness = (syncedAt: Instant | null, now: Instant): CalendarFreshness => {
   if (syncedAt === null || !Number.isFinite(syncedAt)) return { syncedAt: null, ageMinutes: null, stale: true }
   const age = Math.max(0, now - syncedAt)

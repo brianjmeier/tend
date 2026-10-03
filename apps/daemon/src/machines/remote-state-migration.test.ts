@@ -86,8 +86,6 @@ const conversation = (id: string): RawLaunchSessionRecord => {
   }
 }
 
-/* A legacy remote's document is spelled as the builds before the station
-   rename wrote it; the test builds it in today's spelling and turns it. */
 const respelled = (value: unknown, pairs: readonly (readonly [string, string])[]): any =>
   JSON.parse(pairs.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(value)))
 const PRE_RENAME = [['"stations":', '"contexts":'], ['"stationId":', '"contextId":'], ['"station":', '"context":']] as const
@@ -317,7 +315,6 @@ const createFilesystemWorld = async () => {
   return { legacy, remoteHome, remoteUid, service }
 }
 
-/** The instant every migration in this suite runs at. */
 const MIGRATED_AT = 1_000_000_000_000
 
 describe("remote durable-state migration", () => {
@@ -450,10 +447,7 @@ describe("remote durable-state migration", () => {
     expect(moved.run.stateDir).toBe(targetDir)
     expect(rawLaunchOf(moved).args).toEqual(["--mode", "rpc", "--session", `${targetDir}/session-fork-1.jsonl`, `opaque=${sourceRoot}`])
     expect(rawLaunchOf(moved).env).toEqual({ PROGRAM_HOME: `${targetDir}/home`, OPAQUE_PATH: `${sourceRoot}/opaque-env` })
-    /* The resume is the program's word: never rewritten, never read... */
     expect(moved.run.resume).toEqual({ sessionFile: forked })
-    /* ...and the program opens the branch anyway, by the file's name inside
-       the directory Tend now keeps the record in. */
     expect(pi().command({ stateDir: moved.run.stateDir!, resume: moved.run.resume }).args).toContain(`${targetDir}/session-fork-1.jsonl`)
     expect(pi().transport.transcript!.file(moved.run.stateDir!, moved.run.resume)).toBe(`${targetDir}/session-fork-1.jsonl`)
   })
@@ -491,8 +485,6 @@ describe("remote durable-state migration", () => {
       env: { PROGRAM_HOME: `${targetDir}/home`, CALLER_HOME: "/home/brian" },
     })
 
-    /* A sibling conversation's home named by an authored path is refused,
-       exactly as the raw shape refuses it. */
     expect(() =>
       rewriteRemoteStateDocumentV1({
         now: MIGRATED_AT,
@@ -526,8 +518,6 @@ describe("remote durable-state migration", () => {
     const moved = migrated.stations[0]!.sessions[1]!
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
     expect(moved.run.stateDir).toBe(`${targetState}/conversations/branchy-b`)
-    /* Every place an earlier program kept is under the new store, by its
-       one name, so the conversation's delete can still remove it. */
     expect(moved.run.retired).toEqual([`${targetState}/conversations/branchy`, `${targetState}/conversations/branchy-a`])
     for (const outside of [["/elsewhere/branchy"], [`${sourceRoot}/conversations/nested/deeper`]]) {
       expect(() => rewriteRemoteStateDocumentV1({
@@ -571,8 +561,6 @@ describe("remote durable-state migration", () => {
     const moved = migrated.stations[0]!.sessions[1]!
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
     expect(moved.run.stateDir).toBe(`${targetState}/conversations/branchy`)
-    /* The owned root is a relative descendant and follows the state
-       directory; the external anchor is pinned and carried unchanged. */
     expect(moved.run.transcriptAccess).toEqual({
       epoch: 2,
       roots: [
@@ -607,7 +595,6 @@ describe("remote durable-state migration", () => {
         }),
       ).toThrow("The remote state migration was refused.")
     }
-    /* A launch that names nothing under the root has nothing to rebase and is not refused. */
     const elsewhere = stateDirRecord({ executable: "/usr/bin/pi", args: ["--resume", "abc"] })
     expect(rawLaunchOf(rewriteRemoteStateDocumentV1({ now: MIGRATED_AT, remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
       .stations[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
@@ -716,8 +703,6 @@ describe("remote durable-state migration", () => {
       expect((await lstat(join(target, STATE_DOCUMENT_FILENAME))).mode & 0o777).toBe(
         0o600,
       )
-      /* The published document wears this build's envelope and restores
-         without a rung to climb: a moved daemon never migrates it again. */
       const published = JSON.parse(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8"))
       expect(published).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: TEND_BUILD_ID })
       const restored = restoreStateDocument(published, { now: MIGRATED_AT, buildId: TEND_BUILD_ID })
@@ -795,7 +780,6 @@ describe("remote durable-state migration", () => {
       })
       await writeFile(join(world.legacy, STATE_DOCUMENT_FILENAME), `${JSON.stringify(preRename(standing), null, 2)}\n`)
 
-      /* A link inside the directory is not a file of the store's own: refused before anything moves. */
       await symlink(join(world.legacy, "relay.url"), join(home, "elsewhere"))
       await expect(
         migrateRemoteStateV1({
@@ -826,7 +810,6 @@ describe("remote durable-state migration", () => {
       expect(await readFile(join(movedHome, "session.jsonl"), "utf8")).toBe("first\n")
       expect(await readFile(join(movedHome, "session-fork-1.jsonl"), "utf8")).toBe("branch\n")
       expect(await readFile(join(movedHome, "home/settings.json"), "utf8")).toBe("{}\n")
-      /* Private on arrival, whatever the source's mode was. */
       expect((await lstat(movedHome)).mode & 0o777).toBe(0o700)
       expect((await lstat(join(movedHome, "session.jsonl"))).mode & 0o777).toBe(0o600)
       expect((await lstat(join(movedHome, "home"))).mode & 0o777).toBe(0o700)
@@ -836,7 +819,6 @@ describe("remote durable-state migration", () => {
       expect(branchy.run.stateDir).toBe(movedHome)
       expect(rawLaunchOf(branchy).args).toContain(join(movedHome, "session-fork-1.jsonl"))
       expect(rawLaunchOf(branchy).env).toEqual({ PROGRAM_HOME: join(movedHome, "home") })
-      /* The resume rides verbatim, and the program opens the branch by its name in the new home. */
       expect(branchy.run.resume).toEqual({ sessionFile: join(home, "session-fork-1.jsonl") })
       expect(pi().command({ stateDir: branchy.run.stateDir!, resume: branchy.run.resume }).args).toContain(join(movedHome, "session-fork-1.jsonl"))
     } finally {

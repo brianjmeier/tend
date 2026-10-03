@@ -10,9 +10,6 @@ use std::{
 
 use crate::desktop::daemon::{DAEMON_PATH, current_uid};
 
-/// launchd's own escalation: after a `bootout` it sends SIGTERM and, in its
-/// words, schedules "cleanup in 5 sec" — the SIGKILL. Not a tuning knob of
-/// ours; the shell only overrides once launchd's promise has visibly lapsed.
 const LAUNCHD_SIGKILL_ESCALATION: Duration = Duration::from_secs(5);
 const RETIREMENT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
@@ -78,23 +75,10 @@ pub(crate) enum LaunchAgentActivation {
     ActiveStale,
 }
 
-/// What `launchctl print` says about the job after a `bootout`.
-///
-/// `bootout` answers before the job is gone. launchd keeps the service
-/// registered while the process it SIGTERMed drains — `print` still succeeds,
-/// reporting `state = SIGTERMed` and the pid — and a `bootstrap` of the same
-/// label fails with EIO meanwhile. The 2026-09-10 alpha.17 install printed
-/// 2 ms after its bootout, read the lingering job as launchd keeping
-/// ownership, and never bootstrapped; the daemon exited 40 ms later and
-/// nothing owned it at all.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum JobAfterBootout {
-    /// `print` fails: launchd has let go, and a `bootstrap` may proceed.
     Gone,
-    /// launchd accepted the handover and is retiring this process.
     Retiring { pid: Option<i32> },
-    /// The job still runs: the bootout was refused, launchd holds the first
-    /// owner, and a shell spawn would make two.
     Held { pid: Option<i32> },
 }
 
@@ -153,8 +137,6 @@ impl LaunchAgent {
         })
     }
 
-    /// `run_launchctl` answers a successful command's stdout, or `None` when
-    /// the command failed to run or exited non-zero.
     fn install_and_activate_with<F>(
         &self,
         program: &Path,
@@ -186,8 +168,6 @@ impl LaunchAgent {
             #[allow(clippy::let_underscore_must_use, reason = "the bootout's outcome is read back from `print`, which names the state and the pid; its exit status says less")]
             let _ = run_launchctl(&bootout);
             if let Err(held) = Self::retire_previous_job(&mut run_launchctl, &print, &service) {
-                // launchd still owns the existing job. Its definition could
-                // not be refreshed, but a shell spawn would create two owners.
                 let pid = held.map_or_else(|| "an unknown pid".to_owned(), |pid| format!("pid {pid}"));
                 daemon_log::note(
                     state_directory_of_log(log_path),
@@ -215,17 +195,6 @@ impl LaunchAgent {
         Ok(LaunchAgentActivation::Active)
     }
 
-    /// After a `bootout`, wait for launchd to let go of the previous job.
-    ///
-    /// The wait is driven by what launchd reports, never by a clock of ours:
-    /// it ends the moment `print` no longer finds the job. launchd promised
-    /// a SIGKILL of its own; the shell, as the second owner, overrides with
-    /// one `launchctl kill SIGKILL` of the service only once that promise
-    /// has lapsed and the job is still there, and gives launchd one more
-    /// escalation to notice before treating the job as held. The signal goes
-    /// through launchd, which resolves the process it owns: a pid read from
-    /// an earlier `print` could belong to someone else by the time it is
-    /// signalled. `Err` carries the held pid, when known.
     fn retire_previous_job<F>(
         run_launchctl: &mut F,
         print: &[OsString],
@@ -268,7 +237,6 @@ impl LaunchAgent {
     }
 }
 
-/// The daemon's state directory is where its log lives.
 fn state_directory_of_log(log_path: &Path) -> &Path {
     log_path.parent().unwrap_or(log_path)
 }
@@ -291,9 +259,6 @@ mod tests {
         bootout_succeeds: bool,
         bootstrap_succeeds: bool,
         bootstrap_registers_job: bool,
-        /// How many `print` calls after a `bootout` still find the job.
-        /// launchd keeps a SIGTERMed service registered until it exits, and
-        /// refuses a `bootstrap` of the same label (EIO) meanwhile.
         prints_while_draining: usize,
         draining: usize,
         process_generation: usize,
@@ -326,7 +291,6 @@ mod tests {
                     self.installed_document =
                         Some(std::fs::read_to_string(path).expect("read installed plist"));
                     if self.draining > 0 {
-                        // Bootstrap failed: 5: Input/output error
                         return None;
                     }
                     if self.bootstrap_succeeds && self.bootstrap_registers_job {
@@ -379,8 +343,6 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     fn wait_for_different_pid(service: &str, previous: Option<i32>) -> i32 {
-        // launchd throttles a job that exits immediately. Its normal default
-        // can hold the replacement for roughly ten seconds.
         for _ in 0..400 {
             if let Some(pid) = loaded_pid(service)
                 && Some(pid) != previous
@@ -538,16 +500,10 @@ mod tests {
             read_job(Some("\tstate = running\n\tpid = 62943\n")),
             JobAfterBootout::Held { pid: Some(62943) },
         );
-        // A job loaded but not running has no pid to wait on or to signal.
         assert_eq!(read_job(Some("\tstate = not running\n")), JobAfterBootout::Held { pid: None });
         assert_eq!(read_job(Some("\tstate = SIGTERMed\n\tpid = 0\n")), JobAfterBootout::Retiring { pid: None });
     }
 
-    /// The 2026-09-10 alpha.16 → alpha.17 install: `bootout` answers before
-    /// the SIGTERMed daemon has gone, `print` still finds the job while it
-    /// drains (42 ms for the real daemon; a `bootstrap` in that window fails
-    /// with EIO), and reading that as "launchd kept ownership" left nothing
-    /// owning the daemon once launchd finished removing it.
     #[test]
     fn a_job_still_draining_after_bootout_is_replaced_once_launchd_lets_go() {
         let home = fixture_directory("draining-bootout");
@@ -675,10 +631,6 @@ mod tests {
         std::fs::remove_dir_all(home).expect("remove launch-agent fixture directory");
     }
 
-    /// The transition the alpha.17 install failed: a loaded job whose
-    /// definition changes is booted out and bootstrapped again, through the
-    /// real launchd, whose `print` still finds the job for the milliseconds
-    /// its SIGTERMed process takes to leave.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "uses a disposable job in the current macOS launchd GUI domain"]

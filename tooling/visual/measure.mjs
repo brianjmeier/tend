@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * The pixel check's ruler: `bun run measure <url> <selector> [prop,prop…] [WxH]`.
- *
- * Prints one JSON line per element matching the selector: its box
- * (x, y, w, h, rounded to 0.01px) and the computed values of the properties
- * asked for (default: font, color, background-color, border, border-radius,
- * box-shadow). Run it on an artboard and on the harness and diff the lines.
- */
 
 import { chromium } from "playwright"
 

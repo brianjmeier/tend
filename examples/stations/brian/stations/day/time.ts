@@ -1,13 +1,8 @@
-// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, the instant a timer set for one fires (a skipped time shifts forward), a planning day's bounds (23, 24 or 25 hours), the words the page prints an instant as, and the timestamp the store writes one as. Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
 
-/** Milliseconds since the epoch: the only shape a time has inside Day. */
 export type Instant = number
-/** The local date in Day's zone, `YYYY-MM-DD`: the key of every once-a-day rule. */
 export type PlanningDay = string
-/** A wall-clock time in Day's zone, `HH:MM`: how a rule is written, never how it is stored. */
 export type LocalTime = string
 
-/** A local time on a planning day: its instant, or the reason the clocks skip it. A repeated time is its first occurrence. */
 export type LocalInstant = { kind: "at"; at: Instant } | { kind: "gap"; reason: string }
 
 export type DayBounds = { start: Instant; end: Instant; hours: number }
@@ -16,12 +11,9 @@ export type PlanningClock = {
   zone: string
   dayOf: (at: Instant) => PlanningDay
   instantAt: (day: PlanningDay, time: LocalTime) => LocalInstant
-  /** When a timer set for a local time fires: a skipped time shifts forward by the gap, a repeated one is its first occurrence. */
   timerAt: (day: PlanningDay, time: LocalTime) => Instant
   boundsOf: (day: PlanningDay) => DayBounds
-  /** The wall time the page prints, `10:12`. */
   timeOf: (at: Instant) => LocalTime
-  /** The date the crumb prints, `Mon 21 Sep`. */
   dateOf: (at: Instant) => string
 }
 
@@ -57,7 +49,6 @@ export const isPlanningDay = (value: unknown): value is PlanningDay => typeof va
 
 export const isLocalTime = (value: unknown): value is LocalTime => typeof value === "string" && LOCAL_TIME.test(value)
 
-/** An instant as the store writes it: an ISO-8601 UTC timestamp. */
 export const writtenOf = (at: Instant): string => new Date(at).toISOString()
 
 const dayWallOf = (day: PlanningDay): Pick<Wall, "year" | "month" | "day"> => {
@@ -97,7 +88,6 @@ const clockIn = (zone: string): PlanningClock => {
     return `${WEEKDAYS[new Date(asUtc(wall)).getUTCDay()]} ${wall.day} ${MONTHS[wall.month - 1]}`
   }
 
-  /** A wall time is real when the offset a day before or the one a day after maps back onto it; neither is a gap, both a fold. */
   const instantAt = (day: PlanningDay, time: LocalTime): LocalInstant => {
     const wall: Wall = { ...dayWallOf(day), ...timeWallOf(time), second: 0 }
     const naive = asUtc(wall)
@@ -109,7 +99,6 @@ const clockIn = (zone: string): PlanningClock => {
     return { kind: "gap", reason: `${time} does not happen on ${day} in ${zone}: the clocks go forward ${(after - before) / MINUTE} minutes.` }
   }
 
-  /** A skipped wall time read with the offset before the shift lands as far past it as the time was past the skip. */
   const timerAt = (day: PlanningDay, time: LocalTime): Instant => {
     const local = instantAt(day, time)
     if (local.kind === "at") return local.at
@@ -117,7 +106,6 @@ const clockIn = (zone: string): PlanningClock => {
     return naive - offsetAt(naive - DAY)
   }
 
-  /** When the clocks skip midnight the day starts at the shift, which the earlier offset names. */
   const startOf = (day: PlanningDay): Instant => {
     const midnight = instantAt(day, "00:00")
     if (midnight.kind === "at") return midnight.at
@@ -134,5 +122,4 @@ const clockIn = (zone: string): PlanningClock => {
   return { zone, dayOf, instantAt, timerAt, boundsOf, timeOf, dateOf }
 }
 
-/** The one door every time rule reads the zone through: today Day's own `zone` setting, one day the daemon-wide zone. */
 export const planningClockOf = (settings: { zone: string }): PlanningClock => clockIn(settings.zone)

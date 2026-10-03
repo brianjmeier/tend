@@ -1,10 +1,3 @@
-/**
- * A claimed spare is handed over at once and catches up behind the Worker:
- * the claim of the spare's own branch never fetches, the catch-up
- * fast-forwards only a checkout nobody touched, and every checkout proves
- * disposable afterwards — the fetches write the remote-tracking ref, so
- * nothing looks like local work to the cleanup's rev-list.
- */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -26,7 +19,6 @@ const authored = { GIT_AUTHOR_NAME: "spares", GIT_AUTHOR_EMAIL: "spares@example.
 
 const isSpareStand = (name: string): boolean => name.startsWith(".spare-");
 
-/** Git run for real, with every fetch held until the test lets fetches through. */
 const heldFetches = (root: ManagedRoot) => {
 	const fetches: string[] = [];
 	let release = (): void => {};

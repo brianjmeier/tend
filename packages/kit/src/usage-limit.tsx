@@ -15,7 +15,6 @@ export const usageLimitWordsOf = (limit: UsageLimit, now: number): string => {
   return `${window} limit ${Math.round(limit.utilization * 100)}% used`
 }
 
-/** A usage limit the program reported, with the now its reset reads against. */
 export type UsageReading = { readonly limit: UsageLimit; readonly now: number }
 
 export function UsageLimitMark({ usage }: { readonly usage: UsageReading | null }) {

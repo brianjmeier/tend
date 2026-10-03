@@ -34,7 +34,6 @@ const pageOf = (value: unknown): StoredPage => {
   return { after: value.after as string | null, calls: value.calls.map(callOf) }
 }
 
-/** Admission facts are immutable; only an admitted outcome can finish. */
 const assertProgression = (prior: GrantCallSummary, next: GrantCallSummary): void => {
   if (prior.id !== next.id || prior.grantId !== next.grantId || prior.epoch !== next.epoch ||
       prior.sessionId !== next.sessionId || prior.operation !== next.operation ||
@@ -42,9 +41,6 @@ const assertProgression = (prior: GrantCallSummary, next: GrantCallSummary): voi
       prior.outcome !== "admitted" && prior.outcome !== next.outcome) throw new Error(SHAPE)
 }
 
-/** Day's private projection of the issuer journal. New pages are written before
- * advancing the cursor; pages with admitted calls are reread until they finish.
- * Replaying a page after a crash merges by call id and exact outcome progression. */
 export const createGrantCallArchive = (root: string, clock: PlanningClock, crashSeams: CrashSeams = {}) => {
   const byId = new Map<string, GrantCallSummary>()
   const byEpoch = new Map<string, GrantCallSummary[]>()

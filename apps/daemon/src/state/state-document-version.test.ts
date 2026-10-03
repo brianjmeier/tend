@@ -61,8 +61,6 @@ const documentOf = (sessions: SessionRecord[]): StateDocument => ({
   ],
 })
 
-/** A document as every build before schema 9 spelled it: the station
- *  rename's keys and values in their pre-rename spelling. */
 const preRename = (document: unknown): Record<string, unknown> =>
   JSON.parse(
     JSON.stringify(document)
@@ -73,7 +71,6 @@ const preRename = (document: unknown): Record<string, unknown> =>
       .replaceAll('"station-unavailable"', '"context-unavailable"'),
   )
 
-/** The inverse, for a pre-rename file read back at the current schema. */
 const stationSpelled = (document: unknown): Record<string, unknown> =>
   JSON.parse(
     JSON.stringify(document)
@@ -84,7 +81,6 @@ const stationSpelled = (document: unknown): Record<string, unknown> =>
       .replaceAll('"context-unavailable"', '"station-unavailable"'),
   )
 
-/** The document as every build before versioning wrote it: no envelope. */
 const unversioned = (document: StateDocument): Record<string, unknown> => preRename(document)
 
 describe("the ladder", () => {
@@ -184,8 +180,6 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
   })
   const [, rung] = STATE_DOCUMENT_MIGRATIONS
 
-  /* The rung on its own, as history: the 2 → 3 rung then drops every
-     `failed` record it wrote, so a restore never shows what it did. */
   test("a record without a caller is the user's; one that names its hand, a result, and a plain refusal are left alone", () => {
     expect(rung!.from).toBe(1)
     const lifted = rung!.apply(
@@ -224,8 +218,6 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
 describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   const stamp = "2026-09-13T11:00:00.000Z"
   const row = { id: "ask", kind: "needs", title: "Question", what: "Choose", at: stamp }
-  /* The document as a version-2 build wrote it while the feed existed: the
-     one user's record and a context's projected rows. */
   const withFeed = (): Record<string, unknown> => {
     const file = preRename(JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)))
     const [context] = file.contexts as Record<string, unknown>[]
@@ -523,8 +515,6 @@ describe("version 5 → 6: conversations record only authored launch overrides",
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(5))
     expect(restored.schemaVersion).toBe(5)
     const record = restored.document.stations[0]!.sessions[0]!
-    /* The launch is the same object bytes: no `kind` was manufactured and no
-       recorded environment was reinterpreted or stripped. */
     expect(JSON.parse(JSON.stringify(record.launch))).toEqual({
       executable: "/usr/bin/pi",
       args: ["--mode", "rpc", "--session", "/state/conversations/talk/session.jsonl"],
@@ -545,8 +535,6 @@ describe("version 5 → 6: conversations record only authored launch overrides",
     expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     const again = restore(file)
     expect(again.migrations).toEqual([])
-    /* The variant, the resume, the draft and the history facts all survive
-       the durable document and the archive whole. */
     expect(again.document.stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
     expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
     expect(again.document.archived[0]!.session.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
@@ -632,8 +620,6 @@ describe("a document a newer build wrote", () => {
   })
 
   test("is refused by build order at the current schema too: a newer build's document is never rewritten by an older one", () => {
-    /* The schema is compared first; then the build, in SemVer order with
-       prereleases (CS-04's rule, shared through packages/protocol). */
     expect(() => restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.0" }))
       .toThrow(StateDocumentNewerError)
     let caught: unknown
@@ -650,7 +636,6 @@ describe("a document a newer build wrote", () => {
     expect(refusal.message).toContain("last written by build 0.0.1-alpha.17")
     expect(refusal.message).toContain(`this build (${BUILD}) is older`)
     expect(refusal.message).toContain("not corrupt")
-    /* A release outranks its prereleases; an older prerelease and the same build are fine. */
     expect(() => restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1" }))
       .toThrow(StateDocumentNewerError)
     expect(restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.15" }).document)
@@ -665,10 +650,6 @@ describe("a document a newer build wrote", () => {
   })
 })
 
-/* PR #101 (CS-04) stamped the build that last wrote the document on the
-   document itself, as `writerBuild`, and refused to open it under an older
-   build. The envelope's `buildId` is that same fact; the 0 → 1 rung moves
-   it there so the strict decoder never meets the stamp. */
 describe("a document from the build that stamped writerBuild (#101)", () => {
   const legacy = async (): Promise<Record<string, unknown>> =>
     JSON.parse(await readFile(join(import.meta.dir, "fixtures", "writer-build-before-envelope.json"), "utf8"))
@@ -682,7 +663,6 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
     expect(restored.document.stations[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
-    /* Its empty Inbox record goes with the 2 → 3 rung; the rest is whole. */
     expect(raw).toHaveProperty("inbox")
     const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
     expect(restored.document).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
@@ -771,7 +751,6 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
     const restored = restore(JSON.parse(encoded))
     const run = restored.document.stations[0]!.sessions[0]!.run
     expect(run).toMatchObject({ program: "fake-b", handoff })
-    /* The rows never ride the document: only their file's name and pins do. */
     expect(encoded).not.toContain("first attempt")
   })
 
@@ -785,7 +764,6 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
     expect(() => restoreSwitched({ lifecycle: "lost", from: "fake-a", nonce: NONCE, prefix: fileRef() })).toThrow(/handoff\.lifecycle must be/)
     expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: "NOT-A-NONCE", prefix: fileRef() })).toThrow(/handoff\.nonce must be/)
     expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", prefix: fileRef() })).toThrow(/handoff/)
-    /* The first draft's inline rows are the shape of no released build. */
     expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: [{ item: { role: "user", parts: [] } }] })).toThrow(/prefix must name the file/)
     expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: fileRef({ file: "../escape.json" }) })).toThrow(/prefix\.file must be a plain filename/)
     expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: fileRef({ file: "nested/tend-handoff.json" }) })).toThrow(/prefix\.file must be a plain filename/)
@@ -811,8 +789,6 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
 })
 
 describe("version 8 → 9: the station rename", () => {
-  /* What an alpha.57 daemon wrote, spelled as it spelled it — including
-     opaque draws whose authors happened to use the word. */
   const opaque = { context: { kept: "as the author wrote it" }, contextId: "not Tend's" }
   const hand = { context: "workers" }
   const board = {

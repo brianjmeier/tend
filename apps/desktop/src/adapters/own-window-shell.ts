@@ -1,9 +1,3 @@
-/**
- * The Tauri shell's windows of their own: native windows opened by the
- * shell, their frames asked of it, closes heard from it, and words between
- * windows carried as Tauri events. The pure half — subjects, labels, the
- * bookkeeping — is own-window.ts.
- */
 
 import { invoke } from "@tauri-apps/api/core"
 import { emitTo, listen } from "@tauri-apps/api/event"
@@ -49,7 +43,6 @@ export const createTauriDetachedWindowPort = (
     currentLabel: () => getCurrentWindow().label,
     currentMonitorName: async () => (await currentMonitor())?.name ?? undefined,
     focusMain: async () => {
-      /* A hidden or minimised main window comes back before the session opens. */
       const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
       const main = await WebviewWindow.getByLabel(MAIN_LABEL)
       await main?.show()

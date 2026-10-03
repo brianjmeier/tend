@@ -1,6 +1,3 @@
-/** Isolated visual-fixture proof; run against `bun run dev`, never the daemon.
- * node tooling/visual/board-fullscreen.mjs [base URL] [output directory]
- */
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'

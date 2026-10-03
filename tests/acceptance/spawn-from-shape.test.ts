@@ -1,14 +1,3 @@
-/**
- * WB-01: a session started from a whiteboard shape. The chain the shell
- * walks — Delegate… on a box → the station's intake with the authored
- * prefill → the station's own delegate action → the daemon's spawn — is
- * driven here from the prefill down, through the real daemon RPC: the
- * new session's card stands on the shape the moment the session exists,
- * survives a daemon restart, and a link that cannot be honored is refused
- * speakably before anything is admitted or launched. The action here is
- * the lifecycle fixture's `delegate`, with `goal` taken from the authored
- * `prompt` prefill and its link carried unchanged.
- */
 
 import { afterEach, expect, test } from "bun:test"
 
@@ -34,8 +23,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   test("Delegate… from a shape spawns a session whose card stands on that shape; a bad link is refused and spawns nothing", async () => {
     const world = await openWorld()
     await installStation(world, "workers")
-    /* The drawing lives on a conversation: a frontline worker whose sheet
-       holds the plan, drawn by the user's hand. */
     const { sessionId: owner } = await delegateWorker(world, {
       role: "frontline", goal: "Plan the release", scenario: { kind: "idle", tag: "planner" },
     })
@@ -48,16 +35,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const shapeOf = (board: any, id: string) => board.shapes.find((shape: { id: string }) => shape.id === id)
     const drawn = await read()
 
-    /* The prefill the shell sends: the authored presentation over the
-       selected box — Goal = the box's words, the link = where it stands. */
     const boardIntake = presentWorkers({ draw: null, sessions: [] } as never).boardIntake!
     const prefill = boardIntake({ session: owner, board: "plan", shape: shapeOf(drawn, "deliver") })
     const link = { session: owner, board: "plan", shape: "deliver" }
     expect(prefill).toEqual({ prompt: "Deliver the diff", link })
     if (typeof prefill?.prompt !== "string") throw new Error("The shape intake supplied no prompt.")
 
-    /* The station's own action, invoked as the intake would: the spawn
-       and the link land together. */
     const { sessionId: worker } = await delegateWorker(world, {
       role: "frontline", scenario: { kind: "idle", tag: "deliver" }, goal: prefill.prompt, link,
     })
@@ -68,14 +51,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     expect(shapeOf(linked, "note")).toEqual(shapeOf(drawn, "note"))
     expect(linked.revision).toBeGreaterThan(drawn.revision)
 
-    /* The link is the document's, not the process's: it stands after the
-       daemon comes back. */
     await world.restart()
     expect(findSession(world, worker)).toBeDefined()
     expect(shapeOf(await read(), "deliver").link).toEqual({ session: worker })
 
-    /* A link that cannot be honored: refused speakably, nothing admitted,
-       nothing spawned, the drawing untouched. */
     const standing = await read()
     const entries = (await rosterEntries(world)).length
     const sessions = liveSessions(world).length

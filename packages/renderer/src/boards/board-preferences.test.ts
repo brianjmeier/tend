@@ -29,7 +29,6 @@ import type { WorkspaceTree } from "./workspace-layout"
 
 const store = () => window.localStorage
 
-/** The one document, as storage holds it. */
 const stored = () => JSON.parse(store().getItem("tend.board") ?? "null")
 
 const writeDocument = (document: unknown) => {
@@ -241,7 +240,6 @@ describe("what the board remembers about how it was left", () => {
     expect(heard).toBe(1)
     expect(readBoardPreferences()).not.toBe(first)
 
-    /* A write that writes nothing new is not a write. */
     setStationCollapsed("workers", true)
     expect(heard).toBe(1)
 
@@ -250,12 +248,7 @@ describe("what the board remembers about how it was left", () => {
     expect(heard).toBe(1)
   })
 
-  /* The fold has to happen whether or not it can be remembered: a webview
-     with no quota is a board that forgets, not a board that refuses. */
   test("storage that refuses the write still folds the region this run", () => {
-    /* A webview with no quota, a browser in private mode: `setItem` throws.
-       The module resolves its storage per call and prefers the global one,
-       so standing one here is the whole stand-in. */
     const refusing = {
       getItem: () => null,
       setItem: () => {
@@ -279,8 +272,6 @@ describe("what the board remembers about how it was left", () => {
     } finally {
       delete (globalThis as { localStorage?: Storage }).localStorage
     }
-    /* And genuinely forgotten by the next launch — the run kept it, storage
-       never did. */
     reloadBoardPreferences()
     expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(
       false,
@@ -588,7 +579,6 @@ describe("where the document is kept", () => {
     })
     expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(true)
     expect(readBoardPreferences().railFolded).toBe(true)
-    /* The browser's key is not consulted while a store is installed. */
     expect(store().getItem("tend.board")).toBeNull()
 
     setStationCollapsed("workers", false)
@@ -596,7 +586,6 @@ describe("where the document is kept", () => {
     expect(JSON.parse(writes[0]!).collapsed).toEqual([])
     expect(store().getItem("tend.board")).toBeNull()
 
-    /* A store that refuses costs the next launch, never this click. */
     installBoardStorePort({
       read: () => held,
       write: () => {
@@ -606,7 +595,6 @@ describe("where the document is kept", () => {
     setRailFolded(false)
     expect(readBoardPreferences().railFolded).toBeUndefined()
 
-    /* Cleared, the browser's storage speaks again. */
     installBoardStorePort()
     expect(readBoardPreferences().collapsedStationIds.size).toBe(0)
   })

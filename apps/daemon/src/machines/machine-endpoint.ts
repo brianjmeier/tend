@@ -3,7 +3,6 @@ import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-ide
 import { isRemoteMachineId } from "./machine-id"
 import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-/** A remote daemon's outbound, machine-scoped relay endpoint. */
 
 import {
   loadMachineEndpointCredential,
@@ -18,8 +17,6 @@ export const openMachineEndpoint = async (options: {
   readonly stateDirectory: string
   readonly machineId: string
   readonly relayUrl: string
-  /** The existing phone door remains the device/session authority. The
-   *  machine credential authenticates only this outbound relay carrier. */
   readonly answer: (request: Request) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory
   readonly credential?: MachineEndpointCredential
@@ -43,7 +40,6 @@ export const openMachineEndpoint = async (options: {
   return link
 }
 
-/** Private managed-control read. These fields never convey a device grant. */
 export type MachineSealBindingRequest = Readonly<{ version: 1; machineId: string; installationId: string; machineRouteId: string }>
 export type MachineSealBinding = MachineSealBindingRequest & Readonly<{ fingerprint: string; daemonInstanceId: string }>
 export const MACHINE_SEAL_BINDING_PATH = "/v1/machines/seal-binding"

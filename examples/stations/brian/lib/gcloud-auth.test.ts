@@ -7,9 +7,6 @@ import { join } from "node:path";
 import { secretAskOf } from "tend";
 import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
 
-/** A gcloud that signs in the way the real one does with --no-launch-browser:
- *  the address on stderr, the code read from stdin, the verdict by exit
- *  code — and a revoke that just says so. Every run leaves its argv behind. */
 const FAKE_GCLOUD = `#!/bin/sh
 printf '%s\\n' "$*" >> "$GCLOUD_CALLS"
 case "$*" in
@@ -38,7 +35,6 @@ type Tool = {
 	execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: unknown) => Promise<{ content: { text: string }[] }>;
 };
 
-/** A ctx.ui that answers from a script and remembers what was asked. */
 const ui = (script: { confirm?: boolean[]; input?: (string | undefined)[] }) => {
 	const asked: { method: string; title: string; second: string }[] = [];
 	const confirms = [...(script.confirm ?? [])];
@@ -126,7 +122,6 @@ describe("the gcloud sign-in extension", () => {
 		expect(read(calls)).toEqual(["auth login --no-launch-browser"]);
 		const secret = asked[1]!;
 		expect(secret.method).toBe("input");
-		/* The envelope is the protocol's: what the daemon folds into a secret ask. */
 		expect(secretAskOf(secret.second)).toEqual({ open: "https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x" });
 		expect(read(codes)).toEqual(["good-code"]);
 		const text = result.content[0]!.text;

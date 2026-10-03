@@ -42,7 +42,6 @@ afterRuntimeTest(async () => { await runtime.dispose() })
 
 const temporaryStateDirectory = () => temporary.create("tend-state-")
 
-/** A bare station record for tests that need somewhere to write. */
 const bareStation = (id: string): StationRecord => ({
   id,
   title: id,
@@ -122,8 +121,6 @@ describe("openStateWriter", () => {
       })
       expect(log.lines.map((line) => line.level)).toEqual(["error", "warn"])
       expect(log.lines[1]?.message).toContain("starting empty")
-      /* The empty document is committed under this build's version at once,
-         so the next boot reads the current file as itself. */
       expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, revision: 1 })
     } finally {
       await writer.close()
@@ -164,7 +161,6 @@ describe("openStateWriter", () => {
     const path = join(directory, STATE_DOCUMENT_FILENAME)
     const newer = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.9", ...emptyStateDocument() })
     await writeFile(path, newer)
-    /* An older kept generation is never the answer: it would fork the state. */
     await writeFile(stateDocumentGenerationPath(directory, 1), encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.1"))
     const log = recordingLog()
     await expect(
@@ -182,7 +178,6 @@ describe("openStateWriter", () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
     await writeFile(path, "not json {")
-    /* The rejected name is taken by a directory, so the rename cannot land. */
     const rejected = `${path}.rejected-${STAMP}`
     await mkdir(rejected)
     const log = recordingLog()
@@ -196,8 +191,6 @@ describe("openStateWriter", () => {
   test("an I/O failure reading the document is still a boot failure, not a quarantine", async () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
-    /* A directory at the name: readable by nobody as a file, root included,
-       so the refusal is the read's own error and nothing is set aside. */
     await mkdir(path)
     await writeFile(stateDocumentGenerationPath(directory, 1), encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.1"))
     const log = recordingLog()
@@ -213,7 +206,7 @@ describe("openStateWriter", () => {
     const path = join(directory, STATE_DOCUMENT_FILENAME)
     await writeFile(path, encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.1"))
     await chmod(path, 0o000)
-    if (process.getuid?.() === 0) return /* root reads anything; nothing to prove here */
+    if (process.getuid?.() === 0) return
     await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })).rejects.toThrow(
       /could not be read/,
     )
@@ -263,10 +256,6 @@ describe("the kept generations", () => {
         `${STATE_DOCUMENT_FILENAME}.3`,
       ])
       expect((await lstat(stateDocumentGenerationPath(directory, 1))).mode & 0o777).toBe(0o600)
-      /* Every file has exactly one link: a generation is a copy under its
-         own inode, never a hard link. The remote user service and the
-         state migration refuse a document with more than one link, so a
-         commit may not leave one behind. */
       const standings = await Promise.all([0, 1, 2, 3].map((generation) => lstat(stateDocumentGenerationPath(directory, generation))))
       expect(standings.map((standing) => standing.nlink)).toEqual([1, 1, 1, 1])
       expect(new Set(standings.map((standing) => standing.ino)).size).toBe(4)
@@ -276,10 +265,6 @@ describe("the kept generations", () => {
   })
 
   test("keeping a generation never takes the current name away: `.1` is a copy under a fresh inode, and the document's own name is only ever replaced", async () => {
-    /* The remote user service's ExecStartPre requires `state-document.json`
-       itself to exist. A commit that renamed the standing file to `.1`
-       before the replacement took the name left a crash window in which
-       the name was absent and the unit refused to start, backup or not. */
     const directory = await temporaryStateDirectory()
     const current = stateDocumentGenerationPath(directory, 0)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
@@ -307,14 +292,9 @@ describe("the kept generations", () => {
       expect(absences).toBe(0)
       await writer.write((document) => withStations(document, [bareStation("last")]))
       const kept = await lstat(stateDocumentGenerationPath(directory, 1))
-      /* Nothing that stood at the current name ever moved into a slot: the
-         standing file and the kept copy exist side by side under their own
-         inodes (the original inode number itself may be reused by the
-         filesystem once the replaced file is unlinked, so it proves nothing). */
       expect((await lstat(current)).ino).not.toBe(kept.ino)
       expect(kept.nlink).toBe(1)
       expect(kept.mode & 0o777).toBe(0o600)
-      /* A copy is the previous accepted document, byte for byte. */
       expect((await readGeneration(directory, 1)).document.stations[0]!.id).toBe("c40")
       expect((await readGeneration(directory, 0)).document.stations[0]!.id).toBe("last")
     } finally {
@@ -328,7 +308,6 @@ describe("the kept generations", () => {
     try {
       await writer.write((document) => withStations(document, [bareStation("c1")]))
       await writer.write((document) => withStations(document, [bareStation("c2")]))
-      /* A document the file cannot hold: a BigInt refuses to serialize. */
       await expect(writer.write((document) => ({ ...document, stations: [{ ...bareStation("c3"), draw: { big: 1n } as unknown as null }] }))).rejects.toThrow()
       expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c2")
       expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c1")
@@ -345,9 +324,6 @@ describe("the kept generations", () => {
     try {
       await writer.write((document) => withStations(document, [bareStation("c1")]))
       await writer.write((document) => withStations(document, [bareStation("c2")]))
-      /* A directory stands where the document goes: nobody in this daemon
-         put it there, so it is not a generation to keep — the replacement
-         must refuse it, not park it under `.1` and carry on. */
       const current = stateDocumentGenerationPath(directory, 0)
       await rename(current, `${current}.saved`)
       await mkdir(current)
@@ -370,8 +346,6 @@ describe("the kept generations", () => {
       for (let step = 1; step <= 3; step += 1) {
         await writer.write((document) => withStations(document, [bareStation(`c${step}`)]))
       }
-      /* The instant between two renames, frozen: the current name is gone
-         and `.1` already is the previous accepted document. */
       await rm(stateDocumentGenerationPath(directory, 0))
       await writer.write((document) => withStations(document, [bareStation("c4")]))
       expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c4")
@@ -398,8 +372,6 @@ describe("the kept generations", () => {
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
     try {
-      /* Revision 1 (`c1`) was the newest that decoded; the recovery is a
-         commit of its own, so the current file exists again. */
       expect(writer.current().stations[0]?.id).toBe("c1")
       expect(writer.current().revision).toBe(2)
       expect((await readGeneration(directory, 0)).document).toEqual(writer.current())
@@ -424,9 +396,6 @@ describe("the kept generations", () => {
     try {
       expect(writer.current().stations[0]?.id).toBe("older")
       expect(log.lines).toEqual([{ level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` }])
-      /* The recovery commit stands the current file back up and leaves the
-         generation it came from where it was: nothing was shifted past a
-         name that held no document. */
       expect((await readGeneration(directory, 0)).document.revision).toBe(5)
       expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.2`])
     } finally {
@@ -436,8 +405,6 @@ describe("the kept generations", () => {
 })
 
 describe("migration at open", () => {
-  /** The document as every build before versioning wrote it: no envelope,
-   *  no session clocks, no station recency, no kept attention. */
   const oldest = () => `${JSON.stringify({
     revision: 9,
     contexts: [{
@@ -464,7 +431,6 @@ describe("migration at open", () => {
       const session = writer.current().stations[0]!.sessions[0]!
       expect(session).toMatchObject({ createdAt: new Date(NOW).toISOString(), lastActiveAt: new Date(NOW).toISOString() })
       expect(writer.current().stations[0]!.updatedRevision).toBe(0)
-      /* The retired Inbox record the oldest document carried is dropped. */
       expect(writer.current()).not.toHaveProperty("inbox")
       expect(writer.current().revision).toBe(10)
       expect(log.lines).toEqual([{
@@ -473,7 +439,6 @@ describe("migration at open", () => {
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.5", revision: 10 })
-      /* The unversioned original is the first kept generation. */
       expect(await readFile(stateDocumentGenerationPath(directory, 1), "utf8")).toBe(oldest())
     } finally {
       await writer.close()
@@ -546,7 +511,6 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
     const applied = await writer.write((document) =>
       withStations(document, [bareStation("c")]),
     )
-    /* The build is the file's envelope, not a document field. */
     expect("buildId" in applied).toBe(false)
     expect("writerBuild" in applied).toBe(false)
     expect(await envelopeOnDisk(directory)).toMatchObject({
@@ -624,7 +588,6 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
       stateDirectory: directory,
       buildId: "0.0.1-alpha.2",
     })
-    /* The migration off version 0 is committed at once, under this build. */
     expect(writer.current().revision).toBe(4)
     expect(await envelopeOnDisk(directory)).toMatchObject({ revision: 4, buildId: "0.0.1-alpha.2" })
     await writer.close()
@@ -719,13 +682,11 @@ describe("write", () => {
       outcome: { state: "pending" as const },
     }
     await writer.write((document) => ({ ...document, requests: [pending] }))
-    /* a asked one, b has one waiting: both counts moved. */
     expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 2])
     await writer.write((document) => ({
       ...document,
       requests: [{ ...pending, outcome: { state: "settled", result: 1, at: "2026-09-23T10:01:00.000Z" } }],
     }))
-    /* Answered: b's waiting count fell; a still holds one asked. */
     expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 3])
     await writer.write((document) => ({ ...document, requests: [] }))
     expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([4, 3])

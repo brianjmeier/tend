@@ -1,10 +1,3 @@
-// workflow-actions.ts — Workers' workflow verbs. An orchestrator draws the
-// stages as boxes on its board and `defineWorkflow` hosts one owned station
-// per box. Its sub-Workers do the work in them: `delegate { node }` starts one
-// straight in a node on the node's program, `enter` moves one it already has,
-// and from inside a node a sub-Worker moves on with `next` or comes home with
-// `leave`. The orchestrator itself stays in Workers, which is what lets
-// Workers move the sessions standing in the stations it owns.
 import type { ActionProps, ActionSection, MachineDeclaration, Tend } from "tend";
 
 import { agentSessionOf } from "../lib/caller";
@@ -119,24 +112,18 @@ const leaveInput = {
 type WorkflowIo = {
 	readonly home: string;
 	readonly machine: MachineDeclaration;
-	/** The programs Workers launches on: the node's program must be one. */
 	readonly offeredPrograms: readonly string[];
 	readonly records: WorkflowRecords;
 	readonly roster: { entries(): Promise<readonly RosterEntry[]> };
-	/** The instant as an ISO stamp: when a handoff was produced. */
 	readonly now: () => string;
 };
 
-/** What a hop carries along an arrow, checked and not yet stored. */
 type Carriage = { readonly from: WorkflowNode; readonly to: WorkflowNode; readonly artefact: Artefact; readonly path?: string; readonly given: GivenHandoff };
 
-/** The node and program a `delegate { node }` rides, settled before its launch is accepted. */
 type NodeDelegation = {
 	readonly owner: string;
-	/** The session that delegated it: what it carries is that session's. */
 	readonly caller: string;
 	readonly node: WorkflowNode;
-	/** The node it was delegated from, when a sub-Worker standing in one delegated it. */
 	readonly from?: string;
 	readonly program?: string;
 	readonly model?: string;
@@ -170,7 +157,6 @@ const requireDistinct = (nodes: readonly DefineNodeInput[]): void => {
 	}
 };
 
-/** What a hop from `from` into `to` carries, checked against the arrow: the declared artefact, or nothing when the arrow declares none. */
 const carriageOf = (record: WorkflowRecord, from: WorkflowNode | null, to: WorkflowNode, given: GivenHandoff | undefined): Carriage | null => {
 	const declared = from === null ? undefined : edgeOf(record, from.id, to.id)?.handoff;
 	if (from === null || declared === undefined) {
@@ -194,7 +180,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	const liveEntry = async (session: string): Promise<RosterEntry | undefined> =>
 		(await io.roster.entries()).find((candidate) => candidate.sessionId === session && candidate.archived !== true);
 
-	/** Draw the record, and keep what the draw says of Workers' own shapes. */
 	const draw = async (tend: Handle, record: WorkflowRecord, released: readonly WorkflowNode[] = []): Promise<WorkflowRecord> => {
 		const drawn = await quietly(drawWorkflow(tend, record, released));
 		if (drawn === undefined) return record;
@@ -202,7 +187,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		return own.frame === record.frame && own.ownerCard === record.ownerCard ? record : io.records.write({ ...record, ...own });
 	};
 
-	/** The first record, in owner order, where `pick` finds something. */
 	const findAcross = async <T>(pick: (record: WorkflowRecord) => T | null | undefined): Promise<{ readonly record: WorkflowRecord; readonly found: T } | null> => {
 		for (const record of await io.records.all()) {
 			const found = pick(record);
@@ -211,7 +195,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		return null;
 	};
 
-	/** The record a session stands in, across every orchestrator's. */
 	const standingAnywhere = async (session: string): Promise<{ readonly record: WorkflowRecord; readonly node: WorkflowNode } | null> => {
 		const hit = await findAcross((record) => standingIn(record, session));
 		return hit === null ? null : { record: hit.record, node: hit.found };
@@ -220,7 +203,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	const store = (owner: string, carriage: Carriage, producedBy: string): StoredHandoff =>
 		storeOf(owner).write({ id: handoffId(now), edge: { from: carriage.from.id, to: carriage.to.id }, artefact: carriage.artefact, ...opt("path", carriage.path), producedBy, at: now(), given: carriage.given });
 
-	/** The artefact reaches the session: mail always, and files into its own isolated checkout when the arrow names a path. */
 	const deliver = async (tend: Handle, owner: string, stored: StoredHandoff, session: string): Promise<void> => {
 		const store = storeOf(owner);
 		const workspace = (await liveEntry(session))?.workspace;
@@ -229,11 +211,9 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		store.deliver(stored.id, { session, at: now() });
 	};
 
-	/** What a sub-Worker is told on arriving: the node's standing brief. */
 	const briefOf = (record: WorkflowRecord, node: WorkflowNode): string =>
 		[`You are in "${node.title}", a stage of ${workflowName(record)}.`, node.prompt, "When this stage is done, call next { node } to move on along an arrow, or leave { outcome } to come home."].join("\n\n");
 
-	/** Move a session into a node, then record the stay — with whatever else the hop changes — in one write, tell it the brief, and draw. */
 	const moveIn = async (tend: Handle, owner: string, node: WorkflowNode, session: string, change: (record: WorkflowRecord) => WorkflowRecord = (record) => record): Promise<WorkflowRecord> => {
 		await tend.sessions.move(session, nodeStationId(owner, node.id));
 		const moved = await io.records.update(owner, (held) => withNode(change(held), node.id, (current) => entered(current, session, now())));
@@ -341,7 +321,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			const carriage = carriageOf(record, from, to, input.handoff);
 			const at = now();
 			await moveIn(tend, record.owner, to, session, (held) => withTaken(withNode(held, from.id, (node) => left(node, session, at, input.outcome)), from.id, to.id, session, at, arrowShapeId(held, from.id, to.id)));
-			/* Stored once the move stood: a refused move leaves no handoff nobody received. */
 			const stored = carriage === null ? null : store(record.owner, carriage, session);
 			if (stored !== null) await deliver(tend, record.owner, stored, session);
 			return { node: to.id, title: to.title, prompt: to.prompt };
@@ -365,7 +344,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		},
 	};
 
-	/** `delegate { node, handoff? }`, before the launch is accepted: the node, the program it starts on, and what it carries in — checked here, stored by `carry`. */
 	const delegating = async (ctx: ActionProps, input: { role: string; node: string; program?: string; model?: string; thinkingLevel?: string; handoff?: GivenHandoff }): Promise<NodeDelegation> => {
 		if (input.role !== "background") throw new Error("A sub-Worker delegated into a node is background.");
 		const caller = agentOf(ctx);
@@ -388,11 +366,8 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		};
 	};
 
-	/* Slots a landing is taking into their node right now: the landing hook
-	   and the loop's sweep may both see the same launch land. */
 	const landing = new Set<string>();
 
-	/** The destination an accepted launch carries: its handoff stored now, so the launch names it; `discard` undoes it when the launch is refused. */
 	const carry = (delegation: NodeDelegation): WorkerLaunchWorkflow => {
 		const stored = delegation.carriage === undefined ? null : store(delegation.owner, delegation.carriage, delegation.caller);
 		return { owner: delegation.owner, node: delegation.node.id, ...opt("from", delegation.from), ...opt("handoff", stored?.id) };
@@ -402,7 +377,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		if (workflow.handoff !== undefined) storeOf(workflow.owner).remove(workflow.handoff);
 	};
 
-	/** A launch landed: when it carries a workflow node and its Worker never stood there, into the node it goes, the arrow into it marked in the same write, its handoff delivered. */
 	const landed = async (tend: Handle, launched: { readonly slot: string; readonly sessionId: string }): Promise<void> => {
 		if (landing.has(launched.slot)) return;
 		landing.add(launched.slot);
@@ -422,7 +396,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		}
 	};
 
-	/** On the loop: a launch for a node whose session landed while no hook heard it — a reload in between — goes in now. */
 	const settle = async (tend: Handle): Promise<void> => {
 		for (const entry of await io.roster.entries()) {
 			const isForANode = (entry.recipe ?? entry.launch)?.workflow !== undefined;
@@ -430,7 +403,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		}
 	};
 
-	/** Bring a session standing in a node home, closing its stay, before its orchestrator's nodes are released. True when it moved. */
 	const comeHome = async (tend: Handle, session: string): Promise<boolean> => {
 		const standing = await standingAnywhere(session);
 		if (standing === null) return false;
@@ -440,14 +412,10 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		return true;
 	};
 
-	/** A Worker leaving the canvas, by whatever path: the sub-Workers standing
-	 *  in its own workflow come home, then that workflow goes, stations and
-	 *  all; a stay it had open closes. */
 	const removed = async (tend: Handle, session: string): Promise<void> => {
 		const own = await io.records.read(session);
 		for (const occupant of own?.nodes.flatMap(occupantsOf) ?? []) await quietly(comeHome(tend, occupant));
 		for (const node of own?.nodes ?? []) await quietly(tend.stations.release({ stationId: nodeStationId(session, node.id) }));
-		/* Whatever stands under its name goes — a version-1 record that reads as none included. */
 		await io.records.remove(session);
 		const standing = await standingAnywhere(session);
 		if (standing === null) return;

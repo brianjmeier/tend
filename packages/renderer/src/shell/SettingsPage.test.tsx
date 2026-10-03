@@ -1,14 +1,3 @@
-/**
- * Settings › Machines and Settings › Stations (TDA-17 / TDA-18): the
- * Machines tab lists machines, each with its state and the stations on it,
- * and Release stands beside the station it moves with the sentence saying
- * so; the Stations tab lists every discovered station with its standing and
- * the verbs that exist — and carries the one 'New station…' affordance
- * (CB-01): the offer to install the shipped Station builder as a copy
- * through the daemon's `stations.load`, and the builder's page once it
- * stands. Rendered through the page against the fake client, read as a
- * hand would read it.
- */
 
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
@@ -27,7 +16,6 @@ import { BUILDER_INSTALLED, boardStanding, KEYS, machineRows, NEW_STATION_ABSOLU
 afterEach(() => {
   cleanup()
   installUpdatesPort()
-  /* No copy stays on record from one test to the next. */
   window.localStorage.removeItem(NEW_STATION_STORE_KEY)
 })
 afterEach(() => setScreenWidth(1440))
@@ -80,7 +68,6 @@ const boardStations: readonly TendBoardStation[] = [
 
 const pins: readonly TendBoardMachinePin[] = [
   { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-  /* Adrift: pinned here, declared elsewhere — and its sessions are alive. */
   { stationId: "prs", pinned: "dev-brian", declared: "local" },
   { stationId: "planner", pinned: "local", declared: "local" },
   { stationId: "remote", pinned: "brian@devbox", declared: "brian@devbox" },
@@ -94,7 +81,6 @@ type Calls = {
   readonly customized: string[]
   readonly configured: Array<{ readonly name: string; readonly values: Readonly<Record<string, unknown>> }>
   readonly repaired: string[]
-  /** The stations whose own settings were opened from their Configure sheet. */
   readonly ownSettings: string[]
   listed: number
 }
@@ -108,21 +94,13 @@ const mount = (
     readonly releasing?: ReadonlySet<string>
     readonly phone?: boolean
     readonly initialSources?: TendInitialSources
-    /** The daemon's answer to `stations.load`; every request is recorded in `calls.loaded` first. */
     readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
-    /** The daemon's answer to `stations.list`; every read is counted in `calls.listed`. */
     readonly stations?: readonly TendStation[] | (() => Promise<readonly TendStation[]>)
-    /** The daemon's answer to `stations.customize`; every call is recorded in `calls.customized`. */
     readonly customizeStation?: (name: string) => Promise<void>
-    /** The daemon's answer to `stations.configure`; every call is recorded in `calls.configured`. */
     readonly configureStation?: (name: string, values: Readonly<Record<string, unknown>>) => Promise<void>
-    /** The daemon's answer to `stations.repair`; every call is recorded in `calls.repaired`. */
     readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
-    /** Where the shell opens the repair conversation. */
     readonly onOpenSession?: (sessionId: string, stationId: string | undefined) => void
-    /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
-    /** The stations that declare settings of their own in their view (`presentation.configure`). */
     readonly ownSettings?: readonly string[]
   } = {},
 ) => {
@@ -174,8 +152,6 @@ const mount = (
           }),
     },
   )
-  /* The shell's half of the deal: one stations read for the page and every
-     stage, refreshed on demand. The page itself never fetches. */
   const Host = () => {
     const [stations, setStations] = useState<readonly TendStation[]>([])
     const [stationsDirectory, setStationsDirectory] = useState<string | undefined>("/Users/sample/.config/tend/stations")
@@ -221,15 +197,10 @@ const mount = (
   return { view, calls }
 }
 
-/* Ledger 240 #4: the page saved the WHOLE settings object off its props,
-   so a second edit made before the first one's answer came back carried the
-   props' stale value and undid it. */
 describe("saving (ledger 240 #4)", () => {
   test("two edits in flight both land: the second save carries the first edit, not the props' stale field", () => {
     const saved: TendSettings[] = []
     const settings: TendSettings = { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }
-    /* Neither save ever answers: both are still in flight, and the props
-       still carry the settings the daemon last served. */
     const client = createFakeTendClient(
       { status: "ready", settings, snapshot: { revision: 1, stations: [] } },
       { updateSettings: (next) => {
@@ -294,10 +265,8 @@ describe("saving (ledger 240 #4)", () => {
     const view = render(page(settings))
     fireEvent.click(view.getByRole("radio", { name: /dark/i }))
     expect(view.getByRole("radio", { name: /dark/i }).getAttribute("aria-checked")).toBe("true")
-    /* The daemon serves it back: the overlay lets go, nothing flickers. */
     view.rerender(page({ ...settings, appearance: "dark" }))
     expect(view.getByRole("radio", { name: /dark/i }).getAttribute("aria-checked")).toBe("true")
-    /* And a choice made elsewhere still reaches this page. */
     view.rerender(page({ ...settings, appearance: "system" }))
     expect(view.getByRole("radio", { name: /system/i }).getAttribute("aria-checked")).toBe("true")
   })
@@ -371,9 +340,7 @@ describe("Machines (TDA-17)", () => {
     const { view } = mount("machines")
     const machines = [...view.container.querySelectorAll<HTMLElement>("[data-machine-row]")]
     expect(machines.map((row) => row.dataset.machineRow)).toEqual(["dev-brian", "local", "brian@devbox"])
-    /* The rows' titles are machines; the stations sit under them. */
     expect(machines.map((row) => row.firstElementChild?.querySelector("span.font-medium")?.textContent)).toEqual(["dev-brian", "local", "brian@devbox"])
-    /* No health word on a machine row — the wire has none to print. */
     for (const machine of machines) expect(machine.firstElementChild?.textContent).not.toMatch(/connected|unreachable|reconnecting|provisioning|unknown/)
     const devBrian = within(machines[0]!)
     expect(devBrian.getByText("2 stations")).toBeDefined()
@@ -381,7 +348,6 @@ describe("Machines (TDA-17)", () => {
     expect(devBrian.getByText("Pull requests")).toBeDefined()
     const standings = [...view.container.querySelectorAll<HTMLElement>("[data-machine-station]")].map((row) => [row.dataset.machineStation, row.dataset.boardStanding])
     expect(standings).toEqual([["workers", "active"], ["prs", "outdated"], ["planner", "build failed"], ["remote", "reconnecting"]])
-    /* A build failure prints its detail under its station, the machine says nothing. */
     expect(within(view.container.querySelector("[data-machine-station='planner']") as HTMLElement).getByText("tend.station.ts(12,3): missing machine")).toBeDefined()
   })
 
@@ -399,19 +365,15 @@ describe("Machines (TDA-17)", () => {
     const gone = within(local.querySelector("[data-machine-station='gone-ctx']") as HTMLElement)
     expect(gone.getByText("unreachable")).toBeDefined()
     expect(gone.getByText("No directory declares gone-ctx; its sessions are kept.")).toBeDefined()
-    /* A pin whose station the snapshot no longer carries: the pin is the only evidence. */
     const vanished = local.querySelector("[data-machine-station='vanished']") as HTMLElement
     expect(vanished.dataset.boardStanding).toBe("not on the board")
     expect(within(vanished).getByText("vanished")).toBeDefined()
-    /* And the healthy machine beside it is not painted by its neighbour. */
     expect((view.container.querySelector("[data-machine-row='dev-brian']") as HTMLElement).textContent).not.toMatch(/unreachable/)
   })
 
   test("Release stands beside the adrift station with the sentence saying what it releases; live sessions hold it", () => {
     const { view, calls } = mount("machines")
-    /* Workers is home (declared = pinned): no Release. */
     expect(view.queryByRole("button", { name: "Release Workers" })).toBeNull()
-    /* Pull requests is adrift but its station has no live session here… */
     const release = view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement
     expect(release.disabled).toBe(false)
     expect(view.getByText("Releases Pull requests from dev-brian; its next load moves it to local.")).toBeDefined()
@@ -445,7 +407,6 @@ describe("Keyboard", () => {
     const row = (what: string) => view.getByText(what).parentElement as HTMLElement
     expect(within(row("Close tab")).getByText("⌘W")).toBeDefined()
     expect(within(row("Archive")).getByText("⌘E")).toBeDefined()
-    /* Two chips, one row: the keys split on ' · ' like ⌘Z · ⌘⇧Z. */
     const focused = row("Archive the focused row")
     expect(within(focused).getByText("⌫")).toBeDefined()
     expect(within(focused).getByText("⌦")).toBeDefined()
@@ -459,7 +420,6 @@ describe("Keyboard", () => {
       expect(row.classList.contains("min-h-7")).toBe(true)
       expect(row.classList.contains("h-7")).toBe(false)
     }
-    /* The label itself is free to wrap: no truncate, no nowrap, no clamp. */
     const label = view.getByText("Archive the focused row")
     expect([...label.classList].some((name) => /truncate|nowrap|line-clamp/.test(name))).toBe(false)
   })
@@ -481,7 +441,6 @@ describe("Stations (TDA-18)", () => {
     expect(rows.map((row) => row.dataset.boardRow)).toEqual(["workers", "prs", "planner", "remote"])
     expect(rows.map((row) => row.dataset.boardStanding)).toEqual(["active", "outdated", "build failed", "reconnecting"])
     expect(within(rows[3]!).getByText("devbox")).toBeDefined()
-    /* The build failure prints under its row, the loud way. */
     expect(within(rows[2]!).getByRole("alert").textContent).toContain("tend.station.ts(12,3): missing machine")
     expect(within(rows[3]!).queryByRole("alert")).toBeNull()
 
@@ -490,7 +449,6 @@ describe("Stations (TDA-18)", () => {
     fireEvent.click(view.getByRole("button", { name: "Open Planner" }))
     expect(calls.reloaded).toEqual(["prs"])
     expect(calls.opened).toEqual(["planner"])
-    /* Verbs with nothing behind them are not drawn. */
     expect(view.queryByRole("button", { name: /Reveal|Remove|Rebuild/ })).toBeNull()
   })
 
@@ -500,7 +458,6 @@ describe("Stations (TDA-18)", () => {
     expect(view.container.querySelector("[data-board-row='prs']")?.getAttribute("data-board-standing")).toBe("reloading")
   })
 
-  /* The words a reader meets, matched whole. */
   const said = (sentence: string) => new RegExp(sentence.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   const TEMPLATE = "/Users/sample/src/tend/examples/stations/station-builder"
   const receipt = (stationId = BUILDER_STATION_ID): TendStationLoadReceipt => ({
@@ -594,7 +551,6 @@ describe("Stations (TDA-18)", () => {
     const { section, press, name } = newStation(view)
     expect(section.dataset.newStation).toBe("absent")
     expect(press.disabled).toBe(true)
-    /* The offer names the destination under the configured directory. */
     const offer = newStationOffer("/Users/sample/.config/tend/stations")
     expect(offer).toContain("/Users/sample/.config/tend/stations/station-builder")
     expect(offer).toMatch(/a copy, never a link/)
@@ -602,10 +558,8 @@ describe("Stations (TDA-18)", () => {
     expect(section.textContent).toContain(offer)
     expect(section.textContent).toContain(NEW_STATION_TEMPLATE)
     expect(within(section).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
-    /* No 'Add a station…' twin, no heading: the words are printed text. */
     expect(view.queryByRole("button", { name: "Add a station…" })).toBeNull()
     expect(section.querySelector("h1, h2, h3")).toBeNull()
-    /* Naming the template arms the press; nothing is copied until it is pressed. */
     name(TEMPLATE)
     expect(press.disabled).toBe(false)
     expect(calls.loaded).toEqual([])
@@ -650,12 +604,9 @@ describe("Stations (TDA-18)", () => {
     expect(banner.textContent).toContain("Station load was refused: the destination station-builder already exists.")
     expect(section.querySelector("h1, h2, h3")).toBeNull()
     expect(calls.opened).toEqual([])
-    /* Retry: the same operation, so the daemon recovers it. */
     fireEvent.click(within(banner).getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(calls.loaded).toHaveLength(2))
     expect(calls.loaded[1]!.requestId).toBe(calls.loaded[0]!.requestId)
-    /* An edited path changes nothing by itself: the press still sends the
-       admitted request, with the directory it was admitted for. */
     name("/Users/sample/other/station-builder")
     fireEvent.click(press)
     await waitFor(() => expect(calls.opened).toEqual([BUILDER_STATION_ID]))
@@ -663,14 +614,9 @@ describe("Stations (TDA-18)", () => {
     expect(calls.loaded[2]!.requestId).toBe(calls.loaded[0]!.requestId)
     expect(calls.loaded[2]!.source.directory).toBe(TEMPLATE)
     expect(within(section).queryByRole("alert")).toBeNull()
-    /* The destination stands: nothing is left on record. */
     expect(readNewStationRecord(window.localStorage)).toEqual({ pending: null, earlier: [] })
   })
 
-  /* Review (#78): the request is the page's recovery identity, and the page
-     is not where it can live — a closed pane, a restart or an edited path
-     used to mint a fresh create against the destination the first request
-     already reserved. It now lives in local storage. */
   test("reopening Settings recovers an unconfirmed load under its original request; only Start another… mints a new one and keeps the first on record", async () => {
     window.localStorage.removeItem(NEW_STATION_STORE_KEY)
     const requestIds: string[] = []
@@ -689,8 +635,6 @@ describe("Stations (TDA-18)", () => {
     expect(readNewStationRecord(window.localStorage).pending).toMatchObject({ requestId: requestIds[0], directory: TEMPLATE })
     first.view.unmount()
 
-    /* The next mount: the field already names the directory, the words say
-       a copy is unconfirmed, and the press sends the same request. */
     const second = attempt()
     const two = newStation(second.view)
     expect((within(two.section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(TEMPLATE)
@@ -700,7 +644,6 @@ describe("Stations (TDA-18)", () => {
     await waitFor(() => expect(requestIds).toHaveLength(2))
     expect(requestIds[1]).toBe(requestIds[0])
 
-    /* Start another…: a fresh id for the field's directory; the first stays on record. */
     two.name("/Users/sample/other/station-builder")
     fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
     await waitFor(() => expect(requestIds).toHaveLength(3))
@@ -712,11 +655,7 @@ describe("Stations (TDA-18)", () => {
     window.localStorage.removeItem(NEW_STATION_STORE_KEY)
   })
 
-  /* Review (#78): a write the storage refused was swallowed and the request
-     went out with an id only the page held — the recovery a restart loses.
-     Not on record means not sent. */
   test("a request the storage cannot keep is not sent: the words say so, nothing is loaded, and the next press tries again once the storage takes it", async () => {
-    /* A storage over a map that can refuse every write the way a full quota does. */
     const held = new Map<string, string>()
     let refuse = true
     const storage: Storage = {
@@ -739,11 +678,9 @@ describe("Stations (TDA-18)", () => {
     expect(calls.loaded).toEqual([])
     expect(calls.opened).toEqual([])
     expect(readNewStationRecord(storage)).toEqual({ pending: null, earlier: [] })
-    /* Retryable: the banner's Retry, still refused, still nothing sent. */
     fireEvent.click(within(banner).getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(within(section).getByRole("alert").textContent).toContain(NEW_STATION_UNRECORDED))
     expect(calls.loaded).toEqual([])
-    /* The storage takes it: one request, on record before it went out. */
     refuse = false
     fireEvent.click(press)
     await waitFor(() => expect(calls.opened).toEqual([BUILDER_STATION_ID]))
@@ -752,9 +689,6 @@ describe("Stations (TDA-18)", () => {
     expect(within(section).queryByRole("alert")).toBeNull()
   })
 
-  /* Review (#78): a copy set aside by Start another… was on record but not
-     reachable — every unresolved attempt is listed with its own Retry, across
-     a remount, and none is evicted to admit another. */
   test("earlier copies stay retryable under their original request — after Start another…, after reopening Settings — and at capacity a new copy is refused rather than an old one dropped", async () => {
     window.localStorage.removeItem(NEW_STATION_STORE_KEY)
     const requests: Array<{ requestId: string; directory: string }> = []
@@ -771,7 +705,6 @@ describe("Stations (TDA-18)", () => {
     fireEvent.click(one.press)
     await within(one.section).findByRole("alert")
     const original = requests[0]!
-    /* Start another…: the first copy is listed as an earlier one, with Retry. */
     one.name("/Users/sample/other/station-builder")
     fireEvent.click(within(one.section).getByRole("button", { name: "Start another…" }))
     await waitFor(() => expect(requests).toHaveLength(2))
@@ -782,7 +715,6 @@ describe("Stations (TDA-18)", () => {
     expect(requests[2]).toEqual(original)
     first.view.unmount()
 
-    /* Reopened: the earlier copy is still listed and still retries under its own request. */
     const second = attempt()
     const two = newStation(second.view)
     const listed = within(two.section).getByRole("list", { name: "Earlier copies" })
@@ -790,7 +722,6 @@ describe("Stations (TDA-18)", () => {
     await waitFor(() => expect(requests).toHaveLength(4))
     expect(requests[3]).toEqual(original)
 
-    /* Capacity: every unresolved copy stays; the one past the limit is refused and nothing is sent. */
     let unresolved = unresolvedNewStationAttempts(readNewStationRecord(window.localStorage)).length
     while (unresolved < NEW_STATION_CAPACITY) {
       const sent = requests.length
@@ -848,7 +779,6 @@ describe("Stations (TDA-18)", () => {
     expect(calls.opened).toEqual([BUILDER_STATION_ID])
     expect(within(section).getByText(said(BUILDER_INSTALLED))).toBeDefined()
     expect(within(section).queryByRole("combobox")).toBeNull()
-    /* The builder is an ordinary discovered row too, with its Open. */
     expect(view.getByRole("button", { name: "Open Station builder" })).toBeDefined()
   })
 
@@ -1005,12 +935,9 @@ describe("Configure (S3)", () => {
     const { view } = mount("stations", { stations: [HANDSET] })
     await stationLoaded(view)
     const sheet = await openSheet(view)
-    /* The file is named for the hand-editor and the agent. */
     expect(within(sheet).getByText("/Users/sample/.config/tend/stations/alpha/settings.json")).toBeDefined()
     expect((within(sheet).getByLabelText("GitHub login") as HTMLInputElement).value).toBe("example")
-    /* A list stands as its lines. */
     expect((within(sheet).getByLabelText("Repositories") as HTMLTextAreaElement).value).toBe("example-org/monorepo")
-    /* The machine choice stands on the value; its menu is local + the pins' machines. */
     const choice = within(sheet).getByRole("button", { name: "dev-brian" })
     expect(choice).toBeDefined()
     fireEvent.click(choice)
@@ -1062,10 +989,6 @@ describe("Configure (S3)", () => {
   test("a station the daemon refused by its settings stands needs setup with the daemon's sentence under the row", async () => {
     const sentence =
       'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
-    /* The daemon's own shape for a directory that never once evaluated:
-       the row is titled after the directory and its id is `dir:<name>`,
-       never an identity a session can attach to — and a station refused by
-       its settings is exactly that row. */
     const { view } = mount("stations", {
       boardStations: [boardStation("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
@@ -1090,8 +1013,6 @@ describe("Configure (S3)", () => {
     const fix = await view.findByRole("button", { name: "Fix with an agent" })
     fireEvent.click(fix)
     await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
-    /* The row's station rides with the session: a repair just spawned is
-       not on the board yet, and the shell names its tab from it. */
     await waitFor(() => expect(opened).toEqual(["dir:alpha/w-fix-alpha"]))
   })
 

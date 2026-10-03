@@ -1,17 +1,3 @@
-/**
- * The home's end of a sealed pipe: bytes in from some carrier — the relay's
- * pipe, the arm's own `/pipe` WebSocket — bytes out to the same carrier, and
- * between them the seal (seal.ts) and the arm's door. The carrier is never
- * trusted with anything: the first frame must be a hello for THIS home's
- * key, every later frame must open, and what opens is the relay's request
- * vocabulary (relay/frames.ts) answered through the same loop the clear
- * relay path uses (answer-frames.ts).
- *
- * Frames are handled in the order they arrive and sent in the order they
- * were asked for — the seal counts, so neither side may reorder. A broken
- * seal, a hello for another home, or a frame that is not one closes the
- * pipe with a code the phone can read and abandons every answer in flight.
- */
 
 import { parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -23,19 +9,13 @@ import { realTimers, type Timers } from "../runtime/timers"
 import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
 import { reporterOf } from "../runtime/report"
 
-/** The pipe's first frame did not open — not a hello, or another home's. */
 export const SEAL_REFUSED_CODE = 4403
-/** A frame after the handshake that the seal would not open. */
 export const SEAL_BROKEN_CODE = 4400
-/** Headers a phone may not set for itself: what a carrier says about it. */
 const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for", "x-tend-base"] as const
 
 export type SealedDoor = {
-  /** A frame from the carrier — the hello first, sealed frames after. */
   receive(bytes: Uint8Array): void
-  /** The carrier is gone: every answer in flight stops. Idempotent. */
   close(): Promise<void>
-  /** True once the hello opened. */
   readonly sealed: boolean
 }
 
@@ -43,16 +23,10 @@ export const openSealedDoor = (options: {
   scope: DaemonScope
   key: SealKey
   subtle?: SubtleCrypto
-  /** The arm's door, in process. */
   answer: (request: Request) => Promise<Response>
-  /** Frames to the carrier; false once the carrier is gone. */
   send: (bytes: Uint8Array) => boolean
-  /** Close the carrier's side of the pipe, with a reason the phone reads. */
   close: (code: number, reason: string) => void
-  /** Unsent bytes the carrier holds, when it knows. */
   buffered?: () => number | undefined
-  /** What this door says about where the phone came from — the relay's
-   *  host as `x-forwarded-host` for the away door, nothing at home. */
   headers?: Record<string, string>
   timers?: Timers
   now?: () => number
@@ -81,14 +55,9 @@ export const openSealedDoor = (options: {
     try {
       options.close(code, reason)
     } catch {
-      /* already gone */
     }
   }
 
-  /* Frames taken in but not yet sealed and handed on. Sealing is a chain, so
-     the transport's own count cannot see them — and a ceiling that cannot see
-     them never slows an answer down, which lets the socket run past whatever
-     backpressure limit it keeps. */
   let owed = 0
 
   const enqueue = (plain: Uint8Array): boolean => {
@@ -165,7 +134,6 @@ export const openSealedDoor = (options: {
         }
         return
       default:
-        /* A phone has nothing else to say; the rest is the home's vocabulary. */
         return
     }
   }
@@ -197,8 +165,6 @@ export const openSealedDoor = (options: {
       }
       hear(control)
     }
-    /* A chunk from a phone: bodies ride the request, so there is nothing
-       to do with one — and nothing to break over. */
   }
 
   scope.runFork(Effect.gen(function*() {

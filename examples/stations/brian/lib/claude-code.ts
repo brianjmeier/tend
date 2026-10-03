@@ -42,7 +42,7 @@ export const runClaudeCode = async (
   ];
   const result = await runner.run(argv, { cwd: input.cwd, source: "claude-code", timeoutMs: 30 * 60_000, ...(input.signal === undefined ? {} : { signal: input.signal }), ...(input.onReaped === undefined ? {} : { onReaped: input.onReaped }) });
   let response: unknown;
-  try { response = JSON.parse(result.stdout); } catch { /* CLI failures may be plain text. */ }
+  try { response = JSON.parse(result.stdout); } catch {  }
   const message = typeof response === "object" && response !== null && "result" in response && typeof response.result === "string"
     ? response.result : result.stdout || result.stderr;
   const didFail = result.exitCode !== 0 || (typeof response === "object" && response !== null && "is_error" in response && response.is_error === true);

@@ -1,8 +1,3 @@
-/**
- * The HTTP client under a fake fetch: which header rides which route, and
- * which refusal becomes which state. Nothing here touches a socket; the
- * board stream is a ReadableStream this file writes lines into.
- */
 
 import "../../test-support/test-dom"
 
@@ -41,11 +36,9 @@ const ndjson = (lines: readonly object[]): ReadableStream<Uint8Array> =>
       for (const line of lines) {
         controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
       }
-      /* Left open: a board stream is quiet between snapshots by design. */
     },
   })
 
-/** A stream the arm ended — every line delivered, then closed. */
 const ndjsonEnded = (lines: readonly object[]): ReadableStream<Uint8Array> =>
   new ReadableStream({
     start(controller) {
@@ -94,8 +87,6 @@ const fakeFetch = (
   }
 }
 
-/** A session port that opens at once — the phone's, with a proof the
- *  daemon accepts. `opened` counts the proofs. */
 const sessionPort = () => {
   const port = {
     opened: 0,
@@ -218,8 +209,6 @@ test("terminal sizes reach the daemon in order during keyboard and orientation c
   }
 })
 
-/** The stream's own timers — the ladder's rungs and the heal — apart from
- *  the session's renewal, which sits fifty minutes out. */
 const rungs = (clock: { pending: () => number[] }): number[] =>
   clock.pending().filter((ms) => ms <= REOPEN_HEAL_MS)
 
@@ -254,7 +243,6 @@ describe("the session", () => {
     ])
     expect(session.opened).toBe(1)
     for (const call of calls) {
-      /* The cookie is the browser's to attach; the page only asks for it. */
       expect(call.credentials).toBe("include")
       expect(call.headers.authorization).toBeUndefined()
     }
@@ -411,8 +399,6 @@ describe("a 401 from the network arm", () => {
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
       1 + REOPEN_LADDER_MS.length,
     )
-    /* The error is honest but not terminal: the capped rung keeps trying
-       quietly until the page can reach its remembered Tend again. */
     expect(rungs(clock)).toEqual([REOPEN_LADDER_MS.at(-1)!])
     await clock.fire()
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
@@ -466,7 +452,6 @@ describe("a 401 from the network arm", () => {
     expect(client.getState().status).toBe("ready")
     expect(reported).toEqual([])
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(5)
-    /* The healed stream arms the reset; only that timer remains. */
     expect(rungs(clock)).toEqual([REOPEN_HEAL_MS])
   })
 
@@ -486,7 +471,6 @@ describe("a 401 from the network arm", () => {
     const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
     await client.start()
     await settle()
-    /* Not a pairing answer, so the ladder climbs before it is reported. */
     for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.fire()
     const state = client.getState()
     expect(state.status).toBe("unavailable")
@@ -513,7 +497,6 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
       status: "unavailable",
       issue: { code: SESSION_PROOF_OUTDATED_CODE, message: OUTDATED_SENTENCE },
     })
-    /* Resume and Retry change nothing: only an updated app can prove. */
     await client.retry()
     await settle()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
@@ -539,14 +522,11 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
     await client.start()
     await settle()
     expect(client.getState().status).toBe("ready")
-    /* The daemon restarted on a build that refuses this app's proof. */
     expired = true
     await clock.fire()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
     const streams = calls.filter((call) => call.path === "/v1/board/stream").length
     await expect(client.sessions.send("s-1", "hello", "queue")).rejects.toThrow(OUTDATED_SENTENCE)
-    /* No session means the daemon answers device-unpaired; that is not a
-       verdict on a device whose app is merely old. */
     await expect(client.fetchViewBundle("/v1/views/prs/abc")).rejects.toThrow()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
     expect(rungs(clock)).toEqual([])
@@ -725,13 +705,11 @@ describe("the page's first appearance", () => {
   test("follows the OS as a preference until told otherwise, and keeps an explicit choice", async () => {
     const { fetch } = fakeFetch(answerEverything)
     const client = createPageTendClient({ ...timed(), fetch })
-    /* The preference `system`, not a sampled colour. */
     expect(client.getState().settings?.appearance).toBe("system")
     await client.start()
     await settle()
     expect(client.getState().status).toBe("ready")
     expect(client.getState().settings?.appearance).toBe("system")
-    /* An explicit choice made through this client replaces the OS. */
     await client.updateSettings({ appearance: "dark", stationsDirectory: "~/.config/tend/stations" })
     expect(client.getState().settings?.appearance).toBe("dark")
   })

@@ -20,7 +20,6 @@ const PRE_RENAME_OWNED_RECORDS = JSON.stringify([{ contextId: "wf-1", directory:
 
 const PRE_RENAME_CHANGE_LOG = JSON.stringify({ version: 1, contextId: "workers", reading: null, first: { author: { kind: "context", id: "prs" }, subject: "a context moved" }, recent: [] })
 
-/** The directory as a build before the rename left it. */
 const preRenameState = async (root: string) => {
   await mkdir(join(root, "context-pins", "workers"), { recursive: true })
   await writeFile(join(root, "context-pins", "workers", "pin.json"), "{}")
@@ -91,7 +90,6 @@ describe("the state a build before the station rename left", () => {
     await preRenameState(root)
     await migratePreRenameLayout(root)
     const migrated = await readFile(join(root, "owned-stations-v1.json"), "utf8")
-    /* An interrupted pass never wrote its marker. */
     await rm(join(root, "station-layout-v1"))
     await writeFile(
       join(root, "owned-contexts-v1.json"),

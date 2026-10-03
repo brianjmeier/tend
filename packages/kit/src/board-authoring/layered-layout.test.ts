@@ -4,10 +4,8 @@ import { COORDINATE_PASSES, ORDER_SWEEPS, componentsOf, layeredLayout, rankNodes
 const edges = (...pairs: string[]) => pairs.map(pair => { const [from, to] = pair.split(">"); return { from: from!, to: to! } })
 const ranks = (ids: string, ...pairs: string[]) => Object.fromEntries(rankNodes(ids.split(" "), edges(...pairs)).rank)
 
-/* ————— BD-24: every source on the first rank; a join below all its parents ————— */
 
 test("every source is on rank 0, however many a component has", () => {
-  /* The guidance's SIGTERM example: two claims feed one question. */
   expect(ranks("tests why logs sup fix ok", "tests>why", "logs>why", "why>sup", "sup>fix", "fix>ok"))
     .toEqual({ tests: 0, why: 1, logs: 0, sup: 2, fix: 3, ok: 4 })
 })
@@ -36,7 +34,6 @@ test("components are found through edges either way, in source order", () => {
   expect(componentsOf(["a", "x", "b", "y", "z"], edges("a>b", "y>x"))).toEqual([["a", "b"], ["x", "y"], ["z"]])
 })
 
-/* ————— BD-26: the layered layout ————— */
 
 const square = () => ({ w: 40, h: 40 })
 const gaps = { rank: 20, node: 10, component: 30 }
@@ -57,16 +54,12 @@ test("BT and RL run the ranks backwards", () => {
 })
 
 test("barycenter sweeps untangle a crossing the source order draws", () => {
-  /* Written so rank 1 comes out as [y, x] under [a, b]: a → x, b → y cross. */
   const layout = layeredLayout({ ids: ["a", "b", "y", "x"], edges: edges("a>x", "b>y"), size: square, vertical: true, reversed: false, gaps })
   const x = (id: string) => layout.at.get(id)!.x
   expect(x("a") < x("b")).toBe(x("x") < x("y"))
 })
 
 test("a long edge is ordered like any other: its dummy slots count its crossings", () => {
-  /* b → d skips c's rank. Through its slot beside c, d is drawn on b's
-     side of e; without the slot, d and e tie under c, keep source order,
-     and b → d crosses c → e. */
   const layout = layeredLayout({ ids: ["a", "b", "c", "d", "e"], edges: edges("a>c", "c>d", "c>e", "b>d"), size: square, vertical: true, reversed: false, gaps })
   const x = (id: string) => layout.at.get(id)!.x
   expect(layout.rank.get("d")).toBe(2)
@@ -75,9 +68,6 @@ test("a long edge is ordered like any other: its dummy slots count its crossings
 })
 
 test("a loop back does not pull a parent off its only child", () => {
-  /* d → a closes the cycle; turned round, it passes a dummy beside b and c
-     that aims where they do. The chain still runs straight, and the edge
-     passing by takes the slack. */
   const ids = ["a", "b", "c", "d"]
   const layout = layeredLayout({ ids, edges: edges("a>b", "b>c", "c>d", "d>a", "b>a", "c>a"), size: square, vertical: true, reversed: false, gaps })
   const centre = (id: string) => layout.at.get(id)!.x + 20
@@ -85,7 +75,6 @@ test("a loop back does not pull a parent off its only child", () => {
 })
 
 test("a long forward edge does not pull a parent off its only child either", () => {
-  /* a → d skips b and c: its dummies share their ranks and aim at a and d. */
   const ids = ["a", "b", "c", "d"]
   const layout = layeredLayout({ ids, edges: edges("a>b", "b>c", "c>d", "a>d"), size: square, vertical: true, reversed: false, gaps })
   const centre = (id: string) => layout.at.get(id)!.x + 20
@@ -93,13 +82,10 @@ test("a long forward edge does not pull a parent off its only child either", () 
 })
 
 test("a 40-node diagram lays out within the fixed iteration budget", () => {
-  /* Four ranks of ten, every node wired to three in the next: crossings a
-     barycenter cannot remove, so the budget, not a zero, stops it. */
   const ids = Array.from({ length: 40 }, (_, n) => `n${n}`)
   const graph = ids.flatMap((id, n) => n >= 30 ? [] : [1, 4, 7].map(step => ({ from: id, to: `n${10 * (Math.floor(n / 10) + 1) + (n + step) % 10}` })))
   const layout = layeredLayout({ ids, edges: graph, size: square, vertical: true, reversed: false, gaps })
   const [one, ...others] = layout.iterations
-  /* One component, which the sweep budget stops, not a zero-crossing order. */
   expect(others).toEqual([])
   expect(one).toEqual({ orderSweeps: ORDER_SWEEPS, coordinatePasses: COORDINATE_PASSES })
   expect(ORDER_SWEEPS).toBeLessThanOrEqual(8)

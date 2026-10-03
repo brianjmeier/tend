@@ -1,8 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { H,pane,sidebar } from "./gen_s2";
 import { FOOT,head,ibtn,icon,lookup,MONO,press,S2_DARK,S2_LIGHT,type Palette } from "./lib";
-/** The Inbox — one list of everything that needs you, across contexts and
-machines. Replaces the per-card mail drawer and the archive badge count. */
 export function inbox_row(t: Palette, kind: string, title: string, what: string, age: string, source: string, unread = true, hover = false) {
     let ic = lookup({
         "needs": ["users", t["amber"]] as const, "pr": ["git", t["amber"]] as const, "returned": ["check", t["green"]] as const, "mail": ["inbox", t["accent"]] as const, "failed": ["x", t["red"]] as const

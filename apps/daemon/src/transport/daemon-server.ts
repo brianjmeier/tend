@@ -9,29 +9,6 @@ import { isStationRefusal } from "../../../../packages/protocol/src/station-refu
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { createLatestObjectStream, createObjectEncodingRuntime } from "./object-encoding"
 import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
-/**
- * The daemon's wire: RPC semantics, HTTP framing — not REST (§7).
- *
- * Three routes exist. `GET /v1/health` answers the shell's probe.
- * `GET /v1/board/stream` is NDJSON — hello, status, then every committed
- * snapshot, coalesced to the latest when the consumer lags, because a
- * snapshot is complete state and an old one has nothing the new one lacks.
- * `GET /v1/board/changes` is the same feed without the snapshot: one
- * `changed` line per committed revision, for a reader that re-reads what it
- * needs itself.
- * `POST /v1/rpc/<name>` calls a procedure: JSON message in, JSON answer
- * out, and an error is status 400 carrying the speakable message, nothing
- * more.
- *
- * The procedure table is handed in, not owned: verbs, actions, and reads
- * join it as they are built, and this module stays what it is — framing.
- * What it does own is the invocation store (§6): a call carrying an
- * `invocationId` has its answer written into the state document before the
- * caller hears it, a repeated id answers the stored result without
- * re-running anything, errors replay like results, and a duplicate arriving
- * mid-run waits for the first answer. Retries are safe everywhere because
- * this middleware wraps every procedure alike.
- */
 
 import {
   decodeDiagnosticHeaders,
@@ -84,17 +61,8 @@ import { withoutDraftCommentsSource } from "../boards/draft-privacy"
 import type { OwnerClock } from "../runtime/timers"
 
 
-/**
- * The replay window (§6's stored answers). The plan sets no bound, but an
- * adapter stamping an id on every tool call would otherwise grow the
- * document without end — so the store keeps the newest answers and lets
- * the oldest go. A retry older than the window re-runs its procedure;
- * within it, retries are safe everywhere.
- */
 const MAX_STORED_INVOCATIONS = 512
 const stationViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
-/** Which listener a request came in on: the private socket, or the phone
- *  gateway (phone-gateway.ts), whose door hands the daemon a paired phone. */
 type WireArm = "socket" | "gateway"
 export type { PairedPhone } from "./caller"
 const globallyOpenReadProcedures = new Set([
@@ -103,16 +71,11 @@ const globallyOpenReadProcedures = new Set([
 ])
 const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
 
-/** Invocation metadata validated and removed from procedure input by the
- * generic RPC envelope. It is daemon-internal, never SDK input. */
 export type ProcedureExecutionContext = {
   readonly diagnostics?: DiagnosticContextV1
-  /** Stable, daemon-namespaced identity for every replay-capable call. */
   readonly invocationId?: string
   readonly retainedInvocationId?: string
   readonly caller?: ProcedureCaller
-  /** The caller's own cancellation: a bounded wait (§5) ends when the
-   *  connection behind it goes away rather than parking for nobody. */
   readonly signal?: AbortSignal
 }
 
@@ -121,9 +84,7 @@ type ProcedureAuthorization =
   | ({ readonly kind: "device" } & PairedPhone)
   | {
       readonly kind: "agent"
-      /** Internal commit authority. Never serialized or interpolated. */
       readonly token: string
-      /** A one-way credential epoch, prepared only for replay-capable calls. */
       readonly credentialEpoch?: string
     }
   | {
@@ -133,9 +94,6 @@ type ProcedureAuthorization =
       readonly credentialEpoch?: string
     }
 
-/** Who is calling: the user at the socket, a paired phone (which acts with
- *  the user's authority, named by its pairing), or an agent identity verified
- *  locally or forwarded by the daemon that verified its credential. */
 export type ProcedureCaller =
   | { readonly kind: "user" }
   | ({ readonly kind: "device" } & PairedPhone)
@@ -143,9 +101,7 @@ export type ProcedureCaller =
       readonly kind: "agent"
       readonly sessionId: string
       readonly stationId: string
-      /** Internal commit authority. Never serialized or interpolated. */
       readonly token: string
-      /** The prepared epoch is present on replay-capable calls. */
       readonly credentialEpoch?: string
     }
   | {
@@ -163,31 +119,16 @@ export type Procedure = ((
 
 export const objectProcedure = (run: Procedure): Procedure => Object.assign(run, { encoding: "objects" as const })
 
-/** A procedure reached another daemon but could not know its outcome. The
- *  generic invocation layer must answer 500 and retain nothing so the exact
- *  invocation can safely re-enter recovery. */
 export class ProcedureInfrastructureFailure extends Error {}
 
 export type DaemonServer = {
-  /** Process-local totals only; no rejected values or caller identity. */
   diagnosticDrops(): Readonly<Record<DiagnosticDropReason, number>>
   stop(): Promise<void>
-  /** The daemon's routes as the phone gateway answers them on its arm
-   *  (phone-gateway.ts `open`): the same handlers, the same envelope, the
-   *  same invocation store — a paired phone at the door instead of the
-   *  socket's holder. */
   arm: ArmRoutes
 }
 
-/* What a station throws is relayed as it is said, but the agent's Pi
-   adapter refuses a body over the bound or across lines as malformed — a
-   node's build error once made `lock` answer "Tend's agent tools are
-   unavailable." (CS-11) — and the answer is kept in the state document,
-   which every viewer replicates. */
 const speakable = (error: unknown): string => refusalSentenceOf(messageOf(error))
 
-/** The one refusal envelope; a code and a status only where a caller
- *  branches on them (the phone gateway's doors). */
 export const errorResponse = (
   message: string,
   refusal?: { status: number; code: string },
@@ -197,9 +138,6 @@ export const errorResponse = (
     { status: refusal?.status ?? 400 },
   )
 
-/** 500: the outcome is unknown and nothing was retained. A failure that
- *  has a sentence — the machine that could not be reached — carries it, so
- *  the person reads that rather than a decoder's shrug. */
 const infrastructureResponse = (failure?: unknown): Response =>
   failure instanceof ProcedureInfrastructureFailure && failure.message !== ""
     ? Response.json({ error: { message: failure.message } }, { status: 500 })
@@ -211,21 +149,12 @@ const answerResponse = (answer: StoredInvocationAnswer): Response => {
   return errorResponse(answer.message, { status: 400, code: answer.code })
 }
 
-/** One request's trace (TEL-01): the daemon's own span under the carrier's
- *  parent, told in contiguous stages on the daemon's monotonic clock —
- *  arrival, authorization, outcome — each beginning where the last ended.
- *  A stage that never happened (a replay resolves no caller) is simply
- *  absent. Attributes are the closed vocabulary only: the arm, the caller's
- *  kind, the procedure's name when it is an identifier, sizes and status;
- *  never an id, a credential, an input or a message. */
 type RpcTrace = {
   stage(stage: Exclude<TraceStage, "outcome">, outcome: TraceOutcome, attributes?: TraceAttributes): void
-  /** A procedure answered (fresh or replayed) — as opposed to the daemon refusing. */
   answered(answer: StoredInvocationAnswer, replay: boolean): void
   finish(status: number, cancelled: boolean): void
 }
 
-/** The caller's kind only — never its session, device or credential. */
 const callerKind = (caller: ProcedureCaller): NonNullable<TraceAttributes["caller"]> =>
   caller.kind === "agent" && "forwarded" in caller ? "forwarded-agent" : caller.kind
 
@@ -278,47 +207,27 @@ export type DaemonListen = (options: Bun.Serve.UnixServeOptions<undefined> & {
 export const bunListen: DaemonListen = options =>
   Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
 
-/** How often a quiet stream says "still here" unless the caller shortens
- *  it. It must stay below the away link's edge, which closes a stream after
- *  100 s of silence. */
 export const STREAM_KEEPALIVE_MS = 60_000
-/** How long a bounded request body may take to arrive in full. */
 export const PUBLICATION_BODY_TIMEOUT_MS = 5_000
 
-/** The server's time: timers for its bounds and keepalives, and a
- *  monotonic reading for trace spans (`performance.now` at the root). */
 export type ServerClock = OwnerClock
 
 export const startDaemonServer = async (options: {
   scope: DaemonScope
-  /** Shared with catalogued reads, so stream cursors resolve on the same index. */
   conversationPager?: ReturnType<typeof createConversationPager>
   socketPath: string
-  /** Present only for a daemon launched from a validated Linux active pair. */
   artifactGeneration?: ArtifactGeneration
   writer: StateWriter
-  /** The reading daemon may project a merged multi-machine board. The writer
-   *  remains the invocation/durability owner; only snapshot publication is
-   *  replaceable. */
   snapshots?: SnapshotSource
-  /** The relay-facing arm may expose a narrower, machine-owned projection.
-   *  Omit it to preserve the same projection on both arms. */
   gatewaySnapshots?: SnapshotSource
   procedures: Record<string, Procedure>
-  /** Private managed-channel custody, outside the SDK and invocation ledger. */
   machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
   publicationRpc?: (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: string, input: unknown) => Promise<unknown>
-  /** Trusted managed socket only; deliberately outside the generic RPC bridge. */
   registerPublicationOwner?: (input: unknown) => Promise<unknown>
   listen?: DaemonListen
-  /** PTY process seam; production uses the daemon's Bun terminal runtime. */
   attachmentBackend?: AttachmentBackend
   views?: ViewStore
-  /** Consulted when the static table misses — actions live and die with
-   *  their stations, so their arms resolve at call time. */
   resolveProcedure?: (name: string) => Procedure | undefined
-  /** The conversation host's stream surface (chat-surface S5): absent on a
-   *  daemon without conversations, and the route answers 404 there. */
   conversations?: {
     subscribe(
       id: string,
@@ -326,31 +235,17 @@ export const startDaemonServer = async (options: {
     ): () => void
     transcript(id: string): ConversationState | undefined
   }
-  /** A socket-only installation hold: its release is owned by the response
-   *  stream, so a dead shell closes the fence without any time-based expiry. */
   prepareUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
-  /** Same-user remote maintenance only: fence starts without waiting for active turns. */
   prepareForcedUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
   onCommittedUpdateClose?: () => void
-  /** The reading daemon's relay (chat-surface S10): a session another
-   *  machine hosts answers with THAT daemon's stream, bytes piped whole.
-   *  Undefined answers fall through to 404. */
   conversationStreamProxy?: (
     sessionId: string,
     scope: DaemonScope,
   ) => Promise<ReadableStream<Uint8Array> | undefined>
-  /** A session id two machines claim has no honest stream — refused BEFORE
-   *  the local record is even consulted, exactly like the merged board's
-   *  own collision handling. */
   refuseConversationStream?: (sessionId: string) => boolean
-  /** Resolve only against the durable current document. A supplied but
-   *  invalid credential never falls back to user identity. */
   resolveAgent?: (
     token: string,
   ) => { sessionId: string; stationId: string } | undefined
-  /** Ephemeral process-start identity for read-only tool discovery. Every
-   *  authority-bearing call waits for its always-resolving publication
-   *  barrier and then returns to resolveAgent's durable truth. */
   resolveStartingAgent?: (
     token: string,
   ) =>
@@ -360,21 +255,10 @@ export const startDaemonServer = async (options: {
         publication: Promise<void>
       }
     | undefined
-  /** How often a quiet stream on the arm says it is still there, so a
-   *  proxy's idle limit never cuts it (the away link's edge closes after
-   *  100 s of silence). Default `STREAM_KEEPALIVE_MS`; tests shorten it. */
   keepaliveMs?: number
-  /** The clock the stream keepalives and the request-body bounds run on,
-   *  and the monotonic reading RPC traces are stamped with: the wall clock
-   *  at the composition root, a test's own when it drives time by hand. */
   clock: ServerClock
   randomId: () => string
-  /** The process-local trace capture (TEL-01). When present, every RPC that
-   *  carries a valid diagnostic carrier records its arrival, authorization
-   *  and outcome there under the carrier's trace id. Absent, nothing is
-   *  recorded and nothing else changes. */
   traces?: TraceCapture
-  /** Where a cleanup failure no caller waits on is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
@@ -384,7 +268,6 @@ export const startDaemonServer = async (options: {
   let serverStopping: Promise<void> | undefined
   const scope = options.scope.child(() => {
     acceptingRpc = false
-    // Bun must force-close connections before explicit source cancellation.
     if (server !== undefined) serverStopping = Promise.resolve(server.stop(true))
     void serverStopping?.catch(() => undefined)
   })
@@ -399,8 +282,6 @@ export const startDaemonServer = async (options: {
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
-  /* A stream opened with a credential is a session's, not the person's: it
-     reads the same board without the person's unsent comments. */
   const credentialedSnapshots = withoutDraftCommentsSource(snapshots)
   const daemonInstanceId = options.randomId()
   const deploymentIdentity =
@@ -418,7 +299,6 @@ export const startDaemonServer = async (options: {
     },
     ...(options.attachmentBackend === undefined ? {} : { spawn: options.attachmentBackend }),
   })
-  /* A completed procedure owns its answer even when persistence fails. */
   const completedInvocations = new Map<string, StoredInvocationAnswer>()
   const agentDirectProcedures = new Set<string>(
     TEND_TOOL_DEFINITIONS.filter((definition) => "agent" in definition).map(
@@ -443,9 +323,6 @@ export const startDaemonServer = async (options: {
       }
       return { kind: "forwarded-agent", ...caller }
     }
-    /* §7: these reads belong to the private socket, not to a caller. Their
-       route is classified before looking at an irrelevant bearer, and their
-       retries therefore share the open/user invocation namespace too. */
     if (globallyOpenReadProcedures.has(name)) return { kind: "user" }
     if (authorization === null) return { kind: "user" }
     const match = /^Bearer ([0-9a-f]{32})$/.exec(authorization)
@@ -453,9 +330,6 @@ export const startDaemonServer = async (options: {
       throw new Error("The Tend session credential is invalid.")
     }
     const token = match[1]!
-    /* The one-way epoch is needed only for an invocation namespace. Finish
-       that work before the durable identity read, then return synchronously
-       into dispatch so ownership cannot change in an await gap. */
     const credentialEpoch = needsCredentialEpoch
       ? createHash("sha256").update(token).digest("hex")
       : undefined
@@ -499,13 +373,9 @@ export const startDaemonServer = async (options: {
     if (active !== undefined || authorization.kind !== "agent") return active
     const starting = options.resolveStartingAgent?.(authorization.token)
     if (starting === undefined) {
-      /* Publication may have completed between the durable read and the
-         ephemeral lookup. Close that handoff window with one final read. */
       return activeCallerFor(authorization)
     }
     if (allowStartingIdentity) {
-      /* A concurrent settle may remove this entry after the lookup. Finishing
-         this one read remains safe: it cannot invoke or retain anything. */
       return {
         ...authorization,
         sessionId: starting.sessionId,
@@ -536,10 +406,6 @@ export const startDaemonServer = async (options: {
     )
   }
 
-  /* A dead socket file from a daemon that never got to clean up would make
-     this one fail to bind. Only "already gone" is the outcome asked for —
-     anything else (a permission problem, a directory in the way) must speak
-     now, where the message is clear, not at the bind. */
   await unlink(socketPath).catch((error: NodeJS.ErrnoException) => {
     if (error?.code !== "ENOENT") throw error
   })
@@ -550,12 +416,6 @@ export const startDaemonServer = async (options: {
     const handle = timers.setTimeout(expired, PUBLICATION_BODY_TIMEOUT_MS)
     return () => timers.clearTimeout(handle)
   }
-  /** A stream that says "still here" whenever it has been quiet for `ms`:
-   *  the line rides the stream's own envelope, so sequence discipline holds.
-   *  Every arm gets one — the socket too: a reading daemon reads a remote
-   *  daemon's socket through an SSH tunnel and drops a stream that stays
-   *  silent for five minutes (daemon-channel-client.ts), so a quiet board
-   *  must say so or the link is torn down on a healthy line. */
   type StreamLifetime = {
     retired: boolean
     stop?: () => Promise<void>
@@ -589,8 +449,6 @@ export const startDaemonServer = async (options: {
       if (kind === "error" || kind === "source-error") out.error(reason)
       void (async () => {
         try {
-          // An errored source already carries its primary failure to the wire.
-          // Cancelling that source would only reject with the same failure.
           if (kind !== "source-error") await reader.cancel(reason)
         } finally {
           await reading?.catch(() => undefined)
@@ -608,7 +466,6 @@ export const startDaemonServer = async (options: {
       handle = timers.setTimeout(() => {
         handle = undefined
         try {
-          // Do not allocate a new envelope ahead of buffered source frames.
           if (awaitingSource && (out.desiredSize ?? 0) > 0) out.enqueue(keepalive())
           arm()
         } catch (error) {
@@ -678,10 +535,6 @@ export const startDaemonServer = async (options: {
     })
   }
 
-  /* `changes` carries no snapshot: a reader that re-reads what it needs on
-     its own — the agent extension, one per Pi child — costs the daemon one
-     short line per revision, not a full board encode through the shared
-     compression pool for each of them. */
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes") => {
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
@@ -700,8 +553,6 @@ export const startDaemonServer = async (options: {
       gzip: objectEncoding.patient,
       whenBudgetFull: "wait",
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
-      // Stamp sequence only when a revision actually starts encoding. Pending
-      // revisions may be coalesced before any work or wire identity is spent.
       mapObject: shape === "snapshots"
         ? snapshot => envelope.wrap({ type: "snapshot", snapshot })
         : () => envelope.wrap({ type: "changed" }),
@@ -720,15 +571,9 @@ export const startDaemonServer = async (options: {
       },
       async cancel() { unsubscribe(); await reader.cancel(); reader.releaseLock() },
     }, { highWaterMark: 0 })
-    // A transport heartbeat must not advance the logical sequence past a board
-    // still being assembled. Blank NDJSON is already the proxy's keepalive.
     return keptAlive(lifetime, body, () => new Uint8Array([0x0a]), keepaliveMs)
   }
 
-  /** One conversation's stream (chat-surface S5): the same envelope
-   *  discipline as the board stream, the coalescing law in
-   *  `conversation-stream.ts`. Answers undefined when the session is not a
-   *  conversation on this daemon's board — the route 404s. */
   const conversationStream = (sessionId: string, lifetime: StreamLifetime): ReadableStream<Uint8Array> | undefined => {
     const conversations = options.conversations
     if (conversations === undefined) return undefined
@@ -839,8 +684,6 @@ export const startDaemonServer = async (options: {
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
       if (error instanceof ProcedureInfrastructureFailure || error instanceof ConversationReadFailure) throw error
-      /* An unreachable machine is no answer to a stamped call: retained, the
-         same id would replay "unreachable" after the machine is back. */
       if (error instanceof MachineUnavailable && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message)
       if (isStationRefusal(error)) return { outcome: "error", message: speakable(error), code: error.code }
       return { outcome: "error", message: speakable(error) }
@@ -969,9 +812,6 @@ export const startDaemonServer = async (options: {
     if (typeof invocationId !== "string" || invocationId.length === 0) {
       return errorResponse("The invocationId must be a non-empty string.")
     }
-    /* Exact stored replay semantics remain unchanged for durable and stale
-       tokens. Only a positively pending token waits before it can touch the
-       invocation machinery; publication failure then leaves no residue. */
     await awaitStartingPublication(authorization)
     const storedInvocationId = invocationKeyFor(
       authorization,
@@ -1033,9 +873,6 @@ export const startDaemonServer = async (options: {
       trace?.answered(recovered, true)
       return answerResponse(recovered)
     }
-    /* An exact replay is safe from its credential epoch + procedure + id.
-       A miss must resolve current durable identity and scope immediately
-       before any new procedure lookup or execution. */
     const caller = activeCallerFor(authorization)
     if (caller === undefined) {
       trace?.stage("authorization", "refused")
@@ -1072,19 +909,10 @@ export const startDaemonServer = async (options: {
           current.retainedInvocations.includes(storedInvocationId) &&
           Object.hasOwn(current.invocations, storedInvocationId)
         ) {
-          /* A retained answer that appeared while this invocation was the
-             sole in-flight owner is the procedure's atomic commit. Make
-             that persisted answer authoritative; no second writer call or
-             payload-identity convention is needed. */
           answer = current.invocations[storedInvocationId]!
         }
       }
       completedInvocations.set(storedInvocationId, answer)
-      /* No eviction here: an evicted answer would make a retried
-         invocationId miss and re-run its procedure, duplicating external
-         side effects. The exact-replay contract keeps every completed
-         answer until its store succeeds; a persistently failing writer is
-         fatal by its own law, which ends the wait. */
       await storeAnswer(storedInvocationId, answer, hasRetainAnswer)
       completedInvocations.delete(storedInvocationId)
       return answer
@@ -1094,7 +922,6 @@ export const startDaemonServer = async (options: {
       })
     inFlightInvocations.set(storedInvocationId, running)
     hold(running)
-    // The reply may leave early; the admitted request still joins execution.
     if (signal !== undefined) {
       const disconnected = Promise.withResolvers<never>()
       const onAbort = () => disconnected.reject(new ProcedureInfrastructureFailure("The Tend caller left before the answer arrived."))
@@ -1114,7 +941,6 @@ export const startDaemonServer = async (options: {
 
   type RpcLifetime = {
     signal: AbortSignal
-    /** The daemon's clock at admission: where a request's trace begins. */
     arrivedAt: number
     cleanupFailure?: { error: unknown }
     cancelBody?: () => Promise<unknown>
@@ -1171,7 +997,6 @@ export const startDaemonServer = async (options: {
     let response: Response
     try { response = await answerRpc(request, name, lifetime, phone, diagnosticOutcome, trace) }
     catch (error) {
-      // Unreachable by construction (answerRpc answers 500 itself); still no lost outcome.
       trace?.finish(500, lifetime.signal.aborted)
       throw error
     }
@@ -1212,7 +1037,6 @@ export const startDaemonServer = async (options: {
     catch (error) { return errorResponse(speakable(error)) }
   }
 
-  /** The envelope past the arm's door: the body, the caller, the procedure. */
   const answerRpc = async (
     request: Request,
     name: string,
@@ -1259,13 +1083,9 @@ export const startDaemonServer = async (options: {
     trace?.stage("arrival", "ok", { bytes })
     let authorization: ProcedureAuthorization
     if (phone !== undefined) {
-      /* The phone was checked at the arm's door: every call it makes is
-         the phone's, by name; an agent bearer never gets this far. */
       authorization = { kind: "device", ...phone }
     } else {
       try {
-        /* Parse the body and prepare the one-way replay namespace before
-           exact-answer recovery or the final durable identity read. */
         const hasInvocationId =
           typeof body.invocationId === "string" && body.invocationId.length > 0
         authorization = authorizationFor(name, request, hasInvocationId)
@@ -1274,8 +1094,6 @@ export const startDaemonServer = async (options: {
         return errorResponse("The Tend session credential is invalid.")
       }
     }
-    /* Procedure refusals are exact stored answers. Infrastructure that
-       prevents storing one stays transport-ambiguous. */
     return callProcedure(
       name,
       body,
@@ -1305,7 +1123,6 @@ export const startDaemonServer = async (options: {
     const cancel = () => cancellation ??= reader.cancel().catch(error => { lifetime.cleanupFailure = { error } })
     lifetime.cancelBody = cancel
     let timedOut = false, size = 0
-    // The cancellation promise stays in this admitted handler and is joined below.
     const expire = () => { timedOut = true; cancellation = cancel() }
     const cancelTimeout = bodyTimeout(expire)
     let input: unknown
@@ -1387,7 +1204,6 @@ export const startDaemonServer = async (options: {
       ...(arm === "gateway" ? { gateway: true } : {}),
     })
 
-  /** The routes both arms share, after the arm's own door. */
   const serveWire = async (
     request: Request,
     pathname: string,
@@ -1418,7 +1234,7 @@ export const startDaemonServer = async (options: {
           ended = true
           const committed = hold.close()
           request.signal.removeEventListener("abort", finish)
-          try { controller?.close() } catch { /* the client may have cancelled */ }
+          try { controller?.close() } catch {  }
           lifetime.complete()
           if (committed) options.onCommittedUpdateClose?.()
         }
@@ -1451,8 +1267,6 @@ export const startDaemonServer = async (options: {
     }
     if (pathname.startsWith(ATTACHMENT_ROUTE_PREFIX)) {
       if (!acceptingRpc) return infrastructureResponse()
-      // The network arm has already authenticated the device. On the private
-      // socket only the user may attach: agent and forwarded bearers cannot.
       const owner = arm === "gateway"
         ? phone === undefined ? undefined : `device:${phone.deviceId}`
         : request.headers.has("authorization") ? undefined : "user"
@@ -1460,8 +1274,6 @@ export const startDaemonServer = async (options: {
     }
     if (request.method === "GET") {
       if (pathname === "/v1/health") return healthResponse(arm)
-      /* GET /v1/views/<stationId>/<fingerprint> — the station's own React,
-         browser-built, immutable per fingerprint (§8). */
       const viewMatch = pathname.match(stationViewRoutePattern)
       if (viewMatch !== null) {
         const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
@@ -1478,9 +1290,6 @@ export const startDaemonServer = async (options: {
           const source = arm === "gateway"
             ? gatewaySnapshots
             : request.headers.has("authorization") ? credentialedSnapshots : snapshots
-          /* Every arm keeps its stream alive, the socket too: a reading daemon
-             reads a remote daemon through an SSH tunnel and drops a stream
-             silent for five minutes (daemon-channel-client.ts). */
           return new Response(
             boardStream(source, lifetime, pathname === "/v1/board/stream" ? "snapshots" : "changes"),
             {
@@ -1492,8 +1301,6 @@ export const startDaemonServer = async (options: {
           )
         })
       }
-      /* GET /v1/sessions/<id>/conversation/stream — one conversation's
-         hello/snapshot/progress feed (chat-surface S5). */
       const conversationMatch = pathname.match(
         /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
       )
@@ -1511,9 +1318,6 @@ export const startDaemonServer = async (options: {
             await proxied?.cancel()
             return infrastructureResponse()
           }
-          /* The proxy's lines already carry the remote daemon's identity and
-             sequence. A blank NDJSON line keeps the edge alive while remaining
-             outside that envelope; both stream consumers deliberately drain it. */
           const stream = local ?? (
             proxied === undefined
               ? undefined
@@ -1541,9 +1345,6 @@ export const startDaemonServer = async (options: {
   const serverOptions = {
     unix: socketPath,
     development: false,
-    /* A board response is intentionally quiet between committed snapshots.
-       The private UDS server therefore has no idle timeout; shutdown still
-       force-closes every accepted connection. */
     idleTimeout: 0,
     fetch(request: Request) {
       return serveWire(request, new URL(request.url).pathname, "socket")

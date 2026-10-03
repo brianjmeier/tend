@@ -1,9 +1,3 @@
-/**
- * Phone-home placement through real processes and the real relay. These tests
- * deliberately observe the public relay boundary: constructing (or not
- * constructing) a gateway is an implementation detail; which home a phone can
- * reach is the product behavior.
- */
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -284,8 +278,6 @@ export default defineStation({
 }
 
 test("without an explicit remote selection, the Mac remains the only phone home", async () => {
-  /* Unix-domain socket paths are short on macOS; /tmp is intentionally used
-     instead of the much longer per-user tmpdir. */
   const root = await mkdtemp("/tmp/tph-")
   const relay = startRelay({
     hostname: "127.0.0.1",
@@ -310,7 +302,6 @@ test("without an explicit remote selection, the Mac remains the only phone home"
       root: join(root, "remote"),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
-      /* Even enabled latent state cannot turn a hosted station into B. */
       gatewayDocument: {
         enabled: true,
         port: 0,
@@ -364,7 +355,6 @@ test("an explicitly selected devbox is reachable straight through the relay with
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
       phoneHomeMachineId: REMOTE_MACHINE,
-      /* Listening here would fail; relay-only must never try. */
       gatewayBind: "203.0.113.1",
       gatewayDocument: {
         enabled: true,
@@ -507,8 +497,6 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${MAC_HOME}/m/${route}/pipe`) as unknown as SealSocket,
     fingerprint, handshakeTimeoutMs: 1_000,
   })
-  /* What the phone's door names on this line: the machine's own route and
-     the seal it pinned (LD-10a). */
   const machineAudience = (): LineAudience => ({ route: REMOTE_ROUTE, fingerprint: pinnedFingerprint! })
   const signedProof = async (nonce: string, audience: LineAudience) => {
     const ts = Date.now()
@@ -603,8 +591,6 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
       },
       body: JSON.stringify({ deviceId: "phone-key", proof }),
     })
-    /* A proof made for the home opens nothing on this machine's route, even
-       over this machine's own seal (LD-10a). */
     const homeProof = await offer(await signedProof(await nonceOn(), { route: "home", fingerprint: pinnedFingerprint! }))
     expect(homeProof.status).toBe(403)
     expect(await homeProof.json()).toMatchObject({ error: { code: "session-refused" } })
@@ -662,7 +648,6 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     expect(reopenedBoard.status).toBe(200)
     expect((await readBoardSnapshot(reopenedBoard)).stations).toEqual([])
 
-    // A durable rekey invalidates the cached pin. A new trusted handoff is required.
     expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
     remote = undefined
     await line!.closed

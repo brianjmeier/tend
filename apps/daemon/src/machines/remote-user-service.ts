@@ -1,4 +1,3 @@
-/** Canonical systemd-user ownership for one persistent remote Tend daemon. */
 
 import { createHash } from "node:crypto"
 
@@ -22,13 +21,9 @@ export type UnitRung = Readonly<{
   name: string
   launch: RemoteDaemonLaunchSpelling
   oomPolicy: "unset" | "continue"
-  /** The oldest build that accepts this rung's launch argv. */
   launchFloor: string
 }>
 
-/** Every unit a build ever installed, oldest first. A rung's bytes never
- *  change once it ships: an installed unit is recognised by hashing it
- *  against each rung's render. */
 export const UNIT_LADDER = [
   {
     name: "before-oom-containment-v1",
@@ -58,8 +53,6 @@ export const unitRungPosition = (name: UnitRungName): number =>
 export const unitRungNamed = (name: UnitRungName): UnitRung =>
   UNIT_LADDER[unitRungPosition(name)]!
 
-/** Whether a build is too old to accept the rung's launch argv; a build id
- *  that is not a version is treated as too old. */
 export const isBelowLaunchFloor = (buildId: string, name: UnitRungName): boolean => {
   const order = compareTendBuilds(buildId, unitRungNamed(name).launchFloor)
   return order === undefined || order < 0
@@ -389,13 +382,6 @@ export type RemoteUserServicePlan = Readonly<{
   }>
 }>
 
-/* `KillMode=process` is deliberate (CS-04): systemd signals the daemon
-   alone and the daemon's drain stops the children it owns (pi) within
-   `TimeoutStopSec`; the next boot rests and revives their records
-   (`conversations/conversation-host.ts` `bootReconcile`, `bootstrap/boot-revive.ts`).
-   `mixed` would SIGKILL whatever is left in the cgroup after the daemon
-   exits — the terminal server holding the user's sessions among them — and
-   §12 says sessions survive a daemon's retirement. */
 const renderRemoteUserServiceUnit = (
   input: Readonly<{
     daemon: RemoteDaemonPlan
@@ -433,8 +419,6 @@ export const remoteUserServiceUnitIdentity = (
 ): Readonly<{ digest: string; bytes: string }> =>
   userServiceUnitIdentity(plan.service.unitText)
 
-/** `replacing` names the rung whose exact bytes may be replaced in place;
- *  `"nothing"` publishes only where no unit stands. */
 export type UnitPublication = Readonly<{
   replacing: UnitRungName | "nothing"
   reloadManager: boolean
@@ -515,8 +499,6 @@ export class RemoteUserServicePrerequisiteFailure extends Error {
 
 const INSTALLED_UNIT_ANSWER = /^([0-9a-f]{64}) ([1-9][0-9]*)\n$/
 
-/** Prove linger and the manager, hash the installed unit once, and return
- *  the plan of the rung whose render it is. */
 export const identifyInstalledUnit = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
@@ -551,7 +533,6 @@ export const identifyInstalledUnit = async (
   return recognised
 }
 
-/** The plan of the rung that renders this unit digest for the account. */
 export const unitPlanOfDigest = (
   account: RemoteUserServicePlanInput,
   digest: string,
@@ -560,7 +541,6 @@ export const unitPlanOfDigest = (
     (candidate) => remoteUserServiceUnitIdentity(candidate).digest === digest,
   )
 
-/** Prove the installed unit is exactly this plan's rung. */
 export const proveRemoteUserServicePrerequisites = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
@@ -647,11 +627,6 @@ export const proveRemoteUserService = async (
 ): Promise<Readonly<{ mainPid: string }>> =>
   proveRunningRemoteUserService(plan, runRemote, new Set(["no"]))
 
-/**
- * Recovery-only standing proof while exact desired bytes may not yet have
- * been reloaded by the user manager. The maintenance caller must still prove
- * the process, active generation, and health before changing manager state.
- */
 export const proveRemoteUserServiceDuringUnitUpgrade = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
@@ -677,7 +652,6 @@ const proveRemoteUserServiceWithoutProcess = async (
   }
 }
 
-/** Prove the exact installed unit is not supervising or restarting a process. */
 export const proveRemoteUserServiceQuiescent = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
@@ -688,7 +662,6 @@ export const proveRemoteUserServiceQuiescent = async (
     new Set(["inactive/dead"]),
   )
 
-/** Prove systemd is between attempts for this exact restartable unit. */
 export const proveRemoteUserServiceRestartBackoff = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,

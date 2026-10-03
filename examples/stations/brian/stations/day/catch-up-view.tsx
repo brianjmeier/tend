@@ -6,7 +6,6 @@ import type { DrawnCatchUp, DrawnCatchUpRow, DrawnCatchUpWindow, Hop } from "./p
 
 type At = { readonly x: number; readonly y: number }
 
-/** Brian, 2026-10-01: a provisional choice and a ticket set aside are marked like an answer. */
 const RECORDED_LABELS: Readonly<Partial<Record<DrawnCatchUpRow["state"], string>>> = { provisional: "Provisional", folded: "Folded", "not needed": "Not needed" }
 
 const settlementLabel = (row: DrawnCatchUpRow): string => {
@@ -24,7 +23,6 @@ const answerAccount = (row: DrawnCatchUpRow): string => {
 const hopEntryOf = (hop: Hop, open: (hop: Hop) => void): MenuItem =>
   hop.reason === undefined ? { label: hop.label, onSelect: () => open(hop) } : { label: hop.label, disabled: true, title: hop.reason }
 
-/** One answer given while he was away: Stands ✓ and Change ✎ as glyphs, the reading and every agent on it in ⋯ (needs-you rulings). */
 function CatchUpRow({ row, openHop, stand, change }: { row: DrawnCatchUpRow; openHop: (hop: Hop) => void; stand: (id: string) => void; change: (row: DrawnCatchUpRow) => void }) {
   const [readingOpen, setReadingOpen] = useState(false)
   const [moreAt, setMoreAt] = useState<At | null>(null)
@@ -61,7 +59,6 @@ function CatchUpRow({ row, openHop, stand, change }: { row: DrawnCatchUpRow; ope
 
 const NO_WINDOW: DrawnCatchUpWindow = { id: "", spanLabel: "", from: 0 }
 
-/** Back's review surface (needs-you rulings): what the doubles answered, one list per AFK window, each answer staying until it Stands or is Changed. A question still waiting on Brian stands on its worker's row in Needs you, not here. */
 export function CatchUpView({ catchUp, openHop, stand, change, error }: { catchUp: DrawnCatchUp; openHop: (hop: Hop) => void; stand: (claimId?: string) => void; change: (row: DrawnCatchUpRow) => void; error: string }) {
   const count = catchUp.answered.length
   const [open, setOpen] = useState(true)

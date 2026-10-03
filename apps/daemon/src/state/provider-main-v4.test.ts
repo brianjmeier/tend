@@ -5,7 +5,6 @@ import { join } from "node:path"
 import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "./state-document-version"
 import { versionsFrom } from "../test-support/state-ladder"
 
-/* The fixture main wrote before the station rename; what it reads as now. */
 const stationSpelled = (value: unknown): ReturnType<typeof JSON.parse> =>
   JSON.parse(JSON.stringify(value).replaceAll('"kind":"context"', '"kind":"station"').replaceAll('"contextId":', '"stationId":'))
 

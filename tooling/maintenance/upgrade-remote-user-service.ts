@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-/** Maintenance-only move of one persistent unit along the unit ladder. */
 
 import { proveMacClientClosed } from "./bootstrap-remote"
 import { moveRemoteUserServiceOverSsh } from "../../apps/daemon/src/machines/remote-user-service-upgrade"

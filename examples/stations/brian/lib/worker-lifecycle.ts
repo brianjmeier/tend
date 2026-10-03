@@ -11,18 +11,7 @@ export { isRetired } from "./roster-entry";
 export { supervisedDescendants, type Supervised } from "./supervised-descendants";
 export { slotFromDisplayName } from "./worker-roster";
 
-/**
- * The Workers half of Tend's one session-lifecycle path.
- *
- * Core stops terminal custody and then calls `remove` before it commits an
- * archive or delete. This module owns what core deliberately cannot know: which
- * sessions are supervised background descendants, and which directory on disk
- * is a Tend-managed isolated clone that may be deleted. Every failure throws,
- * so the verb refuses and the Worker stays visible and retryable.
- */
 
-/** The conversation glance, as `StationProps.sessions` carries it — typed
- *  structurally here so the lifecycle stays importable without the SDK. */
 export type LifecycleConversationGlance = {
 	program: string;
 	status: "idle" | "failed" | "running" | "waiting" | "compacting" | "stopping" | "exited";
@@ -40,7 +29,6 @@ export type LifecycleSession = {
 	subtitle?: string;
 	alive: boolean;
 	conversation?: LifecycleConversationGlance;
-	/** Spawned unlisted: a New worker draft until its first word. */
 	unlisted?: true;
 };
 
@@ -55,17 +43,12 @@ interface LifecycleTend {
 
 export type CleanupFailure = { slot: string; message: string };
 
-/** What an archived record's subtitle says while its clone stays with it:
- *  the Archive page's row, where Restore and Delete are. */
 const CLONE_KEPT = "Clone kept";
 
-/** Whether a record owns a clone: one it provisioned here, or one it took over. */
 const ownsClone = (entry: RosterEntry): boolean => entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited";
 
-/** A clone the record owns that nothing has yet said must stay. */
 const hasUnretainedClone = (entry: RosterEntry): boolean => ownsClone(entry) && entry.cloneRetention === undefined;
 
-/** The entry a session stands for: by the join key its name still wears, else by id. */
 const entryFor = (
 	entries: readonly RosterEntry[],
 	session: { id: string; displayName: string },
@@ -86,15 +69,9 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
-	/** This station's isolated managed root, where the clones it provisions live. */
 	isolatedWorkspaces(tend: Handle): ManagedWorkspaces;
-	/** A managed root by its namespace: where a clone a record took over lives
-	 *  (ADR 2026-10-01, one owner per clone). Shared checkouts and every path
-	 *  outside a managed root are untouchable. */
 	workspacesAt(tend: Handle, namespace: string): ManagedWorkspaces;
-	/** The repositories this station's profile manages. */
 	catalog: ManagedRepositories;
-	/** The instant as an ISO stamp, the station's clock. */
 	now: () => string;
 }) => {
 	const managedRepository = (value: string, slot: string): ManagedRepository => {
@@ -111,13 +88,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		now,
 	});
 
-	/**
-	 * The `remove` hook. Intent first, then the deepest-first cascade through
-	 * the same public archive verb, then what this Worker left running in its
-	 * clone, then the clone itself, and only then the intent goes away. A clone that holds work nothing else does
-	 * stays with the archived record, and the record's subtitle says so; a
-	 * delete takes it, local work included.
-	 */
 	const remove = async (
 		tend: Handle,
 		event: { reason: RemovalReason; session: LifecycleSession },
@@ -125,7 +95,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	): Promise<void> => {
 		const entries = await roster.entries();
 		const entry = entryFor(entries, event.session);
-		// A migrated conversation or a stranger owns nothing here.
 		if (entry === undefined) return;
 
 		if (event.reason === "delete") {
@@ -144,8 +113,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 
 		for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions)) {
-			// The one archive path: each nested call runs core's verb and this
-			// same hook, so every descendant's clone is reclaimed the same way.
 			await tend.sessions.archive(child.sessionId);
 		}
 
@@ -167,16 +134,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle });
 	};
 
-	/**
-	 * Reclaim a Worker that never became a session.
-	 *
-	 * A delegation whose spawn was lost to a crash keeps its intent — W1
-	 * deliberately never deletes one — so the prepared clone would otherwise
-	 * sit in the managed root forever. This is that entry's disposal, and it
-	 * takes the same crash-safe order as the hook: intent, clone, settle. It
-	 * is only reachable from an explicit user archive, never from a sweep,
-	 * because a pending entry cannot prove the session is not alive elsewhere.
-	 */
 	const discardPending = async (tend: Handle, slot: string): Promise<void> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined) throw new Error(`No Worker holds the slot ${slot}.`);
@@ -194,11 +151,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		} else await settle(entry.slot);
 	};
 
-	/**
-	 * The `restore` hook: reprovision the recorded clone at the same managed
-	 * path before the archived record returns, so a later revive can never
-	 * point at a deleted directory.
-	 */
 	const restore = async (
 		tend: Handle,
 		session: { id: string; displayName: string },
@@ -225,21 +177,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		await forgetIntent(entry.slot);
 	};
 
-	/**
-	 * Every activation drains the queue and then looks for a rostered clone
-	 * whose reclamation was lost. The scan reads only the validated managed
-	 * root and only reclaims slots the roster itself says are archived, so an
-	 * unrostered directory — a migrated conversation's clone — is never swept.
-	 *
-	 * A queued intent whose Worker is still here, or has moved to another
-	 * station, is left alone: that archive refused or never happened, the
-	 * session still owns its workspace, and the retry is what resumes it.
-	 *
-	 * The managed root is listed at most once per pass, and only when an
-	 * archived isolated clone is not already queued — and once it is proven
-	 * gone, its slot is remembered so the next pass does not list the root
-	 * again for it.
-	 */
 	const provenGone = new Set<string>();
 	const reconcileCleanup = async (
 		tend: Handle,
@@ -282,8 +219,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			}
 		}
 
-		/* A restored Worker is back with its clone: the subtitle its archive
-		   wrote goes back to the goal. */
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
 			if (entry !== undefined) await tend.sessions.rename(session.id, { displayName: session.displayName, subtitle: entry.goal });

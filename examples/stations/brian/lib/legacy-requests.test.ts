@@ -1,11 +1,3 @@
-/**
- * The old on-disk request queue is carried into the daemon once (SDK-08):
- * a sender re-opens what it still waits on, a receiver answers through the
- * verb what the old queue already answered, and each file goes once the
- * daemon holds what it said. The daemon is tend/testing's request kit (the
- * daemon's own rules); the old queue is real files under a temporary root,
- * written in the shape the old lib/requests wrote them.
- */
 
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -41,7 +33,6 @@ describe("carrying the old queue into the daemon", () => {
 		const disk = oldQueue();
 		disk.write(delegation("start-ten-1", { state: "pending" }));
 		const kit = requestTestKit({ stations: ["backlog", "workers"] });
-		/* The props were read before the carry: the pass after it counts what it re-opened among what this station asked. */
 		const before = pass(kit, "backlog");
 		const carried = await carryAsked(before, legacyQueue("workers", disk.root), ["delegate"], { answered: true });
 		expect(kit.props("workers").requests.map((request) => [request.id, request.from, request.input])).toEqual([
@@ -50,7 +41,6 @@ describe("carrying the old queue into the daemon", () => {
 		expect(carried).toEqual({ opened: kit.props("backlog").asked, refusal: null });
 		expect(afterCarry(before.ctx, carried).asked).toEqual(kit.props("backlog").asked);
 		expect(disk.has("workers", "start-ten-1")).toBe(false);
-		/* A second pass has nothing left to carry. */
 		expect(await carryAsked(pass(kit, "backlog"), legacyQueue("workers", disk.root), ["delegate"], { answered: true })).toEqual({ opened: [], refusal: null });
 		expect(kit.standing).toHaveLength(1);
 	});
@@ -62,7 +52,6 @@ describe("carrying the old queue into the daemon", () => {
 		const kit = requestTestKit({ stations: ["backlog", "workers"] });
 		const queue = legacyQueue("workers", disk.root);
 
-		/* Workers passes first: nothing is re-opened yet, so nothing is answered. */
 		expect([...(await answerCarried(pass(kit, "workers"), queue, ["delegate"]))]).toEqual([]);
 		await carryAsked(pass(kit, "backlog"), queue, ["delegate"], { answered: true });
 		expect(disk.has("workers", "start-ten-2")).toBe(true);
@@ -70,7 +59,6 @@ describe("carrying the old queue into the daemon", () => {
 		expect([...answered].sort()).toEqual(["start-ten-2", "start-ten-3"]);
 		expect(kit.props("backlog").asked.map((request) => [request.id, request.outcome])).toEqual([
 			["start-ten-2", { state: "settled", result: { slot: "w-7" }, at: expect.any(String), by: { kind: "station", stationId: "workers" } }],
-			/* The verb takes one line; the old file's may run to two. */
 			["start-ten-3", { state: "refused", refusal: "No machine is free.", at: expect.any(String), by: { kind: "station", stationId: "workers" } }],
 		]);
 		expect(disk.has("workers", "start-ten-2") || disk.has("workers", "start-ten-3")).toBe(false);
@@ -78,7 +66,6 @@ describe("carrying the old queue into the daemon", () => {
 
 	test("a file the daemon refuses holds back none after it: the rest are carried, it stays on disk, and the refusal names it", async () => {
 		const disk = oldQueue();
-		/* The old queue had no size bound; the verb takes at most 16 KiB of input. */
 		disk.write({ ...delegation("start-ten-5", { state: "pending" }), openedAt: "2026-09-20T09:00:00.000Z", input: { role: "frontline", goal: "x".repeat(20 * 1024) } });
 		disk.write({ ...delegation("start-ten-6", { state: "pending" }), openedAt: "2026-09-20T09:30:00.000Z" });
 		const kit = requestTestKit({ stations: ["backlog", "workers"] });

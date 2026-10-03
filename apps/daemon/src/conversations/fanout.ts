@@ -1,22 +1,7 @@
-/** A replay-buffered fan-out: every item pushed before the first subscriber
- *  is held (bounded by count and by encoded size) and replayed to it whole; a
- *  push that would pass either bound is refused outright rather than
- *  truncated, and every later subscriber answers that same refusal. After the
- *  first subscriber, each push goes straight to every current listener and
- *  costs no weighing. One listener's throw is isolated — it must not tear the
- *  stream for anyone else, or strand the pusher. Used identically by the
- *  child owner's frames and the transport driver's events; the only
- *  difference between them is the item type. */
 
-/** The production replay bound. A provider handshake may replay thousands of
- *  frames before the host attaches; past this the history is too big to hold
- *  whole and the stream refuses instead of handing over a partial one. */
 export const REPLAY_MAX_ITEMS = 100_000
 export const REPLAY_MAX_BYTES = 64 * 1024 * 1024
 
-/** The bound one replay buffer holds — items and the UTF-8 bytes of the
- *  serialised items. Both are weighed only while buffering; an exact bound is
- *  accepted and the next item refuses. */
 export type ReplayBudget = {
   readonly maxItems?: number
   readonly maxBytes?: number
@@ -34,16 +19,8 @@ export class ReplayRefusal extends Error {
 }
 
 export type Fanout<T> = {
-  /** Buffers while no subscriber exists; answers the latched refusal the
-   *  moment an item would pass a bound or cannot be weighed. Never throws. */
   push(item: T): ReplayRefusal | undefined
-  /** Answers a disposer. The first subscriber drains and clears the replay
-   *  buffer; every subsequent one sees only what is pushed from here on.
-   *  Throws the latched refusal once the buffer has refused, even after
-   *  `clear`. */
   subscribe(listener: (item: T) => void): () => void
-  /** Drops every listener and the replay buffer — nothing pushed after this
-   *  is held or delivered. A latched refusal stands. */
   clear(): void
 }
 
@@ -55,7 +32,7 @@ export const createFanout = <T>(budget: ReplayBudget = {}): Fanout<T> => {
   let refusal: ReplayRefusal | undefined
 
   const deliver = (listener: (item: T) => void, item: T) => {
-    try { listener(item) } catch { /* A listener's bug is the listener's. */ }
+    try { listener(item) } catch {  }
   }
   const refuse = (failure: ReplayRefusal): ReplayRefusal => {
     refusal = failure

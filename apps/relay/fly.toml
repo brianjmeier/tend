@@ -1,6 +1,3 @@
-# Tend relay on Fly.io: one small machine, TLS at Fly's edge, a stable
-# hostname (tend-relay.fly.dev). Create the one private regional volume named
-# below before the first deploy; one active relay process owns it.
 app = "tend-relay"
 primary_region = "gru"
 

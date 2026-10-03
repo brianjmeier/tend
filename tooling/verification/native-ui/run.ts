@@ -1,4 +1,3 @@
-/** Build and exercise a separate QA iOS app using Bun and installed Xcode tooling. */
 import { closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync,
   realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
@@ -427,7 +426,6 @@ export async function runNativeTest(run: string, manifest: Manifest, env: NodeJS
     evidence.testStatus = "passed"
   } catch (error) { primary = error; evidence.testStatus = "failed"; evidence.primaryError = message(error) }
   finally {
-    // Cancellation closes work admission, while these bounded owners still finish cleanup.
     cleaning = true
     if (stimulus) {
       await cleanup("appearance stimulus", () => stimulus!.finish())

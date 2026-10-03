@@ -6,10 +6,6 @@ import { join } from "node:path"
 import { alive } from "./detached-group"
 import { until } from "./waits"
 
-/* Incident 2026-10-01: a test run that died left its fixtures' busy loops
-   spinning under launchd until the machine starved. Each case stands in for
-   that run — a process that starts a fixture and is then SIGKILLed — and
-   proves nothing it started outlives it. */
 
 const detachedGroup = new URL("./detached-group.ts", import.meta.url).pathname
 const ndjsonChild = new URL("./ndjson-lifecycle-child.ts", import.meta.url).pathname
@@ -18,7 +14,7 @@ const piChild = new URL("./pi-lifecycle-child.ts", import.meta.url).pathname
 const strays: number[] = []
 const directories: string[] = []
 afterEach(() => {
-  for (const pid of strays.splice(0)) { try { process.kill(pid, 9) } catch { /* gone */ } }
+  for (const pid of strays.splice(0)) { try { process.kill(pid, 9) } catch {  } }
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 

@@ -1,13 +1,3 @@
-/**
- * LD-10a live harness: a real relay, a real home daemon and a real machine
- * daemon (both `daemon-sidecar.ts` processes from the branch under test),
- * and a Bun stand-in for the native shell's local door
- * (native/tend-shell/src/connection/proxy.rs), so headless Chromium can be
- * the phone. Every secret is minted here, at random, for this run only.
- *
- * Run with cwd = the worktree under test:  bun <this file> <out-dir>
- * It writes <out-dir>/state.json and serves a control port for the driver.
- */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { randomBytes } from "node:crypto"
@@ -23,7 +13,6 @@ const { machineEndpointCredentialPath } = await imp("apps/daemon/src/machines/ma
 const { digestEncodedContextTransferFiles } = await imp("apps/daemon/src/contexts/context-transfer.ts")
 
 const OUT = process.argv[2]!
-/* A line closed under an in-flight stream rejects that stream; the door already answered. */
 process.on("unhandledRejection", (error) => console.log(`(closed line) ${String(error)}`))
 const ROOT = join(OUT, "world")
 await rm(ROOT, { recursive: true, force: true })
@@ -35,13 +24,11 @@ const note = (line: string) => {
   console.log(stamped)
 }
 
-/* ---- the relay, with the machine's fence enrolled once the home is known */
 const fences = createMemoryMachineFenceRegistry()
 const relay = startRelay({ hostname: "127.0.0.1", port: 0, machineFences: fences })
 const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
 note(`relay listening on 127.0.0.1:${relay.port}`)
 
-/* ---- daemons ---------------------------------------------------------- */
 type Sidecar = { process: ReturnType<typeof Bun.spawn>; socketPath: string; root: string }
 const rpc = async (sidecar: Sidecar, name: string, body: object) => {
   const response = await fetch(`http://tend.local/v1/rpc/${name}`, {
@@ -124,7 +111,6 @@ const HOME_FINGERPRINT: string = homeStatus.fingerprint
 note(`home id ${HOME_ID}, seal fingerprint ${HOME_FINGERPRINT}, relay ${homeStatus.away?.state}`)
 await rpc(home, "sessions.spawn", { contextId: "home-shells", displayName: "Shell at home", launch: { executable: "sh" } }).catch((e) => note(`home spawn: ${e}`))
 
-/* ---- the machine: credential and fence minted here, at random ---------- */
 const MACHINE_ID = "tend@devbox.test"
 const ROUTE = Array.from(randomBytes(26), (b) => "abcdefghijklmnopqrstuvwxyz234567"[b % 32]).join("")
 const MACHINE_SECRET = randomBytes(32).toString("hex")
@@ -133,7 +119,6 @@ let machine: Sidecar | undefined
 let MACHINE_FINGERPRINT: string | undefined
 
 const startMachine = async () => {
-  /* What the maintenance bootstrap copies: the key-holding phones only. */
   const paired = JSON.parse(await readFile(join(home.root, "state/gateway.json"), "utf8"))
   const devices = (paired.devices as Array<{ credential: { kind: string } }>).filter((device) => device.credential.kind === "publicKey")
   machine = await spawnSidecar("machine", {
@@ -152,7 +137,6 @@ const startMachine = async () => {
       await Bun.sleep(100)
     }
   }
-  /* A context the desktop deploys to that machine, and one session in it. */
   const source = `import { defineContext, ssh, type Terminal } from "tend"
 ${fakeTerminal}
 export default defineContext({ id: "devbox-shells", title: "Devbox shells", machine: ssh({ host: "devbox", terminal }) })
@@ -165,7 +149,6 @@ export default defineContext({ id: "devbox-shells", title: "Devbox shells", mach
   note(`machine daemon: route ${ROUTE}, seal fingerprint ${MACHINE_FINGERPRINT}, ${devices.length} key-holding device(s) copied`)
 }
 
-/* ---- the door: proxy.rs's behaviour, in Bun ------------------------------ */
 type Keeper = { name: "home" | "machine"; line: any; audience?: string; servesHome: boolean }
 let keeper: Keeper | undefined
 let session: { value: string; gate: string } | undefined
@@ -181,7 +164,6 @@ const openKeeper = async (name: "home" | "machine", stampAudience: boolean): Pro
 const select = async (name: "home" | "machine", stampAudience = true) => {
   keeper?.line.close()
   keeper = await openKeeper(name, stampAudience)
-  /* A session belongs to its endpoint, never to the shared origin. */
   session = undefined
   cookieName = `tend_proxy_session_${new Bun.CryptoHasher("sha256").update(`${name}:${Math.random()}`).digest("hex").slice(0, 16)}`
   note(`door line -> ${name}${stampAudience ? ` (stamps ${keeper.audience})` : " (a door from before LD-10a: stamps no audience)"}`)
@@ -199,8 +181,6 @@ const door = Bun.serve({
     const url = new URL(request.url)
     const origin = `http://127.0.0.1:${door.port}`
     if (url.pathname === "/__harness/cross-route") {
-      /* The harness's own page on the door's origin (not proxied): it holds
-         the same IndexedDB key the app does. Marked as a harness page. */
       return new Response(harnessPage, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })
     }
     if (request.headers.get("origin") !== null && request.headers.get("origin") !== origin) return plain(403, "The request does not belong to this local connection origin.")
@@ -250,7 +230,6 @@ const door = Bun.serve({
 })
 note(`door on http://127.0.0.1:${door.port}/`)
 
-/* ---- control -------------------------------------------------------------- */
 const control = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,

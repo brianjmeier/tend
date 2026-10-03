@@ -1,8 +1,3 @@
-/**
- * What the page knows of a monitor (docs/worker-monitors.md): one fact per
- * monitor, keyed by the owning session on the draw. Node-free so the
- * view-model reads it without pulling the store's file system in.
- */
 
 import { countWord } from "../lib/text";
 
@@ -21,16 +16,10 @@ export type MonitorFact = {
 
 export type MonitorFacts = Readonly<Record<string, MonitorFact[]>>;
 
-/** The one chip a Worker wears over all its monitors (R1): quiet while
- *  none needs a look, amber and worded once one does; every monitor stands
- *  in the title as `name · status`, one per line. */
 export type MonitorsChip = { text: string; title: string; tone: "neutral" | "amber" };
 
 const isAlerting = (fact: Pick<MonitorFact, "status">): boolean => fact.status === "alert" || fact.status === "error";
 
-/** `3 monitors` · `1 of 3 alert` — null for a Worker with none, so the row
- *  wears nothing rather than an empty chip. Five chips on one line
- *  truncated each other to `mai` / `rework-pr-re`; one never does (R1). */
 export const monitorsChip = (facts: readonly Pick<MonitorFact, "name" | "status">[]): MonitorsChip | null => {
 	if (facts.length === 0) return null;
 	const alerting = facts.filter(isAlerting).length;

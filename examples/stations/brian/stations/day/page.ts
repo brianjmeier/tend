@@ -1,4 +1,3 @@
-// page.ts — one timed plan for personal blocks and Workers, with overlapping spans grouped. Work without a planned time gathers below the clock. The helpers remain pure and safe in a view bundle.
 
 import type { LifeState, SessionOpening } from "tend/kit"
 
@@ -9,7 +8,6 @@ import type { DrawnBlock, DrawnWorker } from "./presentation"
 
 type Span = { readonly start: number; readonly end: number }
 
-/** Blocks that share time, drawn as one over the span of them all; a block that shares none is a group of one. */
 export type BlockGroup = { readonly id: string; readonly span: Span; readonly blocks: readonly DrawnBlock[]; readonly title: string; readonly state: LifeState }
 
 const byStart = (a: DrawnBlock, b: DrawnBlock): number => a.span.start - b.span.start
@@ -43,8 +41,6 @@ export const myLaneOf = (blocks: readonly DrawnBlock[]): BlockGroup[] => {
   return runs.map(groupOf)
 }
 
-/** Planned work has one clock column. A Worker linked to Day's block is part
- * of that block; a planned Worker from another station keeps its own row. */
 export type PlannedEntry =
   | { readonly kind: "block"; readonly id: string; readonly span: Span; readonly state: LifeState; readonly block: DrawnBlock; readonly workers: readonly DrawnWorker[] }
   | { readonly kind: "worker"; readonly id: string; readonly span: Span; readonly state: LifeState; readonly worker: DrawnWorker }
@@ -91,14 +87,11 @@ export const workersLaneOf = (rows: readonly DrawnWorker[], now: number): Worker
   return { positioned: lane.filter((row) => !standsAtTheFoot(row)), foot: lane.filter(standsAtTheFoot) }
 }
 
-/** A session row is itself a Worker even when it delegated children. Authored
- * group rows with no session count their children instead. */
 const workersOf = (rows: readonly DrawnWorker[]): DrawnWorker[] => rows.flatMap((row) => [
   ...(row.sessionId !== undefined || row.children.length === 0 ? [row] : []),
   ...workersOf(row.children),
 ])
 
-/** A top-of-Day read of the same pending rows, never another queue. */
 export const needingYouOf = (rows: readonly DrawnWorker[]): DrawnWorker[] => workersOf(rows).filter((worker) => worker.needsYou)
 
 const tally = (workers: readonly DrawnWorker[], holds: (worker: DrawnWorker) => boolean): number => workers.filter(holds).length
@@ -115,10 +108,8 @@ export const laneCountsOf = (rows: readonly DrawnWorker[]): LaneCounts => {
   }
 }
 
-/** Where one of a block's Workers opens, and how. */
 export type WorkerOpening = { readonly sessionId: string; readonly how: SessionOpening }
 
-/** Q11: a block's Workers open together — one beside the page, several as desk tabs; a block with none opens nothing. */
 export const openingsOf = (workers: readonly DrawnWorker[], blockId: string): WorkerOpening[] => {
   const sessions = workers.flatMap((worker) => (worker.blockId === blockId && worker.sessionId !== undefined ? [worker.sessionId] : []))
   const how: SessionOpening = sessions.length === 1 ? "beside" : "tab"

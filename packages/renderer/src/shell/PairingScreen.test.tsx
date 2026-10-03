@@ -1,8 +1,3 @@
-/**
- * The phone's boot and its first screen: what a remembered credential, a
- * QR fragment, a typed code and a refusal each become. The hook is driven
- * through a small host so the state is read off the DOM, never off React.
- */
 
 import "../../test-support/test-dom"
 
@@ -36,7 +31,6 @@ const memoryStore = (
   }
 }
 
-/** The plain-http credential: no `subtle`, so a secret is what pairing keeps. */
 const credentialOn = (store: DeviceStore): DeviceCredentialPort =>
   createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
 

@@ -1,16 +1,8 @@
-/**
- * The shared `@ui/` layer the templates lean on: a station's sessions as
- * the kit's rows (page 1: dot · name · word · hand · chips · age). One
- * place to read a session's state off the wire, so every template's list
- * speaks the same state language (h1) — and one place that says what
- * 'N inside' counts (ledger 119 a / 280: the LIVE children).
- */
 
 import { ageOf, Row, STATE_WORD, useNow, useRuntime, type LifeState, type RegionProps, type RegionStage, type RelatedSession, type InsideRow } from "tend/kit"
 
 type WireSession = RegionProps["sessions"][number]
 
-/** The state word a session on the wire wears (a template's reading of h1). */
 export const stateOf = (session: WireSession): LifeState => {
   if (!session.alive) return "resting"
   switch (session.conversation?.status) {
@@ -30,20 +22,10 @@ export const stateOf = (session: WireSession): LifeState => {
   }
 }
 
-/** The children a row folds, by parent id. */
 export type InsideIndex<Session = WireSession> = ReadonlyMap<string, readonly Session[]>
 
-/** What the rule reads off a session: who its parent is and whether it is
- *  still alive — a view's own richer session shape passes through. */
 type Kin = { readonly id: string; readonly alive: boolean; readonly parentId?: string }
 
-/**
- * The one rule for 'N inside' (ledger 119 a, 280): a LIVE child rides under
- * its parent and is no row of its own; a returned one has left the tree and
- * stands on the page like any other session. The wire's `parentId` is
- * authoritative; the roster the station published can add older kinships and
- * says whether they are still live.
- */
 export const nestLive = <Session extends Kin>(
   sessions: readonly Session[],
   related: readonly RelatedSession[] = [],
@@ -63,7 +45,6 @@ export const nestLive = <Session extends Kin>(
       top.push(session)
       continue
     }
-    // Keep a root when an authored relationship would close a cycle.
     let ancestor: string | undefined = kin.parent
     while (ancestor !== undefined && ancestor !== session.id) ancestor = parents.get(ancestor)
     if (ancestor === session.id) {
@@ -84,15 +65,9 @@ export function SessionRows({
 }: {
   readonly sessions: readonly WireSession[]
   readonly stage?: RegionStage
-  /** The stamp the ages print against; absent, the shell's minute clock,
-   *  so an idle board's '2m' becomes '3m' (ledger 210 #11). */
   readonly now?: number
-  /** The children each row folds, when the view already split them out of
-   *  its own grouping; absent, these rows are split here. */
   readonly inside?: InsideIndex
 }) {
-  /* The rename verb the shell lends (§5) is the row's; the rest of the
-     hand is the ⋯ menu the stage anchors. */
   const { affordances, station } = useRuntime()
   const ticking = useNow()
   const now = given ?? ticking

@@ -1,8 +1,5 @@
 import type { StationPresenter, LifeState } from "tend/kit"
 
-/** One line of the prs station's board (its view-model's PrsBoard, which
- *  the station publishes as its draw): every plate's rows carry the PR
- *  number and, bar a draft your-call, its title. */
 type PrsBoardRow = { readonly pr: number; readonly title?: string }
 
 type PrsBoardDraw = {
@@ -13,7 +10,6 @@ type PrsBoardDraw = {
   readonly market?: readonly PrsBoardRow[]
   readonly draftPrs?: readonly PrsBoardRow[]
   readonly switches?: { readonly reviewing: boolean; readonly fixing: boolean }
-  /** owner/name and the publication policy (h5's subtitle and ⋯). */
   readonly repository?: string
   readonly reviewPublication?: string
 }
@@ -28,7 +24,6 @@ const isRows = (value: unknown): value is readonly PrsBoardRow[] =>
   Array.isArray(value) &&
   value.every((row) => typeof row === "object" && row !== null && typeof (row as PrsBoardRow).pr === "number")
 
-/** Whether a station's draw is the prs board. */
 export const prsBoardOf = (draw: unknown): PrsBoardDraw | null =>
   typeof draw === "object" &&
   draw !== null &&
@@ -42,12 +37,9 @@ const prLine = (row: PrsBoardRow, state: LifeState): PrRowFacts => ({
   state,
 })
 
-/** '#id title' — a title-less draft your-call prints its number alone. */
 export const prName = (row: PrRowFacts): string =>
   row.title.length === 0 ? `#${row.number}` : `#${row.number} ${row.title}`
 
-/** The sidebar's PRs (h2): the Needs you · Working · Yours plates in page
- *  order — amber · green · faint hollow. Market and Drafts stay on the page. */
 export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
   const board = prsBoardOf(draw)
   if (board === null) return null
@@ -66,7 +58,6 @@ export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
   ]
 }
 
-/** Every open PR the board lists, Drafts included (h5's subtitle). */
 export const prOpenCount = (draw: unknown): number => {
   const board = prsBoardOf(draw)
   if (board === null) return 0
@@ -81,7 +72,6 @@ export const prOpenCount = (draw: unknown): number => {
 const toggleInput = (on: boolean | string) => ({ on })
 const policyInput = (policy: boolean | string) => ({ policy })
 
-/** Export this as `present` beside the view that owns this board shape. */
 export const presentPullRequests: StationPresenter = ({ draw }) => {
   const board = prsBoardOf(draw)
   if (board === null) return {}

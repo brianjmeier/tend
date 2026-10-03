@@ -1,14 +1,4 @@
-/**
- * The composer's sent history (↑ / ↓): the words the person sent in this
- * session, as the daemon keeps them on the session record. ↑ walks back
- * through them, ↓ walks forward, and past the newest the draft being typed
- * returns — the draft is always the last entry. Editing a recalled entry
- * makes it the draft. Pure.
- */
 
-/** Where ↑ / ↓ stand: the list as it was when the walk began — a send from
- *  another device trims the live one under it — the recalled entry, and
- *  the draft held below it. */
 export type HistoryBrowse = { readonly history: readonly string[]; readonly index: number; readonly held: string }
 
 export const historyStep = (

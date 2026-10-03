@@ -1,27 +1,8 @@
-/**
- * Undo and redo for the hand's own patches, as pure logic.
- *
- * Every patch the hand sends is recorded with its inverse, computed at
- * dispatch time from the board as rendered: an add is undone by a remove;
- * a set or a replace by a replace with the prior shape whole; a remove by
- * an add back at its prior index (so the z-order returns); link and unlink
- * by each other; a clear by adding every prior shape back in order. A
- * select or a rename is not history — the board's focus and its name are
- * not strokes.
- *
- * An undo is one patch of the inverse ops, and the entry moves to the redo
- * stack whole; a redo sends its forward ops and moves it back. Another
- * hand may have touched the same
- * shapes since: an entry whose inverse no longer applies to the board as
- * it stands (a shape it would remove is gone, one it would add is back)
- * is dropped on its own, never retried, and the next press moves on.
- */
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardOp } from "../../../tend/src/index"
 import { applyOpsLocally } from "./apply-ops"
 
-/** How many strokes back the hand can go on one board. */
 export const HISTORY_DEPTH = 100
 
 export type HistoryEntry = {
@@ -39,9 +20,6 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] }
 const sameLink = (a: BoardShape["link"], b: BoardShape["link"]): boolean =>
   (a === undefined && b === undefined) || (a !== undefined && b !== undefined && a.session === b.session)
 
-/** A removed legacy block cannot be re-added by undo: new opaque Mermaid
- *  shapes are refused by the board writer. Inspect the ordered patch against
- *  the rendered board so a mixed stroke is treated as one action. */
 export const deletesLegacyMermaid = (board: BoardRecord, ops: readonly BoardOp[]): boolean => {
   let held = board
   for (const op of ops) {
@@ -52,8 +30,6 @@ export const deletesLegacyMermaid = (board: BoardRecord, ops: readonly BoardOp[]
   return false
 }
 
-/** The ops that undo `ops` applied to `board`, in the order to apply them.
- *  Empty when nothing in the patch is a stroke. */
 export const inverseOf = (board: BoardRecord, ops: readonly BoardOp[]): BoardOp[] => {
   if (deletesLegacyMermaid(board, ops)) return []
   let held: BoardRecord = board
@@ -106,9 +82,6 @@ export const inverseOf = (board: BoardRecord, ops: readonly BoardOp[]): BoardOp[
   return inverses.reverse()
 }
 
-/** Whether a patch still makes sense on the board as it stands: what it
- *  removes or rewrites must be there, what it adds must not. A link it
- *  restores must find the shape. */
 export const applies = (board: BoardRecord, ops: readonly BoardOp[]): boolean => {
   let held: BoardRecord = board
   for (const op of ops) {
@@ -141,9 +114,6 @@ export const applies = (board: BoardRecord, ops: readonly BoardOp[]): boolean =>
   return true
 }
 
-/** A patch the hand sent, recorded. A stroke with nothing to invert (a
- *  select, a rename) leaves the history as it was; a new stroke empties
- *  the redo stack, as every editor does. */
 export const record = (history: History, board: BoardRecord, forward: readonly BoardOp[]): History => {
   if (deletesLegacyMermaid(board, forward)) return EMPTY_HISTORY
   const inverse = inverseOf(board, forward)
@@ -152,9 +122,6 @@ export const record = (history: History, board: BoardRecord, forward: readonly B
   return { undo, redo: [] }
 }
 
-/** The next undo: the ops to send and the history after, or nothing to
- *  send when the stack is empty or its top no longer applies (that entry
- *  is dropped so the next press reaches the one beneath). */
 export const takeUndo = (
   history: History,
   board: BoardRecord,
@@ -166,7 +133,6 @@ export const takeUndo = (
   return { history: { undo, redo: [...history.redo, entry] }, ops: entry.inverse, entry }
 }
 
-/** The next redo, the same way around. */
 export const takeRedo = (
   history: History,
   board: BoardRecord,
@@ -178,8 +144,6 @@ export const takeRedo = (
   return { history: { undo: [...history.undo, entry], redo }, ops: entry.forward, entry }
 }
 
-/** A refused undo or redo: the entry that failed is gone, the stacks are
- *  otherwise as they were before the press. */
 export const dropRefused = (history: History, refused: HistoryEntry): History => ({
   undo: history.undo.filter((entry) => entry !== refused),
   redo: history.redo.filter((entry) => entry !== refused),

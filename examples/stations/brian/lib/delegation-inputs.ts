@@ -4,8 +4,6 @@ import { opt } from "./decode";
 import type { WorkspaceChoice } from "./delegation-admission";
 import type { WorkflowProfile } from "./workflow-profile";
 
-/* What delegating and recovering a Worker take — the schemas the daemon shows
-   an agent. Workers and PRs both mount them over their own roster. */
 
 export const delegateInput = (profile: WorkflowProfile) =>
 	({
@@ -150,7 +148,6 @@ export const stopTreeInput = {
 } as const;
 
 
-/** The delegate verb's input as the daemon hands it in. */
 export type DelegateInput = InferActionInput<ReturnType<typeof delegateInput>>;
 
 export const workspaceChoice = (

@@ -1,44 +1,3 @@
-/**
- * Daemon runtime ownership gate (docs/daemon-runtime-ownership.md).
- *
- * One daemon runtime is created at bootstrap; every other owner takes a scope
- * from it. This gate refuses any daemon source outside `apps/daemon/src/runtime`
- * that creates or captures an Effect runtime of its own, or detaches background
- * work outside a scope. The allowances below are the whole list of exceptions:
- * the daemon's own bootstrap, the two standalone maintenance runtimes, and the
- * owners still pending migration. An allowance that no longer matches fails the
- * gate, so the list ratchets down and never quietly grandfathers new uses.
- *
- * The same gate carries the error-model rules (CS-02, "the error-reporting
- * rule" in the same document): a failure must reach an owner, never vanish.
- *
- * - Rule A — a scope's `close()`, `retire()` or `stop()` is never silenced: not
- *   a bare `void x.close()`, not `.catch(() => undefined)`. A drain joined
- *   inside a `catch` clause or `finally` block is owned by shape: the primary
- *   error keeps precedence and the parent scope retains the drain failure. A
- *   drain inside `Promise.all([...])` (or `allSettled`/`race`/`any`) is judged
- *   by what happens to the combinator's promise.
- * - Rule B — a statement-level `void call()` is owned: a `.catch(handler)` or a
- *   two-armed `.then` reports its rejection. Owned by shape, not by file: a
- *   pre-observed promise (`void deferred.promise.catch(() => undefined)`,
- *   `void running.catch(() => {})`) and an existence probe
- *   (`void lstat(path).catch(() => undefined)`).
- * - Rule C — `Effect.promise` and `Effect.async` outside `runtime/` are
- *   hand-written foreign boundaries; `runtime/foreign-work.ts` replaces them.
- *   Holding a pre-observed deferred inside a fiber,
- *   `Effect.promise(() => settled.promise)`, is owned by shape.
- * - Rule D — bootstrap installs both `process.on("unhandledRejection")` and
- *   `process.on("uncaughtException")`: directly, or through one call that
- *   hands `process` to a function imported from a sibling daemon module
- *   (`installFatalHandlers({ process, … })`), whose body must then install
- *   both on that parameter. The gate follows exactly that one hop.
- *
- * A remaining site is carried by an `ErrorModelAllowance` with its exact
- * count. A site beyond the count fails; a site removed makes the count stale
- * and fails until it is ratcheted down; a file with no site left fails until
- * the row is removed. Rule C's rows sit beside the owner checklist's pending
- * rows (EFF-04/05) so the two ratchet together.
- */
 import { readdir, readFile } from "node:fs/promises"
 import { posix, relative, resolve } from "node:path"
 import ts from "typescript"
@@ -48,15 +7,11 @@ const DAEMON_SOURCE = "apps/daemon/src/"
 const RUNTIME_OWNER = "apps/daemon/src/runtime/"
 
 export type RuntimeOwnershipAllowance = {
-  /** Repository-relative daemon source path. */
   readonly file: string
-  /** The exact patterns this file may use; each must still occur. */
   readonly allow: readonly string[]
-  /** The inventory row or decision that justifies the allowance. */
   readonly reason: string
 }
 
-/** Patterns that create, capture or derive an Effect runtime. */
 const OWN_RUNTIME = new Set([
   "Effect.runPromise", "Effect.runPromiseExit", "Effect.runSync", "Effect.runSyncExit",
   "Effect.runCallback", "Effect.runtime",
@@ -66,20 +21,14 @@ const OWN_RUNTIME = new Set([
   "createDaemonRuntime",
 ])
 
-/** Patterns that start background work no scope owns. */
 const DETACHED_WORK = new Set(["Effect.runFork", "Runtime.runFork", "Effect.forkDaemon"])
 
-/** Hand-written foreign boundaries (rule C); `runtime/foreign-work.ts` replaces them. */
 const FOREIGN_BOUNDARY = new Set(["Effect.promise", "Effect.async"])
 
-/** Methods that drain a scope or an owner built on one (rule A). */
 const DRAIN_METHODS = new Set(["close", "retire", "stop"])
 
-/** Existence probes whose rejection is the answer (rule B shape). */
 const PROBE_CALLS = new Set(["lstat", "stat", "access"])
 
-/** `Promise.all([x.close(), …])` and its siblings: a drain inside the array
- * is owned or silenced by what happens to the combinator's promise. */
 const PROMISE_COMBINATORS = new Set(["all", "allSettled", "race", "any"])
 
 const BOOTSTRAP = "apps/daemon/src/bootstrap/daemon-sidecar.ts"
@@ -87,7 +36,6 @@ const PROCESS_HANDLERS = ["unhandledRejection", "uncaughtException"] as const
 
 const EFFECT_MODULES = new Set(["Effect", "Runtime", "ManagedRuntime", "Layer"])
 
-/** The daemon's one runtime and the two standalone maintenance runtimes. */
 export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   {
     file: "apps/daemon/src/bootstrap/daemon-sidecar.ts",
@@ -106,8 +54,6 @@ export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   },
 ]
 
-/** Owners the checklist still marks pending; each entry names what a later
- * pass replaces. Remove the entry with the migration. */
 export const pendingOwners: readonly RuntimeOwnershipAllowance[] = [
   {
     file: "apps/daemon/src/machines/machine-ssh.ts",
@@ -119,25 +65,17 @@ export const pendingOwners: readonly RuntimeOwnershipAllowance[] = [
 export type ErrorModelPattern = "silent drain" | "unowned void" | "Effect.promise" | "Effect.async"
 
 export type ErrorModelAllowance = {
-  /** Repository-relative daemon source path. */
   readonly file: string
-  /** Which rule the sites break: A (`silent drain`), B (`unowned void`), C (the two boundaries). */
   readonly pattern: ErrorModelPattern
-  /** The exact number of sites still pending; the gate refuses more and reports fewer. */
   readonly count: number
-  /** The owner checklist row or decision that justifies carrying the sites. */
   readonly reason: string
 }
 
-/** Sites the error-model rules still carry. Add a row only with its checklist
- * row; ratchet the count with every site you own; remove the row at zero. */
 export const errorModelAllowances: readonly ErrorModelAllowance[] = [
-  // Rule A — a drain whose failure the gate cannot see reaching its owner.
   {
     file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "silent drain", count: 1,
     reason: "Pending SSH/provisioner owner (EFF-04): the closeAdmission `void stop()` runs the memoized stop whose failure is latched in `shutdownFailure` and rethrown to every `stop()` caller through the pre-observed `stopping` promise.",
   },
-  // Rule B — fire-and-forget calls whose rejection is owned somewhere the gate cannot follow.
   {
     file: "apps/daemon/src/agents/pi-extension.ts", pattern: "unowned void", count: 2,
     reason: "Outside the daemon runtime by the ADR (runs in the Pi host): `refresh(current, false)` catches its own failure and schedules the retry; only `reportFailure` calls surface it.",
@@ -174,7 +112,6 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     file: "apps/daemon/src/transport/daemon-server.ts", pattern: "unowned void", count: 2,
     reason: "Pending wait/attachment owner (EFF-04): `cancelBody` records its failure in `lifetime.cleanupFailure`, which the RPC handler rethrows after the reply, and resolves false instead of rejecting.",
   },
-  // Rule C — hand-written foreign boundaries, one row per pending checklist row.
   {
     file: "apps/daemon/src/stations/station-discovery-worker-client.ts", pattern: "Effect.promise", count: 2,
     reason: "Pending discovery owner (checklist row): the worker's reader adapters move to foreignPromise with the discovery pass.",
@@ -253,8 +190,6 @@ export type SourceText = { readonly path: string; readonly text: string }
 
 type Use = { readonly pattern: string; readonly line: number; readonly node: ts.Node }
 
-/** Every forbidden pattern a source uses, resolved through its imports so an
- * aliased or module-path import cannot slip past the name. */
 const findUses = (source: SourceText): { syntax: ts.SourceFile; uses: Use[] } => {
   const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
   const moduleBindings = new Map<string, string>()
@@ -310,7 +245,6 @@ const findUses = (source: SourceText): { syntax: ts.SourceFile; uses: Use[] } =>
 const describe = (pattern: string) =>
   DETACHED_WORK.has(pattern) ? `${pattern} detaches background work outside a scope` : `${pattern} creates its own Effect runtime`
 
-/** Violations for the given daemon sources; empty when the tree is clean. */
 export const checkRuntimeOwnership = (
   sources: readonly SourceText[],
   allowances: readonly RuntimeOwnershipAllowance[] = [...standaloneRuntimes, ...pendingOwners],
@@ -340,7 +274,6 @@ export const checkRuntimeOwnership = (
   return violations
 }
 
-// --- the error-model rules -------------------------------------------------
 
 const unwrap = (node: ts.Expression): ts.Expression => {
   let current = node
@@ -351,7 +284,6 @@ const unwrap = (node: ts.Expression): ts.Expression => {
   }
 }
 
-/** A handler that observes nothing: `() => undefined`, `() => {}`, `() => null`, `() => void 0`, `() => ({})`. */
 const isNoopHandler = (handler: ts.Expression | undefined): boolean => {
   if (handler === undefined) return false
   const fn = unwrap(handler)
@@ -365,7 +297,6 @@ const isNoopHandler = (handler: ts.Expression | undefined): boolean => {
     || (ts.isObjectLiteralExpression(value) && value.properties.length === 0)
 }
 
-/** A `.then(...)`, `.catch(...)` or `.finally(...)` link of a promise chain. */
 type Link = { readonly method: "then" | "catch" | "finally"; readonly call: ts.CallExpression }
 
 const chainLink = (node: ts.Expression): Link | undefined => {
@@ -374,7 +305,6 @@ const chainLink = (node: ts.Expression): Link | undefined => {
   return method === "then" || method === "catch" || method === "finally" ? { method, call: node } : undefined
 }
 
-/** Peel a promise chain to its head; the links are returned innermost first. */
 const peelChain = (node: ts.Expression): { head: ts.Expression; links: Link[] } => {
   const links: Link[] = []
   let current = unwrap(node)
@@ -405,7 +335,6 @@ const isCombinatorCall = (node: ts.Node): node is ts.CallExpression =>
   && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Promise"
   && PROMISE_COMBINATORS.has(node.expression.name.text)
 
-/** The `Promise.all(...)` call whose array literal holds `node`, if any. */
 const combinatorHolding = (node: ts.Node): ts.CallExpression | undefined => {
   const array = node.parent
   if (array === undefined || !ts.isArrayLiteralExpression(array)) return undefined
@@ -413,7 +342,6 @@ const combinatorHolding = (node: ts.Node): ts.CallExpression | undefined => {
   return call !== undefined && isCombinatorCall(call) && call.arguments[0] === array ? call : undefined
 }
 
-/** `Promise.all([x.close()])`: the combinator's array holds a drain. */
 const combinatorDrains = (node: ts.Expression): boolean => {
   const call = unwrap(node)
   if (!isCombinatorCall(call)) return false
@@ -421,7 +349,6 @@ const combinatorDrains = (node: ts.Expression): boolean => {
   return array !== undefined && ts.isArrayLiteralExpression(array) && array.elements.some(isDrainCall)
 }
 
-/** `.then(() => x.close())`: the callback is itself a drain. */
 const thenDrains = (link: Link): boolean => {
   const callback = link.call.arguments[0]
   if (link.method !== "then" || callback === undefined) return false
@@ -429,7 +356,6 @@ const thenDrains = (link: Link): boolean => {
   return (ts.isArrowFunction(fn)) && !ts.isBlock(fn.body) && isDrainCall(fn.body)
 }
 
-/** A chain whose rejection reaches a real handler. */
 const isHandled = (links: readonly Link[]): boolean => links.some(link =>
   (link.method === "catch" && link.call.arguments.length > 0 && !isNoopHandler(link.call.arguments[0]))
   || (link.method === "then" && link.call.arguments.length > 1 && !isNoopHandler(link.call.arguments[1])))
@@ -437,8 +363,6 @@ const isHandled = (links: readonly Link[]): boolean => links.some(link =>
 const isSilenced = (links: readonly Link[]): boolean => links.some(link =>
   link.method === "catch" && isNoopHandler(link.call.arguments[0]))
 
-/** Inside a `catch` clause or `finally` block, a drain is secondary to the
- * primary error and the parent scope retains its failure. */
 const underPrimaryError = (node: ts.Node): boolean => {
   for (let current: ts.Node | undefined = node.parent; current !== undefined; current = current.parent) {
     if (ts.isCatchClause(current)) return true
@@ -448,7 +372,6 @@ const underPrimaryError = (node: ts.Node): boolean => {
   return false
 }
 
-/** The statement-level `void` whose operand chain starts at `node`, if any. */
 const voidStatementOf = (node: ts.Node): ts.VoidExpression | undefined => {
   let current: ts.Node = node
   for (;;) {
@@ -466,14 +389,10 @@ const voidStatementOf = (node: ts.Node): ts.VoidExpression | undefined => {
 
 type Site = { readonly pattern: ErrorModelPattern; readonly line: number }
 
-/** A bootstrap call that hands `process` to an imported function, which the
- * gate follows for rule D: `installFatalHandlers({ process, … })`. */
 type HandlerDelegate = { readonly module: string; readonly name: string }
 
 type Bootstrap = { readonly installed: ReadonlySet<string>; readonly delegates: readonly HandlerDelegate[] }
 
-/** `process.on("x", …)` / `process.once("x", …)` where the receiver is the
- * `process` global or a parameter's `.process` property. */
 const installsHandler = (node: ts.Node): string | undefined => {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined
   const receiver = node.expression.expression
@@ -484,8 +403,6 @@ const installsHandler = (node: ts.Node): string | undefined => {
   return node.arguments.length >= 2 && event !== undefined && ts.isStringLiteral(event) ? event.text : undefined
 }
 
-/** The handlers an exported function of `source` installs on its `process`
- * argument: the one hop rule D follows out of bootstrap. */
 const delegatedHandlers = (source: SourceText, name: string): Set<string> => {
   const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
   const installed = new Set<string>()
@@ -512,7 +429,6 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Boots
   for (const use of uses) {
     if (!FOREIGN_BOUNDARY.has(use.pattern)) continue
     const call = use.node.parent
-    // Holding a pre-observed deferred inside a fiber: `Effect.promise(() => settled.promise)`.
     if (use.pattern === "Effect.promise" && ts.isCallExpression(call) && call.expression === use.node && call.arguments.length === 1) {
       const thunk = unwrap(call.arguments[0]!)
       if (ts.isArrowFunction(thunk) && !ts.isBlock(thunk.body)) {
@@ -524,7 +440,6 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Boots
   }
   const reported = new Set<ts.Node>()
   const visit = (node: ts.Node): void => {
-    // Rule A: every drain call, wherever its chain lives.
     if (ts.isCallExpression(node) && isDrainCall(node) && !reported.has(node)) {
       const chainRoot = (() => {
         let current: ts.Node = node
@@ -545,10 +460,8 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Boots
         sites.push({ pattern: "silent drain", line: line(statement ?? node) })
       }
     }
-    // Rule A through a `.then(() => x.close())` callback, and rule B.
     if (ts.isVoidExpression(node) && ts.isExpressionStatement(node.parent)) {
       const { head, links } = peelChain(node.expression)
-      // A drain at the head, or inside a combinator's array, was reported above per call.
       const drained = isDrainCall(head) || combinatorDrains(head) || links.some(thenDrains)
       if (drained) {
         if (!isDrainCall(head) && !combinatorDrains(head) && !isHandled(links) && !underPrimaryError(node)) sites.push({ pattern: "silent drain", line: line(node) })
@@ -595,7 +508,6 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Boots
   return { sites, bootstrap: { installed, delegates } }
 }
 
-/** Rule D: the handlers bootstrap lacks after following each delegate one hop. */
 const missingProcessHandlers = (bootstrap: Bootstrap, sources: readonly SourceText[]): string[] => {
   const installed = new Set(bootstrap.installed)
   for (const delegate of bootstrap.delegates) {
@@ -615,7 +527,6 @@ const describeSite = (pattern: ErrorModelPattern): string => {
   }
 }
 
-/** Violations of the error-model rules A–D; empty when the tree is clean. */
 export const checkErrorModel = (
   sources: readonly SourceText[],
   allowances: readonly ErrorModelAllowance[] = errorModelAllowances,
@@ -651,7 +562,6 @@ export const checkErrorModel = (
   return violations
 }
 
-/** Production daemon sources, tests and test support excluded. */
 export const collectDaemonSources = async (): Promise<SourceText[]> => {
   const files: string[] = []
   const walk = async (directory: string): Promise<void> => {

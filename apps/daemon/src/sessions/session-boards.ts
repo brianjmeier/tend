@@ -1,24 +1,3 @@
-/**
- * Boards, the verb: `board.patch` commits geometry onto a conversation's
- * whiteboard through the one writer, like every other write in Tend.
- *
- * One verb, an ordered list of ops, both hands alike: the user drags a
- * rect, the agent adds one, a linked worker draws its child — all arrive
- * here as the same ops. The scope rule is the only place a caller's
- * identity matters: a board is patched by the user, by station code, by
- * the conversation that owns it, and by any session currently linked on
- * it (so a worker can draw where it was drawn). Anyone else is refused.
- *
- * A board has one of two owners. A conversation's boards live on its run
- * and follow it into the archive; a station's own boards (prs draws one
- * per PR) live on the station record, outlive every lane that drew on
- * them, and keep no history — a station patches its own, and so does any
- * session hosted in that station.
- *
- * The bounds live in the pure update so the writer's serialized queue is
- * what makes a board's revision monotonic. Over any bound the patch refuses
- * whole — a board is a drawing someone reads, never a log to rotate.
- */
 
 import {
   BOARD_MAX_BYTES,
@@ -74,22 +53,16 @@ import { isPerson } from "../transport/caller"
 
 const encoder = new TextEncoder()
 
-/** Who is patching: the same three identities the mail reads know. */
 export type BoardCaller = MailCaller
 
 export type SessionBoards = {
-  /** Verb: apply one ordered patch to one board of one conversation. */
   patch(
     input: unknown,
     caller: BoardCaller,
     options?: { assertLive?: () => void },
   ): Promise<BoardPatchAnswer>
-  /** Read: the conversation's boards as geometry, or one board as an SVG
-   *  image. Changes nothing; scoped like the patch. */
   read(input: unknown, caller: BoardCaller): Promise<BoardReadAnswer>
-  /** Read: summaries of one live conversation's closed boards. */
   archived(input: unknown, caller: BoardCaller): Promise<ArchivedBoardsAnswer>
-  /** The person's hand only: permanently delete one closed board. */
   deleteClosed(input: unknown, caller: BoardCaller): Promise<void>
 }
 
@@ -107,26 +80,16 @@ export const findLive = (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-/* 'Only boxes link' is the daemon's rule, not the island's alone (ledger 171
-   #12): a session stands inside a shape someone can read its name in, and an
-   arrow, a line, a path or a bare text is not that. Every hand — the canvas,
-   the agent's patch, a spawn — arrives through one of these two checks. */
 const assertBoxLinks = (
   shape: Pick<BoardShape, "id" | "kind">,
   where: string,
 ): void => {
-  /* A diagram is a box whose words Mermaid draws (BD-53): the spec's wire
-     gives it a link, and the canvas marks it under the box. */
   if (isFramedKind(shape.kind)) return
   speakably(
     `${where}: only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "${shape.id}" is a ${shape.kind}.`,
   )
 }
 
-/* The ops arrive through the catalogue's schema (every key known, `shape`
-   and `fields` opaque there); this is where each op is read whole. The
-   refusals are the speakable kind — a bad op is a caller's mistake, not a
-   corrupt document. */
 const decodeOps = (value: unknown[]): BoardOp[] => {
   if (value.length === 0) speakably("board.patch needs at least one op.")
   if (value.length > BOARD_MAX_OPS_PER_PATCH) {
@@ -235,8 +198,6 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
 const linkedOn = (board: BoardRecord | undefined, sessionId: string): boolean =>
   board?.shapes.some((shape) => shape.link?.session === sessionId) ?? false
 
-/** The conversation a board belongs to, or the speakable reason there is
- *  none: boards are drawn on a conversation that is on the board. */
 export const resolveBoardOwner = (
   document: StateDocument,
   sessionId: string,
@@ -261,9 +222,6 @@ const ownBoard = (boards: BoardsRecord | undefined, id: string): BoardRecord | u
 const ownClosed = (history: ClosedBoardsRecord | undefined, id: string): ClosedBoardRecord | undefined =>
   history !== undefined && Object.hasOwn(history, id) ? history[id] : undefined
 
-/** Run within the writer's serialized update, before applying any op. A
- * missing live board has revision zero, including a closed board awaiting
- * restore; `create` and restore still enforce their own addressing rules. */
 const assertExpectedBoardRevision = (
   boards: BoardsRecord | undefined,
   boardId: string,
@@ -276,9 +234,6 @@ const assertExpectedBoardRevision = (
   }
 }
 
-/** The scope rule (Q12b), in one place: the user and station code draw
- *  anywhere; a session draws on its own boards and on any board it is
- *  linked on. */
 export const assertMayDraw = (
   run: Extract<RunRecord, { kind: "conversation" }>,
   ownerId: string,
@@ -296,17 +251,11 @@ export const assertMayDraw = (
   }
 }
 
-/** The station a session is hosted in right now, or undefined when it is
- *  not on the board — a session's reach onto its station's boards follows
- *  the document, never the input. */
 const hostingStationOf = (document: StateDocument, sessionId: string): string | undefined =>
   document.stations.find((station) =>
     station.sessions.some((session) => session.id === sessionId),
   )?.id
 
-/** The scope rule for a station's own boards: the user and the owning
- *  station draw; a session draws when it is hosted in that station or
- *  linked on the board. Any other station or session is refused. */
 export const assertMayDrawStationBoard = (
   document: StateDocument,
   station: StationRecord,
@@ -320,7 +269,6 @@ export const assertMayDrawStationBoard = (
       `A station draws on its own boards; "${caller.stationId}" does not hold "${station.id}/${boardId}".`,
     )
   }
-  /* A paired phone is the user's own hand, like the socket. */
   if (caller.kind !== "agent") return
   if (hostingStationOf(document, caller.sessionId) === station.id) return
   if (linkedOn(ownBoard(station.boards, boardId), caller.sessionId)) return
@@ -332,8 +280,6 @@ export const assertMayDrawStationBoard = (
 const closedOldestFirst = (history: ClosedBoardsRecord | undefined): [string, ClosedBoardRecord][] =>
   Object.entries(history ?? {}).sort(([, a], [, b]) => Date.parse(a.closedAt) - Date.parse(b.closedAt))
 
-/** A conversation's history with one more closed board, keeping it and the
- *  most recently closed of the rest, BOARDS_MAX_CLOSED_PER_SESSION in all. */
 const withClosed = (
   history: ClosedBoardsRecord | undefined,
   boardId: string,
@@ -345,13 +291,6 @@ const withClosed = (
   return Object.fromEntries([...kept, [boardId, closed]])
 }
 
-/** A close is the person's to make while the board holds the person's
- *  unsent drafts: to any other hand the drafts are unreadable, and a drop
- *  would take them out of the person's reach — into a session's history no
- *  surface lists, or, for a station board that keeps no history, gone. The
- *  refusal says only that drafts stand, never a word of them. A station
- *  board's drop is also permanent for the person's sent threads, so another
- *  hand closes it only once each one is resolved. */
 const assertMayClose = (
   board: BoardRecord | undefined,
   boardId: string,
@@ -374,8 +313,6 @@ const assertMayClose = (
   }
 }
 
-/** The holder a patch or read names: a conversation (the caller's own for
- *  a session credential) or a station. Never both. */
 export type BoardHolder =
   | { kind: "session"; sessionId: string; run: Extract<RunRecord, { kind: "conversation" }> }
   | { kind: "station"; station: StationRecord }
@@ -402,10 +339,6 @@ export const resolveHolder = (
   return { kind: "session", sessionId, run }
 }
 
-/** A spawn-time link, checked before anything is launched: the board and
- *  the shape exist, the caller may draw there, and the shape is free — a
- *  shape already standing for a session is unlinked first, never
- *  silently re-pointed. Answers the resolved owner id. */
 export const validateSpawnLink = (
   document: StateDocument,
   link: SpawnLink,
@@ -435,10 +368,6 @@ export const validateSpawnLink = (
   return ownerId
 }
 
-/** The pure half of a spawn's accept: the shape gains the new session in
- *  the same document the session record enters. Re-validates against the
- *  document as it stands, so a shape that moved on since the pre-launch
- *  check refuses the whole commit rather than dangling. */
 export const linkShapeInDocument = (
   document: StateDocument,
   link: SpawnLink,
@@ -472,8 +401,6 @@ export const linkShapeInDocument = (
   }
 }
 
-/** A session that never stood takes its link back with its record: no
- *  shape is left standing for a session that does not exist. */
 export const unlinkSessionInDocument = (
   document: StateDocument,
   sessionId: string,
@@ -518,13 +445,9 @@ export const unlinkSessionInDocument = (
   })),
 })
 
-/** The hand behind a patch, for the selection it may set: a session's
- *  credential is that session; the user and station code are the user. */
 export const selectorOf = (caller: BoardCaller): BoardSelector =>
   caller.kind === "agent" ? { session: caller.sessionId } : "user"
 
-/** How the holder's live boards are named back to a caller that missed:
- *  the id it must pass, then the name it may have passed instead. */
 const boardsListed = (boards: Iterable<[string, BoardRecord]>): string =>
   [...boards]
     .map(([id, board]) =>
@@ -532,10 +455,6 @@ const boardsListed = (boards: Iterable<[string, BoardRecord]>): string =>
     )
     .join(", ")
 
-/** Starting a board is deliberate (WB-10): a patch names a board its holder
- *  has, or says `create` and names one it does not. A miss refuses before
- *  any op is read, naming the live boards by id and name, so a caller that
- *  passed a board's name instead of its id corrects itself in one step. */
 const assertBoardAddressed = (
   boards: BoardsRecord,
   boardId: string,
@@ -557,13 +476,6 @@ const assertBoardAddressed = (
   )
 }
 
-/** The pure update: one board's ops in order, then the bounds, then the
- *  revision. Returns the session's whole boards map, or undefined when the
- *  last board was dropped — so "no boards" is spelled by absence alone.
- *  `selector` is the hand that sent the ops — what a `select` records.
- *  `onDrop` receives the board after every preceding op in the patch.
- *  `create` starts the board, which must not exist yet; without it the
- *  board must. */
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
@@ -592,8 +504,6 @@ export const applyBoardPatch = (
   }
   let board: BoardRecord = existing ?? { revision: 0, shapes: [] }
   let dropped = false
-  /* The shapes this patch wrote, and whether it moved the drawing at all —
-     the two questions the fit and the routing ask once the ops are in. */
   const touched = new Set<string>()
   let moved = false
   const refuse: Refuse = (detail) => speakably(`${detail}.`)
@@ -627,8 +537,6 @@ export const applyBoardPatch = (
         if (op.shape.link !== undefined && !sessionExists(op.shape.link.session)) {
           speakably(`${where}: no session "${op.shape.link.session}" is on the board to link.`)
         }
-        /* `at` is clamped, never refused: the index a shape had before it
-           was removed may no longer exist on a board that moved on. */
         const at = op.at === undefined ? board.shapes.length : Math.min(op.at, board.shapes.length)
         board = { ...board, shapes: [...board.shapes.slice(0, at), op.shape, ...board.shapes.slice(at)] }
         touched.add(op.shape.id)
@@ -655,13 +563,10 @@ export const applyBoardPatch = (
       case "set": {
         const index = shapeAt(op.id, where)
         const standing = board.shapes[index]!
-        // Explicit geometry is authored, even when the standing arrow was
-        // automatic. Only an explicit route choice may override that edit.
         const fields = standing.kind === "arrow" &&
           Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route")
           ? { ...op.fields, route: "hand" }
           : op.fields
-        // An end set back to its default is removed, not stored (BD-58).
         const merged = decodeBoardShape(
           mergeShapeFields(standing, fields),
           `${where}.fields`,
@@ -692,8 +597,6 @@ export const applyBoardPatch = (
       }
       case "select": {
         for (const id of op.ids) shapeAt(id, where)
-        /* The selection and its hand travel together: an empty select
-           clears both, so a stale "selected by" never outlives its ids. */
         const { selection: _old, selectedBy: _hand, ...rest } = board
         board =
           op.ids.length === 0
@@ -744,15 +647,6 @@ export const applyBoardPatch = (
     delete boards[boardId]
     return Object.keys(boards).length === 0 ? undefined : boards
   }
-  /* The drawing settles before the revision is stamped, so the canvas, the
-     image and the agent's read-back all see one truth.
-
-     A box the patch wrote GROWS to hold its words — never shrinks, so a box
-     someone sized last week keeps that size until it is edited again. An
-     arrow the patch wrote between two shapes, with no points and no say
-     about who routes it, is handed to the daemon. Then every auto arrow on
-     the board is re-routed, because a box the user just dragged moves the
-     corridors every one of them runs in. */
   if (touched.size > 0) {
     board = {
       ...board,
@@ -773,8 +667,6 @@ export const applyBoardPatch = (
   }
   if (moved) board = routeBoard(layoutBoardText(board))
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
-  /* The drawing's budget measures the drawing: comments keep their own
-     (board-comments.ts), so a long thread never refuses a stroke. */
   const bytes = encoder.encode(JSON.stringify(boardDrawing(next))).length
   if (bytes > BOARD_MAX_BYTES) {
     speakably(
@@ -785,9 +677,6 @@ export const applyBoardPatch = (
   return boards
 }
 
-/** The file cards a patch writes, judged against the machine the
- *  conversation is on (DK-12). `set` is not read: it merges plain fields and
- *  may not carry a source, so a card's machine only ever arrives whole. */
 const cardsOf = (ops: readonly BoardOp[], machine: string): BoardCardReach[] | undefined => {
   const cards: BoardCardReach[] = []
   for (const op of ops) {
@@ -804,7 +693,6 @@ const cardsOf = (ops: readonly BoardOp[], machine: string): BoardCardReach[] | u
 
 export const createSessionBoards = (options: {
   writer: StateWriter
-  /** The clock a closed board's `closedAt` reads. */
   now: () => Date
 }): SessionBoards => {
   const { writer, now } = options
@@ -816,9 +704,6 @@ export const createSessionBoards = (options: {
       session: decoded.session as string | undefined,
       station: decoded.station as string | undefined,
     }
-    /* A session credential implies its own conversation; the user and
-       station code hold the socket, not a conversation, so they name one —
-       or a station — before the ops are even read. */
     if (asked.session === undefined && asked.station === undefined && caller.kind !== "agent") {
       speakably("board.patch needs the session whose board to draw on.")
     }
@@ -876,9 +761,6 @@ export const createSessionBoards = (options: {
       const { sessionId, run } = holder
       assertMayDraw(run, sessionId, boardId, caller)
       assertExpectedBoardRevision(run.boards, boardId, expectedRevision)
-      /* Judged here, inside the write, because this is where the document —
-         and so the session's machine — is in hand. A retried write simply
-         answers again from the document it was handed. */
       const on = document.stations
         .flatMap((station) => station.sessions)
         .find((candidate) => candidate.id === sessionId)?.machine
@@ -985,8 +867,6 @@ export const createSessionBoards = (options: {
       caller,
       "board.read needs the session whose boards to read.",
     )
-    /* The two holders read alike; only who may look, and how the holder is
-       named, differ. */
     const held: BoardsRecord =
       holder.kind === "station" ? (holder.station.boards ?? {}) : (holder.run.boards ?? {})
     const owner: BoardOwnerRef =
@@ -1004,10 +884,6 @@ export const createSessionBoards = (options: {
         assertMayDraw(holder.run, holder.sessionId, id, caller)
       }
     }
-    /* Reading is as wide as drawing: the owner and the user see every board,
-       a linked session sees the boards it is linked on — a foreign board is
-       simply absent from the page rather than a refusal, unless it was
-       named. */
     const visible = (id: string): boolean => {
       try {
         assertMayLook(id)
@@ -1099,9 +975,6 @@ export const createSessionBoards = (options: {
   return { patch, read, archived, deleteClosed }
 }
 
-/** Whole, or — at or below `since` — the revision alone. The drawing only:
- *  comments are read with `board.comments.list`, which never answers a
- *  draft — so no board read can carry the person's unsent words. */
 const pageOf = (board: BoardRecord, since: number | undefined): BoardReadBoard =>
   since !== undefined && board.revision <= since
     ? { revision: board.revision, unchanged: true }

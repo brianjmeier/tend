@@ -1,4 +1,3 @@
-/** Kernel custody for the QA harness: crash-released locks and descriptor-relative reads. */
 import { dlopen, ptr, read } from "bun:ffi"
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs"
 import { join } from "node:path"
@@ -18,12 +17,11 @@ function nativeFiles() {
     const code = getSystemErrorName(-read.i32(errno()!))
     throw Object.assign(new Error(`${operation}: ${code}`), { code })
   }
-  // node:fs does not expose O_CLOEXEC. Keep held directory descriptors out of children.
   const closeOnExec = process.platform === "darwin" ? 0x01000000 : 0x00080000
   return {
     close: () => native.close(),
     lock(fd: number) {
-      if (native.symbols.flock(fd, 2 | 4) === -1) { // LOCK_EX | LOCK_NB
+      if (native.symbols.flock(fd, 2 | 4) === -1) {
         const code = getSystemErrorName(-read.i32(errno()!))
         if (code === "EWOULDBLOCK" || code === "EAGAIN") throw new Error("Another stage owns this run; wait for it to finish")
         failed("stage lock")
@@ -31,7 +29,6 @@ function nativeFiles() {
     },
     openAt(parent: number, name: string, flags: number) {
       const bytes = Buffer.from(name + "\0")
-      // Read-only calls supply no variadic mode argument on Darwin.
       const fd = native.symbols.openat(parent, ptr(bytes), flags | closeOnExec, 0)
       if (fd === -1) failed("probe openat")
       return fd

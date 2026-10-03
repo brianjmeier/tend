@@ -79,9 +79,6 @@ export const runStationDiscoveryWorker = async (
         value: await sourceResult(() => collectStationTransferSnapshotInProcess(request.directory)),
       }
     } else if (request.kind === "build") {
-      /* The build runs here so Bun's build-graph native memory dies with
-         this process; the bytes travel back for the daemon to evaluate
-         against its own SDK namespace. */
       const source = await buildStationSourceInProcess(request.entryPath)
       response = {
         ok: true,
@@ -99,8 +96,6 @@ export const runStationDiscoveryWorker = async (
   } catch (error) {
     response = error instanceof CapturedSourceBuildFailure ? { ok: false, message: messageOf(error), terminal: true } : { ok: false, message: messageOf(error) }
   }
-  /* The refusal travels back in the response; it is also said here, on the
-     stderr the daemon lends this worker, so it lands in daemon.log. */
   if (!response.ok) {
     console.error(`[tend] station discovery worker: ${response.message}`)
   }

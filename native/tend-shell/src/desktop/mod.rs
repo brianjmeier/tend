@@ -48,12 +48,6 @@ mod uds;
 mod updater;
 #[deny(clippy::let_underscore_must_use)]
 mod updates;
-/* Mostly a test-time concern: the wire-contract ratchets read the renderer's
-and the daemon's TypeScript sources, and the shipped shell has no business
-carrying a copy of either. One value is the exception and it is why this
-module is no longer `#[cfg(test)]` — `tend_build_id` is read at run time, by
-the ensure loop, to decide whether the daemon answering was built from this
-Tend. Everything else in there stays gated. */
 #[deny(clippy::let_underscore_must_use)]
 mod wire_vocabulary;
 
@@ -82,18 +76,11 @@ use uds::{BridgeIssue, DaemonRequest, DaemonResponse};
 use crate::desktop::attachment::{AttachmentIssue, AttachmentManager, NativeAttachmentEvent};
 
 const NATIVE_PROTOCOL_VERSION: u8 = 1;
-/// The window frame that comes back at the next launch: where it stood, how
-/// big, maximized or full screen. Visibility is deliberately not among them —
-/// the window is born hidden and shown by `setup` once the shell stands, and
-/// a frame remembered while hidden must never keep the next launch dark.
 const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
     .union(StateFlags::MAXIMIZED)
     .union(StateFlags::FULLSCREEN);
 
-/// Writes the window frame to disk. The plugin keeps the frame in memory as
-/// the window moves and only ever writes on request; closing the main window
-/// hides it rather than closing it, so both the hide and the exit ask.
 fn remember_window_frame<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Err(error) = app.save_window_state(WINDOW_STATE_FLAGS) {
         eprintln!("[tend shell] the window frame could not be remembered: {error}");
@@ -251,21 +238,15 @@ impl NativeState {
         })
     }
 
-    /// One board reader per window; a new attempt replaces (and cancels)
-    /// the previous one.
     fn begin_board_stream(&self, label: &str, stream_id: &str) -> Arc<AtomicBool> {
         self.board_stream_cancellation.begin(label.to_owned(), stream_id)
     }
 
-    /// Conversation readers are addressed below the window: every visible
-    /// pane (and every briefly retained background tab) owns one channel.
     fn begin_conversation_stream(&self, label: &str, stream_id: &str) -> Arc<AtomicBool> {
         self.conversation_stream_cancellation
             .begin((label.to_owned(), stream_id.to_owned()), stream_id)
     }
 
-    /// The stream command runs after its registration command acknowledged;
-    /// it may only adopt the slot that handshake installed.
     fn registered_conversation_stream(
         &self,
         label: &str,
@@ -291,7 +272,6 @@ impl NativeState {
             .cancel(&(label.to_owned(), stream_id.to_owned()));
     }
 
-    /// A window went away: whatever it was reading stops with it.
     fn cancel_window_streams(&self, label: &str) {
         self.request_cancellation.cancel_window(Some(label));
         self.board_stream_cancellation.cancel(&label.to_owned());
@@ -316,16 +296,8 @@ impl NativeState {
             &self.linux_daemon_bundle_path,
             &self.linux_artifact_descriptor_path,
             &self.native_stations_path,
-            // A LaunchAgent begins after the shell that writes this plist has
-            // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
         );
-        // launchd appends to StandardErrorPath. The shell never rotates this
-        // file by rename here: a KeepAlive daemon is usually alive across app
-        // restarts and holds the descriptor, and a rename would leave it
-        // writing into the retired generation with its own in-place rotation
-        // disarmed. A full log is shifted by the daemon itself — its first
-        // line at boot, or any line past the size — copy-then-truncate.
         let log_path = daemon_log::daemon_log_path(daemon::state_directory_of(&self.socket_path));
         match daemon::sidecar_path().and_then(|program| {
             self.launch_agent
@@ -356,9 +328,6 @@ struct NativeBootstrap {
     initial_sources: Option<InitialSourcesMetadata>,
 }
 
-/// `retry` is a person's press on Retry: a daemon the shell had given up on
-/// (two exits inside a minute) may be started again. The renderer's own
-/// automatic recovery passes nothing and gets the policy's answer.
 #[tauri::command(async)]
 fn native_bootstrap(
     retry: Option<bool>,
@@ -408,8 +377,6 @@ fn native_settings_update(
     state
         .daemon_lifecycle
         .transaction(|| {
-            /* The form carries appearance and the stations directory; a
-               heartbeat set by hand in the file survives its save. */
             let settings = match state.settings.load_or_create() {
                 Ok(stored) => settings.keeping_heartbeat_of(&stored),
                 Err(_) => settings,
@@ -433,9 +400,6 @@ fn native_settings_update(
         .map_err(|()| settings_unavailable())?
 }
 
-/* ————— the board as it was left —————
-The renderer's one document about how the board was left. The shell keeps
-it on disk and never reads inside it (preferences.rs). */
 #[tauri::command]
 fn native_preferences_read(state: State<'_, NativeState>) -> Option<String> {
     state.preferences.read()
@@ -449,14 +413,6 @@ fn native_preferences_write(
     state.preferences.write(&document)
 }
 
-/* ————— the one door out —————
-A board link is drawn by a station and clicked by a person, but a webview
-swallows a new-window navigation, so the address has to reach the browser
-through the shell. This is that hand-off, and it is deliberately one
-command rather than a shell permission: the only thing the board may ask
-the operating system to do is open a web address. A file, a scheme that
-runs something, an address with a shell's idea of whitespace in it — each
-is refused here, in Rust, before anything is spawned. */
 const EXTERNAL_LINK_REFUSED_MESSAGE: &str = "Tend opens only http and https links.";
 const EXTERNAL_LINK_UNAVAILABLE_MESSAGE: &str = "Tend could not hand this link to your browser.";
 const MAXIMUM_EXTERNAL_URL_BYTES: usize = 2048;
@@ -471,10 +427,6 @@ const fn external_link_unavailable() -> ExternalLinkIssue {
     Issue::new("external-link-unavailable", EXTERNAL_LINK_UNAVAILABLE_MESSAGE)
 }
 
-/// Whether this is an address Tend will open: short enough to be a link
-/// rather than a payload, http or https, with a host after the scheme, and no
-/// control characters or whitespace anywhere. The length is checked first, so
-/// a megabyte of nonsense is refused without ever being walked.
 fn is_openable_web_url(url: &str) -> bool {
     if url.len() > MAXIMUM_EXTERNAL_URL_BYTES {
         return false;
@@ -485,8 +437,6 @@ fn is_openable_web_url(url: &str) -> bool {
     else {
         return false;
     };
-    /* Whatever stands before the first `/`, `?` or `#` is the host, so a host
-    exists exactly when the remainder is neither empty nor one of those. */
     !rest.is_empty()
         && !rest.starts_with(['/', '?', '#'])
         && !url
@@ -494,9 +444,6 @@ fn is_openable_web_url(url: &str) -> bool {
             .any(|character| character.is_whitespace() || character.is_control())
 }
 
-/// Hands a validated web address to the operating system's own opener. The
-/// address travels as one argument of an argv — never through a shell — so
-/// the scheme check above is the whole gate.
 #[tauri::command]
 fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
     if !is_openable_web_url(&url) {
@@ -511,9 +458,6 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
         .arg(&url)
         .spawn()
         .map_err(|_| external_link_unavailable())?;
-    /* The opener exits as soon as it has handed the address to the browser,
-    and nothing here waits on it — so a thread reaps it, and a person
-    clicking links all day leaves no zombies behind. */
     std::thread::spawn(move || {
         #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit status is nobody's business")]
         let _ = child.wait();
@@ -521,10 +465,6 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
     Ok(())
 }
 
-/// Hands the renderer's ⌘+/⌘− factor to the webview's own page zoom, which
-/// rescales CSS pixels whole — every rect, pointer, and written length stays
-/// in one coordinate space, so no renderer math has to know about it. The
-/// bounds mirror the renderer's own (`BOARD_ZOOM_BOUNDS`).
 #[tauri::command]
 fn native_set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), String> {
     if !factor.is_finite() || !(0.5..=2.0).contains(&factor) {
@@ -535,9 +475,6 @@ fn native_set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), Stri
 
 const DIRECTORY_SUGGESTION_LIMIT: usize = 12;
 
-/// Complete a partially typed absolute (or ~-prefixed) path to existing
-/// directories. Hidden directories are offered only once the typed segment
-/// itself starts with a dot.
 #[tauri::command]
 fn native_directory_suggestions(prefix: String) -> Vec<String> {
     let home = std::env::var("HOME").unwrap_or_default();
@@ -641,11 +578,6 @@ fn native_board_stream_stop(
     Ok(())
 }
 
-/// Take-over. The argv and env arrive verbatim from `sessions.attach` — the
-/// shell runs what it was told and knows nothing about the terminal behind
-/// the string (docs/rebuild-plan.md §10).
-/// One conversation's NDJSON stream (chat-surface S5), forwarded as bytes
-/// over a channel exactly like the board's.
 fn valid_stream_id(stream_id: &str) -> bool {
     !stream_id.is_empty()
         && stream_id.len() <= 64
@@ -654,8 +586,6 @@ fn valid_stream_id(stream_id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Registration is a separate, awaited handshake so an immediate renderer
-/// stop cannot overtake the asynchronous stream command and leak its reader.
 #[tauri::command]
 fn native_conversation_stream_register(
     window: tauri::Window,
@@ -692,8 +622,6 @@ async fn native_conversation_stream(
     outcome.map_err(|_| bridge_unavailable())?
 }
 
-/// Close exactly the conversation stream whose panel folded. Other panes in
-/// the same renderer keep their channels.
 #[tauri::command]
 async fn native_conversation_stream_stop(
     window: tauri::Window,
@@ -707,10 +635,6 @@ async fn native_conversation_stream_stop(
     Ok(())
 }
 
-/// Detached windows: a station tab or a worker's board carried out of the
-/// main window. The label is the renderer's (`detached-…`), the URL the one
-/// entry told what to be; the window is an ordinary second renderer of the
-/// same daemon, with its own stream slots (`NativeState`).
 const DETACHED_LABEL_PREFIX: &str = "detached-";
 const DETACHED_CLOSED_EVENT: &str = "tend://detached-closed";
 
@@ -738,9 +662,6 @@ async fn native_open_detached_window(
         let _ = existing.set_focus();
         return Ok(());
     }
-    /* The renderer names an app-relative page (`index.html?detached=…`);
-    anything absolute is refused — a detached window shows Tend, nothing
-    else. */
     if !url.starts_with("index.html?detached=")
         || !url
             .chars()
@@ -756,8 +677,6 @@ async fn native_open_detached_window(
             .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]
     {
-        /* The lights sit where the main window's do (tauri.conf.json);
-        the renderer's strip makes the same room for them. */
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
@@ -772,9 +691,6 @@ async fn native_open_detached_window(
         .map_err(|error| format!("The window could not open: {error}"))
 }
 
-/// Where every detached window stands, in logical px — a board tab let go on
-/// the screens is measured against these to see which window, if any, it
-/// landed in.
 #[tauri::command]
 fn native_detached_window_frames(app: tauri::AppHandle) -> Vec<DetachedWindowFrame> {
     let mut frames = Vec::new();
@@ -894,9 +810,6 @@ fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
-/// Main-window close is deliberately intercepted and hidden, so only the app
-/// exit events retire the daemon. `Destroyed` still owns its native cleanup,
-/// but hiding a window must leave sessions and their daemon alive.
 fn begin_exit_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     remember_window_frame(app);
     begin_shutdown(app);
@@ -923,19 +836,11 @@ fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
-/// Where every window's traffic lights sit. Mirrors tauri.conf.json's
-/// trafficLightPosition for the main window: inside the 38px strip the
-/// renderer reserves (packages/renderer/src/shell/window-chrome.ts).
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHT_INSET_X: f64 = 14.0;
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHT_INSET_Y: f64 = 21.0;
 
-/// Keep the overlay title bar's traffic lights vertically centered. The
-/// trafficLightPosition is applied by tao's view drawRect, but a webview
-/// window rarely redraws that view, so macOS resets the buttons on
-/// focus/resize/theme changes. Reapplying here mirrors tao's own logic.
-/// Must run on the main thread (RunEvent callbacks are).
 #[cfg(target_os = "macos")]
 fn reapply_traffic_light_inset(app: &tauri::AppHandle, label: &str) {
     let Some(window) = app.get_webview_window(label) else {
@@ -974,10 +879,6 @@ fn reapply_traffic_light_inset(app: &tauri::AppHandle, label: &str) {
 
 pub fn run() {
     let builder = tauri::Builder::default();
-    /* A second Tend beside the installed one is a development-only door:
-    debug builds skip the single-instance hand-off when asked, so a build
-    under test can run against its own scratch home. Release builds never
-    read the flag. */
     let allow_second_instance =
         cfg!(debug_assertions) && std::env::var_os("TEND_ALLOW_SECOND_INSTANCE").is_some();
     let builder = if allow_second_instance {
@@ -992,9 +893,6 @@ pub fn run() {
     };
     #[allow(clippy::expect_used, reason = "the shell has no caller to report to before it runs; failing to build is the report")]
     let app = builder
-        /* The frame comes back before the window is shown: the plugin
-        restores it as the window is created, clamped to a monitor that
-        still holds it, and `setup` shows the window afterwards. */
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(WINDOW_STATE_FLAGS)
@@ -1039,8 +937,6 @@ pub fn run() {
         .setup(|app| {
             let native_state = NativeState::from_app(app)
                 .map_err(|()| std::io::Error::other("Tend native state is unavailable."))?;
-            /* The shell tells the daemon when the world moved — a wake, a
-               network path — so every redial starts over (CS-03). */
             rearm::spawn_rearm_watch(native_state.socket_path.clone());
             app.manage(native_state);
             updates::install_updates(app.handle());
@@ -1240,9 +1136,6 @@ mod tests {
         }
     }
 
-    /// The scheme check is the whole gate, so it is the whole test: nothing
-    /// that could run something, read a file, or carry a shell's whitespace
-    /// reaches the operating system's opener.
     #[test]
     fn the_board_may_open_nothing_else() {
         for refused in [

@@ -1,6 +1,3 @@
-/** Day's report record and clock decisions. A sweep supplies the recap and
- * proposed changes; this module makes no claim from a Worker's state and
- * never writes to Backlog. */
 import { boundedProse } from "./lib/durable-file"
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
@@ -24,7 +21,6 @@ export type ReportSources = {
   backlog: { source: string; publishedAt: Instant }
 }
 export type ReportInputs = ReportSources & { workers: readonly DayWorkerLifecycleFact[]; items: Items }
-/** `lastNight` is Night's own record, listed by Day for the morning report (slice 8); the recap stays the sweep's words. */
 export type ReportContent = { recap: string; changes: readonly ProposedBacklogChange[]; inputs: ReportInputs; lastNight?: readonly string[] }
 
 export type ReportRun = {
@@ -68,8 +64,6 @@ const reportId = (id: string): string => {
   return id
 }
 
-/** Source timestamps travel with the draft; stale Workers yield no current
- * roster facts for a sweep, though their last publication remains visible. */
 export const reportInputsOf = (feed: DayWorkerFeed, items: Items): ReportInputs => ({
   workerFeed: { status: feed.status, at: feed.at },
   backlog: { source: items.source, publishedAt: items.publishedAt },
@@ -106,8 +100,6 @@ const draftIdFor = (book: ReportBook, clock: PlanningClock, due: Due): string =>
   return book.drafts.some((draft) => draft.id === evening) ? evening : due.key
 }
 
-/** Claim before a sweep starts. A claimed key is resumed with the same
- * sweep session; a finished key cannot make a second draft after restart. */
 export const claimReport = (book: ReportBook, clock: PlanningClock, now: Instant, signal: ReportSignal): ReportClaim => {
   if (signal.kind === "morning") {
     const earlier = book.runs.find((run) => run.key === `morning:${clock.dayOf(now)}`)
@@ -122,14 +114,11 @@ export const claimReport = (book: ReportBook, clock: PlanningClock, now: Instant
   return { kind: "start", book: { ...book, runs: [...book.runs, run] }, run }
 }
 
-/** Resume a durable claim even after its trigger day or meeting has passed. */
 export const resumeReport = (book: ReportBook, key: string): ReportClaim => {
   const run = book.runs.find((entry) => entry.key === key)
   return run === undefined ? { kind: "wait", book } : { kind: run.status === "finished" ? "done" : "resume", book, run }
 }
 
-/** A sweep belongs to one durable claim, so retrying a claim cannot attach a
- * second chat to the same report. */
 export const withSweepSession = (book: ReportBook, key: string, sessionId: string): ReportBook => {
   reportId(sessionId)
   const run = book.runs.find((entry) => entry.key === key)
@@ -179,8 +168,6 @@ const LAST_NIGHT_AT_MOST = 200
 
 const lastNightOf = (lines: readonly string[]): { lastNight?: string[] } => (lines.length === 0 ? {} : { lastNight: lines.slice(0, LAST_NIGHT_AT_MOST).map((line) => boundedProse(line, "last night line", 2_000)) })
 
-/** Accept externally supplied words and proposals as one draft revision. It
- * records them for review; applying anything is a separate Backlog action. */
 export const finishReport = (book: ReportBook, key: string, at: Instant, content: ReportContent): { book: ReportBook; draft: ReportDraft } => {
   const run = book.runs.find((entry) => entry.key === key)
   if (run === undefined) throw new Error(`No report run ${key}.`)
@@ -196,7 +183,6 @@ export const finishReport = (book: ReportBook, key: string, at: Instant, content
   return { book: { runs, drafts }, draft }
 }
 
-/** Brian's edits change only the proposed draft. They never call Backlog. */
 export const editReportDraft = (book: ReportBook, id: string, expectedRevision: number, at: Instant, content: Pick<ReportContent, "recap" | "changes" | "inputs">): ReportBook => {
   const previous = book.drafts.find((draft) => draft.id === id)
   if (previous === undefined) throw new Error(`No report draft ${id}.`)
@@ -256,8 +242,6 @@ const readChange = (value: unknown): ProposedBacklogChange => {
   throw new Error("A proposed Backlog change is malformed.")
 }
 
-/** Action input has one JSON object shape; this parser restores the exact
- * proposed-change union before the draft validator checks published tickets. */
 export const proposedChangesOf = (value: unknown): ProposedBacklogChange[] => {
   if (!Array.isArray(value) || value.length > MAX_CHANGES) throw new Error("A report has too many proposed ticket changes.")
   return value.map(readChange)

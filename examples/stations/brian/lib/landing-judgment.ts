@@ -1,4 +1,3 @@
-// landing-judgment.ts — the one prompt every lane brief carries in place of a leash: how a worker decides whether its finished work lands or holds for a person's eyes. The ruling's text verbatim (2026-09-15); each brief then says what landing and holding is for its lane. Imports nothing; safe anywhere.
 
 export const LANDING_JUDGMENT = [
   "When your work is ready, decide whether to land it or hold it for human eyes. Before you decide, recall shared memory for this repo, this ticket and — on a review — this reviewer, if shared memory is available: a decision that did not hold last time is station you are expected to have.",
@@ -15,7 +14,6 @@ export const LANDING_JUDGMENT = [
   "Either way, file the report with `land` and a one-sentence `why`. The reason is read a week later by the loop that tunes these criteria, so make it the specific fact, not the category: not \"risky\" but \"touches the deadline migration\"; not \"small\" but \"one-line version bump, tests green\".",
 ].join("\n")
 
-/** The seven reasons to hold above, by the name a report files them under, each as a person reads it on the desk. */
 export const HELD_FOR = {
   "reaches-someone": "it reaches someone",
   "bigger-than-ask": "it is bigger than the ask",

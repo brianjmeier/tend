@@ -1,8 +1,3 @@
-/**
- * Carrying a row (h5): what a press means, where a release lands, and the
- * keyboard twin of every gesture. The zones here are plain labels — the
- * hook never learns what they stand for.
- */
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -45,7 +40,6 @@ function Board({ onDrop, zones = ZONES }: { readonly onDrop: (drop: CarryDrop) =
   )
 }
 
-/* The house pattern: query the rendered tree, never a global screen. */
 const gripOf = (key: string) => document.querySelector<HTMLElement>(`[aria-label="Carry ${key}"]`)!
 const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-carry-key="${key}"]`)!
 const plateOf = (label: string) => [...document.querySelectorAll<HTMLElement>("[aria-expanded]")].find((node) => node.textContent?.startsWith(label))!
@@ -83,8 +77,6 @@ describe("carrying a row", () => {
   })
 
   test("a DOM that measures nothing still drops where the hand let go", () => {
-    /* happy-dom gives every box a height of 0: the landing place can only
-       be heard, never measured, and the row the pointer is over is it. */
     expect(rowOfHeight()).toBe(0)
     const drops: CarryDrop[] = []
     render(<Board onDrop={(drop) => drops.push(drop)} />)
@@ -113,7 +105,6 @@ describe("the keyboard twin", () => {
     expect(said()).toContain("Carrying")
     fireEvent.keyDown(gripOf("a"), { key: "ArrowDown" })
     fireEvent.keyDown(gripOf("a"), { key: "Enter" })
-    /* 'a' left the places, so index 1 is past 'b': the end of the group. */
     expect(drops).toEqual([{ key: "a", from: "one", to: "one", before: null }])
   })
 
@@ -137,8 +128,6 @@ describe("the keyboard twin", () => {
   })
 
   test("the move is spoken: the place and the group it is in", () => {
-    /* Crossing into the group above arrives at its near edge — the end —
-       the way the hand would have come into it. */
     render(<Board onDrop={() => {}} />)
     fireEvent.keyDown(gripOf("c"), { key: " " })
     fireEvent.keyDown(gripOf("c"), { key: "ArrowUp", altKey: true })
@@ -205,8 +194,6 @@ describe("what is not a move", () => {
     )
     const grip = container.querySelector("[data-carry-grip]") as HTMLElement
     expect(grip.className).toContain("absolute inset-0 !h-full !w-full")
-    /* Its own sizing still stands ahead of what it is handed, so a caller
-       that hands it nothing keeps the 12px gutter. */
     expect(grip.className).toContain("w-3")
   })
 

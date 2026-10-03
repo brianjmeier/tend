@@ -54,7 +54,6 @@ test("an anchored diagram lands under the anchor by its own extent, aligned as a
 	const beside = fixture();
 	const right = await beside.flowchart({ board: "sheet", source: "flowchart LR\nA[One] --> B[Two]", namespace: "ns", anchor: "plan", relation: "rightOf", gap: 30, alignment: "center" });
 	expect(right.origin.x).toBe(plan.x + plan.w + 30);
-	/* Centring uses the laid-out extent of the diagram, not one box. */
 	const drawn = boxes(beside.patches[0]!);
 	const height = Math.max(...drawn.map((box) => box.y + box.h)) - Math.min(...drawn.map((box) => box.y));
 	expect(right.origin.y).toBe(plan.y + (plan.h - height) / 2);
@@ -97,7 +96,6 @@ test("a self-cycle anchored below a box keeps its bends clear of the anchor", as
 		expect(bend.y).toBeGreaterThanOrEqual(plan.y + plan.h + 10);
 		expect(bend.x).toBeGreaterThanOrEqual(plan.x);
 	}
-	/* The reported origin is the boxes', which sits below the bends the anchor had to clear. */
 	expect(answer.origin.y).toBeGreaterThan(plan.y + plan.h + 10);
 });
 
@@ -120,7 +118,6 @@ test("boardPlace keeps clear of a note beside the anchor and says which side it 
 	expect(answer.side).toBe("rightOf");
 	const placed = patches[0]!.ops[0]!;
 	if (placed.op !== "add" || placed.shape.kind !== "rect") throw new Error("expected a box");
-	/* Moved down past the note, the gap from it: nearer than past its end. */
 	const aside = boardDrawingBounds([{ id: "aside", kind: "text", x: 310, y: 120, text: "an aside the user wrote" }])!;
 	expect(placed.shape).toMatchObject({ x: plan.x + plan.w + 20, y: aside.y + aside.h + 20 });
 });
@@ -165,7 +162,6 @@ test("an occupied absolute origin returns the actual collision-free placement", 
   expect(answer.origin).toEqual({ x: node.x, y: node.y });
 });
 
-/** A chain whose node IDs can all be renamed at once, so one revision rebuilds the whole drawing. */
 const chainShapes = (count: number): Shape[] => {
 	const nodes = Array.from({ length: count }, (_, index): Shape => ({
 		id: `ns:0:node:A${index}`, kind: "rect", x: 100, y: 300 + index * 160, w: 160, h: 90, text: `Node ${index}`,
@@ -215,7 +211,6 @@ test("an insertion at exactly 200 additions patches once with no splitting", asy
 	expect(patches[0]!.ops.filter((op) => op.op === "add")).toHaveLength(200);
 });
 
-/* BD-60: Mermaid is accepted only where it can become separate Board shapes. */
 const sequence = "sequenceDiagram\r\n\tAgent->>Daemon: board.patch  \r\n\tDaemon-->>Agent: revision\r\n";
 
 const mermaidFixture = (shapes: readonly Shape[] = [plan, note]) => {

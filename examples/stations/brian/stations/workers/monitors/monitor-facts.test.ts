@@ -1,9 +1,3 @@
-/**
- * The one chip a Worker wears over its monitors (R1): five chips on a line
- * truncated each other to `mai` / `rework-pr-re`, so the monitors fold into
- * one — quiet while every monitor is fine, worded and amber once one is
- * not, every monitor named in the title either way.
- */
 
 import { describe, expect, test } from "bun:test";
 

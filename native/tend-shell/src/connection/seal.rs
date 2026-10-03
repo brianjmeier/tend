@@ -1,15 +1,3 @@
-//! The seal, the phone's half (the native port of `tend/apps/daemon/src/phone/seal.ts`; that
-//! file is the reference and its comments the design).
-//!
-//!   phone → home   hello    = [1][phone's ephemeral point][fingerprint the phone expects]
-//!   home  → phone  welcome  = [1][home's static point][home's ephemeral point][a sealed empty frame]
-//!
-//! Two P-256 agreements — the phone's ephemeral against the home's static
-//! key, then against the home's ephemeral — feed HKDF-SHA256 salted with
-//! SHA-256 of the transcript (hello ‖ static point ‖ ephemeral point); out
-//! come one AES-256-GCM key per direction. Each direction counts its frames
-//! from zero into the nonce's last eight bytes, so a replayed, dropped, or
-//! reordered frame breaks the seal instead of passing.
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -189,7 +177,6 @@ impl PhoneHello {
 }
 
 
-/// The transcript both ends salt their keys with: hello ‖ static point ‖ ephemeral point.
 fn transcript_of(hello: &[u8], static_point: &[u8], ephemeral_point: &[u8]) -> Vec<u8> {
     let mut transcript = Vec::with_capacity(HELLO_BYTES + 2 * POINT_BYTES);
     transcript.extend_from_slice(hello);
@@ -198,8 +185,6 @@ fn transcript_of(hello: &[u8], static_point: &[u8], ephemeral_point: &[u8]) -> V
     transcript
 }
 
-/// Both directions' keys from the two agreements and the transcript:
-/// `(phone → home, home → phone)`, the order `seal.ts`'s `keysFor` cuts them in.
 fn derive_keys(
     es: &p256::ecdh::SharedSecret,
     ee: &p256::ecdh::SharedSecret,
@@ -225,8 +210,6 @@ fn derive_keys(
 /// harness's mock door speaks it. The mobile shell itself is only ever a
 /// phone; nothing in production constructs one.
 pub struct HomeSeal {
-    /// The home's static key; `EphemeralSecret` because the crate offers no
-    /// other secret with an agreement on it, reused across every hello.
     key: EphemeralSecret,
     static_point: Vec<u8>,
 }
@@ -249,8 +232,6 @@ impl HomeSeal {
         base32_encode(&fingerprint_bytes(&self.static_point))
     }
 
-    /// Read a hello, answer a welcome, hold the line: the home's sealer
-    /// (home → phone) and opener (phone → home). The welcome's proof spends
     /// the sealer's first count, as the phone's `finish` expects.
     pub fn welcome(&self, hello: &[u8]) -> Result<(Vec<u8>, Sealer, Opener), SealBroken> {
         if hello.len() != HELLO_BYTES || hello[0] != SEAL_VERSION {
@@ -281,9 +262,6 @@ impl HomeSeal {
     }
 }
 
-// ---------------------------------------------------------------------------
-// What rides inside: the relay's frames, kinded.
-// ---------------------------------------------------------------------------
 
 const KIND_CONTROL: u8 = 0;
 const KIND_CHUNK: u8 = 1;
@@ -316,9 +294,6 @@ pub fn decode_plain(frame: &[u8]) -> Option<Plain<'_>> {
 mod tests {
     use super::*;
 
-    /// The home's half against the phone's, both in Rust: what the fault
-    /// harness's mock door relies on, and a check that the two halves of the
-    /// port agree with each other the way `seal.ts`'s do.
     #[test]
     fn a_rust_home_welcomes_a_rust_phone_and_both_directions_count_from_zero() {
         let home = HomeSeal::new();
@@ -330,9 +305,7 @@ mod tests {
         assert_eq!(home_opener.open(&up).unwrap(), encode_control("{\"t\":\"req\",\"id\":1}"));
         let down = home_sealer.seal(b"\x01\x00\x00\x00\x01chunk").unwrap();
         assert_eq!(phone_opener.open(&down).unwrap(), b"\x01\x00\x00\x00\x01chunk");
-        /* A replay is not the next frame. */
         assert!(phone_opener.open(&down).is_err());
-        /* Another home's hello is refused, and so is a stranger's welcome. */
         let other = HomeSeal::new();
         assert_eq!(other.welcome(PhoneHello::new(&home.fingerprint()).unwrap().hello()).err().unwrap().0, "the phone expects another home");
         let stranger = PhoneHello::new(&home.fingerprint()).unwrap();
@@ -390,7 +363,6 @@ mod tests {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
-    /// The plain frames `seal.ts` writes and reads, from the one table.
     #[test]
     fn plain_frames_match_the_cross_language_vectors() {
         let cases: serde_json::Value =

@@ -5,20 +5,16 @@ import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { leadWordOf, PRESS_LABEL, prRefOf, type DrawnRow } from "./presentation";
 import type { Press as PressId } from "./view";
 
-/* The row's verbs and how they are pressed: the lead at the line's end, the verbs under the pointer and in ⋯, the press that runs one under its own key, and the hands that open a PR, a url, a session beside the page or the clipboard. */
 
 export type Stage = RegionProps["stage"];
 export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
 export type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly openSession: (id: string) => void; readonly copy: (text: string) => void };
 
-/* Open and Post let held work go, so they wear the one glyph: the work is sent. */
 export const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "send", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
 
-/** A verb on the row: the action it dispatches is its id unless said otherwise. */
 export const verbOn = (row: Pick<DrawnRow, "id">, id: string, label: string, icon: IconName, more: Partial<Pick<Verb, "action" | "input" | "danger" | "title">> = {}): Verb =>
 	({ id, label, icon, action: id, input: { id: row.id }, ...more });
 
-/** The press the row stands on, as the verb it dispatches — with its glyph; Answer is no verb: its lead opens the desk, where the ask is answered. */
 export const leadOf = (row: DrawnRow): Verb | null => {
 	if (row.press === null || row.press === "answer") return null;
 	return verbOn(row, row.press, PRESS_LABEL[row.press], PRESS_ICON[row.press], row.press === "stop" ? { danger: true } : {});
@@ -28,7 +24,6 @@ export const HIT_32 = "relative before:absolute before:-inset-[2px] before:conte
 const LEAD = `w-[104px] ${HIT_32}`;
 const leadWord = (word: string): ReactNode => <span className="flex-1 text-center">{word}</span>;
 
-/** What stands at the line's end: the verb's press; on an Answer row a lead in the same glyph with the desk behind it; on an In review row whose builder opened a PR, Open PR. */
 export const leadPressOf = (row: DrawnRow, lead: Verb | null, controls: Controls, stage: Stage, hands: Hands): ReactNode | undefined => {
 	if (lead !== null) return <VerbPress verb={lead} id={row.id} controls={controls} lead />;
 	if (row.press === "answer") {
@@ -48,7 +43,6 @@ export const leadPressOf = (row: DrawnRow, lead: Verb | null, controls: Controls
 	return undefined;
 };
 
-/** Not now on a listed row; Unmute on a muted one where the lead is not already Unmute. */
 const muteVerbsOf = (row: DrawnRow): Verb[] => {
 	if (!row.isMuted) return [verbOn(row, "notNow", "Not now", "bell_off", { title: "Keep the ticket off the page until you unmute it." })];
 	return row.press === "unmute" ? [] : [verbOn(row, "unmute", "Unmute", "bell_off")];
@@ -56,12 +50,10 @@ const muteVerbsOf = (row: DrawnRow): Verb[] => {
 
 const specLabelOf = (row: DrawnRow): string => (row.isSpecced ? "Spec again" : "Spec");
 
-/** Spec stands: Brian's word that what changed since the spec is no change to it — the ticket is handled at today's text, no worker, no comment. */
 export const keepVerbOf = (row: DrawnRow): Verb => verbOn(row, "keep", "Spec stands", "check", { title: "The spec covers the change: the ticket is handled at today's text, without a worker." });
 
 export const startVerbOf = (row: DrawnRow): Verb => verbOn(row, "start", "Start", "bolt");
 
-/** The verbs under the pointer: Spec and Start where the lead does not already offer them and the lane would take the press, Spec stands on a ticket changed since its spec, Discard beside a draft, Not now or Unmute, Stop in red while the spec worker runs. */
 export const hoverVerbsOf = (row: DrawnRow): Verb[] => [
 	...(row.pending === null && row.press !== "spec" && row.plate !== "notNow" ? [verbOn(row, "spec", specLabelOf(row), "pencil")] : []),
 	...(row.changedSinceSpec && row.pending === null ? [keepVerbOf(row)] : []),
@@ -73,7 +65,6 @@ export const hoverVerbsOf = (row: DrawnRow): Verb[] => [
 
 export const verbKey = (verb: Verb, id: string): string => controlKey(verb.id, id);
 
-/** An action on the ticket, run under its own key. */
 export const dispatchOn = (controls: Controls, id: string) => (action: string, input: object): void => { controls.run(controlKey(action, id), action, input); };
 
 export const runWithWords = (controls: Controls, key: string, action: string, input: object, onSent: (() => void) | undefined): void =>
@@ -106,14 +97,12 @@ export function VerbPress({ verb, id, controls, kind, instruction, onRun, lead =
 	);
 }
 
-/** A press whose answer names a spec conversation: it opens beside the page once Backlog has it. */
 export const openingBeside = (hands: Hands) => (answer: object): string => {
 	const { sessionId } = answer as { sessionId?: unknown };
 	if (typeof sessionId === "string") hands.openSession(sessionId);
 	return "";
 };
 
-/** Spec with me: on a ticket with no spec, nothing waiting on it and no spec worker running — a conversation beside the lane, never over it. */
 export const isSpeccableWithMe = (row: DrawnRow): boolean =>
 	!row.isSpecced && row.pending === null && row.draft === null && row.sessions.spec?.running !== true && row.plate !== "notNow";
 
@@ -125,7 +114,6 @@ const verbItemsOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuItem[
 	...specWithMeItemsOf(row, controls, hands),
 ];
 
-/** The row's ⋯ in three groups: its verbs and Spec with me · Open in Linear / Open #PR · Copy id. */
 export const rowMenuOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuEntry[] => {
 	const pr = prRefOf(row);
 	return menuGroups(

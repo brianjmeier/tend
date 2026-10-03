@@ -1,5 +1,4 @@
 #!/bin/bash
-# PR #307 visual tour: a fresh isolated world (sections 01–10: the kit k7, state r8; section 11: TEND_KIT=$SP/k8 TEND_RUN=$SP/r9, with the phone page rebuilt from ae9b7392), its daemon (from /home/user/wt-307), the live harness on :5207 and the phone gateway on :7420.
 set -e
 SP=/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad; K=${TEND_KIT:-$SP/k7}
 export TEND_RUN=${TEND_RUN:-$SP/r8} TEND_REPO=/home/user/wt-307 TEND_MOBILE_DIST=$K/mobile-dist TEND_GATEWAY_BIND=127.0.0.1

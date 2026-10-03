@@ -1,4 +1,3 @@
-/** Two owned daemon processes and their real Unix transport; no installed app or SSH host. */
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -7,15 +6,7 @@ import type { StationLoadReceipt } from "../../packages/tend/src/index"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
-/* The mac authority's grant limit for the round trip: the fewest grants
-   that leave room for the published child, the live generation and the
-   next one, so the generations run the authority at its limit. */
 const DEFAULT_TEST_GRANTS = 4
-/* The round trip's hang bound. Publication waits finish on a terminal
-   response or daemon exit, while this test timeout catches a live daemon
-   that never progresses. The default six-generation run has taken 163 s
-   alone, so loaded five-shard CI gets a six-minute bound. The full-size
-   opt-in run (TEND_TEST_PUBLICATION_GENERATIONS=260) keeps fifteen minutes. */
 const publicationRoundTripBudgetMs = process.env.TEND_TEST_PUBLICATION_GENERATIONS === undefined ? 360_000 : 900_000
 const peer = "brian@dev.internal"
 const terminal = 'const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};'
@@ -92,8 +83,6 @@ let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>pro
 }
 
 test("offline authored publication survives two daemon restarts and a lost acknowledgement with actual remote activation", async () => {
-  /* Leave enough of the test's existing timeout for owned-daemon cleanup and
-     diagnostics, without giving any individual publication phase a new limit. */
   const diagnosticDeadline = Date.now() + publicationRoundTripBudgetMs - 20_000
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-round-trip-"))
   const macState = join(root, "mac-state"), macStations = join(root, "mac-stations"), remoteState = join(root, "dev-state"), remoteStations = join(root, "dev-stations")
@@ -120,9 +109,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       if (exited !== 0) throw new Error(`${argv[0]!.split("/").at(-1)} exited ${String(exited)} (${child.signalCode ?? "no signal"}) on stop:\n${stderr.slice(-4000)}`)
     } }
     owned.add(processOwner)
-    /* The mac fixture reconciles and polls the devbox once before it serves,
-       and that poll is bounded by the channel client's request timeout, so
-       readiness waits well past one timed-out round trip. */
     const readyBy = Date.now() + 60_000
     while (Date.now() < readyBy) {
       const response = await fetch("http://tend.local/v1/health", { unix: socket }).catch(() => undefined)
@@ -137,10 +123,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
   const startRemote = () => start([join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", remoteSocket, "--state-directory", remoteState,
     "--stations-directory", remoteStations, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
   const startMac = () => start([worker], macSocket)
-  /* A daemon that never answers is a failure with a name, not a 15-minute
-     wait: every call is bounded well above the slowest honest answer (a
-     generation batch takes about a second). Bun's unix fetch ignores an
-     abort signal, so the bound is a race. */
   const rpc = async (name: string, input: unknown, headers: Record<string, string> = {}, socket = remoteSocket) => {
     const where = `rpc ${name} on ${socket === macSocket ? "mac" : "devbox"}`
     const answer = fetch(`http://tend.local/v1/rpc/${name}`, { unix: socket, method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(input) })
@@ -179,9 +161,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       })
       return Promise.race([work, exited(currentMac, "mac"), exited(currentDevbox, "devbox")])
     }
-    /* A 500 means custody is still progressing on the relay. Keep the last
-       answer so a stalled relay names the request and its durable authority
-       state before the whole-test timeout loses the fixture. */
     const awaitPublication = async (input: Record<string, unknown>, invocationId: (attempt: number) => string, intervalMs: number) => {
       let last: Awaited<ReturnType<typeof rpc>> | undefined
       for (let attempt = 0;; attempt++) {
@@ -191,12 +170,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
         await whileDaemonsAlive(Bun.sleep(intervalMs))
       }
     }
-    /* The mac's relay polls the devbox's custody every 50 ms, and a publish
-       that lands inside a pass is told "Publication custody is busy" (500).
-       A lone publish whose answer is the finding is made between passes:
-       the relay is held in its pause (the fixture writes `relayHeld` once
-       its pass has ended), the one call is made with its own invocation
-       id, and the relay is released. */
     const answered = async (input: Record<string, unknown>, invocationId: string) => {
       const untilMarker = async (present: boolean, last?: Awaited<ReturnType<typeof rpc>>) => {
         while ((await Bun.file(relayHeld).exists()) !== present) {
@@ -258,10 +231,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       if (local) await writeFile(interruptRetirement, "armed")
       let answer = await whileDaemonsAlive(rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` }))
       if (local) {
-        /* The mac's relay takes the request up on its own poll and retires
-           the remote activation before the exchange it was told to fail.
-           That is background work on a real daemon; wait for its marker and
-           stop at once if the daemon dies instead. */
         while (!(await Bun.file(retired).exists())) {
           if (mac.child.exitCode !== null) throw new Error(`the mac daemon exited ${mac.child.exitCode} before retiring the remote activation:\n${(await mac.errors).slice(-2000)}`)
           if (Date.now() >= diagnosticDeadline) throw await convergenceTimeout(`remote retirement marker for ${requestId}`, answer)
@@ -304,20 +273,10 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const historicalRefusal = await awaitPublication(stale, attempt => attempt === 0 ? "historical-refusal" : `historical-refusal-${attempt - 1}`, 25)
     expect(historicalRefusal.status, historicalRefusal.text).toBe(400)
     expect(historicalRefusal.value).toEqual(refusal.value)
-    /* Every generation is a real activation on the sidecar — a station build —
-       so the round trip crosses the authority's grant limit at a small limit
-       by default (4 grants, 6 generations): more grants are issued over the
-       run than the limit holds at once, so each generation's grant comes
-       from a retired one. The 256-grant inventory itself is proven in
-       remote-source-publication-authority.test.ts; the full-size proof is
-       TEND_TEST_PUBLICATION_GRANTS=256 TEND_TEST_PUBLICATION_GENERATIONS=260
-       and takes about eleven minutes. */
     const grantLimit = Number(process.env.TEND_TEST_PUBLICATION_GRANTS ?? DEFAULT_TEST_GRANTS)
     const generationCount = Number(process.env.TEND_TEST_PUBLICATION_GENERATIONS ?? 6)
     let liveSession: Awaited<ReturnType<typeof rpc>> | undefined, archivedSession: Awaited<ReturnType<typeof rpc>> | undefined
     let activations = 0, generations: Awaited<ReturnType<typeof rpc>> | undefined
-    /* At least two batches, so the sessions spawned after the first live
-       through the rest; at most ten generations per call. */
     const batchSize = Math.min(10, Math.ceil(generationCount / 2))
     for (let startOrdinal = 1; startOrdinal <= generationCount; startOrdinal += batchSize) {
       const batchCount = Math.min(batchSize, generationCount - startOrdinal + 1)
@@ -345,7 +304,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     }
     if (generationCount > 256) expect(generations!.value.nextOrdinal).toBeGreaterThan(256)
     expect(activations).toBe(generationCount)
-    /* The limit was crossed: more grants issued than it holds, never more held. */
     expect(generations!.value.nextOrdinal - 1).toBeGreaterThan(grantLimit)
     expect(generations!.value.issued).toBeLessThanOrEqual(grantLimit)
     expect(generations!.value.issued).toBeLessThanOrEqual(256)
@@ -364,8 +322,6 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect((await rpc("sessions.archived", {}, {}, macSocket)).value.sessions.some((session: { id: string }) => session.id === archivedSession!.value.id)).toBe(true)
     expect((await answered({ ...returnedRemote.input, write: false }, "post-generations-replay")).value).toEqual(returnedRemote.receipt)
   } catch (error) {
-    /* The body's failure is the finding; a daemon that also refused to stop
-       is reported beside it, never instead of it. */
     const survivors = [...owned]
     const results = await Promise.allSettled(survivors.map(process => process.stop()))
     const cleanup = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])

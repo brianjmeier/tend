@@ -34,9 +34,6 @@ const temporaryRoot = () => temporary.create("tend-stations-")
 const temporary = temporaryDirectories()
 
 
-/** Node's open, handed to one collection: the file `matches` picks runs
- *  `onClose` just after the collection closes it — the moment between a
- *  file's read and the next that a concurrent writer can land in. */
 const swapOnClose = (matches: (path: string) => boolean, onClose: () => Promise<void>): TransferFilesystem => ({
   open: (async (path: Parameters<typeof open>[0], flags?: Parameters<typeof open>[1], mode?: Parameters<typeof open>[2]) => {
     const handle = await open(path, flags, mode)
@@ -319,8 +316,6 @@ describe("the directory fingerprinter", () => {
   test("a symlinked station directory shares the ui root its view builds against", async () => {
     const root = await temporaryRoot()
     const stations = join(root, "stations")
-    /* The link's target lives under its own parent, so the ui directory
-       beside the stations root is not the one beside the target. */
     const source = await stationDirectory(
       join(root, "elsewhere", "versions"),
       "planner",
@@ -346,9 +341,6 @@ describe("the directory fingerprinter", () => {
     const afterSource = await buildStationViewModule(viewPath)
     const after = await collectStationTransferSnapshotInProcess(directory)
 
-    /* The builder resolved the ui beside the stations root; discovery
-       carried and hashed that same file rather than one beside the link's
-       target — where nothing exists at all. */
     expect(beforeSource).toContain("one")
     expect(afterSource).toContain("two")
     expect(
@@ -519,7 +511,6 @@ describe("the directory fingerprinter", () => {
     expect(restored.whole).not.toBe(dangling.whole)
     expect(dangling.activation).toBe(present.activation)
     expect(restored.activation).toBe(present.activation)
-    // The hashes and completion are the contract; this only bounds a stalled runner.
   }, 30_000)
 
   test("an edited file changes both fingerprints", async () => {
@@ -1239,7 +1230,6 @@ describe("station transfer files", () => {
       JSON.stringify({ name: "swap-pkg", main: "./b.ts" }),
     )
     let swapped = false
-    /* The collection's own open: closing the named file swaps its neighbour. */
     const swapping = swapOnClose((path) => path.endsWith("/swap-pkg/a.ts") && !swapped, async () => {
       await rename(replacement, manifest)
       swapped = true
@@ -1252,13 +1242,6 @@ describe("station transfer files", () => {
   })
 
   test("every SDK specifier stays external even when a neighboring tsconfig maps it onto disk", async () => {
-    /* The live shape that once crash-looped the daemon: install-station-types
-       writes a tsconfig whose `paths` map `tend/agents` to a generated .d.ts
-       OUTSIDE the station directory. If a specifier is served by the runtime
-       but missing from DAEMON_SDK_SPECIFIERS, the transfer graph resolves it
-       through that mapping into files it can never project — and the whole
-       snapshot dies as "changed". One list, all three entries, or the fence
-       leaks. */
     const root = await temporaryRoot()
     const tree = join(root, "setup")
     const stations = join(tree, "stations")
@@ -1297,8 +1280,6 @@ describe("station transfer files", () => {
     )
 
     const snapshot = await collectStationTransferSnapshotInProcess(directory)
-    /* The declarations answer the editor, never the transfer: no mapped
-       file crosses into the snapshot. */
     expect(
       snapshot.files.some((file) => file.path.includes(".d.ts")),
     ).toBe(false)
@@ -1333,7 +1314,6 @@ describe("station transfer files", () => {
       JSON.stringify({ name: "transcript-pkg", main: "./b.ts" }),
     )
     let swapped = false
-    /* The collection's own open: closing the named file swaps its neighbour. */
     const swapping = swapOnClose((path) => path.endsWith("/transcript-pkg/a.ts") && !swapped, async () => {
       await rename(replacement, manifest)
       swapped = true
@@ -1731,7 +1711,6 @@ describe("station transfer files", () => {
     const expected = await collectTestTransferSnapshot(directory, runtime)
     await writeFile(replacement, generation("B"))
     let swapped = false
-    /* The collection's own open: closing the named file swaps its neighbour. */
     const swapping = swapOnClose((path) => path.endsWith("/shared-alias.ts") && !swapped, async () => {
       await rename(replacement, shared)
       swapped = true

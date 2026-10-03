@@ -85,7 +85,6 @@ const changeOne = async (world: ApplyWorld, input: ApplyReportInput, change: Rep
 	}
 }
 
-/** Applies only a pressed, edited report, one change at a time, retaining durable receipts before a request is settled. */
 export const applyReport = async (world: ApplyWorld, input: ApplyReportInput, published: readonly Item[], sourceName: string, publishedAt: number): Promise<ApplyReportResult> => {
 	const file = await load(world)
 	const outcomes: ApplyReportOutcome[] = []

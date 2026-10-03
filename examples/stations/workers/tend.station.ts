@@ -20,9 +20,6 @@ import { boundedDisplayName, identityFromDisplayName } from "./display-name"
 import { createCommandRunner } from "./command"
 import { isLinearIdentifier } from "./linear-data"
 
-/* Workers are conversations now (chat-surface S6): the ticket's goal is
-   the first prompt, and the daemon holds the pi child — the chat surface
-   replaces the terminal for agents; terminals stay for shells. */
 const conversationFor = (ticket: LinearTicket): ConversationSpawnDetails => ({
   prompt: `Work on Linear ticket ${ticket.identifier}: ${ticket.title}. Drive it to done.`,
 })
@@ -35,8 +32,6 @@ const identifierFrom = (displayName: string): string | undefined => {
   return isLinearIdentifier(identity) ? identity : undefined
 }
 
-/* The project is a place, not a fact: it files the worker under its
-   section in the view instead of riding the card as a chip. */
 const cardFor = (ticket: LinearTicket): WorkerCard => ({
   title: "working",
   chips: [ticket.identifier],
@@ -102,14 +97,6 @@ export const synchronizeWorkers = async (
   for (const id of sessionsToArchive) await tend.sessions.archive(id)
 }
 
-/* A worker started by hand (WB-01): the page's + and Delegate… on a
-   whiteboard shape both answer this action. The goal is the first prompt;
-   the shape the intake was opened from, if any, is the spawn's link — the
-   daemon writes the session and the link in one accept, so a shape that
-   cannot take the card refuses the spawn speakably and nothing is
-   launched or drawn. The Linear loop leaves such a session alone: its
-   name stands under `by hand`, never a ticket identifier — even when the
-   goal itself names one. */
 export type Delegation = { goal: string; link?: SpawnLink }
 
 const delegationInput: ActionInputSchema = {
@@ -125,14 +112,8 @@ const delegationInput: ActionInputSchema = {
   },
 }
 
-/** A hand-started worker's identity, in the slot a ticket's identifier
- *  takes: `by hand · <goal's first line>`. The words are not a Linear
- *  identifier, so the loop's `identifierFrom` never claims the session —
- *  a goal that itself begins `TEN-9 · …` is still the person's worker, not
- *  the ticket's — and the name reads as what it is beside `TEN-15 · …`. */
 export const MANUAL_WORKER_IDENTITY = "by hand"
 
-/** The goal's first line under the manual identity, bounded like a ticket's name. */
 const displayNameForGoal = (goal: string): string =>
   boundedDisplayName(MANUAL_WORKER_IDENTITY, goal.split("\n")[0]!.trim())
 

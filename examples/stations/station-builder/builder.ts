@@ -1,9 +1,3 @@
-/**
- * The builder's owner — one per activation, holding the drafts it knows and
- * composing three ordinary things: copying files, the preview compiler, and
- * the approved `tend.stations.load`. It invents no workflow: a draft is a
- * directory, its state is what the compiler and the load receipt said.
- */
 import { createHash } from "node:crypto"
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, join, relative, sep } from "node:path"
@@ -15,9 +9,7 @@ import { ENTRY, declaredIdOf, declaredTitleOf, identityStartOf, listTemplates, w
 import type { BuilderDraw, CompileFacts, DraftRow, TemplateRow } from "./types"
 
 export type BuilderConfiguration = {
-  /** Every subdirectory holding `tend.station.ts` is a template; null offers none. */
   readonly templatesRoot: string | null
-  /** Where drafts are written as ordinary source, one directory per station id. */
   readonly draftsRoot: string
   readonly compile: Compiler
 }
@@ -25,7 +17,6 @@ export type BuilderConfiguration = {
 export type CreateInput = { readonly id: string; readonly template: string; readonly title?: string }
 export type ActivateInput = { readonly id: string; readonly requestId?: string }
 
-/** What `tend.stations.load` accepts as a request identity. */
 export const wellFormedRequestId = /^[A-Za-z0-9_-]{1,128}$/
 
 const speakably = (message: string): never => {
@@ -46,11 +37,6 @@ const exists = async (path: string): Promise<boolean> => {
 
 const escapePattern = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-/** The copied entry with the template's literal id — and the title, when
- *  one is asked for — replaced inside the value it default-exports; a card
- *  word or an action title earlier in the file is left alone. A template
- *  whose exported value names its id another way is copied byte for byte;
- *  `declaredId` tells the author. */
 export const rewriteIdentity = (entrySource: string, templateId: string, id: string, title: string | undefined): string => {
   const start = identityStartOf(entrySource)
   let identity = entrySource.slice(start)
@@ -59,10 +45,6 @@ export const rewriteIdentity = (entrySource: string, templateId: string, id: str
   return entrySource.slice(0, start) + identity
 }
 
-/** One digest over a draft's tree — every file's path and bytes, sorted,
- *  `node_modules` left out as the copy leaves it out. This records the
- *  source an attempt started with; it never decides whether to abandon an
- *  unresolved request after the author edits that source. */
 export const digestOf = async (directory: string): Promise<string> => {
   const hash = createHash("sha256")
   const files: string[] = []
@@ -83,7 +65,6 @@ export const digestOf = async (directory: string): Promise<string> => {
   return hash.digest("hex")
 }
 
-/** One word for the facts a draft has accumulated, in the order they bind. */
 export const stateOf = (facts: Pick<DraftRow, "compile" | "activation" | "failure">): DraftRow["state"] => {
   if (facts.compile?.status === "failed") return "compile-failed"
   if (facts.failure !== null) return "activation-failed"
@@ -124,9 +105,6 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return own.find(attempt => attempt.receipt !== null) ?? own[0]
   }
 
-  /** Directories on disk the map does not know: a draft written before
-   *  this activation, or by hand. Publication history restores their facts,
-   *  even when an unresolved request's source has since been removed. */
   const scan = async (): Promise<void> => {
     await mkdir(config.draftsRoot, { recursive: true })
     const saved = history.read()
@@ -164,8 +142,6 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return drafts.get(id) ?? speakably(`No draft "${id}" — create one first.`)
   }
 
-  /** The entry as it is now — the author edits drafts between actions, so
-   *  what it declares is read again rather than remembered. */
   const refreshed = async (row: DraftRow): Promise<DraftRow> => {
     const entry = await readFile(join(row.directory, ENTRY), "utf8").catch(() => null)
     if (entry === null) return row
@@ -246,8 +222,6 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
       input: { requestId, source: { machine: "local", directory: row.directory }, destinationName: id, operation: { kind: "create" } },
       digest, receipt: null, failure: null,
     }
-    // Committed before dispatch; neither a rejected call nor process death
-    // can make the next owner mint another identity automatically.
     history.begin(attempt)
     set({ ...row, compile })
     return attempt
@@ -263,8 +237,6 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
       await draw()
       throw error
     }
-    // A local save failure leaves the original intent recoverable. Do not
-    // turn it into a daemon refusal or report success before it is saved.
     history.settle(attempt.input.requestId, { receipt })
     await draw()
     return receipt
@@ -285,8 +257,6 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     if (current !== undefined && current.receipt !== null) {
       speakably(`The draft "${id}" is already active as station "${current.receipt.stationId}" (request ${current.input.requestId}); changing a published station is operation "replace", which this builder does not offer.`)
     }
-    // Recovery comes before reading or compiling today's (possibly edited
-    // or deleted) source. The daemon owns the admitted capture.
     return publish(current ?? await prepareAttempt(id, requestId ?? `create-${id}-${crypto.randomUUID()}`))
   })
 
@@ -303,7 +273,6 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return { id, directory: row.directory, published: row.activation?.stationId ?? null }
   })
 
-  /** The drafts root exists before a conversation is given it as a cwd. */
   const ensureRoot = async (): Promise<string> => {
     await mkdir(config.draftsRoot, { recursive: true })
     return config.draftsRoot

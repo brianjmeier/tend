@@ -1,9 +1,3 @@
-// database-config.ts — a clone pointed at a Pantry database, and the gate
-// that keeps that pointing out of its commits. The write is the adapter's
-// keys in its env file, every other line kept, under one marker line naming
-// the lease, and the clone's baseline so ending a lease puts the file back;
-// the gate reads the Worker's diff for a local `project_id` or
-// port in `supabase/config.toml`, or a changed adapter key in a tracked file.
 
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,8 +20,6 @@ const readOrMissing = async (path: string): Promise<string | undefined> => {
 	}
 };
 
-/** A clone's original env keys, and the recognized current and intended next
- *  Pantry lines. Taken once per clone, before the first write. */
 export type CloneBaseline = {
 	clone: string;
 	file: string;
@@ -35,7 +27,6 @@ export type CloneBaseline = {
 	keys: Record<string, { original: string[]; written: string[] }>;
 };
 
-/** The env file one configure writes, and the baseline that undoes every configure so far. */
 export type DatabaseConfigPlan = { path: string; text: string; configured: Configured; baseline: CloneBaseline };
 
 const linesOf = (lines: readonly string[], key: string): string[] => lines.filter((line) => keyOf(line) === key);
@@ -44,9 +35,6 @@ const isPantrys = (lines: readonly string[], key: string, written: readonly stri
 	return held.length === 1 && written.includes(held[0]!);
 };
 
-/** The adapter's keys for `lease` in `clone`: earlier values of those keys and
- *  earlier marker lines go, everything else stays. `baseline` is the clone's
- *  from an earlier configure; without one, this configure takes it. */
 export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, baseline?: CloneBaseline): Promise<DatabaseConfigPlan> => {
 	const path = join(clone, adapter.file);
 	const before = await readOrMissing(path);
@@ -73,7 +61,6 @@ export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter
 
 export const writeDatabaseConfig = (plan: DatabaseConfigPlan): Promise<void> => writeFile(plan.path, plan.text, { mode: 0o600 });
 
-/** Where a recorded clone stands: gone, carrying Pantry's marker, or without it. */
 export const cloneStateOf = async (baseline: CloneBaseline): Promise<"missing" | "marked" | "clean"> => {
 	const isThere = await stat(baseline.clone).then(() => true, (error: unknown) => {
 		if (isMissing(error)) return false;
@@ -84,10 +71,6 @@ export const cloneStateOf = async (baseline: CloneBaseline): Promise<"missing" |
 	return (text ?? "").split("\n").some((line) => line.startsWith(MARKER)) ? "marked" : "clean";
 };
 
-/** Put the clone back to its baseline: each key still holding a line Pantry
- *  wrote gets its original lines back (a key someone edited since is left
- *  alone), Pantry's marker goes, and a file Pantry created is deleted when
- *  nothing else is left in it. */
 export const restoreDatabaseConfig = async (baseline: CloneBaseline): Promise<void> => {
 	const path = join(baseline.clone, baseline.file);
 	const text = await readOrMissing(path);
@@ -116,7 +99,6 @@ const changedLines = (diff: string | undefined): string[] =>
 const git = (runner: ManagedCommandRunner, root: string, ...argv: string[]) =>
 	runner.run(["git", "-C", root, ...argv], { source: "workers.database-drift" });
 
-/** What the Worker's diff is measured from: where it left the default branch, else its last commit. */
 const baseOf = async (runner: ManagedCommandRunner, root: string): Promise<string> => {
 	for (const upstream of ["origin/HEAD", "@{upstream}"]) {
 		const merged = await git(runner, root, "merge-base", "HEAD", upstream);
@@ -128,7 +110,6 @@ const baseOf = async (runner: ManagedCommandRunner, root: string): Promise<strin
 const isTracked = async (runner: ManagedCommandRunner, root: string, file: string): Promise<boolean> =>
 	(await git(runner, root, "ls-files", "--error-unmatch", "--", file)).exitCode === 0;
 
-/** Each local database change the clone at `root` would commit, as a sentence; none when clean. */
 export const databaseConfigDrift = async (runner: ManagedCommandRunner, root: string, adapter: DatabaseAdapter | undefined): Promise<string[]> => {
 	const base = await baseOf(runner, root);
 	const drift: string[] = [];

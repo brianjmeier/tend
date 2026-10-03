@@ -1,10 +1,3 @@
-/**
- * The column, sorted (stations, decided): a person drags a station up and
- * down the column to say what order their stations stand in. The gesture is
- * the kit's carry — the column only says what it holds and what a drop means
- * — and the phone's Home, stack navigation rather than a column, never draws
- * a handle.
- */
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"

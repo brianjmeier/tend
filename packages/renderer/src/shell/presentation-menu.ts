@@ -3,7 +3,6 @@ import type { TendBoardStation, TendClientPort } from "../../../protocol/src/cli
 import type { MenuItem } from "../../../kit/src/index"
 import { isMenuOpening, type ContextMenuAction, type ContextMenuEntry } from "../../../protocol/src/presentation"
 
-/** Runs of entries sharing one author's group key, in the author's order. */
 const groupsOf = <T>(entries: readonly ContextMenuEntry[], itemOf: (entry: ContextMenuEntry) => T): T[][] => {
   const groups: T[][] = []
   entries.forEach((entry, index) => {
@@ -13,8 +12,6 @@ const groupsOf = <T>(entries: readonly ContextMenuEntry[], itemOf: (entry: Conte
   return groups
 }
 
-/** Optimistic controls belong to the renderer; labels and actions belong to the author.
- *  An entry that `opens` is handed to the station's own view by its opaque key. */
 export function usePresentationMenu(
   station: TendBoardStation,
   dispatch: TendClientPort["dispatchAction"],

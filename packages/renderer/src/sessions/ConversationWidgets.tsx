@@ -6,11 +6,6 @@ import type { ConversationContentRef, ConversationWidget } from "../../../protoc
 export const hasConversationWidgets = (widgets: readonly ConversationWidget[], placement: "aboveEditor" | "belowEditor", deferred: ConversationContentRef | undefined): boolean =>
   widgets.some(widget => widget.placement === placement) || (placement === "aboveEditor" && deferred !== undefined)
 
-/** Placement and the fold — one Plate per widget, named by the heading the
- *  extension printed or else by the key it chose, folded by key so a
- *  revived epoch keeps the reader's choice. The existing host owns
- *  snapshots and full-content reads; the component under the fold is the
- *  authored one, default or overridden. */
 export function ConversationWidgets({ widgets, placement, component, sessionId, epoch, deferred, onOpen }: {
   readonly widgets: readonly ConversationWidget[]
   readonly placement: "aboveEditor" | "belowEditor"

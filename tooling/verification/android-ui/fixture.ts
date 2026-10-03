@@ -1,4 +1,3 @@
-/** Isolated Android native launcher proof. The emulator never receives a production credential. */
 import { createHash, randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { brotliDecompressSync } from "node:zlib"
@@ -36,7 +35,6 @@ export const emulatorRelayOrigin = (hostOrigin: string) => {
 }
 export const serials = (output: string) => new Set(output.split(/\r?\n/).slice(1).map(line => /^([^\s]+)\s+device(?:\s|$)/.exec(line)?.[1]).filter((value): value is string => !!value))
 export const listedSerials = (output: string) => new Set(output.split(/\r?\n/).slice(1).map(line => /^([^\s]+)\s+(?:device|offline|unauthorized)(?:\s|$)/.exec(line)?.[1]).filter((value): value is string => !!value))
-/** UIAutomator gives each WebView descendant its own package, so scope at the node. */
 const qaNodes = (xml: string, packageName: string): Record<string, string>[] => {
   const nodes: Record<string, string>[] = []
   for (const match of xml.matchAll(/<node(?=\s|>)(?:"[^"]*"|'[^']*'|[^'">])*>/g)) {
@@ -76,7 +74,6 @@ export const checkedLookupReceipts = (receipts: readonly LookupReceipt[], before
   if (received.length !== 1 || received[0]?.status !== 404) throw new Error(`Expected one private relay lookup refusal, got ${JSON.stringify(received)}`)
   return received
 }
-/** A narrow loopback door makes the launcher's exact private lookup observable. */
 export const createLookupHandler = (relayOrigin: string, upstream: (request: Request) => Promise<Response> = fetch) => {
   emulatorRelayOrigin(relayOrigin)
   const receipts: LookupReceipt[] = []
@@ -153,8 +150,6 @@ const androidEnv = (run: string): NodeJS.ProcessEnv => {
   mkdirSync(cargo, { mode: 0o700 })
   const copied = Bun.spawnSync(["cp", "-cR", cargoRegistry, cargo], { stdout: "pipe", stderr: "pipe" })
   if (copied.exitCode !== 0) throw new Error(`Could not clone installed Cargo registry: ${copied.stderr.toString()}`)
-  // This Tauri plugin writes generated Android API files into its crate source.
-  // The private copy can discard a stale API from another build without touching ~/.cargo.
   const generated = join(cargo, "registry/src/index.crates.io-1949cf8c6b5b557f/tauri-plugin-barcode-scanner-2.4.5/android/.tauri")
   if (existsSync(generated)) {
     const removed = Bun.spawnSync(["rm", "-rf", generated], { stdout: "pipe", stderr: "pipe" })
@@ -168,7 +163,6 @@ const androidEnv = (run: string): NodeJS.ProcessEnv => {
 const call = (command: Command, run: string, env: NodeJS.ProcessEnv, name: string, args: string[], timeout: number, signal?: AbortSignal, cwd = run) =>
   command(args, { cwd, env, log: join(run, name + ".log"), timeout, capture: true, signal })
 
-/** Verify the actual APK contains the exact prepared launcher and its private origin. */
 export async function verifyEmbeddedLauncher(run: string, apk: string, bootstrap: string, packageName: string, env: NodeJS.ProcessEnv, command: Command = execute, signal?: AbortSignal) {
   const config = JSON.parse((await call(command, run, env, "embedded-config", ["unzip", "-p", apk, "assets/tauri.conf.json"], 30, signal)).stdout)
   if (config.identifier !== packageName || config.build?.frontendDist !== bootstrap) throw new Error("APK embedded Tauri config does not bind the QA package and bootstrap")
@@ -194,7 +188,6 @@ export async function verifyEmbeddedLauncher(run: string, apk: string, bootstrap
   return { launcherSha256: createHash("sha256").update(source).digest("hex"), embeddedAssetSha256: createHash("sha256").update(matches[0]!).digest("hex") }
 }
 
-/** Preparation binds one immutable first-party snapshot and one QA bootstrap flavor. */
 export async function prepare(run: string, source: string, relayOrigin: string, packageName: string, env: NodeJS.ProcessEnv, command: Command = execute, signal?: AbortSignal) {
   const relay = new URL(relayOrigin)
   if (relay.protocol !== "http:" || relay.hostname !== "10.0.2.2" || !relay.port || relay.pathname !== "/" || relay.search || relay.hash || relay.username || relay.password) throw new Error("QA bootstrap requires the exact emulator host alias and an explicit port")
@@ -257,7 +250,6 @@ export async function build(run: string, prepared: Awaited<ReturnType<typeof pre
 
 const adbArgs = (adb: string, device: Device, ...args: string[]) => [adb, "-s", device.serial, ...args]
 type EmulatorChild = { pid: number; exitCode: number | null }
-/** Every destructive or exception-path ADB operation gets a fresh child PID, console-port and AVD check. */
 export async function checkOwnedAdb(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
   name: string, command: Command = execute): Promise<"owned" | "child-exited" | "ownership-lost"> {
   if (child.exitCode !== null) return "child-exited"
@@ -280,7 +272,6 @@ export async function ownedAdbOperation(run: string, env: NodeJS.ProcessEnv, adb
   await call(command, run, env, `${device.formFactor}-${name}`, adbArgs(adb, device, ...args), timeout)
   return "ran"
 }
-/** Gate a target mutation immediately before issuing it; never target a reused serial. */
 export async function ownedAdbCommand(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
   name: string, args: string[], timeout: number, signal?: AbortSignal, command: Command = execute) {
   const owner = await checkOwnedAdb(run, env, adb, device, child, name, command)
@@ -354,7 +345,6 @@ export async function runDevice(run: string, device: Device, packageName: string
     await waitFor(async () => launcherVisible(await uiXml(run, env, adb, device, child, packageName, "launcher", outcome, signal, command), packageName), 30_000, signal)
     outcome.launcher = true
     outcome.screenshots.push(await screenshot(run, env, adb, device, "launcher", signal, command))
-    // Deliberately invalid: exercises the deployment lookup through 10.0.2.2 without issuing a device credential.
     const xml = await uiXml(run, env, adb, device, child, packageName, "before-code", outcome, signal, command)
     const [x, y] = launcherCodeCenter(xml, packageName)
     const lookupBefore = receipts().length
@@ -392,7 +382,6 @@ export async function runDevice(run: string, device: Device, packageName: string
   return outcome
 }
 
-/** Build first, then start only private services and explicitly owned emulator serials. */
 export async function runFixture(inputs: Inputs) {
   const run = resolve(inputs.run), source = resolve(inputs.source), bundle = resolve(inputs.bundle)
   if (!isAbsolute(inputs.run) || !run.startsWith("/private/tmp/") || existsSync(run)) throw new Error("Use a new absolute /private/tmp run directory")

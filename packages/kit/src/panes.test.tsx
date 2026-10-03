@@ -1,11 +1,3 @@
-/**
- * The header's state slot (design audit 2026-09-05, TDA-01; D-17): a
- * failure is a state of the thing the header names, so it stands in the
- * header's state slot — dot · word · the verb that recovers it — never a
- * red heading or a strip under the header. The sentence behind the word
- * opens on press, so touch and the keyboard reach what hover's tooltip
- * shows; the sidebar wears the same dot beside its count as the cue.
- */
 
 import "../../renderer/test-support/test-dom"
 
@@ -84,9 +76,6 @@ describe("the header state slot", () => {
     expect(retry.getAttribute("aria-busy")).toBe("true")
     fireEvent.click(retry)
     expect(pressed).toEqual(["retry", "default"])
-    /* Busy is not disabled: a disabled press drops the person's focus to
-       the body in a real browser, and the answer must land under their
-       hand. The press stays focusable while it refuses the second press. */
     expect(retry.disabled).toBe(false)
     retry.focus()
     expect(document.activeElement).toBe(retry)
@@ -107,8 +96,6 @@ describe("the header state slot", () => {
 
   test("on the phone the opened sentence pins to the screen's gutter instead of hanging off the slot's edge", () => {
     const view = render(<HeaderState phone state="broken" word="view crashed" sentence="Cannot read properties of undefined (reading 'length')" />)
-    /* The slot stands 45px in from the left of a 390px screen; a card
-       hung from its right end would run off the left edge. */
     slot().getBoundingClientRect = () =>
       ({ left: 45, right: 329, top: 10, bottom: 34, width: 284, height: 24, x: 45, y: 10, toJSON: () => ({}) }) as DOMRect
 
@@ -167,10 +154,6 @@ describe("the header state slot", () => {
     expect(header.textContent).toContain("Pull requests")
   })
 
-  /* UX-09-3: a recovery clears the slot — and the press the person was
-     holding with it. The focus is handed on, never dropped to the body:
-     to the home the slot names, else to the title of the header it stood
-     in, so the next Tab goes on from where the slot was. */
   test("a slot that leaves under the person's hand hands the focus to its header's title", () => {
     const view = render(
       <PageHeader title="Workers" state={{ state: "broken", word: "view invalid", sentence: "Not a component.", actions: [{ label: "Reload", onPress: () => {} }] }}>

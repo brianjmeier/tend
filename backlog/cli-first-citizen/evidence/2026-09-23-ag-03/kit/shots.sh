@@ -1,8 +1,4 @@
 #!/bin/bash
-# Run a tour step through #307's driver (drv7.mjs) in all four frames, or the ones ONLY names ("desktop light,phone dark").
-# Usage: VIDEO_NAME=<name> shots.sh <steps.mjs>  — shots land in ${AG03_SHOTS:-$AG03_RUN/shots}/<frame>-<scheme>/;
-# VIDEO_NAME names the desktop-light and phone-light videos (suffixed by the frame). PHONE_PORT is the gateway.json port
-# of the world (default 7420) — set it when another daemon on the machine already holds 7420.
 source "$(dirname "$0")/env.sh"
 STEPS="$(realpath "${1:?usage: shots.sh <steps.mjs>}")"
 O="${AG03_SHOTS:-$AG03_RUN/shots}"

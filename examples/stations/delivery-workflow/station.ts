@@ -10,9 +10,7 @@ export type DeliveryOptions = {
   clock: KitTimers
   id: string
   machine: MachineDeclaration
-  /** Private and unique to this station, outside the loaded source tree. */
   stateDirectory: string
-  /** Explicit destination policy. Arrival records pending setup; setup applies it on request. */
   setup?: SetupPolicy
   childModel?: AgentModel
   creation?: {
@@ -29,7 +27,6 @@ const exists = async (path: string) => {
 }
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-/** The request a station opens to the one a session moved to: the session's resources, handed over with it, since the destination is now its lifecycle owner (ADR 2026-10-01, one owner per clone). */
 export const HANDED_RESOURCES = "delivery-resources"
 type HandedResources = { sessionId: string; files: Record<string, string> }
 const isHandedResources = (value: unknown): value is HandedResources => {
@@ -40,14 +37,11 @@ const isHandedResources = (value: unknown): value is HandedResources => {
   return Object.entries(record.files).every(([name, text]) => name !== "" && basename(name) === name && typeof text === "string")
 }
 
-/** Copy and own this source. Tend knows nothing about its delivery policy. */
 export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles = deliveryFiles) => {
   const store = deliveryState(join(options.stateDirectory, "delivery.json"), files)
   const control = deliveryControl(join(options.stateDirectory, "control.json"), options.clock, files)
   const resources = join(options.stateDirectory, "resources")
-  /** Destination setup policy takes precedence over the plain child model. */
   const childModel = options.setup?.model ?? options.childModel
-  /** The canonical created source under the stations root, when this copy creates one. */
   const destinationDirectory = options.creation ? join(options.creation.stationsRoot, options.creation.destinationName) : null
   const acceptIdentity = async (tend: Tend, claim: ChildClaim, id: string, permit: number, save: () => Promise<void>) => {
     claim.sessionId = id
@@ -60,7 +54,6 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
     catch (error) { failures.push(error); abort = "Abort refused" }
     throw new AggregateError(failures, `${abort} for accepted session ${id}: ${failures.map(messageOf).join("; ")}`)
   }
-  /** After a move, the session's resources go to the station it now stands in; this copy keeps none of them once the destination has them. */
   const handOver = async (tend: Tend, sessionId: string, to: string): Promise<void> => {
     const directory = join(resources, sessionId)
     if (!await exists(directory)) return
@@ -68,7 +61,6 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
     const files = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readFile(join(directory, name), "utf8")] as const)))
     await tend.requests.open({ to, kind: HANDED_RESOURCES, input: { sessionId, files } })
   }
-  /** One pass: resources handed to this station are written into its own, and the handovers this station asked are spent — its copy removed once the destination took them. */
   const settleHandovers = async (tend: Tend, ctx: StationProps): Promise<void> => {
     for (const request of ctx.requests.filter((candidate) => candidate.kind === HANDED_RESOURCES && candidate.outcome.state === "pending")) {
       if (!isHandedResources(request.input)) {
@@ -260,9 +252,6 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
         async run(tend, input: { id?: string }, ctx) {
           if (ctx.caller.kind !== "agent") throw new Error("This action moves the authenticated worker; invoke it from that worker.")
           const permit = await control.admit()
-          /* Every copy offers move: a named destination needs no creation policy or authored
-             record, because the move verb judges it against the daemon's live hosting facts and
-             refuses before changing location or custody. Only the id-less form needs a receipt. */
           const stationId = input.id ?? (options.creation ? (await store.read()).ready?.stationId : undefined)
           if (!stationId) throw new Error(options.creation
             ? "Create and activate the destination before moving, or name an active destination station id."

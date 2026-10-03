@@ -21,7 +21,6 @@ export const createPlan = (root: string, home: string, nonce: string) => {
   const identifier = `dev.tend.qa.${nonce}`
   return {
     version: 2, profile: "debug", root, nonce, identifier,
-    // Tauri app_config_dir/app_local_data_dir both use this macOS dirs location.
     appData: join(home, "Library/Application Support", identifier),
     stations: join(root, "stations"), stateHome: join(root, "state"), bundle: join(root, "Tend Preview.app"),
   } as const
@@ -116,7 +115,6 @@ export const seedPreview = async (plan: Plan) => {
   await refuseSymlinkAncestors(dirname(plan.appData))
   await mkdir(dirname(plan.appData), { recursive: true })
   await regular(dirname(plan.appData), true)
-  // Non-recursive creation refuses a pre-existing directory, including a symlink.
   await mkdir(plan.appData, { mode: 0o700 })
   await mkdir(plan.stations, { mode: 0o700 })
   await writeJson(join(plan.root, manifestName), plan)
@@ -205,7 +203,6 @@ export const cleanupPreview = async (root: string, home = homedir()) => withPrev
   if (!plan.legacyStateHome) await rm(plan.stateHome, { recursive: true })
   await rm(plan.appData, { recursive: true })
   await writeJson(join(root, "cleanup.json"), { appDataRemoved: plan.appData, stateHomeRemoved: plan.legacyStateHome ? null : plan.stateHome, at: new Date().toISOString() })
-  // Preserve the staged app, fixture and build/run evidence. Never kill a PID.
 }, true)
 
 export const verifyPreviewRuntime = async (runtime: {
@@ -260,7 +257,6 @@ export const startPreview = async (root: string, home = homedir(), ports: {
 } = {}): Promise<number> => withPreviewAdmission(root, home, async () => {
   const launch = await prepareStart(root, home, ports.readIdentifier)
   const child = ports.spawn?.(launch.argv, launch.environment) ?? Bun.spawn(launch.argv, { env: launch.environment, stdout: "pipe", stderr: "pipe" })
-  // Begin draining both pipes immediately, even if recording ownership fails.
   const drain = Promise.allSettled([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()] as const)
   const record = { pid: child.pid, started: new Date().toISOString() }
   const runName = `launch-${Date.now()}-${child.pid}`

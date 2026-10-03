@@ -1,11 +1,3 @@
-/**
- * The palette a station reads through `sessions.agentInfo`: the program's
- * commands, models and effort levels, built from its `ProgramDescription`
- * — or the program's own palette objects when it kept them in `detail`.
- * Nothing here matches on a program's word: the reserved setting ids are
- * Tend's, and a `model` value spelt `provider/id` splits at its first
- * slash (a bare value is an id with no provider).
- */
 
 import type { ConversationAgentInfoAnswer, ProgramDescription } from "../../../../packages/tend/src/index"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -14,9 +6,6 @@ import { RESERVED_SETTINGS, settingOf } from "./conversation-state"
 
 export { splitModelValue }
 
-/** Public rows for a qualified model read. The setting's own options are the
- * authority: each `value` is exactly what this child accepts on configure.
- * Provider detail supplies only bounded display metadata, never new routes. */
 export const publicModelChoices = (
   options: readonly { readonly value: string; readonly label: string }[],
   sourceModels: unknown,

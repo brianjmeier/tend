@@ -35,21 +35,11 @@ if (rootElement === null) {
   throw new Error("Tend UI root is missing")
 }
 
-// The overlay title bar insets macOS traffic lights into the app bar. Only
-// this Tauri entry marks the shell; the browser harness keeps native chrome.
 document.documentElement.dataset.shell = "tauri"
 installScreenMark()
 
-// What this window is: the main window, or one carried out of it — a
-// station alone, a worker's board alone — told so by its own URL.
 const detachedSubject = detachedSubjectFromSearch(window.location.search)
 
-// The board as it was left — tabs, stage, zoom, the ramp — lives in a file
-// the shell keeps; it is read before the first frame so the first paint is
-// already the remembered one. The settings the shell answers with still
-// decide the ramp, a breath later. A detached window reads the same file
-// for its ramp and zoom but never writes it: the tabs and the stage are
-// the main window's to remember.
 const fileStore = await createTauriBoardStorePort()
 installBoardStorePort(
   detachedSubject === undefined
@@ -58,21 +48,14 @@ installBoardStorePort(
 )
 applyRememberedAppearance()
 
-// Windows of their own: the shell opens them and says when they close.
 installDetachedWindowPort(createTauriDetachedWindowPort())
 
-// The board's one door out. A webview swallows a new-window navigation, so
-// every link that leaves Tend goes through the shell — installed once, here,
-// rather than lent to each region.
 installExternalLinkPort(createTauriExternalLinkPort())
 installMachineFileLinkPort(createTauriMachineFileLinkPort())
 installUpdatesPort(createTauriUpdatesPort())
 
-// ⌘+ / ⌘− / ⌘0: the shell's own page zoom, installed the same way. The
-// browser harness installs nothing and keeps the browser's native zoom.
 installBoardZoomPort(createTauriBoardZoomPort())
 
-// The visibility port the App's attachment windows read.
 const mainWindowVisibility = createTauriMainWindowVisibilityPort()
 
 createRendererRoot(rootElement, browserRendererIO()).render(

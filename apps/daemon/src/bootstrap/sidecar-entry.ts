@@ -18,8 +18,6 @@ if (migrationFlag >= 0) {
     Bun.argv.slice(migrationFlag + 1),
   )
 } else if (cliFlag >= 0) {
-  /* The daemon's executable is also the `tend` command: the shim-dir
-     launcher re-enters it here, so the CLI exists wherever a daemon does. */
   const { runTendCliInProcess } = await import("../../../cli/src/cli")
   process.exitCode = await runTendCliInProcess(Bun.argv.slice(cliFlag + 1))
 } else if (workerFlag >= 0) {

@@ -1,17 +1,3 @@
-/**
- * Tend's Pi program adapter. This file is deliberately self-contained and
- * imports no private Tend module paths.
- *
- * The agent sees ONE tool, `tend`, whose `command` is any entry of the
- * daemon's catalogue for this session; the tool is a wrapper around the
- * `tend` CLI the daemon leaves beside this file (`./apps/cli/bin/tend`), so every
- * agent call is a shell call anyone could make with the same credential.
- * The daemon scopes each call from that credential (`agentMayCall`) — the
- * command enum is the palette's table of contents, never the permission.
- *
- * TEND_PI_PROGRAM_ADAPTER_V1 is a source-identity sentinel used only by the
- * internal embedding assertion. It is not a wire or product vocabulary.
- */
 
 import { execFile } from "node:child_process"
 import { request as httpRequest } from "node:http"
@@ -19,17 +5,11 @@ import { isAbsolute } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const MAX_RESPONSE_BYTES = 512 * 1024
-/* Mirrors pi-rpc-client.ts: one JSON line can carry a whole tool result on
-   a resumed session, so the bound is for lost framing, not for size. */
 const MAX_STREAM_LINE_BYTES = 32 * 1024 * 1024
 const RECONNECT_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5_000
 const REFRESH_RETRY_DELAY_MS = 250
 const MAX_REFRESH_RETRY_DELAY_MS = 5_000
-/* A palette re-read is a `tend tools` subprocess. A busy board turns over
-   many times a minute across every agent on the machine while the palette
-   holds for hours, and a stale palette only earns a refusal — so revisions
-   inside this window count as one. */
 const REFRESH_PACE_MS = 30_000
 const ACTION_REPLAY_DELAY_MS = 250
 const MAX_ACTION_REPLAY_DELAY_MS = 5_000
@@ -106,12 +86,9 @@ export interface TendPiWire {
     invocationId: string,
     signal: AbortSignal | undefined,
   ): Promise<unknown>
-  /** Calls `changed` for every committed board revision; answers a disposer. */
   watch(changed: () => void): () => void
 }
 
-/** The shape of the daemon's `Timers` seam. This file is copied alone into
- *  the Pi host and imports nothing from the repository, so it spells it. */
 export type PiExtensionTimers = {
   setTimeout(run: () => void, delayMs: number): unknown
   clearTimeout(handle: unknown): void
@@ -120,7 +97,6 @@ export type PiExtensionTimers = {
 export interface CreateTendPiExtensionOptions {
   readonly environment: Readonly<Record<string, string | undefined>>
   readonly connect?: (credential: TendCredential) => TendPiWire
-  /** The `tend` command to wrap; default: the launcher beside this file. */
   readonly tendExecutable?: string
   readonly timers: PiExtensionTimers
   readonly now: () => number
@@ -140,14 +116,8 @@ class TendPiRefusal extends Error {
   }
 }
 
-/** The CLI reached the durable invocation boundary but did not receive its
- * answer. Actions may replay this exact invocation id; malformed output,
- * missing executables, and daemon refusals are deliberately not replayable. */
 class TendPiReplayableUnavailable extends Error {}
 
-/** The CLI's patience ran out while the daemon was still working on this
- * invocation (exit 3): the answer is coming under the same id. An action
- * replays into it; a read hears the CLI's sentence. */
 class TendPiStillRunning extends TendPiReplayableUnavailable {
   constructor(sentence: string) {
     super(sentence)
@@ -227,20 +197,10 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
 
 export const TEND_TOOL_NAME = "tend"
 
-/** Spelled here, not imported: the protocol's LAST_REPLY_STATUS_KEY and
- *  REFUSAL_SENTENCE_MAX_CHARS and the CLI's STILL_RUNNING_OPENING, held to
- *  their sources by the adapter's contract test. */
 export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
 export const REFUSAL_SENTENCE_MAX_CHARS = 512
 export const STILL_RUNNING_OPENING = "still running — the daemon is working on "
 
-/** The provider's pace is clocked in pi's own process, so nothing after it —
- *  the RPC pipe, the daemons, ssh, the app — sits inside the window. The
- *  window opens at the assistant's `message_start`, which pi's agent loop
- *  emits on pi-ai's `start` (response headers in, retries done), not at the
- *  first visible token: a hidden-reasoning model shows nothing while it
- *  reasons, yet `usage.output` counts those tokens. An aborted or failed
- *  reply is no measure of the provider's pace. */
 const finishedReplyOf = (
   message: unknown,
   responseStartedAt: number,
@@ -255,16 +215,6 @@ const finishedReplyOf = (
 const isAssistantMessage = (message: unknown): boolean =>
   isRecord(message) && message.role === "assistant"
 
-/** The one tool: every catalogue entry is a `command`; each command's own
- *  input schema is spelled beside it so the model can fill `input`. The
- *  daemon validates the input and scopes the command; a wrong `input` or a
- *  command beyond this session's reach comes back as its sentence.
- *
- *  The command list is prose, deliberately not a schema `enum`: Pi's schema
- *  check answers an unlisted command with "must be equal to one of the
- *  allowed values" and names none of them, so a model that guessed
- *  `actions.list` learned nothing. Unlisted commands now reach `execute`,
- *  which answers with the catalogue itself. */
 const singleToolFor = (
   descriptors: readonly ToolDescriptor[],
 ): { readonly description: string; readonly parameters: JsonSchema } => ({
@@ -292,8 +242,6 @@ const singleToolFor = (
   },
 })
 
-/** What an unlisted command hears once the daemon has said no: the catalogue,
- *  so the next call can be right. */
 const unlistedCommand = (
   command: string,
   commands: readonly string[],
@@ -317,15 +265,11 @@ const readCall = (
   return { command, input: input ?? {} }
 }
 
-/** `tend` from here: the launcher the daemon writes beside this adapter.
- *  Resolved lazily so a test can hand in another. */
 const defaultTendExecutable = (): string =>
   fileURLToPath(new URL("./bin/tend", import.meta.url))
 
 const MAX_CLI_OUTPUT_BYTES = MAX_RESPONSE_BYTES
 
-/** The answer was given but cannot be carried here. Never replayed: the same
- *  question earns the same answer, and an action has already happened. */
 const oversizedAnswer = (subject: string): TendPiRefusal =>
   new TendPiRefusal(
     `Tend ran ${subject}, but its answer was over ${MAX_CLI_OUTPUT_BYTES / 1024} KiB and was not delivered. Do not run it again; read what you need with a narrower call.`,
@@ -335,12 +279,6 @@ const isStdoutOverflow = (error: Error): boolean =>
   (error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" &&
   error.message.startsWith("stdout")
 
-/** One `tend` call: the CLI's stdout is the daemon's answer, its exit 1 is
- *  the daemon's refusal (`tend: <sentence>` on stderr), its exact exit-2
- *  reachability sentence is replayable by an action, and its exit-3 "still
- *  running" is the same invocation still being worked on. An answer larger
- *  than the bound is a refusal naming the subject. Everything else is opaque
- *  unavailability. */
 const runTend = (
   tendExecutable: string,
   credential: TendCredential,
@@ -416,9 +354,6 @@ const waitForReplayOn = (timers: PiExtensionTimers) => (
     signal?.addEventListener("abort", aborted, { once: true })
   })
 
-/** @internal Exported for the adapter's contract test. The caller closes over
- * one immutable argv (including the invocation id), so every retry is replay,
- * never a second logical action. */
 export const replayActionInvocation = async <T>(
   name: string,
   signal: AbortSignal | undefined,
@@ -449,8 +384,6 @@ const createDefaultWire = (
   environment: Readonly<Record<string, string | undefined>>,
   tendExecutable: string = defaultTendExecutable(),
 ): TendPiWire => ({
-  /* The catalogue and every call go through the CLI — the wrapper is the
-     wrapper. The board stream below stays a plain read of the socket. */
   listTools: async (signal) => ({
     tools: await runTend(tendExecutable, credential, "tools", ["tools"], signal, environment),
   }),
@@ -487,9 +420,6 @@ const createDefaultWire = (
     let firstOpen = true
     const open = () => {
       if (stopped) return
-      /* The feed opens on the current revision, which the session-start read
-         already covers; a reopen's first line stands for whatever changed
-         while the feed was down. */
       let current = firstOpen
       firstOpen = false
       let finished = false
@@ -591,7 +521,6 @@ export const createTendPiExtension = (
       readonly controller: AbortController
       stopWatch: () => void
       descriptorFingerprint?: string
-      /** The catalogue as last read — what an unlisted command is told. */
       commands: readonly string[]
       surfaceActive: boolean
       refreshAgain: boolean
@@ -620,7 +549,6 @@ export const createTendPiExtension = (
       if (connection !== current) return
       const fingerprint = JSON.stringify(descriptors)
       current.commands = descriptors.map(({ name }) => name)
-      /* A read that succeeded ends the backoff, changed palette or not. */
       current.retryDelayMs = REFRESH_RETRY_DELAY_MS
       if (
         fingerprint === current.descriptorFingerprint &&
@@ -650,17 +578,12 @@ export const createTendPiExtension = (
             try {
               const active = connection
               if (active === undefined) throw unavailable()
-              /* Passed through as asked: the daemon decides reach and shape.
-                 A command outside this session's scope is its refusal. */
               const result = await active.wire.invoke(
                 call.command,
                 call.input,
                 toolCallId,
                 signal ?? active.controller.signal,
               )
-              /* An action may have moved this session; its result waits
-                 for the new palette but does not fail with a palette read —
-                 the read retries on its own. */
               if (call.command.startsWith("actions.")) {
                 await refresh(active, false)
               }
@@ -682,9 +605,6 @@ export const createTendPiExtension = (
                 details: result,
               }
             } catch (error) {
-              /* The daemon has said no. When the command was never in the
-                 catalogue, the useful sentence is the catalogue — the
-                 daemon's own refusal cannot name what this session may say. */
               const commands = connection?.commands ?? []
               if (commands.length > 0 && !commands.includes(call.command)) {
                 throw unlistedCommand(call.command, commands)
@@ -723,8 +643,6 @@ export const createTendPiExtension = (
       }, delay)
     }
 
-    /* The revisions that arrived inside the window are one re-read when it
-       ends; a read already under way takes them on its own loop. */
     const pace = (current: Connection) => {
       current.paceTimer = timers.setTimeout(() => {
         current.paceTimer = undefined
@@ -756,10 +674,6 @@ export const createTendPiExtension = (
           try {
             await applyTools(current)
           } catch (error) {
-            /* The surface already up stays up: a catalogue read that fails
-               costs a retry, never the tool. The daemon scopes every call,
-               so a stale palette can only earn a refusal, while a missing
-               tool earns "Tool tend not found" mid-thought. */
             if (connection === current && !current.controller.signal.aborted) {
               if (!reportFailure) scheduleRetry(current)
             }
@@ -815,11 +729,6 @@ export const createTendPiExtension = (
         }
         current = started
         connection = started
-        /* A board revision re-reads the catalogue through a `tend tools`
-           subprocess, at most once per pace window. The tool stays active
-           across that read: taking it away first left a window on every
-           redraw in which the agent's next call failed with "Tool tend not
-           found". */
         started.stopWatch = started.wire.watch(() => {
           if (connection !== started) return
           if (started.retryTimer !== undefined || started.paceTimer !== undefined || started.refreshing !== undefined) {

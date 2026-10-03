@@ -1,10 +1,3 @@
-/**
- * What a press does out in the world: which worker is started or woken,
- * what it is told, what is posted to GitHub, and what Brian sees afterwards.
- * A press is a wish Tend remembers; the next tick acts on it. Phrased over
- * the world (`testing/world.ts`) and the running station (`testing/tend.ts`),
- * never over the code behind them.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 
@@ -28,7 +21,6 @@ const standing = async (world: World): Promise<Tend> => {
 
 const theirs = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 3462, title: "EXAMPLE-5079 remove the unverified-update banners", author: "reviewer-alpha", head: LAUNCH_HEAD, ci: "green", isApprovalShort: true, waitingHours: 3, ...over });
 const mine = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 3462, author: ME, ci: "green", head: LAUNCH_HEAD, ...over });
-/** Brian reviewed an earlier head from a session that still stands, resting. */
 const reviewedBefore = (state: "resting" | "archived", over: Partial<WorldPull> = {}): WorldPull =>
 	theirs({ head: REVIEWED_HEAD, myReviewAt: PRIOR_HEAD, remembered: { session: { id: "sess-old", checkout: CHECKOUT, state, role: "review" } }, ...over });
 
@@ -117,9 +109,6 @@ describe("Review on a PR a session of ours already reviewed", () => {
 });
 
 describe("the draft carries the head the reviewer reviewed", () => {
-	/* Live 2026-09-10: launched at 3e080d2 (a stale head), the reviewer
-	   checked out and approved the real head 4694c46, and Post refused
-	   "head moved from 3e080d2 to 4694c46". */
 	test("launched at one head, reviewed at the next: the draft is at the reviewed head, and Post posts it there", async () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.press.review(3462);

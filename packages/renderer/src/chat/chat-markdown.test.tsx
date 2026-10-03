@@ -91,8 +91,6 @@ describe("markdown links", () => {
     ])
   })
 
-  /* Ledger 299: a local link's position reaches the port too — the shell
-     opens the editor at the line rather than the top of the file. */
   test("a local file link carries its line and column to the port", () => {
     const opened: unknown[] = []
     installMachineFileLinkPort({
@@ -125,8 +123,6 @@ describe("markdown links", () => {
     expect(fireEvent.click(view.getByRole("link", { name: "notes" }))).toBe(false)
   })
 
-  /* Ledger 297: a file link is the shell's, not the browser's — a glyph and
-     the mono fact voice say so; both wear the prose link's accent (ledger 322). */
   test("a file link wears a file glyph and the mono fact voice; a web link stays plain text", () => {
     const view = render(
       <Markdown
@@ -149,8 +145,6 @@ describe("markdown links", () => {
     expect(web.className).toContain("text-accent-text")
   })
 
-  /* Ledger 299: the phone installs no machine-file port; the press is not
-     silence — it names the machine the file lives on. */
   test("without a port the press says where the file opens", () => {
     const said: string[] = []
     installMachineFileLinkPort()
@@ -368,9 +362,6 @@ describe("markdown pipe tables", () => {
   })
 })
 
-/* Ledger: prose is where a model actually writes an address. Everything the
-   URL parser will take — and the shell will open — is a link without anyone
-   authoring Markdown for it. */
 describe("markdown autolinks", () => {
   const anchors = (view: { container: HTMLElement }): readonly HTMLAnchorElement[] =>
     Array.from(view.container.querySelectorAll("a"))
@@ -470,8 +461,6 @@ describe("markdown autolinks", () => {
     expect(anchors(view)).toHaveLength(0)
   })
 
-  /* A press must go where the words say. If the last label is not a suffix
-     we browse, the whole address is prose — never a shorter, nearer host. */
   test("a host under an unlisted suffix stays literal, never a shorter host", () => {
     const view = render(<Markdown text="Open example.com.ar/status now" />)
 

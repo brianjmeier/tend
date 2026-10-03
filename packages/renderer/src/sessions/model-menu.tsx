@@ -1,9 +1,3 @@
-/**
- * The model menu and the thinking slider (h3 composer; h5 station ⋯
- * 'Default model' reuses both): rows = recents first, the upstream route and
- * input/output rates under each name, ★ per row sets the station's default; the slider stands over
- * its level words. Presentational; the callers own what a choice does.
- */
 
 import type { Ref } from "react"
 
@@ -15,8 +9,6 @@ import type { ModelChoice } from "./use-chat"
 
 export const modelKey = (choice: ModelChoice): string => choice.value
 
-/** What the ★ writes: the station's one stored agent override — this model
- *  on the station's declared agent — or, for null, no override at all. */
 export const stationDefaultChange = (declared: string | undefined, choice: ModelChoice | null): TendStationDefaultsChange => {
   if (choice === null) return { agent: null }
   const model = modelOfValue(choice.value)
@@ -24,7 +16,6 @@ export const stationDefaultChange = (declared: string | undefined, choice: Model
   return { agent: { program: declared, model } }
 }
 
-/** Keep upstream routes for same-name models; a bare alias wears its program's name. */
 export const modelProviderLabel = (choice: ModelChoice, programLabel?: string): string => {
   if (!("provider" in choice)) return programLabel ?? choice.value
   const slash = choice.id.lastIndexOf("/")
@@ -62,23 +53,14 @@ export function ModelMenu({
 }: {
   readonly ref?: Ref<HTMLDivElement>
   readonly rows: readonly ModelChoice[]
-  /** The model the conversation is on (none on a station page). */
   readonly current: string | null
-  /** The station's default, as `provider/id`. */
   readonly defaultKey: string | null
   readonly onChoose: (choice: ModelChoice) => void
-  /** null clears the station's default. Omit when these rows cannot set it. */
   readonly onDefault?: (choice: ModelChoice | null) => void
-  /** The menu's name: the program's own label for its model setting, as
-   *  given ("Model (next turn)" where a change applies from the next turn
-   *  on — A21); "Model" without. */
   readonly label?: string
   readonly emptyMessage?: string
   readonly note?: string
-  /** Printed beneath a bare program-specific model ID. */
   readonly programLabel?: string
-  /** An authored catalog may be old enough that the program would refuse
-   *  these routes; keep them visible for inspection without offering a pick. */
   readonly disabled?: boolean
   readonly searching?: boolean
 }) {
@@ -125,7 +107,6 @@ export function ModelMenu({
   )
 }
 
-/** The thinking level, as the drawing's slider over its words. */
 export function LevelSlider({
   ref,
   levels,
@@ -139,8 +120,6 @@ export function LevelSlider({
   readonly level: string | null
   readonly onLevel: (level: string) => void
   readonly className?: string
-  /** The popover's name: the program's own label for its effort setting,
-   *  as given ("Reasoning (next turn)" — A21); "Thinking level" without. */
   readonly label?: string
 }) {
   return (

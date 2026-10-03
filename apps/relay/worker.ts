@@ -1,18 +1,3 @@
-/**
- * The Tend relay on Cloudflare Workers: the same doors, the same frames,
- * the same refusals as `relay.ts`, held by one Durable Object.
- *
- * One object holds every home's socket through the Hibernation API: while
- * nothing is in flight the object sleeps and pays nothing, the sockets stay
- * connected at Cloudflare's edge, and a phone pipe wakes it. The
- * home a socket belongs to rides the socket itself (`serializeAttachment`),
- * so a nap forgets no home — and a phone's pipe rides its own socket the
- * same way, so a nap forgets no pipe either.
- *
- * Not carried over from Bun: the relay-initiated protocol ping (the runtime
- * has no `ping()`); a dead home is learnt when its socket closes, and the
- * home redials on its own ladder either way.
- */
 
 import { DurableObject } from "cloudflare:workers"
 
@@ -30,29 +15,19 @@ import { createWorkerDoorState, rememberWorkerPipe, type WorkerDoorState } from 
 
 type Env = {
   RELAY: DurableObjectNamespace
-  /** How phones reach this relay (`https://tend-relay.<account>.workers.dev`);
-   *  derived from each request when unset. */
   TEND_RELAY_PUBLIC_URL?: string
   TEND_RELAY_DOMAIN?: string
   ALLOWED_HOMES?: string
   TEND_RELAY_HOME_FENCES?: string
-  /** The deploy's stamp (`wrangler deploy --var TEND_RELAY_BUILD:<commit>`),
-   *  said in every hello as `<version>+<stamp>`. */
   TEND_RELAY_BUILD?: string
-  /** A test runtime's shorter unauthenticated-socket grace (milliseconds);
-   *  a deploy leaves it unset and keeps `RELAY_AUTH_GRACE_MS`. */
   TEND_RELAY_AUTH_GRACE_MS?: string
 }
 
-/** Every home dials the one door, so one object is the whole relay. */
 const DOOR = "the-door"
 export class TendRelayDoor extends DurableObject<Env> {
   private readonly core: RelayCore
   private readonly sessions: Map<WebSocket, HomeSession>
-  /** The phones piped through this object, by their socket — restored
-   *  after a nap the same way the endpoints are. */
   private readonly pipes: Map<WebSocket, PipeSession>
-  /** Pending auth deadlines and the alarm that wakes for the earliest. */
   private readonly door: WorkerDoorState<WebSocket>
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -88,8 +63,6 @@ export class TendRelayDoor extends DurableObject<Env> {
     this.pipes = state.pipes
   }
 
-  /** A door only a WebSocket may enter: the object keeps the server half
-   *  (so it survives a nap) and the client half goes back with the 101. */
   private upgrade(request: Request, refusal: string, opened: (server: WebSocket) => void): Response {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return new Response(refusal, { status: 426 })
@@ -160,11 +133,6 @@ export class TendRelayDoor extends DurableObject<Env> {
     held.chunk(new Uint8Array(message))
   }
 
-  /** The one alarm: expire only due pending sockets, then rearm for the
-   *  earliest survivor. A rearm failure propagates so the runtime retries
-   *  the alarm; an adopted or authenticated socket is never due. No
-   *  `waitUntil` is needed — it has no effect in a Durable Object, which
-   *  stays active while a storage write is pending. */
   override async alarm(): Promise<void> {
     await this.door.expireDue(Date.now())
   }

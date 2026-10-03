@@ -1,4 +1,3 @@
-/** Exact remote daemon health identity shared by every process owner. */
 
 import type { SshCommandResult } from "./machine-ssh"
 import { decodeReadyHealthIdentity, type DaemonIdentity } from "../../../../packages/protocol/src/daemon-identity"

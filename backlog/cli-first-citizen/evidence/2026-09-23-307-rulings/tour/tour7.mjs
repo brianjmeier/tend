@@ -1,6 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 09 AG-02: Workers configured to start new Workers on Claude Code (settings.json program: "claude-code"). A new
-   Worker lands on Claude Code (its mark on the composer and the Workers page), taught Workers' guidance. */
 export default async ({ page, shot, log, phone, rpc, until }) => {
   const h = helpers({ page, phone, log })
   const stage = page.locator("main[aria-label=Stage]")

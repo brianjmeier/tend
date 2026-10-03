@@ -26,7 +26,6 @@ export type DeliveryState = {
   ownedSourceFingerprint?: string
   children: ChildClaim[]
 }
-/** Optional presentation supplied by this example, never interpreted by Tend. */
 export type DeliveryDraw = {
   stationId: string
   arrivals?: Array<{ sessionId: string }>

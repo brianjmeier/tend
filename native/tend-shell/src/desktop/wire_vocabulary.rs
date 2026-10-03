@@ -1,44 +1,3 @@
-//! Reads the TypeScript tables the Rust shell keeps copies of.
-//!
-//! The shell is deliberately schema-free almost everywhere: `uds.rs` moves
-//! bytes and `board_stream.rs` moves frames, and neither knows a single field
-//! name. Two places are exceptions, and both of them compare exact sentences:
-//!
-//! - `daemon.rs` accepts a degraded daemon's health only when its
-//!   `(code, message)` pair is one of three exact pairings — the TypeScript
-//!   side of that table lives in `packages/protocol/src/wire-vocabulary.ts`.
-//! - `attachment.rs` *writes* `ATTACHMENT_UNAVAILABLE_MESSAGE`, and the
-//!   renderer's hand-rolled decoder in `apps/desktop/src/tauri-client.ts` accepts the
-//!   attachment failure event only when the sentence matches byte for byte.
-//!
-//! Neither gate can see the other's language. `bun test` goes green on a Rust
-//! reword and `cargo test` goes green on a TypeScript one, and the person doing
-//! the rewording sees nothing at all. Single-sourcing the vocabulary in
-//! `packages/protocol/src/wire-vocabulary.ts` *raised* that risk rather than lowering it: the
-//! reword used to mean touching several files, and the friction was the only
-//! thing likely to surface the Rust copy.
-//!
-//! **This module and `packages/protocol/src/wire-contracts.test.ts` are deliberately a pair, and
-//! collapsing them would undo the point.** They assert overlapping facts and
-//! look like duplication to anyone counting lines. Each gate has to catch its
-//! own direction: whoever rewords a `.rs` file runs `cargo`, whoever rewords a
-//! `.ts` file runs `bun`, and a single ratchet leaves the other language's edit
-//! unguarded — which is exactly what happened to the single-sided pin this
-//! repository already had. The duplication is the mechanism, not an accident of
-//! it.
-//!
-//! So this module reads the TypeScript sources at compile time — `include_str!`
-//! is the load-bearing part, because it makes editing a `.ts` file rebuild this
-//! crate — and hands the parsed literals to tests in both `daemon.rs` and
-//! `attachment.rs`. The parsers below fail loudly when they cannot find what
-//! they came for: a ratchet that silently finds nothing is worse than none.
-//!
-//! One reader is not a ratchet at all, and it is why this module is no longer
-//! `#[cfg(test)]`: `tend_build_id` is read by the *running* shell, because
-//! deciding whether to retire the daemon on the socket means knowing which
-//! build this Tend is. It lives here because the answer belongs to the same
-//! TypeScript constant everything else in this module reads. Everything else
-//! stays gated to tests, so the shipped shell carries one string and no tables.
 
 const WIRE_VOCABULARY_SOURCE: &str = include_str!("../../../../packages/protocol/src/wire-vocabulary.ts");
 #[cfg(test)]
@@ -48,8 +7,6 @@ const TAURI_CLIENT_SOURCE: &str = include_str!("../../../../apps/desktop/src/tau
 #[cfg(test)]
 const CLIENT_SOURCE: &str = include_str!("../../../../packages/protocol/src/client.ts");
 
-/// Every double-quoted literal in `text`, in source order, unescaped just
-/// enough to compare against a Rust `&str` (`\"` and `\\`).
 fn quoted_literals(text: &str) -> Vec<String> {
     let mut literals = Vec::new();
     let mut characters = text.chars();
@@ -83,20 +40,6 @@ fn strip_line_comments(text: &str) -> String {
         .join("\n")
 }
 
-/// The build this copy of Tend was made from, read out of the TypeScript
-/// constant that owns it.
-///
-/// `packages/protocol/src/wire-vocabulary.ts` declares `TEND_BUILD_ID`, the daemon stamps it on
-/// `/v1/health`, and `daemon.rs` now compares an answering daemon's build
-/// against it to decide whether to join that daemon or retire it. So the shell
-/// needs the value, not just its shape — and reading it here rather than
-/// restating it in Rust is what keeps a bumped version from meaning "every
-/// daemon is skewed" or, worse, "no daemon ever is".
-///
-/// `include_str!` makes this a live read: editing the TypeScript rebuilds this
-/// crate. `the_shell_and_the_wire_agree_about_which_build_this_is` pins the
-/// parsed value to `CARGO_PKG_VERSION`, which `wire-contracts.test.ts` already
-/// pins to `tauri.conf.json` — so the ring closes and no side can move alone.
 pub(crate) fn tend_build_id() -> &'static str {
     static BUILD_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BUILD_ID.get_or_init(|| {
@@ -129,8 +72,6 @@ pub(crate) fn tend_build_id() -> &'static str {
     })
 }
 
-/// The `code -> message` rows of `DAEMON_STATUS_ISSUE_WIRE_MESSAGES`, in
-/// declaration order.
 #[cfg(test)]
 pub(crate) fn daemon_status_issue_wire_messages() -> Vec<(String, String)> {
     const ANCHOR: &str = "export const DAEMON_STATUS_ISSUE_WIRE_MESSAGES = {";
@@ -163,10 +104,6 @@ pub(crate) fn daemon_status_issue_wire_messages() -> Vec<(String, String)> {
         .collect()
 }
 
-/// Every sentence the renderer spells out for the attachment failure event.
-///
-/// Returned as `(file, sentence)` so a mismatch can name the exact file that
-/// has to change.
 #[cfg(test)]
 pub(crate) fn renderer_attachment_sentences() -> Vec<(&'static str, String)> {
     let mut found = Vec::new();
@@ -190,18 +127,6 @@ pub(crate) fn renderer_attachment_sentences() -> Vec<(&'static str, String)> {
     found
 }
 
-/// The shared build-identity verdict table.
-///
-/// The rule is implemented twice — `daemon.rs::is_build_identity` decides
-/// whether the shell joins a daemon at all, `wire-vocabulary.ts`'s
-/// `isBuildIdentity` decides whether the renderer calls its hello corrupt or
-/// names it as skew — and the two have to agree. This is the agreement, held as
-/// data both languages run rather than as source text either can quote: a
-/// comment describing a literal is what disarmed the last cross-language pin in
-/// this repository, and a comment cannot satisfy a table.
-///
-/// `include_str!` is again the load-bearing part — editing the JSON rebuilds
-/// this crate, so the comparison cannot go stale.
 #[cfg(test)]
 pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
     #[derive(serde::Deserialize)]
@@ -230,7 +155,6 @@ pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
         .collect()
 }
 
-/// The artifact-generation half of the same cross-language verdict table.
 #[cfg(test)]
 pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
     #[derive(serde::Deserialize)]

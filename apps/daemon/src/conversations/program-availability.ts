@@ -1,22 +1,3 @@
-/**
- * Provider availability for an existing conversation (C8): where each
- * candidate program stands on the machine that would launch it. It derives a
- * candidate's command exactly as a revive would, resolves the executable
- * against that candidate's own pre-overlay launch PATH and working
- * directory, and checks presence with `stat`/`access`. A present program
- * that declares a status command (`AgentProgram.status` — a cheap,
- * non-interactive, side-effect-free login-status subcommand that spends no
- * model call) is asked it, with its own launch environment and working
- * directory, bounded in time and output; each answer is kept 15 s so an open
- * menu's poll does not run it on every tick. It never prepares launch files
- * or writes. The states: `ready` (signed in), `installed` (present; no
- * status command, or its answer could not be read — then the row says so),
- * `signed-out`, `missing`, `unavailable`. Every candidate is judged
- * independently: a thrown command, a missing transport, an absent
- * executable, an unsafe PATH or a failed status command decides that one
- * row, never the whole menu, and a status command that cannot answer never
- * disables a program.
- */
 
 import { createHash } from "node:crypto"
 import { isAbsolute, join, resolve } from "node:path"
@@ -51,37 +32,22 @@ export type ProgramAvailabilityInput = {
   readonly resume?: unknown
   readonly cwd: string
   readonly launchEnvironment: Readonly<Record<string, string>>
-  /** The candidate's program and carried conversation skills, resolved by
-   *  the custody owner without preparing or writing any files. */
   readonly skillsFor: (program: AgentProgram) => LaunchSkills | undefined
-  /** The launch PATH policy a revive would enforce, called to validate the
-   *  candidate's PATH; a refusal disables that row. Its output carries the
-   *  daemon's adapter shim, so it is never the presence lookup itself. */
   readonly environmentFor: (
     derived: Readonly<Record<string, string>> | undefined,
   ) => Readonly<Record<string, string>>
-  /** The candidate's actual lookup PATH before any daemon overlay: authored
-   *  PATH, else the program's derived PATH, else the inherited explicit
-   *  PATH, else the captured ambient PATH. A shim is not a real program. */
   readonly pathFor: (
     derived: Readonly<Record<string, string>> | undefined,
   ) => string | undefined
-  /** The environment a candidate's status command runs with: its own
-   *  launch environment, with the lookup PATH rather than the shim's and no
-   *  Tend credential. Absent, no status command is run. */
   readonly statusEnvironmentFor?: (
     derived: Readonly<Record<string, string>> | undefined,
   ) => Readonly<Record<string, string>>
-  /** Asks a present program's status command; absent, none is asked. */
   readonly status?: ProgramStatusReader
 }
 
-/** The actionable sentence a refused spawn says; menu rows use shorter copy. */
 export const missingProgramSentence = (program: Pick<AgentProgram, "id" | "label" | "install">, executable: string): string =>
   boundReason(`${program.label ?? program.id} is not installed: "${executable}" is not on the launch PATH${program.install === undefined ? "" : ` — ${program.install}`}.`)
 
-/** One status command run: its argv, the environment and directory it runs
- *  with. Production runs it through the bounded probe runner. */
 export type ProgramStatusRun = (
   argv: readonly string[],
   options: { readonly env: Readonly<Record<string, string>>; readonly cwd: string },
@@ -101,15 +67,9 @@ export type ProgramStatusReader = {
   ): Promise<ProgramStatusOutcome>
 }
 
-/** How long a status answer is kept: long enough that an open menu's 5 s
- *  poll asks at most once in three, short enough that a sign-in shows. */
 export const PROGRAM_STATUS_TTL_MS = 15_000
 const PROGRAM_STATUS_ENTRIES_MAX = 64
 
-/** The status reader a host keeps for its lifetime: each answer is kept
- *  `ttlMs` on the injected clock, per (executable, arguments, directory,
- *  environment digest), and a read inside that window runs nothing. The
- *  cache is bounded; the oldest answer is forgotten first. */
 export const createProgramStatusReader = (options: {
   readonly run: ProgramStatusRun
   readonly now: () => number
@@ -158,9 +118,6 @@ const candidateAvailability = async (
   input: ProgramAvailabilityInput,
 ): Promise<ConversationProgram> => {
   const row = await candidateState(program, input)
-  /* The row names the program by its mark: an authored one's own, riding
-     beside the name in whatever state the row is in; and the efforts it
-     takes, so a picker offers them before any conversation runs it. */
   return {
     ...row,
     ...(isProgramIcon(program.icon) ? { icon: program.icon } : {}),

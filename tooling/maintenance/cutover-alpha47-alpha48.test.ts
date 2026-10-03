@@ -87,8 +87,6 @@ const fixture = async () => {
   await writeFile(join(root, "state/state-document.json"),
     JSON.stringify({ schemaVersion: 2, buildId: "0.0.1-alpha.47", contexts: [{ id: "worker", sessions: [{ id: "session-1" }] }] }) + "\n",
     { mode: 0o600 })
-  /* The packaged Linux launcher requires a bundle path and cannot act as a
-   * standalone JSON parser. Cutover must read schema without invoking it. */
   const source = { runtime: "#!/bin/sh\nprintf 'launcher must not parse state\\n' >&2\nexit 77\n", bundle: "source bundle\n" }
   const target = { runtime: "#!/bin/sh\nprintf '8\\n'\n", bundle: "target bundle\n" }
   for (const [directory, pair] of [[join(root, "active"), source], [stage, target]] as const) {

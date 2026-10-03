@@ -16,24 +16,6 @@ import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
 
-/**
- * The userland Worker delegation controller.
- *
- * Any of the person's stations may call `delegate` directly with an explicit
- * station origin; the Workers station additionally projects it as an
- * agent-callable action that stamps origin from the authenticated caller.
- * There is no capacity refusal anywhere: visibility and lineage are the
- * safety mechanisms, and every count is derived from the durable roster.
- *
- * This module is the surface: the vocabulary and the verbs live in their
- * own files — what a delegation asks of Tend (worker-tend), what it admits
- * (delegation-admission), the roster as the region reads it
- * (worker-projection), a session's mailbox (worker-mailbox), what a
- * supervisor is told (supervisor-mail), a settled lane's name
- * (lane-naming), the routes a lane may launch with (model-catalog), the
- * start protocol (worker-launch), the verbs an agent recovers a Worker with
- * (worker-recovery) and a Worker's end (worker-retirement).
- */
 
 export type { MailAuthor, Seen, WorkerCard, WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 export type { MailSummary } from "./worker-mailbox";
@@ -49,13 +31,11 @@ export type {
 } from "./worker-projection";
 export { laneAtRest, laneWorking, projectWorkers, workerCard } from "./worker-projection";
 
-/** One pass's refusals, as the sentence the loop throws. */
 const report = (label: string, failures: readonly MailFailure[]): string[] =>
 	failures.length === 0
 		? []
 		: [`${label}: ${failures.map((failure) => `${failure.slot}: ${failure.message}`).join("; ")}`];
 
-/** Whether a reconcile also names one settled lane: the loop's does; an arrival's or a verb's does not. */
 type Pass = "naming" | "settling";
 
 export const createWorkerDelegation = ({
@@ -77,26 +57,15 @@ export const createWorkerDelegation = ({
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	/** A managed root by its namespace: where a clone one of this roster's records took over lives (clone-transfer.ts). */
 	workspacesAt(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	/** This roster's half of every handover between it and its peers, settled once a pass (clone-transfer.ts). */
 	settleHandovers(): Promise<void>;
 	ownerStationId?: string;
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
 	createSlot?: () => string;
-	/** The instant as an ISO stamp, the station's clock. */
 	now: () => string;
-	/** Names settled conversations from their own words (one lane per
-	 *  reconcile, bounded by `NAMING`). Absent, lanes keep the name they were
-	 *  spawned with. */
 	namerFor?(tend: WorkerTend): ConversationNamer;
-	/** The maximum `WorkerSummary.depth` a Worker may reach, not a delegation
-	 *  hop count. Omitted is unlimited; zero leaves Workers unable to delegate,
-	 *  while one permits specialists but no grandchildren. */
 	depthLimit?: number;
-	/** Worn by every lane this delegation spawns — the prs review lanes ask
-	 *  for xhigh. Absent leaves the agent profile's own level standing. */
 	thinkingLevel?: string;
 	policy: WorkerAdmissionPolicy;
 }) => {
@@ -124,9 +93,6 @@ export const createWorkerDelegation = ({
 		reconcile: (tend, ctx) => settle(tend, ctx),
 	});
 	const { resumeLaunches } = launches;
-	/** The station's one declarative provider calls this for the authenticated
-	 * session. A `worker:<slot>` identity repairs the spawn/crash gap without
-	 * mutating the roster or creating another session. */
 	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[] } = {}) => {
 		const entries = await roster.entries();
 		const slot = slotFromDisplayName(session.displayName);
@@ -139,16 +105,6 @@ export const createWorkerDelegation = ({
 		].map(({ resources, operations }) => ({ resources, operations }));
 	};
 
-	/**
-	 * Every activation: repair the roster against the sessions this station
-	 * can actually see, resume accepted launches, send the mail each rest and
-	 * failure owes, drain the cleanup queue, and answer the draw. Nothing here
-	 * wakes anybody: a sent message is delivered to its recipient by the
-	 * daemon that committed it, which revives a stopped supervisor and brings
-	 * a standing one to a turn. The roster is decoded once at the top and once
-	 * at the end; the passes between write through the roster's own serialized
-	 * mutations.
-	 */
 	const reconcileOnce = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -192,15 +148,9 @@ export const createWorkerDelegation = ({
 		);
 		return operation;
 	};
-	/** The loop's pass: the roster repaired, and one settled lane named. */
 	const reconcile = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => queued(tend, ctx, "naming");
-	/** An arrival's or a verb's pass: the roster repaired, no lane named — it
-	 *  never waits on the naming model, and a lane that left between the
-	 *  activation's sessions and the transcript read is never its failure. */
 	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => queued(tend, ctx, "settling");
 
-	/** The projection a verb works from: the one the caller already holds
-	 *  from this tick, else a fresh reconcile. */
 	const projectionFor = (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -235,7 +185,6 @@ export const createWorkerDelegation = ({
 		remove: lifecycle.remove,
 		restore: lifecycle.restore,
 		drafts,
-		/** A clone of the repository a New worker opens on, standing before it is asked for. */
 		warmSpare: async (tend: WorkerTend, repository: ManagedRepository): Promise<void> => {
 			await workspacesFor(tend, ISOLATED_NAMESPACE).warm?.(repository);
 		},

@@ -1,5 +1,4 @@
 import { realTimers } from "../../packages/protocol/src/timers"
-/** Synthetic fixtures only. Run: bun run tooling/benchmarks/streaming.ts > report.json */
 import { createConversationPager } from "../../apps/daemon/src/conversations/conversation-pages"
 import { initialConversationState, withItems, type ConversationRow } from "../../apps/daemon/src/conversations/conversation-state"
 import { createObjectEncodingRuntime } from "../../apps/daemon/src/transport/object-encoding"
@@ -87,8 +86,6 @@ let maxControlDelayMs = 0, controlSamples = 0
 let lastTick = performance.now()
 const ticker = setInterval(() => { const now = performance.now(); maxControlDelayMs = Math.max(maxControlDelayMs, now - lastTick); lastTick = now; controlSamples++ }, 1)
 await measure("concurrent-board", concurrentFixture, true)
-// Observe an overdue callback even if a regression starved timers for the
-// whole transfer; zero samples must not masquerade as zero latency.
 await new Promise<void>(resolve => setTimeout(resolve, 1))
 clearInterval(ticker)
 await runtime.dispose()

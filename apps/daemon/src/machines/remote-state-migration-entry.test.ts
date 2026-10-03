@@ -28,7 +28,6 @@ const runSidecar = async (
   const directory = await mkdtemp(join(tmpdir(), "tend-entry-bundle-"))
   const bundle = join(directory, "daemon.mjs")
   try {
-    // Compile in a disposable process, matching the daemon's compiler custody.
     const build = spawnSync(process.execPath, [
       "build", new URL("../bootstrap/sidecar-entry.ts", import.meta.url).pathname,
       "--target=bun", "--format=esm", "--minify", "--outfile", bundle,

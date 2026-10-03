@@ -10,7 +10,6 @@ describe("a finger's double-tap", () => {
     expect(isDoubleTap(first, { at: { x: 100, y: 100 }, time: 1000 + DOUBLE_TAP_MS + 1 })).toBe(false)
     expect(isDoubleTap(first, { at: { x: 100 + DOUBLE_TAP_SLOP_PX, y: 100 }, time: 1100 })).toBe(true)
     expect(isDoubleTap(first, { at: { x: 100 + DOUBLE_TAP_SLOP_PX + 1, y: 100 }, time: 1100 })).toBe(false)
-    /* A clock that went backwards is no pair either. */
     expect(isDoubleTap(first, { at: { x: 100, y: 100 }, time: 900 })).toBe(false)
   })
 })

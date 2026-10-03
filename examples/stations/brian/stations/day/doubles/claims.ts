@@ -3,40 +3,29 @@ import { createHash } from "node:crypto"
 import type { AfkWindow } from "../afk"
 import { everyWorkerOf, type DayWorkerFeed, type DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 
-/** A ticket a Worker suggested (needs-you rulings): the proposal it rides on — a north's or a Goal's —, by its id, and the words. */
 export type DoubleTicket = { readonly kind: "north" | "goal"; readonly proposalId: string; readonly title: string }
 
-/** The Day action a double files each kind of suggestion through: Brian's own press, opened to it by a grant. */
 export const TICKET_DOORS: Readonly<Record<DoubleTicket["kind"], string>> = { north: "fileProposalTicket", goal: "fileGoalTicket" }
-/** The Day action that takes a double-filed ticket back, for the double undoing its own filing. */
 export const WITHDRAW_DOOR = "withdrawFiledTicket"
 
 export type DoubleSignal = {
   readonly id: string
-  /** Saved before mint and delivery so an archived double can still be revoked. */
   readonly doubleId?: string
-  /** Fresh authority generation, distinct even when AFK restarts in one ms. */
   readonly epoch: string
   readonly slot: string
   readonly sessionId: string
   readonly workerTitle: string
   readonly lifecycle: "resting" | "dialog-waiting" | "ticket-suggested" | "blocker-appeared"
   readonly signalAt: string
-  /** Present exactly when the claim is a suggested ticket rather than a Worker's rest. */
   readonly ticket?: DoubleTicket
-  /** Present exactly when the claim is a new blocker on work running tonight anyway (ruling 15, 2026-10-01): Backlog's words for it. */
   readonly blocker?: string
-  /** Captured from Workers' publication when Day claimed this signal. */
   readonly inputRevision?: number
-  /** Committed with the claim so a retry says identical words after a reload. */
   readonly mailBody: string
 }
 
-/** Brian, 2026-10-01: `provisional` is a choice taken under uncertainty — `answer` what was chosen, `reason` why, `undo` how to revisit it; `folded` and `not needed` set a suggested ticket aside — done in this pull request, or not wanted — with the reason. */
 export const DOUBLE_OUTCOMES = ["answered", "held", "declined", "nothing needed", "provisional", "folded", "not needed"] as const
 export type DoubleOutcome = (typeof DOUBLE_OUTCOMES)[number]
 
-/** What each outcome is: whether it carries an answer, which kind of claim it may settle, and whether it sets a suggested ticket aside. One table, so a rule is a row. */
 type OutcomeRule = { readonly hasAnswer: boolean; readonly on: "question" | "ticket" | "either"; readonly setsTicketAside: boolean }
 const OUTCOME_RULES: Readonly<Record<DoubleOutcome, OutcomeRule>> = {
   answered: { hasAnswer: true, on: "either", setsTicketAside: false },
@@ -50,17 +39,14 @@ const OUTCOME_RULES: Readonly<Record<DoubleOutcome, OutcomeRule>> = {
 
 const isOutcome = (value: unknown): value is DoubleOutcome => DOUBLE_OUTCOMES.includes(value as DoubleOutcome)
 
-/** Whether an outcome may settle this claim: a ticket set aside only on a ticket claim, a provisional choice only on a question. */
 const isOutcomeFor = (claim: DoubleSignal, outcome: DoubleOutcome): boolean => {
   const on = OUTCOME_RULES[outcome].on
   return on === "either" || (on === "ticket") === isTicketClaim(claim)
 }
 
-/** Decisions Catch up lists as Brian's to mark, though nothing may have reached the worker: a provisional choice, a ticket set aside. */
 export const isRecordedDecision = (decision: Pick<DoubleDecisionInput, "outcome">): boolean =>
   decision.outcome === "provisional" || OUTCOME_RULES[decision.outcome].setsTicketAside
 
-/** The proposals whose suggested ticket a double set aside — folded or not needed — and Brian has not Changed: off his open list, still in Catch up. */
 export const setAsideProposalsOf = (book: DoubleClaimBook): Set<string> => {
   const changed = new Set(book.changed ?? [])
   return new Set(book.decisions.flatMap((decision) => {
@@ -80,12 +66,8 @@ export type DoubleDecisionInput = {
   readonly undo: string
   readonly reading?: string
   readonly reach: "local" | "shared" | "product" | "architecture"
-  /** Exact input the double says it sent to Workers. Day compares its digest
-   * with the daemon journal before treating the reported answer as observed. */
   readonly performedOperation?: string
   readonly performedInputJson?: string
-  /** A refusal's optional, already-worded cheap fallback. Only local/shared
-   * refusals can carry it to a timed escalation. */
   readonly proposedDefault?: string
   readonly inputRevision?: number
 }
@@ -94,37 +76,25 @@ export type DoubleDecision = DoubleDecisionInput & { readonly doubleId: string; 
 
 export type DoubleClaimBook = {
   readonly claims: readonly DoubleSignal[]
-  /** Committed before mint or mail, so archive cannot hide an active grant's owner. */
   readonly doubleSessions?: readonly { workerId: string; epoch: string; doubleId: string }[]
   readonly retiredSlots: readonly string[]
   readonly decisions: readonly DoubleDecision[]
-  /** Saved only after the daemon confirms that worker's epoch is revoked. */
   readonly closedEpochs: readonly { workerId: string; epoch: string }[]
-  /** Claims whose answer Brian marked Stands or Change. */
   readonly reviewed: readonly string[]
   readonly escalations: readonly DoubleEscalation[]
-  /** What each filed ticket claim asked Backlog, and what became of it. */
   readonly tickets?: readonly DoubleTicketFiling[]
-  /** One-claim grants minted after Back so a double can undo its own decision (needs-you rulings). */
   readonly undoGrants?: readonly DoubleUndoGrant[]
-  /** Doubles archived once their Worker retired and every answer they gave was reviewed. */
   readonly retiredDoubles?: readonly DoubleRetirement[]
-  /** Day's review of each call a double made under a reviewed grant, saved before the verdict returns (the gate). */
   readonly reviews?: readonly DoubleReview[]
-  /** Claims Brian marked Change rather than Stands: a ticket set aside comes back to his list. */
   readonly changed?: readonly string[]
-  /** One standing checker per reviewed session — a double, or the assistant — reused across its calls (Brian, 2026-10-01). */
   readonly reviewers?: readonly Reviewer[]
-  /** The one nudge Day sent a double that rested with the claim open, and whether it rested so again after it (nudge.ts). */
   readonly nudges?: readonly DoubleNudge[]
 }
 
 export type DoubleNudge = { readonly claimId: string; readonly state: "sent" | "silent"; readonly at: string }
 
-/** A long-standing checker: whose calls it judges (`owner`), its session, the workers it holds a read grant on, the last item of the owner's transcript it was shown (`seen`), and when it was spawned. */
 export type Reviewer = { readonly owner: string; readonly checkerId: string; readonly workers: readonly string[]; readonly seen: string; readonly at: string }
 
-/** One reviewed call: the claim it was judged under, the call's identity as the daemon journals it — so the journal entry joins it —, the words it would put to the worker, and the verdict with the checker session that gave it. */
 export type DoubleReview = {
   readonly claimId: string
   readonly doubleId: string
@@ -140,7 +110,6 @@ export type DoubleReview = {
   readonly at: string
 }
 
-/** `withdraw` is "" until Change or the double's undo asks Backlog to take the ticket back. */
 export type DoubleTicketFiling = { readonly claimId: string; readonly requestId: string; readonly key: string; readonly refusal: string; readonly withdraw: "" | "asked" | "withdrawn" | "refused" }
 export type DoubleUndoGrant = {
   readonly claimId: string
@@ -177,7 +146,6 @@ export const assignDouble = (book: DoubleClaimBook, workerId: string, epoch: str
   }
 }
 
-/** Saved once per review, before its verdict returns; the same review again is the same record. */
 export const recordReview = (book: DoubleClaimBook, review: DoubleReview): DoubleClaimBook => {
   const bounded = decodeReview(book.claims)(review)
   const reviews = book.reviews ?? []
@@ -193,11 +161,9 @@ export const doubleSignalId = (signal: Pick<DoubleSignal, "epoch" | "sessionId" 
     .update(JSON.stringify([signal.epoch, signal.sessionId, signal.lifecycle, signal.signalAt, ...TICKET_ID_PARTS(signal.ticket), ...BLOCKER_ID_PARTS(signal.blocker)]))
     .digest("hex")}`
 
-/** A ticket claim holds a grant of its own: the Worker's grant for the window is minted once, and a daemon grant's scope never changes under its epoch. */
 export const grantEpochOf = (claim: Pick<DoubleSignal, "id" | "epoch" | "ticket">): string =>
   claim.ticket === undefined ? claim.epoch : `double-ticket-${claim.id.slice("double-claim-".length, "double-claim-".length + 48)}`
 
-/** Every grant epoch a window's claims were served under: the window's own, and each ticket claim's. */
 export const grantEpochsOfWindow = (book: Pick<DoubleClaimBook, "claims">, epoch: string): string[] =>
   [...new Set([epoch, ...book.claims.filter((claim) => claim.epoch === epoch).map(grantEpochOf)])]
 
@@ -215,8 +181,6 @@ const mailBodyFor = (signal: Pick<DoubleSignal, "id" | "sessionId" | "lifecycle"
   return `Claim ${signal.id}: session ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed and keep the work moving toward its goal. A question you hold or a provisional decision you take is recorded for this claim.`
 }
 
-/** Pure claim transition. Publication freshness, AFK epoch, and signal time
- * gate claims; durable state suppresses repeated ticks and survives restarts. */
 export const claimSignals = (
   book: DoubleClaimBook,
   feed: DayWorkerFeed,
@@ -241,7 +205,6 @@ export const claimSignals = (
   }
 }
 
-/** A claim Day raises on a worker rather than reads off its rest — a ticket it suggested, a new blocker on its work —, and once per window. */
 type Suggested = { readonly workerId: string; readonly slot: string; readonly workerTitle: string; readonly at: number }
 type Claimed = { readonly book: DoubleClaimBook; readonly added: readonly DoubleSignal[] }
 
@@ -264,17 +227,13 @@ const claimSuggested = <T extends Suggested>(book: DoubleClaimBook, suggestions:
   return { book: { ...book, claims: [...book.claims, ...added] }, added }
 }
 
-/** A new blocker on work running tonight anyway, as Night reads it (ruling 15, 2026-10-01). */
 export type BlockerSuggestion = Suggested & { readonly blocker: string }
 
-/** Ruling 15: each new blocker on a worker running tonight anyway is claimed for its double once per window — the double, not Day, judges whether the worker pauses. */
 export const claimBlockers = (book: DoubleClaimBook, blockers: readonly BlockerSuggestion[], openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined): Claimed =>
   claimSuggested(book, blockers, openWindow, (suggestion, window) => suggestedSignalOf(suggestion, window, "blocker-appeared", { blocker: suggestion.blocker }))
 
-/** A ticket a Worker suggested, as Day holds it on the Worker's proposal. */
 export type TicketSuggestion = Suggested & { readonly ticket: DoubleTicket }
 
-/** Needs-you rulings: every ticket a Worker suggested that is still unfiled — while he is away, or before and left waiting — is claimed for its double once per window: the double carries on with his work as he would. */
 export const claimTicketSuggestions = (book: DoubleClaimBook, suggestions: readonly TicketSuggestion[], openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined): Claimed =>
   claimSuggested(book, suggestions, openWindow, (suggestion, window) => suggestedSignalOf(suggestion, window, "ticket-suggested", { ticket: suggestion.ticket }))
 
@@ -320,7 +279,6 @@ const isSameDecision = (standing: DoubleDecision, input: DoubleDecisionInput, do
 
 const isRefusal = (input: DoubleDecisionInput): boolean => input.outcome === "held" || input.outcome === "declined"
 
-/** A held question waits a minute for its default; a held ticket simply stays Brian's to file, so it carries none. */
 const hasDefaultItNeeds = (claim: DoubleSignal, input: DoubleDecisionInput): boolean => {
   if (isTicketClaim(claim)) return input.proposedDefault === undefined && input.inputRevision === undefined
   if (!isRefusal(input)) return true
@@ -328,8 +286,6 @@ const hasDefaultItNeeds = (claim: DoubleSignal, input: DoubleDecisionInput): boo
   return !(input.reach === "local" || input.reach === "shared") || input.proposedDefault !== undefined
 }
 
-/** The decision is the double's optional account. The daemon grant journal is
- * the fact of which calls ran; Catch up joins the account onto them. */
 export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, doubleId: string, recordedAt: string): DoubleClaimBook => {
   const claim = book.claims.find((entry) => entry.id === input.claimId && entry.sessionId === input.workerId)
   if (claim === undefined) throw new Error("That double claim is not for this Worker.")
@@ -373,7 +329,6 @@ export const rememberDouble = (book: DoubleClaimBook, workerId: string, epoch: s
   return { ...book, claims: book.claims.map((claim) => claim.sessionId === workerId && claim.epoch === epoch ? { ...claim, doubleId } : claim) }
 }
 
-/** `answered` is what Catch up lists as Brian's to mark: an answer the daemon journal shows reached the worker, or a decision recorded as one. */
 export const reviewDoubleAnswers = (book: DoubleClaimBook, claimIds: readonly string[], answered: ReadonlySet<string>): DoubleClaimBook => {
   if (claimIds.some((id) => !answered.has(id) || !book.claims.some((claim) => claim.id === id))) throw new Error("Only an answer that reached the worker can stand in Catch up.")
   const reviewed = new Set([...book.reviewed, ...claimIds])
@@ -399,14 +354,12 @@ const blockerOf = (value: Record<string, unknown>): Pick<DoubleSignal, "blocker"
   if (!isText(value.blocker, 1_000) || value.blocker.length === 0) throw malformedBook()
   return { blocker: value.blocker }
 }
-/** Change, not Stands: kept beside `reviewed` so a ticket set aside returns to the list. */
 export const markDoubleChanged = (book: DoubleClaimBook, claimId: string): DoubleClaimBook => {
   if (!book.claims.some((claim) => claim.id === claimId)) throw new Error("Day has no double claim by that id.")
   const changed = book.changed ?? []
   return changed.includes(claimId) ? book : { ...book, changed: [...changed, claimId] }
 }
 
-/** The reviewer saved for its owner, replacing the one it had. */
 export const withReviewer = (book: DoubleClaimBook, reviewer: Reviewer): DoubleClaimBook => {
   const bounded = decodeReviewer(reviewer)
   const standing = book.reviewers ?? []
@@ -527,7 +480,6 @@ const decodeNudge = (claims: readonly DoubleSignal[]) => (value: unknown): Doubl
 
 type LaterParts = Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles" | "reviews" | "changed" | "reviewers" | "nudges">
 
-/** One later part as written: absent, or a list whose entries each decode — and, given `keyOf`, name each key once. */
 const partOf = <T>(raw: unknown, decode: (value: unknown) => T, keyOf?: (entry: T) => string): T[] | undefined => {
   if (raw === undefined) return undefined
   if (!Array.isArray(raw)) throw malformedBook()
@@ -542,7 +494,6 @@ const changedOf = (raw: unknown, claims: readonly DoubleSignal[]): string[] | un
   return [...new Set(raw as string[])]
 }
 
-/** The parts a later slice added, each absent from a book written before it. */
 const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): LaterParts => {
   const parts: { [K in keyof LaterParts]: LaterParts[K] | undefined } = {
     nudges: partOf(value.nudges, decodeNudge(claims), (entry) => entry.claimId),

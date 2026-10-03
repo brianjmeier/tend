@@ -1,9 +1,3 @@
-/* A managed root: one private directory per namespace where every checkout
-   Tend provisions lives in a slot — prepared from a clone or a standing
-   spare, inspected before it is reclaimed, removed only when proved
-   disposable. The catalogue (managed-repositories.ts), a slot's record
-   (workspace-metadata.ts), the publish path (workspace-checkout.ts) and the
-   spare protocol (workspace-spares.ts) are re-exported or reached from here. */
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -33,7 +27,6 @@ export type WorkspaceCleanupAssessment = {
 	checkout: string;
 	status: "clean" | "preserved" | "missing";
 	reason: string;
-	/** The reason as a row prints it (R7, lib/clone-retention.ts). */
 	fragment: string;
 };
 
@@ -48,48 +41,19 @@ export interface ManagedWorkspaces {
 		slot: string;
 		repository: ManagedRepository;
 		branch?: string;
-		/**
-		 * The branch whose standing spare may seed this checkout, and the one
-		 * the root re-warms afterwards. A checkout on a short-lived branch — a
-		 * pull request's head — names the repository's default branch here, so
-		 * it claims the spare that is actually standing (the fetch of the real
-		 * branch below is still the guarantee) and never strands a spare no
-		 * later prepare will claim. Absent means the branch itself.
-		 */
 		spareBranch?: string;
-		/** False disables speculative cloning after this requested checkout. */
 		warmSpare?: boolean;
 	}): Promise<PreparedWorkspace>;
-	/** Removes only a checkout proved disposable; unique local work is retained. */
 	remove(slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	inspectCleanup?(slot: string): Promise<WorkspaceCleanupAssessment>;
-	/** Bytes the slot holds on disk, build output included. */
 	size?(slot: string): Promise<number>;
-	/** Stop the Docker containers that mount something inside the slot;
-	 *  answers the projects whose volumes and network are left to this
-	 *  slot alone (`lib/clone-services.ts`). */
 	stopServices?(slot: string): Promise<string[]>;
-	/** Drop the volumes and network the named projects left behind. */
 	dropServiceData?(projects: readonly string[]): Promise<void>;
-	/**
-	 * The slots this managed root currently holds. It reads only the validated
-	 * private root — never an arbitrary path — so reclamation can prove a clone
-	 * is gone and an activation can find a rostered clone left behind.
-	 */
 	list(): Promise<string[]>;
-	/** Reclaim excess speculative clones without creating any checkout. */
 	pruneSpares?(keep: 0 | 1): Promise<void>;
-	/** Stand a spare of the repository's default branch in the background,
-	 *  so the next prepare claims instead of cloning. */
 	warm?(repository: ManagedRepository): Promise<void>;
 }
 
-/**
- * One stable slot per seed: the seed hashed into the UUID shape every managed
- * root and roster demands. Stations use it to key a workspace by the thing it
- * serves — a shared checkout, a pull request — so every session of the same
- * subject computes the same slot without a registry to keep honest.
- */
 export const deterministicSlot = (seed: string): string => {
 	const digest = createHash("sha256").update(seed).digest();
 	const bytes = Uint8Array.from(digest.subarray(0, 16));
@@ -108,9 +72,6 @@ export const deterministicSlot = (seed: string): string => {
 const CONTROL = /[\u0000-\u0020\u007f]/;
 const ROOT_ERROR = "The managed workspace root is not private owned state.";
 
-/** Ignored directories a checkout rebuilds on its own: dependencies,
- *  caches and build output. Any other ignored file — a local `.env` — is
- *  work the clone alone holds. */
 const REBUILDABLE = new Set([
 	"node_modules", ".cache", "dist", "build", "out", "target", "coverage",
 	".turbo", ".next", ".nuxt", ".svelte-kit", ".vite", ".parcel-cache",
@@ -154,7 +115,6 @@ export const createManagedWorkspaces = ({
 	const configured = resolve(root);
 	const git = (argv: readonly string[], options: ManagedCommandOptions): Promise<string> =>
 		runChecked(runner, ["git", ...argv], options);
-	/** The root proved private on this call — created if it was missing. */
 	const ownedRoot = async (): Promise<ManagedRoot> => ({
 		path: await ensurePrivateDirectory(root, ROOT_ERROR),
 		configured,
@@ -188,9 +148,6 @@ export const createManagedWorkspaces = ({
 				await cloneInto(owned, temporary, repository.origin, branch);
 				return publishCheckout(owned, temporary, destination, expected);
 			}));
-		/* Whoever paid — the spare or this clone — the next prepare should not
-		   have to. The spare branch is what stands back up, so a one-off branch
-		   never leaves an orphaned spare behind. */
 		if (input.warmSpare !== false) void warmSpare(owned, input.repository, repository.origin, spareBranch);
 		return prepared;
 	};
@@ -217,8 +174,6 @@ export const createManagedWorkspaces = ({
 			const paths = status.split("\0").filter((line) => line.length > 0);
 			if (paths.some((line) => !line.startsWith("!! "))) return assessed("preserved", CLONE_RETENTION.dirty);
 			if (paths.some((line) => !isRebuildable(line.slice(3)))) return assessed("preserved", CLONE_RETENTION.ignoredLocalFiles);
-			/* `--all` holds the stash; a commit only the reflog reaches is one
-			   the checkout itself already let go of. */
 			const local = await git(["rev-list", "--max-count=1", "--all", "HEAD", "--not", "--remotes=origin"], options);
 			if (local.trim() !== "") return assessed("preserved", CLONE_RETENTION.localCommits);
 			return assessed("clean", CLONE_RETENTION.clean);

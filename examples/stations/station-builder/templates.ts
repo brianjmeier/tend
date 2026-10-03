@@ -1,9 +1,3 @@
-/**
- * Templates are directories: every subdirectory of the templates root that
- * holds a `tend.station.ts` is one. The shipped `examples/stations` is the
- * obvious root; your own stations directory is another. Nothing is
- * registered — a template is a station you could copy by hand.
- */
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -12,19 +6,8 @@ import type { TemplateRow } from "./types"
 export const ENTRY = "tend.station.ts"
 export const VIEW = "tend.view.tsx"
 
-/** A station id as `defineStation` accepts it, kept to the lowercase
- *  hyphenated form the shipped templates use. */
 export const wellFormedId = /^[a-z][a-z0-9-]{0,63}$/
 
-/**
- * Where the station's own identity starts: the object handed to
- * `defineStation({ id, title, … })` — the call itself, wherever the entry
- * makes it (at its default export, or inside a function the export
- * calls) — or, without one, the value it default-exports. A card word or
- * an action earlier in the file is not the station's title, so both
- * readers and the rewrite look only from here on; an entry with neither
- * declares nothing.
- */
 const defineStationCall = /\bdefine(?:Station|Station)\b(?:<[^()]*>)?\s*\(\s*\{/
 
 export const identityStartOf = (entrySource: string): number => {
@@ -43,7 +26,6 @@ export const declaredIdOf = (entrySource: string): string | null =>
 export const declaredTitleOf = (entrySource: string): string | null =>
   entrySource.slice(identityStartOf(entrySource)).match(declaredTitlePattern)?.[1] ?? null
 
-/** The first prose line of a README after its heading, or "". */
 export const descriptionOf = (readme: string): string =>
   readme
     .split("\n")

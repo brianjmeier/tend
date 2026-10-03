@@ -1,13 +1,3 @@
-/**
- * Codex's transport, pinned to the protocol as its sources state it: every
- * frame folded here is one `codex-transport.fixtures.ts` writes from the
- * app-server protocol's own types (no recording exists yet — the fixtures
- * say so, and `docs/agents/codex.md` names it as the first thing owed), and
- * every request the adapter encodes is held to the method and params those
- * types take. The deterministic Codex (`tests/acceptance/agents/
- * fake-codex.ts`) is then held to the same reading at truth, over its real
- * stdin and stdout.
- */
 
 import { describe, expect, test } from "bun:test"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -46,8 +36,6 @@ import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-page
 
 const transport = codexTransport({ guidance: "# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" })
 
-/** Folds a tape through `decode`, answering every event in order and the
- *  memo it left behind. */
 const fold = (frames: readonly unknown[], memo: unknown = transport.memo0): { events: ConversationEvent[]; memo: CodexMemo; replies: unknown[] } =>
   frames.reduce<{ events: ConversationEvent[]; memo: CodexMemo; replies: unknown[] }>((folded, frame) => {
     const { events, memo: next, reply } = transport.decode(frame, folded.memo)
@@ -55,16 +43,13 @@ const fold = (frames: readonly unknown[], memo: unknown = transport.memo0): { ev
   }, { events: [], memo: memo as CodexMemo, replies: [] })
 
 const kinds = (events: readonly ConversationEvent[]): string[] => events.map(event => event.kind)
-/** A choice setting's option values, and its value; nothing for any other setting. */
 const optionsOf = (setting: unknown): string[] => (setting as { options?: { value: string }[] } | undefined)?.options?.map(option => option.value) ?? []
 const valueOf = (setting: unknown): string | undefined => (setting as { value?: string } | undefined)?.value
 const of = <Kind extends ConversationEvent["kind"]>(events: readonly ConversationEvent[], kind: Kind): Extract<ConversationEvent, { kind: Kind }>[] =>
   events.filter((event): event is Extract<ConversationEvent, { kind: Kind }> => event.kind === kind)
-/** A row as one line: its role, then its parts' words or their tool's name and state. */
 const said = (row: { item: { role: string; parts: readonly { kind: string; text?: string; name?: string; state?: string }[] } }): string =>
   `${row.item.role}:${row.item.parts.map(part => part.text ?? `${part.name ?? part.kind}/${part.state ?? ""}`).join("+")}`
 
-/** The tape from one frame to another (inclusive, exclusive). */
 const slice = (from: (frame: Record<string, unknown>) => boolean, to?: (frame: Record<string, unknown>) => boolean): Record<string, unknown>[] => {
   const start = CODEX_TAPE.findIndex(from)
   if (start === -1) throw new Error("the tape has no such start")
@@ -74,12 +59,8 @@ const slice = (from: (frame: Record<string, unknown>) => boolean, to?: (frame: R
 const answers = (id: string) => (frame: Record<string, unknown>) => frame.id === id
 const method = (name: string) => (frame: Record<string, unknown>) => frame.method === name
 
-/** The memo after the describe: initialized, on the thread, models listed. */
 const described = (): CodexMemo => fold(slice(answers("tend-cmd-1#initialize"), answers("tend-cmd-2#prompt"))).memo
 
-/** The thread request a describe ends in: the describe's `config/read`,
- *  answered with the configured developer instructions, and the one
- *  request the decode of that answer replies with. */
 const threadRequestOf = (
   of: ChildTransport,
   options: { readonly configured?: string; readonly resume?: unknown; readonly commandId?: string } = {},
@@ -93,7 +74,6 @@ const threadRequestOf = (
   return decoded.reply![0] as { id: string; method: string; params: Record<string, unknown> }
 }
 
-/* ————— the tape ————— */
 
 describe("decode folds the protocol into Tend's events", () => {
   test("a model-list upgrade marks only that offered Codex model as legacy", () => {
@@ -113,20 +93,12 @@ describe("decode folds the protocol into Tend's events", () => {
 
   test("the describe: the thread names the identity and the facts, the models answer the description, the describe is described and accepted once both have", () => {
     const { events, memo } = fold(slice(answers("tend-cmd-1#initialize"), answers("tend-cmd-2#prompt")))
-    /* One description, on the describe's own id, once it is whole: the
-       thread's echo and its answer say nothing of the program ahead of the
-       models. */
     expect(kinds(events)).toEqual(["resume", "described", "accepted"])
     expect(of(events, "resume")[0]!.resume).toEqual({ threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE })
     const last = of(events, "described").at(-1)!
     expect(last.commandId).toBe("tend-cmd-1")
     expect(last.program.label).toBe("Codex")
     const settings = Object.fromEntries((last.program.settings ?? []).map(setting => [setting.id, setting]))
-    /* The models are the program's own list less the hidden one; the
-       efforts are the current model's; the approval policies are the two
-       Tend offers; compaction is an action. */
-    /* Every per-turn setting says it applies to the next turn (A21): the
-       settings ride the next turn/start, never the running one. */
     expect(settings.model).toMatchObject({ kind: "choice", label: "Model (next turn)", value: "gpt-5.3-codex", worn: true })
     expect(optionsOf(settings.model)).toEqual(["gpt-5.3-codex", "gpt-5.3-codex-spark"])
     expect(settings.effort).toMatchObject({ kind: "choice", label: "Reasoning (next turn)", value: "medium", worn: true })
@@ -144,7 +116,6 @@ describe("decode folds the protocol into Tend's events", () => {
 
   test("the models answering before the thread hold the acknowledgement until the thread does", () => {
     const frames = slice(answers("tend-cmd-1#initialize"), answers("tend-cmd-2#prompt"))
-    /* initialize, the configuration, the models, then the thread. */
     const reordered = [frames[0]!, frames[1]!, frames[4]!, frames[2]!, frames[3]!]
     const { events } = fold(reordered)
     expect(kinds(events)).toEqual(["resume", "described", "accepted"])
@@ -172,7 +143,6 @@ describe("decode folds the protocol into Tend's events", () => {
     expect(deltas[8]).toEqual({ part: 1, op: "close" })
     expect(of(events, "status").map(event => event.status)).toEqual(["running", "idle"])
     expect(of(events, "settled")[0]!.cursor).toBe("turn_1")
-    /* The context is the last call's tokens less its reasoning, against the window. */
     expect(of(events, "chips")[0]!.chips).toEqual([{ id: "context", label: "context", value: "5.2k / 258k (2%)" }, { label: "sandbox", value: "workspaceWrite" }])
     expect(memo.parts).toEqual({})
     expect(memo.turnId).toBeUndefined()
@@ -211,15 +181,12 @@ describe("decode folds the protocol into Tend's events", () => {
     expect(memo.compacting).toBe(false)
     expect(memo.configured.effort).toBe("high")
     expect(memo.facts.effort).toBe("medium")
-    /* The context chip fell with the compaction. */
     expect(of(events, "chips").at(-1)!.chips[0]).toEqual({ id: "context", label: "context", value: "880 / 258k (0%)" })
   })
 
   test("the whole tape at once: no refusal, and the memo weighs a turn, not a transcript", () => {
     const { events, memo, replies } = fold(CODEX_TAPE)
     expect(of(events, "refused")).toEqual([])
-    /* The one frame the tape's answers make Tend write: the thread start
-       the configuration's answer sends. */
     expect(replies).toEqual([{ id: "tend-cmd-1#thread", method: "thread/start", params: { developerInstructions: "# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } }])
     expect(Buffer.byteLength(JSON.stringify(memo))).toBeLessThan(4_000)
     expect(memo.parts).toEqual({})
@@ -250,8 +217,6 @@ describe("decode folds the protocol into Tend's events", () => {
 
   test("a refused step of the describe refuses the describe, in the program's words", () => {
     const initialized = fold([CODEX_TAPE[0]!]).memo
-    /* A step refused with Codex's own reason after the handshake follows
-       the handshake's description, on the describe's id. */
     const { events } = fold([{ id: "tend-cmd-1#thread", error: { code: -32600, message: "Thread not found: thr_x" } }], initialized)
     expect(kinds(events)).toEqual(["described", "refused"])
     expect(of(events, "described")[0]!.commandId).toBe("tend-cmd-1")
@@ -267,22 +232,14 @@ describe("decode folds the protocol into Tend's events", () => {
   test("a build that lacks a step of the describe says nothing of itself before the refusal, whichever order its answers come in", () => {
     const initialized = fold([CODEX_TAPE[0]!]).memo
     const configured = fold([CODEX_TAPE[1]!], initialized).memo
-    /* The models in first, then thread/start refused as a method the build
-       lacks: the models' answer described nothing, so the refusal follows
-       no description. */
     const modelsFirst = fold([CODEX_TAPE[4]!, { id: "tend-cmd-1#thread", error: { code: -32601, message: "Method not found: thread/start" } }], configured)
     expect(modelsFirst.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: thread/start" }])
-    /* The thread in first (its echo, then its answer), then model/list
-       refused the same way: the thread described nothing either. */
     const threadFirst = fold([CODEX_TAPE[2]!, CODEX_TAPE[3]!, { id: "tend-cmd-1#describe", error: { code: -32601, message: "Method not found: model/list" } }], configured)
     expect(kinds(threadFirst.events)).toEqual(["resume", "refused"])
     expect(of(threadFirst.events, "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: model/list" }])
-    /* Parameters the build cannot read, or a line it could not parse, are
-       not understood either. */
     for (const code of [-32602, -32700]) {
       expect(kinds(fold([{ id: "tend-cmd-1#thread", error: { code, message: "no" } }], configured).events)).toEqual(["refused"])
     }
-    /* An error without a code cannot say it was understood. */
     expect(kinds(fold([{ id: "tend-cmd-1#thread", error: { message: "no" } }], configured).events)).toEqual(["refused"])
   })
 
@@ -295,8 +252,6 @@ describe("decode folds the protocol into Tend's events", () => {
       expect(kinds(events)).toEqual(["described", "refused"])
       expect(of(events, "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: revive }])
     }
-    /* A build that lacks thread/resume is not refused as a revive: it does
-       not speak what Tend asked. */
     expect(fold([{ id: resumeId, error: { code: -32601, message: "Method not found: thread/resume" } }], initialized).events)
       .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: thread/resume" }])
   })
@@ -325,7 +280,6 @@ describe("decode folds the protocol into Tend's events", () => {
   })
 })
 
-/* ————— asks ————— */
 
 describe("a usage limit is read from the rate-limit snapshot and the turn's error", () => {
   test("the recorded exhaustion: a spent window, then the turn it refused, with the program's own words; only the refusal names a refused turn", () => {
@@ -381,7 +335,6 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
       expect(reply).toEqual({ id: 9, result: { decision } })
       expect(proof).toEqual({ id: "tend-cmd-5#respond", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: false } })
     }
-    /* A dismissal, or words, declines; a verdict the program did not list is refused. */
     expect(transport.encode({ kind: "respond", requestId: "9", answer: { kind: "cancelled" }, detail: ask.detail }, context)[0]).toEqual({ id: 9, result: { decision: "decline" } })
     expect(transport.encode({ kind: "respond", requestId: "9", answer: { kind: "text", text: "no" }, detail: ask.detail }, context)[0]).toEqual({ id: 9, result: { decision: "decline" } })
     expect(() => transport.encode({ kind: "respond", requestId: "9", answer: { kind: "choice", value: "cancel" }, detail: ask.detail }, context)).toThrow(/takes "accept", "acceptForSession", "decline", not "cancel"/)
@@ -494,8 +447,6 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
       [{ id: "a" }],
       [{ id: "a", question: "?", options: [{ description: "no label" }] }],
     ]) {
-      /* Never asked part-way and never refused for the person: one
-         decline-only ask, and no reply until they answer it (C7). */
       const declineOnly = userInput(18, questions)
       expect(declineOnly.reply).toBeUndefined()
       expect(of(declineOnly.events, "request").map(event => event.ask.options)).toEqual([[{ value: "decline", label: "Decline" }]])
@@ -510,7 +461,6 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
 
   test("a request for more permissions is a Tend permission ask; allow grants exactly what was asked, for the turn or the session; deny grants nothing (C7)", () => {
     const { events, reply, memo: after } = decodeOne({ id: 15, method: "item/permissions/requestApproval", params: permissionsParams("turn_5") })
-    /* Nothing is answered for the person, and nothing is printed as refused. */
     expect(reply).toBeUndefined()
     expect(of(events, "item")).toEqual([])
     expect((after as CodexMemo).refusals).toEqual([])
@@ -536,7 +486,6 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
       expect(answer(denial)[0]).toEqual({ id: 15, result: { permissions: {}, scope: "turn" } })
     }
     expect(() => answer({ kind: "choice", value: "always" })).toThrow(/takes "turn", "session" or "deny", not "always"/)
-    /* A part the program did not ask for is not granted. */
     const networkOnly = of(decodeOne({ id: 16, method: "item/permissions/requestApproval", params: { ...permissionsParams("turn_5"), reason: null, permissions: { network: { enabled: true }, fileSystem: null } } }).events, "request")[0]!.ask
     expect(networkOnly.message).toBe("Network access\n\nIn /work/app")
     expect(transport.encode({ kind: "respond", requestId: "16", answer: { kind: "choice", value: "session" }, detail: networkOnly.detail }, context)[0])
@@ -634,8 +583,6 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
     const unanswerable = decodeOne({ id: null, method: "item/tool/call", params: {} })
     expect(unanswerable.reply).toBeUndefined()
     expect(unanswerable.events[0]).toMatchObject({ kind: "item", item: { role: "note" } })
-    /* The refusal is kept on the memo, by turn, and printed again from the
-       thread read a settle re-reads — the thread itself does not hold it. */
     const refusedMemo = transport.decode({ id: 15, method: "item/tool/call", params: { threadId: CODEX_THREAD_ID, turnId: "turn_2", callId: "c1", tool: "x", arguments: {} } }, memo).memo as CodexMemo
     expect(refusedMemo.refusals).toEqual([{ turnId: "turn_2", text: "Codex raised a item/tool/call request Tend does not answer; it was refused." }])
     const reread = of(fold([CODEX_HISTORY_ANSWER], refusedMemo).events, "history")[0]!
@@ -644,7 +591,6 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
   })
 })
 
-/* ————— encode ————— */
 
 describe("encode turns every verb into the app server's requests", () => {
   const memo = described()
@@ -652,8 +598,6 @@ describe("encode turns every verb into the app server's requests", () => {
 
   test("the describe probe is the handshake on a fresh memo, and the model list alone afterwards; a resume names the thread", () => {
     const fresh = transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 })
-    /* The thread waits for the configuration it would wear: the server's
-       own directory, resolved as a thread started without a cwd is. */
     expect(fresh).toEqual([
       { id: "tend-cmd-1#initialize", method: "initialize", params: { clientInfo: { name: "tend", title: "Tend", version: "0" }, capabilities: {} } },
       { method: "initialized" },
@@ -665,7 +609,6 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(resumed[2]).toEqual({ id: `tend-cmd-1#config#resume=${encodeURIComponent(CODEX_THREAD_ID)}`, method: "config/read", params: { cwd: "." } })
     expect(threadRequestOf(transport, { resume: { threadId: CODEX_THREAD_ID, rollout: CODEX_ROLLOUT_RELATIVE } })).toEqual({ id: `tend-cmd-1#thread#resume=${encodeURIComponent(CODEX_THREAD_ID)}`, method: "thread/resume", params: { threadId: CODEX_THREAD_ID, developerInstructions: "# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } })
     expect(transport.encode({ kind: "describe" }, { commandId: "tend-cmd-3", memo })).toEqual([{ id: "tend-cmd-3#describe", method: "model/list", params: {} }])
-    /* A memo the daemon reset but a resume it kept: the thread is resumed, not started. */
     expect(threadRequestOf(transport, { resume: { threadId: CODEX_THREAD_ID } })).toMatchObject({ method: "thread/resume" })
     expect(() => transport.encode({ kind: "probe", probe: { kind: "history" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 })).toThrow(/probe describe first/)
   })
@@ -737,32 +680,22 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(launched.encode({ kind: "prompt", message: "hi" }, { commandId: "tend-cmd-2", memo: threaded })).toEqual([
       { id: "tend-cmd-2#prompt", method: "turn/start", params: { threadId: "thr_1", input: [{ type: "text", text: "hi", textElements: [] }], effort: "high", approvalPolicy: "never" } },
     ])
-    /* A policy the program reports is the provider's: it never echoes into
-       the turn, `never` included. */
     const reported: CodexMemo = { ...threaded, facts: { approvalPolicy: "never" } }
     expect((codexTransport({ guidance: "g" }).encode({ kind: "prompt", message: "hi" }, { commandId: "tend-cmd-2", memo: reported })[0] as { params: Record<string, unknown> }).params).not.toHaveProperty("approvalPolicy")
   })
 
   test("Tend's guidance follows the person's own developer instructions, never replaces them; a configuration it cannot read starts no thread", () => {
-    /* Codex takes a thread's developerInstructions in place of the configured
-       developer_instructions, so the thread is handed both, the person's first. */
     const mine = "Always answer in French."
     expect(threadRequestOf(transport, { configured: mine }).params.developerInstructions).toBe(`${mine}\n\n# Tend\n\nReach Tend through \`tend\`.`)
     expect(threadRequestOf(transport, { configured: mine, resume: { threadId: CODEX_THREAD_ID } }).params).toMatchObject({ threadId: CODEX_THREAD_ID, developerInstructions: `${mine}\n\n# Tend\n\nReach Tend through \`tend\`.` })
-    /* Blank configured instructions add nothing. */
     expect(threadRequestOf(transport, { configured: "  \n" }).params.developerInstructions).toBe("# Tend\n\nReach Tend through `tend`.")
     expect(codexDeveloperInstructionsOf(undefined, "g")).toBe("g")
-    /* A refused read refuses the describe, and a describe waiting on the
-       thread with it: no thread starts that would drop the person's own. */
     const refused = transport.decode({ id: "tend-cmd-1#config", error: { code: -32603, message: "failed to read configuration layers" } }, { ...CODEX_MEMO0, describeWaiting: "tend-cmd-1" })
     expect(refused.reply ?? []).toEqual([])
     expect(refused.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Codex could not read its configuration, so Tend did not start a thread that would replace your developer instructions: failed to read configuration layers" }])
-    /* After the handshake, Codex's own reason follows its description: the
-       sentence is Codex's refusal, not a build that lacks config/read. */
     const afterHandshake = transport.decode({ id: "tend-cmd-1#config", error: { code: -32603, message: "failed to read configuration layers" } }, fold([CODEX_TAPE[0]!]).memo)
     expect(kinds(afterHandshake.events)).toEqual(["described", "refused"])
     expect(kinds(transport.decode({ id: "tend-cmd-1#config", error: { code: -32601, message: "Method not found: config/read" } }, fold([CODEX_TAPE[0]!]).memo).events)).toEqual(["refused"])
-    /* A transport handed no guidance overrides nothing and reads nothing. */
     const plain = codexTransport().encode({ kind: "describe" }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 }) as { method: string; params?: Record<string, unknown> }[]
     expect(plain.map(frame => frame.method)).toEqual(["initialize", "initialized", "thread/start", "model/list"])
     expect(plain[2]!.params).not.toHaveProperty("developerInstructions")
@@ -854,15 +787,12 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(transport.encode({ kind: "configure", setting: "model", value: { provider: "openai", modelId: "gpt-5.3-codex" } }, context)[0]).toMatchObject({ id: "tend-cmd-2#configure#model=gpt-5.3-codex" })
     expect(transport.encode({ kind: "configure", setting: "effort", value: "xhigh" }, context)[0]).toMatchObject({ id: "tend-cmd-2#configure#effort=xhigh" })
     expect(transport.encode({ kind: "configure", setting: "permissionMode", value: "untrusted" }, context)[0]).toMatchObject({ id: "tend-cmd-2#configure#permissionMode=untrusted" })
-    /* The program's own policy values are relayed exactly, `never` included. */
     expect(transport.encode({ kind: "configure", setting: "permissionMode", value: "never" }, context)[0]).toMatchObject({ id: "tend-cmd-2#configure#permissionMode=never" })
     expect(transport.encode({ kind: "configure", setting: "permissionMode", value: "granular" }, context)[0]).toMatchObject({ id: "tend-cmd-2#configure#permissionMode=granular" })
     expect(() => transport.encode({ kind: "configure", setting: "model", value: "no-such-model" }, context)).toThrow(/Codex lists no model "no-such-model"/)
     expect(() => transport.encode({ kind: "configure", setting: "effort", value: "extreme" }, context)).toThrow(/"effort" setting takes "low", "medium", "high", "xhigh"/)
     expect(() => transport.encode({ kind: "configure", setting: "fork", value: "item_1" }, context)).toThrow(/no fork/)
     expect(() => transport.encode({ kind: "configure", setting: "outputStyle", value: "x" }, context)).toThrow(/no setting "outputStyle"/)
-    /* The accepted value lives in `configured`; the provider-reported fact
-       stays as the program reported it, and the efforts follow the choice. */
     const { events, memo: next } = fold([{ id: "tend-cmd-2#configure#model=gpt-5.3-codex-spark", result: {} }], memo)
     expect(kinds(events)).toEqual(["described", "accepted"])
     expect(next.configured.model).toBe("gpt-5.3-codex-spark")
@@ -884,7 +814,6 @@ describe("encode turns every verb into the app server's requests", () => {
   })
 })
 
-/* ————— the transcript at rest ————— */
 
 describe("the resting transcript is the program's own rollout, in file order", () => {
   test("the person's words, the reasoning, the answer, a call resolved by its output, the interruption and the compaction print; the program's own context lines do not", () => {
@@ -932,7 +861,6 @@ describe("the resting transcript is the program's own rollout, in file order", (
     expect(codexRolloutFileOf("/s", { threadId: CODEX_THREAD_ID, rollout: "/etc/passwd" })).toBe("/s/codex/rollout.jsonl")
     expect(codexResumeOf({ threadId: "x" })).toBeUndefined()
     expect(codexResumeOf({ threadId: CODEX_THREAD_ID, rollout: "a/../b" })).toEqual({ threadId: CODEX_THREAD_ID })
-    /* A thread whose rollout is not under the home the program named earns no rollout. */
     const elsewhere = fold([CODEX_TAPE[0]!, { id: "tend-cmd-1#thread", result: { thread: { id: CODEX_THREAD_ID, path: "/elsewhere/rollout.jsonl", cwd: "/w" } } }]).events
     expect(of(elsewhere, "resume")[0]!.resume).toEqual({ threadId: CODEX_THREAD_ID })
   })
@@ -950,7 +878,6 @@ describe("the resting transcript is the program's own rollout, in file order", (
   })
 })
 
-/* ————— the program ————— */
 
 describe("codex() is a whole program with its transport", () => {
   test("declares the transport: a steer mode, a describe probe, the rollout as the transcript, no prepared files; the default guidance is the neutral reference alone", () => {
@@ -1012,13 +939,9 @@ describe("codex() is a whole program with its transport", () => {
   })
 })
 
-/* ————— the fake at truth: fake-codex itself, through the decoder ————— */
 
 const FAKE_CODEX = new URL("../../../tests/acceptance/agents/fake-codex.ts", import.meta.url).pathname
 
-/** Drives fake-codex over its real stdin/stdout, launched exactly as
- *  `codex()` launches it, and folds every line it prints through the
- *  transport, answering the events it produced. */
 const playFakeCodex = async (program: AgentProgram, script: (
   write: (frame: unknown) => void,
   until: (predicate: (seen: readonly ConversationEvent[]) => boolean) => Promise<void>,
@@ -1050,7 +973,6 @@ describe("fake-codex at truth", () => {
     const mine = "Always answer in French."
     let said = ""
     await playFakeCodex(program, async (write, until, seen, memoNow, _stateDir, roots) => {
-      /* The person's own config.toml, in the home the program runs on. */
       mkdirSync(dirname(roots[0]!), { recursive: true })
       writeFileSync(join(dirname(roots[0]!), "config.toml"), `developer_instructions = ${JSON.stringify(mine)}\n`)
       let n = 0
@@ -1091,7 +1013,6 @@ describe("fake-codex at truth", () => {
       await until(seen => count(seen, "request") >= 1)
       const ask = of(seen, "request")[0]!.ask
       expect(ask.kind).toBe("permission")
-      /* A steer while the approval blocks: heard as the program's next turn. */
       const steered = send(write, memoNow(), { kind: "prompt", message: "queued via steer", mode: "steer" })
       await until(seen => acknowledged(seen, steered))
       const answered = send(write, memoNow(), { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value: "accept" }, detail: ask.detail })
@@ -1108,14 +1029,12 @@ describe("fake-codex at truth", () => {
       expect(question.kind).toBe("select")
       send(write, memoNow(), { kind: "respond", requestId: question.requestId, answer: { kind: "choice", value: "Bananas" }, detail: question.detail })
       await until(seen => count(seen, "settled") >= 5)
-      /* A request for more permissions is the person's (C7): allowed for this turn. */
       send(write, memoNow(), { kind: "prompt", message: "permit me" })
       await until(seen => count(seen, "request") >= 4)
       const permissions = of(seen, "request")[3]!.ask
       expect(permissions).toMatchObject({ kind: "permission", title: "Grant more permissions" })
       send(write, memoNow(), { kind: "respond", requestId: permissions.requestId, answer: { kind: "choice", value: "turn" }, detail: permissions.detail })
       await until(seen => count(seen, "settled") >= 6)
-      /* An MCP server's form is the person's too: answered field by field. */
       send(write, memoNow(), { kind: "prompt", message: "elicit" })
       await until(seen => count(seen, "request") >= 5)
       const form = of(seen, "request")[4]!.ask
@@ -1151,8 +1070,6 @@ describe("fake-codex at truth", () => {
       "user:sleep", "note:Turn interrupted.",
       "note:Codex compacted its context.",
     ])
-    /* The rollout the program kept reads the same turns — less the
-       reasoning the fake records only when it thought. */
     expect(fileRows.map(said)).toEqual([
       "user:hello fake", "agent:Considering.", "agent:You said: hello fake",
       "user:ask me now", "agent:shell/done", "tool:shell/done", "agent:You accepted it.",
@@ -1164,7 +1081,6 @@ describe("fake-codex at truth", () => {
       "user:sleep", "note:Turn interrupted.",
       "note:The person and the fake codex exchanged words.",
     ])
-    /* The standing child's history read says the same, from the thread. */
     const history = of(events, "history")[0]!
     expect(history.items.map(said).filter(line => !line.startsWith("agent:Considering"))).toEqual(live.filter(line => !line.startsWith("agent:Considering")))
     expect(of(events, "refused")).toEqual([])

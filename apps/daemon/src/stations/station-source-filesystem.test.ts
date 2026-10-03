@@ -136,7 +136,6 @@ test("exact recorded custody is frozen, released, and adopted through an anchore
   const parent = fs.openDirectory(root, "parent"), tree = fs.createTree(parent, "stage", captured())
   const record = fs.describeOwnedTree(tree)
   expect(Object.isFrozen(record.source.files)).toBe(true)
-  // This test's retained record stands in for a journal acknowledgement.
   fs.releaseOwnedTree(tree, record)
   fs.close()
   const next = openStationSourceFilesystem(); owners.push(next)
@@ -226,7 +225,6 @@ test("source substitution during rename leaves ambiguous custody and never clean
 test("journal acknowledgement followed by a release failure cannot restore automatic cleanup", () => {
   const { fs, path, root } = world()
   const tree = fs.createTree(root, "stage", captured()), record = fs.describeOwnedTree(tree)
-  // An internal caller error after its acknowledgement must preserve source.
   let failure: SourceTreeReleaseError | undefined
   try { fs.releaseOwnedTree(tree, { ...record, name: "wrong" }) } catch (error) { if (!(error instanceof SourceTreeReleaseError)) throw error; failure = error }
   expect(failure?.cleanupDisposition).toBe("disarmed")
@@ -364,7 +362,6 @@ const exchangePair = (io?: Parameters<typeof openStationSourceFilesystem>[0]) =>
   }
   return { ...setup, left, right, privateRoot, canonicalRoot, intent, attempt }
 }
-/** The receipt an exchange of `intent` yields: each record at its peer's location. */
 const exchanged = (intent: SourceTreeExchangeIntent): SourceTreeExchangeIntent => ({
   left: { ...intent.left, parentIdentity: intent.right.parentIdentity, name: intent.right.name },
   right: { ...intent.right, parentIdentity: intent.left.parentIdentity, name: intent.left.name },
@@ -585,9 +582,6 @@ test("exchange refuses an ancestor pair without entering the native operation", 
   expect(readFileSync(join(path, "outer/inner/tend.station.ts"), "utf8")).toBe("inner")
 })
 
-// Adversarial coverage for the newly proven Linux x64 record layout. These run
-// on every verified target: the component bound, the entry-kind refusals and
-// the flood bound are the adapter's own rules, not a platform's.
 test("the longest supported component round-trips and a longer one is refused by both the adapter and the kernel", () => {
   const { fs, path, root } = world()
   const longest = "n".repeat(255), longestFile = `${"n".repeat(252)}.ts`
@@ -597,13 +591,11 @@ test("the longest supported component round-trips and a longer one is refused by
   expect(inspected.directories).toEqual([longest])
   expect(inspected.source.files.map(file => file.path).sort()).toEqual([`${longest}/${longestFile}`, "tend.station.ts"])
   expect(readdirSync(join(path, "stage", longest))).toEqual([longestFile])
-  // The decoded name is the exact 255 bytes, not a record-length artefact.
   expect(readdirSync(join(path, "stage"))).toContain(longest)
   const tooLong = "n".repeat(256)
   expect(() => fs.openDirectory(staged, tooLong)).toThrow("component is invalid")
   expect(() => fs.readFile(staged, tooLong, 0)).toThrow("component is invalid")
   expect(() => fs.createTree(root, tooLong, captured())).toThrow("component is invalid")
-  // The platform agrees: a 256-byte component cannot exist to be enumerated.
   expect(() => mkdirSync(join(path, tooLong))).toThrow(/ENAMETOOLONG|EINVAL/)
   fs.removeOwnedTree(tree)
 })
@@ -615,7 +607,6 @@ test("enumeration refuses unsupported entry kinds, unsupported spellings and fol
   const opened = fs.openDirectory(root, "tree")
   writeFileSync(join(directory, "tend.station.ts"), "keep")
   expect(fs.inspectTree(opened).source.files.map(file => file.path)).toEqual(["tend.station.ts"])
-  // A symlink to a real directory is still a link: it is refused, never walked.
   mkdirSync(join(path, "elsewhere")); writeFileSync(join(path, "elsewhere", "secret.ts"), "secret")
   symlinkSync(join(path, "elsewhere"), join(directory, "linked"))
   expect(() => fs.inspectTree(opened)).toThrow()
@@ -624,8 +615,6 @@ test("enumeration refuses unsupported entry kinds, unsupported spellings and fol
   expect(Bun.spawnSync({ cmd: ["mkfifo", join(directory, "pipe")] }).exitCode).toBe(0)
   expect(() => fs.inspectTree(opened)).toThrow("special file")
   rmSync(join(directory, "pipe"))
-  // Names outside the portable component set are refused during enumeration,
-  // before any content is read, whatever the platform allows on disk.
   for (const name of ["a b.ts", "café.ts", ".hidden.ts", "value.ts.bak", "node_modules"]) {
     writeFileSync(join(directory, name), "x")
     expect(() => fs.inspectTree(opened)).toThrow("unsupported entry")
@@ -641,7 +630,6 @@ test("a directory flood is refused by the entry bound before any content is read
   const opened = fs.openDirectory(root, "flood")
   writeFileSync(join(directory, "tend.station.ts"), "")
   for (let index = 0; index < 8191; index++) writeFileSync(join(directory, `e${index}`), "")
-  // 8,192 entries are enumerable; the file bound, not the entry bound, decides.
   expect(() => fs.inspectTree(opened)).toThrow("file or byte limit")
   writeFileSync(join(directory, "e8191"), "")
   expect(() => fs.inspectTree(opened)).toThrow("exceeds its entry limit")
@@ -649,8 +637,6 @@ test("a directory flood is refused by the entry bound before any content is read
 
 test("an unverified platform pair refuses enumeration and creation while ordinary reads keep working", () => {
   const architecture = Object.getOwnPropertyDescriptor(process, "arch")!
-  // Linux arm64 has no executed libc proof: the same refusal as every other
-  // unverified pair, and no inference from the proven Linux x64 layout.
   Object.defineProperty(process, "arch", { ...architecture, value: process.platform === "darwin" ? "x64" : "arm64" })
   try {
     const { fs, path, root } = world()
@@ -663,7 +649,6 @@ test("an unverified platform pair refuses enumeration and creation while ordinar
       () => fs.adoptTree(root, { parentIdentity: fs.identity(root), name: "canonical", treeIdentity: fs.identity(canonical), source: captured(), directories: [] }),
       () => fs.removeOwnedTree({ name: "canonical" }),
     ]) expect(attempt).toThrow(message)
-    // Read, open and no-clobber rename remain available on every platform.
     expect(fs.readFile(canonical, "tend.station.ts", 10).toString()).toBe("controller")
     mkdirSync(join(path, "other"))
     fs.renameAbsent(canonical, "tend.station.ts", fs.openDirectory(root, "other"), "tend.station.ts")
@@ -675,7 +660,6 @@ test("an unverified platform pair refuses enumeration and creation while ordinar
 
 const darwinErrnoSlot = { __error: { args: [], returns: "ptr" } } as const
 const linuxErrnoSlot = { __errno_location: { args: [], returns: "ptr" } } as const
-/** A live view of this thread's errno slot, so a test can dirty it exactly. */
 const errnoSlot = () => {
   const darwin = process.platform === "darwin"
   const library = dlopen(darwin ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", darwin ? darwinErrnoSlot : linuxErrnoSlot)
@@ -691,9 +675,6 @@ const populated = (path: string) => {
 test("a foreign errno set before each native read does not fail enumeration", () => {
   const slot = errnoSlot()
   try {
-    // glibc and Darwin both leave errno untouched at end of directory, so a
-    // value the runtime parks there — EAGAIN from a futex or non-blocking read,
-    // EINTR from a signal — used to be read back as a readdir failure.
     for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR, systemConstants.errno.EBADF, systemConstants.errno.EIO]) {
       const { fs, path, root } = world({ duringEnumeration: () => { slot.view[0] = foreign } })
       populated(path)
@@ -702,7 +683,6 @@ test("a foreign errno set before each native read does not fail enumeration", ()
       expect(inspected.directories).toEqual(["lib"])
       expect(inspected.source.files.map(file => file.path)).toContain("tend.station.ts")
       expect(inspected.source.files).toHaveLength(65)
-      // The same window on the creation path, which enumerates its own staging.
       expect(fs.inspectTree(fs.openDirectory(root, "canonical")).source.sourceDigest).toBe(inspected.source.sourceDigest)
     }
   } finally { slot.close() }
@@ -711,11 +691,10 @@ test("a foreign errno set before each native read does not fail enumeration", ()
 for (const code of ["EIO", "EBADF", "ENAMETOOLONG", "EINTR", "EAGAIN"] as const) test(`native ${code} after a collected prefix rejects the entire source enumeration`, () => {
   let calls = 0
   const { fs, path, root } = world({ readDirectoryEntry(read) {
-    // Three successful records include at least one non-dot entry.
     if (++calls === 4) return systemConstants.errno[code]
     return read()
   } })
   populated(path)
   expect(() => fs.inspectTree(fs.openDirectory(root, "canonical"))).toThrow(`(${code}). readdir_r`)
-  expect(calls).toBe(4) // A retry could mistake the next successful read for recovery.
+  expect(calls).toBe(4)
 })

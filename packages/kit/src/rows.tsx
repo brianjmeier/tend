@@ -1,9 +1,3 @@
-/**
- * One row grammar — dot · name · word · chips · hover verbs · age, the hand
- * line under it — for lists, the sidebar, children, subagents and board
- * cards (h1). Values from gen_s2.py worker_row / sidebar / subagent,
- * gen_s2kit.py pr_row, gen_links.py linked_card.
- */
 
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -28,13 +22,9 @@ import {
 const isQuiet = (state: DotState): boolean =>
   state === "resting" || state === "gone" || state === "idle"
 
-/** Hover verbs: absent until the row is under the pointer or holds focus.
- *  On touch nothing hides behind hover — the same verbs live in the row's
- *  ⋯ menu (h1, h7), so they never print always-on. */
 const HOVER_VERBS =
   "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
 
-/** The trailing verbs never open the row they sit on. */
 const keep = (event: { stopPropagation: () => void }) => event.stopPropagation()
 
 /** The age's tone (PR design ruling 11): plain on most rows; on a row that
@@ -48,16 +38,8 @@ const AGE_TONE: Readonly<Record<AgeTone, string>> = {
   hot: "text-red",
 }
 
-/** A row's age: mono, tabular, in its tone. */
 const ageClass = (tone: AgeTone = "plain"): string => cx("font-mono text-fact tabular-nums", AGE_TONE[tone])
 
-/** A line's right end (PR design ruling 10): the lead press stands IN FLOW,
- *  its width reserved, so nothing to its right — the fixed age column — ever
- *  moves; the hover verbs overlay to its left, out of flow, and so widen
- *  nothing when they arrive. Hidden by opacity, not display: focus-within
- *  reaches them (WK-03) and the row's shape never changes. The ⋯ may stand
- *  in flow too, after the lead (R8): what stands at rest is the same at
- *  rest and under the pointer, so hover still moves nothing. */
 function PressTrack({
   lead,
   more,
@@ -66,11 +48,9 @@ function PressTrack({
   children,
 }: {
   readonly lead?: ReactNode
-  /** The ⋯ at rest (R8), after the lead. */
   readonly more?: ReactNode
   readonly hovered: boolean
   readonly visible?: boolean
-  /** The hover verbs — the row's own, then the shell's. */
   readonly children: ReactNode
 }) {
   return (
@@ -84,7 +64,6 @@ function PressTrack({
   )
 }
 
-/** The chevron a section or a subagent folds by. */
 function Fold({
   open,
   onToggle,
@@ -110,7 +89,6 @@ function Fold({
   )
 }
 
-/* ——— plates ——— */
 
 /** A group header in a list (Live · Resting · Needs you · Today): chevron ·
  *  12px/500 sentence case · mono count; 28px; folds (h1, gen_s2.py plate). */
@@ -128,21 +106,11 @@ export function Plate({
 }: {
   readonly label: string
   readonly count?: number
-  /** Sub-counts inline after the count (PR design ruling 4): Later's
-   *  `waiting 1 · with their author 3 · drafts 3` — mono, the words faint
-   *  and the numbers muted, one line whether the plate is open or folded. */
   readonly facts?: readonly { readonly word: string; readonly count: number }[]
   readonly open?: boolean
   readonly onToggle?: () => void
-  /** A carried row would land in this group: it wears the accent edge until
-   *  the hand lets go (folders, decided). */
   readonly dropping?: boolean
-  /** The group's own verbs, in the trailing slot — drawn under the pointer.
-   *  They stand BESIDE the fold, never inside it: a button in a button is
-   *  no button at all. */
   readonly verbs?: ReactNode
-  /** The label as an inline rename (Enter saves, Esc cancels) — the row's
-   *  own rename, on a group. */
   readonly editing?: {
     readonly value: string
     readonly onInput: (value: string) => void
@@ -161,9 +129,6 @@ export function Plate({
       aria-expanded={open}
       className={cx(
         "flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] py-0 text-left text-meta font-medium text-inherit hover:bg-hover",
-        /* At touch height (page 5 g-q1 lean; M3): 36px, 16px sides, 6px
-           above, the label an uppercase 12/600 eyebrow, the chevron only
-           while folded. */
         "phone:h-9 phone:rounded-none phone:px-4 phone:text-[12px] phone:font-semibold phone:uppercase phone:tracking-[0.04em]",
         alone && cx("mt-2 w-full text-muted phone:mt-[6px]", wash, className),
         FOCUS_RING,
@@ -189,7 +154,6 @@ export function Plate({
       )}
     </button>
   )
-  /* The plain plate is one press, the way it has always been. */
   if (alone) return Object.keys(carried).length === 0 ? fold : <span {...carried}>{fold}</span>
   return (
     <div
@@ -231,7 +195,6 @@ export function Plate({
   )
 }
 
-/* ——— list rows ——— */
 
 /** A chip on a row: the text alone, or the text with the whole value it
  *  stands for as its tooltip — a branch chip is the branch's tail (WK-04)
@@ -345,14 +308,8 @@ export type RowProps = {
   readonly "data-carry-key"?: string
 }
 
-/** Where a row's ⋯ was pressed — the point a menu hangs at: the desktop's
- *  click on the ⋯, or the phone's long press on the row, handed as the same
- *  mouse-event shape so a view written for the click (`event.clientX`,
- *  `event.clientY`) keeps compiling and working unchanged. */
 export type MorePress = MouseEvent<HTMLButtonElement>
 
-/** A child row's left padding: the top row's 12px plus one step per level;
- *  the elbow's left edge follows the same step. */
 const ROW_INDENT_PX = 12
 const ROW_INDENT_STEP_PX = 22
 const ROW_ELBOW_PX = 16
@@ -401,19 +358,10 @@ export function Row({
 }: RowProps) {
   const depth = depthProp ?? (childProp === true ? 1 : 0)
   const child = depth > 0
-  /* A quiet child has no visible dot. Its elbow points straight to the
-     name, while live children keep the dot as the elbow's endpoint. */
   const dotlessChild = child && isQuiet(state)
   const hovered = hoveredProp === true || menuOpen === true
-  /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
-     tracks: dot · name · 'word · age' · chevron — no ⋯ in the line; the
-     row's verbs are its long press. Read in JS, not `phone:hidden`: a
-     hidden span is no grid item, so anything after it would slide into its
-     track. */
   const screen = useScreen().kind
   const phone = screen === "phone"
-  /* The ⋯ at rest (R8) is the desktop's: read in JS the same way, so under
-     the tablet width the glyph is back in the hover cluster, not gone. */
   const visibleActions = actionLayout === "visible"
   const phoneLead = phone && lead !== undefined && lead !== null
   const phoneColumns = phoneLead
@@ -439,22 +387,12 @@ export function Row({
       tone={moreAtRest && !hovered ? "faint" : "muted"}
     />
   )
-  /* The phone's long press is a pointer event on the row — a mouse event
-     at runtime, handed to the view as the ⋯ click's shape. */
   const press = useLongPress(phone && editing === undefined && onMore !== undefined ? (event) => onMore(event as unknown as MorePress) : undefined)
-  /* The hand is the row's second line (visual review 2.2): full width under
-     the name, one line, its ellipsis only past the whole row. The phone's
-     one line has no room for it (TDA-07). */
   const twoLines = !phone && hand !== undefined && hand.length > 0
-  /* The name: the whole goal as its tooltip, so a truncated one reads
-     without opening the desk (WK-03); or the rename field (h3). */
   const nameCell = (
     <span
       className={cx(
         "flex min-w-0 items-center text-row-title",
-        /* The name takes the width it needs and yields first (visual review
-           2.1): it shrinks before the word or the chips; the rename field
-           alone takes the whole line. */
         editing === undefined ? "shrink" : "flex-1",
         visibleActions && "@max-[640px]/row:basis-full",
         child ? "font-normal" : "font-medium",
@@ -486,8 +424,6 @@ export function Row({
       )}
     </span>
   )
-  /* The state word; on the phone 'settled · 2h' (TDA-07), the dot only
-     when there is an age to follow it. */
   const wordCell = (
     <span className="flex shrink-0 items-center gap-[6px] whitespace-nowrap text-meta text-muted">
       {state === "returned" ? (
@@ -502,10 +438,6 @@ export function Row({
       ) : null}
     </span>
   )
-  /* The agent's line in the UI voice — sans, muted — the same voice the
-     subagent card prints its last line in; the hand face is retired
-     (ledger g-q21). Ink when the line is the ask, and then its answer
-     stands at the line's right end, the line yielding to it (R10). */
   const handCell = (): ReactNode => {
     const line = (
       <span
@@ -530,7 +462,6 @@ export function Row({
       </span>
     )
   }
-  /* The 'N inside' fold: after the word, before the chips (F1). */
   const foldCell =
     inside !== undefined && inside.length > 0 ? (
       <button
@@ -558,33 +489,23 @@ export function Row({
         {...(onPointerEnter === undefined ? {} : { onPointerEnter })}
         {...(onPointerMove === undefined ? {} : { onPointerMove })}
         className={cx(
-          /* The row's words are not for selecting (WK-03): a right-click or
-             a shift-click must not paint the word under the pointer — the
-             rename field alone keeps its text selectable. */
           "group relative grid select-none items-center gap-x-3 rounded-press border-b border-line pr-2 hover:bg-hover",
-          /* In the hand (folders, decided): off the page, and the row it
-             left keeps its place — the page never jumps under a carry. */
           lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
           visibleActions && "@container/row",
           phone
             ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", phoneColumns)
-            : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
-                 the line · age. The line is a flex run — name · word · fold
-                 · chips, then the hover verbs at its right end — so the name
-                 takes the width and truncates only when the run overflows.
-                 The age is a FIXED 40px track at the right edge, tabular,
-                 so it stands in one column across every plate; the verbs
-                 are reserved room inside the line, never a track of their
-                 own (`auto` per row is what broke the column) and never over
-                 the age (DK-05). */
-              /* A row that can be carried keeps a 12px gutter ahead of its
-                 dot for the handle — empty until the pointer or the
-                 keyboard is on the row. */
+            :
+
+
+
+
+
+
+
+
               grip === undefined
                 ? dotlessChild ? "grid-cols-[minmax(0,1fr)_40px]" : "grid-cols-[14px_minmax(0,1fr)_40px]"
                 : dotlessChild ? "grid-cols-[12px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
-          /* One line: 38px. Two: the hand under the line in its own grid
-             row, the row still compact (46px). */
           subtitle !== undefined ? "grid-rows-[minmax(28px,auto)] auto-rows-auto py-[6px]" : twoLines ? visibleActions ? "grid-rows-[minmax(28px,auto)_auto] py-[6px]" : "grid-rows-[22px_auto] py-1" : visibleActions ? "min-h-10 py-[6px]" : "h-[38px]",
           child ? "pl-[34px]" : grip === undefined ? "pl-3" : "pl-2",
           hovered && "bg-hover",
@@ -592,8 +513,6 @@ export function Row({
           onOpen !== undefined && editing === undefined && "cursor-pointer",
           onOpen !== undefined && editing === undefined && FOCUS_RING,
         )}
-        /* A row that opens is a button for the keyboard too (codex #10):
-           Enter / Space open it; its own verbs keep their keys. */
         {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
         data-selected={selected === true ? "" : undefined}
         data-depth={depth}
@@ -602,7 +521,6 @@ export function Row({
         onClick={
           editing === undefined && onOpen !== undefined
             ? () => {
-                /* The click after a long press is the press's tail. */
                 if (press.opens()) onOpen()
               }
             : undefined
@@ -614,9 +532,6 @@ export function Row({
             onOpen()
           }
         }}
-        /* Focus-within: a move between the row and its own verbs is no
-           leave. Focus events bubble in React, so the row hears its
-           children's. */
         onFocus={(event) => {
           if (onFocus === undefined) return
           const from = event.relatedTarget
@@ -631,8 +546,6 @@ export function Row({
         }}
       >
         {child ? (
-          /* The elbow ends at the first line's middle: a two-line row's
-             line sits higher than a 38px row's centre. */
           <span
             aria-hidden="true"
             className={cx(
@@ -648,7 +561,7 @@ export function Row({
           <>
             {nameCell}
             {wordCell}
-            {/* The chevron says 'opens' (M2); the verbs are the long press. */}
+            { }
             <span className={cx("text-faint", phoneLead && "flex h-11 w-11 items-center justify-center [&>button]:min-h-11 [&>button]:min-w-11")} onClick={keep}>
               {phoneLead ? lead : visibleActions && onMore !== undefined ? more : <Icon name="chevron_r" size={14} />}
             </span>
@@ -660,11 +573,6 @@ export function Row({
               {wordCell}
               {foldCell}
               {chips.length > 0 ? (
-                /* Chips keep to two fifths of the line so a long branch never
-                   starves the name; the first chip (the repo) keeps its word
-                   up to 12ch, the ones after it absorb the truncation
-                   (ledger 270). A chip alone shares the line with no other,
-                   so it keeps its whole word up to the two fifths. */
                 <span className="flex min-w-0 max-w-[40%] shrink-0 gap-1">
                   {chips.map((chip, index) => (
                     <Chip key={chipText(chip)} tone={chipTone(chip)} className={index === 0 && chips.length > 1 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
@@ -673,13 +581,13 @@ export function Row({
                   ))}
                 </span>
               ) : null}
-              {/* The line's right end: the lead press (reserved) and the ⋯
-                  where it stands at rest (R8), the hover verbs — the row's
-                  own, then rename · open beside (· ⋯) — overlaying to their
-                  left, then the trailing slot; the age is the grid's own
-                  fixed column after them, never borrowed (DK-05). A worker
-                  row has no line two on every row, so its press rides line
-                  one; a PR row's rides line two. */}
+              {
+
+
+
+
+
+}
               <span className="ml-auto flex shrink-0 items-center gap-3">
                 <PressTrack lead={lead} more={moreAtRest && (!visibleActions || onMore !== undefined) ? more : undefined} hovered={hovered} visible={visibleActions}>
                   {verbs}
@@ -748,35 +656,17 @@ export function PrRow({
   readonly actionLayout?: "hover" | "visible"
   readonly title: string
   readonly age: string
-  /** Warm from 24h and hot from 72h on a row that waits on Brian (ruling 11). */
   readonly ageTone?: AgeTone
-  /** The age cell's tooltip: how old the row's facts are while the read is
-   *  stale (`facts 14m old`), so a resting board is honest without a fact
-   *  on every line. */
   readonly ageTitle?: string
   readonly facts: readonly PrFact[]
-  /** Authored identity or other leading metadata; the row does not interpret it. */
   readonly byline?: ReactNode
-  /** The fold chip ('1 stacked' · 'N inside'): after the title, never in
-   *  the truncating facts line, never under the hover verb (ledger 144 a). */
   readonly chip?: ReactNode
-  /** The state dot before the id (ruling 6); none drawn when absent. */
   readonly state?: LifeState
-  /** Line one's slot before the age: the landing bar on Brian's rows
-   *  (ruling 12); market rows carry none. */
   readonly trailing?: ReactNode
-  /** The visible press (ruling 9): Review · Re-review · Fix · Answer · Post ·
-   *  Auto merge — present iff the row's next move is Brian's. Reserved on
-   *  line two; the hover verbs overlay to its left. */
   readonly lead?: ReactNode
-  /** A live Tend lane on it: the 2px green left rail. */
   readonly working?: boolean
   readonly hovered?: boolean
-  /** A menu of the line's is open: the line keeps the hover state. */
   readonly menuOpen?: boolean
-  /** The hover press (Watch · Unwatch · Stop fixing): in the hover cluster,
-   *  after `verbs`. R3 folds it into `verbs`; kept so the view compiles. */
-  /** More verbs for the hover slot (the ⋯ menu carries the same). */
   readonly verbs?: ReactNode
   readonly onOpen?: () => void
 }) {
@@ -785,7 +675,6 @@ export function PrRow({
     <div
       className={cx(
         "group flex items-start gap-[10px] rounded-press border-l-2 py-[6px] pl-[10px] pr-2 hover:bg-hover",
-        /* The phone's PR line (page 3 M3): 56px, the chevron says 'opens'. */
         "phone:min-h-14 phone:rounded-none phone:pl-[14px] phone:pr-4",
         working ? "border-green" : "border-transparent",
         hovered && "bg-hover",
@@ -804,15 +693,15 @@ export function PrRow({
           <span className="hidden font-mono text-fact text-faint phone:inline" onClick={keep}>{numberContent ?? `#${number}`}</span>
           <span className="truncate text-row-title font-medium text-ink phone:text-[14.5px]">{title}</span>
           {chip === undefined ? null : <span className="flex-none">{chip}</span>}
-          {/* The line's end: the trailing slot, then the age in a FIXED 44px
-              cell — one column on every row (ruling 10). */}
+          {
+}
           <span className="ml-auto flex shrink-0 items-center gap-3">
             {trailing}
             <span className={cx("w-11 text-right", ageClass(ageTone))} title={ageTitle}>{age}</span>
           </span>
         </div>
-        {/* Line two keeps 24px whether or not a press stands on it, so rows
-            with and without one are the same height. */}
+        {
+}
         <div className={cx("flex min-h-6 min-w-0 flex-wrap items-center gap-2 text-meta phone:text-[12px]", actionLayout === "visible" && "mt-3")}>
           {byline}
           <span className="truncate">
@@ -839,7 +728,6 @@ export function PrRow({
   )
 }
 
-/* ——— the landing bar ——— */
 
 /** A gate's tone on the landing bar (PR design idea 1): red = work for
  *  Brian, amber = waiting on someone, green = passed, none = not judged
@@ -854,8 +742,6 @@ const STEP_FILL: Readonly<Record<StepTone, string>> = {
   bad: "bg-red",
   warn: "bg-amber",
   ok: "bg-green",
-  /* Hollow: the strong line, so it stays visible on the dark paper
-     (ruling 27). */
   none: "border border-line-strong bg-transparent",
 }
 
@@ -882,11 +768,7 @@ export function LandingBar({
   title,
   className,
 }: {
-  /** One tone per gate, in landing order; a missing gate is `none`. */
   readonly steps: readonly StepTone[]
-  /** sm = 14×4 on a two-line row; lg = 22×4 on the desk's Next card;
-   *  table = 40×4 under a `LandingLegend`, each segment as wide as its
-   *  name's cell (PR lane density). */
   readonly size?: "sm" | "lg" | "table"
   readonly title?: string
   readonly className?: string
@@ -941,7 +823,6 @@ export function EmptyState({
 }: {
   readonly icon: IconName
   readonly children: ReactNode
-  /** The + verb, when the shell offers one here. */
   readonly verb?: ReactNode
 }) {
   return (
@@ -953,7 +834,6 @@ export function EmptyState({
   )
 }
 
-/* ——— the sidebar ——— */
 
 /** Section header: chevron · icon · name · machine · count · + · ⋯ (on
  *  hover / right-click, h2); an 'outdated' chip while a version waits (h8). */
@@ -979,35 +859,18 @@ export function SidebarSection({
   readonly label: string
   readonly icon: IconName
   readonly count: number
-  /** How many rows under this section need the person: the attention dot
-   *  (amber) with the number beside the count, absent or zero draws
-   *  nothing. */
   readonly needsYou?: number
   readonly machine?: string
   readonly open?: boolean
-  /** Pull requests has no +: PRs come from GitHub. */
   readonly add?: boolean
-  /** The phone's Home screen (page 3 M2): 44px, 15px, the + at 36px. */
   readonly phone?: boolean
-  /** A version waiting to load. */
   readonly pending?: boolean
-  /** The navigation cue (TDA-01): the station's failure, a 6px dot beside
-   *  the count the way session rows wear theirs — visible before the page
-   *  opens without a word shouting from the rail; the word for a reader,
-   *  the sentence as the tooltip. */
   readonly cue?: { readonly state: DotState; readonly word: string; readonly sentence?: string }
-  /** The carry handle, when this column lets a hand sort its stations
-   *  (`useCarry`'s `grip`). It stands in the icon's slot — drawn on
-   *  hover, on focus, and while the section is in the hand, with the
-   *  icon fading under it — so sorting costs the header no width.
-   *  Absent is a header that cannot be carried. */
   readonly grip?: GripProps
   readonly menuOpen?: boolean
   readonly onToggle?: () => void
   readonly onAdd?: () => void
-  /** The name: opens the station's page. */
   readonly onOpen?: () => void
-  /** The ⋯ at the right end (after +), on hover. */
   readonly onMore?: (anchor: HTMLElement) => void
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
 }) {
@@ -1043,7 +906,7 @@ export function SidebarSection({
           outdated
         </Chip>
       ) : null}
-      {/* The machine yields to the outdated chip (h8); the ⋯ still names it. */}
+      { }
       {machine === undefined || pending ? null : (
         <span className="font-mono text-fact text-faint" data-machine="">{machine}</span>
       )}
@@ -1088,9 +951,6 @@ export function SidebarSection({
           aria-expanded={menuOpen}
           data-menu-trigger={menuOpen ? "" : undefined}
           className={cx(
-            /* Not drawn at rest: it floats over the row's right padding
-               (after the +) while the row is hovered, focused or its menu
-               is open, so machine · count · + never shift (ledger 43). */
             "absolute -right-2 top-2 cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
             menuOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex",
             FOCUS_RING,
@@ -1104,27 +964,18 @@ export function SidebarSection({
   )
 }
 
-/** Child rows sit under the fold; the rest are indented unless flush. */
 const sidebarInset = (child: boolean | undefined, indent: boolean, phone: boolean): string => {
   if (phone) return child ? "pl-12 text-[14px]" : "pl-7 text-[15px]"
   if (child) return "pl-10 text-meta"
   return indent ? "pl-[26px] text-ui" : "pl-[10px] text-ui"
 }
 
-/** A long press (h7: the row's ⋯ on touch) — 450ms still under the finger. */
 export const LONG_PRESS_MS = 450
 
-/**
- * A row held under a finger opens its menu (h7). The click that follows a
- * long press is the press's tail, not an open — `opens()` says so, and the
- * caller guards its own onClick with it. `also` is the row's own pointer
- * down (the drag's), which still runs first.
- */
 function useLongPress(
   onLongPress: ((event: PointerEvent<HTMLElement>) => void) | undefined,
   also?: (event: PointerEvent<HTMLElement>) => void,
 ) {
-  /* The hold runs on the kit's timers (clock.ts). */
   const timers = useTimers()
   const held = useRef<{ readonly timer: unknown; fired: boolean } | null>(null)
   const release = () => {
@@ -1183,18 +1034,13 @@ export function SidebarRow({
   readonly subtitle?: string
   readonly state: DotState
   readonly age?: string
-  /** The row's tooltip (the clocks). */
   readonly title?: string
   readonly selected?: boolean
   readonly indent?: boolean
   readonly child?: boolean
-  /** The phone's Home row (page 3 M2): 44px, a chevron, a long-press. */
   readonly phone?: boolean
-  /** Held under a finger: the row's menu (h7). */
   readonly onLongPress?: (event: PointerEvent<HTMLElement>) => void
-  /** shapes when the session has a board; external while it is detached. */
   readonly glyph?: "shapes" | "external"
-  /** The row folds children under it. */
   readonly folds?: boolean
   readonly folded?: boolean
   readonly onFold?: () => void
@@ -1277,12 +1123,7 @@ export function SidebarRow({
   )
 }
 
-/* ——— a background worker's card in the transcript (page 5 G22b + G22c b) ——— */
 
-/** The word on its 10% wash at the card's left edge — the glance test:
- *  green working · amber needs you · ✓ returned on the hover wash. */
-/** The states a card says with its dot alone: working and settled — the
- *  word is on the session's own desk; every other state is a word to read. */
 export const isQuietWord = (state: LifeState): boolean => state === "working" || state === "settled"
 
 export function StateChip({ state, children }: { readonly state: LifeState; readonly children: ReactNode }) {
@@ -1302,9 +1143,6 @@ export function StateChip({ state, children }: { readonly state: LifeState; read
   )
 }
 
-/** The drag grip that takes the icon's place under the pointer — the
- *  picture of a handle, not the kit's `Grip`: this card is carried by its
- *  own press, so the dots are decoration and answer to nothing. */
 function GripDots() {
   return (
     <span aria-hidden="true" className="inline-grid flex-none grid-cols-[3px_3px] gap-[2px] p-[2px]">
@@ -1346,30 +1184,17 @@ export function SubagentCard({
   readonly state: LifeState
   readonly word: string
   readonly age: string
-  /** The child's program, shown as its mark before the chips (the line is
-   *  [mark] [model] [effort]; the name is the mark's tooltip). */
   readonly program?: ProgramIdentity
-  /** model · effort, mono. */
   readonly chips?: readonly string[]
-  /** The last line: the child's own words, the question's first line, the
-   *  returned summary — one line, sans, muted. */
   readonly last?: string
-  /** The child's pane is open. */
   readonly ring?: boolean
-  /** The ⋯ menu, hung under the card's right end while open — on the body, so no scroll box clips it. */
   readonly menu?: ReactNode
   readonly onOpen?: (event: MouseEvent<HTMLElement>) => void
   readonly onOpenBeside?: () => void
   readonly onMore?: (anchor: HTMLElement) => void
-  /** The pointer down that may become a carry. */
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
   const card = useRef<HTMLDivElement | null>(null)
-  /* The menu hangs under the card's right end but lives on the body, fixed
-     at that corner: the card sits inside the deck's capped scroll box, and
-     a menu drawn inside it would be clipped by the cap. The wrapper stays
-     the card's React child, so a press in the menu is still kept from the
-     card's open and its drag. */
   const [corner, setCorner] = useState<{ readonly top: number; readonly right: number } | null>(null)
   useLayoutEffect(() => {
     if (menu === undefined || card.current === null || typeof window === "undefined") { setCorner(null); return }
@@ -1394,7 +1219,6 @@ export function SubagentCard({
       )}
       onClick={onOpen}
       onKeyDown={(event) => {
-        /* The card's own key, never a nested verb's (codex #9). */
         if (event.target !== event.currentTarget) return
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
@@ -1411,9 +1235,9 @@ export function SubagentCard({
         <span className="hidden group-hover:inline-grid group-focus-within:inline-grid">
           <GripDots />
         </span>
-        {/* A card at rest says dot · name: its word is said once, on its
-            own desk (v4 §4). The words that ask something of the reader —
-            needs you, failed — keep the chip. */}
+        {
+
+}
         {isQuietWord(state) ? (
           <span className="inline-flex h-[18px] flex-none items-center" title={word}>
             <StateDot state={state} />
@@ -1484,12 +1308,8 @@ export function SubagentDeck({
 }: {
   readonly label?: string
   readonly count: number
-  /** The fold's glance: every state present, with how many wear it. */
   readonly states?: readonly DeckGlance[]
   readonly open?: boolean
-  /** What shares the header's row at its RIGHT end — the session's live
-   *  leaf ('Tending…'), which would otherwise want this strip for itself.
-   *  Outside the fold's button: it is a status, not a control. */
   readonly trailing?: ReactNode
   readonly onToggle?: () => void
   readonly children?: ReactNode
@@ -1502,9 +1322,6 @@ export function SubagentDeck({
           aria-label={label}
           aria-expanded={open}
           className={cx(
-            /* min-h, not h: at a phone's width the glance wraps to a second
-               line, and a fixed 28px row would let the chips spill over the
-               composer under it. */
             "flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-press border-0 bg-transparent px-[6px] py-[3px] text-left text-meta font-medium text-muted hover:bg-hover",
             FOCUS_RING,
           )}
@@ -1516,8 +1333,6 @@ export function SubagentDeck({
           <span className="flex-none">{label}</span>
           <span className={cx("flex-none font-normal", ageClass())}>{count}</span>
           {open ? null : (
-            /* Folded, the states stay readable at a glance — never a bare
-               'Workers 6' that hides a child asking for you. */
             <span className="flex min-w-0 flex-wrap items-center gap-1" data-deck-glance="">
               {states.map((group) => (
                 <StateChip key={group.state} state={group.state}>
@@ -1534,10 +1349,6 @@ export function SubagentDeck({
         )}
       </div>
       {open ? (
-        /* The cap (40vh): the deck is pinned chrome now, so an open deck of
-           ten children must never squeeze the conversation out. Past it the
-           cards scroll inside the deck, exactly as they used to inside the
-           transcript. */
         <div
           className="grid max-h-[40vh] grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] gap-x-2 overflow-y-auto pb-1"
           data-deck-cards=""
@@ -1549,7 +1360,6 @@ export function SubagentDeck({
   )
 }
 
-/* ——— a linked session on the sheet ——— */
 
 export function LinkedCard({
   title,
@@ -1566,22 +1376,16 @@ export function LinkedCard({
 }: {
   readonly title: string
   readonly name?: string
-  /** `gone` = no longer on the snapshot: greyed until unlinked. */
   readonly state: LifeState
   readonly word: string
   readonly age: string
   readonly hand?: string
-  /** The linked session is open in the pane beside: an accent ring. */
   readonly ring?: boolean
-  /** The agent's hand label riding on the card. */
   readonly presence?: ReactNode
   readonly width?: number
   readonly className?: string
   readonly onOpen?: () => void
 }) {
-  /* A gone link still says what it was (TDA-14): its title and name stand,
-     the word is `gone`, and the card is no door (ledger 185 a) — no ↗, no
-     click. A live card with an opener is a link, reachable by keyboard. */
   const gone = state === "gone"
   const door = !gone && onOpen !== undefined
   const what = name ?? title
@@ -1622,8 +1426,8 @@ export function LinkedCard({
         <StateDot state={state} size={6} />
         {gone ? "gone" : word} · {age}
         <span className="flex-1" />
-        {/* A gone card is no door — its click only selects — so it wears no
-            open glyph (ledger 185 a). */}
+        {
+}
         {gone ? null : (
           <span className="text-faint">
             <Icon name="external" size={11} />

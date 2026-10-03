@@ -41,7 +41,6 @@ export const createTerminalAttachmentController = ({
   let detached = false
   let generation = 0
   let pendingResize: TerminalSize | undefined
-  /* Keep stream framing protection, but preserve every app-supplied SGR color. */
   const sanitizer = createAnsiBackgroundSanitizer({ preserveBackgroundColors: true })
   let state: TerminalAttachmentState = { status: "connecting" }
   const updateState = (nextState: TerminalAttachmentState) => {
@@ -106,10 +105,6 @@ export const createTerminalAttachmentController = ({
           isCurrent(currentGeneration, nextAttachmentId) &&
           state.status === "connecting"
         ) {
-          /* A refused attach never owned the attachment. Forget the id, or
-             this surface's later detach would terminate the PTY of whoever
-             actually holds it — a floating window whose session was staged,
-             say. */
           attachmentId = undefined
           updateState({ status: "failed", message: ATTACHMENT_FAILURE })
         }
@@ -200,7 +195,6 @@ export const createTerminalAttachmentController = ({
       try {
         await attachment.detach(currentAttachmentId)
       } catch {
-        // A closed surface must not prevent the user returning to the board.
       }
     },
     getState: () => state,

@@ -1,4 +1,3 @@
-/** Public presentational conversation parts. No controller or transport lives here. */
 import { Component, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react"
 import { ComposerFooter, type ComposerFooterProps } from "./chat"
 import { Loader } from "./loader"
@@ -125,8 +124,6 @@ export function resolveConversationPresentation(owner?: ConversationPresentation
   }
 }
 
-/** A faulty authored part can only replace its own slot, never the editor,
- * transcript or their controller. A new component retries that slot. */
 export class ConversationPart<Props extends object> extends Component<{
   readonly component: ComponentType<Props> | null
   readonly facts: Props
@@ -175,8 +172,6 @@ const nextLeafPhrase = (current: string, random: () => number): string => {
   return LEAF_PHRASES[slot >= currentIndex ? slot + 1 : slot]!
 }
 
-/** The transcript before its first page: one leaf in the wind over three
- *  STILL bars (UX-10, TDA-27 — the bars used to pulse against the leaf). */
 export function SkeletonRows() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3 py-2">
@@ -188,8 +183,6 @@ export function SkeletonRows() {
   )
 }
 
-/** The live tail: one leaf with unhurried working words. The actual lifecycle
- *  state remains the stable screen-reader label and the header's concern. */
 export function TailLoader({
   word,
   still = false,
@@ -197,7 +190,6 @@ export function TailLoader({
   rotateEveryMs = 6_000,
 }: {
   readonly word: string
-  /** A busy operation prints its own word, capitalized, with no rotation. */
   readonly still?: boolean
   readonly random?: () => number
   readonly rotateEveryMs?: number

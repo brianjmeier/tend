@@ -1,4 +1,3 @@
-/** Read-only classification of the remote state source of truth. */
 
 import { createHash } from "node:crypto"
 import { dirname } from "node:path"

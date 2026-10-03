@@ -1,9 +1,3 @@
-/**
- * What PRs publishes for Day: every open PR in the words its row prints, its
- * place in its stack, whether it is Brian's, draft or armed, and the land's
- * words where one holds it; each PR a kept land merged, in the land's stack;
- * and the lands themselves.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 

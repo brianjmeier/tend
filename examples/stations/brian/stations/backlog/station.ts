@@ -1,7 +1,3 @@
-// station.ts — the one that declares the station to Tend: Brian's presses (each `access: "user"` and `delegable` — an agent reaches one only through a grant a station Brian configured mints), the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another station only at `all` — but `writeSpec`, a spec conversation's own), `report`, and `ask`/`answer` from lib/asks, over one store built once from the Io (`io.ts`) and drawn by `draw.ts`; the spec conversations (`conversation.ts`) read the repository through one shared checkout (lib/shared-checkout).
-//
-//   sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← station
-//   builders · filters · report · asks · io · draw · action-inputs · filed · withdraw · unblock beside (each imports only to its left)
 
 import { dirname, join } from "node:path"
 
@@ -53,7 +49,6 @@ import { answerWithdraw } from "./withdraw"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
-/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
 const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
   post: "outside",
   update: "outside",
@@ -63,7 +58,6 @@ const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
   discard: "deletes",
 }
 
-/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   spec: "Spec a ticket",
   start: "Start a builder on a ticket",
@@ -94,7 +88,6 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
 export type { Row } from "./view"
 export type BacklogDraw = BacklogDrawLike
 
-/** The seams a test stands in for: the source, Workers' roster, the asks record, the filters file, the spec sessions' workspaces, the spec conversations' shared checkouts. Production takes the profile's. */
 export type BacklogSeams = {
   tickets?: (tend: BacklogTend) => TicketSource
   entries?: () => Promise<readonly RosterEntry[]>
@@ -102,9 +95,7 @@ export type BacklogSeams = {
   filters?: Filters
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   checkouts?: SharedCheckouts
-  /** The instant, in epoch milliseconds; the station root binds the wall clock. */
   now: () => number
-  /** Where the state roots are read from; the station root binds `process.env`. */
   environment: Readonly<Record<string, string | undefined>>
 }
 
@@ -118,7 +109,6 @@ const titleOf = (input: unknown): string => (isRecord(input) && isString(input.t
 const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url })
 const sessionIdOf = (caller: ActionProps["caller"]): string | null => (caller.kind === "agent" ? caller.sessionId : null)
 const NO_ASKER = ""
-/** The conversations whose turn is over — resting on Brian's reply, or on his answer to what they ask. */
 const RESTING: readonly string[] = ["idle", "waiting"]
 const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
 const askerOf = (request: Pick<StationRequest, "from">): string => (request.from.kind === "station" ? request.from.stationId : NO_ASKER)
@@ -134,7 +124,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const filters = seams.filters ?? filtersFile(join(dirname(settings.statePath), FILTERS_FILE))
   const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const builders = buildersOf({
-    /* The request verbs and props of the pass the store's Io is in. */
     pass: () => current(),
     workers: workersId,
     me: stationId,
@@ -144,15 +133,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     now,
   })
 
-  /* The store is built once, but every activation brings a fresh `ctx` (the daemon's sessions as of now): the Io reads the latest, never the one it was built with. */
   const { current, set } = activationOf<Activation>("Backlog")
 
-  /** The reports workers filed, waiting for the tick that settles them; a refused or failed builder's report comes from the request. */
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"))
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
-  // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
-  /* The refinement prep (DAY-03): read at each pass's start, so the read lists its projects beside the saved filter. */
   const prepFile = refinementRecord(join(dirname(settings.statePath), "backlog.refinement-prep.json"))
   let prep: Prep | null = null
   let published: Refinement = NO_REFINEMENT
@@ -169,7 +154,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await loaded
     return store
   }
-  /** A session of the prep, by the refs the daemon says it wears: one of its agents only ever proposes. */
   const refinementAgentOf = (sessions: StationProps["sessions"], caller: ActionProps["caller"]) => {
     const sessionId = sessionIdOf(caller)
     return sessions.find((session) => session.id === sessionId && isRefinementAgent(session))
@@ -177,7 +161,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const worldOf = (standing: Store, sessions: StationProps["sessions"] = []): verbs.World =>
     ({ store: standing, io: standing.io, proposesOnly: (caller) => caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isRefinementAgent(session)) })
 
-  /* The old queue's carry-over: the builders read on the same pass stand on their rows. */
   const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot(environment)), [DELEGATE])
 
   let facets: Facets | null = null
@@ -188,22 +171,17 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
   const specsFile = join(dirname(settings.statePath), SPECS_FILE)
-  /** What Backlog holds as another station reads it, each ticket with the conversation standing on it as of this pass. */
   const itemsHeld = (standing: Store, ctx: StationProps) =>
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
-  /** What Backlog holds, published for another station to name things by — once the source has been read, stamped with when. */
   const publish = async (standing: Store, ctx: StationProps) => {
     if (standing.read().refreshedAt === 0) return
     await publishItems(itemsFile, itemsHeld(standing, ctx))
     await publishSpecs(specsFile, specsOf(standing.listed()))
   }
-  /** The requests of `kind` waiting for Backlog on this pass, at most a tick's worth, less the ones the old queue's carry-over answered. */
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
     pass.ctx.requests.filter((request) => request.kind === kind && !carried.has(request.id)).slice(0, RESOLVES_PER_TICK)
-  /* A request the person refused by hand, or another pass answered, while Backlog worked on it keeps that answer: this one is dropped and the pass goes on. */
   const settle = (pass: RequestPass, id: string, answer: Answer<unknown>) => settleOnce(pass.tend.requests, id, answer)
 
-  /** Whether some words name one of Backlog's items, asked by another station and answered from Backlog's own source. */
   const settleResolves = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, RESOLVE_NAME, carried)) {
       const words = wordsOf(request.input)
@@ -212,9 +190,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  /** Which tickets Backlog filed for which station: what a withdraw is checked against. */
   const filed = filedRecord(join(dirname(settings.statePath), FILED_FILE))
-  /** A ticket filed on a station's ask, recorded as that station's. */
   const fileFor = async (standing: Store, title: string, repository: string, request: Pick<StationRequest, "from">) => {
     const ticket = await fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
     const asker = askerOf(request)
@@ -222,10 +198,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     return ticket
   }
 
-  /** A ticket another station asked Backlog to file on Brian's press there, filed with Backlog's own source. */
   const settleFiles = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_TICKET, carried)) {
-      /* Refused by hand since this pass's props were read: nothing is filed. */
       if (!(await isStillPending(pass.tend.requests, request.id))) continue
       let answer: Answer<unknown>
       try {
@@ -234,12 +208,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         answer = { refusal: messageOf(error) }
       }
       const stands = await settle(pass, request.id, answer)
-      /* Refused while the ticket was being filed: the ticket stands in the source, and the log says where. */
       if (!stands && "result" in answer) console.error(`[${stationId}] ${request.id} was answered while its ticket was filed; the ticket stands in ${standing.io.tickets.name}: ${JSON.stringify(answer.result)}`)
     }
   }
 
-  /** A Day report's explicit Apply press, checked against Backlog's current published tickets and source. */
   const settleReportApplies = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, APPLY_REPORT, carried)) {
       if (!(await isStillPending(pass.tend.requests, request.id))) continue
@@ -263,10 +235,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  /* One read-only checkout per repository, Backlog's own (Q8): a conversation reads it; none gets a clone. */
   const checkouts = seams.checkouts ?? createSharedCheckouts({ root: join(dirname(settings.statePath), "checkouts"), runner: () => profile.execution.commands(current().tend), repositories: profile.repositories.catalog, now })
 
-  /** The spec conversation on a seed, beside the page: the one already on its ticket when it stands, else a new one reading the shared checkout. */
   const openConversation = async (tend: BacklogTend, ctx: StationProps, seed: Seed, repository: string): Promise<{ sessionId: string }> => {
     const standing = seed.ticket === null ? undefined : conversationOn(ctx.sessions, seed.ticket.id)
     const spawn = async () => {
@@ -283,7 +253,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))
 
-  /** A ticket another station asked Backlog to file and spec with Brian: filed as `file-ticket` files, then the conversation opened on it with the notes; the answer names both. */
   const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<StationRequest, "from" | "input">): Promise<Answer<FiledAndSpeccing>> => {
     const asked = decodeFileAndSpec(request.input)
     if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." }
@@ -328,7 +297,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  /** Day's undo of what had Backlog file a ticket: the ticket removed from the source and the spec conversation on it archived, only when Backlog filed it for Day (withdraw.ts). */
   const settleWithdraws = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
     const tend = pass.tend as BacklogTend
     const closeConversation = async (key: string) => {
@@ -343,15 +311,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await settleEachPending(standing, pass, waiting(pass, WITHDRAW_TICKET, carried), (request) => answerWithdraw(request, { asker: dayId, filed, remove: (key) => standing.io.tickets.remove(key), closeConversation }))
   }
 
-  /** Day's unblock, on Brian's word there, and its undo, reblock — unblocks first, so a reblock asked in the same pass lands after (unblock.ts). */
   const settleBlocking = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     const tickets = standing.io.tickets
     await settleEachPending(standing, pass, [...waiting(pass, UNBLOCK, carried), ...waiting(pass, REBLOCK, carried)], (request) => answerBlocking(request, { asker: dayId, unblock: tickets.unblock, block: tickets.block }))
   }
 
-  /* ——— the refinement prep (DAY-03) ——— */
 
-  /** An agent of the prep: the one remembered when it stands or comes back from the archive, else a new one with its brief, reading the shared checkout. */
   const agentFor = async (tend: BacklogTend, remembered: string | null, displayName: string, refs: ReturnType<typeof presenterRefs>, briefOf: (checkout: string | null) => string, meeting: string) => {
     const spawn = async () => {
       const checkout = await checkouts.ready(settings.workspaceRepo)
@@ -364,7 +329,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const presenterFor = (tend: BacklogTend, standing: Prep) =>
     agentFor(tend, standing.presenter, "Refinement · Presenter", presenterRefs(), () => presenterBrief(standing, stationId), standing.meeting.title)
 
-  /** Brian's start, asked by Day: the projects he chose join the prep for that meeting, each with its agent, and the presenting agent with them. */
   const prepare = async (tend: BacklogTend, request: Pick<StationRequest, "from" | "input">): Promise<Answer<unknown>> => {
     if (askerOf(request) !== dayId) return { refusal: `Only ${dayId} asks Backlog to prepare a refinement, on Brian's press there.` }
     const asked = decodePrepareRefinement(request.input)
@@ -392,7 +356,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await standing.tick()
   }
 
-  /** Half an hour after the meeting ends, the presenting agent is told once to read it in Fireflies and turn it into proposals. */
   const followUp = async (tend: BacklogTend) => {
     const due = followUpDue(prep, now())
     if (due === null) return
@@ -400,7 +363,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await savePrep(followedUp(due.prep))
   }
 
-  /** What Day asked of the presenting agent's action points and has answered: forgotten, the points are Day's now. */
   const forgetActionPoints = async (pass: RequestPass) => {
     const answered = pass.ctx.asked.filter((request) => request.kind === PROPOSE_ACTION_POINTS && request.outcome.state !== "pending")
     for (const request of answered) await pass.tend.requests.forget({ id: request.id })
@@ -412,7 +374,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await publishRefinement(join(dirname(settings.statePath), REFINEMENT_FILE), published)
   }
 
-  /** A spec conversation that wrote a new ticket wears it from now on: nested under its row, found again by Spec with me. */
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
     quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, stationId, String(now())) }))
 
@@ -420,7 +381,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
-    // A question for the reporter goes onto the ticket at once, whatever the lane's mode: the answer is read as the next comment after it.
     adapters: { ticket: ticketAdapter((id, text) => store.io.tickets.comment(id, text)) },
     otherwise: async (tend, input) => {
       await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) })
@@ -436,14 +396,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await tend.draw(drawOf(standing))
     return result
   }
-  /** Brian's press over the store. */
   const press = <I>(run: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input, ctx))
-  /** An agent's verb over the store, the Io and who called. */
   const verb = <I>(run: (world: verbs.World, caller: verbs.Caller, input: I) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing, ctx.sessions), callerOf(ctx.caller), input))
 
-  /** An ask or an answer redraws the moment it lands, so the row never waits for the loop. */
   const redrawn = (section: ActionSection<BacklogDraw, WorkerCard>): ActionSection<BacklogDraw, WorkerCard> => ({
     ...section,
     run: async (tend, input, ctx) => {
@@ -461,18 +418,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     loop: {
       every: "30s",
       run: async (tend, props) => {
-        /* The delegations the old on-disk queue still holds are re-opened
-           through the verb, answered ones included (SDK-08 carry-over); the
-           rest of the pass reads them among what Backlog asked. */
         const ctx = await carryOld(tend, props)
         prep = await prepFile.read()
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()
         await publish(standing, ctx)
-        /* What another station asked on the old on-disk queue and the old
-           queue already answered is answered through the verb as the file
-           says, never filed again (SDK-08 carry-over). */
         const pass: RequestPass = { tend, ctx }
         const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
         await settleResolves(standing, pass, carried)
@@ -485,13 +436,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         await quietly(followUp(tend as BacklogTend))
         await quietly(forgetActionPoints(pass))
         await publishPrep(standing, ctx)
-        /* Backlog reads no other request: one of any other kind is refused, saying so. */
         await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET, UNBLOCK, REBLOCK, PREPARE_REFINEMENT], "Backlog"))
         await quietly(checkouts.warm(settings.workspaceRepo))
         await tend.draw(drawOf(standing))
       },
     },
-    /* A spec conversation reaches what conversation.ts grants it; every other session is a lane worker's, and the delegation says what it reaches. */
     sessionCapabilities: { forSession: (session, ctx) => {
       if (isRefinementAgent(session)) return refinementGrants(session.id, stationId, isPresenter(session))
       return isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)

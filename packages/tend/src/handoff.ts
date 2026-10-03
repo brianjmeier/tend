@@ -1,8 +1,3 @@
-/**
- * How a conversation moves from one agent choice to another when a usage
- * limit warns or bites (docs/adr/2026-09-30-agent-policy.md). Tend calls the
- * strategy; the strategy decides how the target starts. Plain async/await.
- */
 
 import type { AgentChoice, UploadedFile, UsageLimit } from "./handle"
 

@@ -1,9 +1,3 @@
-/** letter-key (BD-03): with "rank" selected, R picks the Rectangle tool and
- *  opens no editor, Enter then rewrites nothing, and a drag draws one
- *  rectangle while "rank" keeps its label. Ported from the 2026-09-23
- *  audit's desktop-select run, whose fact was: press R with rank selected
- *  → editor open, value "r"; Enter → rank's text "r". Exits non-zero when
- *  the editor opens, when the tool is not rect, or when the label changes. */
 import { centreOf, near, type Scenario } from "../board-proof/proof"
 
 const letterKey: Scenario = {

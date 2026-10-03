@@ -1,14 +1,3 @@
-/**
- * The hostile decoder's primitives, written once. Every exact-shape decoder
- * in Tend opens with the same handful of checks — an object, exactly these
- * keys, a string here, a boolean there — and differs only in what a refusal
- * *is*: a boot-stopping Error for the state document, a `ProtocolRefusal`
- * for the channel client, a caught `Refusal` in the renderer. So the
- * primitives take the refusal as a parameter and never decide what happens
- * next; `decoderWith(refuse)` binds them once for a module that has one.
- *
- * Imports only the vocabulary; no runtime, no DOM.
- */
 
 import {
   ASK_KINDS,
@@ -39,7 +28,6 @@ export const expectRecord = (value: unknown, where: string, refuse: Refuse): Rec
   return value
 }
 
-/** Every key present is known; every required key is present. */
 export const expectKeys = (
   value: Record<string, unknown>,
   required: readonly string[],
@@ -64,7 +52,6 @@ export const expectExactKeys = (
   refuse: Refuse,
 ): void => expectKeys(value, keys, [], where, refuse)
 
-/** An object carrying exactly `keys` — the two checks most decoders open with. */
 export const expectExactRecord = (
   value: unknown,
   keys: readonly string[],
@@ -94,7 +81,6 @@ export const expectBoolean = (value: unknown, where: string, refuse: Refuse): bo
   return value
 }
 
-/** A flag that is only ever written when set: `true`, or absent. */
 export const expectTrue = (value: unknown, where: string, refuse: Refuse): true =>
   value === true ? true : refuse(`${where} must be true when present`)
 
@@ -103,7 +89,6 @@ export const expectSafeInteger = (value: unknown, where: string, refuse: Refuse)
   return value
 }
 
-/** A revision, a count, a sequence: a safe integer that is not negative. */
 export const expectNonNegativeInteger = (value: unknown, where: string, refuse: Refuse): number => {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     refuse(`${where} must be a non-negative integer`)
@@ -111,7 +96,6 @@ export const expectNonNegativeInteger = (value: unknown, where: string, refuse: 
   return value
 }
 
-/** One of a closed set of words, as the wire spells them. */
 export const expectOneOf = <T extends string>(
   value: unknown,
   words: readonly T[],
@@ -122,7 +106,6 @@ export const expectOneOf = <T extends string>(
   return value as T
 }
 
-/** The primitives bound to one module's refusal. */
 export const decoderWith = (refuse: Refuse) => ({
   refuse,
   expectRecord: (value: unknown, where: string) => expectRecord(value, where, refuse),
@@ -142,9 +125,6 @@ export const decoderWith = (refuse: Refuse) => ({
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),
 })
 
-/** A model as an agent choice names it: `{ modelId }` for a program that
- *  names its models by a bare id (Claude Code, Codex), `{ provider, modelId }`
- *  for one that routes them through a provider. Neither may be empty. */
 export const decodeAgentModel = (
   value: unknown,
   where: string,
@@ -158,8 +138,6 @@ export const decodeAgentModel = (
     : { modelId }
 }
 
-/** The fallback's rules, exactly: what a warning does, the compaction
- *  floor (a whole percent), and whether a moved conversation goes back. */
 export const decodeFallbackRules = (value: unknown, where: string, refuse: Refuse): FallbackRules => {
   const rules = expectExactRecord(value, ["onWarning", "compactFromPercent", "returnOnReset"], where, refuse)
   const compactFromPercent = expectSafeInteger(rules.compactFromPercent, `${where}.compactFromPercent`, refuse)
@@ -171,7 +149,6 @@ export const decodeFallbackRules = (value: unknown, where: string, refuse: Refus
   }
 }
 
-/** A fallback, exactly: at least one rung, and its rules beside them. */
 export const decodeAgentFallback = (value: unknown, where: string, refuse: Refuse): AgentFallback => {
   const fallback = expectExactRecord(value, ["rungs", "rules"], where, refuse)
   if (!Array.isArray(fallback.rungs) || fallback.rungs.length === 0) refuse(`${where}.rungs must be a non-empty array of agent choices`)
@@ -181,8 +158,6 @@ export const decodeAgentFallback = (value: unknown, where: string, refuse: Refus
   }
 }
 
-/** One layer's words about an agent choice, exactly: a program id, a
- *  model, an effort, an account — each optional, nothing else. */
 export const decodeAgentOverride = (
   value: unknown,
   where: string,
@@ -198,7 +173,6 @@ export const decodeAgentOverride = (
   }
 }
 
-/** A whole agent choice: an override that names its program. */
 export const decodeAgentChoice = (
   value: unknown,
   where: string,
@@ -208,13 +182,8 @@ export const decodeAgentChoice = (
   return { ...override, program: expectNonEmptyString(override.program, `${where}.program`, refuse) }
 }
 
-/** The most questions one `questions` ask may carry. */
 export const CONVERSATION_QUESTIONS_MAX = 32
 
-/** One question option: the program's exact value beside its label, and the
- *  program's own description where it wrote one. The glance clips the label
- *  and the description to a line; the request does not — the value is
- *  identity and is never clipped either way. */
 const decodeQuestionOption = (
   value: unknown,
   where: string,
@@ -232,7 +201,6 @@ const decodeQuestionOption = (
   return { value: optionValue, label, description }
 }
 
-/** The optional keys one question kind carries. */
 const questionOptionalKeys = (kind: ConversationQuestion["kind"]): readonly string[] => {
   const base = ["title", "message", "placeholder"]
   if (kind === "select") return [...base, "options", "allowFreeform", "multiple"]
@@ -240,11 +208,6 @@ const questionOptionalKeys = (kind: ConversationQuestion["kind"]): readonly stri
   return base
 }
 
-/** One question inside a `questions` ask, whole. `labelLimit` is the
- *  glance's line when this reads a glance, and null when it reads the
- *  program's own request. Every kind carries its own optional keys and
- *  refuses the rest: options, `allowFreeform` and `multiple` ride a select
- *  alone, `open` rides a secret alone. */
 const decodeQuestion = (value: unknown, where: string, refuse: Refuse, labelLimit: number | null): ConversationQuestion => {
   const record = expectRecord(value, where, refuse)
   const kind = expectOneOf(record.kind, QUESTION_KINDS, `${where}.kind`, refuse)
@@ -277,9 +240,6 @@ const decodeQuestion = (value: unknown, where: string, refuse: Refuse, labelLimi
   }
 }
 
-/** A `questions` ask's list, whole: between one and thirty-two questions,
- *  each id non-empty and unique inside the request. No question nests a
- *  group and none carries a permission. */
 export const decodeQuestions = (value: unknown, where: string, refuse: Refuse, labelLimit: number | null): ConversationQuestion[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
   if (value.length === 0 || value.length > CONVERSATION_QUESTIONS_MAX) {
@@ -291,17 +251,12 @@ export const decodeQuestions = (value: unknown, where: string, refuse: Refuse, l
   return questions
 }
 
-/** An optional program mark at `key`: SVG path data or refused. */
 export const optionalProgramIcon = (record: Record<string, unknown>, key: string, where: string, refuse: Refuse): string | undefined => {
   if (!Object.hasOwn(record, key)) return undefined
   if (!isProgramIcon(record[key])) refuse(`${where}.${key} must be SVG path data`)
   return record[key] as string
 }
 
-/** A conversation glance's program face (`CONVERSATION_PROGRAM_FACE_KEYS`),
- *  read hostile beside its `program` id: the name one bounded line, the
- *  mark path data only. Each is optional — an older daemon's glance names
- *  neither. The three glance decoders share this, so none can drift. */
 export const decodeProgramFace = (
   record: Record<string, unknown>,
   where: string,
@@ -317,12 +272,6 @@ export const decodeProgramFace = (
   }
 }
 
-/** A station's declared agent (AG-03), the same in all three decoders:
- *  `agent`, its catalog id, one non-empty string; beside it its face
- *  (`STATION_AGENT_FACE_KEYS`), read hostile the way `decodeProgramFace`
- *  reads a glance's — the name one bounded line, the mark path data only,
- *  and neither without the id they describe. Each is optional: a station
- *  declaring no agent names none, an older daemon's snapshot no face. */
 export const decodeDeclaredAgent = (
   record: Record<string, unknown>,
   where: string,
@@ -348,13 +297,6 @@ export const decodeDeclaredAgent = (
   }
 }
 
-/** The glance's `ask` (R10), the same in all three decoders: an exact
- *  record — requestId · kind · options for a select or a permission ·
- *  allowFreeform and multiple for a select alone · open for a secret alone ·
- *  questions for a `questions` ask — every option an exact `{value, label}`
- *  record: the value the program's own, never clipped, and the label at most
- *  a glance line. A `questions` ask keeps every question and its values;
- *  nothing is collapsed. */
 export const decodeConversationAsk = (value: unknown, where: string, refuse: Refuse): ConversationAsk => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["requestId", "kind"], ["options", "allowFreeform", "multiple", "open", "questions"], where, refuse)
@@ -394,10 +336,6 @@ export const decodeConversationAsk = (value: unknown, where: string, refuse: Ref
   return { requestId, kind, options, ...spread }
 }
 
-/** A session's refs, the same in all three decoders: a list of exact
- *  records — kind · id · a url · a target naming a station and a desk —
- *  every field a string. The bounds are the SDK's tool schema at the verb;
- *  a decoder refuses only a shape it cannot read. */
 export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse): WireSessionRef[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
   return value.map((entry, index) => {
@@ -421,8 +359,6 @@ export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse)
   })
 }
 
-/** A station's request counts, the same in both snapshot decoders: exactly
- *  `waiting` and `asked`, each a non-negative integer. */
 export const decodeRequestCounts = (value: unknown, where: string, refuse: Refuse): WireRequestCounts => {
   const record = expectExactRecord(value, ["waiting", "asked"], where, refuse)
   return {

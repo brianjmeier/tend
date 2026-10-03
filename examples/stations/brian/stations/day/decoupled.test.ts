@@ -1,11 +1,3 @@
-/**
- * Day knows no tracker. Whatever it shows of a source — a project's chip, the
- * crumb's label — comes from the items another station published, so the
- * tracker behind Backlog could change tomorrow and not one file of Day's
- * would. This reads every file Day owns (the shared lib and the example
- * settings are links, not Day's) and refuses the tracker's name, and in
- * Day's code any pattern that reads a ticket's id out of words.
- */
 
 import { expect, test } from "bun:test"
 import { lstatSync, readdirSync, readFileSync } from "node:fs"

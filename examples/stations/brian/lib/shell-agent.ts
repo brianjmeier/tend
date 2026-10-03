@@ -8,10 +8,6 @@ export const MODEL_DISCOVERY_FILE = "litellm-models.js";
 export const LITELLM_MODEL_DISCOVERY_SHA256 = createHash("sha256").update(LITELLM_MODEL_DISCOVERY_SOURCE).digest("hex");
 export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
 
-/**
- * Sets `enter` to the dev shell command where it can stand in the child's
- * cwd, else to nothing. nix looks for a flake up to the repository root.
- */
 const enterWhereTheShellStands = (command: string): string => {
 	const executable = command.trim().split(/\s+/)[0] ?? "";
 	const stands = executable !== "nix" ? `enter=${JSON.stringify(command)}` : `dir=$(pwd -P)
@@ -26,11 +22,6 @@ if command -v ${executable} >/dev/null 2>&1; then
 fi`;
 };
 
-/**
- * A pi launch that loads the LiteLLM model-discovery extension. A recorded
- * session pins immutable source bytes: never launch its old key-fetching
- * extension even when the authored program has been updated.
- */
 export const withPinnedModelDiscovery = (program: AgentProgram): AgentProgram => ({
 	...program,
 	command: (input) => {
@@ -44,21 +35,6 @@ export const withPinnedModelDiscovery = (program: AgentProgram): AgentProgram =>
 	},
 });
 
-/**
- * A launch run inside the machine's dev shell, where the shell can stand.
- *
- * Two facts shape the script. The daemon fronts the child's PATH with its
- * adapter bin (Tend's CLI and pi's shim), and pi's shim refuses — exit 126 —
- * unless PATH is exactly `$TEND_BIN:$parent`; the dev shell rewrites PATH,
- * so the invariant is re-established inside the shell with the adapter bin
- * first and the shell's own absolute entries as the parent. Without an
- * adapter bin, the executable is resolved BEFORE the shell is entered,
- * because the dev shell's PATH may not carry where it is installed.
- *
- * A launch that names `TEND_PATH_FRONT` (Workers' supabase shim) keeps that
- * directory first: the dev shell may put its own CLIs ahead of anything the
- * launch PATH carried.
- */
 const commandInShell = (launch: {
 	readonly executable: string;
 	readonly args: readonly string[];
@@ -111,9 +87,6 @@ exec "$@"
 	...(launch.env === undefined ? {} : { env: { ...launch.env } }),
 });
 
-/** Any program, reached through the machine's dev shell: it keeps its own
- *  transport, launch files, skills, transcript roots and environment; only
- *  its executable is reached through the shell. */
 export const inShell = (program: AgentProgram, command: string): AgentProgram => {
 	const discovery = program.modelDiscovery;
 	const modelDiscovery: AgentProgram["modelDiscovery"] = discovery === undefined ? undefined : {

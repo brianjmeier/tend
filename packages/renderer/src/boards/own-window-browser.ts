@@ -1,11 +1,3 @@
-/**
- * The browser harness's windows of their own: a popup window per subject,
- * opened on the page's own URL (`live.html?detached=…`), watched for closing
- * by polling its `closed` flag — a browser has no event for a popup going
- * away. Words between windows travel as messages: the opener tells a popup
- * its boards, a popup asks its opener to carry a tab out. The pure half —
- * subjects, labels, the bookkeeping — is own-window.ts.
- */
 
 import {
   boardsIn,
@@ -27,20 +19,11 @@ type Popup = {
   outerHeight?: number
 }
 
-/**
- * The browser harness's stand-in: a popup window per subject, opened on the
- * page's own URL (`live.html?detached=…`), watched for closing by polling
- * its `closed` flag — a browser has no event for a popup going away. Words
- * between windows travel as messages: the opener tells a popup its boards,
- * a popup asks its opener to carry a tab out.
- */
 export type BrowserWindowDependencies = {
   readonly open: (url: string, name: string, features: string) => Popup | null
   readonly entry: string
   readonly closeCurrent: () => void
-  /** Polls the popups' `closed` flags; answers how to stop. */
   readonly every: (tick: () => void) => () => void
-  /** This window, when it can hear its opener; null where nothing listens. */
   readonly self: {
     readonly name: string
     readonly opener: Popup | null
@@ -48,7 +31,6 @@ export type BrowserWindowDependencies = {
   } | null
 }
 
-/** The page's own window: the live harness's root binds these. */
 export const browserWindowDependencies = (): BrowserWindowDependencies => ({
   open: (url, name, features) => window.open(url, name, features),
   entry: window.location.pathname.split("/").pop() ?? "live.html",
@@ -178,7 +160,6 @@ export const createBrowserDetachedWindowPort = (dependencies: BrowserWindowDepen
         const asked = openSessionIn(payload)
         if (asked !== undefined) listener(asked.sessionId, asked.how)
       }),
-    /* A browser names no display: the dock says 'in its own window'. */
     monitorName: async () => undefined,
     tellMonitor: async (name) => {
       dependencies.self?.opener?.postMessage?.(

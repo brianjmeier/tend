@@ -27,10 +27,6 @@ test("concurrent first image reads share initialization, and empty boards are va
   expect(pixels.every((channel) => channel === 255)).toBe(true)
 })
 
-/* Review (#85): two evidence cards naming different files and ranges once
-   rendered byte-identical PNGs — the path was one unwrapped line and the
-   filename and range fell past the card. Different provenance must reach
-   the pixels. */
 test("evidence cards with different files and ranges render different images, and their filename and range are on the card", async () => {
   const prefix = "apps/daemon/src/conversations/resources/persistent/source-capture/".repeat(2)
   const card = (path: string, from: number, to: number) => ({

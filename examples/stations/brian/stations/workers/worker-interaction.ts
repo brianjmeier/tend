@@ -13,11 +13,6 @@ type Ports = {
   isRostered(sessionId: string): Promise<boolean>
 }
 
-/** Workers presents one conversation to either audience. The Worker hears a
- * granted double's reply exactly as it hears the person's own prompt — the
- * double stays the caller only in the daemon's journal (Brian, 2026-09-30).
- * Both see the same standing ask and answer it through Workers' single
- * `answer` action. */
 export type WorkerInteraction = {
   answers: AnswerAudience
   read(tend: Tend<WorkerRegion, WorkerCard>, input: TranscriptInput): Promise<unknown>
@@ -78,8 +73,6 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 	},
 })
 
-/** The revision the prompt must still find: a revive the double does itself
- * is one admitted input of its own, not newer input from anyone else. */
 const guardOf = (input: ReplyInput, revives = 0): { expectedInputRevision?: number } =>
   input.expectedInputRevision === undefined ? {} : { expectedInputRevision: input.expectedInputRevision + revives }
 

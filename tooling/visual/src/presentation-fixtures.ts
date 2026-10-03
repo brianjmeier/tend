@@ -1,10 +1,8 @@
-/** Explicit authored projections for the visual/test stations. Production never imports this file. */
 import { presentPullRequests } from "../../../examples/ui/pull-request-presentation"
 import { presentWorkers } from "../../../examples/ui/delegated-presentation"
 import { presentPlanner } from "../../../examples/ui/planner-presentation"
 import type { TendBoardStation } from "../../../packages/protocol/src/client"
 
-/** The fixture presenters print no ages; their stamp is the epoch. */
 const FIXTURE_NOW = 0
 
 export const presentFixtureStation = (station: TendBoardStation): TendBoardStation => {

@@ -1,8 +1,3 @@
-// monorepo.ts — the monorepo reads its database from the gitignored root
-// `.env` (`.gitignore`), which `scripts/setup-local-env.ts` fills from
-// `supabase status`. These are the keys that script derives today, plus the
-// two `NEXT_PUBLIC_*` keys `.env.example` and the seed code still read. The
-// app user's password is the one its migration sets for local development.
 
 import type { DatabaseAdapter } from "./adapter";
 

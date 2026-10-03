@@ -1,8 +1,3 @@
-/**
- * What the rest scan counts as a report (WC-12, WC-19): any mail the lane's
- * own session sent its supervisor this cycle. The daemon signs mail with its
- * sender, so the mailbox alone answers; no stamp stands in for it.
- */
 
 import { expect, test } from "bun:test"
 

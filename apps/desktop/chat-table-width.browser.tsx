@@ -3,7 +3,6 @@ import { browserRendererIO, createRendererRoot } from "../../packages/renderer/s
 import "../../packages/kit/src/design-system.css"
 import { Markdown } from "../../packages/renderer/src/chat/chat-markdown"
 
-/* The long result and narrow label reproduce the screenshot's layout. */
 const text = [
   "| Round | Result |",
   "| --- | --- |",

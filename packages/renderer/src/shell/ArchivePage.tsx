@@ -1,8 +1,3 @@
-/**
- * The Archive page (h6): rows grouped by station, a search, and session
- * archive actions on hover; session titles are literal. Built
- * from the kit and h6's words — not drawn (ledger).
- */
 
 import { useState } from "react"
 
@@ -55,8 +50,6 @@ export function ArchivePage({
             return map
           }, new Map())
   const search = (
-    /* The search: the header's 180px field, or the phone's 40px field
-       under the bar (page 5 G2). */
     <label
       className={cx(
         "flex items-center rounded-press border border-line text-faint",
@@ -95,8 +88,8 @@ export function ArchivePage({
             {surface.message}
           </Banner>
         ) : null}
-        {/* A machine the daemon could not reach: its rows are missing, the
-            reachable ones stand (h8). */}
+        {
+}
         {surface.phase === "ready"
           ? surface.unreachable.map((machine) => (
               <Banner key={machine.machineId} tone="lost" onRetry={onRetry}>
@@ -115,7 +108,6 @@ export function ArchivePage({
                 key={row.key}
                 className={cx(
                   "group flex items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
-                  /* The phone's row (G2, g-q2 a): 44px, Restore always in view. */
                   "phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
                   row.kind === "session" && row.subtitle !== undefined ? "min-h-[54px] py-2 phone:min-h-[60px]" : "h-[38px] phone:h-11",
                   FOCUS_RING,

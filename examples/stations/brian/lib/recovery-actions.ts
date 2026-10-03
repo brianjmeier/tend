@@ -10,11 +10,6 @@ const asksForBrief = (input: InferActionInput<typeof inspectInput>): boolean =>
 	input.sessionId === undefined &&
 	input.self !== true;
 
-/**
- * Diagnostics and recovery (README): each verb is the delegation's own,
- * answered as it answers — none of them changes what the page draws, so
- * none redraws it.
- */
 export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation): Record<string, ActionSection<Region, Card>> => ({
 	inspect: {
 		description:

@@ -1,9 +1,3 @@
-/**
- * What a delegation admits. The input a station hands `delegate` is born
- * valid here or refuses to be born in its own sentence — the goal, the
- * origin, the link and refs, the workspace choice — and the profile's
- * policy is the door a model route and a repository pass through.
- */
 import { CONTROLS } from "./decode";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
@@ -12,51 +6,28 @@ import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerLaunchWorkflow, WorkerOrigin, WorkerRole } from "./worker-roster";
 
 export type WorkspaceChoice =
-	/** A conversation with no checkout or repository. */
 	| { mode: "conversation" }
 	| { mode: "shared"; repository?: ManagedRepository; branch?: string }
 	| { mode: "isolated"; repository?: ManagedRepository; branch?: string }
-	/** A checkout the delegating station already prepared and still owns — the
-	 *  per-pull-request review clone. It is recorded as shared, so nothing
-	 *  here ever provisions or reclaims it: the owning station decides when
-	 *  the last session is out. Never offered on an action's wire input. */
 	| { mode: "attached"; cwd: string };
 
 export type DelegateWorkerInput = {
 	role: WorkerRole;
 	goal: string;
 	origin: WorkerOrigin;
-	/** Exact offered program, selected by the caller or the user's start intake. */
 	program?: string;
 	workspace?: WorkspaceChoice;
-	/** An exact model choice for this Worker's program, e.g. `provider/model`
-	 * or a bare alias that program lists and the profile admits.
-	 *  Absent means the launching model profile's own main model. */
 	model?: string;
-	/** Per-lane Pi reasoning level. A caller override wins over the factory
-	 * default and is carried by the durable launch recipe. */
 	thinkingLevel?: string;
-	/** An interactive Worker gets no brief: Pi opens waiting, and whoever sits
-	 *  at the terminal speaks the goal themselves. Everything else — clone,
-	 *  roster, lifecycle — is the ordinary delegation. */
 	interactive?: boolean;
-	/** Delegate from a shape (h4): the shape links at spawn — it rides the
-	 *  durable launch so a resumed launch still links. */
 	link?: WorkerLaunchLink;
-	/** What the Worker is on — the ticket it builds — worn from spawn as the
-	 *  session's refs; rides the durable launch like the link. At most eight. */
 	refs?: WorkerLaunchRef[];
-	/** The workflow node the landed session goes into; rides the durable launch like the link. */
 	workflow?: WorkerLaunchWorkflow;
-	/** The durable request another station asked for this Worker by (lib/delegate-requests): admission is idempotent on it, so a replay answers with the slot it already started. */
 	requestId?: string;
-	/** A New worker draft (lib/worker-drafts): spawned unlisted, locked by its first word. */
 	provisional?: boolean;
 };
 
-/** The same rule for prose, minus the two characters prose is made of. */
 const PROSE_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/;
-/** Pi's reasoning levels, as a lane may be asked to wear one. */
 export const THINKING_LEVELS: readonly string[] = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 export const boundedText = (value: string, noun: string, maximum: number): string => {
@@ -67,15 +38,6 @@ export const boundedText = (value: string, noun: string, maximum: number): strin
 	return trimmed;
 };
 
-/**
- * A worker goal, which is prose.
- *
- * A goal is a label in the roster AND, for a station that says so with its own
- * `brief`, the whole brief the collaborator is launched with — the fix
- * folds send a multi-line one. So line breaks and tabs are content here, and
- * every other control character is still refused. Line endings are normalised
- * so text pasted from anywhere cannot refuse a launch over its newlines.
- */
 export const validGoal = (value: string, noun = "worker goal"): string => {
 	const normalized = value.replace(/\r\n?/g, "\n").trim();
 	if (normalized.length === 0 || PROSE_CONTROL.test(normalized)) {
@@ -84,7 +46,6 @@ export const validGoal = (value: string, noun = "worker goal"): string => {
 	return normalized;
 };
 
-/** A link names a board and a shape; the session is the caller's when absent. */
 export const validLink = (link: WorkerLaunchLink): WorkerLaunchLink => {
 	const board = boundedText(link.board, "link board", 200);
 	const shape = boundedText(link.shape, "link shape", 200);
@@ -97,7 +58,6 @@ export const validLink = (link: WorkerLaunchLink): WorkerLaunchLink => {
 	};
 };
 
-/** The daemon bounds a ref at the verb; the same bounds here, so a bad ref refuses the launch before anything durable is written. */
 const REFS_AT_MOST = 8;
 const REF_KIND = /^[a-z][a-z0-9-]{0,39}$/;
 const validRef = (ref: WorkerLaunchRef): WorkerLaunchRef => {
@@ -108,7 +68,6 @@ const validRef = (ref: WorkerLaunchRef): WorkerLaunchRef => {
 	const target = ref.target === undefined ? undefined : { station: boundedText(ref.target.station, "ref target station", 80), desk: boundedText(ref.target.desk, "ref target desk", 200) };
 	return { kind: ref.kind, id, ...(url === undefined ? {} : { url }), ...(target === undefined ? {} : { target }) };
 };
-/** A workflow destination as the launch keeps it: bounded ids, nothing read. */
 export const validWorkflow = (workflow: WorkerLaunchWorkflow): WorkerLaunchWorkflow => ({
 	owner: boundedText(workflow.owner, "workflow owner", 200),
 	node: boundedText(workflow.node, "workflow node", 40),
@@ -121,15 +80,6 @@ export const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
 	return refs.map(validRef);
 };
 
-/**
- * A Tend session id, as the wire stamped it.
- *
- * This is a different namespace from a Pi conversation id: Tend mints
- * `sess-<short>`, Pi mints a UUID, and only the latter is a UUID. An origin's
- * session id is never user input — it comes from the authenticated caller —
- * so what is checked is that it is a bounded, printable, single-token id fit
- * to live in the roster, not that it wears Pi's shape.
- */
 const validTendSessionId = (value: string): string => {
 	if (value.length === 0 || value.length > 200 || /[^\x21-\x7e]/.test(value)) {
 		throw new Error("The Tend session id is invalid.");
@@ -183,23 +133,16 @@ export const validWorkspaceChoice = (
 	};
 };
 
-/** The profile-specific boundary around every durable Worker launch. */
 export type WorkerAdmissionPolicy = {
-	/** The declared conversation program when no start selected another. */
 	defaultProgram?: string;
-	/** Programs this station's machine offers for conversation launches. */
 	offeredPrograms: readonly string[];
 	defaultRepository?: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];
 	catalog: ManagedRepositories;
-	/** Returns an admitted routed model, or refuses the request. */
 	resolveModel(requested?: string): string | undefined;
-	/** Explicit authored policy for a program's bare model aliases. Absent
-	 * keeps them refused; Pi always requires its provider/model route. */
 	allowBareModel?(program: string, value: string): boolean;
 };
 
-/** An omitted managed repository resolves only when there is exactly one. */
 export const admittedRepositoryOf = (
 	choice: { repository?: ManagedRepository },
 	policy: WorkerAdmissionPolicy,
@@ -212,8 +155,6 @@ export const admittedRepositoryOf = (
 	return policy.allowedRepositories[0]!;
 };
 
-/** The policy's door, checked once when the delegation is made: the routes
- *  and repositories a launch may pass with. */
 export const admissionOf = (policy: WorkerAdmissionPolicy) => {
 	if (policy.defaultRepository !== undefined) {
 		if (!isManagedRepository(policy.defaultRepository, policy.catalog)) {
@@ -244,7 +185,6 @@ export const admissionOf = (policy: WorkerAdmissionPolicy) => {
 		return validModelRoute(resolved);
 	};
 
-	/** A catalog route the policy admits as itself. */
 	const isAdmittedRoute = (route: string, program?: string): boolean => {
 		try {
 			return resolveModel(route, program) === route;

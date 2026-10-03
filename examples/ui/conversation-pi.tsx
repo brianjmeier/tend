@@ -22,9 +22,6 @@ const tone = (text: string): ConversationToolDiffProps["lines"][number]["tone"] 
     : text.startsWith("-") && !text.startsWith("---") ? "removed"
       : text.startsWith("@@") ? "hunk" : "context"
 
-/** Pi's unified diff text numbered on both sides. Authored here because Pi's
- * payload convention belongs to this selected adapter, while the supplied
- * Diff keeps rendering and annotation in the stable host. */
 const numbered = (diff: string): ConversationToolDiffProps["lines"] => {
   let oldLine: number | null = null
   let newLine: number | null = null
@@ -82,8 +79,6 @@ function Output({ label, value, aside }: { readonly label: string; readonly valu
 }
 const output = (label: string, value: string, aside?: ReactNode): ReactNode => <Output label={label} value={value} aside={aside} />
 
-/** Explicitly selected authored Pi conventions. Unknown or incomplete facts
- * return the host's supplied generic body with all original-content controls. */
 export function PiConversationToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
   if (tool.phase === "unknown" || tool.call?.completeness !== "complete") return <>{fallback}</>
   if (tool.result !== null && (tool.result.completeness !== "complete" || tool.result.isError === true)) return <>{fallback}</>

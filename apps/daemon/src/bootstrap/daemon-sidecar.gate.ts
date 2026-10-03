@@ -1,13 +1,3 @@
-/**
- * The real daemon's shutdown bound: what only real seconds can show. Bun
- * runs a `*.gate.ts` file only when `test:gate` names it, never on a plain
- * `bun test`. `daemon-sidecar.test.ts` proves the same shutdown in
- * milliseconds on an injected grace ("an owner drain that never settles is
- * abandoned at the grace, and the endpoints still go"); this file keeps the
- * one witness an injected grace cannot give — a real daemon process, holding
- * admitted station code that never settles, exits on SIGTERM within the
- * product's own budget and removes its socket and lock.
- */
 
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -38,8 +28,6 @@ const waitForBlockingDraw = async (
 ): Promise<void> => {
   for (;;) {
     if (await blockingDrawWasSaved(statePath)) return
-    /* This tick only schedules the next state read; progress is the committed
-       draw, with the test's overall timeout as the separate stall guard. */
     const exitCode = await Promise.race([
       child.exited,
       Bun.sleep(10).then(() => undefined),

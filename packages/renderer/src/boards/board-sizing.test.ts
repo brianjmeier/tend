@@ -1,8 +1,3 @@
-/**
- * What a station earns of the row, and when it stops earning a column at
- * all. The rule is only as honest as the signals it reads, so every test
- * here names the signal it is standing on.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -96,7 +91,6 @@ describe("a stub", () => {
   })
 
   test("is not one while a session is still alive on it", () => {
-    /* Losing sight of a machine must never hide the work standing on it. */
     const station = aStation(
       [aSession("a", true), aSession("b", false)],
       unreachable,

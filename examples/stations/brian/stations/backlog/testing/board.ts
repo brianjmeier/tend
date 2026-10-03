@@ -1,9 +1,3 @@
-/**
- * A world into what Brian sees, through the code behind the page. This is
- * the one file the tests lean on that knows the implementation: the
- * ticket's shape, the memory's, how a row is drawn. Swap the code, rewrite
- * this file, keep the tests.
- */
 
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
@@ -20,7 +14,6 @@ export const STATE_NAME = { triage: "Triage", backlog: "Backlog", prioritized: "
 
 const nowOf = (world: World) => Date.parse(world.now ?? NOW)
 
-/** The posted spec is a comment on the ticket, as the source shows it; the memory names it by its stamp. */
 const specCommentId = (id: string) => `c-${id}-spec`
 const commentsOf = (given: WorldTicket, now: number): TicketComment[] => {
   const at = (hoursAgo: number) => new Date(now - hoursAgo * HOUR_MS).toISOString()
@@ -29,7 +22,6 @@ const commentsOf = (given: WorldTicket, now: number): TicketComment[] => {
   const posted = spec === undefined ? [] : [{ id: specCommentId(given.id), body: spec.body, at: at(spec.hoursAgo ?? 2) }]
   return [...spoken, ...posted].sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
 }
-/** A ticket changed since a posted spec carries a change after it; without a spec on it, the memory's stale stamp says so alone. */
 const changeOf = (given: WorldTicket): string[] => (given.remembered?.changedSinceSpec === true && given.remembered.spec !== undefined ? ["Edited since the spec."] : [])
 
 export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
@@ -61,14 +53,12 @@ const questionsText = (questions: string[]) => ["The builder sent the ticket bac
 
 const HELD_FOR_YOUR_EYES = "held for your eyes"
 
-/** The worker's word as the world remembers it: given outright at this stamp, else the draft's own hold, else none. */
 const landingOf = (remembered: Remembered, stamp: string): Memory["landing"] => {
   if (remembered.landing !== undefined) return { heldFor: [], ...remembered.landing, stamp }
   if (remembered.draft === undefined) return null
   return { by: "spec", stamp, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES, heldFor: [] }
 }
 
-/** The stamp the spec lane handled the ticket at: through the posted spec's comment where one is on the ticket, else today's text — or a stale one, for a ticket changed since a spec it does not show. */
 const specStampOf = (given: WorldTicket, ticket: SourceTicket, stamp: string): string => {
   const posted = (ticket.comments ?? []).findIndex((comment) => comment.id === specCommentId(given.id))
   if (posted !== -1) return stampThrough(ticket, posted + 1)
@@ -123,7 +113,6 @@ const DEFAULT_CLAUSES: readonly FilterClause[] = [{ assignee: "me", status: NOT_
 
 const clauseOf = (clause: Clause): FilterClause => clause
 
-/** The draw the page renders, for tests that mount the view. */
 export const drawOf = (world: World): BacklogDrawLike => {
   const rows = rowsOf(world)
   const filter = world.filter ?? {}
@@ -156,7 +145,6 @@ const seenOf = (row: DrawnRow): Seen => ({
   dot: row.state,
 })
 
-/** Every row on the page, in the order the page draws them. */
 export const seenRows = (rows: DrawnRow[]): Seen[] => {
   const page = pageOf(rows)
   return PLATES.flatMap((plate) => flatten(page[plate]).map((row) => seenOf(row as DrawnRow)))
@@ -164,20 +152,17 @@ export const seenRows = (rows: DrawnRow[]): Seen[] => {
 
 export const seen = (world: World): Seen[] => seenRows(rowsOf(world))
 
-/** The one row of a ticket. */
 export const seenTicket = (world: World, id: string): Seen => {
   const row = seen(world).find((candidate) => candidate.id === id)
   if (row === undefined) throw new Error(`${id} is not on the page.`)
   return row
 }
 
-/** Which tickets each plate shows, in order — a sub-issue after its parent. */
 export const page = (world: World): Record<Plate, string[]> => {
   const drawn = pageOf(rowsOf(world))
   return Object.fromEntries(PLATES.map((plate) => [plate, flatten(drawn[plate]).map((row) => row.id)])) as Record<Plate, string[]>
 }
 
-/** How many rows each plate holds. */
 export const counts = (world: World): Record<Plate, number> => {
   const drawn = pageOf(rowsOf(world))
   return Object.fromEntries(PLATES.map((plate) => [plate, countOf(drawn[plate])])) as Record<Plate, number>

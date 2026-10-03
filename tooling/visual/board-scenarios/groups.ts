@@ -1,19 +1,7 @@
-/** groups (BD-22): two boxes and the arrow between them are grouped and move
- *  as one. A band over "intake", "rank" and their arrow "a1" picks the three;
- *  ⌘G groups them on the desk, the island's Group on the iPads. A click on
- *  the bare sheet lets the group go, and a click (a tap) on "intake" alone
- *  picks all three again; a drag of "intake" moves "rank" by the same
- *  distance; a double-click (a pen's double-tap) on "intake" picks only it.
- *  On the desk two ⌘Z take back the move and then the grouping, so the next
- *  click on "intake" picks only it. Exits non-zero when a pick, the move or
- *  an undo comes out otherwise. */
 import { centreOf, near, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 const GROUP = ["a1", "intake", "rank"]
-/** The band in board units: across intake and rank, short of the arrows that
- *  leave rank to the right and below. */
 const BAND = { from: { x: 30, y: 50 }, to: { x: 455, y: 110 } }
-/** The bare sheet, in board units, below intake and clear of the island. */
 const BARE = { x: 220, y: 160 }
 const DRAG = { x: 0, y: 200 }
 

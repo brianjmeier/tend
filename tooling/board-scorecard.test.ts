@@ -28,8 +28,6 @@ const drawn = (svg: string) => [...svg.matchAll(/<image x="([\d.]+)" y="([\d.]+)
   .map(([, x, y, width, height]) => ({ x: Number(x), y: Number(y), width: Number(width), height: Number(height) }))
 
 test("a montage draws each image at its own scale and aspect, however tall or wide", () => {
-  /* The corpus's extremes: 13 is 484×2048 and 04 is 2048×265 at the image
-     cap (drawn 1:1); a 2x render of a small board is drawn at half. */
   const tall = { caption: ["13"], image: { data: "AAAA", width: 484, height: 2048 }, scale: 1 }
   const wide = { caption: ["04"], image: { data: "AAAA", width: 2048, height: 265 }, scale: 1 }
   const small = { caption: ["02 & <x>"], image: { data: "AAAA", width: 936, height: 856 }, scale: 0.5 }
@@ -41,8 +39,6 @@ test("a montage draws each image at its own scale and aspect, however tall or wi
 
 test("a montage packs groups into rows no wider than its width, never splitting a group", () => {
   const cell = (width: number) => ({ caption: ["c"], image: { data: "AAAA", width, height: 100 }, scale: 1 })
-  /* 900 + 900 fit one 2080 row with their gaps; the before/after pair
-     does not fit beside them and starts the next row, whole. */
   const { svg, width } = montageSvg([[cell(900)], [cell(900)], [cell(600), cell(600)]], "t")
   const [a, b, before, after] = drawn(svg)
   expect(a!.y).toBe(b!.y)
@@ -60,7 +56,6 @@ test("a pair too wide for a row is stacked, before above after, and the montage 
   const [before, after, next] = drawn(svg)
   expect(after!.x).toBe(before!.x)
   expect(after!.y).toBeGreaterThan(before!.y + 265)
-  /* The next group starts a row of its own below the pair, not beside its after. */
   expect(next!.x).toBe(before!.x)
   expect(next!.y).toBeGreaterThan(after!.y + 265)
 })
@@ -82,15 +77,12 @@ test("an image's montage scale is its board's 1:1, never enlarged", () => {
 })
 
 test("a before image is drawn at its own board's scale, with its scores, so a pair compares like for like", () => {
-  /* 09 at the image cap: a 1200-wide board rendered 2048 wide. Before and
-     after both come out 1200 montage pixels wide, not 2048 beside 1200. */
   const image = { data: "AAAA", width: 2048, height: 752 }
   const record = { board: { width: 1200, height: 440 }, caption: ["cross 0 · …", "covers 1 · …"] }
   const before = beforeCell("09", image, record)
   expect(before.image.width * before.scale).toBe(1200)
   expect(before.image.width * before.scale).toBe(image.width * montageScale(image, record.board))
   expect(before.caption).toEqual(["09 · before", "cross 0 · …", "covers 1 · …"])
-  /* Without a record, a small board's 2x render is still known; a capped one is not. */
   expect(beforeCell("02", { data: "AAAA", width: 936, height: 856 }, undefined).scale).toBe(0.5)
   expect(() => beforeCell("13", { data: "AAAA", width: 484, height: 2048 }, undefined)).toThrow("image cap")
 })

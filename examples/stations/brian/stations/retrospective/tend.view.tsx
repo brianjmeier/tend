@@ -4,16 +4,6 @@ import { Desk as FindingDesk, FindingHead } from "./desk";
 import { stagedFindingOf } from "./view";
 export { default, present } from "./region";
 
-/**
- * A session on the desk (DK-09): every way into a session lands on its own
- * station's desk, and this station's desks are keyed by finding id, so a
- * key naming a session gets that session's conversation — the run's worker
- * from the run row — rather than a staged finding that does not exist. A
- * finding key whose discussion stands on the board is the same door under
- * the finding's head: the desk IS the conversation, and the region's own
- * desk — the head over a composer — draws only until the first words have
- * started one.
- */
 function WorkerDesk({ id, head, Conversation, stage }: { readonly id: string; readonly head?: ReactNode; readonly Conversation: DeskProps["Conversation"]; readonly stage: DeskProps["stage"] }) {
 	const board = useStationView();
 	const session = board.sessions.find((candidate) => candidate.id === id);

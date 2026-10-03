@@ -10,9 +10,7 @@ export type DeliveryOptions = {
   clock: KitTimers
   id: string
   machine: MachineDeclaration
-  /** Private and unique to this station, outside the loaded source tree. */
   stateDirectory: string
-  /** Explicit destination policy. Arrival records pending setup; setup applies it on request. */
   setup?: SetupPolicy
   childModel?: AgentModel
   creation?: {
@@ -29,14 +27,11 @@ const exists = async (path: string) => {
 }
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-/** Copy and own this source. Tend knows nothing about its delivery policy. */
 export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles = deliveryFiles) => {
   const store = deliveryState(join(options.stateDirectory, "delivery.json"), files)
   const control = deliveryControl(join(options.stateDirectory, "control.json"), options.clock, files)
   const resources = join(options.stateDirectory, "resources")
-  /** Destination setup policy takes precedence over the plain child model. */
   const childModel = options.setup?.model ?? options.childModel
-  /** The canonical created source under the stations root, when this copy creates one. */
   const destinationDirectory = options.creation ? join(options.creation.stationsRoot, options.creation.destinationName) : null
   const acceptIdentity = async (tend: Tend, claim: ChildClaim, id: string, permit: number, save: () => Promise<void>) => {
     claim.sessionId = id

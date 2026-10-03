@@ -1,4 +1,3 @@
-// meeting-transcripts-station.ts — DAY-04 as Day's station runs it: the rows and settings drawn each draw, Brian's Check transcript, Always and Ask first, Workers' answers to each read heard and forgotten, the meetings set to be read every time asked for as they end, and whether a caller is one of Day's readers. station.ts wires these in; the decisions are meeting-transcripts.ts's. Imports meeting-transcripts, meetings-store, lib/*.
 
 import type { delegations } from "./lib/delegate-requests"
 import { inSeries } from "./lib/in-series"
@@ -17,13 +16,10 @@ export type MeetingsWorld = {
   now: () => Instant
   clock: PlanningClock
   delegated: ReturnType<typeof delegations>
-  /** Workers' roster as Day reads it: whose session stands for which of Day's requests. */
   seats: () => Promise<readonly { sessionId: string; requestId?: string }[]>
-  /** A line in Day's Log. */
   log: (words: string) => Promise<void>
 }
 
-/** Where the meetings are read from: Day's calendar as it stands. */
 export type MeetingCalendar = { occurrences: readonly CalendarOccurrence[]; selectedCalendarIds: readonly string[] }
 
 export const meetingTranscripts = (world: MeetingsWorld) => {
@@ -40,14 +36,12 @@ export const meetingTranscripts = (world: MeetingsWorld) => {
 
   const drawn = async (): Promise<DrawnMeetings> => drawnMeetingsOf(await store.read())
 
-  /** The meeting a read id names: one that ended, else the read Day holds of it. */
   const meetingOf = (calendar: MeetingCalendar, record: MeetingsRecord, id: string): EndedMeeting => {
     const meeting = endedOf(calendar, world.now()).find((each) => readIdOf(each) === id) ?? record.reads.find((read) => read.id === id)
     if (meeting === undefined) throw new Error("That meeting is no longer among the ones that ended on Day's calendar.")
     return meeting
   }
 
-  /** A read asked of Workers, saved first so a retry reopens the same request. */
   const reading = async (pass: RequestPass, meeting: EndedMeeting, isAutomatic: boolean): Promise<string> => {
     const opening = await changing((record) => {
       const asked = askRead(record, meeting, world.now(), isAutomatic, world.ids)
@@ -58,20 +52,16 @@ export const meetingTranscripts = (world: MeetingsWorld) => {
     return opening.id
   }
 
-  /** Brian's Check transcript: a reader for that meeting. */
   const check = async (pass: RequestPass, calendar: MeetingCalendar, id: string): Promise<{ asked: string }> =>
     ({ asked: await reading(pass, meetingOf(calendar, await store.read(), id), false) })
 
-  /** Brian's Always on the question: that meeting's series read every time. */
   const always = (id: string): Promise<{ series: string }> => changing((record) => {
     const automated = automate(record, id, world.now())
     return { record: automated, result: { series: record.reads.find((read) => read.id === id)!.series } }
   })
 
-  /** Ask first: the series is suggested again. */
   const ask = (series: string): Promise<{ series: string }> => changing((record) => ({ record: askFirst(record, series), result: { series } }))
 
-  /** One tick: Workers' answers read in and forgotten, a lost ask opened again, then each meeting set so that ended is read. */
   const tick = async (pass: RequestPass, calendar: MeetingCalendar): Promise<void> => {
     const heard = await changing((record) => {
       const read = heardReads(keptReads(record, world.now()), world.delegated.standing(pass, []), world.now(), world.ids)

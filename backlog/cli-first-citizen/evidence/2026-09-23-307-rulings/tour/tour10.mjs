@@ -1,7 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 11 (after 8c9040a0 and 1eabace4) "Fork from here" opens the branch: pressing it on the person's second message lands
-   on the branch itself — its own conversation on the same program, holding the first exchange, with "second
-   question" back in its composer. FORK=<conversation name>. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   const name = process.env.FORK

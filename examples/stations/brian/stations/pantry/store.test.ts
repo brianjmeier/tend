@@ -1,8 +1,3 @@
-/**
- * Pantry's record survives its daemon: written whole and privately, read
- * back as written, and a damaged file refuses the pass rather than letting
- * Pantry forget databases that still run.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

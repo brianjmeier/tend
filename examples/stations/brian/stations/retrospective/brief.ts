@@ -1,4 +1,3 @@
-// brief.ts — what the retrospective worker is told: the brief verbatim (the ruling of 2026-09-15), the settings it reads the world through, the criteria as they stand, the ledger's window inlined one record per line, and the report as its last word — and what a discussion's worker is told: one finding, the run's whole report, the seven questions, the standing instruction and the person's first words — and what a run a station asked on its friction (DAY-06) is told: the records, the station's own code read through a draft, the changes staged behind the person's Allow. Imports lib/friction (types), lib/landing-judgment, lib/lanes/memory (the record's word for no url), lib/ledger (the record's type), memory, presentation (the questions' short names), settings. No name inside: the person is "a person".
 
 import type { FrictionRecord } from "./lib/friction"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
@@ -27,20 +26,16 @@ const TOOLS = "GitHub is read through `gh`, Linear through the `linear` CLI, Sla
 
 const REPORT_CONTRACT = "When you are done, file `actions.retrospective.report` once. Its input is a JSON object, never a JSON string: `{ findings: [{ question, subject, what, since, severity }], edits: [{ criterion, current, proposed, cases }], facts: [{ tags, sentence }] }` — `findings` one per finding (`question` 1 to 7, `subject` the PR or ticket, `what`, `since`, `severity` low · medium · high), `edits` one per criterion the cases say was called wrong (`criterion`, `current` the line quoted verbatim, `proposed`, `cases`), `facts` what you wrote to shared memory (`tags`, `sentence`). Every list is present, empty when there were none. The report is your last word: file it, then stop."
 
-/** The day a moment falls on, as the page prints it: `2026-09-14`. */
 export const dayWordOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 const subjectOf = (record: LedgerRecord): string => (record.subject.url === NO_URL ? `${record.subject.id} ${record.subject.title}` : `${record.subject.id} ${record.subject.title} (${record.subject.url})`)
 
-/** One record, one line: the day, where and which lane, the subject, whether it landed or held, the reason, at what stamp. */
 export const ledgerLine = (record: LedgerRecord): string => `- ${dayWordOf(record.at)} · ${record.station} · ${record.lane} · ${subjectOf(record)} · ${record.land ? "landed" : "held"} · ${record.why} · at ${record.stamp}`
 
 export type Window = { from: number; to: number }
 
-/** The window a run reads: the last seven days, ending a day ago. */
 export const windowOf = (now: number): Window => ({ from: now - WINDOW.days * WINDOW.youngest, to: now - WINDOW.youngest })
 
-/** The records a run judges: within the window, oldest first. Nothing younger than a day. */
 export const withinWindow = (records: readonly LedgerRecord[], window: Window): LedgerRecord[] => records.filter((record) => record.at >= window.from && record.at <= window.to).sort((a, b) => a.at - b.at)
 
 const settingsLines = (settings: Settings): string => [
@@ -61,11 +56,9 @@ const ledgerLines = (records: readonly LedgerRecord[], window: Window): string =
 
 const CRITERIA_LINES = ["The criteria as they stand, the lines an edit quotes:", ...LANDING_JUDGMENT.split("\n").map((line) => `> ${line}`)].join("\n")
 
-/** The whole brief, the worker's goal: the ruling's words first, then the world, the criteria, the ledger and the report. */
 export const retrospectiveBrief = (records: readonly LedgerRecord[], window: Window, settings: Settings): string =>
   ["Retrospective on the landing judgment", "", RETROSPECTIVE_BRIEF, "", settingsLines(settings), "", CRITERIA_LINES, "", ledgerLines(records, window), "", REPORT_CONTRACT].join("\n")
 
-/* ——— the discussion's brief: one finding, talked over with a person ——— */
 
 const DISCUSSION_INSTRUCTION = [
   "You are in conversation with a person about this finding; nothing is decided for you and no step is required. Together you may:",
@@ -96,12 +89,10 @@ const reportLines = (report: Report, subjects: Readonly<Record<string, string>>)
 
 const QUESTION_LINES = ["The seven questions the retrospective answers:", ...LANDING_QUESTIONS.map((question) => `${question}. ${QUESTION_WORD[question]}`)]
 
-/* ——— a station's friction (DAY-06) ——— */
 
 const stepOf = (record: FrictionRecord): string => (record.step === "" ? "" : ` · ${record.step}`)
 const evidenceOf = (record: FrictionRecord): string => (record.evidence.length === 0 ? "" : ` · evidence: ${record.evidence.map((fact) => fact.headline).join("; ")}`)
 
-/** One record, one line: its id, the day, the flow and step, what felt wrong, why, and the facts that bear on it. */
 export const frictionLine = (record: FrictionRecord): string => `- ${record.id} · ${dayWordOf(record.at)} · ${record.flow}${stepOf(record)} · ${record.what} · why: ${record.why}${evidenceOf(record)}`
 
 const scopeLines = (scope: Scope): string[] => [
@@ -112,7 +103,6 @@ const scopeLines = (scope: Scope): string[] => [
 
 const FRICTION_CONTRACT = "When you are done, file `actions.retrospective.reportFriction` once. Its input is a JSON object, never a JSON string: `{ findings: [{ flow, what, since, severity }], improvements: [{ askId, stationId, subject, why }], facts: [{ tags, sentence }] }` — `findings` one per flow that was awkward or went wrong (`flow` with its step, `what`, `since` the record ids and facts that show it, `severity` low · medium · high), `improvements` one per change you staged (`askId` replaceStation answered, `stationId`, `subject`, `why` the finding it answers and how you tested it), `facts` what you wrote to shared memory. Every list is present, empty when there were none. Then stop; if the person's answer to a staged change arrives as mail, call landReplacement with its askId."
 
-/** The friction run's goal: the station's records, read as evidence, grouped into findings; its own code read through a draft, and the changes that would remove the friction staged behind the person's Allow. */
 export const frictionBrief = (scope: Scope, workersId: string): string =>
   [
     `Retrospective on ${scope.title}'s friction`,
@@ -126,10 +116,8 @@ export const frictionBrief = (scope: Scope, workersId: string): string =>
     FRICTION_CONTRACT,
   ].join("\n")
 
-/** What a discussion is told the run looked at: the seven questions for a run on the landing ledgers, the station's friction for one a station asked. */
 const lookedAtLines = (run: Run): string[] => (run.scope === null ? QUESTION_LINES : scopeLines(run.scope))
 
-/** The discussion's goal: the finding in full, the run's whole report, what the run looked at, the world, the standing instruction — a ticket here or in ai-sharing, or a fix, decided with the person — and the person's first words, last. */
 export const discussionBrief = (finding: Finding, run: Run, settings: Settings, words: string): string =>
   [
     `Discuss a retrospective finding: Q${finding.question} · ${finding.subject}`,

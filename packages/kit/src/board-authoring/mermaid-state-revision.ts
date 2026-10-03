@@ -30,7 +30,6 @@ const nodePart = (shape: Box, prefix: string): { id: string; kind: StateKind } =
 const expectedBoxKind = (kind: StateKind): Box["kind"] =>
   kind === "choice" ? "diamond" : kind === "start" || kind === "end" ? "ellipse" : "rect"
 
-/** Namespace/type/state/edge identities come only from the native shape IDs. */
 function drawingOf(board: FullBoard, namespace: string): Drawing {
   const drawing: Drawing = new Map()
   const at = (index: number, direction: StoredDirection): Drawn => {
@@ -125,7 +124,6 @@ const edgeSource = (edge: Arrow, drawn: Drawn, namespace: string, index: number)
   return `${a} --> ${b}${edge.text === undefined ? "" : ` : ${eventText(edge.text, edge.id)}`}`
 }
 
-/** Canonical stateDiagram-v2 source from the actual native drawing. */
 export function stateSource(board: BoardReadBoard, namespace: string): { source: string; unsaid: string[] } {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
@@ -171,8 +169,6 @@ export function stateSource(board: BoardReadBoard, namespace: string): { source:
     try { readStateDiagram(source) }
     catch (error) { refuse(`native state drawing cannot be written in Mermaid: ${error instanceof Error ? error.message : String(error)} Change it with board.patch.`) }
     blocks.push(source)
-    // Relative to a fresh canonical layout, a common translation is the
-    // placement origin. Outliers and hand sizing are the facts source omits.
     const fresh = mermaidState(source, { destination: { station: "source", board: "source" }, board: { revision: 0, shapes: [] }, namespace,
       origin: { x: 0, y: 0 } }).patch.ops.flatMap(op => op.op === "add" && (op.shape.kind === "rect" || op.shape.kind === "ellipse" || op.shape.kind === "diamond") ? [op.shape] : [])
     const byId = new Map(fresh.map(box => [box.id, box]))
@@ -196,8 +192,6 @@ export function stateSource(board: BoardReadBoard, namespace: string): { source:
 const pairOf = (shape: Arrow): string => `${shape.from}\0${shape.to}`
 const signature = (shape: Arrow): string => shape.text ?? ""
 
-/** Ordered signature matching keeps unchanged parallel transitions and hand
- * edits when a sibling is inserted or removed. A moved sibling is replaced. */
 function matchEdges(oldEdges: readonly Arrow[], wantedEdges: readonly Arrow[]): Map<Arrow, Arrow> {
   const oldByPair = new Map<string, Arrow[]>()
   for (const edge of oldEdges) oldByPair.set(pairOf(edge), [...(oldByPair.get(pairOf(edge)) ?? []), edge])
@@ -229,7 +223,6 @@ function matchEdges(oldEdges: readonly Arrow[], wantedEdges: readonly Arrow[]): 
   return matched
 }
 
-/** Patch only source changes, preserving existing native geometry and styling. */
 export function reviseState(source: string, input: StateRevisionInput): {
   basedOnRevision: number; patch: BoardPatchInput; summary: StateRevisionSummary; unchanged: boolean; unsaid: string[]
 } {

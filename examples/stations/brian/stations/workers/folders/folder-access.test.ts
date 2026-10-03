@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { delegatedBy, mayFile, mayShape, refuse, type FilingWorker } from "./folder-access";
 import { handOf } from "../lib/caller";
 
-/* A head with a child and a grandchild, and one Worker of nobody's. */
 const WORKERS: readonly FilingWorker[] = [
 	{ slot: "head", sessionId: "s-head", supervisor: null, goal: "Extract sprint grooming" },
 	{ slot: "rank", sessionId: "s-rank", supervisor: "head", goal: "rank the boxes" },
@@ -55,8 +54,6 @@ describe("who may file a Worker", () => {
 	});
 
 	test("the caller is the credential's — an agent cannot name another as itself", () => {
-		/* Two Workers share nothing but the roster: the rule reads the session
-		   id the wire stamped, and there is no input it could read instead. */
 		expect(mayFile({ caller: agent("s-other"), slot: "rank", workers: WORKERS }).ok).toBe(false);
 	});
 

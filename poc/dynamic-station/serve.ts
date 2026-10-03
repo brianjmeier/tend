@@ -1,7 +1,3 @@
-/**
- * `bun poc/dynamic-station/serve.ts` — the station, drawn by whoever you
- * pick, on http://127.0.0.1:5188. The API answers the same thing as JSON.
- */
 
 import { Undecided, type Attempt, type Decider } from "./decider"
 import { ALL_FIXTURES } from "./fixtures"

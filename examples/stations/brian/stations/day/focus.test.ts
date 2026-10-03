@@ -1,12 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Back-burner: a running block that left today's focus. Back-burner on a
- * block whose worker Workers accepted stamps when it left focus; Bring back
- * takes the stamp away. Each press is one entry in the edit history. A
- * back-burner block past one day stands on the closure list, computed by
- * rule and kept in the store for the planner to word.
- */
 
 import { describe, expect, test } from "bun:test"
 

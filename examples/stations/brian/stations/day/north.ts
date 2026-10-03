@@ -1,4 +1,3 @@
-// north.ts — the norths: one line per scope saying what the day is for, revisioned, its history kept as a fact — each line with the worker whose proposal it was, when it was one; agreeing a line records who approved it, whom to steer and what goes out. Keyed by scope so a reader in that scope finds its own north and nothing else. Imports lib/caller (type), lib/decode and time. No Tend import; nothing here reaches node.
 
 import type { Caller } from "./lib/caller"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
@@ -7,14 +6,11 @@ import { writtenOf, type Instant } from "./time"
 export const SCOPE_KINDS = ["project", "repo", "station"] as const
 export type ScopeKind = (typeof SCOPE_KINDS)[number]
 export type Scope = { kind: ScopeKind; id: string; name: string }
-/** What names a scope: its kind and id. The name is how it is printed. */
 export type ScopeRef = Pick<Scope, "kind" | "id">
 
-/** One line the scope agreed; `proposedBy` names the worker's session whose proposal it was, absent for a line Brian wrote himself. */
 export type NorthLine = { line: string; at: Instant; proposedBy?: string }
 export type North = { scope: Scope; line: string; agreedAt: Instant; revision: number; history: NorthLine[] }
 
-/** What an approval sends: a notice to one steered session that the scope's north moved to this revision. Delivered by the boundary mail, not here. */
 export type NorthIntent = { kind: "north"; to: string; scope: Scope; revision: number }
 export type NorthApproval = { scope: Scope; revision: number; steer: string[]; approver: Caller; intents: NorthIntent[]; at: Instant }
 

@@ -1,26 +1,3 @@
-/**
- * The existing conversation's provider chooser. The program's MARK, first
- * in the composer's [mark] [model] [effort] line (Brian, 2026-09-23: a
- * program is identified by its icon, the way T3 Code does it, never by its
- * name — the name is the trigger's tooltip and accessible name), opens the
- * list of programs the session's machine offers. The trigger draws from the
- * session's glance (`face`: catalog id, name, an authored mark), so it is
- * right before the menu has ever opened; the open menu's read only confirms
- * it, and an accepted switch paints the chosen row's mark until the next
- * glance agrees. The trigger, the rows and the read loop are the kit's
- * (`program-menu.tsx`), shared with the picker a session starts from
- * (AG-03): one list, never two. Rows come from `sessions.programs`, and
- * choosing one asks the controller to configure the conversation's
- * `program` setting.
- *
- * An accepted switch names its row at once, without a closed-menu poll; a
- * refusal keeps the prior name and shows its reason. Submissions are
- * disabled while one configure is in flight.
- *
- * While a turn runs or a request waits, the trigger is disabled and its
- * menu closes. A short screen-reader description gives the reason without
- * adding a sentence to the composer's narrow control line.
- */
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { ConversationProgram } from "../../../tend/src/index"
@@ -48,23 +25,14 @@ export function ProviderMenu({
   readonly controller: ChatController
   readonly sessionId: string
   readonly active: boolean
-  /** The conversation's program as the glance names it — the trigger's
-   *  mark and name from the first paint. */
   readonly face: ProgramIdentity
-  /** A running turn or a pending request refuses switching. */
   readonly busy: boolean
-  /** Why the chooser is disabled while `busy`, announced by its hidden
-   *  description. */
   readonly busyReason?: string
-  /** The conversation rests (no child stands): a switch wakes it on the
-   *  program chosen, and the open menu says so (C1, A1). */
   readonly resting?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  /* A switch was accepted: the read's program outranks the glance until
-     the glance moves (to the chosen program, or to another). */
   const [accepted, setAccepted] = useState(false)
   useEffect(() => {
     setAccepted(false)
@@ -112,10 +80,6 @@ export function ProviderMenu({
     setOpen(false)
   }
 
-  /* The face the trigger wears: the glance's, until the open menu's read
-     (or an accepted switch) names the current program — that row's own
-     face, which stands after close only while a switch is accepted and
-     the glance has not caught up. */
   const read = availability.currentProgram
   const shown: ProgramIdentity =
     read === null || !(open || accepted)

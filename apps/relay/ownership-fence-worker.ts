@@ -1,4 +1,3 @@
-/** Atomic Durable Object KV ownership-fence semantics shared by route kinds. */
 
 import {
   isImmediateOwnershipFenceSuccessor,

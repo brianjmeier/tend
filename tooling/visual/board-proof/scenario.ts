@@ -1,6 +1,3 @@
-/** A scenario file's shape, held before it is played: one default export
- *  with a name (the file's), a line about it, the profiles it plays on and
- *  its `run`. README.md under board-scenarios/ says the same in prose. */
 import { PROFILES, type ProfileName } from "./args"
 import type { Scenario } from "./proof"
 

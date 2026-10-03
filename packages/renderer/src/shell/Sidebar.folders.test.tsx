@@ -1,8 +1,3 @@
-/**
- * The column, filed (folders, decided): a station's own groups drawn as
- * headers inside its section, and the edge the hand sizes it by. The shell
- * draws the words the station published and reads nothing else out of them.
- */
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -97,7 +92,6 @@ describe("the column's own edge", () => {
     fireEvent.pointerDown(edge, { button: 0, clientX: 244, pointerId: 1 })
     fireEvent.pointerMove(edge, { clientX: 300, pointerId: 1 })
     expect(widths.at(-1)).toBe(300)
-    /* Past the floor the column stops following, and the release folds it. */
     fireEvent.pointerMove(edge, { clientX: 40, pointerId: 1 })
     expect(widths.at(-1)).toBe(SIDEBAR_MIN)
     fireEvent.pointerUp(edge, { clientX: 40, pointerId: 1 })

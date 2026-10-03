@@ -1,4 +1,3 @@
-/** Copy this source into a station directory and edit it as your own. */
 export default `---
 name: my-workflow
 description: My preferences when work is split across sessions in Tend.

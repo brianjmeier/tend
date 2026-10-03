@@ -1,4 +1,3 @@
-/** Read-only admission of one already-persistent remote Tend daemon. */
 
 import type { SshCommandResult } from "./machine-ssh"
 import {
@@ -90,11 +89,6 @@ const proveStandingService = async (
   return { mainPid: standing.mainPid, activeIdentity }
 }
 
-/**
- * Prove the exact persistent process and active bytes are stable without
- * accepting its health response. Used only to retire an unhealthy desired
- * candidate that still has exact predecessor custody.
- */
 export const observePersistentRemoteDaemonStanding = async (
   service: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
@@ -108,11 +102,6 @@ export const observePersistentRemoteDaemonStanding = async (
   return first
 }
 
-/**
- * Admit one internally consistent persistent service without requiring it to
- * already match the caller's desired build. This is the mutation boundary for
- * a normal upgrade: malformed, changing, or unrelated services never reach it.
- */
 const observePersistentRemoteDaemonWithServiceProof = async (
   service: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
@@ -157,11 +146,6 @@ export const observePersistentRemoteDaemon = async (
     proveRemoteUserService,
   )
 
-/**
- * Recover a unit migration interrupted after publication but before its
- * manager reload. Exact desired bytes are still required by prerequisites;
- * only NeedDaemonReload may be either side of the reload boundary.
- */
 export const observePersistentRemoteDaemonDuringUnitUpgrade = async (
   service: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,

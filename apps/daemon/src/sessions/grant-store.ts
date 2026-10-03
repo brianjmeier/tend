@@ -4,8 +4,6 @@ import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 
-// Old single-file documents retain their validation bounds; new records
-// never increase that document or consume its entry budget.
 const MAX_DOCUMENT_BYTES = 256 * 1024
 const MAX_GRANTS = 2_000
 const MAX_RECORD_BYTES = 128 * 1024
@@ -145,7 +143,6 @@ const loadRecords = async (directory: string): Promise<{ records: RecordEntry[];
   return { records, grantPaths }
 }
 
-/** Durable, daemon-owned grant authority. All mutations and reads share one order. */
 export const openSessionGrantStore = async (options: StoreOptions) => {
   const directory = `${options.path}.records`
   const legacy = await load(options.path)
@@ -168,7 +165,6 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     grants,
     revokedEpochs,
   }), false)
-  // Issuer and epoch are immutable grant identity, including after revocation.
   const identityById = new Map(document.grants.map((grant) => [grant.id, { issuer: grant.issuer, epoch: grant.epoch }]))
   let recordCount = stored.records.length
   let fenced = false
@@ -204,7 +200,6 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     }
     document.grants[index] = grant
   }
-  // A reviewed grant gates every call it covers, even beside an unreviewed one.
   const currentGrant = (use: GrantUse): SessionGrant | undefined => {
     const matching = document.grants.filter((entry) => entry.state === "active" && entry.sessionId === use.sessionId &&
       entry.issuer === use.issuer && entry.for === (use.for ?? "user") &&
@@ -244,9 +239,6 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       if (index < 0 || document.grants[index]!.state === "revoked") return
       await saveGrant(index, { ...document.grants[index]!, state: "revoked" })
     }),
-    /** Fence every capability issued under a departing owner before its
-     * session moves. A partially written fence aborts the move; retrying
-     * finishes the remaining revocations. */
     revokeSession: (input: { issuer: string; sessionId: string }): Promise<void> => serialize(async () => {
       if (fenced) throw refused()
       if (!validLabel(input.issuer) || !validLabel(input.sessionId)) throw new Error("Invalid session grant owner.")
@@ -270,13 +262,10 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       await append({ kind: "epoch", epoch: input })
       document.revokedEpochs.push({ ...input })
     }),
-    /** Internal metadata for an issuer-scoped journal projection. Revoked
-     * records remain visible so old calls retain their epoch identity. */
     list: (): Promise<SessionGrant[]> => serialize(async () => {
       if (fenced) throw refused()
       return document.grants.map((grant) => ({ ...grant, resources: [...grant.resources], operations: [...grant.operations] }))
     }),
-    /** Immutable metadata for the journal's private issuer index. */
     identity: (id: string): { issuer: string; epoch: string } | undefined => {
       if (fenced) throw refused()
       return identityById.get(id)

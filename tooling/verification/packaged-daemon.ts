@@ -1,4 +1,3 @@
-/** Post-sign product startup gate. Lifecycle fixtures are not signing evidence. */
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { lstat, mkdir, mkdtemp, open, realpath, writeFile } from "node:fs/promises"
@@ -24,7 +23,6 @@ export type DaemonProbeReport = {
   artifact?: unknown
 }
 export type DaemonExerciseOptions = {
-  /** Only an explicitly owned loopback relay is accepted. */
   relayUrl?: string
   exercise?: {
     timeoutMs?: number
@@ -55,7 +53,6 @@ const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>, file: Awai
     while (true) {
       const next = await reader.read()
       if (next.done) break
-      // Retain bounded evidence while continuing to drain an excessively noisy child.
       if (errors.length === 0) {
         const retained = next.value.subarray(0, Math.max(0, outputLimitBytes - bytes))
         try { await file.writeFile(retained) } catch (error) { errors.push(message(error)) }
@@ -107,7 +104,6 @@ const exerciseDaemon = async (exercise: NonNullable<DaemonExerciseOptions["exerc
   exercise.signal?.throwIfAborted()
   const abort = new AbortController()
   const timeoutMs = bound(exercise.timeoutMs, 900_000)
-  // Covers the native owner's 300s cooperative unwind + 5s forced join + 35s margin.
   const cleanupMs = bound(exercise.cleanupTimeoutMs, 340_000)
   let timer: ReturnType<typeof setTimeout> | undefined
   let cancel: (() => void) | undefined
@@ -131,7 +127,6 @@ const exerciseDaemon = async (exercise: NonNullable<DaemonExerciseOptions["exerc
   finally {
     clearTimeout(timer)
     if (cancel) exercise.signal?.removeEventListener("abort", cancel)
-    // Keep the daemon alive while its exercise unwinds owned native commands/devices.
     abort.abort()
     if (!(await settlesWithin(outcome, cleanupMs))) {
       report.cleanupErrors.push(`Exercise teardown exceeded ${cleanupMs} ms.`)
@@ -142,7 +137,6 @@ const exerciseDaemon = async (exercise: NonNullable<DaemonExerciseOptions["exerc
   }
 }
 
-/** Real-process lifecycle seam. Only verifyPackagedDaemon supplies product evidence. */
 export const probeDaemon = async (options: {
   command: readonly string[]
   linuxArtifacts: LinuxArtifacts
@@ -160,7 +154,6 @@ export const probeDaemon = async (options: {
   const command = [...options.command, "--supervising-pid", String(process.pid), "--socket-path", socketPath, "--stations-directory", stations,
     "--linux-runtime-path", options.linuxArtifacts.runtime, "--linux-daemon-bundle-path", options.linuxArtifacts.daemon,
     "--linux-artifact-descriptor-path", options.linuxArtifacts.descriptor]
-  // Do not inherit credentials, user configuration, runtime preload hooks, or relay overrides.
   const environment = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: temporary, TEND_GATEWAY_BIND: "127.0.0.1", TEND_RELAY_URL: relayUrl }
   const report: DaemonProbeReport = { status: "failed", evidenceDirectory, socketPath, command, started: new Date().toISOString(), cleanupErrors: [], forcedKill: false, leftEndpoints: [], artifact: options.artifact }
   console.log(`Packaged daemon evidence: ${evidenceDirectory}`)
@@ -174,7 +167,6 @@ export const probeDaemon = async (options: {
     stderr = await open(join(evidenceDirectory, "stderr.log"), "wx", 0o600)
     child = Bun.spawn(command, { cwd: evidenceDirectory, env: environment, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
     report.pid = child.pid
-    // Bun's exitCode property can stay null after a signal; exited is authoritative.
     void child.exited.then(code => { report.exitCode = code })
     readers = [child.stdout.getReader(), child.stderr.getReader()]
     drains = Promise.all([drain(readers[0]!, stdout), drain(readers[1]!, stderr)])

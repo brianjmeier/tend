@@ -1,12 +1,3 @@
-/**
- * ONE code path across the screens (h7, ledger 178): the same TendApp at
- * 390px is the phone — the sidebar as the Home screen, a row opens the
- * page with its bar and ‹ ›, the back chevron walks the pane's trail and
- * lands on Home; at 820px the tablet's portrait — one pane, the sidebar
- * a slide-over behind its handle; at 1180px the compact desktop folds the
- * sidebar to the rail while a session pane is open (T1). And the trail
- * itself (page 5 G21): ‹ › in the strip, ⌘[ ⌘], persisted with the tree.
- */
 
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
@@ -74,7 +65,6 @@ const leftAs = (workspace: unknown) => {
   reloadBoardPreferences()
 }
 
-/** A conversation that says one thing, so a link in the words is on screen. */
 const wordsChat = (text: string): TendChatPort => ({
   subscribe: (_sessionId, handlers) => {
     queueMicrotask(() => {
@@ -104,9 +94,7 @@ const wordsChat = (text: string): TendChatPort => ({
   programs: async () => ({ currentProgram: "", programs: [] }),
 })
 
-/* Tips use the injected zero delay; the default is proved in tip.test.tsx. */
 const mount = () => render(standKit(<TendApp client={createFakeTendClient(world())} />, { tipDelay: 0 }))
-/* A session port that records every move and answers nothing else. */
 const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   revive: async () => {},
   move: async (id, stationId) => {
@@ -122,8 +110,6 @@ const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
   archived: async () => [],
 })
-/* A finger on a row: the pointer lands (what use-dismiss hears, in the
-   capture phase) and then the tap's click follows. */
 const tap = (element: Element) => {
   fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })
   fireEvent.click(element)
@@ -133,7 +119,6 @@ const home = (view: RenderResult) => view.container.querySelector("[data-phone-h
 const header = (view: RenderResult) => view.container.querySelector("[data-page-header]") as HTMLElement
 const back = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Back" })
 const forward = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Forward" })
-/* The sidebar's row (the first in DOM order; a page's kit Row is a button too). */
 const rowOf = (view: RenderResult, name: string) => view.getAllByRole("button", { name: new RegExp(`^${name}( |$)`) })[0]!
 
 const tipTexts = () => [...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)
@@ -151,13 +136,11 @@ describe("the phone (390px)", () => {
     const view = mount()
     expect(home(view)).not.toBeNull()
     expect(view.container.querySelector("[data-pane-path]")).toBeNull()
-    /* 44px rows with chevrons; the bar's archive and settings. */
     expect(rowOf(view, "Extract Sprint").className).toContain("h-11")
     expect(view.getByRole("button", { name: "Archive" })).toBeDefined()
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
     expect(home(view)).toBeNull()
-    /* No strip on the phone: the header is the bar, with the trail. */
     expect(view.container.querySelector("[data-pane-strip]")).toBeNull()
     expect(header(view).textContent).toContain("Extract Sprint")
     await hover(back(view))
@@ -166,23 +149,16 @@ describe("the phone (390px)", () => {
 
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
-    /* Home is the stack's base: a second page opened from Home walks back
-       to Home, never to the page before it. */
     fireEvent.click(rowOf(view, "Assess Deadline"))
     await hover(back(view))
     expect(tipTexts()).toContain("Home · ⌘[")
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
-    /* The bar's search press opens the Home PAGE (rulings 4, G19-C). */
     fireEvent.click(view.getByRole("button", { name: "Jump to…" }))
     expect(view.container.querySelector("[data-home-page]")).not.toBeNull()
     expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
   })
 
-  /* Ledger 297/299: the phone installs no machine-file port, so a file link
-     in the words has nothing to open it. The press is not silence — it names
-     the machine the file lives on, and that machine is the pin's HOLDER,
-     not what the station's definition still declares. */
   test("a file link on the phone says where it opens, naming the pin's holder rather than its declaration", async () => {
     setScreenWidth(390)
     installMachineFileLinkPort()
@@ -193,7 +169,6 @@ describe("the phone (390px)", () => {
         snapshot: {
           ...base.snapshot!,
           stations: [station("workers", "Workers", [{ ...session("w1", "Extract Sprint"), machine: "brian@10.0.0.7" }])],
-          /* Mid-migration: dev-brian holds it, the definition still says local. */
           machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
         },
       },
@@ -203,7 +178,6 @@ describe("the phone (390px)", () => {
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
     const link = await view.findByRole("link", { name: "worker" })
-    /* The file glyph and the mono fact voice, not the web link's plain text. */
     expect(link.hasAttribute("data-file-link")).toBe(true)
     expect(link.className).toContain("font-mono")
     expect(fireEvent.click(link)).toBe(false)
@@ -219,18 +193,15 @@ describe("the phone (390px)", () => {
     const screen = home(view) as HTMLElement
     expect(screen).not.toBeNull()
     expect(within(screen).getByText("No stations yet")).toBeDefined()
-    /* The bar still stands: search, archive, settings. */
     expect(within(screen).getByRole("button", { name: "Settings" })).toBeDefined()
     fireEvent.click(within(screen).getByRole("button", { name: "New station…" }))
     expect(home(view)).toBeNull()
     expect(readBoardPreferences().workspace?.active).toBe("p:settings/stations")
-    /* The offer at touch height: the field asks where the template is; the press waits for it. */
     const offer = view.container.querySelector("[data-new-station='absent']") as HTMLElement
     expect(within(offer).getByRole("combobox", { name: "Shipped template" })).toBeDefined()
     const press = within(offer).getByRole("button", { name: "New station…" }) as HTMLButtonElement
     expect(press.disabled).toBe(true)
     expect(press.className).toContain("h-9")
-    /* ‹ walks back to Home. */
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
   })
@@ -241,8 +212,6 @@ describe("the phone (390px)", () => {
     const view = render(<TendApp client={client} />)
     expect(view.getAllByRole("status")).toHaveLength(1)
     expect(view.getByRole("status").textContent).toBe("Opening Tend…")
-    /* The bar stands (one Home button, one Settings), with the M leaf
-       shown at once beneath it. */
     expect(home(view)).not.toBeNull()
     expect(view.getAllByRole("button", { name: "Home" })).toHaveLength(1)
     expect(view.queryByRole("button", { name: "Inbox" })).toBeNull()
@@ -294,9 +263,6 @@ describe("the phone (390px)", () => {
     expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
   })
 
-  /* UX-20: the sheet is portaled to the body, so a finger on its rows lands
-     outside the pane's menuRef — the dismiss must not read that as a press
-     outside the menu. */
   test("the pane's ⋯ → Move to… lists the other stations in the sheet, and a tap on one sends the move (UX-20)", async () => {
     setScreenWidth(390)
     const moved: [string, string][] = []
@@ -309,9 +275,6 @@ describe("the phone (390px)", () => {
     expect(within(sheet()!).queryByText("· Move to…")).toBeNull()
 
     tap(within(sheet()!).getByRole("menuitem", { name: "Move to…" }))
-    /* The sheet stays, now listing the destinations: Planner, never Workers
-       (the session's own station). Its header says what the rows are, and
-       the first destination has focus (the overlay contract). */
     expect(sheet()).not.toBeNull()
     expect(within(sheet()!).getByText("· Move to…")).toBeDefined()
     expect(within(sheet()!).getByRole("menuitem", { name: "Planner" })).toBeDefined()
@@ -339,9 +302,6 @@ describe("the phone (390px)", () => {
     expect((none as HTMLButtonElement).disabled).toBe(true)
   })
 
-  /* UX-20's general case, in the whole app: the station page's ⋯ is the
-     same portaled sheet, past the page's menuRef — a finger on its History
-     row must run the row, not dismiss the sheet under it. */
   test("the station page's ⋯ → History opens the change log in place of the sheet's rows (UX-20)", async () => {
     setScreenWidth(390)
     const asked: string[] = []
@@ -426,7 +386,6 @@ describe("the window's chrome under ⌘ zoom (the Tauri shell)", () => {
     document.documentElement.dataset.shell = "tauri"
     stored(0.5)
     const view = mount()
-    /* 76 × 168 CSS px × 0.5 = 38 × 84 physical: the lights sit inside as at 1×. */
     expect(inset(view)).toBe("76px")
     expect(rail(view)).toBe("168px")
   })
@@ -458,7 +417,6 @@ describe("the pane's trail (G21)", () => {
 
     fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint/ })[0]!)
     fireEvent.click(view.getAllByRole("button", { name: /^Assess Deadline/ })[0]!)
-    /* The trail: a session replaced the session before it — the trail keeps both. */
     expect(stripBack().disabled).toBe(false)
     await hover(stripBack())
     expect(tipTexts()).toContain("Extract Sprint · ⌘[")
@@ -477,15 +435,12 @@ describe("the pane's trail (G21)", () => {
   })
 })
 
-/* The browser's own event class (happy-dom refuses bun's global Event). */
 const popstate = (state: unknown): Event => Object.assign(new window.Event("popstate"), { state })
 
 describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 252 / 257)", () => {
   test("every step is pushed into the browser's history with the shell's stamp; a pop walks the trail back to Home", async () => {
     setScreenWidth(390)
     const pushed: unknown[] = []
-    /* happy-dom's history methods are accessor-defined: a plain assignment
-       is swallowed, so the spy is defined onto the object. */
     const prototype = Object.getPrototypeOf(window.history) as Record<string, unknown>
     const original = Object.getOwnPropertyDescriptor(prototype, "pushState")
     Object.defineProperty(prototype, "pushState", { configurable: true, writable: true, value: (state: unknown) => void pushed.push(state) })
@@ -496,10 +451,8 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
       const first = pushed[0] as { readonly tend: number; readonly shell: string }
       expect(first.tend).toBe(1)
       expect(typeof first.shell).toBe("string")
-      /* The browser went back one entry (index 0): the shell lands on Home. */
       window.dispatchEvent(popstate({ tend: 0, shell: first.shell }))
       await waitFor(() => expect(home(view)).not.toBeNull())
-      /* A pop carrying another shell's stamp reads as the trail's start. */
       fireEvent.click(rowOf(view, "Assess Deadline"))
       expect(pushed).toHaveLength(2)
       window.dispatchEvent(popstate({ tend: 7, shell: "someone-else" }))
@@ -578,8 +531,6 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
     const view = render(<TendApp client={createFakeTendClient(state, { attachment: lostPort })} />)
     fireEvent.click(rowOf(view, "Shell"))
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("attach failed"))
-    /* One way in (DK-09): the shell's row opens its desk, which is the
-       terminal — and the desk tab wears the attachment's red 'lost'. */
     const tab = view.container.querySelector("[data-tab-id='d:shells/session:sh1']") as HTMLElement
     expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("lost")
     expect(within(header(view)).getByText("lost")).toBeDefined()

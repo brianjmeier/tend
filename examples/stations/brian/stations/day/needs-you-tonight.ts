@@ -1,4 +1,3 @@
-// needs-you-tonight.ts — the refusal audit's rows in Needs you (2026-09-30, ruling 15 of 2026-10-01): what holds a thing on tonight's list back is brought to Brian as a row, never a flat refusal — Backlog's blockers in Backlog's group, a missing repository in Day's —, with the fixes he may make in place; and a blocker Backlog would not remove, or put back on his undo. Imports need-hops, night, stable-id; types from needs-you, presentation and unblock. No Tend import; nothing here reaches node.
 
 import { hopOf, pageHop, talkToDayOf } from "./need-hops"
 import { RUN_ANYWAY, type TonightDecision } from "./night"
@@ -7,7 +6,6 @@ import type { DrawnMenuItem, DrawnNeedStation, DrawnTarget, Hop } from "./presen
 import { stableIdOf } from "./stable-id"
 import type { UnblockAsk } from "./unblock"
 
-/** Where a listed thing stands on the page, when it does: the hop to it and what the row opens. */
 type Place = { hops: Hop[]; opens?: DrawnTarget }
 const NOWHERE: Place = { hops: [] }
 const PLACES: { readonly [K in TonightDecision["ref"]["kind"]]: (id: string) => Place } = {
@@ -34,7 +32,6 @@ const REMOVE_TONIGHT: DrawnMenuItem = { label: "Remove from Tonight", action: "u
 
 const REMOVE_BLOCKER = "Remove the blocker"
 
-/** Remove the blocker (the refusal audit): Backlog asked to take away one of the blockers it publishes, each a choice — none it was already asked about; with none left, disabled saying so. */
 const removeBlockerOf = (blocking: NonNullable<TonightDecision["blocking"]>, unblocks: readonly UnblockAsk[]): DrawnMenuItem[] => {
   const asked = new Set(unblocks.filter((ask) => ask.key === blocking.key && ask.state !== "refused").map((ask) => ask.blockedBy))
   const left = blocking.blockedBy.filter((key) => !asked.has(key))
@@ -43,7 +40,6 @@ const removeBlockerOf = (blocking: NonNullable<TonightDecision["blocking"]>, unb
   return [{ ...item, choice: { field: "blockedBy", options: left.map((key) => ({ value: key, label: key })) } }]
 }
 
-/** The fix Brian may make in place: run it anyway over its blockers, or ask Backlog to remove one; attach a repository to its block or row of Later, when Workers manages one. */
 const fixesOf = (decision: TonightDecision, place: Place, inputs: NeedInputs): DrawnMenuItem[] => {
   if (decision.hold === "blocked") return [RUN_ANYWAY, ...(decision.blocking === undefined ? [] : removeBlockerOf(decision.blocking, inputs.state.unblocks))]
   const { repositories } = inputs
@@ -51,13 +47,11 @@ const fixesOf = (decision: TonightDecision, place: Place, inputs: NeedInputs): D
   return [{ label: "Attach a repository", action: "attach", subject: decision.ref.id, choice: { field: "repository", options: repositories.map((name) => ({ value: name, label: name })) } }]
 }
 
-/** Ruling 15 (2026-10-01): what Backlog publishes blocking a thing sits in Backlog's group — it is the source of truth; what only Day knows — no repository — in Day's. */
 const TONIGHT_STATIONS: Readonly<Record<TonightDecision["hold"], (stations: NeedStations) => DrawnNeedStation>> = {
   blocked: (stations) => stations.backlog,
   repository: (stations) => stations.day,
 }
 
-/** Blocked Tonight (the needs-you rulings, the refusal audit): what holds a listed thing back is brought to Brian, not refused — Night waits on him, so it neither dismisses nor snoozes; ↗ is Day's assistant with the refusal and the options quoted, the block or row in ⋯; he decides there, or runs it anyway, attaches a repository or takes it off right on the row. */
 export const tonightRowsOf = (inputs: NeedInputs): Raw[] => inputs.tonight.map((decision) => {
   const station = TONIGHT_STATIONS[decision.hold](inputs.stations)
   const words = DECISION_WORDS[decision.hold](decision)
@@ -71,7 +65,6 @@ export const tonightRowsOf = (inputs: NeedInputs): Raw[] => inputs.tonight.map((
   }
 })
 
-/** A blocker Backlog would not remove, or would not put back on Brian's undo: its words, Talk to Day — nobody waits on it, so it dismisses. */
 const UNBLOCK_TROUBLES: { readonly [K in UnblockAsk["state"]]?: string } = { refused: "Not removed", reblocking: "Not put back" }
 
 export const unblockRowsOf = (inputs: NeedInputs): Raw[] => inputs.state.unblocks.flatMap((ask) => {

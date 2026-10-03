@@ -1,7 +1,4 @@
 #!/bin/bash
-# Run a tour step through #307's driver (drv7.mjs) in all four frames, or the ones ONLY names ("desktop light,phone dark").
-# Usage: shots.sh <before|after> [steps.mjs]  — steps default to #307's section-08 step, tour6.mjs.
-# Shots land in ${AG04_SHOTS:-$AG04_RUN/shots}/<before|after>/<frame>-<scheme>/. VIDEO_NAME names the desktop-light video.
 source "$(dirname "$0")/env.sh"
 WHEN=${1:?usage: shots.sh <before|after> [steps.mjs]}; STEPS="$(realpath "${2:-$TOUR/tour6.mjs}")"
 O="${AG04_SHOTS:-$AG04_RUN/shots}/$WHEN"

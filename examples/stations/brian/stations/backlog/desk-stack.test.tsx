@@ -1,8 +1,3 @@
-/**
- * Proposals stack on a ticket (DAY-03 ruling 2): the desk draws each one
- * waiting — the lane's held spec, then every held write — with its own Post
- * and Discard, dispatched by the proposal's id.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "../../../../../packages/renderer/test-support/render";

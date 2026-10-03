@@ -1,30 +1,3 @@
-/**
- * The sidebar, read off the snapshot (h2): one section per station —
- * chevron · icon · name · machine · count · + — and rows that are
- * sessions or the navigation rows their authored view supplies.
- * Pure: a snapshot and this person's folds go in, sections come out.
- *
- * Rows order needs you, then live, then resting — a row with a session
- * drawn under it counts as live — and ties keep the author's order. A
- * section shows up to `budget` top-level rows and counts the rest as
- * '+ N more'.
- *
- * A session on a subject (its `refs`) is drawn under that subject's row
- * when an authored navigation row on the board stands for it — the first
- * such ref in author order — and leaves its home section; a session whose
- * refs land nowhere stays home. Drawn once, everywhere.
- *
- * A station a session owns (`ownerSessionId`) is no section: it nests
- * under its owner's row, wherever that row is drawn, as `word · title` in
- * document order — `idle` while it holds no sessions — and folds with the
- * row. An owner the snapshot no longer holds draws nothing of it. An
- * author may place an owned station's row itself (`stationId` on an
- * authored row): placed once, it is not drawn again, and the placed row
- * wears the station's state.
- *
- * An authored row nests where its author says (`parent`, a row id); a
- * session row without one nests where the roster's tree puts it.
- */
 
 import { ICONS, STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type {
@@ -41,35 +14,22 @@ import { applyCardOrder } from "./card-order"
 import { deskTab, pageTab, sessionDeskTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
-/** h2: 'up to 6 top-level rows on desktop, 4 on phone' (M2, ledger 243). */
 export const PHONE_SIDEBAR_ROW_BUDGET = 4
 
-/** A row's dot: a session's life, or `idle` on a session-owned station's
- *  row while it holds no sessions. */
 export type SidebarRowState = LifeState | "idle"
 
 export type SidebarRowModel = {
-  /** The tab the row opens. */
   readonly tab: string
   readonly name: string
   readonly subtitle?: string
   readonly state: SidebarRowState
-  /** '5h' · '41m' — the session's age off the wire (ledger 18 a); empty
-   *  for an authored row and for a record without its clock. */
   readonly age?: string
-  /** The clocks, for the row's tooltip. */
   readonly title?: string
-  /** The represented session, including authored desks that declare one. */
   readonly sessionId?: string
-  /** shapes while the session has a board; external while it is detached. */
   readonly glyph?: "shapes" | "external"
-  /** Background workers under this session, folded as indented rows (h2). */
   readonly children?: readonly SidebarRowModel[]
 }
 
-/** A station's own grouping of its rows, as the column draws it: the
- *  headers a section folds its rows under. Empty groups are not drawn —
- *  the column is narrow, and a header with nothing under it is noise. */
 export type SidebarGroupModel = {
   readonly id: string
   readonly label: string
@@ -82,25 +42,13 @@ export type SidebarSectionModel = {
   readonly icon: IconName
   readonly machine?: string
   readonly count: number
-  /** How many rows under this section — its own and the ones that landed
-   *  here from other stations, nested children included — need the
-   *  person: the author's word where a station publishes rows, the
-   *  session's state where it publishes none — unless the station says
-   *  its own number (`presentation.count`), which stands instead. */
   readonly needsYou: number
   readonly rows: readonly SidebarRowModel[]
-  /** The rows filed under the station's own groups, when it publishes
-   *  them (`presentation.grouping`). The flat `rows` above stay the
-   *  section's order and its budget; these are the same rows, grouped. */
   readonly groups?: readonly SidebarGroupModel[]
-  /** Top-level rows past the budget, folded behind '+ N more'. */
   readonly hidden: number
-  /** Only a declared primary action provides a +. */
   readonly add: boolean
   readonly pending: boolean
   readonly frame: TendBoardStation["frame"]
-  /** The navigation cue (UX-09, TDA-01): the station's view failed in the
-   *  renderer — the dot beside the count, the sentence as its tooltip. */
   readonly cue?: { readonly state: "broken"; readonly word: string; readonly sentence: string }
   readonly open: boolean
   readonly expanded: boolean
@@ -109,7 +57,6 @@ export type SidebarSectionModel = {
 export { sessionState } from "../sessions/session-state"
 import { sessionState } from "../sessions/session-state"
 
-/** The words a state prints beside its dot. */
 export const stateWord = (state: SidebarRowState): string => STATE_WORD[state]
 
 const STATE_RANK: Readonly<Record<SidebarRowState, number>> = {
@@ -126,35 +73,22 @@ const STATE_RANK: Readonly<Record<SidebarRowState, number>> = {
   idle: 2,
 }
 
-/** Needs you first, then live, then resting; a row with a session drawn
- *  under it is live — an owned station's row under it is not a session. */
 const rankOf = (row: SidebarRowModel): number => {
   const hasSession = (row.children ?? []).some((child) => child.sessionId !== undefined)
   return hasSession ? Math.min(STATE_RANK[row.state], STATE_RANK.working) : STATE_RANK[row.state]
 }
 
-/** The presented icon, else the declared one, with a neutral fallback for missing or unknown names. */
 export const stationIcon = (station: Pick<TendBoardStation, "id" | "title" | "icon" | "presentation">): IconName => {
   if (station.presentation?.icon !== undefined) return station.presentation.icon
   if (station.icon !== undefined && Object.hasOwn(ICONS, station.icon)) return station.icon as IconName
   return "leaf"
 }
 
-/** One LIVE child inside a session: the seat it took, when the snapshot
- *  already carries one — a worker just delegated is live with no session
- *  row yet, and the pane lists it under its supervisor all the same. */
 export type InsideChild = {
   readonly sessionId: string | null
   readonly session?: TendBoardSession
 }
 
-/**
- * The children that count as 'inside' one session (ledger 119 a, 280): the
- * LIVE ones — every one the roster hangs there, seated or not. One rule for
- * the whole screen: the page's chip, the sidebar's indented rows, the
- * default view's folds and the plate's count all read this, so a child is
- * never counted by one surface and dropped by the next.
- */
 export const insideOf = (
   station: Pick<TendBoardStation, "presentation" | "sessions">,
   parentSessionId: string,
@@ -167,9 +101,6 @@ export const insideOf = (
       ? [{ sessionId: session.id, session }]
       : []
   })
-  /* A roster child whose seat is not on the snapshot yet (a pending
-     delegation carries `sessionId: null`) is still inside its supervisor:
-     the pane draws its row, so the chip counts it. */
   const waiting: InsideChild[] = (station.presentation?.relatedSessions ?? []).flatMap((related) =>
     related.parent === parentSessionId && related.live && related.parent !== related.sessionId && (related.sessionId === null || !known.has(related.sessionId))
       ? [{ sessionId: related.sessionId }]
@@ -178,26 +109,21 @@ export const insideOf = (
   return [...seated, ...waiting]
 }
 
-/** The live children a surface can draw a session row for — `insideOf`
- *  without the seats the snapshot has not opened yet. */
 export const insideChildrenOf = (
   station: Pick<TendBoardStation, "presentation" | "sessions">,
   parentSessionId: string,
 ): readonly TendBoardSession[] =>
   insideOf(station, parentSessionId).flatMap((child) => (child.session === undefined ? [] : [child.session]))
 
-/** The station's + (ledger 177): the action it declares primary. */
 export const primaryActionOf = (station: Pick<TendBoardStation, "actions">): TendStationAction | undefined =>
   station.actions?.find((action) => action.primary === true)
 
-/** The declared primary title, or the generic session affordance. */
 export const addVerbOf = (station: Pick<TendBoardStation, "id" | "title" | "icon" | "actions">): string => {
   const primary = primaryActionOf(station)
   if (primary !== undefined) return primary.title
   return "New session…"
 }
 
-/* ——— sections ——— */
 
 export const sidebarSections = ({
   stations,
@@ -212,20 +138,12 @@ export const sidebarSections = ({
 }: {
   readonly stations: readonly TendBoardStation[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
-  /** Sections folded shut. */
   readonly folded: ReadonlySet<string>
-  /** Sections whose '+ N more' is open. */
   readonly expanded: ReadonlySet<string>
   readonly detachedSessionIds: ReadonlySet<string>
   readonly budget: number
-  /** The order this person dragged their stations into, by station id.
-   *  The ones it names stand first, in the order it names them; a station
-   *  it has never seen follows after them where the board listed it. */
   readonly order: readonly string[]
-  /** The clock, for the rows' ages. */
   readonly now: number
-  /** The renderer's failed views, by station: a cue only while the station
-   *  still names the bundle that failed. */
   readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
   const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, detachedSessionIds, stations))
@@ -233,28 +151,17 @@ export const sidebarSections = ({
   const drawnElsewhere = new Set(landings.keys())
   const placed = new Set(homes.flatMap((home) => home.authoredRows.flatMap((row) => (row.stationId === undefined ? [] : [row.stationId]))))
   const ownedOf = ownedRowsOf(stations, placed)
-  /* The rows that landed on a tab, each drawn as its home would draw it —
-     and carrying, in turn, whatever landed on it (the chain is acyclic:
-     `landingsOf` keeps no cycle). */
   const arrivalsOf = (tab: string): readonly SidebarRowModel[] =>
     [...landings.values()]
       .filter((landing) => landing.tab === tab)
       .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
   const sections = homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
-  /* The person's order is the last word: the column is built whole —
-     landings, owned rows and budgets read exactly what they read before —
-     and only the standing order of the finished sections changes. */
   return applyCardOrder(sections, (section) => section.stationId, order)
 }
 
-/* ——— the stations a session owns ——— */
 
-/** The rows a session's owned stations draw under its row, by owner, in
- *  document order. */
 type OwnedOf = ReadonlyMap<string, readonly SidebarRowModel[]>
 
-/** The states a station's sessions can be in, most pressing first: the
- *  one its row wears. */
 const OWNED_STATE_ORDER: readonly LifeState[] = ["needs", "broken", "lost", "working", "queued", "settled", "returned", "resting", "gone"]
 
 export const ownedStateOf = (station: Pick<TendBoardStation, "sessions">): SidebarRowState => {
@@ -262,13 +169,11 @@ export const ownedStateOf = (station: Pick<TendBoardStation, "sessions">): Sideb
   return OWNED_STATE_ORDER.find((state) => states.has(state)) ?? "idle"
 }
 
-/** `word · title`: the dot's word is printed, since an idle dot draws nothing. */
 export const ownedRowOf = (station: Pick<TendBoardStation, "id" | "title" | "sessions">): SidebarRowModel => {
   const state = ownedStateOf(station)
   return { tab: pageTab(station.id), name: `${stateWord(state)} · ${station.title}`, state }
 }
 
-/** Every owned station's row, by owner — less the ones an author placed. */
 const ownedRowsOf = (stations: readonly TendBoardStation[], placed: ReadonlySet<string>): OwnedOf => {
   const byOwner = new Map<string, SidebarRowModel[]>()
   for (const station of stations) {
@@ -279,9 +184,6 @@ const ownedRowsOf = (stations: readonly TendBoardStation[], placed: ReadonlySet<
   return byOwner
 }
 
-/** Every row that stands for a session carries its owned stations after
- *  the sessions under it — wherever in the tree it was drawn. Nothing owned,
- *  the rows are the rows. */
 const withOwned = (rows: readonly SidebarRowModel[], ownedOf: OwnedOf): readonly SidebarRowModel[] => {
   if (ownedOf.size === 0) return rows
   return rows.map((row) => {
@@ -290,17 +192,13 @@ const withOwned = (rows: readonly SidebarRowModel[], ownedOf: OwnedOf): readonly
   })
 }
 
-/* ——— a station's rows, in its own terms ——— */
 
-/** What an authored row takes from the generic row for its session: the
- *  facts off the wire, never the words the author chose. */
 const genericFacts = (row: SidebarRowModel): Pick<SidebarRowModel, "age" | "title" | "glyph"> => ({
   ...(row.age === undefined ? {} : { age: row.age }),
   ...(row.title === undefined ? {} : { title: row.title }),
   ...(row.glyph === undefined ? {} : { glyph: row.glyph }),
 })
 
-/** An author's row as the column holds it: the model, plus the id it nests by. */
 type AuthoredRow = SidebarRowModel & {
   readonly id: string
   readonly parent?: string
@@ -312,22 +210,13 @@ type Home = {
   readonly navigation: StationPresentation["navigation"]
   readonly rowOf: (session: TendBoardSession) => SidebarRowModel
   readonly isChild: (session: TendBoardSession) => boolean
-  /** The author's rows, in author order, each with the tab it opens. */
   readonly authoredRows: readonly AuthoredRow[]
-  /** The row a session row nests under by the roster's tree — when its
-   *  author placed it nowhere outright. */
   readonly authoredParent: (row: AuthoredRow) => string | undefined
-  /** A row at the top of its section: no author's parent, no tree parent. */
   readonly isTop: (row: AuthoredRow) => boolean
-  /** A session's row as this station draws it at the top level — the
-   *  author's own row for it, nested as the author nests, or the generic
-   *  row with its live children folded under it — less the children drawn
-   *  elsewhere. */
   readonly nestedRowOf: (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
   readonly nestAuthored: (row: AuthoredRow, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
 }
 
-/** The rows other stations' sessions landed on a tab. */
 type ArrivalsOf = (tab: string) => readonly SidebarRowModel[]
 
 const homeOf = (
@@ -337,13 +226,9 @@ const homeOf = (
   everyStation: readonly TendBoardStation[],
 ): Home => {
     const navigation = station.presentation?.navigation
-    /* The wire’s parentId (and explicit presentation, for older sessions) names each
-       child's parent: a live child rides under it and does not count (h2);
-       a returned one leaves the tree (page 1). */
     const tree = childrenIndexOf(station.presentation, station.sessions)
     const known = new Set(station.sessions.map((session) => session.id))
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
-      /* One way in (DK-09): the row opens the session's own desk. */
       tab: sessionDeskTab(station.id, session.id),
       name: session.displayName.length > 0 ? session.displayName : session.id,
       ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
@@ -363,20 +248,13 @@ const homeOf = (
       const parent = tree.get(session.id)?.parent
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
-    /* The station an authored row stands for, when a session owns it: the
-       row wears that station's state, and the station's own row is not
-       drawn again (`ownedRowsOf`). */
     const placedStationOf = (id: string | undefined): TendBoardStation | undefined =>
       id === undefined ? undefined : everyStation.find((candidate) => candidate.id === id && ownerSessionIdOf(candidate) !== undefined)
     const authoredRows: AuthoredRow[] = (navigation?.rows ?? []).map((row) => {
       const sessionId = "session" in row.target ? row.target.session : row.sessionId
       const represented = sessionId === undefined ? undefined : station.sessions.find((session) => session.id === sessionId)
-      /* A subtitle rides only from a session the row opens outright. */
       const targetSession = "session" in row.target ? represented : undefined
       const placedStation = placedStationOf(row.stationId)
-      /* A row for a session this station holds carries what the generic
-         row would — its age, its clocks, its board glyph — so an author
-         naming its rows strips nothing off them. */
       const generic = represented === undefined ? {} : genericFacts(rowOf(represented))
       return {
       ...generic,
@@ -394,7 +272,6 @@ const homeOf = (
     })
     const authoredIds = new Set(authoredRows.flatMap(row => row.sessionId === undefined ? [] : [row.sessionId]))
     const rowIds = new Set(authoredRows.map((row) => row.id))
-    /** The author's own word on where a row nests — when it names a row that exists. */
     const placedParentOf = (row: AuthoredRow): string | undefined => (row.parent !== undefined && rowIds.has(row.parent) && row.parent !== row.id ? row.parent : undefined)
     const authoredParent = (row: AuthoredRow): string | undefined => {
       if (row.sessionId === undefined || placedParentOf(row) !== undefined) return undefined
@@ -412,9 +289,6 @@ const homeOf = (
     const isTop = (row: AuthoredRow): boolean => placedParentOf(row) === undefined && authoredParent(row) === undefined
     const isDrawnElsewhere = (row: SidebarRowModel, drawnElsewhere: ReadonlySet<string>): boolean =>
       row.sessionId !== undefined && drawnElsewhere.has(row.sessionId)
-    /* Where each authored row nests, read once: under the row the author
-       named, or under the row for the session the roster hangs it on while
-       it is live. A row's own children are the two lists in author order. */
     const authorIndex = new Map(authoredRows.map((row, index) => [row, index]))
     const nestedByRow = new Map<string, AuthoredRow[]>()
     const nestedBySession = new Map<string, AuthoredRow[]>()
@@ -436,9 +310,6 @@ const homeOf = (
       drawnElsewhere: ReadonlySet<string>,
       arrivalsOf: ArrivalsOf,
     ): SidebarRowModel => {
-      /* The rows the author placed under this one and the live children the
-         roster hangs here, in the author's order; then the live children
-         with no authored row of their own. */
       const own = nestedUnder(row)
         .filter((child) => !isDrawnElsewhere(child, drawnElsewhere))
         .map((child) => nestAuthored(child, drawnElsewhere, arrivalsOf))
@@ -452,7 +323,6 @@ const homeOf = (
       return children.length ? { ...model, children } : model
     }
     const genericRowOf = (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>): SidebarRowModel => {
-      /* The same rule the page's chip and the plate count read. */
       const children = insideChildrenOf(station, session.id)
         .filter((child) => !drawnElsewhere.has(child.id))
         .map(rowOf)
@@ -465,23 +335,17 @@ const homeOf = (
     return { station, navigation, rowOf, isChild, authoredRows, authoredParent, isTop, nestedRowOf, nestAuthored }
 }
 
-/* ——— where a session is drawn ——— */
 
 type Landing = { readonly home: Home; readonly session: TendBoardSession; readonly tab: string }
 
-/** The tab a ref's target names, when it names one. */
 const targetTabOf = (ref: NonNullable<TendBoardSession["refs"]>[number]): string | undefined =>
   ref.target === undefined ? undefined : deskTab(ref.target.station, ref.target.desk)
 
-/** The first ref, in author order, whose target is an authored navigation
- *  row on the board — another session's own row, never this session's. */
 const landingTabOf = (session: TendBoardSession, rowsByTab: ReadonlyMap<string, SidebarRowModel>): string | undefined =>
   (session.refs ?? [])
     .map(targetTabOf)
     .find((tab) => tab !== undefined && rowsByTab.has(tab) && rowsByTab.get(tab)!.sessionId !== session.id)
 
-/** A landing that leads back to itself — A under S's row, S under A's —
- *  is no landing: both stay home, each drawn once. */
 const isLandingCycle = (sessionId: string, landings: ReadonlyMap<string, Landing>, rowsByTab: ReadonlyMap<string, SidebarRowModel>): boolean => {
   const seen = new Set<string>()
   let at: string | undefined = sessionId
@@ -506,7 +370,6 @@ const landingsOf = (homes: readonly Home[]): ReadonlyMap<string, Landing> => {
   return new Map([...tentative].filter(([sessionId]) => !isLandingCycle(sessionId, tentative, rowsByTab)))
 }
 
-/* ——— sections ——— */
 
 const needsYouOf = (rows: readonly SidebarRowModel[]): number =>
   rows.reduce((count, row) => count + (row.state === "needs" ? 1 : 0) + needsYouOf(row.children ?? []), 0)
@@ -551,24 +414,17 @@ const sectionOf = (
     const ordered = [...rows].sort((a, b) => rankOf(a) - rankOf(b))
     const isExpanded = expanded.has(station.id)
     const shown = isExpanded ? ordered : ordered.slice(0, budget)
-    /* The station's own grouping, over the rows this section is showing.
-       Each group keeps the row order chosen above; a row no group names
-       keeps its place after the declared groups. */
     const grouping = station.presentation?.grouping
     const groups: SidebarGroupModel[] | undefined =
       grouping === undefined
         ? undefined
         : (() => {
-            /* The group a session was filed under, by the station. A session
-               named twice belongs to the first group that named it. */
             const where = new Map<string, string>()
             for (const group of grouping) {
               for (const id of group.sessions) if (!where.has(id)) where.set(id, group.id)
             }
             const held = new Map(grouping.map((group) => [group.id, [] as SidebarRowModel[]]))
             const loose: SidebarRowModel[] = []
-            /* Rows keep the column order chosen above while the station says
-               where each one is filed. */
             for (const row of shown) {
               const group = row.sessionId === undefined ? undefined : where.get(row.sessionId)
               if (group === undefined) loose.push(row)
@@ -592,12 +448,10 @@ const sectionOf = (
       rows: shown,
       ...(groups === undefined ? {} : { groups }),
       hidden: ordered.length - shown.length,
-      /* Only the author declares which action opens the intake. */
       add: primaryActionOf(station) !== undefined,
       pending: station.pendingVersion !== null,
       frame: station.frame,
       ...cueOf(station, viewFailures.get(station.id)),
-      /* An empty section draws folded (page 1): there is nothing under it. */
       open: !folded.has(station.id) && rows.length > 0,
       expanded: isExpanded,
     }

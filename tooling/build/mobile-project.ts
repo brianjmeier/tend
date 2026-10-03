@@ -1,4 +1,3 @@
-/** Idempotent edits on Tauri's generated mobile projects. Shell owns tool invocation. */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -16,10 +15,6 @@ const afterLine = (text: string, anchor: string, block: string) => {
   return text.slice(0, end + 1) + block + text.slice(end + 1)
 }
 
-/* Edge to edge, Android's WebView reports only the display cutout through
-   env(safe-area-inset-*): in landscape the page sat under the status bar and
-   the gesture handle. The activity publishes the bars and the cutout, in CSS
-   pixels, as `TendSystemBars.insets()`; phone-page-viewport.ts reads them. */
 const SYSTEM_BARS_IMPORTS = [
   "import android.view.View",
   "import android.webkit.JavascriptInterface",
@@ -62,9 +57,6 @@ export function patchAndroid(gradle: string, activity: string, signingMode: "deb
     gradle = gradle.slice(0, end) + signing + gradle.slice(end)
   }
   if (!activity.includes("enableEdgeToEdge()")) drift("enableEdgeToEdge()")
-  /* The launcher and the app follow the system appearance, and so does
-     enableEdgeToEdge's status-bar style. A project patched while the
-     launcher was dark-only still forces white icons; drop that line. */
   activity = activity.replace("    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n", "")
   if (!activity.includes(SYSTEM_BARS_BRIDGE)) {
     const edgeToEdge = "import androidx.activity.enableEdgeToEdge\n"
@@ -99,9 +91,6 @@ export function patchApple(text: string, team?: string) {
   const externals = "      - path: Externals\n"
   const patched = externals + "        buildPhase: none\n"
   if (!text.includes(patched)) text = insertOnce(text, externals, patched)
-  /* Tend's own Swift, compiled into the app target: the system edit menu
-     the desk's selection verbs join on iPad (DK-06). The directory is the
-     repo's, four levels up from native/tend-shell/gen/apple. */
   const ours = "      - path: ../../ios\n"
   if (!text.includes(ours)) text = insertOnce(text, patched, patched + ours)
   if (team && !text.includes("DEVELOPMENT_TEAM")) {
@@ -111,19 +100,10 @@ export function patchApple(text: string, team?: string) {
   return text
 }
 
-/**
- * The one call that starts the edit menu's observer, prepended to the
- * generated `main.swift` (DK-06). It goes at the TOP: top-level code in
- * `main.swift` runs in order and `UIApplicationMain` below it never
- * returns, so anything appended would never run. `start()` only registers a
- * notification observer, so running before the app does is exactly right.
- */
 export function patchAppleMain(text: string) {
   const call = "TendEditMenuBootstrap.start()\n"
   if (text.includes(call)) return text
   const lines = text.split("\n")
-  /* After the imports and the header comment — the first line that is
-     neither, which is where the template's own top-level code begins. */
   const at = lines.findIndex((line) => {
     const word = line.trim()
     return word.length > 0 && !word.startsWith("import ") && !word.startsWith("//")
@@ -138,12 +118,9 @@ export function patchAppleMain(text: string) {
   ].join("\n")
 }
 
-/** Tauri 2.11's Objective-C++ entry point cannot name a Swift class directly. */
 export function patchAppleMainMm(text: string) {
   const startup = "ffi::start_app();"
   const declaration = 'extern "C" void tend_edit_menu_bootstrap_start(void);\n'
-  /* Both known Tauri entries have only startup in main: the current void
-     call followed by return 0, or the earlier return-style call. */
   const main = /^(int main\s*\([^)]*\)\s*\{\n)([ \t]*)(tend_edit_menu_bootstrap_start\(\);\n\2)?((?:ffi::start_app\(\);\n\2return 0;|return ffi::start_app\(\);)\n\})$/gm
   const matches = [...text.matchAll(main)]
   if (matches.length !== 1 || text.split(startup).length !== 2 ||

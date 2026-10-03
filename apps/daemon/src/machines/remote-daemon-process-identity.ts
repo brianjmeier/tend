@@ -1,4 +1,3 @@
-/** Exact Linux process identity shared by daemon admission and retirement. */
 
 import type { SshCommandResult } from "./machine-ssh"
 import type { RemoteDaemonPlan } from "./remote-daemon-plan"

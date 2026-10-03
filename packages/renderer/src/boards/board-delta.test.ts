@@ -13,11 +13,6 @@ import {
   withBoardDelta,
 } from "./board-delta"
 
-/**
- * The delta that rides a user's message: everything the first time, only
- * what moved after that, one line per shape, the selection last — and the
- * split the renderer makes to print the words and fold the block.
- */
 
 const plan = (revision: number, shapes: BoardRecord["shapes"], selection?: string[]): BoardRecord => ({
   name: "pipeline",
@@ -67,7 +62,6 @@ describe("describeBoards", () => {
     expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b", dash: true })).toBe("l line a → b dashed")
     expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b", toHead: "filled-diamond" })).toBe("l line a → b ends none→filled-diamond")
     expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b" })).toBe("l line a → b")
-    /* A change to the ends alone is a change the delta prints. */
     const before = describeBoards({ plan: plan(1, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 } }]) }, new Map())
     const after = describeBoards({ plan: plan(2, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 }, toHead: "diamond" }]) }, before.next)
     expect(after.text).toContain("ab arrow 0,0 → 9,0 ends none→diamond")
@@ -142,10 +136,8 @@ describe("describeBoards", () => {
       new Map(),
     )
     expect(delta.text).toBe(["[tend board]", 'board b-pgx7v8 "Board 1" @3', "s-569vm8 rect 200,0 140×60"].join("\n"))
-    /* The person's row still reads by the name. */
     expect(delta.rows).toEqual([{ board: "b-pgx7v8", label: "Board 1", revision: 3, changes: 1, unchanged: false }])
     expect(splitBoardDelta(withBoardDelta("add a box", delta)).summary).toBe("Board 1 @3 · 1 change")
-    /* A message spoken before ids rode the line still summarizes by its name. */
     expect(splitBoardDelta("[tend board]\nboard Board 1 @3\nx rect 0,0 1×1").summary).toBe("Board 1 @3 · 1 change")
   })
 
@@ -187,11 +179,9 @@ describe("speakWithBoards", () => {
     const boards = { pipeline: plan(1, [rect("a", 0, "intake")]) }
     const first = speakWithBoards(memory, "sess-1", boards, "draw it")
     expect(first.spoken).toBe('draw it\n\n[tend board]\nboard pipeline @1\na rect 0,0 140×60 "intake"')
-    /* Not remembered (a refused prompt): the next speech lists it all again. */
     expect(speakWithBoards(memory, "sess-1", boards, "again").spoken).toBe(first.spoken.replace("draw it", "again"))
     first.remember()
     expect(speakWithBoards(memory, "sess-1", boards, "again").spoken).toBe("again")
-    /* Another session has its own memory. */
     expect(speakWithBoards(memory, "sess-2", boards, "hi").spoken).toContain('a rect 0,0 140×60 "intake"')
     expect(speakWithBoards(memory, "sess-1", undefined, "no boards").spoken).toBe("no boards")
   })

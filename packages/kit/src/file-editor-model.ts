@@ -1,20 +1,6 @@
-/**
- * The file editor's state, framework-free (SS-04 foundation): one real
- * file's saved copy and the buffer typed over it, kept apart so a stale
- * save or completion can never overwrite newer typing. Everything that
- * crosses a boundary is injected — the transport that reads, saves and
- * completes (a daemon action behind it, never a Node helper in browser
- * code), and the draft store that keeps an unsaved buffer alive across a
- * remount or a reconnect. Browser-safe; no React, no CodeMirror.
- *
- * Positions follow the file-authoring precedent (examples/file-authoring):
- * lines are 1-based, columns are 0-based UTF-16 code units excluding the
- * line terminator, ranges include the start and exclude the end.
- */
 
 import { refusalOf } from "./view"
 
-/* ————— identity and positions ————— */
 
 /** The file, named completely: the machine that owns it, the configured
  *  root, the path under that root. A filename alone never identifies a
@@ -37,16 +23,9 @@ export const sameResource = (a: FileEditorResource, b: FileEditorResource): bool
 export const draftKey = (owner: string, resource: FileEditorResource): string =>
   JSON.stringify(["tend.file-editor.draft", 1, owner, resource.machine, resource.root, resource.path])
 
-/** The lines of `text` without their terminators; a trailing `\r` belongs
- *  to the terminator, as the daemon-side helpers count it. */
-/** The editor's one definition of a line: split on `\n`, so a trailing
- *  `\r` belongs to the line it ends. Offsets, the share text and the
- *  gutter's changed-line compare all read it, and so agree on CRLF. */
 export const linesOf = (text: string): string[] => text.split("\n")
 const lineLength = (line: string, last: boolean): number => (!last && line.endsWith("\r") ? line.length - 1 : line.length)
 
-/** The UTF-16 offset of a position in `text`; throws on a position the
- *  text does not have or one that splits a surrogate pair. */
 export function offsetOf(text: string, position: FilePosition): number {
   const lines = linesOf(text)
   if (!Number.isSafeInteger(position.line) || position.line < 1 || position.line > lines.length) throw new Error("Invalid position")
@@ -60,8 +39,6 @@ export function offsetOf(text: string, position: FilePosition): number {
   return offset
 }
 
-/** The position of a UTF-16 offset in `text` (an offset inside a `\r\n`
- *  terminator lands at the line's end). */
 export function positionOf(text: string, offset: number): FilePosition {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > text.length) throw new Error("Invalid offset")
   const lines = linesOf(text)
@@ -77,7 +54,6 @@ export function positionOf(text: string, offset: number): FilePosition {
   throw new Error("Invalid offset")
 }
 
-/** The exact text of a range; throws on a reversed or invalid range. */
 export function rangeText(text: string, range: FileRange): string {
   const start = offsetOf(text, range.start)
   const end = offsetOf(text, range.end)
@@ -85,15 +61,12 @@ export function rangeText(text: string, range: FileRange): string {
   return text.slice(start, end)
 }
 
-/* ————— the transport: what a daemon action answers ————— */
 
 /** A copy of the file as the daemon last read or wrote it. */
 export type SavedFile = { readonly revision: string; readonly text: string }
 
 export type SaveOutcome =
   | { readonly kind: "saved"; readonly revision: string }
-  /** The file's revision was not the expected one: the daemon refused to
-   *  overwrite it and answers the copy that is there now. */
   | { readonly kind: "conflict"; readonly saved: SavedFile }
 
 export type CompletionItem = {
@@ -123,7 +96,6 @@ export type FileEditorTransport = {
   readonly complete?: (request: CompletionRequest, signal: AbortSignal) => Promise<CompletionReply>
 }
 
-/* ————— the draft store: an unsaved buffer that outlives its editor ————— */
 
 export type DraftRecord = {
   readonly owner: string
@@ -203,7 +175,6 @@ export function webStorageDraftStore(storage: Pick<Storage, "getItem" | "setItem
   }
 }
 
-/* ————— the state ————— */
 
 export type SaveStatus =
   | { readonly kind: "idle" }
@@ -211,11 +182,9 @@ export type SaveStatus =
   | { readonly kind: "failed"; readonly message: string }
 
 export type CompletionStatus =
-  /** The transport has no language service. */
   | { readonly kind: "unconfigured" }
   | { readonly kind: "idle" }
   | { readonly kind: "pending"; readonly version: number }
-  /** The last request failed; typing, saving and sharing go on. */
   | { readonly kind: "unavailable"; readonly message: string }
 
 export type DraftStatus =
@@ -223,7 +192,6 @@ export type DraftStatus =
   | { readonly kind: "writing" }
   | { readonly kind: "stored"; readonly durable: boolean }
   | { readonly kind: "restored"; readonly durable: boolean }
-  /** The store refused: the buffer lives only in this editor. */
   | { readonly kind: "failed"; readonly message: string }
 
 export type FileEditorState = {
@@ -250,7 +218,6 @@ export type FileEditorState = {
 export type OpenOutcome =
   | { readonly kind: "opened" }
   | { readonly kind: "failed"; readonly message: string }
-  /** The current buffer is dirty and not stored: switching would lose it. */
   | { readonly kind: "refused"; readonly reason: string }
 
 export type FileEditorController = {
@@ -286,7 +253,6 @@ export type FileEditorController = {
 
 const messageOf = (failure: unknown): string => refusalOf(failure)
 
-/** A revision's short form, as the header and the selection line print it. */
 export const shortRevision = (revision: string): string => revision.slice(0, 7)
 
 export function createFileEditorController({
@@ -298,8 +264,6 @@ export function createFileEditorController({
   readonly transport: FileEditorTransport
   readonly store: DraftStore
 }): FileEditorController {
-  /* The transport is read at each call, never captured: `setTransport`
-     replaces it under the same buffer. */
   let transport = initialTransport
   const restingCompletion = (): CompletionStatus => ({ kind: transport.complete === undefined ? "unconfigured" : "idle" })
   let state: FileEditorState = {
@@ -322,20 +286,12 @@ export function createFileEditorController({
     for (const listener of listeners) listener()
   }
 
-  /* One generation per open: every reply checks it is still answering the
-     file it was asked about; `close` and the next `open` abort the rest. */
   let generation = 0
   let lifetime = new AbortController()
   let inflightCompletion: AbortController | null = null
   let closed = false
-  /** Ready, open and not closed: what every verb but `open` needs. */
   const live = () => !closed && state.phase === "ready" && state.base !== null
 
-  /* The store is spoken to one call at a time, in the buffer's order: a call
-     is invoked only after the one before it settled, and a call overtaken by
-     a newer intent is skipped rather than run late. So an async store can
-     never land an older buffer over a newer one, and a write still in flight
-     when the draft is dropped cannot resurrect it. */
   let storeQueue: Promise<void> = Promise.resolve()
   let storeIntent = 0
   const enqueueStore = (run: (intent: number) => Promise<void>): Promise<void> => {
@@ -344,14 +300,8 @@ export function createFileEditorController({
     storeQueue = job.catch(() => {})
     return job
   }
-  /* The draft's word belongs to the newest intent alone: a job that was
-     overtaken while it ran — by another write of the same buffer over a
-     newer base, by a removal, by a discard — says nothing, whatever it
-     found. So an older success cannot promise storage a newer failure
-     refused, and an older failure cannot silence a newer success. */
   const speaksFor = (intent: number, mine: number) => generation === mine && intent === storeIntent
 
-  /* Refresh reads are numbered so an older read cannot answer after a newer one. */
   let refreshRead = 0
   let refreshAnswered = 0
 
@@ -384,8 +334,6 @@ export function createFileEditorController({
     })
   }
 
-  /** The store follows the buffer: a dirty buffer is written, a clean one
-   *  leaves nothing behind. */
   const syncDraft = (mine: number) => {
     if (state.dirty) void writeDraft(mine)
     else {
@@ -411,25 +359,15 @@ export function createFileEditorController({
 
     async open(resource) {
       if (closed) return { kind: "failed", message: "The editor is closed" }
-      /* Every store call the buffer makes must settle before the switch —
-         including ones typed while the earlier calls were still in flight —
-         so the store holds the latest draft, or its refusal is known here. */
       for (;;) {
         const queue = storeQueue
         await queue
         if (storeQueue === queue) break
       }
-      /* The wait may have outlived the editor. */
       if (closed) return { kind: "failed", message: "The editor is closed" }
       if (state.dirty && state.draft.kind === "failed") {
         return { kind: "refused", reason: `Unsaved changes to ${state.resource!.path} are not stored: save or discard them first` }
       }
-      /* The file already held and read is not opened again: nothing is
-         read, the buffer stays as it is, clean or dirty. A desk that
-         withdraws a refused request to the file the editor kept asks
-         exactly this, and what it gets must not turn on whether the draft
-         was dropped while the store's queue drained — a second read of
-         the same file was the racy answer before. */
       if (state.phase === "ready" && state.resource !== null && sameResource(state.resource, resource)) return { kind: "opened" }
       cancelCompletion()
       lifetime.abort()
@@ -467,11 +405,6 @@ export function createFileEditorController({
       }
       if (generation !== mine) return { kind: "failed", message: "Superseded" }
       if (draft !== null && draft.owner === owner && sameResource(draft.resource, resource) && draft.text !== saved.text) {
-        /* A draft outlives its editor. Typed over this very revision it is
-           simply the buffer again; typed over an older one, the file moved
-           under it — keep the draft, keep its base as the expected
-           revision (so a save refuses), and show the newer copy as the
-           conflict rather than dropping either. */
         const current = draft.baseRevision === saved.revision
         set({
           phase: "ready",
@@ -512,14 +445,9 @@ export function createFileEditorController({
       }
       if (generation !== mine) return
       if (outcome.kind === "conflict") {
-        /* The buffer and its base stand: the expected revision is still the
-           one the buffer descends from, so a retry refuses again until the
-           human discards or the daemon reconciles. */
         set({ save: { kind: "idle" }, conflict: outcome.saved })
         return
       }
-      /* Newer typing since the save began stays dirty over the new base:
-         the buffer is never replaced by the text that was sent. */
       set({ save: { kind: "idle" }, base: { revision: outcome.revision, text: snapshot.text }, conflict: null })
       syncDraft(mine)
     },
@@ -558,8 +486,6 @@ export function createFileEditorController({
         return null
       }
       set({ completion: { kind: "idle" } })
-      /* Typing since the request makes the reply stale, even at a matching
-         version number: the text is the truth. */
       if (state.buffer.version !== request.version || state.buffer.text !== request.text) return null
       return reply.items.filter((item) => {
         try {
@@ -577,10 +503,6 @@ export function createFileEditorController({
       const mine = generation
       const read = ++refreshRead
       const askedBase = state.base!.revision
-      /* A read answers the base it was asked over, succeed or fail: after a
-         save moved the base, while one is moving it, or after a newer read
-         answered, it is stale and lands nowhere — a stale failure no more
-         than a stale success. */
       const admitted = () =>
         generation === mine && state.base !== null && read > refreshAnswered && state.base.revision === askedBase && state.save.kind !== "saving"
       let saved: SavedFile
@@ -606,8 +528,6 @@ export function createFileEditorController({
     },
 
     async discardDraft() {
-      /* A save in flight keeps its exclusion: its reply must land on the
-         base it was for, so the draft cannot be dropped under it. */
       if (!live() || state.save.kind === "saving") return
       const mine = generation
       cancelCompletion()
@@ -624,9 +544,6 @@ export function createFileEditorController({
     setTransport(next) {
       if (closed || next === transport) return
       transport = next
-      /* The request in flight was the old service's: its reply is not this
-         transport's word. The generation and the lifetime stand — a load or
-         a save already sent answers for the buffer it was sent for. */
       inflightCompletion?.abort()
       inflightCompletion = null
       set({ completion: restingCompletion() })
@@ -643,12 +560,9 @@ export function createFileEditorController({
   return controller
 }
 
-/* ————— what a share carries ————— */
 
 export type FileEditorProvenance =
   | { readonly kind: "saved"; readonly revision: string }
-  /** The selection comes from an unsaved buffer: its version and the saved
-   *  revision it was typed over, and whether the store holds it. */
   | { readonly kind: "unsaved"; readonly version: number; readonly baseRevision: string; readonly stored: boolean }
 
 export type FileEditorShare = {
@@ -660,9 +574,6 @@ export type FileEditorShare = {
   readonly provenance: FileEditorProvenance
 }
 
-/** The share for a range of the current buffer, or null before a file is
- *  open. Provenance is the buffer's truth: clean means the saved revision,
- *  dirty means the buffer version over its base. */
 export function shareOf(state: FileEditorState, range: FileRange): FileEditorShare | null {
   if (state.phase !== "ready" || state.resource === null || state.base === null) return null
   const text = rangeText(state.buffer.text, range)
@@ -672,8 +583,6 @@ export function shareOf(state: FileEditorState, range: FileRange): FileEditorSha
   return { owner: state.owner, resource: state.resource, range, text, provenance }
 }
 
-/** The words the editor prints for a state: the saved and LSP chips, and
- *  the status line with its tone (red for a failure or a conflict). */
 export function describeState(state: FileEditorState): {
   readonly saved: { readonly word: string; readonly tone: "neutral" | "amber" | "red" }
   readonly completion: { readonly word: string; readonly tone: "neutral" | "amber"; readonly title?: string }

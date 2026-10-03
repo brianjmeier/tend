@@ -1,16 +1,8 @@
-/**
- * The builder's region: the templates as rows, the drafts as rows wearing
- * their state words, the builder sessions as rows. A draft that failed —
- * the bundler or the activation — is a banner row with its detail and a
- * Retry (h8), never a red heading. Plain kit pieces; the hand line stays
- * empty because nothing here is an agent's own words.
- */
 import { Banner, EmptyState, Plate, Press, RegionActions, Row, controlKey, useControls, type LifeState, type RegionProps } from "tend/kit"
 import { SessionRows } from "@ui/session-rows"
 
 import type { BuilderDraw, DraftRow, DraftState } from "./types"
 
-/** The dot and the word each draft state wears. */
 export const DRAFT_STATE: Readonly<Record<DraftState, { readonly life: LifeState; readonly word: string }>> = {
   written: { life: "queued", word: "written" },
   compiles: { life: "settled", word: "compiles" },

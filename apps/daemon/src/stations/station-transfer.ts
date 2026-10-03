@@ -1,11 +1,3 @@
-/** Content identity for one complete station transfer.
- *
- * The source fingerprint answers which Tend version is being prepared. This
- * digest answers a narrower question: which exact logical paths and bytes
- * crossed the machine boundary. The length-prefixed stream is unambiguous and
- * sorted without locale-dependent collation, so both daemons derive the same
- * SHA-256 on every platform.
- */
 
 export type StationTransferBytes = {
   readonly path: string
@@ -21,8 +13,6 @@ export const digestStationTransferBytes = (
   files: readonly StationTransferBytes[],
 ): string => {
   const digest = new Bun.CryptoHasher("sha256")
-  /* The format's name from before the station rename: every stored digest
-     was taken under it, so it is a constant, not a word to update. */
   digest.update("tend-context-transfer-v1\0")
   for (const file of [...files].sort(comparePaths)) {
     const path = Buffer.from(file.path, "utf8")

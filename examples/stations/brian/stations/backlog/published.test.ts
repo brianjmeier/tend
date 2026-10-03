@@ -1,11 +1,3 @@
-/**
- * What Backlog publishes for another station to name things by, mapped from
- * its own source once and here: every ticket its read holds and every
- * project the source lists, each project with the listed tickets inside it,
- * done or not in the reader's own two words; and how Backlog answers a
- * `resolve-name` request — words that name exactly one of its projects or
- * tickets, by name, id or title, are that item; anything else is none.
- */
 
 import { describe, expect, test } from "bun:test"
 

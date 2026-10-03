@@ -1,4 +1,3 @@
-/** Durable publication authority. Transport and hosting owners consume this API. */
 import { lstat, mkdir, open, opendir, unlink } from "node:fs/promises"
 import { constants } from "node:fs"
 import { join } from "node:path"
@@ -36,7 +35,7 @@ const boundedNames = async (path: string, maximum: number): Promise<readonly str
       names.push(entry.name)
       if (names.length > maximum) return refused("a directory listing exceeds its bound")
     }
-  } finally { try { await directory.close() } catch { /* The iterator may already have closed it. */ } }
+  } finally { try { await directory.close() } catch {  } }
   return names
 }
 const boundedMatchingNames = async (path: string, maximum: number, matches: (name: string) => boolean): Promise<readonly string[]> => {
@@ -46,7 +45,7 @@ const boundedMatchingNames = async (path: string, maximum: number, matches: (nam
       names.push(entry.name)
       if (names.length > maximum) return refused("a directory listing exceeds its bound")
     }
-  } finally { try { await directory.close() } catch { /* The iterator may already have closed it. */ } }
+  } finally { try { await directory.close() } catch {  } }
   return names
 }
 const syncProvedFile = async (path: string, parentPath: string, expectedHash: string, maximumSize: number): Promise<void> => {
@@ -96,9 +95,6 @@ const exactKeys = (value: Record<string, unknown>, required: readonly string[], 
   const keys = Object.keys(value)
   return required.every(key => Object.hasOwn(value, key)) && keys.every(key => required.includes(key) || optional.includes(key)) && keys.length >= required.length
 }
-/* A peer key is a pure hash of three short strings, looked up for every peer
-   on every durable transition; remembering recent answers keeps a full
-   256-peer authority from rehashing the same identities per lookup. */
 const peerKeys = new Map<string, string>()
 const peerKeyFor = (peer: Pick<Peer, "ownerId" | "machineId" | "credential">): string => {
   const identity = JSON.stringify([peer.ownerId, peer.machineId, peer.credential])
@@ -181,10 +177,6 @@ const decodeLegacy = (value: Record<string, unknown>): RecordV2 => {
   }
   return { version: 2, ownerId, credential, nextOrdinal: 1, issued, received, peers: [...peerMap.values()] }
 }
-/* Every peer entry and provision `decode` has produced. They are never
-   mutated, and a record rebuilt around unchanged ones re-decodes to those
-   same values, so they are taken as they stand: only a new or changed entry
-   pays for field-by-field validation. Cross-entry checks still run whole. */
 const decodedPeers = new WeakSet<object>(), decodedProvisions = new WeakSet<object>()
 const decodeProvisionOnce = (value: unknown): PublicationProvision => {
   if (typeof value === "object" && value !== null && decodedProvisions.has(value)) return value as PublicationProvision
@@ -254,8 +246,6 @@ const decode = (value: unknown, recoveringPeerKey?: string): RecordV2 => {
 }
 
 type PeerImage = { readonly key: string; readonly text: string; readonly hash: string; readonly peer: Peer }
-/* Records are immutable values, so a record's images and grant text are
-   computed once per record rather than once per comparison. */
 const recordImages = new WeakMap<RecordV2, readonly PeerImage[]>(), recordTexts = new WeakMap<RecordV2, string>(), recordHashes = new WeakMap<RecordV2, string>()
 const imagesOfPeers = new WeakMap<Peer, { readonly authorityOwnerId: string; readonly image: PeerImage }>()
 const peerImages = (record: RecordV2): readonly PeerImage[] => {
@@ -788,7 +778,6 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       if (options.machineId === "local") return refused("the configuration owner proves nothing"); const request = decodePublicationAuthorityReconciliation(raw)
       const ownerId = ownerIdentifier(authenticated.ownerId); if (authenticated.peerMachineId !== options.machineId) return refused("the proof names another machine"); const peer = peerFor(ownerId, options.machineId, credential === undefined ? undefined : publicationDigest(credential)); if (!peer) return refused("the owner is not a registered peer")
       const ownedReceived = record.received.filter(item => item.grant.ownerId === ownerId && item.grant.peerMachineId === peer.machineId && item.credential === peer.credential)
-      /* Grant ids are unique within a decoded request, so each received grant meets at most its one descriptor. */
       const descriptorOf = new Map(request.issued.map(descriptor => [descriptor.grantId, descriptor]))
       const matching = ownedReceived.filter(item => descriptorOf.get(item.grant.grantId)?.provisionDigest === publicationHash(item))
       if (ownedReceived.some(item => { const descriptor = descriptorOf.get(item.grant.grantId); return descriptor !== undefined && descriptor.provisionDigest !== publicationHash(item) })) return refused("a received grant differs from the owner's inventory")

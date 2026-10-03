@@ -1,10 +1,3 @@
-/**
- * Peer regions (DK-01): sizing by the divider, tucking past a floor, and
- * the four ways back. happy-dom does no layout, so the geometry is proved
- * on `resizeRow` — the drag's whole arithmetic — and the component is
- * held to what it does with the answer: which region yields, what lands on
- * the rail, and that a tucked region is still mounted.
- */
 
 import "../../renderer/test-support/test-dom"
 
@@ -25,13 +18,6 @@ import {
 
 afterEach(cleanup)
 
-/* The row measures its own box to decide which way it runs (DK-11), and
-   happy-dom lays nothing out — so the box is the one thing these tests have
-   to supply. This stands in for the browser's observer: it keeps the
-   callback the row registered, and `boxIs(w, h)` is the resize the browser
-   would have reported. A real `ResizeObserver` here would be worse than
-   none: it would register and then never fire, and every test would read as
-   passing for the wrong reason. */
 let report: ((width: number, height: number) => void) | null = null
 class TestResizeObserver {
   constructor(private readonly announce: ResizeObserverCallback) {}
@@ -52,13 +38,11 @@ beforeEach(() => {
   ;(globalThis as Record<string, unknown>).ResizeObserver = TestResizeObserver
 })
 
-/** The box the row is standing in. */
 const boxIs = (width: number, height: number): void => {
   if (report === null) throw new Error("the row registered no ResizeObserver")
   report(width, height)
 }
 
-/** What the row decided to be. */
 const axisOf = (view: { container: HTMLElement }): string | null =>
   view.container.querySelector("[data-region-row]")?.getAttribute("data-region-row") ?? null
 
@@ -83,7 +67,6 @@ describe("the drag's arithmetic", () => {
 
   test("when the neighbour reaches its floor the region BEYOND it gives — a drag does not shove its neighbour off the rail while the row still has room", () => {
     const sized = resizeRow([500, 500, 500], mins, 0, 400)
-    /* The neighbour gives 200 and stops at 300; the third gives the other 200. */
     expect(sized.widths).toEqual([900, 300, 300])
     expect(sized.yielding).toBeNull()
   })
@@ -95,8 +78,6 @@ describe("the drag's arithmetic", () => {
   })
 
   test("the other direction gives from the other side, nearest first", () => {
-    /* The divider between 1 and 2, dragged left: 2 grows, 1 gives until its
-       floor, then 0 gives the rest. */
     const sized = resizeRow([500, 500, 500], mins, 1, -300)
     expect(sized.widths).toEqual([400, 300, 800])
     expect(sized.yielding).toBeNull()
@@ -147,8 +128,6 @@ describe("the row", () => {
       return <input data-draft="" defaultValue="" />
     }
     const counted: DeskRegion[] = [{ ...region("chat", "Conversation"), node: <Counting /> }, region("file", "File")]
-    /* A host that tucks and restores the way the desk does — through the
-       layout, which is what a drag's release and a stub's press produce. */
     const Host = () => {
       const [layout, setLayout] = useState<RegionLayout>(EMPTY_REGION_LAYOUT)
       return (
@@ -173,8 +152,6 @@ describe("the row", () => {
     fireEvent.click(view.getByRole("button", { name: "back" }))
     expect(view.container.querySelector("[data-region='chat']")).not.toBeNull()
 
-    /* The same element throughout: one mount, and the half-typed sentence
-       is still in it. */
     expect(mounts).toBe(1)
     expect(view.container.querySelector("[data-draft]")).toBe(draft)
     expect(draft.value).toBe("half a sentence")
@@ -187,7 +164,6 @@ describe("the row", () => {
     expect(stub.getAttribute("aria-label")).toBe("Bring Board back")
     expect(within(stub).getByText("Board")).toBeDefined()
     expect(within(stub).getByText("⌘B")).toBeDefined()
-    /* The node itself did not leave the tree. */
     expect(view.container.querySelector("[data-region-held='board'] [data-inside='board']")).not.toBeNull()
   })
 
@@ -208,21 +184,15 @@ describe("the row", () => {
     const view = render(<RegionRow regions={three} layout={start} onLayout={(next) => seen.push(next)} />)
     boxIs(1200, 800)
     const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
-    /* The rail stands at the row's right edge, so the pull is leftward:
-       across, the axis the row runs. Inside the slop it is still a press. */
     fireEvent.pointerDown(stub, { button: 0, pointerId: 7, clientX: 1180, clientY: 300 })
     fireEvent.pointerMove(window, { pointerId: 7, clientX: 1176, clientY: 300 })
     expect(seen).toEqual([])
-    /* Another finger moving is not this gesture. */
     fireEvent.pointerMove(window, { pointerId: 8, clientX: 900, clientY: 300 })
     expect(seen).toEqual([])
-    /* Past the slop the region is back in the row — before any release. */
     fireEvent.pointerMove(window, { pointerId: 7, clientX: 1150, clientY: 300 })
     expect(seen).toHaveLength(1)
     expect(seen[0]).toEqual(restoreRegion(start, "board", ["chat", "file", "board"]))
     expect(seen[0]?.tucked).toEqual([])
-    /* Once out, the rest of the gesture is nothing: no second restore on
-       the release. */
     fireEvent.pointerMove(window, { pointerId: 7, clientX: 1000, clientY: 300 })
     fireEvent.pointerUp(window, { pointerId: 7, clientX: 1000, clientY: 300 })
     expect(seen).toHaveLength(1)
@@ -250,20 +220,13 @@ describe("the row", () => {
   test("the row is uncontrolled when it is lent no layout: it holds its own tuck", () => {
     const view = render(<RegionRow regions={three} />)
     expect(view.container.querySelectorAll("[data-region]")).toHaveLength(3)
-    /* Nothing is tucked to begin with, and the rail is absent rather than empty. */
     expect(view.container.querySelector("[data-region-rail]")).toBeNull()
   })
 })
 
-/* DK-06: the iPad's portrait desk is the same peers standing one above
-   another — 834px is one code line wide, so a side-by-side squeeze buys
-   nothing. It is the row turned on its side, not the phone's `stacked`,
-   which scrolls and cannot be sized. */
 describe("the column", () => {
   const tall = [region("file", "File"), region("chat", "Conversation")].map((one) => ({ ...one, minBlock: 200 }))
 
-  /* happy-dom lays nothing out, so a drag is given the heights it would
-     have measured. */
   const heights = (view: { container: HTMLElement }, each: number) => {
     let top = 0
     for (const section of view.container.querySelectorAll<HTMLElement>("[data-region]")) {
@@ -275,8 +238,6 @@ describe("the column", () => {
 
   test("the peers stand one above another, their dividers turned on their side", () => {
     const view = render(<RegionRow regions={tall} />)
-    /* 500 cannot hold two 300px floors across; 800 holds two 200px floors
-       down. So: down — and the screen was never asked. */
     boxIs(500, 800)
     const row = view.container.querySelector("[data-region-row]") as HTMLElement
     expect(row.getAttribute("data-region-row")).toBe("down")
@@ -294,7 +255,6 @@ describe("the column", () => {
     expect(rail.className).toContain("flex-row")
     const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
     expect(stub.innerHTML).not.toContain("writing-mode:vertical-rl")
-    /* Still the same element, still mounted on the rail. */
     expect(view.container.querySelector("[data-region-held='board'] [data-inside='board']")).not.toBeNull()
   })
 
@@ -305,8 +265,6 @@ describe("the column", () => {
     heights(view, 400)
     const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
     fireEvent.pointerDown(divider, { button: 0, pointerId: 4, clientX: 400, clientY: 400 })
-    /* Down 300: the conversation gives 200 and stops at its floor; the
-       other 100 has nowhere to come from, so it says so. */
     fireEvent.pointerMove(window, { pointerId: 4, clientX: 400, clientY: 700 })
     expect(view.container.querySelector("[data-region-yielding='chat']")).not.toBeNull()
     fireEvent.pointerUp(window, { pointerId: 4, clientX: 400, clientY: 700 })
@@ -326,9 +284,6 @@ describe("the column", () => {
     expect(seen.at(-1)?.sizes).toEqual({ file: 1, chat: 1 })
   })
 
-  /* DK-06: "a rail stub dragged up takes the region slot". The rail is at
-     the foot of the column, so the pull is UP — read down the column's
-     axis, the same one the divider drags along. */
   test("a rail stub dragged UP takes the region slot, at the average share of the column, and a sideways pull leaves it on the rail", () => {
     const seen: RegionLayout[] = []
     const start: RegionLayout = { sizes: { file: 3, chat: 1 }, tucked: ["board"] }
@@ -337,14 +292,10 @@ describe("the column", () => {
     heights(view, 380)
     expect(axisOf(view)).toBe("down")
     const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
-    /* Sideways is the row's other axis: nothing. */
     fireEvent.pointerDown(stub, { button: 0, pointerId: 6, clientX: 250, clientY: 780 })
     fireEvent.pointerMove(window, { pointerId: 6, clientX: 400, clientY: 780 })
     fireEvent.pointerUp(window, { pointerId: 6, clientX: 400, clientY: 780 })
     expect(seen).toEqual([])
-    /* Up, past the slop: the board is off the rail and in the column, in a
-       slot of its own — the average of the shares standing, so it arrives
-       visible rather than at a floor. */
     fireEvent.pointerDown(stub, { button: 0, pointerId: 6, clientX: 250, clientY: 780 })
     fireEvent.pointerMove(window, { pointerId: 6, clientX: 250, clientY: 740 })
     expect(seen).toHaveLength(1)
@@ -370,12 +321,6 @@ describe("the column", () => {
   })
 })
 
-/* DK-06 found this on the iPad, where tucking is routine: the tucked
-   section wore the `hidden` ATTRIBUTE, whose whole effect is a UA
-   `display:none` rule — and a `flex` utility outranks it. The region stood
-   at zero width: in the tab order, in the a11y tree, and painting anything
-   absolutely positioned that escaped its box (a selection bubble, over the
-   rail beside the board). */
 test("a tucked region is really hidden — not a zero-width one still in the tab order", () => {
   const view = render(
     <RegionRow
@@ -388,20 +333,11 @@ test("a tucked region is really hidden — not a zero-width one still in the tab
   expect(held.hasAttribute("hidden")).toBe(true)
   expect(held.className).toContain("hidden")
   expect(held.className).not.toContain("flex ")
-  /* Still mounted, so nothing it holds restarts — the whole point of one
-     list. It simply is not on screen. */
   expect(within(held).getByRole("button", { name: "Send", hidden: true })).toBeDefined()
   expect(view.queryByRole("button", { name: "Send" })).toBeNull()
 })
 
-/* DK-11: which way the regions stand is MEASURED, not told. The case the
-   screen's orientation got wrong is Split View — a narrow desk on a
-   landscape iPad — where the glass says "across" and the box cannot hold
-   it. Every test here leaves the screen out of it entirely: the row is
-   handed a box and asked what it became. */
 describe("the row measures its own box", () => {
-  /* Two regions: 300px floors across (600 together), 200px floors down
-     (400 together). Every box below is chosen against those two numbers. */
   const peers = [region("file", "File"), region("chat", "Conversation")].map((one) => ({ ...one, minBlock: 200 }))
 
   test("a box wide enough stands them across", () => {
@@ -411,18 +347,12 @@ describe("the row measures its own box", () => {
   })
 
   test("a portrait screen does not make a wide box stand down", () => {
-    /* The old rule read `screen.portrait` and would have said column here.
-       834 holds two 300px floors across with room to spare, so it is
-       across — the turn of the glass never enters into it. */
     const view = render(<RegionRow regions={peers} />)
     boxIs(834, 1100)
     expect(axisOf(view)).toBe("across")
   })
 
   test("a narrow box that is tall enough stands them down — Split View on a landscape iPad", () => {
-    /* THE regression. The desk is a 480px column of a 1024x768 landscape
-       iPad. The screen says landscape, so the old rule said `axis="row"`
-       and laid two 300px floors across 480px. The box says otherwise. */
     const view = render(<RegionRow regions={peers} />)
     boxIs(480, 700)
     expect(axisOf(view)).toBe("down")
@@ -442,11 +372,8 @@ describe("the row measures its own box", () => {
     const view = render(<RegionRow regions={peers} />)
     boxIs(600, 700)
     expect(axisOf(view)).toBe("across")
-    /* Reported again at the same size — as a browser does while a divider
-       is dragged past it — the answer does not flip. */
     boxIs(600, 700)
     expect(axisOf(view)).toBe("across")
-    /* And one pixel under is the other answer, once. */
     boxIs(599, 700)
     expect(axisOf(view)).toBe("down")
     boxIs(599, 400)
@@ -474,7 +401,6 @@ describe("the row measures its own box", () => {
     draft.value = "unsent work"
     expect(mounts).toBe(1)
 
-    /* A Split View divider drag walks the box through all three. */
     boxIs(480, 700)
     expect(axisOf(view)).toBe("down")
     boxIs(480, 300)
@@ -488,10 +414,6 @@ describe("the row measures its own box", () => {
   })
 
   test("the phone's stack is a product rule, not a size: measurement alone would stand it down", () => {
-    /* A phone is 390x844. It holds two 200px height floors easily, so the
-       measured rule says `down` — a sized column with a draggable divider,
-       which is not what a finger gets (DK-01). That is why `stacked`
-       survives as a prop: the row cannot measure a decision about hands. */
     const measured = render(<RegionRow regions={peers} />)
     boxIs(390, 844)
     expect(axisOf(measured)).toBe("down")
@@ -502,11 +424,7 @@ describe("the row measures its own box", () => {
   })
 })
 
-/* Review (#108): three findings, all about the moment a row becomes a stack
-   or a gesture ends. The stack used to be its own early return, and the
-   drag used to hand the elements back by deleting a property. */
 describe("crossing between the row and the stack", () => {
-  /** A region whose contents count their mounts and hold a draft. */
   const counting = () => {
     let mounts = 0
     const Counting = () => {
@@ -527,8 +445,6 @@ describe("crossing between the row and the stack", () => {
     draft.value = "unsent work"
     expect(held.mounts()).toBe(1)
 
-    /* A window resize does this on its own — the row stacks itself when it
-       is narrower than its regions' floors together. */
     view.rerender(<Host stacked />)
     expect(view.container.querySelector("[data-region-row]")!.getAttribute("data-region-row")).toBe("stacked")
     expect(view.container.querySelector("[data-region-divider]")).toBeNull()
@@ -545,7 +461,6 @@ describe("crossing between the row and the stack", () => {
     expect(rail).not.toBeNull()
     expect(rail.className).toContain("sticky")
     expect(rail.className).toContain("border-t")
-    /* Upright under a stack, not turned on its side. */
     const stub = view.getByRole("button", { name: "Bring Board back" })
     expect(stub.innerHTML).not.toContain("writing-mode:vertical-rl")
   })
@@ -563,7 +478,6 @@ describe("crossing between the row and the stack", () => {
     const divider = view.container.querySelector("[data-region-divider='chat']") as HTMLElement
     fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientX: 500, clientY: 0 })
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 550, clientY: 0 })
-    /* Escape commits nothing — and must therefore change nothing. */
     fireEvent.keyDown(window, { key: "Escape" })
     expect(sections.map((section) => section.style.flexGrow)).toEqual(["3", "2", "1"])
   })

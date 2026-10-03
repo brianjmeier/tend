@@ -1,4 +1,3 @@
-/** Serialized durable declarations and exact generation receipts for remote stations. */
 import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../state/snapshot-merge"
@@ -28,8 +27,6 @@ export const createRemoteStationOwnership = (options: {
 }) => {
   const declarations = new Map<string, RemoteDeclaration>()
   const suspended = new Map<string, RemoteStationOwnership>()
-  // The declaration object is the generation token: a newer declaration
-  // cannot inherit the previous generation's successful remote tombstone.
   const remotelyRetired = new WeakSet<RemoteDeclaration | RemoteStationOwnership>()
   let ownershipLedger: RemoteOwnershipLedger | undefined
   const requests = createSerialWorker({ parent: options.scope, closedMessage: "Remote station ownership is closed." })
@@ -68,8 +65,6 @@ export const createRemoteStationOwnership = (options: {
 
   const close = (): Promise<void> => {
     if (closing !== undefined) return closing
-    // Producers have drained before the worker's stop. The protected worker
-    // joins accepted writes even when its parent was already interrupted.
     closing = requests.close()
     return closing
   }
@@ -199,8 +194,6 @@ export const createRemoteStationOwnership = (options: {
         options.merger.machine(entry.machineId, entry.host).suspendStation(entry.stationId)
         continue
       }
-      /* The canonical id is durable ownership. An authored ssh alias is
-         display/input metadata and may be renamed or removed between boots. */
       const machine = await options.gateway.resolve(entry.machineId)
       if (options.stopped()) return
       if (machine.id !== entry.machineId) {
@@ -233,9 +226,6 @@ export const createRemoteStationOwnership = (options: {
     return ready
   }
 
-  /** Drop one declaration's durable claim, then everything standing on it.
-   *  The ledger write lands first: a claim that outlives its entry is
-   *  recoverable, an entry that outlives its claim orphans a machine. */
   const forgetDeclaration = (
     stationId: string,
     declaration: RemoteDeclaration,
@@ -264,8 +254,6 @@ export const createRemoteStationOwnership = (options: {
     return true
   })
 
-  /** Persist first. The caller then masks the old remote snapshot; neither
-   * operation reaches the remote daemon or changes its controller. */
   const suspendDeclaration = (stationId: string): Promise<RemoteDeclaration | undefined> =>
     serializeOwnership(async () => {
       const declaration = declarations.get(stationId)

@@ -1,11 +1,3 @@
-/**
- * The time left on something that ends by itself is a hairline that
- * shrinks from full to empty over its stand — never a number of seconds.
- * A bar drawn mid-stand opens part-way down and keeps its start however
- * often it is drawn again; a new stand starts it over; it holds still when
- * paused; with reduced motion it steps once a second. A screen reader
- * hears a progress bar with its label and the seconds left.
- */
 
 import "../../renderer/test-support/test-dom"
 

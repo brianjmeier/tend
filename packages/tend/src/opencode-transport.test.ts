@@ -1,13 +1,3 @@
-/**
- * OpenCode's transport, pinned to recorded reality: every frame folded here
- * is one the installed binary (opencode 1.18.31 over `opencode acp`)
- * printed in `opencode-transport.fixtures.ts`, driven by the requests this
- * adapter encodes — so the decoder is proven against what the program says
- * before the daemon listens to it, and every line the adapter writes is
- * held to the line the recording sent. The fake opencode
- * (`tests/acceptance/agents/fake-opencode.ts`) is then held to the same
- * tapes at truth.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -17,12 +7,9 @@ import { OPENCODE_LOAD_TAPE, OPENCODE_LOST_TAPE, OPENCODE_TAPE, type OpencodeTap
 import { expectConversationTransport, type ChildTransport, type ConversationEvent } from "./index"
 
 const transport = opencodeTransport()
-/** The session the first recording opened, as the program named it. */
 const SESSION = (OPENCODE_TAPE[3]!.line.result as { sessionId: string }).sessionId
 const resume = { sessionId: SESSION }
 
-/** Folds the program's lines of a tape through `decode`, answering every
- *  event in order, the replies the adapter wrote, and the memo left behind. */
 const fold = (lines: readonly OpencodeTapeLine[], memo: unknown = transport.memo0): { events: ConversationEvent[]; replies: unknown[]; memo: unknown } =>
   lines.reduce<{ events: ConversationEvent[]; replies: unknown[]; memo: unknown }>((folded, line) => {
     if (line.from !== "opencode") return folded
@@ -33,13 +20,10 @@ const fold = (lines: readonly OpencodeTapeLine[], memo: unknown = transport.memo
 const kinds = (events: readonly ConversationEvent[]): string[] => events.map(event => event.kind)
 const of = <Kind extends ConversationEvent["kind"]>(events: readonly ConversationEvent[], kind: Kind): Extract<ConversationEvent, { kind: Kind }>[] =>
   events.filter((event): event is Extract<ConversationEvent, { kind: Kind }> => event.kind === kind)
-/** A row as one line: its role, then its text parts' words and the other parts' kinds. */
 const lineOf = (item: { role: string; parts: readonly { kind: string; text?: string }[] }): string =>
   `${item.role}:${item.parts.map(part => (part.kind === "text" ? part.text : part.kind)).join("|")}`
-/** The lines Tend wrote at a tape position: the request and its proof. */
 const sent = (tape: readonly OpencodeTapeLine[], from: number, count = 2): unknown[] => tape.slice(from, from + count).map(line => line.line)
 
-/* ————— the recorded tape ————— */
 
 describe("decode folds the recording into Tend's events", () => {
   test("a legacy OpenCode ACP session refuses before a model can be silently misrouted", () => {
@@ -72,8 +56,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(described.commandId).toBe("tend-cmd-1")
     expect(described.program.label).toBe("OpenCode")
     expect(described.program.detail).toEqual({ version: "1.18.31", sessionId: SESSION })
-    /* The model and the mode wear Tend's reserved names, valued by the
-       program's own ids; compaction is an action. */
     const settings = described.program.settings!
     expect(settings.map(setting => setting.id)).toEqual(["model", "permissionMode", "compact"])
     const model = settings[0]!
@@ -86,7 +68,6 @@ describe("decode folds the recording into Tend's events", () => {
       { value: "plan", label: "plan", description: "Plan mode. Disallows all edit tools." },
     ])
     expect((memo as OpencodeMemo).facts.sessionId).toBe(SESSION)
-    /* The commands arrive on their own and are merged. */
     const commands = fold([OPENCODE_TAPE[6]!], memo)
     expect(kinds(commands.events)).toEqual(["described"])
     expect(of(commands.events, "described")[0]!.program.commands!.map(command => command.id)).toEqual(["customize-opencode", "init", "review"])
@@ -119,8 +100,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(transport.encode({ kind: "prompt", message: "run it" }, { commandId: "tend-cmd-4", resume })).toEqual(sent(OPENCODE_TAPE, 12))
     const asked = fold(OPENCODE_TAPE.slice(14, 20), opened)
     expect(kinds(asked.events)).toEqual(["accepted", "status", "delta", "delta", "delta", "delta", "request"])
-    /* The tool part opens on the program's first word of it, and opens
-       again as the program fills in the command. */
     const tools = of(asked.events, "delta").filter(delta => delta.delta.op === "open" && delta.delta.body.kind === "tool")
     expect(tools.map(delta => (delta.delta.op === "open" && delta.delta.body.kind === "tool" ? [delta.delta.part, delta.delta.body.name, delta.delta.body.input] : []))).toEqual([
       [1, "bash", { cwd: "." }],
@@ -152,8 +131,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(lineOf(call!.item)).toBe("agent:Running it now.|tool")
     expect(call!.item.parts[1]).toMatchObject({ kind: "tool", name: "bash", state: "done", output: "hi", detail: { kind: "execute", title: "printf hi" } })
     expect(lineOf(done!.item)).toBe("agent:Done: hi")
-    /* Two messages in one turn: the second's first word closes the first
-       as an item, and the turn stays running throughout. */
     expect(of(ran.events, "status").map(status => status.status)).toEqual(["idle"])
   })
 
@@ -181,8 +158,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(refused.reply).toEqual([OPENCODE_TAPE[52]!.line])
     expect(refused.events).toEqual([{ kind: "item", item: { role: "note", parts: [{ kind: "note", text: "OpenCode raised a fs/write_text_file request Tend does not answer; it was refused.", note: "system" }], detail: OPENCODE_TAPE[51]!.line } }])
     const { events } = fold(OPENCODE_TAPE.slice(53, 58), refused.memo)
-    /* A tool call names no message, so the words that follow it in the
-       same turn join its item: one agent item, the tool then the words. */
     expect(kinds(events)).toEqual(["accepted", "delta", "delta", "chips", "item", "status", "settled"])
     expect(of(events, "item").map(item => lineOf(item.item))).toEqual(["agent:tool|Done: Wrote file successfully."])
     expect(of(events, "item")[0]!.item.parts[0]).toMatchObject({ kind: "tool", name: "write", state: "done", output: "Wrote file successfully.", input: { filePath: "/work/app/note.txt", content: "a note\n" } })
@@ -203,7 +178,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(() => transport.encode({ kind: "configure", setting: "effort", value: "high" }, { commandId: "c", resume })).toThrow(/model variant/)
     expect(() => transport.encode({ kind: "configure", setting: "fork", value: "msg_x" }, { commandId: "c", resume })).toThrow(/no fork/)
     expect(() => transport.encode({ kind: "configure", setting: "model", value: 3 }, { commandId: "c", resume })).toThrow(/takes one of its values/)
-    /* An option the program declared under its own id rides through. */
     expect(transport.encode({ kind: "configure", setting: "variant", value: "high" }, { commandId: "c", resume }))
       .toEqual([{ jsonrpc: "2.0", id: "c#set", method: "session/set_config_option", params: { sessionId: SESSION, configId: "variant", value: "high" } }])
   })
@@ -242,9 +216,6 @@ describe("decode folds the recording into Tend's events", () => {
   })
 
   test("the same cancel with the turn's own answer arriving before the proof read's answers the ask cancelled exactly once, on the same frame", () => {
-    /* The recording's order is proof first; a program that ends the turn
-       before it reads the proof (the fake does) answers the other way
-       round. Either way the program's request is answered on the wire. */
     const before = fold(OPENCODE_TAPE.slice(2, 81)).memo
     const asked = fold(OPENCODE_TAPE.slice(83, 89), before)
     const ended = transport.decode(OPENCODE_TAPE[95]!.line, asked.memo)
@@ -277,7 +248,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(Buffer.byteLength(JSON.stringify(memo))).toBeLessThan(64 * 1024)
     expect((memo as OpencodeMemo).open).toBeUndefined()
     expect((memo as OpencodeMemo).asks).toEqual({})
-    /* Two replies: the refused file write, the cancelled permission. */
     expect(replies).toEqual([OPENCODE_TAPE[52]!.line, OPENCODE_TAPE[92]!.line])
     expect(of(events, "settled")).toHaveLength(8)
     expect(of(events, "item").filter(item => item.item.role === "user")).toHaveLength(0)
@@ -285,7 +255,6 @@ describe("decode folds the recording into Tend's events", () => {
   })
 })
 
-/* ————— the load tape: a revive ————— */
 
 describe("a revive loads the session the program last named", () => {
   test("the probe with a resume is initialize then session/load; the replay folds into items without painting, and the answer describes and accepts", () => {
@@ -318,7 +287,6 @@ describe("a revive loads the session the program last named", () => {
     expect(call).toMatchObject({ kind: "tool", callId: "call_fake_1", state: "done", output: "hi", input: { command: "printf hi" } })
     expect((memo as OpencodeMemo).loading).toBe(false)
     expect((memo as OpencodeMemo).facts.sessionId).toBe(SESSION)
-    /* A turn after the load paints as any other. */
     const turn = fold(OPENCODE_LOAD_TAPE.slice(33), memo)
     expect(kinds(turn.events)).toEqual(["described", "accepted", "status", "delta", "delta", "chips", "item", "status", "settled"])
   })
@@ -329,22 +297,16 @@ describe("a revive loads the session the program last named", () => {
     const refused = fold(OPENCODE_LOST_TAPE.slice(2, 4))
     expect(kinds(refused.events)).toEqual(["described", "refused"])
     expect(of(refused.events, "refused")[0]!.message).toBe("OpenCode could not load its session (Internal error: OpenCode service failure); the conversation was not revived and its session is kept for the next try.")
-    /* No session/new is sent and no resume replaces the recorded one. */
     expect(refused.replies).toEqual([])
     expect(kinds(refused.events)).not.toContain("resume")
   })
 
   test("the session the fold learned is what every later request names; a fresh probe revives from the launch resume alone", () => {
-    /* The launch resume names a session the fold never learned: the memo's
-       session id is the one the first recording minted. */
     const stale = { sessionId: (OPENCODE_LOST_TAPE[1]!.line.params as { sessionId: string }).sessionId }
     const learned = fold(OPENCODE_TAPE.slice(2, 4)).memo
     expect((learned as OpencodeMemo).facts.sessionId).toBe(SESSION)
-    /* The handshake revives from the launch resume, not the later fold. */
     expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1", resume: stale, memo: learned }))
       .toEqual(sent(OPENCODE_LOST_TAPE, 0))
-    /* Every later request names the session the fold learned, stale launch
-       resume in hand and all. */
     const context = { commandId: "tend-cmd-3", resume: stale, memo: learned }
     expect(transport.encode({ kind: "prompt", message: "hello there" }, context)).toEqual(sent(OPENCODE_TAPE, 4))
     expect(transport.encode({ kind: "abort" }, { ...context, commandId: "tend-cmd-16" })).toEqual(sent(OPENCODE_TAPE, 76))
@@ -353,7 +315,6 @@ describe("a revive loads the session the program last named", () => {
   })
 })
 
-/* ————— the rules ————— */
 
 describe("the transport's rules", () => {
   test("unknown lines yield nothing and leave the memo alone", () => {
@@ -410,7 +371,6 @@ describe("the transport's rules", () => {
     expect(output.endsWith("…")).toBe(true)
     const thought = transport.decode({ jsonrpc: "2.0", method: "session/update", params: { sessionId: SESSION, update: { sessionUpdate: "agent_thought_chunk", messageId: "m1", content: { type: "text", text: "hmm" } } } }, running)
     expect(of(thought.events, "delta")[0]!.delta).toEqual({ part: 0, op: "open", body: { kind: "thinking", text: "hmm" } })
-    /* A notification 1.18.31 never emits has no reading until it is recorded. */
     for (const sessionUpdate of ["plan", "current_mode_update", "session_info_update"]) {
       const unread = transport.decode({ jsonrpc: "2.0", method: "session/update", params: { sessionId: SESSION, update: { sessionUpdate, entries: [], currentModeId: "plan", title: "t" } } }, running)
       expect(unread.events).toEqual([])
@@ -440,7 +400,6 @@ describe("the transport's rules", () => {
   })
 })
 
-/* ————— the program ————— */
 
 describe("opencode() declares the program", () => {
   const prepared = { "tend-opencode.md": "/private/tend-opencode.md" }
@@ -460,8 +419,6 @@ describe("opencode() declares the program", () => {
     expect(program.transport.liveHistory).toBe("events")
     const launch = program.command({ stateDir: "/state/sess-1", files: prepared })
     expect(launch).toEqual({ executable: "opencode", args: ["acp"], env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: ["/private/tend-opencode.md"] }) } })
-    /* The resume is the transport's to use, not the argv's: a revive
-       launches the same way and loads the session in the handshake. */
     expect(program.command({ stateDir: "/state/sess-1", files: prepared, resume: { sessionId: SESSION } })).toEqual(launch)
     const configured = opencode({ executable: "/opt/opencode", args: ["--pure"], model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ stateDir: "/s", files: prepared })
     expect(configured.executable).toBe("/opt/opencode")
@@ -487,7 +444,6 @@ describe("opencode() declares the program", () => {
       instructions: ["/user/notes.md"],
       model: "user/own-model",
       default_agent: "user-own-agent",
-      /* OpenCode's map of agent definitions: never Tend's to replace. */
       agent: { reviewer: { description: "Reviews", mode: "subagent" } },
       plugins: ["@user/plugin"],
       provider: { anthropic: { options: { baseURL: "http://localhost:1234" } } },
@@ -533,7 +489,6 @@ describe("opencode() declares the program", () => {
       instructions: ["/user/notes.md"],
       model: "user/own-model",
       default_agent: "user-own-agent",
-      /* OpenCode's map of agent definitions: never Tend's to replace. */
       agent: { reviewer: { description: "Reviews", mode: "subagent" } },
       plugins: ["@user/plugin"],
       provider: { anthropic: { options: { baseURL: "http://localhost:1234" } } },
@@ -584,8 +539,6 @@ describe("opencode() declares the program", () => {
   test("the program's transport is the one the definition-time check accepts: read from its events alone, with no transcript file", () => {
     const definition: ChildTransport = opencode().transport
     expect(expectConversationTransport(definition, "opencode")).toBe(definition)
-    /* A transport read from its events keeps no file for a resting read;
-       one that names a file is read from it, not from its events. */
     expect(() => expectConversationTransport({ ...definition, transcript: { file: () => "/f", select: () => ({ items: [] }) } }, "mixed")).toThrow(/none when it is "events"/)
     expect(() => expectConversationTransport({ ...definition, liveHistory: "transcript" }, "fileless")).toThrow(/ChildTransport interface/)
   })

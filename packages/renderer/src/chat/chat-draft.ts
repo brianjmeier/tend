@@ -1,8 +1,5 @@
 import type { Timers } from "../../../protocol/src/timers"
 
-/** One owner for the visible draft and its serialized, debounced persistence.
- * A write acknowledgement is not a stream acknowledgement: local edits stay
- * protected until the matching snapshot has also arrived. */
 export function createChatDraft(
   save: (text: string) => Promise<void>,
   failed: (error: unknown) => void,
@@ -35,7 +32,6 @@ export function createChatDraft(
           if (edit.version === version && observed === value) dirty = false
         } catch (error) {
           if (connection !== connectionVersion) continue
-          // A lost acknowledgement cannot justify skipping the next write.
           saved = undefined
           failed(error)
         }
@@ -80,8 +76,6 @@ export function createChatDraft(
     disconnect() {
       connected = false
       connectionVersion += 1
-      // The old channel's acknowledgement cannot establish the new daemon's
-      // saved state. Keep unsynchronized local words until a fresh write/echo.
       saved = undefined
       if (timer !== undefined) timers.clearTimeout(timer)
       timer = undefined

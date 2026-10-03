@@ -1,10 +1,3 @@
-/**
- * What each model on the ladder accepts, learned by probing the endpoint
- * once (2026-09-18). A 400 is the teacher: `kimi-k2.7-code` refuses any
- * temperature but 1, and the models that report reasoning tokens each
- * answer to a different knob. Latencies are the probe's own, on a
- * one-line question.
- */
 
 import type { ReasoningStyle } from "./opencode"
 

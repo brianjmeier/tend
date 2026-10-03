@@ -44,7 +44,6 @@ import {
 const fixedRandom = (fill: number) => (bytes: number) =>
   new Uint8Array(bytes).fill(fill)
 
-/** A document that already holds its keys never saves at first read. */
 const TEST_SEAL = await mintSealKey(crypto.subtle)
 
 describe("codes and tokens", () => {
@@ -96,7 +95,6 @@ describe("the pairing desk", () => {
     }
     expect(desk.attempt("AAAA-AAAA")).toBe("burnt")
     expect(desk.current()).toBeNull()
-    /* The right code no longer helps: burnt is burnt. */
     expect(desk.attempt("DDDD-DDDD")).toBe("burnt")
     desk.mint()
     expect(desk.attempt("DDDD-DDDD")).toBe("paired")
@@ -215,14 +213,11 @@ describe("an explicit bind", () => {
     })
     await bound.open(fakeRoutes())
     expect((await bound.setEnabled(true)).url).toBe("http://127.0.0.1:7420")
-    /* Loopback IS the address: one door, not two. */
     expect(sockets.calls).toEqual([{ hostname: "127.0.0.1", port: 7420 }])
     await bound.stop()
   })
 })
 
-/** The arm's sockets, faked: what was bound, in order, and a refusal
- *  armed for the next bind. Port 0 answers 49152 as an ephemeral port would. */
 const fakeSockets = () => {
   const calls: Array<{ hostname: string; port: number } | "stop"> = []
   let refuse = false
@@ -314,11 +309,9 @@ describe("the host", () => {
     expect(sockets.calls).toEqual(bothDoors(DEFAULT_GATEWAY_PORT))
     expect(on.url).toBe(`http://192.168.0.217:${DEFAULT_GATEWAY_PORT}`)
     expect(on.listening).toBe(true)
-    /* The switch mints: a code is there the moment the gateway is on. */
     expect(on.code).toEqual({
       code: "DDDD-DDDD",
       expiresAt: expect.any(String),
-      /* No home link: a phone is never handed the private address. */
       url: null,
     })
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).enabled).toBe(true)
@@ -487,7 +480,6 @@ describe("the host", () => {
       { id: paired.deviceId, name: "Brian's phone", pairedAt: new Date(1_000).toISOString(), connected: false },
     ])
     const onDisk = await readFile(join(directory, "gateway.json"), "utf8")
-    /* The device holds only its digest on disk — never the raw token. */
     const stored = JSON.parse(onDisk) as { devices: Array<{ credential: { kind: string; digest?: string } }> }
     expect(stored.devices[0]?.credential).toEqual({ kind: "secret", digest: expect.stringMatching(/^[0-9a-f]{64}$/) })
     expect(stored.devices[0]?.credential.digest).not.toBe(paired.token)
@@ -497,7 +489,6 @@ describe("the host", () => {
     expect(gateway.authorizeDevice("0".repeat(48))).toBeUndefined()
     expect(gateway.authorizeDevice("not a token")).toBeUndefined()
 
-    /* Seen: written once, then not again inside the minute. */
     clock = 5_000
     await gateway.touch(paired.deviceId)
     expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(5_000).toISOString())
@@ -508,8 +499,6 @@ describe("the host", () => {
     await gateway.touch(paired.deviceId)
     expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(clock).toISOString())
 
-    /* Opening a session does not claim the phone is present. Its first
-       authenticated heartbeat does, without touching the daemon wire. */
     const opened = await gateway.answerFromAway(new Request("http://home/v1/session", {
       method: "POST",
       headers: { "content-type": "application/json", "x-tend-base": `/h/${"a".repeat(26)}` },
@@ -539,8 +528,6 @@ describe("the host", () => {
   })
 })
 
-/** The relay, faked at the socket: greets a home that says who it is with
- *  the origin a phone would reach it at; the calls list what the link did. */
 const fakeRelay = (calls: string[], codes: Array<string | null> = []) => {
   const dial = (url: string): LinkSocket => {
     calls.push(`dial ${url}`)
@@ -649,7 +636,6 @@ describe("the home link on the host", () => {
     ).toBe(200)
     expect(saves).toBe(1)
     expect(gateway.status().fingerprint).toMatch(/^[a-z2-7]{32}$/)
-    // Machine authority is a local fact, never inferred from a relay path header.
     for (const headers of [new Headers(), new Headers({ "x-tend-base": `/h/${"a".repeat(26)}` })]) {
       const pairing = await gateway.answerFromAway(new Request("http://home/v1/pair", {
         method: "POST", headers,
@@ -688,13 +674,10 @@ describe("the home link on the host", () => {
     expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
     expect(again.status().away?.state).toBe("connected")
     expect(on.code?.code).toBe("DDDD-DDDD")
-    /* The QR names the home and carries the code and the seal's fingerprint. */
     const fingerprint = again.status().fingerprint
     expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
     expect(again.status().code?.url).toBe(`https://relay.test/h/${identity.id}/#pair=DDDD-DDDD&key=${fingerprint}`)
-    /* The relay's pipe is a line while the link stands. */
     expect(again.status().lines).toContainEqual({ kind: "relay", url: `wss://relay.test/h/${identity.id}/pipe` })
-    /* The relay hears the live code as a digest — never the code itself. */
     expect(codes.at(-1)).toBe(digestSecret(normalizePairingCode("DDDD-DDDD")))
     expect(codes.at(-1)).not.toContain("DDDD")
     const off = await again.setEnabled(false)
@@ -766,8 +749,6 @@ describe("the home link on the host", () => {
       away: { state: "connected" },
       code: {
         code: "DDDD-DDDD",
-        /* A relay-only home with a staged identity mints its own seal key,
-           so its QR carries the fingerprint like the Mac's. */
         url: expect.stringMatching(
           new RegExp(`^https://relay\\.test/h/${identity.id}/#pair=DDDD-DDDD&key=[a-z2-7]{32}$`),
         ),
@@ -806,7 +787,6 @@ describe("the home link on the host", () => {
     expect(mine.away?.relay).toBe("wss://mine.example/hosts")
     expect(calls.slice(2)).toEqual(["close 1001", "dial wss://mine.example/hosts", "auth"])
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBe("wss://mine.example/hosts")
-    /* The choice outlives the daemon. */
     await gateway.stop()
     const again = await createPhoneGateway({ timers: testClock().timers,
     scope: fixtureScope(),
@@ -845,7 +825,6 @@ describe("the home link on the host", () => {
     const before = gateway.status()
     const answered = await gateway.rekey()
     expect(answered.devices).toEqual([])
-    /* The link redials; once greeted, the QR carries the new fingerprint. */
     await settled()
     const after = gateway.status()
     expect(after.fingerprint).toMatch(/^[a-z2-7]{32}$/)
@@ -857,7 +836,6 @@ describe("the home link on the host", () => {
     const saved = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8"))
     expect(saved.devices).toEqual([])
     expect(saved.seal.publicJwk).not.toEqual(JSON.parse(JSON.stringify(TEST_SEAL.publicJwk)))
-    /* The old token is a stranger now. */
     if (paired.kind === "paired") expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
     await gateway.stop()
   })
@@ -877,7 +855,6 @@ describe("the doors", () => {
     await gateway.open(fakeRoutes())
     expect(sockets.calls).toEqual([])
     await gateway.setEnabled(true)
-    /* Two doors on one port: the address, and loopback for what forwards. */
     expect(sockets.calls).toEqual([
       { hostname: "192.168.0.217", port: DEFAULT_GATEWAY_PORT },
       { hostname: "127.0.0.1", port: DEFAULT_GATEWAY_PORT },
@@ -886,7 +863,6 @@ describe("the doors", () => {
     if (paired.kind !== "paired") throw new Error("expected a pairing")
     await gateway.touch(paired.deviceId, "home")
     expect(gateway.status().devices[0]?.lastSeenVia).toBe("home")
-    /* Inside the minute, the same door waits; another door does not. */
     await gateway.touch(paired.deviceId, "home")
     await gateway.touch(paired.deviceId, "away")
     expect(gateway.status().devices[0]?.lastSeenVia).toBe("away")

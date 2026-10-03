@@ -1,7 +1,3 @@
-// station-draft.ts — a Worker's draft of a station on disk: where it lives,
-// how the owner's files are laid down as one, how it is read back as the
-// source filesystem will read it, and the digest the daemon will compute for
-// it (station-transfer.ts), so a replacement names the bytes the person saw.
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 
@@ -11,20 +7,15 @@ import { inside, sessionDirectoryName, stateRoot } from "../lib/private-state";
 
 export type StationDraftFile = { readonly path: string; readonly contents: string };
 
-/** A tree as a remote source declares it: the manifest, the digest, the files base64-encoded. */
 export type StationDraft = { manifest: StationLoadManifest; sourceDigest: string; files: StationDraftFile[] };
 
 const NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const MAXIMUM_FILES = 4096;
 const MAXIMUM_BYTES = 64 * 1024 * 1024;
 
-/** A name the source filesystem accepts: no dot-name, no `.bak`, no `node_modules`. */
 const isPublishableName = (name: string): boolean =>
 	NAME.test(name) && !name.toLowerCase().endsWith(".bak") && name.toLowerCase() !== "node_modules";
 
-/** Where a Worker's draft of a station lives: outside its checkout, so the
- *  draft never shows up in its git status, and under a path the source
- *  filesystem accepts (no dot-names on the way down). */
 export const draftsRoot = (environment: Readonly<Record<string, string | undefined>>): string =>
 	stateRoot(environment, "station-drafts");
 const draftsOfSession = (sessionId: string, environment: Readonly<Record<string, string | undefined>>, root = draftsRoot(environment)): string =>
@@ -32,16 +23,13 @@ const draftsOfSession = (sessionId: string, environment: Readonly<Record<string,
 export const draftDirectory = (sessionId: string, stationId: string, environment: Readonly<Record<string, string | undefined>>): string =>
 	join(draftsOfSession(sessionId, environment), stationId);
 
-/** The directory, proved to be one of this Worker's own drafts. */
 export const insideDrafts = (directory: string, sessionId: string, environment: Readonly<Record<string, string | undefined>>): string => {
 	const root = draftsOfSession(sessionId, environment);
-	/* A draft written before the station rename lives under the old root. */
 	const preRename = draftsOfSession(sessionId, environment, stateRoot(environment, "context-drafts"));
 	const isPreRename = resolve(directory).startsWith(`${preRename}${sep}`);
 	return inside(isPreRename ? preRename : root, directory, `${directory} is not one of this Worker's drafts (under ${root}).`);
 };
 
-/** The order the daemon's digest walks paths in: UTF-16 code units, no locale (station-transfer.ts `comparePaths`). */
 const codeUnitOrder = (left: string, right: string): number => {
 	if (left < right) return -1;
 	if (left > right) return 1;
@@ -49,9 +37,6 @@ const codeUnitOrder = (left: string, right: string): number => {
 };
 const byPath = (left: { readonly path: string }, right: { readonly path: string }): number => codeUnitOrder(left.path, right.path);
 
-/** The daemon's content identity for a tree (station-transfer.ts): a
- *  length-prefixed stream of sorted paths and bytes. Spelled here so a
- *  Worker's draft is digested exactly as the owner will digest it. */
 export const digestTree = (files: readonly { readonly path: string; readonly bytes: Uint8Array }[]): string => {
 	const digest = new Bun.CryptoHasher("sha256");
 	digest.update("tend-context-transfer-v1\0");
@@ -65,9 +50,6 @@ export const digestTree = (files: readonly { readonly path: string; readonly byt
 	return digest.digest("hex");
 };
 
-/** Read a draft as the source filesystem will: every regular file under it,
- *  no symlink, no dot-name, no `.bak`, no `node_modules`; the manifest a
- *  remote source must declare and the digest the owner will compute. */
 export const readDraft = async (directory: string): Promise<StationDraft> => {
 	const collected: { path: string; bytes: Uint8Array }[] = [];
 	let total = 0;
@@ -96,7 +78,6 @@ export const readDraft = async (directory: string): Promise<StationDraft> => {
 	return draftOf(collected);
 };
 
-/** A tree's manifest, digest and encoded files from the bytes in hand — what `readDraft` answers for the same files on disk. */
 export const draftOf = (collected: readonly { readonly path: string; readonly bytes: Uint8Array }[]): StationDraft => {
 	const files = [...collected].sort(byPath);
 	return {
@@ -106,7 +87,6 @@ export const draftOf = (collected: readonly { readonly path: string; readonly by
 	};
 };
 
-/** Lay the owner's files down as a fresh draft; whatever stood there is gone. */
 export const writeDraft = async (directory: string, files: readonly StationDraftFile[]): Promise<void> => {
 	await rm(directory, { recursive: true, force: true });
 	await mkdir(directory, { recursive: true, mode: 0o700 });

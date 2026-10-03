@@ -1,13 +1,3 @@
-/**
- * A board as one SVG string — the optional "image" form of `board.read`.
- *
- * Pure and DOM-free so the daemon can answer it: the same geometry the
- * canvas draws, laid out the same way (boxes, text, arrows clipped to the
- * shapes they anchor on, headless lines, freehand paths), fitted to the
- * drawing with a margin. Ink only — no theme, no paper; the reader is a
- * model, not an eye on a screen. The daemon rasterizes this shared drawing
- * to PNG for image reads; agents receive pixels rather than SVG source.
- */
 
 import { boardArrowLabel } from "./board-layout"
 import { boardLineDrawing } from "./board-line-ends"
@@ -42,8 +32,6 @@ const TEXT_CHAR = BOARD_LABEL_CHAR_PX
 const FONT = "font-family=\"Helvetica, Arial, sans-serif\" font-size=\"12\""
 const FONT_FAMILY = "font-family=\"Helvetica, Arial, sans-serif\""
 const inkOf = (shape: BoardShape): string => BOARD_PALETTE.light[shape.color ?? "ink"]
-/** The sheet, and what a hollow head is filled with so the shaft does not
- *  show through it: the image's one paper. */
 const PAPER = "#fff"
 
 const escape = (text: string): string =>
@@ -85,7 +73,6 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
   }
 }
 
-/** Where a line leaving `shape` toward `target` crosses the shape's edge. */
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
   if (
     shape === undefined ||
@@ -142,18 +129,9 @@ const endsOf = (
 }
 
 
-/** `text` cut from its head to `columns` characters, an ellipsis first —
- *  the tail is what a reader needs from a path: the file and the lines. */
 const fitFromHead = (text: string, columns: number): string =>
   text.length <= columns ? text : `…${text.slice(Math.max(0, text.length - Math.max(1, columns - 1)))}`
 
-/**
- * What a file card prints, fitted to its box: line one is the file's own
- * name, with the lines beside it when the card points at some; line two —
- * when the card is tall enough — the machine, root and directories. The
- * name is what a reader looks for first, so it leads and the directories
- * give way.
- */
 const fileCardLines = (shape: Extract<BoardShape, { kind: "file" }>, box: Box): readonly string[] => {
   const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
   const slash = shape.source.path.lastIndexOf("/")
@@ -171,21 +149,11 @@ const fileCardLines = (shape: Extract<BoardShape, { kind: "file" }>, box: Box): 
   return [head, fitFromHead(where, columns)]
 }
 
-/** `text` cut from its tail to `columns` characters, an ellipsis last —
- *  a diagram's type and title are read from their start. */
 const fitFromTail = (text: string, columns: number): string => {
   const characters = [...text]
   return characters.length <= columns ? text : `${characters.slice(0, Math.max(1, columns - 1)).join("")}…`
 }
 
-/**
- * What a diagram's placeholder prints (BD-53): "Mermaid" and the diagram's
- * type, its title when the source has one, and where the source is read.
- * Each line is cut to the box's width, and a box too short for all three
- * keeps them from the top. It is the same whether any screen has drawn the
- * source or not, and whether it draws or is broken: the daemon never sees
- * the drawing.
- */
 const diagramLines = (shape: Extract<BoardShape, { kind: "mermaid" }>, box: Box): readonly { text: string; fill: string; bold?: boolean }[] => {
   const label = mermaidLabel(shape.source)
   const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
@@ -210,8 +178,6 @@ const textBlock = (
   const lineHeight = style.lineHeight ?? BOARD_TEXT_LINE_OF(px)
   const top = y - ((lines.length - 1) * lineHeight) / 2
   const weight = style.bold === true ? ' font-weight="600"' : ""
-  // An arrow's label wears the paper behind it, as on the canvas: the
-  // knockout that keeps words on a shaft legible (BD-27).
   const halo = style.halo === true ? ' stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"' : ""
   return lines
     .map(
@@ -223,7 +189,6 @@ const textBlock = (
 
 export type BoardSvg = { svg: string; width: number; height: number }
 
-/** The drawing, fitted with a margin. An empty board is a small blank sheet. */
 export const boardToSvg = (board: BoardRecord): BoardSvg => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
   let minX = Number.POSITIVE_INFINITY
@@ -306,10 +271,6 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         break
       }
       case "file": {
-        /* A card wears where it points on its face — the file's name, the
-           lines when it has them, the machine and directories beneath — and
-           nothing else: it carries no bytes, and the image has no way to
-           reach any. */
         const box = boxOf(shape)
         take(box.x, box.y)
         take(box.x + box.w, box.y + box.h)
@@ -323,8 +284,6 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         break
       }
       case "mermaid": {
-        /* A placeholder, never the drawing: the dashed box says "drawn on
-           the person's screen", and its words say what and where to read. */
         const box = boxOf(shape)
         take(box.x, box.y)
         take(box.x + box.w, box.y + box.h)
@@ -357,10 +316,6 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         if (ends === undefined) break
         const route = renderedArrowRoute(shape, ends.from, ends.to)
         for (const point of route) take(point.x, point.y)
-        /* The heads and the shaft from the one drawer the canvas draws from
-           (BD-58): the shaft stops at the base of a closed head, a hollow
-           head is filled with the paper, a dashed stroke dashes the shaft
-           alone. */
         const drawing = boardLineDrawing(shape, route)
         const dash = drawing.dash === undefined ? "" : ` stroke-dasharray="${drawing.dash.map(round).join(" ")}"`
         const points = (line: readonly Point[]) => line.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")

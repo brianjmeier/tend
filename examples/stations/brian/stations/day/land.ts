@@ -1,4 +1,3 @@
-// land.ts — a Land block (slice 7; rulings 3 and 4, 2026-09-30): a block in Brian's lane that points at one of PRs' pull requests, by repository and number. Day interprets none of it: each member stands under the block in PRs' own words from the pr-items projection, a stack bottom first when the PR is a stack's root, a merged one as `Merged` while PRs keeps it listed; the block's lead is Land, Brian's press, which opens PRs' `land` request (tend.requests) for that stack or that one PR. PRs answers whether it took the land, and the land's standing — Landing, then Landed, Held with PRs' reason or Cancelled, which it reaches by itself — comes back through the projection as the block's state. Day writes a Log line when a land it asked for ends and raises it in the corner — fading — when it ended Landed or Held; a Landed or Held land stays a row of Needs you until cleared. Once it ended, Clear in the block's ⋯ asks PRs to clear it (`clear-land`) and Day forgets its record of it; a land PRs no longer lists is forgotten at once. The assistant only proposes such a block; it never asks for a land. Imports block, lib/decode, lib/land-requests, log, time; types from asked, lib/pr-items, lib/request-pass, memory and presentation. No Tend import; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
@@ -13,12 +12,9 @@ import type { State } from "./memory"
 import type { DrawnBlock, DrawnChild, DrawnCorner, DrawnMenuItem, DrawnPress } from "./presentation"
 import { writtenOf, type Instant } from "./time"
 
-/** `clearing` once Brian pressed Clear on an ended land and PRs has not answered. */
 export type LandState = "asked" | "accepted" | "refused" | "clearing"
 export type EndedState = Exclude<PrLandState, "Landing">
-/** How a land Day asked for ended, as PRs published it, and when Day heard it. */
 export type LandEnd = { state: EndedState; reason: string; at: Instant }
-/** One land Day asked for a block: the request, where it stands, PRs' refusal in its words, the PRs it said it lands, bottom first, and — once PRs published it — how it ended. */
 export type LandAsk = { block: string; id: string; state: LandState; reason: string; prs: number[]; at: Instant; end: LandEnd | null }
 
 const STORE = "day.json"
@@ -42,11 +38,9 @@ const refuse = (reason: string): never => { throw new Error(reason) }
 
 const isRef = (ref: PrRef) => (item: PrItem): boolean => item.number === ref.number && item.repository === ref.repository
 
-/** The land PRs holds on a block's pull request, by its root; none while PRs publishes nothing or lists none there. */
 export const standingLandOf = (ref: PrRef, feed: PrFeed): PrLand | undefined =>
   feed.status === "missing" || feed.repository !== ref.repository ? undefined : feed.lands.find((land) => land.root === ref.number)
 
-/** A pull request still open or merged: one closed without merging is never a stack's or a land's (2026-10-01). */
 export const isNotClosed = (item: PrItem): boolean => item.isClosed !== true
 
 const stackOf = (ref: PrRef, feed: PrFeed): PrItem[] => {
@@ -60,14 +54,12 @@ const stackOf = (ref: PrRef, feed: PrFeed): PrItem[] => {
 
 const isListed = (item: PrItem | undefined): item is PrItem => item !== undefined
 
-/** The pull requests a block's ref stands for, as PRs published them: a land's own, bottom first, merged ones included, while PRs holds one there; else a stack's root with PRs above it, the whole stack bottom first; any other PR alone; none once PRs lists it no more. */
 export const membersOf = (ref: PrRef, feed: PrFeed): PrItem[] => {
   const land = standingLandOf(ref, feed)
   if (land === undefined) return stackOf(ref, feed)
   return land.prs.map((number) => feed.items.find(isRef({ repository: ref.repository, number }))).filter(isListed)
 }
 
-/** What the land asks: the stack from its root when the ref is a root with PRs above it, else that one PR. */
 export const landInputOf = (ref: PrRef, feed: PrFeed): Land =>
   stackOf(ref, feed).length > 1 ? { stackRoot: { repository: ref.repository, number: ref.number } } : { pr: { repository: ref.repository, number: ref.number } }
 
@@ -79,7 +71,6 @@ const pullOf = (state: State, blockId: string): { block: Block; pr: PrRef } => {
   return { block, pr: block.pr }
 }
 
-/** How a block's land stands: PRs' own words while it lists the land, else how Day heard it end, else none. */
 type Standing = { state: PrLandState; reason: string }
 
 const standingOf = (ref: PrRef, feed: PrFeed, ask: LandAsk | undefined): Standing | null => {
@@ -91,7 +82,6 @@ const standingOf = (ref: PrRef, feed: PrFeed, ask: LandAsk | undefined): Standin
 
 const hasEnded = (standing: Standing | null): standing is Standing => standing !== null && standing.state !== "Landing"
 
-/** Brian's press on Land: the request to open with PRs and the day with it asked. Refused while a land stands asked or taken, once one ended until it is cleared, and while PRs lists none of it. Open `request`, then save `state`. */
 export const askLand = (state: State, blockId: string, feed: PrFeed, at: Instant): { state: State; request: Opening } => {
   const { block, pr } = pullOf(state, blockId)
   if (feed.status === "missing") return refuse(NO_FEED)
@@ -124,7 +114,6 @@ const clearHeardOf = (ask: LandAsk, outcome: Exclude<Outcome<unknown>, { state: 
   return { ask: { ...ask, state: "accepted" }, line: lineOf(at, `PRs did not clear the land · ${why}`, refersTo(ask.block)) }
 }
 
-/** One tick's reading of PRs' answers: each land it answered taken, with the PRs it lands, or refused in its words; each clear it answered done — Day's record of that land forgotten — or refused, the land left ended. Save the state, then forget `heard`. */
 export const heardLands = (state: State, asked: Asked, at: Instant): { state: State; heard: string[] } => {
   const outcomeOf = (id: string) => asked.get(id) ?? { state: "pending" as const }
   const lands = state.lands.filter((ask) => ask.state === "asked").flatMap((ask) => {
@@ -159,7 +148,6 @@ const END_WORDS: Record<EndedState, (reason: string) => string> = {
 
 const isNoticed = (ask: LandAsk): boolean => ask.state === "accepted" && ask.end === null
 
-/** Ruling 3: each land Day asked for that PRs now publishes as ended — Landed, Held or Cancelled — kept with how it ended and when Day heard it, and a Log line for it. What Day heard, in its asks. */
 export const endedLands = (state: State, feed: PrFeed, at: Instant): { state: State; ended: LandAsk[] } => {
   const ended = state.lands.filter(isNoticed).flatMap((ask) => {
     const block = state.blocks.find((each) => each.id === ask.block)
@@ -173,7 +161,6 @@ export const endedLands = (state: State, feed: PrFeed, at: Instant): { state: St
   return { state: { ...state, lands: state.lands.map((ask) => byId.get(ask.id) ?? ask), log: [...state.log, ...lines] }, ended: ended.map((each) => each.ask) }
 }
 
-/** Brian's Clear on an ended land: while PRs still lists it, the `clear-land` request to open and the land marked clearing; once PRs lists it no more, Day forgets it at once. Refused while the land stands, or when none ended there. Open `request` when there is one, then save `state`. */
 export const askClearLand = (state: State, blockId: string, feed: PrFeed, at: Instant): { state: State; request: Opening | null } => {
   const { block, pr } = pullOf(state, blockId)
   const ask = landOf(state, blockId)
@@ -199,7 +186,6 @@ const NOTICED: readonly EndedState[] = ["Landed", "Held"]
 const isNotice = (state: State) => (ask: LandAsk): ask is LandAsk & { end: LandEnd } =>
   ask.state === "accepted" && ask.end !== null && NOTICED.includes(ask.end.state) && ask.end.at >= state.undo.last.at
 
-/** Ruling 3's notification, one corner line: the last land Day asked for that ended Landed or Held — it fades after 15 s (needs-you rulings), its row staying in Needs you until Clear; a Cancelled land is a Log line only. Else the corner as it was. */
 export const landCornerOf = (state: State, otherwise: DrawnCorner): DrawnCorner => {
   const ask = state.lands.filter(isNotice(state)).sort((left, right) => right.end.at - left.end.at)[0]
   const block = ask === undefined ? undefined : state.blocks.find((each) => each.id === ask.block)
@@ -226,10 +212,8 @@ const askFactsOf = (ask: LandAsk | undefined): string[] => {
   return []
 }
 
-/** A land's state as the block wears it: its word first, PRs' reason after it; a Held one needs Brian. */
 const LAND_LIFE: Record<PrLandState, LifeState> = { Landing: "working", Landed: "settled", Held: "needs", Cancelled: "resting" }
 
-/** A member as the block draws it: `#n · title · PRs' words` — its landing words while a land stands on it, else its row's, `Merged` once it merged — and Open in PRs in its ⋯. */
 const memberOf = (item: PrItem): DrawnChild => ({
   id: `#${item.number}`,
   title: item.title,
@@ -239,7 +223,6 @@ const memberOf = (item: PrItem): DrawnChild => ({
   menu: [{ label: "Open in PRs", action: "openPr", href: item.url }],
 })
 
-/** Neither delegating a Land block to a worker nor attaching it a repository means anything: PRs lands it. */
 const LAND_BLOCK_DROPS: readonly string[] = ["delegate", "attach"]
 const isKept = (item: DrawnMenuItem): boolean => !LAND_BLOCK_DROPS.includes(item.action)
 
@@ -250,7 +233,6 @@ const clearItemsOf = (ask: LandAsk | undefined, standing: Standing | null): Draw
 
 const standingWordsOf = (standing: Standing): string => [standing.state, ...(standing.reason === "" ? [] : [standing.reason])].join(" · ")
 
-/** A block as drawn, and — when it points at a pull request — its members under it, Land leading; the land's state as the block's own once there is one — Landing, Landed, Held with PRs' reason, Cancelled —, else the land's standing after its state word; Clear in its ⋯ once the land ended. */
 export const landDrawnOf = (state: State, feed: PrFeed, now: Instant) => (drawn: DrawnBlock): DrawnBlock => {
   const block = state.blocks.find((each) => each.id === drawn.id)
   if (block?.pr === undefined) return drawn
@@ -265,7 +247,6 @@ export const landDrawnOf = (state: State, feed: PrFeed, now: Instant) => (drawn:
   return { ...drawnWith, headline: [blockStateOf(block, now).word, ...facts].join(" · "), headlineTone: facts.length === 0 || ask?.state === "accepted" ? "none" : "warn" }
 }
 
-/** PRs' pull requests and lands as the assistant reads them, one a line, in PRs' words. */
 export const prLinesOf = (feed: PrFeed): string[] => {
   if (feed.status === "missing") return ["PRs has published nothing yet."]
   const lines = feed.items.slice(0, 80).map((item) => [`#${item.number}`, item.title, item.reason, `stack root #${item.stack.root} position ${item.stack.position}`, ...(item.landing === null ? [] : [item.landing])].join(" · "))
@@ -284,7 +265,6 @@ const endOf = (value: unknown): LandEnd | null => {
   return { state: value.state as EndedState, reason: value.reason as string, at: Date.parse(value.at as string) }
 }
 
-/** A land written before lands ended by themselves has no end. */
 export const decodeLand = (value: unknown): LandAsk => {
   if (!isRecord(value) || !boundedLine(value.block, ID_AT_MOST) || !boundedLine(value.id, ID_AT_MOST) || !LAND_STATES.includes(value.state as LandState) || !isString(value.reason) ||
       !Array.isArray(value.prs) || !value.prs.every((pr) => Number.isSafeInteger(pr) && pr > 0) || !isTimestamp(value.at) || !(value.end === undefined || value.end === null || isEnd(value.end))) {

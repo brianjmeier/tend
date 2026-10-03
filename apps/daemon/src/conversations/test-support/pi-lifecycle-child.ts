@@ -1,4 +1,3 @@
-/** A real private process for lifecycle proofs; it never loads Pi or a model. */
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -15,9 +14,6 @@ if (args.includes("--ignore-term")) {
 }
 
 const emit = (value: unknown) => process.stdout.write(JSON.stringify(value) + "\n")
-/* The daemon reads the transcript through `get_entries`: once at the probe,
-   once at adoption, and once per settle. The third read is the first
-   settle's — the one the race fixtures hold. */
 const HELD_ENTRIES_READ = 3
 let entriesReads = 0
 const answer = async (command: Record<string, unknown>) => {

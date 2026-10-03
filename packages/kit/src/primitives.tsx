@@ -1,11 +1,3 @@
-/**
- * The smallest pieces: the state dot (one language everywhere), chips,
- * keys, presses and icon buttons. Utilities only, every value from page 2.
- *
- * Focus, hover, disabled (h1): hover = the hover token behind the control;
- * keyboard focus = a 2px accent ring outside it (:focus-visible only);
- * disabled = 40% opacity, no hover, the reason as a tooltip.
- */
 
 import { useRef, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react"
 
@@ -20,12 +12,9 @@ import { Tip } from "./tip"
 export const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
-/** Disabled: 40% opacity, no hover, the reason as a tooltip. */
 const DISABLED = "disabled:cursor-default disabled:opacity-40"
 
-/* ——— the state dot ——— */
 
-/** A session's state — what sidebar rows, tabs, headers and cards wear. */
 import type { LifeState } from "../../protocol/src/presentation"
 export type { LifeState } from "../../protocol/src/presentation"
 
@@ -34,12 +23,6 @@ export type { LifeState } from "../../protocol/src/presentation"
  *  station's sidebar row wears while it holds no sessions. */
 export type DotState = LifeState | "unread" | "idle"
 
-/* h1, ledger 322: a dot says live, done and fine, yours next, needs you,
-   trouble or new — working = green pulsing · settled = green still ·
-   queued = green hollow, the one hollow left · needs you = amber · broken
-   / failed / lost = red · unread = accent, new activity. Returned (a
-   green ✓ before the word), resting, gone and idle keep the track and
-   draw nothing; the word carries them. */
 const SILENT = "border-transparent bg-transparent"
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
@@ -128,7 +111,6 @@ export function StateWord({
   )
 }
 
-/* ——— chips and keys ——— */
 
 export type ChipTone = "neutral" | "accent" | "green" | "amber" | "red"
 
@@ -151,11 +133,9 @@ export function Chip({
 }: {
   readonly ref?: Ref<HTMLSpanElement>
   readonly tone?: ChipTone
-  /** Ids, branches, machines and counts are mono; words are sans. */
   readonly mono?: boolean
   readonly children: ReactNode
   readonly className?: string
-  /** The whole value, for a chip that truncates (a long branch). */
   readonly title?: string
 } & Omit<HTMLAttributes<HTMLSpanElement>, "children" | "className" | "title">) {
   return (
@@ -184,12 +164,9 @@ export function Kbd({ children }: { readonly children: ReactNode }) {
   )
 }
 
-/* ——— presses ——— */
 
 export type PressKind = "primary" | "quiet" | "ghost" | "danger" | "accent"
 
-/** A press's box by size: md = 28px, sm = 24px; touch = the phone's 36px
- *  (page 5 ppress). A segmented choice's options are the same boxes. */
 const PRESS_SIZE: Readonly<Record<"md" | "sm" | "touch" | "comfortable", string>> = {
   comfortable: "h-8 rounded-press px-[10px] text-ui",
   md: "h-7 rounded-press px-[10px] text-ui",
@@ -219,13 +196,6 @@ export const pressClass = (
     className,
   )
 
-/** A busy press's icon slot: the S leaf by the wait's phase (LoaderMotion's
- *  in-station card, Loaders rows 09/12/26/30 — a 20px box inside the 28px
- *  press), the icon otherwise. The S box is 6px wider than the icon's 14px
- *  slot; it wears 3px of negative margin each side so the word never moves
- *  when the leaf takes the icon's place, and the held box wears the same
- *  so nothing shifts when the leaf appears after the 300 ms delay. The
- *  press keeps its 28px height: the box is 20. */
 const IN_ICON_SLOT = "-mx-[3px]"
 function BusySlot({ busy, icon }: { readonly busy: boolean; readonly icon: IconName | undefined }) {
   const wait = useWait(busy)
@@ -253,27 +223,18 @@ export function Press({
   className,
 }: {
   readonly kind?: PressKind
-  /** md = 28px, sm = 24px; touch = the phone's 36px (page 5 ppress). */
   readonly size?: "md" | "sm" | "touch" | "comfortable"
   readonly icon?: IconName
-  /** The verb is running: the S leaf takes the icon's slot (its footprint
-   *  is reserved from the first frame, so the word never shifts) and the
-   *  press says `aria-busy`. Whether it is also disabled is the caller's
-   *  truth, never the leaf's — pass `disabled` for that (UX-10, TDA-28). */
   readonly busy?: boolean
   readonly children: ReactNode
   readonly onClick?: () => void
   readonly disabled?: boolean
-  /** The reason, when disabled; otherwise a tooltip. */
   readonly title?: string
-  /** The spoken name when the word alone is ambiguous ('Revoke Android phone'). */
   readonly label?: string
   readonly describedBy?: string
   readonly className?: string
   readonly ref?: Ref<HTMLButtonElement>
 }) {
-  /* The wait's machinery mounts only once a press has been busy — most
-     presses never are — and stays mounted after, so the leaf can settle. */
   const everBusy = useRef(busy)
   if (busy) everBusy.current = true
   const slot = everBusy.current ? <BusySlot busy={busy} icon={icon} /> : icon === undefined ? null : <Icon name={icon} size={14} />
@@ -297,17 +258,9 @@ export function Press({
   return tipText === undefined ? button : <Tip text={tipText}>{button}</Tip>
 }
 
-/**
- * One choice among a few — a page's filter (Needs you · All), a setting
- * (Light · Dark · System). The chosen option wears the selected wash and
- * the ink; the others are quiet words. No borders, no shadows, on any of
- * them (design audit 2026-09-05, TDA-40). A radio group for the keyboard
- * and the reader.
- */
 export type SegmentedOption<T extends string> = {
   readonly value: T
   readonly label: string
-  /** Shut, with the reason as its tooltip: not pressable, and the arrows step over it. */
   readonly disabled?: { readonly reason: string }
 }
 
@@ -319,12 +272,10 @@ export function Segmented<T extends string>({
   size = "sm",
   className,
 }: {
-  /** The group's spoken name ('Filter', 'Appearance'). */
   readonly label: string
   readonly value: T
   readonly options: ReadonlyArray<SegmentedOption<T>>
   readonly onChange: (value: T) => void
-  /** sm = 24px presses; touch = the phone's 36px. */
   readonly size?: "sm" | "touch"
   readonly className?: string
 }) {
@@ -357,8 +308,6 @@ export function Segmented<T extends string>({
   )
 }
 
-/** Faint for a glyph that stands at rest on every row (R8), red for one
- *  that destroys (R4: the trash on the Retained plate). */
 const ICON_BUTTON_TONE: Readonly<Record<"muted" | "faint" | "danger", string>> = {
   muted: "text-muted",
   faint: "text-faint group-hover:text-muted group-focus-within:text-muted",
@@ -395,23 +344,15 @@ export function IconButton({
   className,
 }: {
   readonly name: IconName
-  /** The spoken name — aria-label and tooltip. */
   readonly label: string
-  /** A tooltip richer than the name (‹'s destination · its key). */
   readonly title?: string
   readonly size?: number
-  /** The square the button occupies, px. */
   readonly box?: number
   readonly active?: boolean
-  /** Faint for a glyph that stands at rest on every row (R8): there before
-   *  the pointer arrives, muted once the row is under it. */
   readonly tone?: "muted" | "faint" | "danger"
-  /** The leaf in the glyph's place while the press waits (the same wait a
-   *  Press wears), so a glyph-only verb still says it is working. */
   readonly busy?: boolean
   readonly onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   readonly disabled?: boolean
-  /** Why it is disabled — the tooltip while it is (h1). */
   readonly reason?: string
   readonly describedBy?: string
   readonly className?: string
@@ -426,9 +367,6 @@ export function IconButton({
       aria-busy={busy || undefined}
       title={tipText === undefined ? fallbackTitle : undefined}
       aria-pressed={active}
-      /* An active ⋯ is the trigger of the popover that stands open. A
-         second pointer-down belongs to that popover so its click can toggle
-         it closed instead of outside-dismiss closing and reopening it. */
       data-menu-trigger={name === "dots" && active === true ? "" : undefined}
       className={iconButtonClass(tone, active === true, className)}
       style={{ width: box, height: box }}

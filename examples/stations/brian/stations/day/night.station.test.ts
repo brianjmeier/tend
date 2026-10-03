@@ -1,11 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Night at Day's boundary (slice 8, Q5–Q7, Q10): Good night turns AFK on and
- * starts every Tonight item through Workers' delegate request in one pass,
- * once per night; the station wears the moon while it is on; a restart past
- * the set hour still ends it; and no land leaves Day during it but Brian's own.
- */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"

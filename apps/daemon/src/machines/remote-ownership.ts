@@ -1,4 +1,3 @@
-/** Private reading-daemon custody for stations activated on SSH machines. */
 
 import { randomUUID } from "node:crypto"
 import {
@@ -31,11 +30,7 @@ export type RemoteStationOwnership = {
   readonly fingerprint: string
   readonly title: string
   readonly terminalId: string
-  /** The declared fingerprint was observed active, so an unchanged restart
-   *  may reconnect without re-sending its source tree. */
   readonly confirmed: boolean
-  /** A local profile temporarily owns this id. The remote daemon and its
-   * sessions remain untouched; this is not an active routing claim. */
   readonly suspended?: true
 }
 
@@ -119,9 +114,6 @@ const decodeLedger = (source: string): RemoteStationOwnership[] => {
   return stations
 }
 
-/** The one filesystem call the ledger's custody rests on — every open of
- *  the ledger, its temporaries and its directory goes through it. Absent,
- *  Node's own; a test interposes on exactly this call. */
 export type OwnershipFilesystem = {
   readonly open: typeof open
 }

@@ -14,7 +14,6 @@ export const decisionInputHash = (decision: DoubleDecision): string => {
 
 export type DoubleDoors = { readonly dayId: string; readonly workersId: string }
 
-/** What a door does, which decides whether the gate asks a model: a read, Day's own record of the double's account, an answer that reaches the worker or files its ticket, and anything else — a withdraw, or a door Day does not know — reaching past Day. */
 export type DoorKind = "read" | "record" | "answer" | "reach"
 
 const kindsOf = (doors: DoubleDoors): Readonly<Record<string, DoorKind>> => ({
@@ -32,7 +31,6 @@ export const doorKindOf = (doors: DoubleDoors, operation: string): DoorKind => k
 
 type CallIdentity = Pick<GrantCallSummary, "epoch" | "resource" | "sessionId" | "at">
 
-/** The claim a call was made under: a re-grant's own claim; a ticket claim, whose grant is its own; else the Worker's latest claim in that window at the time of the call. */
 export const claimOfCall = (book: Pick<DoubleClaimBook, "claims" | "undoGrants">, call: CallIdentity): DoubleSignal | undefined => {
   const regranted = (book.undoGrants ?? []).find((grant) => grant.epoch === call.epoch && grant.doubleId === call.sessionId)?.claimId
   if (regranted !== undefined) return book.claims.find((claim) => claim.id === regranted)
@@ -43,30 +41,25 @@ export const claimOfCall = (book: Pick<DoubleClaimBook, "claims" | "undoGrants">
   return questions.filter((claim) => Date.parse(claim.signalAt) <= at).at(-1) ?? questions[0]
 }
 
-/** Whether a call answers its claim: a Workers answer door on the claim's Worker, or the claim's own filing press on its proposal. */
 const isAnswerTo = (call: GrantCallSummary, claim: DoubleSignal, doors: DoubleDoors): boolean =>
   claim.ticket === undefined
     ? [`actions.${doors.workersId}.answer`, `actions.${doors.workersId}.replyToWorker`].includes(call.operation) && call.resource === claim.sessionId
     : call.operation === `actions.${doors.dayId}.${TICKET_DOORS[claim.ticket.kind]}` && call.resource === claim.ticket.proposalId
 
-/** Each claim's latest call of an outcome that answers it, by claim id, in journal order. */
 const answerCallsWith = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], doors: DoubleDoors, outcome: GrantCallSummary["outcome"]): Map<string, GrantCallSummary> =>
   new Map(calls.flatMap((call) => {
     const claim = call.outcome === outcome ? claimOfCall(book, call) : undefined
     return claim !== undefined && isAnswerTo(call, claim, doors) ? [[claim.id, call] as const] : []
   }))
 
-/** What reached the worker: the daemon ran it to success. The double's account is never the fact. */
 export const executedAnswers = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], doors: DoubleDoors): Map<string, GrantCallSummary> =>
   answerCallsWith(book, calls, doors, "succeeded")
 
-/** What the gate refused on the way to the worker. */
 export const refusedAnswers = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], doors: DoubleDoors): Map<string, GrantCallSummary> =>
   answerCallsWith(book, calls, doors, "refused")
 
 const VERDICT_OF: Readonly<Record<GrantCallSummary["outcome"], DoubleReview["verdict"] | null>> = { admitted: "allow", succeeded: "allow", unknown: "allow", refused: "refuse" }
 
-/** Day's own review of a journaled call: same double, door, resource, grant and input digest, with the verdict the call's outcome implies. */
 export const reviewOfCall = (book: Pick<DoubleClaimBook, "reviews">, call: GrantCallSummary): DoubleReview | undefined =>
   (book.reviews ?? []).filter((review) => review.doubleId === call.sessionId && review.operation === call.operation && review.resource === call.resource &&
     review.grantEpoch === call.epoch && review.inputHash === call.inputHash && review.verdict === VERDICT_OF[call.outcome]).at(-1)

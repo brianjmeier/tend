@@ -23,15 +23,7 @@ import {
 } from "../lib/worker-monitors";
 import { isRetired, type RosterEntry, type WorkerRoster } from "../lib/worker-roster";
 
-/**
- * The Workers loop's monitor pass (docs/worker-monitors.md): every tick, run
- * each Worker's enabled monitors on this machine, record what they said,
- * and mail the Worker when that is news. A Worker at rest is woken by the
- * mail; that is the point. Nothing here may fail the loop: a broken monitor
- * records its error, pauses itself after three, and the others run on.
- */
 
-/** What the runner needs of Tend: commands under `manage`, and mail. */
 export type MonitorTend = ManagedCommandHost & {
 	sessions: { send(input: { id: string; body: string; delivery: "queue" }): Promise<unknown> };
 };
@@ -39,7 +31,6 @@ export type MonitorTend = ManagedCommandHost & {
 export const MONITOR_HINT =
 	"Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.";
 
-/** The mail a report sends: `[monitor <name>] <status>: <summary>`. */
 export const reportMail = (record: Pick<MonitorRecord, "name">, report: MonitorReport): string =>
 	`[monitor ${record.name}] ${report.status}: ${report.summary}\n${MONITOR_HINT}`;
 
@@ -47,13 +38,9 @@ export const pausedMail = (record: Pick<MonitorRecord, "name">, reason: string):
 	`[monitor ${record.name}] paused after ${MONITOR_PAUSE_AFTER} consecutive errors: ${monitorSummary(reason)}\n` +
 	"Enable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.";
 
-/** Where a Worker's commands run by default: its managed clone or shared
- *  checkout; nowhere in particular for a foreign or unprovisioned one. */
 export const workspaceCwdOf = (entry: Pick<RosterEntry, "workspace"> | undefined): string | undefined =>
 	entry?.workspace === undefined || !("cwd" in entry.workspace) ? undefined : entry.workspace.cwd;
 
-/** Disabled and paused stand before what the last run said; a monitor that
- *  has not run yet is pending. */
 const factStatusOf = (record: MonitorRecord): MonitorFact["status"] => {
 	if (!record.enabled) return "disabled";
 	if (record.paused !== undefined) return "paused";
@@ -61,7 +48,6 @@ const factStatusOf = (record: MonitorRecord): MonitorFact["status"] => {
 	return record.last.status;
 };
 
-/** A record as the page reads it. */
 export const factOf = (record: MonitorRecord): MonitorFact => ({
 	id: record.id,
 	name: record.name,
@@ -73,11 +59,8 @@ export const factOf = (record: MonitorRecord): MonitorFact => ({
 	runs: record.runs,
 });
 
-/** What one run leaves on the record, and the mail it earns. */
 type Outcome = { last: MonitorLast; failures: number; paused: MonitorRecord["paused"]; mail: string | undefined };
 
-/* The first run was the dry run the agent saw; mail only a later
-   transition, or every alert when asked. */
 const isNews = (record: MonitorRecord, report: MonitorReport): boolean => {
 	const changed = record.last !== undefined && record.last.status !== report.status;
 	return (record.notify === "change" && changed) || (record.notify === "alert" && report.status === "alert");
@@ -103,7 +86,6 @@ const failed = (record: MonitorRecord, at: string, durationMs: number, error: un
 	};
 };
 
-/** A roster entry still standing: not archived, not departed. */
 export const isLive = (entry: RosterEntry): boolean => !isRetired(entry);
 
 export type MonitorAttempt = {
@@ -113,10 +95,7 @@ export type MonitorAttempt = {
 };
 
 export interface MonitorRunner {
-	/** One run with the Worker's own api — the dry run at add time. Throws
-	 *  as the run failed. */
 	attempt(tend: MonitorTend, checker: MonitorChecker, options: MonitorAttempt): Promise<MonitorRun>;
-	/** The loop's pass: run, record, mail; the facts keyed by owning session. */
 	tick(tend: MonitorTend): Promise<MonitorFacts>;
 }
 
@@ -131,14 +110,10 @@ export const createMonitorRunner = ({
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runnerFor(tend: MonitorTend): ManagedCommandRunner;
-	/** The station's clock: a run's deadline, its duration and the stamp it is recorded at. */
 	clock: KitTimers;
-	/** The HTTP a checker's `api.fetch` reaches. */
 	fetch: typeof globalThis.fetch;
 	compile?: (source: string) => MonitorChecker;
 }): MonitorRunner => {
-	/* Compiled once per activation per source: a record edited since is
-	   compiled again, so a stale checker never runs. */
 	const compiled = new Map<string, { updatedAt: string; checker: MonitorChecker }>();
 	const checkerFor = (record: MonitorRecord): MonitorChecker => {
 		const held = compiled.get(record.id);
@@ -167,7 +142,6 @@ export const createMonitorRunner = ({
 		);
 	};
 
-	/** One monitor's run, recorded whatever happened; mail when it is news. */
 	const runOne = async (tend: MonitorTend, record: MonitorRecord, entry: RosterEntry): Promise<void> => {
 		const started = clock.now();
 		const at = new Date(started).toISOString();
@@ -188,7 +162,6 @@ export const createMonitorRunner = ({
 			last: outcome.last,
 			...opt("paused", outcome.paused ?? current.paused),
 		}));
-		/* A Worker that has gone away must not fail the tick. */
 		if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "queue" }));
 	};
 
@@ -196,9 +169,6 @@ export const createMonitorRunner = ({
 
 	const tick: MonitorRunner["tick"] = async (tend) => {
 		const live = new Map((await roster.entries()).filter(isLive).map((entry) => [entry.slot, entry]));
-		/* Garbage collection and the mail target, in one atomic pass: a
-		   monitor whose Worker is gone is deleted; one whose slot re-adopted
-		   a session follows it. */
 		const records = await store.mutate((held) => {
 			const kept = held.flatMap((record) => {
 				const entry = live.get(record.slot);

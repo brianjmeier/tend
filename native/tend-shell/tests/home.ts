@@ -1,9 +1,3 @@
-/**
- * A home for the shell's interop test: the daemon's real sealed door
- * (tend/src/sealed-door.ts) on a WebSocket at /pipe, answering a few routes
- * the way the arm would. Prints one line — `<port> <fingerprint>` — and
- * stays up until stdin closes.
- */
 import { REQUEST_FRAME_BOUND } from "../../../packages/protocol/src/request-limits"
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
 import { openSealedDoor } from "../../../apps/daemon/src/phone/sealed-door"
@@ -30,15 +24,12 @@ const answer = async (request: Request): Promise<Response> => {
     return Response.json({ ok: true, seen: Object.fromEntries(request.headers) })
   }
   if (url.pathname === "/v1/audience-spoof" || url.pathname === "/v1/session/nonce") {
-    /* A home naming an audience of its own choosing, on the nonce and off
-       it, and asking for its nonce to be cached: the door must drop both. */
     const headers = new Headers({ "content-type": "application/json", "cache-control": "public, max-age=600" })
     headers.append("Tend-Line-Audience", `defghijklmnopqrstuvwxyzabc.${fingerprint}`)
     headers.append("tend-line-audience", `home.${"a".repeat(32)}`)
     return new Response(url.pathname === "/v1/session/nonce" ? JSON.stringify({ nonce: "fixture" }) : "{}", { headers })
   }
   if (url.pathname === "/assets/app-0123abcd.js") {
-    /* A hashed asset, cached the way the phone app caches it. */
     return new Response("export {}", {
       headers: {
         "content-type": "text/javascript",
@@ -83,10 +74,6 @@ const answer = async (request: Request): Promise<Response> => {
     )
   }
   if (url.pathname === "/v1/flood") {
-    /* More chunks than the door will hold, then a wait: the buffer overfills
-       and the answer stays open, so a cancel still counts. Small chunks and a
-       fixed count on purpose — the door's buffer is a chunk count, so a few
-       megabytes fill it, and a real flood would only measure the socket. */
     let sent = 0
     return new Response(
       new ReadableStream<Uint8Array>({
@@ -104,7 +91,6 @@ const answer = async (request: Request): Promise<Response> => {
     )
   }
   if (url.pathname === "/v1/bulk") {
-    /* An exact volume, read in full by the client: what survives the line. */
     const total = Number(url.searchParams.get("mb") ?? 64)
     let sent = 0
     return new Response(
@@ -120,7 +106,6 @@ const answer = async (request: Request): Promise<Response> => {
     )
   }
   if (url.pathname === "/v1/never") {
-    /* A head that never comes: the shell's deadline has to answer for it. */
     request.signal.addEventListener("abort", () => { aborted += 1 })
     return await new Promise<Response>(() => {})
   }
@@ -156,8 +141,6 @@ const server = Bun.serve<Data>({
           ws.send(bytes)
           return true
         },
-        /* What the socket still holds, so the door paces itself the way the
-           arm's does rather than piling an answer into a slow line. */
         buffered: () => ws.getBufferedAmount(),
         close: (code, reason) => ws.close(code, reason),
       })
@@ -175,7 +158,6 @@ const server = Bun.serve<Data>({
 console.log(`${server.port} ${fingerprint}`)
 try {
   for await (const _line of console) {
-    /* stdin stays open while the test runs */
   }
 } finally {
   try { await runtime.dispose() }
@@ -183,8 +165,6 @@ try {
 }
 
 
-/** Real Chromium storage, the production native Held/proxy, and real gateways.
- * Run explicitly after cargo builds interop; never installs a browser or app. */
 async function browserAcceptance(): Promise<void> {
   const { strict: assert } = await import("node:assert")
   const { mkdtemp, rm } = await import("node:fs/promises")
@@ -280,9 +260,6 @@ window.fixture={
     await mount(first.url)
     const deviceId = await page.evaluate(code => (window as any).fixture.pair(code), home.gateway.mintCode().code!.code)
     const paired = await page.evaluate(() => (window as any).fixture.session()); assert.equal(paired.status,200); assert.equal(paired.extractable,false)
-    /* The machine reload uses the native bundle, not the gateway's fixture
-       HTML. This trusted test harness reopens the same IndexedDB credential
-       through the bundled helper on that page, without serving any machine JS. */
     const installNativeFixture = (selectedPage: typeof page) => selectedPage.addInitScript((source) => {
       if (location.hostname !== "127.0.0.1") return
       const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }))

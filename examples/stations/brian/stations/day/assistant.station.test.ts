@@ -1,11 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Day's assistant at Day's boundary (Q1–Q4, 2026-09-30): one standing
- * conversation, spawned lazily and found again by its ref; verbs only it may
- * call; proposals Brian takes with the same acts as his own presses; a read
- * grant that follows Workers' feed; and the 08:00 planner, once a day.
- */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -28,7 +22,6 @@ let testIds = stationIoFixture().io.newId;
 resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
-/** Wednesday 30 September 2026, 08:30 in Madrid. */
 const NOW = Date.parse("2026-09-30T06:30:00Z")
 const at = (time: string): number => Date.parse(`2026-09-30T${time}:00+02:00`)
 
@@ -47,7 +40,6 @@ const fact = (sessionId: string): DayWorkerLifecycleFact => ({ slot: `slot-${ses
 type Spawned = { displayName: string; refs?: { kind: string; id: string }[]; conversation?: { prompt?: string; skills?: Record<string, string> } }
 type Minted = { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string; review?: string }
 
-/** A Tend handle that records what Day asked of sessions and grants. */
 const harness = (waits: ReadonlySet<Promise<unknown>> = new Set()) => {
   const managed: Promise<unknown>[] = []
   const draws: DayDraw[] = []
@@ -208,7 +200,6 @@ describe("verbs only the assistant calls", () => {
   })
 })
 
-/** The assistant's grants over workers, without its reach grant (DAY-05), which counts epochs of its own. */
 const workerGrants = <T extends { epoch: string }>(all: readonly T[]) => (): T[] => all.filter((each) => !each.epoch.startsWith("assistant-reach-"))
 
 describe("the grants over every worker (ruling 15)", () => {

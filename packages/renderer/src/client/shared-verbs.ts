@@ -1,11 +1,3 @@
-/**
- * The verbs every transport speaks the same way: one procedure name, one
- * JSON body, one answer — decoded here once, so the native bridge and the
- * phone's `fetch` never carry two copies of the same map. What differs by
- * transport (how a call travels, the streams, take-over, the reload's
- * replay craft) stays in each client; what is only "call this procedure"
- * lives here.
- */
 
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import {
@@ -44,10 +36,6 @@ import type {
   TendStationCatalog,
 } from "../../../protocol/src/client"
 
-/** How a transport calls one procedure: the name and its JSON body. */
-/** The daemon answers the heartbeat with the face it recorded; a daemon
- *  that predates the answer (an empty object) leaves the renderer with the
- *  face it announced. */
 const decodeViewerFace = (
   answer: unknown,
   announced: { readonly kind: TendBoardViewerFace["kind"]; readonly name?: string },
@@ -96,8 +84,6 @@ const decodeUnreachable = (
 
 const decodeArchiveListing = (value: unknown): TendArchiveListing => ({
   sessions: decodeArchivedSessions(value),
-  /* Older daemons answer no `unreachable`; a malformed entry is skipped,
-     never a refused listing. */
   unreachable: isObject(value) ? decodeUnreachable(value.unreachable) : [],
 })
 
@@ -252,8 +238,6 @@ const decodeRequestOutcome = (value: unknown): TendRequestOutcome => {
   return malformedRequests()
 }
 
-/** The rows `requests.list` answers — every field checked, `kind`, `input`
- *  and `result` carried verbatim. */
 const decodeRequestList = (value: unknown): readonly TendStationRequest[] => {
   if (!isObject(value) || !Array.isArray(value.requests)) return malformedRequests()
   return value.requests.map((entry): TendStationRequest => {
@@ -400,7 +384,6 @@ const decodeRepairReceipt = (value: unknown): { readonly sessionId: string } => 
   return { sessionId: value.sessionId }
 }
 
-/** The chat verbs beside the stream: `subscribe` is the transport's own. */
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
@@ -434,9 +417,6 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
   const gatewayStatus = async (name: string, body: object): Promise<TendGatewayStatus> =>
     decodeGatewayStatus(await call(name, body))
   return {
-    /* One shot, no invocation id: the pin is a durable fact the next
-       snapshot reports, so an answer lost in flight is read off the board
-       rather than replayed from a receipt. */
     releaseStation: async (stationId) => {
       await call("host.release", { stationId })
     },
@@ -453,13 +433,9 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     enterCredential: async (name, value) => {
       await call("credentials.enter", { name, value })
     },
-    /* The request rides whole — the daemon's schema is the arbiter — and
-       only the facts the page acts on come back decoded (CB-01). */
     loadStation: async (request) => decodeStationLoadReceipt(await call("stations.load", request)),
     stationHistory: async (stationId) => decodeStationHistory(await call("stations.history", { stationId })),
     listRequests: async (stationId) => decodeRequestList(await call("requests.list", { stationId })),
-    /* The person's Refuse: the one settle the app offers, stamped by the
-       daemon as the person on either shell. */
     refuseRequest: async (stationId, id, refusal) => {
       await call("requests.settle", { id, stationId, refusal })
     },
@@ -501,9 +477,6 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         await call("boards.delete", { session: sessionId, board: boardId })
       },
     },
-    /* The person's comments: the board record is the answer (it rides the
-       next snapshot), so only the new draft's id and the ids sent are read
-       back. */
     boardComments: {
       draft: async (input) => decodeDraftAnswer(await call("board.comments.draft", input)),
       send: async (input) => decodeSentAnswer(await call("board.comments.send", input)),
@@ -541,8 +514,6 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
       deleteArchived: async () =>
         decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
-      /* The desk's own bytes, straight to the daemon (DK-08): the shell
-         stores what the desk settled on and never reads it. */
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
       },
@@ -602,19 +573,14 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         await call("sessions.configure", { id: sessionId, ...change })
       },
     },
-    /* The §8 dispatcher: the station's own action route, the answer's JSON
-       as the resolution, a refusal's speakable sentence as the rejection. */
     dispatchAction: async (stationId, action, input, start) =>
       (start === undefined
         ? await call(`actions.${stationId}.${action}`, input)
         : await call("stations.start", { stationId, action, input, program: start.program })) as object,
-    /* The start picker's read (AG-03), decoded like the conversation's. */
     stationPrograms: async (stationId, signal): Promise<ConversationProgramsAnswer> =>
       decodeConversationProgramsAnswer(await call("stations.programs", { stationId }, signal), "stations.programs", (message) => {
         throw new Error(`The daemon answered stations.programs with a malformed list: ${message}.`)
       }),
-    /* The phone gateway's governance (mobile §1): four socket-only
-       procedures, each answering the whole status. */
     gateway: {
       status: () => gatewayStatus("gateway.status", {}),
       configure: (enabled) => gatewayStatus("gateway.configure", { enabled }),

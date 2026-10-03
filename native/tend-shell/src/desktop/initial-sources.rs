@@ -138,7 +138,6 @@ enum ReceiptStatus {
 struct Receipt {
     version: u8,
     status: ReceiptStatus,
-    /// Receipts written before the station rename name it `contextsRoot`.
     #[serde(alias = "contextsRoot")]
     stations_root: String,
     bundle_digest: String,

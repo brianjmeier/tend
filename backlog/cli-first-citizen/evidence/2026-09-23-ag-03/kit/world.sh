@@ -1,8 +1,4 @@
 #!/bin/bash
-# AG-03 proof world, built with this kit (#307's tour kit): #307's Chats context (agent pi, every other program in its
-# catalog) with its work directory in this world, and the shipped Workers customized to start on Claude Code, as the
-# tour had it. State in $AG03_RUN; the daemon, the UI (live harness on :$PORT) and the phone gateway (:$PHONE_PORT,
-# default 7420, seeded into gateway.json before the daemon starts) all run from $REPO. Nothing touches ~/.config/tend.
 set -e
 source "$(dirname "$0")/env.sh"
 mkdir -p "$TEND_RUN/work"

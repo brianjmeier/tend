@@ -1,36 +1,3 @@
-/**
- * OpenCode 1.18.31 over `opencode acp`, recorded — driven by the requests
- * this adapter encodes, through its own `encode` and `decode`, against a
- * fake OpenAI-compatible provider standing in for the model (so the
- * model's words are scripted; every OTHER line is the binary's own). Three
- * tapes; each line says who wrote it (`from: "tend"` is a line the adapter
- * encoded or replied, `from: "opencode"` one the binary printed). Working
- * directories are shortened to `/work/app`, the model list to five
- * entries, command descriptions to their head, session ids to a stable
- * spelling; nothing else is edited.
- *
- * `OPENCODE_TAPE` — a first session: the probe's handshake (`initialize`,
- * `session/new`), a plain turn, a Bash behind a permission request allowed
- * once (the tool ran, the model read its output), the same rejected (the
- * tool failed with the program's own sentence and the turn ended), a Write
- * whose approval was given and whose `fs/write_text_file` request Tend
- * refused (the program wrote the file itself), a model set and a model
- * refused, the mode set to plan and back, a `/compact` (the program called
- * the model with no tools and spoke the summary as an agent message), a
- * cancelled turn, a turn cancelled while its permission request stood (the
- * adapter answered it cancelled), and a prompt carrying an image and a
- * resource link.
- *
- * `OPENCODE_LOAD_TAPE` — a second process opening the same session by the
- * id the first spoke through `resume`: `initialize` then `session/load`,
- * which replays the whole history as chunks before it answers, then one
- * more turn.
- *
- * `OPENCODE_LOST_TAPE` — a process asked to load a session id the program
- * has no record of: the load is refused. (Recorded while the adapter then
- * started a new session; its lines past the refusal are that old answer's,
- * and the adapter now refuses the revive instead and keeps the session.)
- */
 
 export type OpencodeTapeLine = { readonly from: "tend" | "opencode"; readonly line: Record<string, unknown> }
 

@@ -1,4 +1,3 @@
-/** Durable, bounded abuse window for a hibernating relay Durable Object. */
 
 import { sha256Hex } from "../../packages/protocol/src/frames"
 import type { WorkerFenceStorage } from "./ownership-fence-worker"

@@ -1,18 +1,4 @@
 import type { Timers } from "../../../protocol/src/timers"
-/**
- * The board stream, decoded (§7): hello, status, then snapshots.
- *
- * Decoding is strict on the envelope — every named key accepted, everything
- * else refused — and exactly the opaque values are exempt: a station's
- * `draw` and both card slots travel untouched, because Tend carries them
- * and never reads them. Refusal is loud: a failing line surfaces a labeled
- * decode error naming the path, never a silent skip.
- *
- * Two failures wear different faces on purpose. A malformed line is
- * corruption — worth reconnecting for. A well-formed `hello` carrying a
- * different build id is skew — reconnecting cannot fix it, and the one
- * thing that can (replace the daemon) is the shell's move, not ours.
- */
 
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../boards/src/board-geometry"
@@ -45,10 +31,7 @@ const PROTOCOL_VERSION = 1
 
 export interface BoardStreamHandlers {
   readonly onSnapshot: (snapshot: TendBoardSnapshot) => void
-  /** A line this decoder refuses. Truncation identifies a transport ending
-   *  mid-record, so clients can recover without accepting invalid data. */
   readonly onProtocolFailure: (detail: string, kind?: "invalid-data" | "truncated") => void
-  /** A healthy daemon of a different Tend. Retrying cannot change it. */
   readonly onBuildSkew: (buildId: string) => void
   readonly onClosed: () => void
 }
@@ -60,14 +43,6 @@ export interface BoardStreamConsumer {
 
 class Refusal extends Error {}
 
-/* refuse and the expect* helpers below also live in src/state-document.ts,
-   deliberately unshared: the loops are trivial, and what differs is the
-   point — here a refusal throws a catchable `Refusal` routed to
-   onProtocolFailure, there a boot-stopping Error. wire-vocabulary.ts cannot
-   host them without breaking its own no-behavior rule: throwing is a
-   decision about what happens next. The explicit annotation is what lets a
-   `refuse(...)` branch end control flow for the checker — without it, every
-   guard would need a cast behind it. */
 const refuse: (detail: string) => never = (detail) => {
   throw new Refusal(detail)
 }
@@ -210,8 +185,6 @@ const decodeConversation = (
 const decodeSession = (value: unknown, where: string): TendBoardSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  /* `conversation` absent = terminal; `subtitle` and `refs` are the SDK's
-     identity lines (`rename(id, { displayName, subtitle, refs })`). */
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
@@ -249,9 +222,6 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
     ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) } : {}),
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId, `${where}.parentId`) } : {}),
-    /* The remembered desk (DK-08): checked for being a string, and for
-       nothing else. Reading a field of it here is the one thing this
-       decoder must not do — the shape belongs to the desk that wrote it. */
     ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrueWith(record.unlisted, `${where}.unlisted`, refuse) } : {}),
   }
@@ -401,13 +371,7 @@ const decodeMachinePin = (
 
 const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
-  /* A daemon built before the Inbox feed was removed still sends `inbox`;
-     it is dropped unread rather than refusing that daemon's whole snapshot
-     (the phone and the daemon need not ship in one build). */
   const { inbox: _retiredInbox, ...record } = value
-  /* The pin list is the reading daemon's own fact, so it is optional on the
-     envelope rather than on the board: a daemon that keeps no ledger sends
-     no key, and the board it draws simply carries no pins. */
   expectKeys(record, ["revision", "stations"], ["machinePins", "composer"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
@@ -481,8 +445,6 @@ export const createBoardStreamConsumer = (
 
     const type = expectString(record.type, "type")
     if (type === "keepalive") {
-      /* A quiet stream saying it is still there — the away link's edge
-         would otherwise close it. Nothing to draw. */
       expectExactKeys(
         record,
         ["protocolVersion", "daemonInstanceId", "streamId", "sequence", "type"],
@@ -556,12 +518,6 @@ export const createBoardStreamConsumer = (
   }
 }
 
-// ---------------------------------------------------------------------------
-// The byte framing every transport shares: NDJSON off a byte stream — fatal
-// UTF-8, a bounded pending line, a newline after every record — into the
-// wire consumer above. The native shell's channel and the phone's `fetch`
-// body both hand bytes here; neither frames on its own.
-// ---------------------------------------------------------------------------
 
 
 export interface BoardStreamByteConsumer {

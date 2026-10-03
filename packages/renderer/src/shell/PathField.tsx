@@ -9,16 +9,9 @@ interface PathFieldProps {
   readonly defaultValue: string
   readonly disabled: boolean
   readonly suggest?: DirectorySuggestionsPort
-  /** The value as it changes — typed or picked — for an owner that acts on
-   *  it before any blur (the New station… press, CB-01). Optional: the
-   *  settings form reads its fields on blur and needs no hand here. */
   readonly onChange?: (value: string) => void
 }
 
-/* Path input with a suggestion popover on the kit's tokens (replaces the
-   native datalist, which renders OS chrome). Combobox pattern: arrows move
-   the active option, Enter picks it, Escape closes the popover without
-   reaching the shell's window-level Escape handler. Utilities only. */
 export function PathField({
   label,
   name,
@@ -53,7 +46,6 @@ export function PathField({
         setActiveIndex(-1)
       })
       .catch(() => {
-        // Suggestions are a typing aid; an unreadable directory offers none.
       })
   }
 
@@ -63,13 +55,6 @@ export function PathField({
     close()
   }
 
-  /* Native listener instead of React onKeyDown: React's delegated keydown
-     never dispatches for input targets under happy-dom, and a native
-     handler also lets Escape stop before the shell's window listener.
-
-     Layout, not passive: this closure reads `open`, `options` and
-     `activeIndex` from the render that attached it, so it has to be replaced
-     in the same beat the popover appears. */
   useLayoutEffect(() => {
     const input = inputRef.current
     if (input === null) return
@@ -94,8 +79,6 @@ export function PathField({
         event.stopPropagation()
         close()
       } else if (event.key === "Tab") {
-        // Shell-style completion: fill the active (or first) suggestion and
-        // keep focus in the field so typing can continue.
         event.preventDefault()
         pick(options[activeIndex >= 0 ? activeIndex : 0]!)
       }

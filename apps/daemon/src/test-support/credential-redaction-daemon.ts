@@ -1,7 +1,5 @@
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
-/** Private process runner for the credential redaction proof: a real daemon
- * whose log is bound to its state directory the way the sidecar binds it. */
 import { join } from "node:path"
 import { createStationChangeLog } from "../stations/station-change-log"
 import { startStationHosting } from "../stations/station-hosting"

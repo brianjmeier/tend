@@ -1,4 +1,3 @@
-/** Internal source custody for program adapters Tend carries in its daemon. */
 
 import { constants, realpathSync } from "node:fs"
 import {
@@ -48,14 +47,9 @@ exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_direc
 export type MaterializedProgramAdapters = {
   readonly binDirectory: string
   readonly piExtensionPath: string
-  /** The `tend-board` skill directory the shim hands Pi with `--skill`. */
   readonly boardSkillDirectory: string
 }
 
-/** The launch-side half of the shim handshake above: PI_SHIM demands exactly
- *  `PATH == "<binDirectory>:<parent>"` with `TEND_PI_PARENT_PATH == parent`,
- *  so the sandwich is built and validated here, beside the text it must
- *  satisfy. Refusal gates every spawn that would carry the shim. */
 export type ProgramAdapterPathPolicy = {
   environmentFor(parentPath: string | undefined): {
     PATH: string
@@ -178,8 +172,6 @@ const hasExactPrivateContents = async (
 
 export const materializeProgramAdapters = async (options: {
   readonly stateDirectory: string
-  /** How to re-enter this daemon as the CLI (`cliLaunchForThisProcess`);
-   *  absent, no `tend` launcher is written. */
   readonly cliLaunch?: readonly string[]
 }): Promise<MaterializedProgramAdapters> => {
   const directory = join(options.stateDirectory, "program-adapters-v1")
@@ -194,8 +186,6 @@ export const materializeProgramAdapters = async (options: {
   if (!(await hasExactPrivateContents(piShimPath, PI_SHIM, 0o700))) {
     await writeOwnerFile(piShimPath, PI_SHIM, 0o700)
   }
-  /* The board skill beside the extension: the shim names it, so every
-     conversation Tend spawns knows the board — no profile edit required. */
   const skillsDirectory = join(directory, "skills")
   const boardSkillDirectory = join(skillsDirectory, TEND_BOARD_SKILL_NAME)
   await ensurePrivateDirectory(skillsDirectory)
@@ -210,9 +200,6 @@ export const materializeProgramAdapters = async (options: {
   if (!(await hasExactPrivateContents(pairingPath, TEND_PAIRING_SKILL, 0o600))) {
     await writeOwnerFile(pairingPath, TEND_PAIRING_SKILL, 0o600)
   }
-  /* `tend` beside `pi`: the agent's hands and the shell's, one launcher. The
-     adapter reaches it by this path; the pi shim resets PATH, so it is
-     never found by name. */
   if (options.cliLaunch !== undefined) {
     const tendLauncherPath = join(binDirectory, "tend")
     const launcher = cliLauncherScript(options.cliLaunch)
@@ -223,13 +210,9 @@ export const materializeProgramAdapters = async (options: {
   return { binDirectory, piExtensionPath, boardSkillDirectory }
 }
 
-/**
- * A daemon-start assertion makes the embedded bytes a live sidecar dependency,
- * not an accessor a bundler may discard as unused.
- */
 export const assertEmbeddedProgramAdapterSources = () => {
   if (
-    !pi.source.includes("TEND_PI_PROGRAM_ADAPTER_V1") ||
+    pi.file !== "apps/daemon/src/agents/pi-extension.ts" ||
     !pi.source.includes("export default createTendPiExtension({")
   ) {
     throw new Error("The embedded Pi program adapter source is unavailable.")

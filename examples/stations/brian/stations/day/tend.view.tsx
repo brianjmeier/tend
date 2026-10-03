@@ -22,46 +22,35 @@ import type { DrawnReach } from "./assistant-reach";
 import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDayProposal, type DrawnDoubled, type DrawnNeedsYou, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMeetings, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted stations; this view keeps only selection, menus, and gestures. */
 
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
 
 type Pressed = { readonly id: string; readonly menu: readonly DrawnMenuItem[]; readonly at: { readonly x: number; readonly y: number } };
-/** A ⋯ entry that is a choice, its options standing where its menu stood. */
 type Choosing = { readonly id: string; readonly label: string; readonly action: string; readonly choice: DrawnChoice; readonly at: { readonly x: number; readonly y: number } };
-/** A pointer held down on empty time: the instant it went down on, the empty time around it, where it went down on the screen, and whether it has moved far enough to be a drag. */
 type Drag = { readonly from: number; readonly empty: Span; readonly y: number; readonly isDragging: boolean };
 
-/** A block held by the pointer: which one, by its body or one edge, the instant and screen height it was picked up at, whether it has moved far enough to be carried, and where it would land. */
 type Carry = { readonly id: string; readonly title: string; readonly state: LifeState; readonly span: Span; readonly edge: Handle; readonly from: number; readonly y: number; readonly isCarrying: boolean; readonly to: Span };
 type Handle = "move" | "start" | "end";
 
 const NO_DRAG: Drag = { from: 0, empty: NO_SPAN, y: 0, isDragging: false };
 const NO_CARRY: Carry = { id: "", title: "", state: "resting", span: NO_SPAN, edge: "move", from: 0, y: 0, isCarrying: false, to: NO_SPAN };
 const DRAG_SLOP_PX = 4;
-/** Two lines of a row and the band's border: a block shorter than this stands on one line. */
 const TWO_LINES_PX = 48;
 const OUTSIDE_EMPTY_TIME = "[data-block], [data-group], [data-planned-worker], [data-meeting], [data-draft], [data-carry], button, input";
 const OUTSIDE_A_CARRY = "button, input, [role='menu']";
-/* A worker row inside a block opens itself; a double-click there is not the block's. */
 const OUTSIDE_A_BLOCK_OPEN = "button, input, [role='button'], [role='menu']";
 const assistantSessionOf = (answer: object): string => {
 	if (!("id" in answer) || typeof answer.id !== "string") throw new Error("Day returned no assistant session.");
 	return answer.id;
 };
 const OPEN_ITS_WORKERS = "Open its workers";
-/** The hop to the assistant about one thing on the page — never named like the station's own Talk to Day (DAY-09). */
 const ASK_DAY = "Ask Day about this";
-/** Every section of the page shares the rail's left edge: the hour gutter and its gap (DAY-09). */
 const PAGE_EDGE = "ml-[60px] phone:ml-0";
-/** A Goal or north line: its words on the left edge every row title stands on. */
 const LINE = "border-b border-line py-[6px] pl-[38px] pr-[10px]";
-/* DAY-09: a rail with nothing on it is only a place to cut into, so its hours stand closer. */
 const EMPTY_HOUR_PX = 48;
 const EDGE = "absolute inset-x-0 z-10 h-[6px] cursor-ns-resize";
 const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
 
-/** A field's keys: ↵ commits, esc leaves — esc stops there so nothing above it closes too. */
 const keysOf = (enter: () => void, escape: () => void) => (event: ReactKeyboardEvent) => {
 	if (event.key === "Enter") {
 		event.preventDefault();
@@ -77,12 +66,10 @@ const keysOf = (enter: () => void, escape: () => void) => (event: ReactKeyboardE
 const NONE = -1;
 const MOVES: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
 
-/** Where ↑ or ↓ leaves the selection: down to the last match at most, up past the first back to his own words. */
 const movedOf = (key: string, selected: number, count: number): number => Math.min(Math.max(selected + (MOVES[key] ?? 0), NONE), count - 1);
 
 const isMove = (key: string): boolean => key in MOVES;
 
-/** The selection among the matches under a field: none until ↓ moves it, cleared as he types again. */
 const useSelection = (count: number) => {
 	const [selected, setSelected] = useState(NONE);
 	const move = (event: ReactKeyboardEvent) => {
@@ -92,10 +79,8 @@ const useSelection = (count: number) => {
 	return { selected, select: setSelected, clear: () => setSelected(NONE), move };
 };
 
-/** A press on a match leaves the field its focus: a click only selects. */
 const keepFieldFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
-/** The published items that match what is typed, listed under the field ⌘K-style: what leads each (its key, or what a project was published as) and its title. */
 function Matches({ matches, selected, onSelect }: { readonly matches: readonly DrawnName[]; readonly selected: number; readonly onSelect: (index: number) => void }) {
 	if (matches.length === 0) return null;
 	return (
@@ -122,17 +107,14 @@ const IN_A_FIELD = "input, textarea, [contenteditable='true'], [contenteditable=
 
 const isInAField = (event: KeyboardEvent): boolean => event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
 
-/** What the page asks before the next undo (Brian, 2026-10-01: taking back a retrospective's Take); empty when it asks nothing. */
 const undoAsksOf = (draw: DayDrawLike | null): string => (draw === null || draw.undoAsks === undefined ? "" : draw.undoAsks);
 
-/** The step a key asks for: ⌘Z undo, ⌘⇧Z redo (ctrl off a Mac); none for any other key, or in a field. */
 const historyStepOf = (event: KeyboardEvent): string => {
 	const isHistoryKey = event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.altKey;
 	if (!isHistoryKey || isInAField(event) || event.defaultPrevented) return "";
 	return event.shiftKey ? "redo" : "undo";
 };
 
-/** Keys heard while the page is where they land — on it, or on nothing else — each handed to `act` as the action `actionOf` reads from it. */
 const usePageKeys = (page: { readonly current: HTMLElement | null }, actionOf: (event: KeyboardEvent) => string, act: (action: string) => void): void => {
 	useEffect(() => {
 		const key = (event: KeyboardEvent) => {
@@ -148,17 +130,14 @@ const usePageKeys = (page: { readonly current: HTMLElement | null }, actionOf: (
 	});
 };
 
-/** ⌘⇧W asks for Wrap up (ctrl off a Mac); nothing in a field. */
 const wrapUpKeyOf = (event: KeyboardEvent): string => {
 	const isWrapUpKey = event.key.toLowerCase() === "w" && (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
 	if (!isWrapUpKey || isInAField(event) || event.defaultPrevented) return "";
 	return "wrapUp";
 };
 
-/** The act a letter asks of the row selected: P parks, L moves to Later; none with a modifier held, or in a field. */
 const ROW_KEYS: Readonly<Record<string, string>> = { p: "park", l: "later" };
 
-/** ↵ on the page opens the selected block's Workers, as a double-click on it does. */
 const openKeyOf = (event: KeyboardEvent): string => {
 	if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || isInAField(event) || event.defaultPrevented) return "";
 	return (event.target as Element).closest(OUTSIDE_A_BLOCK_OPEN) === null ? "openWorkers" : "";
@@ -169,11 +148,9 @@ const rowActionOf = (event: KeyboardEvent): string => {
 	return ROW_KEYS[event.key.toLowerCase()] ?? "";
 };
 
-/** The act or step just done, named in the corner with the press that walks back from it; one let go stays gone until the next. */
 function Corner({ corner, walk }: { readonly corner: DrawnCorner; readonly walk: (action: string) => void }) {
 	const [letGo, setLetGo] = useState("");
 	const timers = useTimers();
-	/* The needs-you rulings: an ended land's line leaves by itself; its row stays in Needs you. */
 	useEffect(() => {
 		if (corner.fades !== true || corner.key === "") return;
 		const timer = timers.setTimeout(() => setLetGo(corner.key), CORNER_FADES_MS);
@@ -192,7 +169,6 @@ const pickOf = (match: DrawnName): Pick => ({ kind: match.kind, id: match.id });
 
 type Cut = (name: string, item: { readonly item?: Pick }) => void;
 
-/** The block being cut: its span on the rail and the one field it asks for, its name, with what matches it listed under. ↵ cuts it by the match selected, else by his words; ↵ with no name does nothing; esc or leaving the field takes it away. */
 function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; readonly label: string; readonly names: readonly DrawnName[]; readonly onCut: Cut; readonly onCancel: () => void }) {
 	const [name, setName] = useState("");
 	const matches = matchesOf(names, name);
@@ -232,7 +208,6 @@ function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; r
 
 const northKeyOf = (north: DrawnNorth): string => `${north.scope.kind}:${north.scope.id}`;
 
-/** A Goal edits by its own id; the optional repository is station, not identity. */
 function GoalLine({ goal, controls }: { readonly goal: DrawnGoal; readonly controls: Controls }) {
 	const [draft, setDraft] = useState<string | null>(null);
 	const key = controlKey("reviseGoal", goal.id);
@@ -324,7 +299,6 @@ function AddGoal({ controls, repositories }: { readonly controls: Controls; read
 	);
 }
 
-/** A scope's north: the scope in the eyebrow, the line, when it was agreed, and ✎ — the one act, which turns the line into its own field in place. ↵ agrees, esc or leaving puts the line back. */
 function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly controls: Controls }) {
 	const [draft, setDraft] = useState<string | null>(null);
 	const key = controlKey("agreeNorth", northKeyOf(north));
@@ -365,7 +339,6 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 
 const TONE_TEXT: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
 
-/** A north a worker proposed: `Proposed · <scope>` in the eyebrow, the line, when it came and from which block, the ticket it suggests under it, ✓ to agree it and ⋯ — Edit turning the line into its own field in place, prefilled (↵ agrees Brian's words, esc puts the proposal back), the rest asking the daemon for this proposal. */
 function ProposalLine({ proposal, controls }: { readonly proposal: DrawnProposal; readonly controls: Controls }) {
 	const [draft, setDraft] = useState<string | null>(null);
 	const [moreAt, setMoreAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
@@ -537,7 +510,6 @@ function GoalProposalLine({ proposal, goals, repositories, controls }: { readonl
 		: <ApprovedGoalProposalLine proposal={proposal} controls={controls} />;
 }
 
-/** The north being written; `isPicked` once its name and id were taken from a published project. */
 type Adding = { readonly kind: ScopeKind; readonly name: string; readonly id: string; readonly line: string; readonly isPicked: boolean };
 type Written = { readonly scope: Scope; readonly line: string };
 
@@ -545,7 +517,6 @@ const EMPTY_NORTH: Adding = { kind: "project", name: "", id: "", line: "", isPic
 const isProject = (name: DrawnName): boolean => name.kind === "project";
 const KIND_OPTIONS = SCOPE_KINDS.map((kind) => ({ value: kind, label: kind }));
 
-/** The first north for a scope, drawn as an empty north line in place: the scope's kind, its name and id, then the line. A project's name lists the published projects that match under it; ↑↓ ↵ takes one's name and id. ↵ agrees the north when all three are written; esc or leaving the line abandons it. */
 function NorthDraft({ names, onAgree, onAbandon }: { readonly names: readonly DrawnName[]; readonly onAgree: (written: Written) => void; readonly onAbandon: () => void }) {
 	const [adding, setAdding] = useState<Adding>(EMPTY_NORTH);
 	const written: Written = { scope: { kind: adding.kind, id: adding.id.trim(), name: adding.name.trim() }, line: adding.line.trim() };
@@ -598,7 +569,6 @@ function NorthDraft({ names, onAgree, onAbandon }: { readonly names: readonly Dr
 	);
 }
 
-/** The foot of the norths: + while nothing is being added, the empty north line while it is, and what the daemon refused. */
 function AddNorth({ names, controls }: { readonly names: readonly DrawnName[]; readonly controls: Controls }) {
 	const [isAdding, setIsAdding] = useState(false);
 	const key = controlKey("agreeNorth", "new");
@@ -621,7 +591,6 @@ function AddNorth({ names, controls }: { readonly names: readonly DrawnName[]; r
 	);
 }
 
-/** The lead press: a bare glyph styled like ⋯, the word in its tooltip; one that waits on its story is disabled, the reason in its place. */
 const leadOf = (id: string, press: DrawnPress | null, controls: Controls): ReactNode | undefined => {
 	if (press === null) return undefined;
 	const key = controlKey(press.action, id);
@@ -629,7 +598,6 @@ const leadOf = (id: string, press: DrawnPress | null, controls: Controls): React
 	return <IconButton name={press.icon} label={press.label} size={13} box={24} busy={controls.state(key).busy === true} {...waiting} onClick={() => controls.run(key, press.action, press.action === "back" ? {} : { id })} />;
 };
 
-/** A ⋯ entry as the kit draws it: disabled with its reason while its story is not built. */
 const waitingOf = (item: DrawnMenuItem): { readonly disabled?: boolean; readonly title?: string } => (item.reason === undefined ? {} : { disabled: true, title: item.reason });
 
 const NO_SETTINGS = "This Tend lists no settings for Day.";
@@ -642,7 +610,6 @@ const calendarChoicesOf = (answer: object): CalendarChoice[] => {
 	return answer.calendars as CalendarChoice[];
 };
 
-/** Day's calendars, in its settings (DAY-09): what its connection reads, listed as the sheet opens; a box shows its tick at once and takes effect as Day saves it, put back with the reason when Day refuses. */
 function DayCalendars({ selected, connection, dispatch }: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined; readonly dispatch: Dispatch }) {
 	const [choices, setChoices] = useState<CalendarChoice[]>([]);
 	const [asked, setAsked] = useState<readonly string[] | null>(null);
@@ -667,7 +634,6 @@ function DayCalendars({ selected, connection, dispatch }: { readonly selected: r
 	return <CalendarPicker selected={shown} choices={choices} busy={isLoading} error={error} onToggle={toggle} onRefresh={load} {...(connection === undefined ? {} : { connection })} />;
 }
 
-/** Day's own settings, the sheet every station draws, in place under the header, then its calendars, what its assistant may do and the meetings it reads by itself: Save hands the values to the stage and puts the sheet away; what the stage refused stands on it. Opened onto a section, it brings that section into view. */
 function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {
 	const [isSaving, setIsSaving] = useState(false);
 	const [refusal, setRefusal] = useState("");
@@ -675,7 +641,6 @@ function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, on
 	useEffect(() => {
 		if (focus === DAY_OPENS.calendars) sheet.current?.querySelector("[data-calendar-picker]")?.scrollIntoView({ block: "start" });
 	}, [focus]);
-	/* The phone draws the settings form as a sheet over everything: there it opens from its own press and puts itself away onto the sections, never the whole page. */
 	const isPhone = useScreen().kind === "phone";
 	const [isFormOpen, setIsFormOpen] = useState(!isPhone);
 	const formDone = isPhone ? () => setIsFormOpen(false) : onClose;
@@ -709,7 +674,6 @@ function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, on
 const AFK_ACTION: Readonly<Record<DayDrawLike["afk"], string>> = { on: "afk", off: "back" };
 const NIGHT_ACTION: Readonly<Record<DrawnNight["mode"], string>> = { night: "night", day: "day" };
 
-/** A band's ⋯ as the kit draws it — the Wrap up band's, the AFK band's: an entry waiting on its story disabled with the reason, Settings (and Change the time) opening the settings sheet when the stage carries it, every other entry asking the daemon with nothing more. */
 const stationMenuOf = (menu: readonly DrawnMenuItem[], hasSettings: boolean, openSettings: () => void, run: (action: string) => void): MenuEntry[] =>
 	menu.map((item) => {
 		if (item.reason !== undefined) return { label: item.label, ...waitingOf(item) };
@@ -726,10 +690,8 @@ const childOf = (child: DrawnChild, more: More): RowProps => ({ name: child.titl
 
 const isWritten = (word: string): boolean => word !== "";
 
-/** A block on one line: its title, then its word and its state where the second line would have said them. */
 const oneLineOf = (props: RowProps, row: DrawnBlock): RowProps => ({ ...props, word: [row.word, row.headline].filter(isWritten).join(" · "), hand: undefined });
 
-/* A block's children stand under it as rows one level deep — always open, no fold: the design draws every ticket and every worker. */
 const rowOf = (row: DrawnBlock | DrawnWorker | DrawnLater, controls: Controls, more: More, owner = ""): RowProps => ({
 	name: row.title,
 	state: row.state,
@@ -759,12 +721,9 @@ function Block({ block, workers = [], controls, more, openWorker, depth = 0, isO
 }
 
 type PickUp = (block: DrawnBlock) => (event: ReactPointerEvent<HTMLElement>) => void;
-/** A click that selects the row it lands on — never one on a press inside it. */
 type Select = (id: string) => (event: { readonly target: EventTarget }) => void;
-/** A double-click on a block that opens its Workers (Q11) — never one on a press or a Worker row inside it. */
 type OpenWorkers = Select;
 
-/** While a pointer is held, the window's moves go to `move` and its release, or its loss, to `up`. */
 const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up: () => void): void => {
 	useEffect(() => {
 		if (!isHeld) return;
@@ -781,17 +740,14 @@ const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up
 
 const EDGE_SIDE = { start: "top-0", end: "bottom-0" } as const;
 
-/** A carryable edge, drawn only where the rail shows it. */
 function Edge({ edge, span, rail }: { readonly edge: "start" | "end"; readonly span: Span; readonly rail: DayDrawLike["day"]["rail"] }) {
 	return isOnRail(span[edge], rail) ? <div data-edge={edge} className={cx(EDGE, EDGE_SIDE[edge])} /> : null;
 }
 
-/** The tooltip a block wears while a double-click on it opens something. */
 const opensTitleOf = (workers: readonly DrawnWorker[]): string | undefined => (workers.some((worker) => worker.sessionId !== undefined) ? OPEN_ITS_WORKERS : undefined);
 
 const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"], hourPx: number): boolean => railSpanOf(span, rail, hourPx).height < TWO_LINES_PX;
 
-/** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
 function BlockBand({ block, workers, rail, hourPx, isCarried, isSelected, controls, more, openWorker, pickUp, select, openWorkers }: { readonly block: DrawnBlock; readonly workers: readonly DrawnWorker[]; readonly rail: DayDrawLike["day"]["rail"]; readonly hourPx: number; readonly isCarried: boolean; readonly isSelected: boolean; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select; readonly openWorkers: OpenWorkers }) {
 	const isOneLine = workers.length === 0 && isOneLineOf(block.span, rail, hourPx);
 	return (
@@ -838,7 +794,6 @@ function AllDayShelf({ allDay }: { readonly allDay: CalendarScreen["allDay"] }) 
 	</div>;
 }
 
-/** The wait before AFK starts, on the view's clock: begun as long ago as the draw says has passed, read once per draw. */
 function AfkTimeLeft({ prompt }: { readonly prompt: Extract<MeetingPromptDraw, { mode: "countdown" }> }) {
 	const timers = useTimers();
 	const stand: Stand = useMemo(() => ({ startedAt: timers.now() - (prompt.ms - prompt.leftMs), ms: prompt.ms }), [prompt.key, prompt.ms, prompt.leftMs, timers]);
@@ -859,7 +814,6 @@ function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDra
 	</div>;
 }
 
-/** A block the assistant proposed, on the rail where it would go (DAY-09): dashed until taken, Take its labelled press, Drop and Ask Day about this in its ⋯. */
 function ProposedBand({ proposal, span, controls, askDay }: { readonly proposal: DrawnDayProposal; readonly span: Span; readonly controls: Controls; readonly askDay: (compose: string) => void }) {
 	const isPhone = useScreen().kind === "phone";
 	const [moreAt, setMoreAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
@@ -882,11 +836,9 @@ function ProposedBand({ proposal, span, controls, askDay }: { readonly proposal:
 	);
 }
 
-/** The assistant's proposed blocks the rail holds: placed, and not yet over. */
 const railProposalsOf = (proposals: readonly DrawnDayProposal[], now: number): (DrawnDayProposal & { readonly span: Span })[] =>
 	proposals.filter((proposal): proposal is DrawnDayProposal & { readonly span: Span } => proposal.span !== null && proposal.span.end > now);
 
-/** Needs you without the proposed blocks the rail holds: each decision stands in one place (DAY-09). */
 const withoutRailProposals = (needs: DrawnNeedsYou, ids: ReadonlySet<string>): DrawnNeedsYou => {
 	const isOnRail = (row: DrawnNeedsYou["groups"][number]["rows"][number]): boolean => row.id === `proposal:${row.target}` && ids.has(row.target);
 	const groups = needs.groups.map((group) => ({ ...group, rows: group.rows.filter((row) => !isOnRail(row)) })).filter((group) => group.rows.length > 0);
@@ -894,7 +846,6 @@ const withoutRailProposals = (needs: DrawnNeedsYou, ids: ReadonlySet<string>): D
 	return { total: rows.length, newCount: rows.filter((row) => row.isNew).length, groups };
 };
 
-/** Overlapping personal and Worker blocks share one band on the one clock. */
 function GroupBand({ group, label, rail, carried, selected, controls, more, openWorker, pickUp, select, openWorkers, afkOn }: { readonly group: PlannedGroup; readonly label: string; readonly rail: DayDrawLike["day"]["rail"]; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select; readonly openWorkers: OpenWorkers; readonly afkOn: boolean }) {
 	return (
 		<TimeBand span={group.span} data-planned-band="" data-span-hours={(group.span.end - group.span.start) / 3_600_000} data-group={group.id} className="min-h-fit">
@@ -920,10 +871,8 @@ function GroupBand({ group, label, rail, carried, selected, controls, more, open
 
 const WRAP_UP_BAND = "border-transparent bg-paper-deep shadow-none";
 
-/** A headline standing as a row's name: its first letter capitalised. */
 const sentenceOf = (headline: string): string => headline.charAt(0).toUpperCase() + headline.slice(1);
 
-/** A band's worded pill: its one-off, waiting with the reason when its story has not landed. */
 function BandPill({ press, controls, touch = false }: { readonly press: DrawnPress; readonly controls: Controls; readonly touch?: boolean }) {
 	const waiting = press.reason === undefined ? {} : { disabled: true, title: press.reason };
 	return (
@@ -933,7 +882,6 @@ function BandPill({ press, controls, touch = false }: { readonly press: DrawnPre
 	);
 }
 
-/** The Wrap up band across both lanes, as the meeting band stands: what it will do as its name, the time, the worded pill with the sunset — a band's one-off, its name said once (DAY-09) — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
 function WrapUpBand({ band, goodNight, controls, onMore }: { readonly band: DrawnWrapUp; readonly goodNight: DrawnPress; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
 	const phone = useScreen().kind === "phone";
 	if (phone) {
@@ -952,7 +900,6 @@ function WrapUpBand({ band, goodNight, controls, onMore }: { readonly band: Draw
 	return <div data-wrap-up="" className={cx(PAGE_EDGE, "mt-2 overflow-hidden rounded-card border", WRAP_UP_BAND)}>{row}</div>;
 }
 
-/** The band while AFK is on, above the lanes: since when, what it means, Back as its worded pill — a band's one-off — and ⋯ holding what later stories fill. */
 function DoubledBand({ band, controls, onMore }: { readonly band: DrawnDoubled; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
 	const phone = useScreen().kind === "phone";
 	return (
@@ -966,10 +913,8 @@ function DoubledBand({ band, controls, onMore }: { readonly band: DrawnDoubled; 
 	);
 }
 
-/** The acts a row's presses dispatch, whose refusals stand under it. */
 const actionsOf = (row: DrawnBlock | DrawnLater): string[] => [...(row.press === null ? [] : [row.press.action]), ...row.menu.filter((item) => item.href === undefined).map((item) => item.action)];
 
-/** What the daemon refused of a row's presses, said in place. */
 function RowRefusals({ row, controls }: { readonly row: DrawnBlock | DrawnLater; readonly controls: Controls }) {
 	return (
 		<>
@@ -978,7 +923,6 @@ function RowRefusals({ row, controls }: { readonly row: DrawnBlock | DrawnLater;
 	);
 }
 
-/** Later: a plate under the rail that folds, a row per thing on the radar, each selected by a click. Its fold is the page's, so a line of Log can open it onto the row it names. */
 function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }: { readonly rows: readonly DrawnLater[]; readonly selected: string; readonly isOpen: boolean; readonly onToggle: () => void; readonly controls: Controls; readonly more: More; readonly select: Select }) {
 	if (rows.length === 0) return null;
 	return (
@@ -998,7 +942,6 @@ function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }
 	);
 }
 
-/** A press to another planning day of Log: a bare glyph, the day in its tooltip, disabled saying why where there is none. */
 function DayStep({ step, icon, onDay, busy }: { readonly step: DrawnLogStep; readonly icon: "chevron_l" | "chevron_r"; readonly onDay: (day: string) => void; readonly busy: boolean }) {
 	const waiting = step.reason === undefined ? {} : { disabled: true, reason: step.reason };
 	return <IconButton name={icon} label={step.label} size={13} box={24} busy={busy} {...waiting} onClick={() => onDay(step.day)} />;
@@ -1006,8 +949,6 @@ function DayStep({ step, icon, onDay, busy }: { readonly step: DrawnLogStep; rea
 
 const LOG_LINE = "grid h-[26px] touch:min-h-11 items-center gap-[10px] rounded-press pl-[10px] text-note";
 
-/** A Log line with one available reference opens it directly. A future line
- * with several actions can keep a menu. */
 function LogLine({ line, isSelected, more, select, open }: { readonly line: DrawnLogLine; readonly isSelected: boolean; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void }) {
 	const [readingOpen, setReadingOpen] = useState(false);
 	const hasDetail = line.reading !== undefined || line.checkerReason !== undefined;
@@ -1032,7 +973,6 @@ function LogLine({ line, isSelected, more, select, open }: { readonly line: Draw
 	);
 }
 
-/** Log, the record: a plate beside Later with today's count, folded until its chevron — the Open glyph — expands it in place into one list, the filters across its top and the day it shows between the presses to the days either side. */
 function LogPlate({ log, selected, more, select, open, onDay, busy, failure, openRequest }: { readonly log: DrawnLog; readonly selected: string; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void; readonly onDay: (day: string) => void; readonly busy: boolean; readonly failure: string; readonly openRequest: number }) {
 	const [isOpen, setIsOpen] = useState(false);
 	useEffect(() => { if (openRequest > 0) setIsOpen(true); }, [openRequest]);
@@ -1067,10 +1007,8 @@ function LogPlate({ log, selected, more, select, open, onDay, busy, failure, ope
 	);
 }
 
-/** A target that brings a thing into view without selecting a row of the plan. */
 const UNSELECTED_TARGETS: readonly DrawnTarget["kind"][] = ["north", "goal", "proposal", "goalProposal", "catchUp"];
 
-/** Where a thing a line of Log names stands on the page. */
 const TARGET_SELECTOR: Readonly<Record<DrawnTarget["kind"], (id: string) => string>> = {
 	block: (id) => `[data-block="${id}"], [data-member="${id}"], [data-outside-block="${id}"], [data-planned-worker="${id}"], [data-foot-worker="${id}"]`,
 	later: (id) => `[data-later-row="${id}"]`,
@@ -1097,10 +1035,8 @@ function Worker({ worker, controls, more, openWorker, owner = "", selected = "",
 	);
 }
 
-/* The kit Row's hand line speaks only muted or ink; a warned headline is recoloured from its wrapper, under the shell's width variants (0,3,0). */
 const HAND_TONE: Readonly<Record<Tone, string>> = { bad: "[&_[data-hand]]:text-red", warn: "[&_[data-hand]]:text-amber", ok: "[&_[data-hand]]:text-green", none: "" };
 
-/** Tonight's list (slice 8): a plate like Later's, a row per thing Brian agreed for the night, its state word leading the line — Waiting, Running, Held, Done, Not started — and Remove from Tonight in its ⋯. */
 function TonightPlate({ rows, controls, more }: { readonly rows: readonly DrawnTonight[]; readonly controls: Controls; readonly more: More }) {
 	const [isOpen, setIsOpen] = useState(true);
 	if (rows.length === 0) return null;
@@ -1139,7 +1075,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			await dispatch("standDoubleAnswer", claimId === undefined ? {} : { claimId });
 		} catch (error) { setCatchUpError(messageOf(error)); }
 	};
-	/** Change (plan v35): the answer reviewed, then its worker opened with the question and the answer quoted — nothing sent. */
 	const changeDouble = async (row: DrawnCatchUpRow) => {
 		setCatchUpError("");
 		try {
@@ -1215,7 +1150,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [pressed, setPressed] = useState<Pressed | null>(null);
 	const [bandAt, setBandAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
 	const [doubledAt, setDoubledAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
-	/** The settings sheet, by the section it was opened onto; null while it is away. */
 	const [configuring, setConfiguring] = useState<string | null>(null);
 	const settings = stage?.settings;
 	const [openRefusal, setOpenRefusal] = useState("");
@@ -1226,7 +1160,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	};
 	const openCalendars = () => openSettings(DAY_OPENS.calendars);
 	const [assistantRefusal, setAssistantRefusal] = useState("");
-	/** Talk to Day: the daemon finds or starts the one assistant, and it opens beside the page — the first time each day its composer holding the planning words Day suggests, never sent. */
 	const talkToDay = async () => {
 		setAssistantRefusal("");
 		try {
@@ -1295,7 +1228,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		return () => observer.disconnect();
 	}, [draw, onlyNeeds, isTodayOpen]);
 	const [isLaterOpen, setIsLaterOpen] = useState(true);
-	/** A thing on the page a line of Log names: selected, Later opened onto it, and brought into view once it is drawn. */
 	const openTarget = (target: DrawnTarget) => {
 		if (target.kind === "worker") { stage?.openSession?.(target.id, "beside"); return; }
 		if (target.kind === "report") { void showReport(target.id); return; }
@@ -1305,14 +1237,12 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR[target.kind](target.id))?.scrollIntoView({ block: "nearest" }));
 	};
 	const [hopRefusal, setHopRefusal] = useState("");
-	/** Talk to Day about something on the page (v3 §3): the assistant opens beside, its composer holding the words, nothing sent. */
 	const talkToDayAbout = async (text: string) => {
 		setHopRefusal("");
 		try {
 			stage?.openSession?.(assistantSessionOf(await dispatch("talkToDayAbout", { text })), "beside", { compose: text });
 		} catch (error) { setHopRefusal(messageOf(error)); }
 	};
-	/** Talk to the double (needs-you rulings): Day re-grants it for this one claim when its window closed, then it opens beside, its composer holding the words, nothing sent. */
 	const talkToDouble = async (to: Extract<Hop["to"], { kind: "double" }>, compose: string) => {
 		setHopRefusal("");
 		try {
@@ -1329,7 +1259,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		href: (to) => openOutside(openExternal, to.href),
 		station: (to) => stage?.openStation?.(to.stationId),
 	};
-	/** A hop opens where it lands, its composer pre-filled and never sent; one to an agent that is gone does nothing. */
 	const openHop = (hop: Hop) => {
 		if (hop.reason !== undefined) return;
 		(HOPS[hop.to.kind] as (to: Hop["to"], compose: string) => void)(hop.to, hop.compose);
@@ -1474,7 +1403,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const shownMeetings = onlyNeeds ? [] : draw.calendar.meetings;
 	const assistant = draw.assistant ?? NO_DRAWN_ASSISTANT;
 	const night = draw.night ?? NO_DRAWN_NIGHT;
-	/* Ruling 19: while Good night waits on AFK, the rail's Night is shut and says why. */
 	const nightWaits = night.mode === "day" ? night.goodNight.reason : undefined;
 	const isShut = (mode: DrawnNight["mode"]): boolean => mode === "night" && nightWaits !== undefined;
 	const railModes = NIGHT_MODES.map((mode) => isShut(mode.value) ? { ...mode, disabled: { reason: nightWaits! } } : mode);

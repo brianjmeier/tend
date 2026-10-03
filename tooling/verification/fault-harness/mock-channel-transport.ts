@@ -1,24 +1,3 @@
-/**
- * An in-process daemon behind the channel client's one seam — the `fetch`
- * it speaks to a Unix socket with — that can be told to fail the way a
- * forwarded socket fails in the field (Zed's `transport/mock.rs` pattern):
- *
- * - `simulateDisconnect()`: every open stream errors as a reset socket and
- *   every later connect is refused until `restore()`.
- * - `stallHeaders()`: a connect is accepted and its response head never
- *   comes — the tunnel that took the connect and wedged.
- * - `stallBody()`: the head comes, the body says hello, then nothing —
- *   the half-dead tunnel that is silent forever.
- * - `dropHello()`: the body opens with the status line and no hello — a
- *   peer speaking, and speaking wrong.
- * - `changeAddress(next)`: the daemon now listens elsewhere; a client that
- *   still holds the old path finds nothing there (the forward that moved).
- *
- * Nothing here re-implements the client: the real `createDaemonChannelClient`
- * reads these bytes through its real decoder and deadlines, the real
- * supervisor drives the redial, and the real merger narrates the frame.
- * The snapshots, RPC answers and build id are the test's to set.
- */
 
 import { createStreamEnvelopeWriter } from "../../../packages/protocol/src/stream-envelope"
 import { TEND_BUILD_ID, WIRE_PROTOCOL_VERSION } from "../../../packages/protocol/src/wire-vocabulary"
@@ -37,17 +16,12 @@ type OpenStream = {
 }
 
 export type MockChannelTransport = {
-  /** The seam: hand this to `createDaemonChannelClient({ fetch })`. */
   readonly fetch: MockUnixFetch
-  /** Where the daemon listens right now. */
   readonly address: string
   readonly daemonInstanceId: string
-  /** Streams accepted so far, and how many are open. */
   readonly opens: number
   readonly openStreams: number
-  /** Connects refused since the last restore (a down daemon). */
   readonly refusedConnects: number
-  /** RPCs the daemon answered, by name. */
   readonly answered: readonly string[]
   simulateDisconnect(): void
   restore(): void
@@ -55,9 +29,7 @@ export type MockChannelTransport = {
   stallBody(on?: boolean): void
   dropHello(on?: boolean): void
   changeAddress(next: string): void
-  /** What the next hello names; another build is skew. */
   setBuildId(buildId: string): void
-  /** Push a snapshot to every open, ready stream, and remember it for the next one. */
   publish(snapshot: WireSnapshot): void
 }
 
@@ -67,14 +39,12 @@ const line = (record: Record<string, unknown>): Uint8Array => encoder.encode(`${
 const pathOf = (input: string | URL | Request): string =>
   new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).pathname
 
-/** Rejects the way Bun's fetch does when a socket path answers nobody. */
 const connectionRefused = (path: string): Error =>
   Object.assign(new Error(`connect ECONNREFUSED ${path}`), { code: "ECONNREFUSED" })
 const noSuchSocket = (path: string): Error =>
   Object.assign(new Error(`connect ENOENT ${path}`), { code: "ENOENT" })
 const reset = (): Error => Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" })
 
-/** Park until the caller's signal aborts, then reject as fetch would. */
 const parkUntilAborted = (signal: AbortSignal | null | undefined): Promise<never> =>
   new Promise<never>((_, reject) => {
     const abort = () => reject(signal?.reason instanceof Error ? signal.reason : new DOMException("The operation was aborted.", "AbortError"))
@@ -86,7 +56,6 @@ export const createMockChannelTransport = (options: {
   readonly address?: string
   readonly daemonInstanceId?: string
   readonly buildId?: string
-  /** Answers `/v1/rpc/<name>`; absent, every RPC answers `{}`. */
   readonly rpc?: (name: string, input: unknown) => unknown | Promise<unknown>
 } = {}): MockChannelTransport => {
   let address = options.address ?? "/tmp/tend-fault-harness/daemon.sock"
@@ -110,7 +79,6 @@ export const createMockChannelTransport = (options: {
       if (error === undefined) stream.controller.close()
       else stream.controller.error(error)
     } catch {
-      /* already closed by the reader */
     }
   }
 
@@ -126,7 +94,6 @@ export const createMockChannelTransport = (options: {
         if (!droppedHello) controller.enqueue(line(writer.hello()))
         if (stalledBody) return
         if (droppedHello) {
-          /* The status line where the hello was due: sequence 0, no identity. */
           controller.enqueue(line({ protocolVersion: WIRE_PROTOCOL_VERSION, daemonInstanceId, streamId: `stream-${opens}`, sequence: 0, type: "status", status: "ready" }))
           return
         }

@@ -1,9 +1,3 @@
-/**
- * The sheet in a window of its own (h4): one session, its strip, the sheet
- * beside the narrow chat, Bring back and × — and the ways it belongs to
- * the main window: a linked card opens there, the display is reported,
- * a session that leaves takes the window with it.
- */
 
 import "../../test-support/test-dom"
 
@@ -42,8 +36,6 @@ const drawing: { id: string; name: string; revision: number; shapes: readonly Bo
     { id: "s2", kind: "rect", x: 300, y: 10, w: 200, h: 100, text: "rank by project", link: { session: "ses_2" } },
   ],
 }
-/* A file card an agent drew (DK-04): it names a file on the Worker's
-   machine, and the only place Tend can show a file is a desk. */
 const fileCard: BoardShape = { id: "s3", kind: "file", x: 10, y: 200, w: 200, h: 40, source: { machine: "brian@local", root: "tend", path: "apps/focus.ts" } }
 const worker = (board: typeof drawing = drawing): TendBoardSession => ({
   ...aSession("ses_1", "tend:abc · the chat prints"),
@@ -131,19 +123,16 @@ describe("the detached window", () => {
     expect(view.getByText("Tend")).toBeDefined()
     expect(view.getByText("tend:abc · the chat prints")).toBeDefined()
     expect(view.getByText("Workers · local")).toBeDefined()
-    /* The sheet's name stands in the strip and on the boards island alike. */
     await waitFor(() => expect(view.getAllByText("print layout").length).toBeGreaterThanOrEqual(2))
     expect(view.getAllByText("working").length).toBeGreaterThanOrEqual(1)
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.container.querySelector("[data-sheet-split]")).not.toBeNull()
     await waitFor(() => expect(shell.titles).toEqual(["tend:abc · the chat prints · print layout — Tend"]))
-    /* Where it stands, for the main window's dock. */
     await waitFor(() => expect(shell.monitors).toEqual(["Display 2"]))
     fireEvent.click(view.getByRole("button", { name: "Bring back" }))
     expect(shell.closedThis()).toBe(1)
     fireEvent.click(view.getByRole("button", { name: "Close" }))
     expect(shell.closedThis()).toBe(2)
-    /* Nothing here says detach. */
     expect(view.container.textContent).not.toMatch(/detach/i)
   })
 
@@ -181,11 +170,7 @@ describe("the detached window", () => {
     remembered([{ sessionId: "ses_1", boardId: "b1" }])
     const drawn = { ...drawing, shapes: [...drawing.shapes, fileCard] }
     const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(drawn), other()]))} windowId="w1" />)
-    /* The canvas loads on its own beat. */
     await waitFor(() => expect(view.container.querySelector('[data-shape="s3"]')).not.toBeNull())
-    /* The open is read at a still release through the sheet's own pointer
-       path, the way the canvas's own tests press a card. The fitted camera
-       maps a board point to the screen; happy-dom has no pointer capture. */
     const sheet = view.container.querySelector("svg")!
     sheet.setPointerCapture = () => {}
     const camera = fitCamera(drawn.shapes, { width: 800, height: 600 })
@@ -193,9 +178,6 @@ describe("the detached window", () => {
     const card = view.container.querySelector('[data-shape="s3"]')!
     fireEvent.pointerDown(card, { clientX: at.x, clientY: at.y, button: 0, pointerId: 1 })
     fireEvent.pointerUp(card, { clientX: at.x, clientY: at.y, pointerId: 1 })
-    /* The OWNING Worker's session — not the card's file, which this window
-       has no desk to show; the press lands the person on the desk that
-       holds it, one press short of the file, and that is the whole claim. */
     expect(shell.opened).toEqual(["ses_1"])
   })
 

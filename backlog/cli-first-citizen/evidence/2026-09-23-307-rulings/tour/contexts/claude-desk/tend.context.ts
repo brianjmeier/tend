@@ -3,9 +3,6 @@ import { zellij } from "tend/terminals"
 import { claudeCode, codex, opencode, pi } from "tend/agents"
 import { fakeAgent } from "./fake-agent"
 
-/* PR #307 visual tour: a station whose configured agent is Claude Code. A
-   conversation moved in here keeps its own program; Claude Code is only what
-   NEW conversations here start on. */
 const WORK = "/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/r8/work"
 
 export default defineStation({

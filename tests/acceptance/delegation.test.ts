@@ -1,11 +1,3 @@
-/**
- * A4–A7 of the case map in `tests/acceptance/README.md`.
- *
- * A user delegates a frontline Worker; that Worker — a real process holding a
- * real Tend credential — delegates its own background lanes on named model
- * routes into one shared checkout. Everything asserted here is durable: the
- * roster file, the directories on disk, and the launch each session recorded.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
@@ -154,8 +146,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         })
       }
 
-      /* Configuration is durable conversation state, while the goal rides
-         the transcript. Both are independently observable over the wire. */
       const configuredModel = (sessionId: string): AgentModel | undefined => {
         const run = sessionById(world, sessionId).run
         return run?.kind === "conversation" ? run.configured?.model : undefined
@@ -170,8 +160,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       }
       expect(configuredModel(coordinator.sessionId)).toBeUndefined()
 
-      /* Nested visibility: one tree, headed by the frontline peer, both
-         lanes hanging beneath it at depth one. */
       const inspected = await expectOk(world, "actions.workers.inspect", {
         root: coordinator.slot,
       })
@@ -230,8 +218,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       )
       expect(lanes.map((lane) => lane.workspace.cwd)).toEqual([shared, shared])
 
-      /* Admission succeeds before startup. A refused prompt leaves a durable
-         failed slot and preserves the shared checkout for its live siblings. */
       const accepted = await rpc(world, "actions.workers.delegate", {
         role: "background",
         goal: "A lane that cannot start", scenario: JSON.stringify({ kind: "refuse", tag: "gone" }),

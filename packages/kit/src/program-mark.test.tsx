@@ -6,16 +6,11 @@ import { PROGRAM_MARKS, ProgramFace, ProgramMark, programMarkOf } from "./icons"
 
 afterEach(cleanup)
 
-/* Brian, 2026-09-23: a program is identified by its mark, the way T3 Code
-   does it — never by its name. The name lives in the tooltip and the
-   accessible name. */
 describe("the program marks", () => {
   test("every shipped program has a mark keyed by its catalog id, drawn as one filled path in a 24×24 box", () => {
     expect(Object.keys(PROGRAM_MARKS).sort()).toEqual(["claude-code", "codex", "fake-agent", "opencode", "pi"])
     for (const [id, d] of Object.entries(PROGRAM_MARKS)) {
       expect(programMarkOf({ program: id })).toEqual({ kind: "path", d })
-      /* Path commands and numbers only, the way the wire validates an
-         authored mark — no markup, no URL. */
       expect(d).toMatch(/^[MmZzLlHhVvCcSsQqTtAa0-9 ,.\-]+$/)
       expect(d.length).toBeLessThanOrEqual(4096)
     }
@@ -49,7 +44,6 @@ describe("the program marks", () => {
     const mark = view.getByRole("img", { name: "acme agent" })
     expect(mark.getAttribute("data-mark")).toBe("initial")
     expect(mark.querySelector("text")?.textContent).toBe("A")
-    /* No name, the id's initial. */
     const bare = render(<ProgramMark program="zeta" />)
     expect(bare.container.querySelector("text")?.textContent).toBe("Z")
   })

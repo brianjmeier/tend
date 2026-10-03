@@ -1,11 +1,3 @@
-/**
- * The start protocol. A delegation is accepted durably before any clone,
- * remote command or process is touched; the launch then provisions the
- * workspace, spawns the conversation and adopts the session under its
- * `worker:<slot>` join key. An accepted recipe a crash interrupted resumes
- * on the next activation; a session that arrived here on its own is
- * adopted as a frontline Worker of the user's.
- */
 import { messageOf, quietly } from "./errors";
 import { boundedDisplayName } from "./display-name";
 import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
@@ -39,17 +31,12 @@ import { slotFromDisplayName, workerIdentity, type RosterEntry, type WorkerLaunc
 import type { WorkersProjection } from "./worker-projection";
 import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 
-/** The isolated managed root: one private shallow clone per worker slot. */
 export const ISOLATED_NAMESPACE = "workers";
-/** Shared checkouts live apart so worker reclamation can never reach them. */
 export const SHARED_NAMESPACE = "workers-shared";
 
-/** One deterministic slot per shared checkout, so shared workers reuse it. */
 const sharedSlot = (repository: ManagedRepository, branch: string): string =>
 	deterministicSlot(`tend-workers-shared\n${repository}\n${branch}`);
 
-/** The live replacement already standing for a retried slot, if any: not
- *  retired, not failed, and either still launching or not yet at rest. */
 const activeReplacementOf = (
 	entries: readonly RosterEntry[],
 	retryOf: string,
@@ -64,9 +51,6 @@ const activeReplacementOf = (
 				!laneAtRest(sessions.find((session) => session.id === entry.sessionId))),
 	);
 
-/** The tether on the wire (ledger 18 a / 57): a background Worker's parent
- *  is its supervisor when that supervisor is a rostered, present session of
- *  this station — a lane elsewhere delegates a peer. */
 const parentOf = (
 	supervisor: string | null,
 	entries: readonly RosterEntry[],
@@ -78,7 +62,6 @@ const parentOf = (
 	return rostered && present ? supervisor : undefined;
 };
 
-/** An accepted recipe whose spawn has not happened yet, and may. */
 const isAwaitingLaunch = (entry: RosterEntry): boolean =>
 	entry.sessionId === undefined &&
 	entry.launch !== undefined &&
@@ -107,20 +90,14 @@ export const createWorkerLaunches = ({
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	depthLimit: number | undefined;
 	thinkingLevel: string | undefined;
-	/** A launch that failed reconciles at once, so a visible supervisor gets its envelope without waiting for the loop. */
 	reconcile(tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection>;
 }) => {
-	/** A profile's implicit model belongs to its declared program. A Worker
-	 * started on another program takes that program's own default instead. */
 	const modelFor = (program: string, requested: string | undefined): string | undefined => {
 		const admitted = resolveModel(requested, program);
 		return requested === undefined && program !== policy.defaultProgram
 			? undefined
 			: admitted;
 	};
-	/** An old recipe had no program field because its machine supplied one.
-	 *  On replay, the current declared default is the only program we can
-	 *  verify; both it and an explicit choice pass the same offer check. */
 	const programFor = (selected: string | undefined): string => {
 		const program = selected ?? policy.defaultProgram;
 		if (program === undefined) throw new Error("Workers offers no conversation program.");
@@ -132,7 +109,6 @@ export const createWorkerLaunches = ({
 	type SelectionInput = Pick<DelegateWorkerInput, "program" | "model" | "thinkingLevel">;
 	type ValidatedSelection = { readonly program: string; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
 	const validatedSelections = new WeakSet<ValidatedSelection>();
-	/** The same program, policy and live catalog judgment used at admission. */
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerStation, input: SelectionInput): Promise<ValidatedSelection> => {
 		const program = programFor(input.program);
 		modelFor(program, input.model);
@@ -141,11 +117,6 @@ export const createWorkerLaunches = ({
 		validatedSelections.add(selected);
 		return selected;
 	};
-	/**
-	 * Resume every accepted recipe without awaiting its hardware-bound work.
-	 * One activation coalesces by slot; a replacement activation either sees
-	 * the stable session identity or continues the still-durable recipe.
-	 */
 	const resumeLaunches = (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -220,16 +191,12 @@ export const createWorkerLaunches = ({
 			input.thinkingLevel === undefined
 				? thinkingLevel
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
-		// A repository-free profile starts a conversation; existing shared
-		// recipes still revive below, but no new delegation may create one.
 		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? {
 			mode: policy.allowedRepositories.length === 0 ? "conversation" : "isolated",
 		}, policy.catalog);
 		if (requestedWorkspace.mode === "shared") {
 			throw new Error("New Workers require a private isolated clone.");
 		}
-		// Resolve the default when accepting the goal. A profile change before
-		// provisioning must not move an already accepted goal to another repo.
 		const choice: WorkspaceChoice =
 			requestedWorkspace.mode === "attached" || requestedWorkspace.mode === "conversation"
 				? requestedWorkspace
@@ -243,7 +210,6 @@ export const createWorkerLaunches = ({
 			input.role === "background" && origin.kind === "session" ? origin.sessionId : null;
 		const supervising =
 			supervisor === null ? undefined : entries.find((entry) => entry.sessionId === supervisor);
-		// Refuse before accepting, so invalid lineage cannot leave a durable job.
 		if (supervising !== undefined && depthLimit !== undefined) {
 			const bySession = bySessionId(entries);
 			if (depthOf(supervising, bySession) + 1 > depthLimit) {
@@ -263,12 +229,9 @@ export const createWorkerLaunches = ({
 			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
 			...(input.workflow === undefined ? {} : { workflow: validWorkflow(input.workflow) }),
 		};
-		// This atomic write is the acknowledgement boundary. No clone, remote
-		// command, or session process is touched before the recipe is durable.
 		return roster.mutate((current) => {
 			const requested = requestId === undefined ? undefined : current.find((entry) => entry.requestId === requestId);
 			if (requested !== undefined) return { entries: current, result: { slot: requested.slot } };
-			// A repeated recovery call must not race into two live replacements.
 			const existing = retryOf === undefined ? undefined : activeReplacementOf(current, retryOf, ctx.sessions);
 			if (existing) {
 				const activeRecipe = existing.launch ?? existing.recipe;
@@ -304,7 +267,6 @@ export const createWorkerLaunches = ({
 		});
 	};
 
-	/** A launch the catalog and the policy admit, then accepted durably. */
 	const admitted = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -323,8 +285,6 @@ export const createWorkerLaunches = ({
 	type LaunchControl = { retired(): boolean };
 	const launchAttempts = new Map<string, Promise<Launched | undefined>>();
 	const landedHandlers = new Set<LandedHandler>();
-	/** Told the moment a launch lands a fresh session, before the launch
-	 *  answers; a handler's failure is its own, never the launch's. */
 	const onLanded = (handler: LandedHandler): (() => void) => {
 		landedHandlers.add(handler);
 		return () => {
@@ -332,9 +292,6 @@ export const createWorkerLaunches = ({
 		};
 	};
 
-	/** The accepted entry a launch works from — or, when a `worker:<slot>`
-	 *  session already stands for it, that session adopted: the spawn won
-	 *  before a crash took the record. */
 	const standingOf = async (
 		ctx: WorkerStation,
 		slot: string,
@@ -353,8 +310,6 @@ export const createWorkerLaunches = ({
 		return { accepted: { ...entry, launch: entry.launch } };
 	};
 
-	/** How far a launch got, read by its failure: a clone it created is
-	 *  reclaimed, a session it spawned is kept whatever failed after. */
 	type Progress = { provisioned?: Provisioned; sessionId?: string };
 
 	const runLaunch = async (
@@ -376,10 +331,6 @@ export const createWorkerLaunches = ({
 		}
 	};
 
-	/** Provision, spawn, adopt. A persisted recipe is input too: a profile may
-	 *  have changed while this accepted launch waited for a replacement
-	 *  activation, so it is re-admitted before a clone or a process is touched
-	 *  and replay cannot bypass policy. */
 	const launched = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -392,10 +343,6 @@ export const createWorkerLaunches = ({
 		const workspace = validWorkspaceChoice(launch.workspace, policy.catalog);
 		assertAllowedRepository(workspace);
 		const modelRoute = modelFor(program, launch.model);
-		// A legacy recipe has no recorded program, so check its stored model
-		// against the current default's live catalog when one is available.
-		// Explicit recipes already passed that catalog at acceptance; a second
-		// read could revoke an accepted launch between admission and spawn.
 		if (launch.program === undefined) {
 			await validateModel(tend, ctx, program, launch.model, launch.thinkingLevel);
 		}
@@ -413,7 +360,6 @@ export const createWorkerLaunches = ({
 		if (entry?.sessionId !== undefined) return { sessionId: entry.sessionId, slot };
 		if (entry?.launchFailure !== undefined) throw new Error(entry.launchFailure.message);
 		if (entry?.launch === undefined) throw new Error(`Worker ${slot} is no longer accepted.`);
-		/* A foreign workspace belongs to an adopted session, never a launch. */
 		if (provisioned.workspace.mode === "foreign") {
 			throw new Error(`Worker ${slot} has no managed checkout to launch in.`);
 		}
@@ -434,14 +380,10 @@ export const createWorkerLaunches = ({
 			),
 			result: current.some((candidate) => candidate.slot === slot),
 		}));
-		/* A draft let go while its session was spawning: nobody holds the session. */
 		if (!isAdopted && entry.provisional === true) {
 			await quietly(tend.sessions.delete(session.id));
 			return undefined;
 		}
-		// Drawing is presentation, not launch authority. A later arrival or loop
-		// redraw repairs a transient refusal without turning a live Worker into
-		// a false startup failure.
 		await quietly(
 			tend.sessions.draw(session.id, workerCard({ role: entry.role, workspace: provisioned.workspace })),
 		);
@@ -449,9 +391,6 @@ export const createWorkerLaunches = ({
 		return { sessionId: session.id, slot };
 	};
 
-	/** The conversation a lane opens with: its checkout, its delegator's goal
-	 *  word for word unless it is interactive, and the route and level the
-	 *  recipe carries. */
 	const conversationOf = (
 		entry: RosterEntry,
 		launch: WorkerLaunch,
@@ -468,8 +407,6 @@ export const createWorkerLaunches = ({
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
 	});
 
-	/** A launch that failed before it had a session: the clone it created is
-	 *  removed, the failure is made durable, and the launch throws its words. */
 	const recordedFailure = async (
 		tend: WorkerTend,
 		slot: string,
@@ -520,17 +457,6 @@ export const createWorkerLaunches = ({
 		return launched;
 	};
 
-	/**
-	 * Adopt a session that arrived here on its own — dragged in from another
-	 * station — as an ordinary frontline Worker: the user's, no supervisor, its
-	 * display name for a goal, and a `foreign` workspace because it keeps
-	 * working wherever it already was (Tend provisioned nothing there, so
-	 * nothing is ever reclaimed or restored). The record joins on the session
-	 * id, not the `worker:<slot>` name: the name it arrived with is a real
-	 * name, and renaming it would throw that away. Idempotent — a session the
-	 * roster already knows (by id or by join key) is left alone, and so is a
-	 * migrated conversation.
-	 */
 	const adopt = async (session: {
 		id: string;
 		displayName: string;
@@ -560,16 +486,11 @@ export const createWorkerLaunches = ({
 		});
 	};
 
-	/** Admit hardware-bound launch work to the activation's managed scope, then
-	 * deliberately forget its result. Retirement marks this attempt before the
-	 * replacement activation starts; the durable recipe remains the handoff. */
 	const scheduleLaunch = (tend: WorkerTend, ctx: WorkerStation, slot: string): void => {
 		if (launchAttempts.has(slot)) return;
 		let retired = false;
 		const managed = tend.manage(() => ({
 			result: launchSlot(tend, ctx, slot, { retired: () => retired }).catch(async (error) => {
-				// Failure is already durable. Reconcile immediately so a visible
-				// supervisor gets its terminal envelope without waiting for the loop.
 				if (!retired) await quietly(reconcile(tend, ctx));
 				throw error;
 			}),

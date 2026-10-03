@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, expectTypeOf, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -23,8 +23,6 @@ import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
 
-/** The fixture's sessions all carry raw launches; the coupled union needs
- *  the arm named once before a run is put back on one. */
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   if (isConfiguredAgentSession(session)) {
     throw new Error("the fixture expects a raw launch record")
@@ -32,7 +30,6 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   return session
 }
 
-/** A fully-populated document exercising every field the decoder knows. */
 const populatedDocument = (): StateDocument => ({
   revision: 41,
   stations: [
@@ -219,7 +216,6 @@ describe("the snapshot's request counts", () => {
     expect(JSON.stringify(wire)).not.toContain("only-in-the-body")
     expect(JSON.stringify(wire)).not.toContain("errand")
     expect(projectSnapshot({ ...document, requests: [asked] }).stations[0]!.requests).toEqual({ waiting: 0, asked: 1 })
-    /* A station nothing waits for and that asked nothing carries no key. */
     expect(projectSnapshot({ ...document, requests: [request] }).stations[0]).not.toHaveProperty("requests")
   })
 })
@@ -354,7 +350,6 @@ describe("decodeStateDocument", () => {
     const restored = decodeStateDocument(raw)
 
     expect(restored.stations[0]?.sessions[0]?.mail).toBeUndefined()
-    /* Absent is empty, and the wire says so in numbers either way. */
     expect(projectSnapshot(restored).stations[0]?.sessions[0]?.mail).toEqual({
       revision: 0,
       count: 0,
@@ -375,15 +370,12 @@ describe("decodeStateDocument", () => {
     }
 
     expect(decodeStateDocument(JSON.parse(JSON.stringify(owned)))).toEqual(owned)
-    /* Document-internal, like the token and the launch: the dispatch address
-       is core's, not the renderer's. */
     expect(
       Object.hasOwn(
         projectSnapshot(owned).stations[0]!.sessions[0]!,
         "lifecycleOwner",
       ),
     ).toBe(false)
-    /* And a document written before owners existed still restores. */
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     expect(
       Object.hasOwn(raw.stations[0].sessions[0], "lifecycleOwner"),
@@ -586,12 +578,10 @@ describe("decodeStateDocument", () => {
     expect(decodeStateDocument(raw)).toEqual(marked)
     const projected = projectSnapshot(marked).stations[0]!.sessions[0]!
     expect(JSON.stringify(projected)).not.toContain("restedByDaemon")
-    /* A document written before the key restores without it. */
     const bare = JSON.parse(JSON.stringify(marked))
     delete bare.stations[0].sessions[0].run.restedByDaemon
     const restored = decodeStateDocument(bare).stations[0]!.sessions[0]!.run
     expect(restored && Object.hasOwn(restored, "restedByDaemon")).toBe(false)
-    /* The mark is a fact, not a flag: false is refused. */
     const off = JSON.parse(JSON.stringify(marked))
     off.stations[0].sessions[0].run.restedByDaemon = false
     expect(() => decodeStateDocument(off)).toThrow(/restedByDaemon must be true/)
@@ -658,7 +648,6 @@ describe("decodeStateDocument", () => {
     expect(projected.conversation?.boards).toEqual({ plan: board })
     expect(projected.conversation?.boards?.plan).not.toBe(board)
     expect(Object.hasOwn(projected.conversation!, "archivedBoards")).toBe(false)
-    /* A conversation without boards puts no key on the wire. */
     const bare = JSON.parse(JSON.stringify(withBoards))
     delete bare.stations[0].sessions[0].run.boards
     expect(
@@ -680,7 +669,6 @@ describe("decodeStateDocument", () => {
     const undated = JSON.parse(JSON.stringify(withBoards))
     undated.stations[0].sessions[0].run.archivedBoards.closed.closedAt = "yesterday"
     expect(() => decodeStateDocument(undated)).toThrow(/archivedBoards\.closed\.closedAt must be a date/)
-    /* Boards are a conversation's: a terminal run does not know the key. */
     const terminal = JSON.parse(JSON.stringify(withBoards))
     terminal.stations[0].sessions[0].run = { kind: "terminal", boards: { plan: board } }
     expect(() => decodeStateDocument(terminal)).toThrow(/boards/)
@@ -734,7 +722,6 @@ describe("decodeStateDocument", () => {
     expect(JSON.stringify(projected)).not.toContain("sessionFile")
     expect(JSON.stringify(projected)).not.toContain("unfinished daemon-owned words")
 
-    /* A terminal-kind run — and an absent one — put nothing on the wire. */
     const terminal = projectSnapshot({
       ...withConversation,
       stations: withConversation.stations.map((station) => ({
@@ -778,9 +765,6 @@ describe("decodeStateDocument", () => {
       return projectSnapshot(restored).stations[0]!.sessions[0]!.conversation
     }
     const MARK = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z"
-    /* The name the program wore when it took the conversation, with the
-       model and effort the glance already kept: the trigger's whole face
-       before any menu opens. */
     expect(glanceOf(conversationOn({ program: "house-agent", programLabel: "House Agent", programIcon: MARK }))).toEqual({
       program: "house-agent",
       programLabel: "House Agent",
@@ -792,15 +776,10 @@ describe("decodeStateDocument", () => {
       model: "Opus 5",
       thinkingLevel: "High",
     })
-    /* A record written before the name was kept: a shipped program's own
-       name, found by its catalog id — and any other program's id. */
     expect(glanceOf(conversationOn({ program: "claude-code" }))?.programLabel).toBe("Claude Code")
     expect(glanceOf(conversationOn({ program: "pi" }))?.programLabel).toBe("Pi")
     expect(glanceOf(conversationOn({ program: "house-agent" }))?.programLabel).toBe("house-agent")
     expect(Object.hasOwn(glanceOf(conversationOn({ program: "pi" }))!, "programIcon")).toBe(false)
-    /* An unnamed program's id is only a non-empty string; the name the glance
-       falls back to is still one the glance's own readers accept — clipped,
-       trimmed, one line, and never empty. */
     const refuse = (message: string): never => { throw new Error(message) }
     const fallbackOf = (program: string) => {
       const glance = glanceOf(conversationOn({ program }))!
@@ -812,7 +791,6 @@ describe("decodeStateDocument", () => {
     expect(fallbackOf(" two\nlines ")).toBe("two lines")
     expect(fallbackOf("x".repeat(79) + " tail")).toBe("x".repeat(79))
     expect(fallbackOf(" \t\n ")).toBe("Agent")
-    /* A stored name or mark the glance could not carry is refused by name. */
     for (const [run, named] of [
       [{ programLabel: "" }, "programLabel"],
       [{ programLabel: "two\nlines" }, "programLabel"],
@@ -864,14 +842,12 @@ describe("decodeStateDocument", () => {
     })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(waiting)))).toEqual(waiting)
 
-    /* Written by a daemon that knew neither field: both keys stay off. */
     const older = projectSnapshot(
       asking({ status: "waiting", revision: 4, epoch: 1, pendingRequests: 1 }),
     ).stations[0]!.sessions[0]!.conversation!
     expect(Object.hasOwn(older, "thinkingLevel")).toBe(false)
     expect(Object.hasOwn(older, "question")).toBe(false)
 
-    /* Words, not shapes, and never a paragraph. */
     const raw = (summary: Record<string, unknown>) =>
       JSON.parse(
         JSON.stringify(asking({ status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary })),
@@ -897,21 +873,13 @@ describe("decodeStateDocument", () => {
     const decoded = decodeStateDocument(asking({ question: "Which scope?", ask: select }))
     expect(decoded.stations[0]!.sessions[0]!.run).toMatchObject({ kind: "conversation", summary: { question: "Which scope?", ask: select } })
     expect(projectSnapshot(decoded).stations[0]!.sessions[0]!.conversation?.ask).toEqual(select)
-    /* The value is the program's exact token, never clipped; only the label
-       carries the glance bound, and two labels that clip alike keep their
-       distinct values. */
     const long = { requestId: "r3", kind: "permission" as const, options: [
       { value: "v".repeat(200), label: `${"y".repeat(139)}…` },
       { value: "v".repeat(200) + "-other", label: `${"y".repeat(139)}…` },
     ] }
     expect(projectSnapshot(decodeStateDocument(asking({ ask: long }))).stations[0]!.sessions[0]!.conversation?.ask).toEqual(long)
-    /* A permission and free text name no options; an older daemon's glance
-       says nothing and still lands. */
     expect(decodeStateDocument(asking({ ask: { requestId: "r2", kind: "permission" } })).stations[0]!.sessions[0]!.run).toMatchObject({ summary: { ask: { requestId: "r2", kind: "permission" } } })
     expect(Object.hasOwn(projectSnapshot(decodeStateDocument(asking({}))).stations[0]!.sessions[0]!.conversation!, "ask")).toBe(false)
-    /* Refused: a kind Tend does not answer, options on anything but a
-       select, an option that is not an exact `{value, label}` record, an
-       empty value, a label past the glance line, a missing request id. */
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "editor" } }))).toThrow(/ask\.kind/)
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "text", options: [{ value: "a", label: "a" }] } }))).toThrow(/options ride a select/)
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: [{ value: "a", label: "a" }, 2] } }))).toThrow(/options\[1\]/)
@@ -1010,10 +978,7 @@ describe("decodeStateDocument", () => {
 
     const decoded = decodeStateDocument(configured({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } }))
     expect(decoded.stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
-    /* The minimal shape is legal: the whole point is that no derived
-       executable, argv or environment is part of it. */
     expect(decodeStateDocument(configured({ kind: "configured-agent" })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent" })
-    /* Earlier name arrays remain readable; new records pin SHA-256 digests. */
     const digest = "a".repeat(64)
     expect(decodeStateDocument(configured({ kind: "configured-agent", skills: ["day-assistant"] })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
     expect(decodeStateDocument(configured({ kind: "configured-agent", skills: { "day-assistant": digest } })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest } })
@@ -1043,15 +1008,11 @@ describe("decodeStateDocument", () => {
         skills: Object.fromEntries(Array.from({ length: 32 }, (_, at) => [`skill-${at}`, digest])) }
     }))).toThrow(/at most 32/)
 
-    /* A raw key inside the configured shape is refused, and a raw shape
-       cannot smuggle the discriminant. */
     expect(() => decodeStateDocument(configured({ kind: "configured-agent", executable: "pi" }))).toThrow(/unknown key "executable"/)
     expect(() => decodeStateDocument(configured({ kind: "configured-agent", args: [] }))).toThrow(/unknown key "args"/)
     expect(() => decodeStateDocument(withSession((session) => { session.launch = { executable: "pi", kind: "configured-agent" } }))).toThrow(/unknown key "executable"/)
     expect(() => decodeStateDocument(withSession((session) => { session.launch = { executable: "pi", kind: "terminal" } }))).toThrow(/unknown key "kind"/)
 
-    /* It is tied to a conversation run with a state directory: a terminal or
-       a legacy conversation record keeps the old launch shape. */
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent" }
       session.run = { kind: "terminal" }
@@ -1061,7 +1022,6 @@ describe("decodeStateDocument", () => {
       session.run = { kind: "conversation", program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
     }))).toThrow(/configured agent launch, which needs a state directory/)
 
-    /* Old raw records decode exactly as before. */
     expect(decodeStateDocument(withSession((session) => {
       session.launch = { executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] }
       session.run = { kind: "conversation", program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
@@ -1071,17 +1031,12 @@ describe("decodeStateDocument", () => {
   test("the coupled type refuses a configured launch on a terminal and without its run", () => {
     const base = rawSession(populatedDocument().stations[0]!.sessions[0]!)
     const summary = { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 }
-    /* Compile-negative: the same law the decoder enforces at runtime is held
-       by the type. `bun run check-types:core` verifies these directives. */
-    // @ts-expect-error a configured launch cannot wear a terminal run
-    const terminalConfigured: SessionRecord = { ...base, launch: { kind: "configured-agent" }, run: { kind: "terminal" } }
-    // @ts-expect-error a configured launch needs a conversation run
-    const missingRun: SessionRecord = { ...base, launch: { kind: "configured-agent" } }
-    // @ts-expect-error a configured conversation needs its state directory
-    const missingState: SessionRecord = { ...base, launch: { kind: "configured-agent" }, run: { kind: "conversation", program: "pi", summary } }
-    void terminalConfigured
-    void missingRun
-    void missingState
+    const terminalConfigured = { ...base, launch: { kind: "configured-agent" as const }, run: { kind: "terminal" as const } }
+    const missingRun = { ...base, launch: { kind: "configured-agent" as const } }
+    const missingState = { ...base, launch: { kind: "configured-agent" as const }, run: { kind: "conversation" as const, program: "pi", summary } }
+    expectTypeOf<typeof terminalConfigured>().not.toExtend<SessionRecord>()
+    expectTypeOf<typeof missingRun>().not.toExtend<SessionRecord>()
+    expectTypeOf<typeof missingState>().not.toExtend<SessionRecord>()
   })
 
   test("a condition kind outside the pinned list is refused", () => {
@@ -1123,7 +1078,6 @@ describe("decodeStateDocument", () => {
     raw.stations[0].defaults = { agent: { model: { provider: "litellm", modelId: "gpt-5.6" } } }
     const decoded = decodeStateDocument(raw)
     expect(decoded.stations[0].defaults).toEqual({ agent: { model: { provider: "litellm", modelId: "gpt-5.6" } } })
-    /* Absent means absent — never an empty object on the wire. */
     expect("defaults" in projectStation(decodeStateDocument(populatedDocument()).stations[0])).toBe(false)
 
     const stray = JSON.parse(JSON.stringify(raw))
@@ -1402,10 +1356,6 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     const wire = projectStation(extended.stations[0]!)
     expect(wire.icon).toBe("users")
     expect(wire.actions).toEqual([{ name: "delegate", title: "New worker…", primary: true, takesInput: true }])
-    /* The declared agent (AG-03) rides as its program id with its name and
-       mark beside it — the face a conversation on it would wear — or not
-       at all; a face without an id, a name that is not one glance line and
-       a mark that is not path data refuse. */
     expect(wire).toMatchObject({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
     expect("agent" in projectStation(workers)).toBe(false)
     expect("agentLabel" in projectStation(workers)).toBe(false)
@@ -1454,10 +1404,6 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
 })
 
 
-/* The desk a session was left on (DK-08). The decoder's whole relationship
-   with it is a type and a length: reading a field of it here would be Tend
-   core interpreting the shape of an authored surface, which is the seam
-   D-01 exists to protect. */
 test("a session's remembered desk restores as the bytes it was, and a desk bigger than a desk refuses", () => {
   const document = populatedDocument()
   const withDesk = (desk: unknown): unknown =>
@@ -1472,14 +1418,11 @@ test("a session's remembered desk restores as the bytes it was, and a desk bigge
         ],
       }),
     )
-  /* Not JSON, not a shape the daemon knows: it comes back byte for byte,
-     and rides the wire the same way. */
   const bytes = 'not json { "opened": \u27e8desk\u27e9'
   const restored = decodeStateDocument(withDesk(bytes))
   expect(restored.stations[0]?.sessions[0]?.desk).toBe(bytes)
   expect(projectSnapshot(restored).stations[0]?.sessions[0]?.desk).toBe(bytes)
 
-  /* A document written before desks existed restores unchanged. */
   expect(decodeStateDocument(JSON.parse(JSON.stringify(document))).stations[0]?.sessions[0]).not.toHaveProperty("desk")
 
   expect(() => decodeStateDocument(withDesk({ opened: ["chat"] }))).toThrow(/desk must be a string/)
@@ -1495,9 +1438,6 @@ test("an unlisted session restores unlisted; the key is true or absent, never fa
   expect(() => decodeStateDocument(withUnlisted(false))).toThrow(/unlisted must be true when present/)
 })
 
-/* Ledger 210 (#12) and 300 (3): the document's decoder is the hostile one —
-   a tampered state file must not restore into a board that breaks its own
-   invariants. Each of these decoded before: shape-valid and untrue. */
 describe("decodeStateDocument invariants", () => {
   const withStation = (extra: Record<string, unknown>): unknown => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
@@ -1575,22 +1515,12 @@ describe("decodeStateDocument invariants", () => {
     )
   })
 })
-/* CFG-04: the fixture is the document the daemon wrote before a row's
-   attention was stored, when the Inbox feed still kept read marks and
-   copies on the document. The ladder lifts it (`state-document-version`,
-   whose 2 → 3 rung drops the retired feed); the strict decoder alone refuses
-   the unversioned file for what it lacks and for what it still carries. */
 describe("a document written before attention was stored (CFG-04)", () => {
   const legacy = async (): Promise<unknown> =>
     JSON.parse(await readFile(join(import.meta.dir, "fixtures", "inbox-before-attention.json"), "utf8"))
 
   test("the strict decoder refuses the unversioned file for the facts it lacks and the feed it still carries", async () => {
-    /* Spelled as today, so the refusals are about the feed, not the rename. */
     const raw = JSON.parse(JSON.stringify(await legacy()).replaceAll('"contexts":', '"stations":').replaceAll('"context":', '"station":')) as { inbox: unknown; invocations: Record<string, unknown> }
-    /* The first fact the decoder meets: the retired Inbox record; with that
-       gone, the request list it predates (rung 3 → 4); with that given, the
-       refused action's record the feed listed (both of the feed's facts are
-       rung 2 → 3's). */
     expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
     const { inbox: _inbox, ...withoutFeed } = raw
     expect(() => decodeStateDocument(withoutFeed)).toThrow(/is missing "requests"/)
@@ -1601,9 +1531,6 @@ describe("a document written before attention was stored (CFG-04)", () => {
     const restored = restoreStateDocument(await legacy(), { now: Date.parse("2026-09-03T11:00:00.000Z"), buildId: "test" }).document
     expect(restored).not.toHaveProperty("inbox")
     for (const station of restored.stations) expect(station).not.toHaveProperty("inboxItems")
-    /* Its one stored answer is a refused action's record under a key no
-       caller can replay (every replayable key is namespaced): it existed
-       only for the feed, and goes with it. */
     expect(restored.invocations).toEqual({})
     expect(decodeStateDocument(JSON.parse(JSON.stringify(restored)))).toEqual(restored)
   })

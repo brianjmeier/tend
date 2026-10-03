@@ -1,4 +1,3 @@
-// assistant-memory.ts — the assistant's memory across days (Q2, 2026-09-30): one plain markdown file in Day's private state, read whole by `recall` and replaced whole by `remember`. A respawned assistant starts by reading it; nothing else in Day reads it.
 
 import { join } from "node:path"
 

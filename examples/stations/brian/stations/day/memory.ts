@@ -1,4 +1,3 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, the norths workers proposed that Brian has not yet agreed or dismissed, Day's assistant: its session, its grants, and what it proposed that Brian has not taken or dropped; and what Day asked other stations on Brian's or the assistant's behalf: the specs asked of Backlog, the blockers asked of it to remove, and the lands asked of PRs; and Night: tonight's list, the night's window and what it started; and what Brian saw, dismissed and snoozed of Needs you. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
 
 import { decodeWindow, encodeWindow, type AfkWindow } from "./afk"
 import { decodeAssistant, encodeAssistant, NO_ASSISTANT, type AssistantRecord } from "./assistant"
@@ -85,7 +84,6 @@ export const encodeState = (state: State) => ({
 
 const REPOSITORY_AT_MOST = 200
 
-/** None, a repository attached by hand, or — written before blocks had one — absent. */
 const isRepositoryOrAbsent = (value: unknown): boolean => value === undefined || value === "" || boundedLine(value, REPOSITORY_AT_MOST)
 
 const isBlock = (value: unknown): value is Written<Block> =>
@@ -112,7 +110,6 @@ const oneNorthPerScope = (norths: North[]): North[] => {
 
 const LAST_KINDS: readonly Last["kind"][] = ["act", "undo", "redo"]
 
-/** What an entry touched in one collection, each side decoded; an entry written before the collection existed touched none. */
 const sidesOf = <T>(value: unknown, untouched: Sides<T>, decode: (each: unknown) => T, held: string): Sides<T> => {
   if (value === undefined) return untouched
   if (!isRecord(value) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history holds ${held} that are not: before and after.`)

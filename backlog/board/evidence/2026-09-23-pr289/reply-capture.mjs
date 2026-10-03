@@ -1,15 +1,3 @@
-/**
- * PR #289 evidence, the person's reply in a sent comment's thread
- * (27-desktop-person-reply.png, 28-desktop-dark-person-reply.png), light and
- * dark, from the visual harness (no daemon). Run against `bun run dev` on
- * port 5189, after capture.mjs:
- *
- *   node backlog/board/evidence/2026-09-23-pr289/reply-capture.mjs backlog/board/evidence/2026-09-23-pr289
- *
- * TEND_CHROMIUM names the browser (default: Playwright's). Each scene opens
- * the seeded board, presses the sent pin, types a reply and sends it; the
- * `-typing` frames it also writes are working frames, not evidence.
- */
 import { chromium } from "playwright"
 const out = process.argv[2]
 const executablePath = process.env.TEND_CHROMIUM

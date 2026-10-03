@@ -1,4 +1,3 @@
-/** Command admission while the outer legacy gate crosses its one-way seal. */
 
 import {
   OBSERVE_LEGACY_PROVISION_FENCE,
@@ -103,7 +102,6 @@ shift 6
 exec "$@"
 `
 
-/** The inner persistent gate stays on ordinary admission throughout cutover. */
 export const runCutoverTransactionCommand = (
   gateFileDescriptor: ProvisionGateFileDescriptor,
 ): string =>

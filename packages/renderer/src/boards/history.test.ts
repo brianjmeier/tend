@@ -1,9 +1,3 @@
-/**
- * Undo and redo, driven with plain ops: every stroke's inverse is exact
- * against the board it was made on, an undo goes to the redo stack with
- * its halves swapped, a stroke empties redo, an entry another hand made
- * moot is dropped rather than retried, and the depth is bounded.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -13,7 +7,6 @@ import { groupOps, ungroupOps } from "./groups"
 import { penDown, penMove, penUp, type PenWorld } from "./pen"
 import { applies, dropRefused, EMPTY_HISTORY, HISTORY_DEPTH, inverseOf, record, takeRedo, takeUndo } from "./history"
 
-/** The id source for a gesture that mints nothing. */
 const unminted = (): string => {
   throw new Error("This gesture mints no id.")
 }
@@ -41,8 +34,6 @@ describe("the history", () => {
       { op: "add", shape: a, at: 0 },
     ])
     expect(inverseOf(board, [{ op: "select", ids: [] }, { op: "rename", name: "x" }])).toEqual([])
-    /* A patch of several strokes inverts in reverse, each against the board
-       as the ones before it left it. */
     const inverse = inverseOf(board, [
       { op: "remove", id: "a" },
       { op: "set", id: "b", fields: { x: 300 } },
@@ -53,7 +44,6 @@ describe("the history", () => {
       { op: "replace", shape: b },
       { op: "add", shape: a, at: 0 },
     ])
-    /* Applying the stroke then its inverse returns the shapes exactly. */
     const after = applyOpsLocally(board, [{ op: "remove", id: "a" }, { op: "set", id: "b", fields: { x: 300 } }])!
     expect(applyOpsLocally(after, inverseOf(board, [{ op: "remove", id: "a" }, { op: "set", id: "b", fields: { x: 300 } }]))?.shapes).toEqual(board.shapes)
   })
@@ -73,23 +63,18 @@ describe("the history", () => {
     expect(redone.ops).toEqual(stroke)
     expect(redone.history.redo).toEqual([])
     expect(redone.history.undo).toHaveLength(1)
-    /* A fresh stroke forgets what could have been redone. */
     const branched = record(undone.history, restored, [{ op: "add", shape: { id: "z", kind: "text", x: 0, y: 0, text: "z" } }])
     expect(branched.redo).toEqual([])
-    /* Nothing to undo: nothing to send. */
     expect(takeUndo(EMPTY_HISTORY, board)).toEqual({ history: EMPTY_HISTORY })
-    /* A select is not a stroke. */
     expect(record(EMPTY_HISTORY, board, [{ op: "select", ids: ["b"] }])).toBe(EMPTY_HISTORY)
   })
 
   test("an entry another hand made moot is dropped, not retried; a refused one leaves the stacks", () => {
     const history = record(EMPTY_HISTORY, board, [{ op: "remove", id: "a" }])
-    /* Someone put `a` back already: the inverse add would collide. */
     const dropped = takeUndo(history, board)
     expect(dropped.ops).toBeUndefined()
     expect(dropped.dropped).toBeDefined()
     expect(dropped.history.undo).toEqual([])
-    /* A replace whose shape lost its link since does not apply either. */
     expect(applies(board, [{ op: "replace", shape: { ...b, link: undefined } as BoardShape }])).toBe(false)
     expect(applies(board, [{ op: "replace", shape: { ...b, x: 1 } }])).toBe(true)
     expect(applies(board, [{ op: "add", shape: a }])).toBe(false)
@@ -116,7 +101,6 @@ describe("the history", () => {
   test("one undo takes back a re-pointed arrow end whole, and one redo puts it back (BD-08)", () => {
     const arrow: BoardShape = { id: "ab", kind: "arrow", from: "a", to: "b", points: [{ x: 150, y: -40 }], route: "hand" }
     const drawn: BoardRecord = { revision: 3, shapes: [a, b, c, arrow], selection: ["ab"] }
-    /* The pen re-points ab's `to` from b onto the text c. */
     const w: PenWorld = {
       shapes: drawn.shapes,
       selection: new Set(["ab"]),
@@ -142,7 +126,6 @@ test("a change to an arrow's ends undoes to the prior ends exactly, and a swap o
   const plain: BoardShape = { id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }
   const dressed: BoardShape = { id: "cd", kind: "line", from: { x: 0, y: 40 }, to: { x: 100, y: 40 }, fromHead: "diamond", toHead: "triangle", dash: true }
   const held: BoardRecord = { revision: 1, shapes: [plain, dressed] }
-  /* One patch for the whole selection: a set per shape. */
   const swap = [
     { op: "set" as const, id: "ab", fields: { fromHead: "arrow", toHead: "none" } },
     { op: "set" as const, id: "cd", fields: { fromHead: "triangle", toHead: "diamond" } },
@@ -155,7 +138,6 @@ test("a change to an arrow's ends undoes to the prior ends exactly, and a swap o
   const undone = takeUndo(recorded, after)
   expect(undone.ops).toEqual([{ op: "replace", shape: dressed }, { op: "replace", shape: plain }])
   expect(applyOpsLocally(after, undone.ops!)!.shapes).toEqual([plain, dressed])
-  /* A dash toggled off is a removal, and its undo puts `dash: true` back whole. */
   const solid = [{ op: "set" as const, id: "cd", fields: { dash: false } }]
   const undash = record(EMPTY_HISTORY, held, solid)
   const solidBoard = applyOpsLocally(held, solid)!
@@ -163,8 +145,6 @@ test("a change to an arrow's ends undoes to the prior ends exactly, and a swap o
   expect(applyOpsLocally(solidBoard, takeUndo(undash, solidBoard).ops!)!.shapes[1]).toEqual(dressed)
 })
 
-/* BD-53: a diagram's source set is one stroke whose inverse is the prior
-   shape, source and all — an undo of an edit puts the exact bytes back. */
 test("a set of a Mermaid diagram's source inverts to the prior shape whole", () => {
   const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: "pie\n  \"A\" : 1\r\n\t\n" }
   const held: BoardRecord = { revision: 1, shapes: [diagram] }
@@ -194,10 +174,6 @@ test("removing an older Mermaid block has no impossible add inverse or Undo entr
   expect(record(prior, held, [{ op: "remove", id: "m" }])).toEqual(EMPTY_HISTORY)
 })
 
-/* BD-61: conversion has the same undo boundary as deletion. Its native adds
-   are ordinary and reversible, but restoring the removed source would be a
-   forbidden new Mermaid shape, so the whole atomic conversion has no hand
-   history entry under BD-60's writer contract. */
 test("converting a legacy Mermaid block cannot make a partial or impossible Undo entry", () => {
   const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: "flowchart TD\nA[Start]" }
   const held: BoardRecord = { revision: 1, shapes: [diagram] }

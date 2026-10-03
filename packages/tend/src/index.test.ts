@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
   defineStation,
@@ -22,7 +22,6 @@ import {
 import { pi, piTransport } from "./agents"
 import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
 
-/** A Terminal-shaped value — the interface is all the SDK checks. */
 const fakeTerminal = (): Terminal => ({
   id: "fake",
   spawn: () => fakeTerminalSpawn("fake-1"),
@@ -107,9 +106,7 @@ const managedWork: ManagedWork<number> = {
 }
 const managedStart: Parameters<Tend["manage"]>[0] = () => managedWork
 
-// @ts-expect-error A cache row needs an exact setting value or the legacy Pi route.
-const catalogRowWithoutValueOrRoute: AgentModelCatalogRow = { name: "Incomplete" }
-void catalogRowWithoutValueOrRoute
+expectTypeOf<{ name: string }>().not.toExtend<AgentModelCatalogRow>()
 void managedStart
 const verb: TendVerbName = "draw"
 void verb
@@ -121,31 +118,16 @@ const grantMintInput: Parameters<Tend["grants"]["mint"]>[0] = {
   epoch: "epoch-1",
 }
 void grantMintInput
-const impersonatedGrantInput: Parameters<Tend["grants"]["mint"]>[0] = {
-  sessionId: "session-1",
-  for: "user",
-  resources: ["resource-1"],
-  operations: ["operation-1"],
-  epoch: "epoch-1",
-  // @ts-expect-error Grant issuer is authenticated and never caller input.
-  issuer: "forged",
-}
-void impersonatedGrantInput
+expectTypeOf<Parameters<Tend["grants"]["mint"]>[0]>().not.toHaveProperty("issuer")
 type TendWithFutureTopLevelVerb = Tend & {
   futureTopLevelVerb(): Promise<void>
 }
 const futureTopLevelVerb: TendVerbName<TendWithFutureTopLevelVerb> =
   "futureTopLevelVerb"
 void futureTopLevelVerb
-// @ts-expect-error Lifecycle hosting is public, but it is not a Tend verb.
-const lifecycleIsNotAVerb: TendVerbName = "manage"
-void lifecycleIsNotAVerb
-// @ts-expect-error Hosting is trusted station code's alone — no wire verb, no agent tool.
-const handleOnlyIsNotAVerb: TendVerbName = "stations.host"
-void handleOnlyIsNotAVerb
-// @ts-expect-error Releasing a hosted station is handle-only too.
-const releaseIsNotAVerb: TendVerbName = "stations.release"
-void releaseIsNotAVerb
+expectTypeOf<"manage">().not.toExtend<TendVerbName>()
+expectTypeOf<"stations.host">().not.toExtend<TendVerbName>()
+expectTypeOf<"stations.release">().not.toExtend<TendVerbName>()
 
 test("the public tool data names every Tend verb and read exactly once", () => {
   const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
@@ -264,9 +246,7 @@ test("generic grant calls are station-only and carry exact opaque scopes", () =>
   expect(() => decodeTendToolInput("grants.revoke", { id: "grant-1", epoch: "afk-one" })).toThrow("either an id or a sessionId and epoch")
 })
 
-// @ts-expect-error Reading requests changes nothing; it is not a verb.
-const requestReadIsNotAVerb: TendVerbName = "requests.list"
-void requestReadIsNotAVerb
+expectTypeOf<"requests.list">().not.toExtend<TendVerbName>()
 const requestOpenIsAVerb: TendVerbName = "requests.open"
 void requestOpenIsAVerb
 
@@ -299,7 +279,6 @@ test("agents hold every request verb and the read, with nothing implied away", (
     ["requests.forget", "verb", []],
     ["requests.list", "read", []],
   ])
-  /* Tend reads no kind: nothing in the catalogue names one. */
   for (const entry of entries) {
     expect(entry.description).not.toMatch(/\b(delegate|babysit|github|inbox)\b/i)
   }
@@ -382,7 +361,6 @@ test("board comments: a session is served list, reply and resolve with nothing i
   for (const entry of comments) {
     if ("agent" in entry) expect(entry.agent.omit).toEqual([])
   }
-  /* The schema carries the bounds the writer keeps, and refuses speakably. */
   const draft = { session: "s", board: "b", target: { shape: "page", at: { x: 1, y: 2 } }, body: "hi" }
   expect(decodeTendToolInput("board.comments.draft", draft)).toEqual(draft)
   expect(() => decodeTendToolInput("board.comments.draft", { ...draft, body: "x".repeat(4001) })).toThrow(/body/)
@@ -411,21 +389,15 @@ test("coordination messages are served to agents with nothing implied away", () 
 
   expect(messageEntries).toHaveLength(3)
   for (const entry of messageEntries) {
-    /* An agent may speak to any session, but only trusted station code
-       marks a human answer as an input-revision advance. */
     expect("agent" in entry && entry.agent.omit).toEqual(
       entry.name === "sessions.send" ? ["advanceInputRevision", "tags"] : [],
     )
   }
 
-  /* Delivery is the daemon's, and it reaches a recipient that never
-     stopped as well as one that did — a mailbox nobody is made to poll. */
   expect(messageEntries[0]!.description).toContain("coordination message")
   expect(messageEntries[0]!.description).toContain(
     "the daemon delivers the message itself",
   )
-  /* Every agent reaches every session on its daemon; delivery is always
-     named; provenance is stamped, never written into the body. */
   expect(messageEntries[0]!.description).toContain("to any session on this daemon")
   expect(messageEntries[0]!.description).toContain("delivery is required")
   expect(messageEntries[0]!.description).toContain("never write headers or labels into the body")
@@ -437,7 +409,6 @@ test("coordination messages are served to agents with nothing implied away", () 
   expect(messageEntries[0]!.description).toContain(
     "Ordinary human conversation uses sessions.prompt",
   )
-  /* Steer is a delivery of the one mail verb, open to agents as queue is. */
   expect(JSON.stringify(messageEntries[0]!.input)).toContain('"delivery":{"type":"string","enum":["queue","steer"]}')
   expect(messageEntries[0]!.description).toContain('"queue" when a steer was asked of a program that cannot be steered')
   expect(messageEntries[1]!.description).toContain(
@@ -463,9 +434,7 @@ test("an agent archives itself without naming its own id", () => {
   ])
 })
 
-// @ts-expect-error A read is not a verb; the two names are disjoint.
-const readIsNotAVerb: TendVerbName = "sessions.messages"
-void readIsNotAVerb
+expectTypeOf<"sessions.messages">().not.toExtend<TendVerbName>()
 const readIsACallName: TendToolName = "sessions.await"
 void readIsACallName
 
@@ -875,7 +844,6 @@ describe("machines", () => {
   test("an agent program's transport is checked where it is written (SDK-03)", () => {
     const terminal = fakeTerminal()
     const agent = { id: "custom", command: () => ({ executable: "x", args: [] }) }
-    /* A program IS its transport: one without cannot host a conversation. */
     expect(() => local({ terminal, agent: agent as never })).toThrow(/ChildTransport/)
     const transport = {
       kind: "child", framing: "ndjson", probe: [{ kind: "describe" }],

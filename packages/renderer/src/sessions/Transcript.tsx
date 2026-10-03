@@ -1,11 +1,3 @@
-/**
- * The transcript (h3): user turns as paper-deep blocks with the fork
- * pencil on hover, prose, traces as 24px rows that fold open, thinking as
- * the same row, 'show N earlier' and 'compacted context' as divider rows,
- * queued steering rows under the live work, an ask as OPTION CARDS (the
- * card is the answer), and delegated background workers printed where
- * they happened. Composed from the kit; the rules are the pure files'.
- */
 
 import { createContext, memo, useContext, useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from "react"
 
@@ -21,13 +13,10 @@ import { ConversationPart, DefaultConversationToolBody, type ConversationToolBod
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
 
-/** `from · via · tag`: who sent it, the station it went through, its tags. */
 const provenanceOf = (header: MailHeader): string =>
   [header.from, ...(header.via === null ? [] : [`via ${header.via}`]), ...header.tags].join(" · ")
 
-/* ————— traces: one folded row per step of the agent's process ————— */
 
-/** A tool's output, as the machine printed it. */
 function Output({ children }: { readonly children: string }) {
   return (
     <pre className="my-1 max-h-[320px] overflow-auto whitespace-pre-wrap break-words font-mono text-fact leading-[1.5] text-muted">
@@ -36,22 +25,13 @@ function Output({ children }: { readonly children: string }) {
   )
 }
 
-/** What the row needs to finish an entry whose page carried only its head:
- *  the complete verb, already bound to this conversation. */
 export type ContentPort = {
-  /** Read the whole entry back and re-reduce it, so the row re-renders as
-   *  if the page had carried it. `complete: false`: past what a row can
-   *  hold. */
   readonly complete: (content: ConversationContentRef) => Promise<{ complete: boolean }>
-  /** Where a reader goes when the entry is past what a row can hold: the
-   *  bounded viewer, which pages the original exactly. */
   readonly open: (content: ConversationContentRef) => void
 }
 
 export const ContentContext = createContext<ContentPort | null>(null)
 
-/** What a page left behind, when it left anything: a row built by hand (a
- *  fixture, an older cache) may carry no such fact at all. */
 const waitingOf = (omitted: { bytes: number; lines: number } | null | undefined): { bytes: number; lines: number } | null =>
   omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
 
@@ -59,10 +39,6 @@ const countOf = (omitted: { bytes: number; lines: number }): string =>
   omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
     : `+${Math.max(1, Math.round(omitted.bytes / 1024)).toLocaleString()} KB`
 
-/** The tail of an entry the page did not carry, under the head that is
- *  already on screen: one press and the entry comes back whole, in its own
- *  shape — never as JSON. An eager row asks as soon as it stands, and the
- *  press is only its retry. Tend's own words, never the author's. */
 export function InlineRemainder({ omitted, content, eager = false }: {
   readonly omitted: { bytes: number; lines: number } | null | undefined
   readonly content: ConversationContentRef | null | undefined
@@ -115,7 +91,6 @@ const literalText = (value: unknown): string => {
   try { return JSON.stringify(value, null, 2) ?? String(value) } catch { return "(unreadable value)" }
 }
 
-/** Paint a bounded preview while retaining every locally supplied character. */
 function LiteralValue({ value }: { readonly value: unknown }) {
   const [expanded, setExpanded] = useState(false)
   const text = literalText(value)
@@ -162,7 +137,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     word={wordOf()}
     {...(tool.isError ? { tone: "error" as const } : {})} open={open} onToggle={() => setChoice(!open)}>
     <ConversationPart component={presentation.component} facts={{ tool: facts, fallback, Diff: AnnotatableDiff }} fallback={fallback} label="tool body" />
-    {/* Raw access and status belong to the host, outside the authored boundary. */}
+    { }
     <details className="my-1 text-meta text-muted" onToggle={event => setShowOriginal(event.currentTarget.open)}><summary className="cursor-pointer">Original tool data</summary>{showOriginal ? fallback : null}</details>
     {tool.callContent && port ? <LinkButton onClick={() => port.open(tool.callContent!)}>Open original call</LinkButton> : null}
     {tool.content && port ? <LinkButton onClick={() => port.open(tool.content!)}>Open original result</LinkButton> : null}
@@ -181,8 +156,6 @@ function Thinking({ parts }: { readonly parts: readonly string[] }) {
   )
 }
 
-/** A block that rode a user's words — the board delta, a desk's
- *  selection — folds under them in the trace idiom. */
 function AttachedBlock({ block }: { readonly block: PromptBlock }) {
   const [open, setOpen] = useState(false)
   const lines = block.text.split("\n").length - 1
@@ -222,7 +195,6 @@ function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: 
   )
 }
 
-/* ————— divider rows: 'show N earlier', 'compacted context' ————— */
 
 export function DividerRow({
   children,
@@ -265,10 +237,7 @@ function Compaction({ summary }: { readonly summary: string }) {
   )
 }
 
-/* ————— entries ————— */
 
-/** What an agent's turn is made of, live or settled: its thinking, its
- *  words, its calls. */
 function AgentParts({
   thinkingParts,
   textParts,
@@ -285,14 +254,12 @@ function AgentParts({
       <Thinking parts={thinkingParts} />
       {textParts.map((text, index) => (text.trim() === "" ? null : <Markdown key={`t${index}`} text={text} />))}
       {tools.map((tool) => (
-        /* Every actual tool keeps its own row and literal identity. */
         <ToolTrace key={tool.toolCallId} tool={tool} entryKey={entryKey} />
       ))}
     </>
   )
 }
 
-/** Sends a failed message (by its row key) again. */
 type DeliveryActions = { readonly onRetry?: (key: string) => void }
 const retryOf = (onRetry: DeliveryActions["onRetry"], key: string) =>
   onRetry === undefined ? {} : { onRetry: () => onRetry(key) }
@@ -312,9 +279,6 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
         </UserTurn>
       )
     case "mail":
-      /* Messages preserve the delivered sender's words and provenance
-         separately from ordinary human chat (WC-04): each body as it was
-         sent, then one muted line Tend wrote from its metadata. */
       return (
         <MailTurn>
           {deliveredMessages(entry.text).map((message, index) => (
@@ -329,8 +293,8 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
       return (
         <div data-turn="agent">
           <AgentParts entryKey={entry.key} thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} />
-          {/* An abort is the hand's own Esc, not a failure: one muted row,
-              never the program's sentence in red (ledger 191, h8). */}
+          {
+}
           {entry.aborted ? (
             <p className="my-1 text-meta text-muted" data-aborted="">
               aborted
@@ -345,15 +309,6 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
     case "compaction":
       return <Compaction summary={entry.summary} />
     case "note":
-      /* Tend's own line (a program switch's sentence): muted and whole, set
-         apart from both the person's and the program's words. A switch note
-         that carries its programs draws them as marks — [from mark] model
-         effort → [to mark] — with the names in the marks' tooltips, and its
-         caveats under (Brian, 2026-09-23); the sentence itself stays the
-         accessible text. The model is the program's own label for its
-         setting (`moonshot/Kimi K3`, `Kimi K3 US Modal (litellm)`) and
-         prints as the composer prints it, through `shortModel`: the name
-         alone (`Kimi K3` for both) — no route, no region, no endpoint. */
       if (entry.switched !== undefined) {
         const { from, to, caveats } = entry.switched
         return (
@@ -382,8 +337,6 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
   }
 }
 
-/** Frozen rows skip re-render: the controller keeps entry identity stable
- *  across snapshots, so this memo's shallow check is the whole test. */
 export const Entry = memo(EntryRow)
 
 export function LiveTailRows({ live }: { readonly live: LiveTail }) {
@@ -402,10 +355,7 @@ export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage 
   )
 }
 
-/* ————— an ask as option cards ————— */
 
-/** An ask's own words. A program may carry the question as both title and
- *  message: it prints once (ledger 269). */
 function AskWords({ title, message }: { readonly title: string | null; readonly message: string | null }) {
   const showsTitle = title !== null && (message === null || !message.startsWith(title))
   return (
@@ -416,10 +366,6 @@ function AskWords({ title, message }: { readonly title: string | null; readonly 
   )
 }
 
-/** The ask's cards; with the transcript focused ↑↓ move, ↵ answers, a
- *  letter jumps (h3). Once answered the chosen card keeps its ring. A
- *  secret has no cards: its masked field is the answer, and the words go
- *  nowhere else. */
 export function Ask({
   request,
   answered,
@@ -428,18 +374,9 @@ export function Ask({
   onOpenExternal,
 }: {
   readonly request: ConversationAskRequest
-  /** The letter answered, once the answer went — null when the composer's
-   *  words answered (a freeform select): the cards stay whole, none ringed,
-   *  none faded (ledger 285 #21). */
   readonly answered?: string | null
-  /** The answer is with the daemon and not yet acknowledged: the ask stays
-   *  visible with its controls disabled until `respond` settles. */
   readonly isSending?: boolean
-  /** Rejects when the daemon refused the answer; the ask stays open. */
   readonly onAnswer: (requestId: string, answer: ConversationAnswer, letter: string | null) => Promise<void>
-  /** The one door out, for a group secret's sign-in page or a permission's
-   *  address (an MCP server's URL elicitation): opened by the press, never
-   *  launched on its own. */
   readonly onOpenExternal?: (href: string) => void
 }) {
   const ask: AskFacts = askOf(request)
@@ -469,8 +406,6 @@ export function Ask({
         if (event.metaKey || event.ctrlKey || event.altKey) return
         const next = nextCardOf(event.key, focused, ask.cards.length)
         if (next === null) return
-        /* A letter or arrow the cards answer to is theirs alone — never the
-           shell's bare-letter verbs (B opens the board). */
         event.preventDefault()
         event.stopPropagation()
         if (next !== focused) setFocused(next)
@@ -517,22 +452,12 @@ export function Ask({
   )
 }
 
-/* ————— a questions ask (or one multiple select): every question its own ————— */
 
-/** An ask's presses and choice rows on a touch layout: the phone's 36px
- *  press (the kit's `touch` box) and a 44px row, so a finger lands on the
- *  answer it meant — the desktop keeps its compact sizes. */
 const ASK_PRESS_TOUCH = "phone:h-9 phone:rounded-card phone:px-[14px] phone:text-[14px]"
 const ASK_ROW_TOUCH = "phone:min-h-11 phone:py-1"
 
 const QUESTION_INPUT = "block w-full min-w-0 rounded-press border border-line-strong bg-card px-2 py-1 font-sans text-ui text-ink outline-none placeholder:text-faint"
 
-/** One question's own control: a group's answers stay separate, each keyed
- *  by the question's id, and nothing here speaks to the daemon. A select
- *  that allows the person's own words keeps them exclusive with its
- *  choices: picking replaces the words, typing replaces the picks. A group
- *  secret carries its sign-in address as a press — opened by the hand, never
- *  on its own — and its field stays masked. */
 function QuestionField({
   question,
   index,
@@ -550,8 +475,6 @@ function QuestionField({
 }) {
   const label = question.title ?? question.message ?? `Question ${index + 1}`
   const showsMessage = question.title !== null && question.message !== null && question.message !== question.title
-  /* Names are scoped to THIS instance: two groups that reuse a question id
-     must never share a radio or check name. */
   const name = `${useId()}-choice`
   const secretOpen = question.secret?.open
   return (
@@ -637,11 +560,6 @@ function QuestionField({
   )
 }
 
-/** A `questions` ask — or one select that takes several — as one labelled
- *  section per question: each answered on its own, submitted once as the
- *  group the SDK carries. The person's entries stay local until submit; a
- *  refusal keeps them for a retry; the whole group is answered only once
- *  the daemon acknowledges. Default no selections. */
 export function GroupAsk({
   request,
   questions,
@@ -658,8 +576,6 @@ export function GroupAsk({
   readonly single: boolean
   readonly title: string | null
   readonly message: string | null
-  /** The answer is acknowledged — `null` for a group or a freeform leaf,
-   *  a letter for a chosen card. Only `undefined` is unacknowledged. */
   readonly answered?: string | null
   readonly isSending?: boolean
   readonly onAnswer: (requestId: string, answer: ConversationAnswer, letter: string | null) => Promise<void>
@@ -703,6 +619,5 @@ export function GroupAsk({
   )
 }
 
-/* ————— the loading rows (h8) ————— */
 
 export { LEAF_PHRASES, SkeletonRows, TailLoader } from "../../../kit/src/conversation"

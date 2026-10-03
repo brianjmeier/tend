@@ -1,10 +1,3 @@
-/**
- * What Tend remembers about a subject survives the file it is written to:
- * a file from before sessions and stamps were kept per lane reads as it
- * meant, a file from the three-stop rail reads its switches as on or off
- * and drops the watch and the proposal that went with the rail, and
- * today's file reads back as written.
- */
 
 import { describe, expect, test } from "bun:test"
 

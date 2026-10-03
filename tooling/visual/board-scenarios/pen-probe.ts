@@ -1,20 +1,3 @@
-/** pen-probe: BD-42's probe page in emulation. Without `?probe=pen` nothing
- *  stands over the sheet and the board is as it is; with it, the probe's
- *  summary stands across the sheet's top, fills in from the five-minute
- *  script played with BD-02's drivers — handwriting (a pen stroke with
- *  pressure and tilt on the iPad, a mouse wave on the desk), a resting
- *  palm, a fingertip tap, a hovering pen, a double-tap edit and a pinch on
- *  the chrome — and stays on screen for the shot. Each step's line is read
- *  before and after the step, so a check says what that step did: the
- *  fingertip tap is the contact it added, the double-tap is the dblclick it
- *  added. The band is held to the sheet: whole, clear of the strip, and
- *  clear of the box the script taps and double-taps (so the editor that
- *  opens on it can be seen), at the profile's size and at a short viewport
- *  (the 11-inch iPad in Safari's landscape chrome), and shot under the dark
- *  appearance too. The emulated numbers are printed as facts; Brian's device
- *  runs are BD-52. Exits non-zero when the probe shows without the
- *  parameter, is missing with it, a line the drivers can fill in stays
- *  empty, or the band covers the strip or the tapped box. */
 import { type Box, centreOf, type Proof, type Scenario } from "../board-proof/proof"
 
 type ProbeLines = Readonly<Record<string, string>>
@@ -24,7 +7,6 @@ const readProbe = (page: Proof["page"]): Promise<ProbeLines> =>
 
 const hasRate = (line: string | undefined): boolean => line !== undefined && /^\d+(\.\d)? Hz · coalesced /.test(line)
 
-/** The count a line carries before `unit` ("7 contacts" → 7, "2 dblclicks" → 2); NaN when the line has none. */
 const countOf = (line: string | undefined, unit: string): number => {
   const found = new RegExp(`(\\d+) ${unit}`).exec(line ?? "")
   return found === null ? Number.NaN : Number(found[1])
@@ -32,26 +14,20 @@ const countOf = (line: string | undefined, unit: string): number => {
 const contactsOf = async (page: Proof["page"]): Promise<number> => countOf((await readProbe(page)).palm, "contact")
 const doubleClicksOf = async (page: Proof["page"]): Promise<number> => countOf((await readProbe(page)).dblclick, "dblclick")
 
-/** What a step was seen to add: the count before it and after it. */
 type Counted = { readonly before: number; readonly after: number }
 type Witness = {
-  /** The fingertip tap's contact (touch profiles). */
   readonly tap: Counted | null
-  /** The double-tap's dblclick. */
   readonly doubleTap: Counted
 }
 
-/** The 11-inch iPad Pro in Safari's landscape chrome: 1194 logical px wide, the page about 760 tall. */
 const SHORT_VIEWPORT = { width: 1194, height: 760 }
 
-/** The box the script taps and double-taps. */
 const intakeOf = async (board: Proof["board"]): Promise<Box> => {
   const intake = await board.shapeBox("intake")
   if (intake === null) throw new Error("the board holds no intake")
   return intake
 }
 
-/** A wave across empty sheet below the fixture's shapes, as smoke draws it. */
 const waveOf = async (board: Proof["board"]) => {
   const svg = await board.svgBox()
   const start = await board.toScreen({ x: 60, y: 470 })
@@ -62,25 +38,19 @@ const waveOf = async (board: Proof["board"]) => {
   }))
 }
 
-/** Steps 1–5 with a finger and a pen; the pinch is `pinchOnChrome`, after the shots. */
 const withFingerAndPen = async ({ board, finger, pen, settle, page }: Proof): Promise<Witness> => {
   const wave = await waveOf(board)
   const intake = await intakeOf(board)
-  /* 1. Handwriting. */
   await pen.stroke(wave, { tiltX: 30, tiltY: 10, forceAt: (t) => 0.2 + 0.7 * Math.sin(t * Math.PI) })
   await settle(300)
-  /* 2. A resting palm, 40 px radius, below the wave. */
   await finger.rest({ x: wave[40]!.x, y: wave[40]!.y + 60 }, 40, 1200)
   await settle(200)
-  /* 3. A fingertip tap on intake: one more contact, the fingertip's. */
   const contactsBefore = await contactsOf(page)
   await finger.tap(centreOf(intake))
   await settle(200)
   const tap = { before: contactsBefore, after: await contactsOf(page) }
-  /* 4. Hover: the pen in the air along the wave. */
   for (const point of wave.slice(0, 40)) await pen.hover(point, { tiltX: 30, tiltY: 10 })
   await settle(200)
-  /* 5. A double-tap edit: two fingertip taps on intake, and the dblclick the browser makes of them alone. */
   const doubleClicksBefore = await doubleClicksOf(page)
   await finger.tap(centreOf(intake))
   await finger.tap(centreOf(intake))
@@ -88,8 +58,6 @@ const withFingerAndPen = async ({ board, finger, pen, settle, page }: Proof): Pr
   return { tap, doubleTap: { before: doubleClicksBefore, after: await doubleClicksOf(page) } }
 }
 
-/* 6. A pinch on the chrome: two fingers on the sidebar, apart. In emulation
-   this zooms the whole page, so it comes after the shots. */
 const pinchOnChrome = async ({ finger, settle, page }: Proof): Promise<void> => {
   const sidebar = page.getByText("Planner", { exact: true }).first()
   const chrome = await sidebar.boundingBox()
@@ -100,15 +68,12 @@ const pinchOnChrome = async ({ finger, settle, page }: Proof): Promise<void> => 
 const withMouse = async ({ board, mouse, page, keys, settle }: Proof): Promise<Witness> => {
   const wave = await waveOf(board)
   const intake = await intakeOf(board)
-  /* 1. Handwriting, with the mouse. */
   await mouse.move(wave[0]!)
   await mouse.down()
   for (const point of wave) await mouse.move(point)
   await mouse.up()
   await settle(300)
-  /* 4. Hover: the mouse in the air. */
   for (const point of wave.slice(0, 40)) await mouse.move(point)
-  /* 5. A double-click edit on intake, then Escape. */
   const doubleClicksBefore = await doubleClicksOf(page)
   await page.mouse.dblclick(centreOf(intake).x, centreOf(intake).y)
   await settle(300)
@@ -117,12 +82,10 @@ const withMouse = async ({ board, mouse, page, keys, settle }: Proof): Promise<W
   return { tap: null, doubleTap: { before: doubleClicksBefore, after: await doubleClicksOf(page) } }
 }
 
-/** Where the band stands: inside the sheet, above the strip, whole (nothing of it clipped), and off the box the script taps. */
 type Fit = {
   readonly inSheet: boolean
   readonly clearOfStrip: boolean
   readonly whole: boolean
-  /** The tapped box's bounding box lies outside the band's: what the script taps, and the editor it opens, can be seen. */
   readonly clearOfTapped: boolean
   readonly box: { readonly top: number; readonly bottom: number; readonly width: number }
   readonly tapped: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number }
@@ -146,7 +109,6 @@ const fitOf = (page: Proof["page"], tapped: Box): Promise<Fit> =>
 
 const cardBackground = (page: Proof["page"]): Promise<string> => page.locator("[data-pen-probe]").evaluate((card) => getComputedStyle(card).backgroundColor)
 
-/** The band's fit at a size, against the box the script taps ("intake"), read where it stands now. */
 const checkFit = async (proof: Proof, where: string): Promise<void> => {
   const fit = await fitOf(proof.page, await intakeOf(proof.board))
   proof.fact(`probe band ${where}`, fit.box)
@@ -200,7 +162,6 @@ const penProbe: Scenario = {
       check(hasRate(lines["moves-mouse"]), "the mouse's moves have a rate")
       check(lines.hover === "not seen", "a mouse in the air is not a hovering pen")
     }
-    /* The band on the sheet: whole, clear of the strip and off the tapped box, at this size and, on the iPad, at Safari's shorter one. */
     await checkFit(proof, `at ${profile.viewport.width}×${profile.viewport.height}`)
     await shot("probe")
     if (profile.hasTouch) {
@@ -211,7 +172,6 @@ const penProbe: Scenario = {
       await page.setViewportSize(profile.viewport)
       await settle(400)
     }
-    /* The same band under the dark appearance: its tokens swap. */
     const light = await cardBackground(page)
     const appearance = await page.evaluate(() => document.documentElement.dataset.appearance ?? null)
     await page.evaluate(() => {
@@ -228,8 +188,6 @@ const penProbe: Scenario = {
     }, appearance)
     await settle(300)
     if (profile.hasTouch) {
-      /* The viewport line before the pinch (the short viewport above shrank
-         it once, unzoomed, as a window does); the pinch must add nothing. */
       const viewportBefore = (await readProbe(page)).viewport
       await pinchOnChrome(proof)
       const pinched = await readProbe(page)

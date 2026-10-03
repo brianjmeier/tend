@@ -1,4 +1,3 @@
-/** Repeat the BD-55 class score and native/legacy agent-image proof. */
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 

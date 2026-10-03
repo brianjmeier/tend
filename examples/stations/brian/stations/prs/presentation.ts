@@ -1,4 +1,3 @@
-// presentation.ts — the rows as the shell reads them: the sidebar, ⌘K, the subtitle. Imports view, page.
 
 import type { StationPresenter, StationSearchVerb, LifeState } from "tend/kit"
 
@@ -14,13 +13,11 @@ export type PrsDrawLike = { readonly rows: readonly Row[]; readonly readings: Re
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string"
 
-/** Whether a station's draw is the prs draw. */
 export const prsDrawOf = (draw: unknown): PrsDrawLike | null =>
   typeof draw === "object" && draw !== null && Array.isArray((draw as PrsDrawLike).rows) && (draw as PrsDrawLike).rows.every(isRow) ? (draw as PrsDrawLike) : null
 
 export type PrRowFacts = { readonly number: number; readonly title: string; readonly state: LifeState }
 
-/** The dot before a row: what needs him is amber, what works is green, what is broken is red, the rest — a landed row among them — hollow. */
 export const stateOf = (row: Row): LifeState => {
   if (row.plate === "needsYou") return "needs"
   if (row.plate === "working" || row.press === "autoMerge") return "working"
@@ -28,10 +25,8 @@ export const stateOf = (row: Row): LifeState => {
   return "resting"
 }
 
-/** '#id title'. */
 export const prName = (row: PrRowFacts): string => `#${row.number} ${row.title}`
 
-/** Every row on the page, in the page's order. */
 export const rowsInOrder = (rows: readonly Row[]): Row[] => {
   const page = pageOf([...rows])
   return PLATES.flatMap((plate) => flatten(page[plate]))
@@ -39,7 +34,6 @@ export const rowsInOrder = (rows: readonly Row[]): Row[] => {
 
 const SIDEBAR_PLATES: ReadonlySet<Plate> = new Set(["needsYou", "working", "landed", "yours", "yourDrafts"])
 
-/** The sidebar's PRs: Needs you, Working, Landed and Yours in the page's order — the market and Later stay on the page. */
 export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
   const drawn = prsDrawOf(draw)
   if (drawn === null) return null
@@ -48,7 +42,6 @@ export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
     .map((row) => ({ number: row.number, title: row.title, state: stateOf(row) }))
 }
 
-/** The row's state in one fact: `needs you` under Needs you, else the headline's first fact; nothing where the headline is empty. */
 export const prStateWord = (row: Pick<Row, "plate" | "headline">): string | undefined => {
   if (row.plate === "needsYou") return "needs you"
   const fact = row.headline.split(" · ")[0]
@@ -56,7 +49,6 @@ export const prStateWord = (row: Pick<Row, "plate" | "headline">): string | unde
 }
 
 const GATE_GLYPH: Readonly<Record<Tone, string>> = { bad: "✕", warn: "◐", ok: "✓", none: "○" }
-/** The landing bar as text: `CI ✕ · Review ✓ · Rebase ✕ · Merge ○`. */
 export const prLandingWord = (row: Pick<Row, "gates">): string => row.gates.map((gate) => `${GATE_LABEL[gate.id]} ${GATE_GLYPH[gate.tone]}`).join(" · ")
 
 const prStackWord = (row: Row, rows: readonly Row[]): string | undefined => {
@@ -65,7 +57,6 @@ const prStackWord = (row: Row, rows: readonly Row[]): string | undefined => {
   return above.length === 0 ? undefined : `${above.map((candidate) => `#${candidate.number}`).join(", ")} on top`
 }
 
-/** How long a PR has waited, as rows print ages: minutes under an hour, hours to a day, days past it. */
 export const prAge = (hours: number | null | undefined): string | undefined => {
   if (hours === null || hours === undefined || !(hours > 0)) return undefined
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`
@@ -75,7 +66,6 @@ export const prAge = (hours: number | null | undefined): string | undefined => {
 
 export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
-/** The press as ⌘K's verb, with the action and input it dispatches. Answer is no verb here — the action wants the words, which are typed on the desk, and the row's own target opens it. */
 export const verbOf = (row: Pick<Row, "number" | "press">): StationSearchVerb | null => {
   if (row.press === null || row.press === "answer") return null
   const action = row.press === "autoMerge" ? "auto-merge" : row.press
@@ -83,7 +73,6 @@ export const verbOf = (row: Pick<Row, "number" | "press">): StationSearchVerb | 
   return { id: row.press, label: PRESS_LABEL[row.press], action, input }
 }
 
-/** ⌘K's records: the plate as the status facet, the row's word, the dot, the wait, the press as a verb, and the fact card's Next · Landing · Stack. */
 export const prSearchRecords = (rows: readonly Row[]): PrSearchRecord[] =>
   rowsInOrder(rows).map((row) => {
     const word = prStateWord(row)
@@ -104,13 +93,11 @@ export const prSearchRecords = (rows: readonly Row[]): PrSearchRecord[] =>
     }
   })
 
-/** How old the GitHub read is, as the subtitle and the Refresh tooltip say it. */
 export const readAgeWord = (ms: number): string => {
   const minutes = Math.round(ms / 60_000)
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
 
-/** The read's standing, as the subtitle's last clause: its age, and while GitHub's hourly budget is spent, when the next read comes. */
 export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
   const resting = drawn.restingUntil ?? null
   const age = drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`]

@@ -4,7 +4,6 @@ import { Confirm, ContextMenu, controlKey, type Controls, Icon, IconButton, type
 import { messageOf } from "./lib/errors";
 import { NEEDS_FOLD_AT, SNOOZE_WORDS, SNOOZES, type DrawnElsewhere, type DrawnMenuItem, type DrawnNeed, type DrawnNeedGroup, type DrawnNeedsYou, type DrawnPress, type DrawnTarget, type Hop } from "./presentation";
 
-/* Needs you (the needs-you rulings): one plate above the timeline, a group per station by its name and icon, each folded at six. A row's lead is its own verb, a glyph and its word (DAY-09) — or, with none, the hop to the agent on it, worded the same way; ⋯ holds its own entries, then every agent involved, Ask Day about this last, then Snooze and Dismiss where nobody waits on it. The plate says the count once; a row says only its own state. Pressing or opening a row marks it seen; nothing leaves the list because it was read. Take all, in a group's ⋯, presses every row's own lead in turn, the way Brian's own press would. */
 
 type Dispatch = (action: string, input: object) => Promise<object>;
 type At = { readonly x: number; readonly y: number };
@@ -12,7 +11,6 @@ type At = { readonly x: number; readonly y: number };
 export type NeedsYouHands = {
 	readonly controls: Controls;
 	readonly dispatch: Dispatch;
-	/** Another station's own action, pressed as Brian (the stage's `dispatchStation`); absent in a harness. */
 	readonly dispatchStation?: (station: string, action: string, input: object) => Promise<object>;
 	readonly openHop: (hop: Hop) => void;
 	readonly openTarget: (target: DrawnTarget) => void;
@@ -21,17 +19,14 @@ export type NeedsYouHands = {
 
 const inputOf = (target: string, extra: Readonly<Record<string, unknown>> = {}): object => ({ ...(target === "" ? {} : { id: target }), ...extra });
 
-/** The id a row's own entry is pressed with: its `subject` where it names one, else the row's target. */
 const subjectOf = (row: DrawnNeed, item: DrawnMenuItem): string => item.subject ?? row.target;
 
 const isTakeable = (row: DrawnNeed): boolean => row.lead !== null && row.lead.reason === undefined;
 
-/** What the page asks before a press that declares a confirmation: yes or no. */
 type Ask = (question: string) => Promise<boolean>;
 
 const NO_STATION_HAND = "This page cannot press another station's action here; open that station and press it there.";
 
-/** A lead that is another station's own action (ADR 2026-10-01, one action seam): its confirmation asked first, pressed as Brian through that station's own route, then Day told. False when he said no. */
 const pressElsewhere = async (hands: NeedsYouHands, ask: Ask, press: DrawnPress & { readonly elsewhere: DrawnElsewhere }, row: DrawnNeed): Promise<boolean> => {
 	if (hands.dispatchStation === undefined) throw new Error(NO_STATION_HAND);
 	const { station, confirm, after } = press.elsewhere;
@@ -43,11 +38,9 @@ const pressElsewhere = async (hands: NeedsYouHands, ask: Ask, press: DrawnPress 
 
 const isElsewhere = (press: DrawnPress): press is DrawnPress & { readonly elsewhere: DrawnElsewhere } => press.elsewhere !== undefined;
 
-/** A row's lead as Take all and the row's glyph press it: Day's own action, or another station's. */
 const pressLead = (hands: NeedsYouHands, ask: Ask, row: DrawnNeed): Promise<unknown> =>
 	isElsewhere(row.lead!) ? pressElsewhere(hands, ask, row.lead, row) : hands.dispatch(row.lead!.action, inputOf(row.target, row.input));
 
-/** What Take all takes, and why it cannot when there is nothing to take. */
 const NOTHING_TO_TAKE = "No row here has a press of its own to take; each waits on an answer or a look.";
 
 const hopEntryOf = (hop: Hop, open: (hop: Hop) => void): MenuItem =>
@@ -137,7 +130,6 @@ function NeedGroup({ group, hands, see, ask }: { readonly group: DrawnNeedGroup;
 	const [refusals, setRefusals] = useState<readonly string[]>([]);
 	const shown = isUnfolded ? group.rows : group.rows.slice(0, NEEDS_FOLD_AT);
 	const takeable = group.rows.filter(isTakeable);
-	/* Each row through its own path, one after the other, as Brian's press on it would go: one that is refused says so and the rest go on. */
 	const takeAll = async () => {
 		setTaking(true);
 		setRefusals([]);
@@ -175,7 +167,6 @@ function NeedGroup({ group, hands, see, ask }: { readonly group: DrawnNeedGroup;
 	);
 }
 
-/** Needs you, as a plate: its total in its head — said once (DAY-09) —, then each station's group. */
 export function NeedsYouList({ needs, hands }: { readonly needs: DrawnNeedsYou; readonly hands: NeedsYouHands }) {
 	const [isOpen, setIsOpen] = useState(true);
 	const [asking, setAsking] = useState<{ readonly question: string; readonly resolve: (isYes: boolean) => void } | null>(null);

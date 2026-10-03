@@ -5,13 +5,6 @@ export { HAND,MONO,S1_DARK,S1_LIGHT,S2_DARK,S2_LIGHT,SANS } from "./tokens";
 export function lookup<T>(record: Record<string, T>, key: string): T { if (!Object.hasOwn(record, key))
     throw new Error(`Unknown design key: ${key}`); return record[key]!; }
 export type Palette = Record<string, string>;
-/** Shared pieces for the Tend redesign audit canvas.
-
-Current-state artboards are screenshots (pw/shots → img/*.jpg). Proposal
-artboards are drawn here. Tokens for 'S1' (clean-up) start from
-tend/ui/src/design-system.css and soften the lines; 'S2' (reimagine) is a
-neutral system in the spirit of Linear / Cursor / Excalidraw.
- */
 export function head(t: Palette, extra_css = "") {
     return `<!doctype html>
 <html>
@@ -60,7 +53,6 @@ export function kbd(t: Palette, keys: string) {
     return `<span style="display:inline-flex; align-items:center; height:18px; padding:0 5px; border-radius:4px; border:1px solid ${t["line_strong"]}; font-family:${MONO}; font-size:10.5px; color:${t["muted"]}; background:${t["surface"]};">${keys}</span>`;
 }
 export function press(t: Palette, label: string, kind = "quiet", icon_name: string | null = null, size = "md") {
-    /** kind: primary | quiet | ghost | danger */
     let h = size === "md" ? 28 : 24;
     let pad = size === "md" ? "0 10px" : "0 8px";
     let styles = lookup({
@@ -70,7 +62,6 @@ export function press(t: Palette, label: string, kind = "quiet", icon_name: stri
     return `<button type="button" style="display:inline-flex; align-items:center; gap:6px; height:${h}px; padding:${pad}; border-radius:6px; font-size:12.5px; font-weight:500; cursor:pointer; white-space:nowrap; ${styles}">${ic}${label}</button>`;
 }
 export function ci_mark(t: Palette, ok: boolean) {
-    /** CI pass/fail as a drawn 11px icon (never a font glyph). */
     let color = ok ? t["green"] : t["red"];
     return `<span style="display:inline-flex; vertical-align:-1px; color:${color};">${icon(ok ? "check" : "x", 11, 2.25)}</span>`;
 }
@@ -78,7 +69,6 @@ export function note_text(t: Palette, text: string, color: string | null = null)
     return `<span style="font-size:12px; color:${color || t["muted"]};">${text}</span>`;
 }
 export function option_card(t: Palette, key: string, title: string, body: string, lean = false, chosen = false) {
-    /** An answer the agent offers: press it to answer. No second button row. */
     let ring = chosen ? `border-color:${t["accent"]}; box-shadow:0 0 0 3px ${t["accent_wash"]};` : "";
     let mark = `<span style="display:inline-grid; place-items:center; width:16px; height:16px; border-radius:50%; border:1.5px solid ${chosen ? t["accent"] : t["line_strong"]}; background:${chosen ? t["accent"] : "transparent"}; color:#fff;">${chosen ? icon("check", 10, 3) : ""}</span>`;
     let lean_chip = lean ? `<span style="margin-left:auto;">${chip(t, "lean", "accent", false)}</span>` : "";

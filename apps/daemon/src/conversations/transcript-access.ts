@@ -1,21 +1,3 @@
-/**
- * The common transcript authority: the additional directories a program
- * declared for its resting transcript, captured once at a trusted spawn or
- * revive, canonicalized then, and persisted on the record. A resting read
- * never asks the program for its roots again and never resolves the declared
- * alias a second time — it reconstructs the intended paths from the stored
- * grant, and admits a file only inside the state directory or one captured
- * subtree. Owned descendants are relative to the state directory the daemon
- * owns and follow it; external descendants are pinned to a canonical anchor
- * by device and inode, and a replaced anchor refuses.
- *
- * Like the state directory's own read, this is a resolve-then-open, not an
- * `openat` confinement: a same-user writer of the anchor can still race the
- * walk between the check and the open. The final component is opened
- * `O_NOFOLLOW` and its descriptor's device and inode are compared to the
- * observed regular file, and the anchor and containment are revalidated
- * before a byte is consumed.
- */
 
 import { lstat, realpath, stat } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, normalize, parse, relative, resolve, sep } from "node:path"
@@ -27,8 +9,6 @@ import {
 } from "../state/state-document"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
-/** One external root as a read uses it: the pinned anchor identity beside
- *  the canonical intended directory it was captured as. */
 export type GrantedExternalRoot = {
   readonly anchor: string
   readonly device: string
@@ -44,11 +24,6 @@ const under = (path: string, root: string): boolean =>
 const rooted = (base: string, descendant: string): string =>
   descendant === "" ? base : join(base, descendant)
 
-/** Whether a path carries a lexical `.` or `..` segment. The kernel resolves
- *  such a segment through any symbolic link before it, so a lexically
- *  canonicalized check and a raw open could name different files; a path
- *  that does is refused before any filesystem call. An ordinary name such as
- *  `..history.jsonl` is one segment, not a parent traversal. */
 export const carriesLexicalDotSegment = (path: string): boolean =>
   path.split(sep).some((segment) => segment === "." || segment === "..")
 
@@ -61,9 +36,6 @@ const realpathIfExists = async (path: string): Promise<string | undefined> => {
   }
 }
 
-/** The declared roots, validated before anything is written or spawned: at
- *  most eight normalized absolute paths, each bounded, no NUL, no duplicate,
- *  never the filesystem root itself. */
 export const expectTranscriptRootPaths = (declared: unknown, where: string): readonly string[] => {
   if (!Array.isArray(declared)) {
     speakably(`${where} transcriptRoots must return an array of directory paths.`)
@@ -99,11 +71,6 @@ export const expectTranscriptRootPaths = (declared: unknown, where: string): rea
   })
 }
 
-/** Capture one declared root against the canonical state directory. An
- *  existing root is resolved through its aliases and pinned at its canonical
- *  target; a missing one climbs to the nearest existing directory and keeps
- *  only the validated descendant. A root inside the state directory becomes
- *  an owned relative descriptor; anything else is external. */
 const captureRoot = async (
   root: string,
   canonicalStateDir: string,
@@ -149,9 +116,6 @@ const captureRoot = async (
   }
 }
 
-/** Capture a validated declaration into the durable grant, binding it to the
- *  incarnation epoch. Duplicate canonical targets refuse: the declared list
- *  and its order are the program's, but one subtree is one subtree. */
 export const captureTranscriptAccess = async (input: {
   readonly stateDir: string
   readonly roots: readonly string[]
@@ -175,8 +139,6 @@ export const captureTranscriptAccess = async (input: {
   return { epoch: input.epoch, roots }
 }
 
-/** The canonical intended directories, in declared order, rebuilt against
- *  the current state directory for owned descriptors. */
 export const intendedTranscriptRoots = (
   access: TranscriptAccessRecord,
   stateDir: string,
@@ -185,8 +147,6 @@ export const intendedTranscriptRoots = (
     root.kind === "owned" ? rooted(stateDir, root.relative) : rooted(root.anchor, root.relative),
   )
 
-/** The external grant a returned file belongs to, matched in declared order
- *  by the canonical intended directory. */
 export const grantedExternalRootOf = (
   file: string,
   access: TranscriptAccessRecord,
@@ -203,10 +163,6 @@ export const grantedExternalRootOf = (
   return undefined
 }
 
-/** Prove the pinned anchor still stands at its canonical path: not a
- *  symbolic link, a directory, the same device and inode, and the path
- *  itself still canonical. A later symlink substitution anywhere on the
- *  canonical anchor refuses. */
 export const verifyGrantedAnchor = async (granted: GrantedExternalRoot): Promise<void> => {
   const standing = await lstat(granted.anchor, { bigint: true }).catch(() => {
     speakably(`The transcript root "${granted.anchor}" is not available.`)
@@ -227,11 +183,6 @@ export const verifyGrantedAnchor = async (granted: GrantedExternalRoot): Promise
   }
 }
 
-/** Walk from the pinned anchor to the file one segment at a time, refusing a
- *  symbolic link anywhere on the way and admitting only a regular file under
- *  the intended subtree. A missing intended directory or file is absent
- *  data; a replaced anchor, a symlink, a permission failure or an I/O failure
- *  refuses. */
 export const verifyGrantedFile = async (
   file: string,
   granted: GrantedExternalRoot,

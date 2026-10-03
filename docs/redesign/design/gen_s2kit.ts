@@ -2,9 +2,6 @@ import { writeFileSync } from "node:fs";
 import { sheet_chrome } from "./gen_board";
 import { composer,pane_tab,para,session_head,trace,user,worker_row } from "./gen_s2";
 import { FOOT,HAND,MONO,S2_DARK,S2_LIGHT,SANS,chip,ci_mark,dot,head,ibtn,icon,kbd,note_text,option_card,press,type Palette } from "./lib";
-/** Stage 2 — the design system sheet: tokens, type, lines & surfaces,
-presses, chips, the state-dot language, icons, sidebar rows, pane tabs,
-session header, list rows, traces, composer, palette rows, board chrome. */
 export const W = 1240;
 export function sec(gap = 10, t: Palette, title: string, ...items: string[]) {
     return `<div style="display:flex; flex-direction:column; gap:${gap}px;"><div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:${t["muted"]};">${title}</div>` + items.join("") + "</div>";

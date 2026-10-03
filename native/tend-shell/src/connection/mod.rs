@@ -1,4 +1,3 @@
-//! The sealed connection and loopback door used by both native shells.
 /* `#[tauri::command]` on an async command with reference inputs (tauri-macros
    2.6.3, `command/wrapper.rs`) emits `let _: &dyn AsyncCommandMustReturnResult
    = &_check;` inside a module-level `const _`, spanned to the command's return
@@ -52,8 +51,6 @@ fn private_metadata(metadata: &std::fs::Metadata, parent: &std::fs::Metadata, di
     #[cfg(not(unix))] { true }
 }
 
-/// At most the committed index and this write's owned staging file may exist.
-/// Crash evidence is preserved and stops admission before another file is made.
 fn origin_directory_clean(directory: &Path, owned_stage: Option<&Path>) -> Result<(), String> {
     let allowed = if owned_stage.is_some() { 2 } else { 1 };
     for (count, entry) in std::fs::read_dir(directory).map_err(|_| origin_error())?.take(allowed + 1).enumerate() {
@@ -81,7 +78,6 @@ impl OriginIndex {
             }
         }
         builder.create(root).map_err(|_| origin_error())?;
-        // Each new directory entry must be durable, including a first-run app-data root.
         for created in missing.iter().rev() {
             std::fs::File::open(created.parent().ok_or_else(origin_error)?)
                 .and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
@@ -164,7 +160,6 @@ impl OriginIndex {
 
 fn routing_id(value: &str) -> bool { value.len() == 26 && value.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
-/// A seal fingerprint as the lines pin it: 32 lowercase base32 characters.
 fn seal_pin(fingerprint: &str) -> bool { fingerprint.len() == 32 && fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
 /// The route a proof names for the installation's home.
@@ -297,8 +292,6 @@ pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindo
     held.open(&root, lines, fingerprint).await
 }
 
-/// Whether the kept line is up right now; false between a drop and the
-/// next request's redial.
 #[tauri::command]
 pub(crate) async fn line_alive(held: State<'_, Held>) -> Result<bool, String> {
     let slot = held.0.lock().await;
@@ -308,9 +301,6 @@ pub(crate) async fn line_alive(held: State<'_, Held>) -> Result<bool, String> {
     }
 }
 
-/// The kept line's typed state — `connection-state.ts`'s union, the same
-/// one the desk reads for a machine — so the launcher can say
-/// "heartbeat missed" or "reconnecting, attempt 3" rather than "alive: false".
 #[tauri::command]
 pub(crate) async fn line_state(held: State<'_, Held>) -> Result<state::ConnectionState, String> {
     let slot = held.0.lock().await;
@@ -362,13 +352,11 @@ mod tests {
         assert_eq!(line_audience(&[lan, home.clone()], PIN), Some(format!("home.{PIN}")));
         assert_eq!(line_audience(&[machine.clone()], PIN), Some(format!("{MACHINE}.{PIN}")));
         assert_eq!(line_audience(&[other], PIN), Some(format!("{INSTALLATION}.{PIN}")));
-        /* A route is one route: no audience for a mix, a stranger or a bad pin. */
         assert_eq!(line_audience(&[home.clone(), machine.clone()], PIN), None);
         assert_eq!(line_audience(&[], PIN), None);
         assert_eq!(line_audience(&["wss://relay.test/elsewhere/pipe".into()], PIN), None);
         assert_eq!(line_audience(&[machine.clone()], "NOTAPIN"), None);
         assert_eq!(LineKeeper::new(vec![machine.clone()], PIN.into()).audience(), Some(format!("{MACHINE}.{PIN}").as_str()));
-        /* Only the home's answers may stay in the shared origin's cache. */
         assert!(LineKeeper::new(vec![home.clone()], PIN.into()).serves_home());
         assert!(!LineKeeper::new(vec![machine.clone()], PIN.into()).serves_home());
         assert!(!LineKeeper::new(vec![home, machine], PIN.into()).serves_home());
@@ -401,7 +389,7 @@ mod tests {
                 assert_eq!(std::fs::read(&index.path).unwrap(), original);
                 assert_eq!(std::fs::metadata(&orphan).unwrap().len(), 131072);
             }
-            std::fs::remove_file(orphan).unwrap(); // Explicit test cleanup, never production recovery.
+            std::fs::remove_file(orphan).unwrap();
         }
         std::fs::remove_dir_all(root).unwrap();
     }

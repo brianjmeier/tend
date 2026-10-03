@@ -1,4 +1,3 @@
-/** Exact post-recovery custody for a persistent active-generation cutover. */
 
 import { deriveArtifactGeneration, LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
 import type { SshCommandResult } from "./machine-ssh"
@@ -18,8 +17,6 @@ export type PersistentActiveCustody = Readonly<{
   }>
 }>
 
-/** The user unit a start publishes before systemd runs the candidate:
- *  `moving` names the exact unit bytes it replaces and the ones it installs. */
 export type StartIntentUnit =
   | Readonly<{ kind: "unchanged" }>
   | Readonly<{ kind: "moving"; fromDigest: string; toDigest: string }>
@@ -240,7 +237,6 @@ export const observePersistentActiveCustody = async (
   return custody
 }
 
-/** Publish before systemd may execute the candidate against shared state. */
 export const MARK_PERSISTENT_CANDIDATE_START = `
 set -eu
 [ "$#" = 4 ]
@@ -281,7 +277,6 @@ sync -f "$root"
 printf 'start-intent-v1\\n'
 `
 
-/** Clear only after exact candidate health and predecessor cleanup. */
 export const CLEAR_PERSISTENT_CANDIDATE_START = `
 set -eu
 [ "$#" = 3 ]

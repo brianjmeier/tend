@@ -1,23 +1,10 @@
-/**
- * What a CLI program — Claude Code, Codex, OpenCode — is handed in a Tend
- * conversation: one always-on paragraph saying it is in Tend and that the
- * `tend` command is how Tend is reached, and the skills that say how —
- * `tend-cli`, the commands; `tend-board`, the board practices read through
- * the CLI. Each program's adapter takes the paragraph and the skills its own
- * way, through that one process's launch (C3) — never a hook, never an MCP
- * server, never a file in the program's home.
- *
- * Editable default sources, under the same deal as the pi skills.
- */
 
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
 
-/** A skill's body without its frontmatter. */
 const bodyOf = (skill: string): string => skill.replace(FRONTMATTER, "").trim()
 
-/** A skill's frontmatter lines, to carry its name and description over. */
 const frontmatterOf = (skill: string): string => FRONTMATTER.exec(skill)?.[1] ?? ""
 
 /** The presence paragraph: this is Tend, and this skill says how to reach it. */

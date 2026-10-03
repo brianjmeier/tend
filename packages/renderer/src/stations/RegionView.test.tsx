@@ -1,10 +1,3 @@
-/**
- * The view loader, exercised the way production exercises it: sources become
- * modules through a real blob import against the published runtime globals —
- * including one bundle built by the daemon's own bundler, so the two halves
- * of the §8 handshake (synthesized externals, published namespaces) are
- * pinned against each other in one test.
- */
 
 import "../../test-support/test-dom"
 
@@ -102,9 +95,6 @@ const aSession = (id: string, displayName: string): TendBoardSession => ({
   card: { station: { title: "watching" }, agent: { title: "on it" } },
 })
 
-/* Each test names its own station, because the loader's module cache is
-   deliberately app-lifetime: an href seen twice must not fetch twice, so an
-   href must never mean two different sources. */
 const aStation = (
   id: string,
   fingerprint: string | null,
@@ -359,8 +349,6 @@ test("replacing an isolated view retires the previous frame's action port", asyn
   expect(dispatched).toEqual([])
 })
 
-/** What the header's state slot says about a failed view: which failure,
- *  its word, the sentence behind the word, and the verbs offered. */
 const failureOf = (root: ParentNode) => {
   const slot = root.querySelector("[data-view-failure]")
   if (slot === null) return null
@@ -372,8 +360,6 @@ const failureOf = (root: ParentNode) => {
   }
 }
 
-/* A source shaped exactly like the daemon's output: bare specifiers already
-   compiled to reads of the renderer's published globals. */
 const globalsReactSource = (body: string) =>
   [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -422,8 +408,6 @@ describe("RegionView", () => {
     const view = render(<Host />)
     await waitFor(() => expect(view.getByRole("button", { name: "New chat" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "New chat" }))
-    /* Nothing is read until the picker opens; the trigger already wears the
-       declared agent from the snapshot, by its name. */
     expect(reads).toEqual([])
     fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
     await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Claude Code" })).toBeDefined())
@@ -432,7 +416,6 @@ describe("RegionView", () => {
     fireEvent.click(view.getByRole("button", { name: "Start" }))
     await waitFor(() => expect(dispatched).toHaveLength(1))
     expect(dispatched[0]).toEqual({ action: "chat", input: { goal: "hi" }, start: { program: "claude-code" } })
-    /* The next start, unpicked, is the plain dispatch: the station's agent. */
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     fireEvent.click(view.getByRole("button", { name: "New chat" }))
     fireEvent.click(view.getByRole("button", { name: "Start" }))
@@ -485,13 +468,11 @@ describe("RegionView", () => {
     fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
     fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
     fireEvent.click(view.getByRole("button", { name: "Start" }))
-    /* The start comes after an await: it still wears the pick. */
     await waitFor(() => expect(dispatched).toHaveLength(2))
     expect(dispatched).toEqual([
       { action: "validate", start: { program: "claude-code" } },
       { action: "chat", start: { program: "claude-code" } },
     ])
-    /* The answer settles; the pick leaves with it. */
     settle?.()
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
@@ -873,20 +854,14 @@ describe("RegionView", () => {
     fireEvent.click(view.getByRole("button", { name: "Start" }))
     await waitFor(() => expect(dispatched).toHaveLength(1))
     expect(dispatched[0]).toEqual({ action: "chat", start: { program: "claude-code" } })
-    /* The start is still pending: the region cannot tell the submit's
-       own continuation from a press beside it, so a row's action pressed
-       now wears the pick too. */
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
     await waitFor(() => expect(dispatched).toHaveLength(2))
     expect(dispatched[1]).toEqual({ action: "stop", start: { program: "claude-code" } })
-    /* The answer settles; the pick leaves with it. */
     settle?.()
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
     await waitFor(() => expect(dispatched).toHaveLength(3))
     expect(dispatched[2]).toEqual({ action: "stop", start: undefined })
-    /* The second intake's submit throws before it dispatches; the pick it
-       was handed leaves with it, and the refusal prints. */
     fireEvent.click(view.getByRole("button", { name: "New plan" }))
     const plan = view.getByRole("dialog", { name: "New plan" })
     fireEvent.click(within(plan).getByRole("button", { name: "Provider: Pi" }))
@@ -1276,9 +1251,6 @@ describe("RegionView", () => {
         view.container.querySelector("[data-view-failure]"),
       ).not.toBeNull(),
     )
-    /* An immutable bundle that is not a component cannot be refetched into
-       one: the verb is the station's reload, and only where the shell
-       lends it — a harness offers the default interior alone. */
     expect(failureOf(view.container)).toEqual({
       kind: "module",
       word: "view invalid",
@@ -1346,9 +1318,6 @@ describe("RegionView", () => {
       { stationId: "paired-loading", action: "old-action", input: {} },
     ])
 
-    /* The explicit reload publishes one new code/view pair. While its
-       immutable bundle crosses the bridge, the last compatible pair still
-       stands whole; the app shell makes this interior inert for that gap. */
     const second = aStation("paired-loading", "fp-b", {
       draw: { version: "B" },
     })
@@ -1385,7 +1354,6 @@ describe("RegionView", () => {
     )
     await waitFor(() => expect(view.getByText("first view")).toBeDefined())
 
-    /* The same snapshot rendered again: the cache answers, no second fetch. */
     view.rerender(
       <TendViewProvider runtime={{ station: first, titleId: "region-title-0", now: 0 }}>
         <RegionView station={first} client={world.client} revision={2} />
@@ -1394,8 +1362,6 @@ describe("RegionView", () => {
     await waitFor(() => expect(view.getByText("first view")).toBeDefined())
     expect(world.fetched).toEqual(["/v1/views/reloading/fp1"])
 
-    /* A new fingerprint refetches — and until it lands, the region stands
-       as it last stood instead of blanking. */
     const second = aStation("reloading", "fp2")
     view.rerender(
       <TendViewProvider
@@ -1458,11 +1424,6 @@ describe("RegionView", () => {
   })
 })
 
-/* UX-09 (TDA-01, D-17): the three failures are named apart in the header's
-   state slot, each with the recovery that is real for it — a fetch is
-   retried, a bad module needs the station reloaded, a crash is re-rendered —
-   and every one can settle into the default interior. The person's focus
-   stays where it was: nothing navigates, the sessions beneath keep working. */
 describe("recovering a failed view", () => {
   test("Retry refetches a bundle that failed to load; the slot clears when it lands", async () => {
     let attempt = 0
@@ -1508,8 +1469,6 @@ describe("recovering a failed view", () => {
     retry.focus()
     fireEvent.click(retry)
 
-    /* Pending: the press says busy, refuses a second press, and is never
-       disabled — a disabled press drops focus to the body in a browser. */
     await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"))
     expect(retry.disabled).toBe(false)
     expect(document.activeElement).toBe(retry)
@@ -1526,8 +1485,6 @@ describe("recovering a failed view", () => {
   })
 
   test("Retry re-renders a crashed view once its data can draw", async () => {
-    /* The crash comes and goes with the world outside the draw — a global
-       the view reads, which the test flips before the person's Retry. */
     const crashing = globalThis as { __tendViewCrashes?: boolean }
     crashing.__tendViewCrashes = true
     const world = recordingClient(() =>
@@ -1576,9 +1533,6 @@ describe("recovering a failed view", () => {
     retry.focus()
     fireEvent.click(retry)
 
-    /* The retry drew behind the standing slot and crashed again: the slot
-       never left, so the press the person holds is the same element, the
-       sentence is the new crash's, and the region beneath still stands. */
     await waitFor(() => expect(failureOf(view.container)?.sentence).not.toBe(before))
     expect(failureOf(view.container)).toEqual({
       kind: "crash",
@@ -1671,9 +1625,6 @@ describe("recovering a failed view", () => {
     await waitFor(() => expect(view.getByText("second version")).toBeDefined())
   })
 
-  /* UX-09-3: a recovery clears the slot and the press the person held
-     with it; the focus is handed to the region's heading — the home the
-     slot names — never dropped to the body. */
   test("a Retry that lands hands the focus to the region's heading with the view", async () => {
     let attempt = 0
     const world = recordingClient(() => {
@@ -1700,11 +1651,6 @@ describe("recovering a failed view", () => {
     expect(document.activeElement).toBe(document.getElementById("region-title-0"))
   })
 
-  /* D-17: the header has one state slot. While the station's runtime
-     frame stands in it — the daemon provisioning, reconnecting, a build
-     that failed — the view's own failure defers: no second slot, no cue;
-     the frame is the word that explains the view's absence. It returns
-     with its verbs the moment the frame clears. */
   test("a view failure defers to the runtime frame in the header it shares, and returns when the frame clears", async () => {
     const host = document.createElement("span")
     document.body.appendChild(host)
@@ -1719,8 +1665,6 @@ describe("recovering a failed view", () => {
     )
     const view = render(region(framed, 1))
     await waitFor(() => expect(world.fetched).toHaveLength(1))
-    /* The fetch refused, but the frame holds the slot: nothing of the
-       view's own stands in the header, and the rail hears nothing. */
     await waitFor(() => expect(view.getByText("No sessions")).toBeDefined())
     expect(failureOf(host)).toBeNull()
     expect(readViewFailures().has("framed-failure")).toBe(false)
@@ -1755,8 +1699,6 @@ describe("recovering a failed view", () => {
           <RegionView station={updated} client={world.client} revision={2} />
         </TendViewProvider>,
       )
-      // Wait for the actual cached import, so absence of the custom view
-      // cannot pass merely because the retry has not finished yet.
       await loadView(first.view!.href, world.client.fetchViewBundle)
     })
     expect(world.fetched).toHaveLength(kind === "fetch" ? 2 : 1)
@@ -1796,11 +1738,6 @@ describe("recovering a failed view", () => {
   })
 })
 
-/* The door out is the shell's, installed once at startup — never lent to a
-   region. An authored view importing `Link` from `tend/kit` must reach the
-   very same opener the default interior reaches, which is exactly what a
-   runtime-threaded hand used to get wrong: the view had no runtime of the
-   shell's making, so its links quietly navigated nowhere inside the webview. */
 describe("a link an authored view draws", () => {
   const linkingView = () =>
     recordingClient(() =>
@@ -1870,8 +1807,6 @@ describe("what a view is told of a session's whiteboards (DK-08)", () => {
     await waitFor(() => expect(view.container.querySelector("[data-region-props]")).not.toBeNull())
     const told = JSON.parse(view.container.querySelector("[data-region-props]")?.textContent ?? "") as Array<Record<string, unknown>>
     expect(told.map((conversation) => conversation.drawing)).toEqual([true, false, false])
-    /* The drawing stays behind the shell's own Boards: no `boards` reaches
-       an authored view, not even as an empty record. */
     expect(told.every((conversation) => !("boards" in conversation))).toBe(true)
     expect(told[0]).toEqual({ program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, drawing: true })
   })
@@ -1903,11 +1838,9 @@ describe("a view with no Desk on the shell's stage (DK-09)", () => {
         </TendViewProvider>,
       )
       await waitFor(() => expect(view.container.querySelector("[data-deskless-view]")).not.toBeNull())
-      /* A worker's desk is Tend's to draw whether or not the view has one. */
       fireEvent.click(view.getByRole("button", { name: "Open the worker" }))
       expect(opened).toEqual([["session:w1", "beside"]])
       expect(warnings).toEqual([])
-      /* Anything else has nowhere to open: the author's mistake, named. */
       fireEvent.click(view.getByRole("button", { name: "Open #9" }))
       expect(opened).toEqual([["session:w1", "beside"]])
       expect(warnings.some((line) => line.includes("exports no Desk") && line.includes("#9"))).toBe(true)

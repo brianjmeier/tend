@@ -54,13 +54,6 @@ const cardFor = (pullRequest: PullRequest): ReviewerCard => ({
       : {}),
 })
 
-/**
- * Discovery draws objects only (§13): the incoming review requests with their
- * stack and CI facts. No checkout is prepared and no session is spawned here —
- * the loop takes no workspace at all. A merged pull request's session leaves
- * through the one `sessions.archive` implementation, whose lifecycle hook
- * removes the checkout before the archive commits.
- */
 export const observeReviewRequests = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   ctx: StationProps,
@@ -75,9 +68,6 @@ export const observeReviewRequests = async (
       pullRequest,
     ]),
   )
-  /* A review request is satisfied the moment the review is submitted, so a
-     session outliving the feed is ordinary: ask GitHub about its pull request
-     before concluding anything. */
   for (const session of ctx.sessions) {
     const number = numberFrom(session.displayName)
     if (number === undefined || byNumber.has(number)) continue
@@ -103,11 +93,6 @@ export const observeReviewRequests = async (
   await tend.draw({ pullRequests: [...byNumber.values()] })
 }
 
-/**
- * The user's word (§13): point-read the chosen pull request, refuse a stale
- * identity, prepare its private checkout, and spawn the session that reviews
- * it — in that order. Choosing Review again returns the session already here.
- */
 export const startReview = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   ctx: StationProps,
@@ -147,12 +132,6 @@ export const startReview = async (
   return { id: spawned.id }
 }
 
-/**
- * The station owns the checkout it prepared, so Tend's one archive/delete path
- * calls this before it commits (§6). A session with no pull request identity
- * never had a checkout; a removal that fails refuses the archive, and the
- * session stays visible and recoverable.
- */
 export const removeReviewCheckout = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   session: { displayName: string },
@@ -165,16 +144,6 @@ export const removeReviewCheckout = async (
   await workspaces.remove(number)
 }
 
-/**
- * The other half of the same ownership (§6): a restore returns the archived
- * record, and the record's retained launch still points at the checkout this
- * station prepared and then removed — so the owner reprovisions before the
- * record comes back. Restoring takes the one path spawn took, `prepare`, which
- * re-reads the pull request and lands the same `pr-<number>` checkout; it is
- * idempotent, so a restore retried after a refusal succeeds. A session with no
- * pull request identity never had a checkout. A failure here speaks for itself
- * and refuses the restore, leaving the session archived and safe to retry.
- */
 export const restoreReviewCheckout = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   session: { displayName: string },

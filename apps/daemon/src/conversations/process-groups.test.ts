@@ -16,23 +16,8 @@ import {
 
 import { alive, spawnDetachedGroup } from "./test-support/detached-group"
 
-/* The real groups' grace: seconds, of which a group that leaves on its
-   signal uses almost none. */
 const budget = { termGraceMs: 2_000, killGraceMs: 3_000 }
-/* The fake-group cases run on the TestClock and advance it past the whole
-   budget themselves. None of it is real, but the TestClock yields to the
-   real event loop around every sleep it wakes, so a case costs one real
-   turn per 50 ms poll in its budget: a hundred polls in the seconds above
-   cost half a second alone and passed five on a loaded machine. They carry
-   a budget of a few polls — the windows' order and outcome is what they
-   assert, not their length. */
 const clockBudget = { termGraceMs: 200, killGraceMs: 300 }
-/** Runs `effect` on the TestClock to its end. The clock moves only to a
- *  sleep the effect has registered; while the effect is on real work — the
- *  reaper reads its ledger from disk before it sleeps — the driver yields
- *  to the real event loop instead. One adjust over the whole budget raced
- *  that read: on a loaded machine the read outlasted the adjust, the
- *  reaper then slept on a clock nothing moved, and the case hung. */
 const onTestClock = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(Effect.gen(function* () {
   const fiber = yield* Effect.fork(effect)
   while (Option.isNone(yield* Fiber.poll(fiber))) {
@@ -43,7 +28,6 @@ const onTestClock = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.ru
   return yield* Fiber.join(fiber)
 }).pipe(Effect.provide(TestContext.TestContext)))
 
-/** A pretend group: which signal empties it, and the log of what it got. */
 const fakeGroup = (diesOn: "SIGTERM" | "SIGKILL" | "never") => {
   const sent: (NodeJS.Signals | 0)[] = []
   let present = true

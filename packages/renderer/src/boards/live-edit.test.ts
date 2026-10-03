@@ -1,7 +1,3 @@
-/**
- * The frame router on its own (BD-06): what a live gesture asks of the
- * frames and of the router, move by move, with both injected and counted.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -26,7 +22,6 @@ const counted = () => {
       if (at >= 0) waiting.splice(at, 1)
     }
   }
-  /* The paint a frame asks for renders the board as it stands. */
   let render = () => {}
   const router = frameRouter({ route, frame, onStale: () => { painted += 1; render() } })
   const play = () => { for (const callback of waiting.splice(0)) callback() }
@@ -64,7 +59,6 @@ describe("the frame router", () => {
     expect(it.router.routes(shapes, held).size).toBe(0)
     it.play()
     expect(it.routed).toEqual(["r1"])
-    /* Every render builds the held shapes anew; standing still is still. */
     held = [page(40)]
     expect(it.router.routes(shapes, held).get("r1")).toBeDefined()
     expect(it.waiting()).toBe(0)
@@ -81,7 +75,6 @@ describe("the frame router", () => {
     it.onPaint(() => (held.length === 0 ? it.router.reset() : it.router.routes(shapes, held)))
     it.router.routes(shapes, held)
     expect(it.waiting()).toBe(1)
-    /* Released before the frame: the release's render resets the router. */
     held = []
     it.router.reset()
     expect(it.waiting()).toBe(0)
@@ -110,7 +103,6 @@ describe("the frame router", () => {
     const drawn = live.shapes.find((shape) => shape.id === "r1")
     expect(drawn?.kind === "arrow" ? drawn.points?.length ?? 0 : 0).toBeGreaterThan(0)
     expect(drawn).toEqual({ ...repointed, points: routeArrow(repointed, shapes)! })
-    /* A held arrow that carries its route (a move) is not routed. */
     const moved: BoardShape = { ...r1, from: { x: 10, y: 10 } }
     it.router.reset()
     expect(it.router.routes(shapes, [moved]).size).toBe(0)

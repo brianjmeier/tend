@@ -1,5 +1,3 @@
-/** Performance contracts at the page-client boundary. No codec, cache,
- * scheduler, frame-size or private state assertions belong in this suite. */
 import { expect, test } from "bun:test"
 import { createMobileStreamingWorld, type MobileLink } from "./test-support/mobile-streaming-world"
 import type { ConversationTranscriptAnswer } from "../../packages/tend/src/index"
@@ -19,7 +17,6 @@ test("opening a ten-times-longer conversation stays within the same mobile downl
       expect(world.sourceBytes()).toBeGreaterThan(2_000_000)
       const answer = await world.client.chat.transcript("chat") as ConversationTranscriptAnswer
       expect(JSON.stringify(answer.items)).toContain(`${turns * 2 - 2}:`)
-      // A usable recent view, not an empty response that happens to be cheap.
       expect(answer.items.length).toBeGreaterThan(1)
       expect(Buffer.byteLength(JSON.stringify(answer))).toBeLessThan(96 * 1024)
       expect(JSON.stringify(answer)).not.toContain('"content":"0:')
@@ -48,8 +45,6 @@ test("a large board on a slow link does not block a conversation read or replace
     await world.client.start()
     await eventually(() => world.client.getState().status === "ready")
     const initial = world.client.getState().snapshot
-    // Deterministic high-entropy authored content: compression cannot turn the
-    // ongoing multi-megabyte download into a tiny special-case fixture.
     let seed = 12345
     const text = Array.from({ length: 2 * 1024 * 1024 }, () => {
       seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5

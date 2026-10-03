@@ -79,8 +79,6 @@ const NATIVE_STATION_SETTINGS = {
   workers: { machine: "local", repositories: [] },
 } as const
 
-/* The writer copies every shipped file, then rewrites settings.json: the
-   source tree's is the example's values, never a fresh install's. */
 const isShipped = (path: string): boolean => {
   const name = basename(path)
   return !path.split(sep).includes("node_modules") && name !== ".DS_Store" &&

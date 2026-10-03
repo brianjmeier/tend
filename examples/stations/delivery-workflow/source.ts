@@ -2,7 +2,6 @@ import { createHash } from "node:crypto"
 import { lstat, readFile, readdir } from "node:fs/promises"
 import { join } from "node:path"
 
-/** Authored ownership check, independent of Tend's source receipt digest. */
 export const sourceFingerprint = async (directory: string): Promise<string> => {
   const hash = createHash("sha256")
   const visit = async (path: string, relative: string): Promise<void> => {

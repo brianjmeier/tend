@@ -1,8 +1,3 @@
-/**
- * The app, from the outside: a client port goes in and a board comes out.
- * Every test here drives the fake client the way the real one behaves — it
- * publishes whole states — and reads the screen the way a person does.
- */
 
 import "../../test-support/test-dom"
 
@@ -40,23 +35,18 @@ import {
 } from "../../../protocol/src/client"
 
 afterEach(cleanup)
-/* The board preferences are this renderer's own memory; no test inherits
-   another's folded regions or card order. */
 afterEach(() => {
   window.localStorage.clear()
   reloadBoardPreferences()
 })
-/* And the shell's door out is the shell's: no test inherits another's. */
 afterEach(() => installExternalLinkPort())
 
-/** The one board-preferences document, as storage holds it. */
 const rememberedBoard = (): {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
 } => JSON.parse(window.localStorage.getItem("tend.board") ?? "{}")
 
-/** What a previous run left behind, ready for the next render. */
 const boardLeftAs = (document: {
   appearance?: string
   collapsed?: string[]
@@ -69,8 +59,6 @@ const boardLeftAs = (document: {
   reloadBoardPreferences()
 }
 
-/** A previous run that gathered every station into one tile — the hand's
-    shape. Merges into whatever else the earlier run left behind. */
 const gatheredTreeLeftAs = (ids: readonly string[]) => {
   boardLeftAs({
     ...rememberedBoard(),
@@ -81,10 +69,6 @@ const gatheredTreeLeftAs = (ids: readonly string[]) => {
   })
 }
 
-/** Every station the client currently holds placed as tabs of one tile:
-    the standing most region-level tests read the screen through. Only a
-    fresh memory gets the gathered default: a test that seeded a tree of
-    its own keeps it. Tests of placement itself seed by hand instead. */
 const gatherBoard = (client: ReturnType<typeof createFakeTendClient>) => {
   const state = client.getState()
   if (
@@ -96,26 +80,18 @@ const gatherBoard = (client: ReturnType<typeof createFakeTendClient>) => {
   }
 }
 
-/** The app on the gathered board. */
 const renderBoard = (client: ReturnType<typeof createFakeTendClient>) => {
   gatherBoard(client)
   return render(<TendApp client={client} />)
 }
 
-/** The board on a clock the test steps (kit clock.ts): a region's reload
- *  backoff — 250 ms, doubling, capped at 5 s; the third failure settles —
- *  runs on it, so a test that waits the retries out advances the clock
- *  rather than the wall. */
 const renderBoardOnClock = (client: ReturnType<typeof createFakeTendClient>) => {
   gatherBoard(client)
   const { view, clock, advanceSettled } = renderOnClock(<TendApp client={client} />)
-  /* Past every backoff there is, for a test whose claim is not the delay:
-     the longest is 5 s. The bounded-retries test steps the exact delays. */
   const passBackoff = () => advanceSettled(5_000)
   return { view, clock, advanceSettled, passBackoff }
 }
 
-/** A whole verbs port from the overrides a test cares about. */
 const sessionVerbs = (
   overrides: Partial<TendSessionVerbsPort> = {},
 ): TendSessionVerbsPort => ({
@@ -180,7 +156,6 @@ const ready = (
   snapshot: { revision: 1, stations },
 })
 
-/** The regions on screen, in the order the board laid them out. */
 const regionIds = (view: RenderResult) =>
   Array.from(view.container.querySelectorAll("[data-station-id]")).map(
     (region) => region.getAttribute("data-station-id"),
@@ -194,19 +169,15 @@ const regionOf = (view: RenderResult, stationId: string) => {
   return region
 }
 
-/* The station page's header slot the view's + portals into. */
 const headerHostOf = (view: RenderResult, stationId: string) => {
   const host = view.container.querySelector(`[data-title-actions-for="${stationId}"]`)
   if (host === null) throw new Error(`No page header for "${stationId}" on screen`)
   return host
 }
 
-/* Queries scoped to one region: a session's name also stands in the
-   sidebar, so the region's copy is asked for by place. */
 const inRegion = (view: RenderResult, stationId: string) =>
   within(regionOf(view, stationId) as HTMLElement)
 
-/* The sidebar section's count. */
 const sectionCountOf = (view: RenderResult, stationId: string): string | null =>
   view.container.querySelector(`[data-sidebar-section="${stationId}"] [data-count]`)?.textContent ??
   null
@@ -216,7 +187,6 @@ const tabIdsOf = (view: RenderResult) =>
     (tab) => tab.dataset.workspaceTabId,
   )
 
-/* ⌘K: open the palette and type. */
 const jump = (view: RenderResult, query: string) => {
   if (view.queryByRole("dialog", { name: "Jump to" }) === null) {
     fireEvent.keyDown(window, { key: "k", metaKey: true })
@@ -226,21 +196,17 @@ const jump = (view: RenderResult, query: string) => {
   })
 }
 
-/* Reload every pending station through ⌘K's verb. */
 const reloadAll = (view: RenderResult) => {
   jump(view, "reload")
   fireEvent.click(view.getByRole("option", { name: /Reload stations/ }))
 }
 
-/* A reload stands while a batch is in flight or a version still waits. */
 const reloadStanding = (view: RenderResult): boolean =>
   view.container.querySelector("[data-shell][data-reloading]") !== null ||
   view.queryAllByText("outdated").length > 0
 const reloadInFlight = (view: RenderResult): boolean =>
   view.container.querySelector("[data-shell][data-reloading]") !== null
 
-/* A terminal seam that answers everything and does nothing — enough for a
-   session to be opened so every region stands as the rail. */
 const noAttachment = {
   attach: async () => {},
   write: async () => {},
@@ -261,7 +227,6 @@ const waitForReloadToLeave = (view: RenderResult) =>
     }
   })
 
-/** The session header's ⋯ (a row in the page carries one too). */
 const headerMore = (view: RenderResult) => within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "More" })
 
 describe("opening", () => {
@@ -306,8 +271,6 @@ describe("the board", () => {
     )
 
     expect(regionIds(view)).toEqual(["pr-babysitters", "workers", "planner"])
-    /* On Home the tab names the region; the region keeps a heading for
-       assistive tech only and prints no title bar. */
     const heading = view.getByRole("heading", { name: "PR Babysitters" })
     expect(regionOf(view, "pr-babysitters").contains(heading)).toBe(true)
     expect(inRegion(view, "workers").getByText("TICKET-114 · wheel focus ring")).toBeDefined()
@@ -337,8 +300,6 @@ describe("the board", () => {
 
     expect(regionIds(view)).toEqual(["workers"])
     expect(inRegion(view, "workers").getByText("Second")).toBeDefined()
-    /* The sidebar's section counts the sessions; the page's subtitle
-       prints the facts (h5). */
     expect(sectionCountOf(view, "workers")).toBe("2")
     expect(view.getByText("2 sessions · 2 live")).toBeDefined()
   })
@@ -363,7 +324,6 @@ describe("the board", () => {
     )
 
     expect(regionIds(view)).toEqual(["workers"])
-    /* It waits in the sidebar, a section of its own. */
     expect(view.getByRole("button", { name: "Planner" })).toBeDefined()
     expect(tabIdsOf(view)).toEqual(["workers"])
   })
@@ -396,7 +356,6 @@ describe("the board", () => {
     expect(view.getByText("No stations yet")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "New station…" }))
     expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
-    /* Nothing was added: the press waits for the template's directory (TDA-04). */
     expect(view.container.querySelector("[data-new-station='absent']")).not.toBeNull()
     expect((view.getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(regionIds(view)).toEqual([])
@@ -475,7 +434,6 @@ describe("the board", () => {
       }),
     )
 
-    /* No centred sentence: the banner alone over the empty ground (h8). */
     expect(view.getByRole("alert").textContent).toContain("daemon lost")
     expect(view.queryByText("The board could not be loaded")).toBeNull()
   })
@@ -506,7 +464,6 @@ describe("the workspace tree", () => {
     fireEvent.click(view.getByRole("menuitem", { name: /Reviewers/ }))
 
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(1)
-    /* The pane's trail records what it showed (G21). */
     expect(readBoardPreferences().workspace?.tree).toEqual({
       kind: "tile",
       tabs: ["reviewers"],
@@ -542,7 +499,6 @@ describe("the workspace tree", () => {
       kind: "tile",
       tabs: ["reviewers", "workers"],
       active: "reviewers",
-      /* The pane's trail: what it showed before the palette, then the newcomer. */
       history: { entries: ["workers", "reviewers"], at: 1 },
     })
     expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
@@ -645,8 +601,6 @@ describe("station ordering", () => {
   test("the Board is deterministic: the daemon's own order, and no chooser", () => {
     const view = renderBoard(createFakeTendClient(ready(stations)))
 
-    /* Revisions bump all day; the columns hold still. Dragging is the one
-       way to change the order, so no select offers policies any more. */
     expect(regionIds(view)).toEqual(["intake", "prove", "done"])
     expect(view.queryByRole("combobox", { name: "Order stations" })).toBeNull()
   })
@@ -675,7 +629,6 @@ describe("a station's own view", () => {
     )
     const view = renderBoard(client)
 
-    /* Until the bundle lands, the region stands on the default interior. */
     expect(inRegion(view, "workers").getByText("TICKET-114")).toBeDefined()
 
     await waitFor(() =>
@@ -683,19 +636,13 @@ describe("a station's own view", () => {
         view.container.querySelector("[data-workers-view]"),
       ).not.toBeNull(),
     )
-    /* The view owns the whole interior — the default card gave way — while
-       the chrome around it stays the shell's: the heading still names the
-       region for assistive tech, and the tab carries the count. */
     expect(view.getByText("one card, 1 session")).toBeDefined()
     expect(inRegion(view, "workers").queryByText("TICKET-114")).toBeNull()
     expect(view.getByRole("heading", { name: "Workers" })).toBeDefined()
     expect(sectionCountOf(view, "workers")).toBe("1")
-    /* The view-less region beside it renders the default interior as ever. */
     expect(inRegion(view, "planner").getByText("Q3 roadmap")).toBeDefined()
   })
 
-  /* The region's own + lands on the page's header, worded — the strip's +
-     makes a tab and looks like one; this one makes a plan and says so. */
   test("a view's + rides the page's header as a worded press, and opens its panel there — with the provider picker when the station declares an agent (AG-03)", async () => {
     const client = createFakeTendClient(
       ready([
@@ -732,9 +679,6 @@ describe("a station's own view", () => {
         fireEvent.click(add)
     expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
     expect(view.getByText("choices")).toBeDefined()
-    /* The same picker a conversation has, wearing the station's agent by
-       its name from the snapshot; the missing program is blocked with its
-       reason. */
     fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
     await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true"))
     expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("Codex is not installed.")
@@ -742,9 +686,6 @@ describe("a station's own view", () => {
 })
 
 describe("a station's desk", () => {
-  /* Two authored views: one exporting a Desk, one not. Both print what the
-     shell lends them — whether they stand as the rail, and which of their
-     keys is on the stage. */
   const reviewsSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div",`,
@@ -756,8 +697,6 @@ describe("a station's desk", () => {
     `  runtime.createElement(props.Conversation, { sessionId: "sess-c1",`,
     `    attach: () => "[tend selection]\\n#7 finding 2 · major" }))`,
   ].join("\n")
-  /* A desk that writes its arrangement on demand, so a test can settle it
-     twice and control when each write commits (DK-08). */
   const rememberingSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div", { "data-reviews-view": "" })`,
@@ -845,8 +784,6 @@ describe("a station's desk", () => {
         ready([
           {
             ...aStation("reviews", "Reviews", [conversation]),
-            /* Its own fingerprint: the view module is cached by href, and
-               this fixture must not be handed to the tests below. */
             view: { href: "/v1/views/reviews/deskremember", fingerprint: "deskremember" },
           },
         ]),
@@ -857,8 +794,6 @@ describe("a station's desk", () => {
             desk: async (id: string, desk: string | null) => {
               addressed.push(id)
               written.push(desk)
-              /* The first write is held open; the second must wait for it
-                 rather than racing it to the daemon. */
               await new Promise<void>((release) => held.push(release))
             },
           }),
@@ -870,14 +805,11 @@ describe("a station's desk", () => {
     fireEvent.click(view.getByRole("button", { name: "Settle older" }))
     await waitFor(() => expect(written).toEqual(["older"]))
     fireEvent.click(view.getByRole("button", { name: "Settle newer" }))
-    /* Nothing more was sent while the first was in flight. */
     expect(written).toEqual(["older"])
 
     held[0]!()
     await waitFor(() => expect(written).toEqual(["older", "newer"]))
     held[1]!()
-    /* The last write to reach the daemon is the newer arrangement, not the
-       older one arriving late over the top of it. */
     await waitFor(() => expect(written.at(-1)).toBe("newer"))
     expect(addressed).toEqual(["sess-c1", "sess-c1"])
   })
@@ -886,8 +818,6 @@ describe("a station's desk", () => {
     gatheredTreeLeftAs(["d:reviews/#7"])
     const written: Array<string | null> = []
     const held: Array<() => void> = []
-    /* ONE client across both mounts, as the shell has: the queue has to
-       belong to it rather than to whichever desk happens to be standing. */
     const client = createFakeTendClient(
       ready([
         {
@@ -911,14 +841,10 @@ describe("a station's desk", () => {
     fireEvent.click(first.getByRole("button", { name: "Settle older" }))
     await waitFor(() => expect(written).toEqual(["older"]))
 
-    /* The desk closes while its write is still in flight, and the same
-       Worker is opened again. */
     first.unmount()
     const second = renderBoard(client)
     await waitFor(() => expect(second.container.querySelector("[data-remembering-desk]")).not.toBeNull())
     fireEvent.click(second.getByRole("button", { name: "Settle newer" }))
-    /* The new desk's settle waits behind the old desk's write, rather than
-       racing it down a queue of its own. */
     expect(written).toEqual(["older"])
 
     held[0]!()
@@ -944,21 +870,17 @@ describe("a station's desk", () => {
     expect(desk.getAttribute("data-reviews-desk")).toBe("#7")
     expect(desk.closest("[data-desk]")).not.toBeNull()
     expect(desk.getAttribute("data-desk-key")).toBe("#7")
-    /* The shell's chat surface, placed where the desk put it. */
     await waitFor(() =>
       expect(desk.querySelector("[data-composer]")).not.toBeNull(),
     )
-    /* The desk is a tab of its own, beside the page it opened from. */
     expect(view.getByRole("tab", { name: /#7/ }).getAttribute("aria-selected")).toBe("true")
     expect(view.getByRole("region", { name: "Reviews · #7 on stage" })).toBeDefined()
-    /* Nothing is a rail any more; only the opener holds the key. */
     expect(
       view.container.querySelector("[data-reviews-view]")!.getAttribute("data-stage-key"),
     ).toBe("#7")
     expect(
       view.container.querySelector("[data-planner-view]")!.getAttribute("data-stage-key"),
     ).toBe("none")
-    /* No card wears the staged mark — a desk is not a session. */
     expect(view.container.querySelector(".session-card--staged")).toBeNull()
   })
 
@@ -973,7 +895,6 @@ describe("a station's desk", () => {
     await waitFor(() => expect(view.container.querySelector("[data-reviews-desk]")).not.toBeNull())
     expect(view.container.querySelector("[data-reviews-desk]")!.getAttribute("data-reviews-desk")).toBe("#7")
     expect(view.getByRole("region", { name: "Reviews · #7 on stage" })).toBeDefined()
-    /* Beside: the planner's page still stands in its own pane. */
     expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(2)
     expect(view.container.querySelector("[data-planner-view]")).not.toBeNull()
   })
@@ -1047,8 +968,6 @@ describe("a station's desk", () => {
   })
 
   test("what the desk attaches rides the words it sends, ahead of the board delta", async () => {
-    /* A parked message stands in for typing: this DOM never fires a
-       controlled textarea's change, and the stash restores through a press. */
     window.localStorage.setItem("tend.chat.stash.sess-c1", JSON.stringify(["soften 2"]))
     const view = renderBoard(deskClient())
     await waitFor(() =>
@@ -1096,17 +1015,13 @@ describe("a station's desk", () => {
     await gone()
   })
 
-  /* ————— DK-09: a desk key that names a session ————— */
 
   test("a view with no Desk of its own answers a key naming a session with the session itself", async () => {
     gatheredTreeLeftAs(["d:planner/session:sess-p1"])
     const view = renderBoard(deskClient())
-    /* Not the refusal note: the session, with the header that carries every
-       verb, and its surface under it. */
     await waitFor(() => expect(view.getByRole("region", { name: /Q3 roadmap/ })).toBeDefined())
     expect(view.queryByText(/exports no desk/i)).toBeNull()
     expect(view.getByRole("tab", { name: /Q3 roadmap/ })).toBeDefined()
-    /* The header's own verbs are here, on a desk. */
     expect(view.getAllByRole("button", { name: "More" }).length).toBeGreaterThan(0)
   })
 
@@ -1128,8 +1043,6 @@ describe("a station's desk", () => {
         },
       ),
     )
-    /* Opening a Worker is this route now (DK-09), so the view's fault must
-       not cost the session its conversation, its verbs or its terminal. */
     await waitFor(() => expect(view.getByRole("region", { name: /Q3 roadmap/ })).toBeDefined())
     expect(view.queryByText(/desk failed/i)).toBeNull()
   })
@@ -1143,8 +1056,6 @@ describe("a station's desk", () => {
   test("a desk keyed by a session that left the board leaves with it (DK-13)", async () => {
     gatheredTreeLeftAs(["d:planner/session:sess-gone"])
     const view = renderBoard(deskClient())
-    /* The tab is that session's own desk, so it is pruned with the session
-       rather than kept as a pane with a note where a name should be. */
     await waitFor(() => expect(view.queryByText("This session left the board.")).toBeNull())
     expect(view.container.querySelector("[data-tab-id='d:planner/session:sess-gone']")).toBeNull()
   })
@@ -1169,12 +1080,7 @@ describe("a station's desk", () => {
     }
   })
 
-  /* ————— DK-09: `⋯ → Open board` from outside the session's pane ————— */
 
-  /* A view whose desk draws its own board region. It keeps every request
-     the shell ever handed it, by id, so both halves show: the request
-     landing once, and the shell handing it over only once — the desk's own
-     answer is its business (`worker-desk.test.tsx`). */
   const boardAskedSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div", { "data-asked-view": "" })`,
@@ -1209,23 +1115,15 @@ describe("a station's desk", () => {
     )
     await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
     openBoardFrom(sidebarRow(view, /^Fixing #7/), view)
-    /* The verb opened the session's desk — the view's own — and the request
-       landed on it, having arrived before the desk mounted. */
     const desk = await waitFor(() => {
       const drawn = view.container.querySelector("[data-asked-desk='session:sess-c1']")
       expect(drawn).not.toBeNull()
       return drawn as HTMLElement
     })
     await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("1"))
-    /* The shell started no sheet board of its own: the desk answers, not
-       the pane's sheet, which this desk never reads. */
     expect(patches).toEqual([])
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    /* Handed over once: the shell has let go of it, so the desk's later
-       renders — a snapshot arriving — bring no second copy. */
     expect(desk.getAttribute("data-board-requests")).toBe("1")
-    /* Asked again, from the tab's own ⋯ this time: a new request, never the
-       old one repeated. */
     openBoardFrom(view.getByRole("tab", { name: /Fixing #7/ }), view)
     await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("1,2"))
   })
@@ -1240,18 +1138,13 @@ describe("a station's desk", () => {
     gatheredTreeLeftAs(["reviews"])
     const view = renderBoard(client)
     await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
-    /* Open board while the view is still loading: the desk is not drawn,
-       so the request stands. */
     openBoardFrom(sidebarRow(view, /^Fixing #7/), view)
     await waitFor(() => expect(pending.has("/v1/views/reviews/deskgone")).toBe(true))
     expect(view.container.querySelector("[data-asked-desk]")).toBeNull()
-    /* The session is archived — it leaves the board — and comes back. */
     client.publish(ready([{ ...reviews, sessions: [] }]))
     await waitFor(() => expect(within(view.getByRole("complementary", { name: "Sidebar" })).queryByRole("button", { name: /^Fixing #7/ })).toBeNull())
     client.publish(ready([reviews]))
     await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
-    /* Opened again, plainly, once the view is here: the desk is handed no
-       request — the press was for a desk that left with the session. */
     pending.get("/v1/views/reviews/deskgone")!(boardAskedSource)
     fireEvent.click(sidebarRow(view, /^Fixing #7/))
     const desk = await waitFor(() => {
@@ -1259,7 +1152,6 @@ describe("a station's desk", () => {
       expect(drawn).not.toBeNull()
       return drawn as HTMLElement
     })
-    /* And a fresh press reaches it, so the desk is not merely deaf. */
     openBoardFrom(view.getByRole("tab", { name: /Fixing #7/ }), view)
     await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("2"))
   })
@@ -1276,7 +1168,6 @@ describe("a station's desk", () => {
         boards: { priorities: { name: "priorities", revision: 1, shapes: [] } },
       },
     }
-    /* Left with the sheet closed, on the station's page. */
     boardLeftAs({ closedBoardSessions: ["sess-p1"], workspace: { active: "planner", tree: { kind: "tile", tabs: ["planner"], active: "planner" } } })
     const view = renderBoard(
       createFakeTendClient(
@@ -1286,19 +1177,11 @@ describe("a station's desk", () => {
     )
     await waitFor(() => expect(sidebarRow(view, /^Q3 roadmap/)).toBeDefined())
     openBoardFrom(sidebarRow(view, /^Q3 roadmap/), view)
-    /* The session's desk is the shell's session surface here, and its sheet
-       is the board the verb names. */
     expect(await view.findByRole("region", { name: "Board" })).toBeDefined()
     expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
-    /* Open board is not a toggle: asked again, the sheet stays. The press
-       is answered in the pane's effect, which the click's `act` has
-       flushed by the time it returns — a toggle would already have closed
-       the sheet and written the session into the closed set. */
     openBoardFrom(sidebarRow(view, /^Q3 roadmap/), view)
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
-    /* And the pane's own toggle still closes it — the verb above is not a
-       toggle because it asks, not because the sheet cannot close. */
     fireEvent.click(view.getByRole("button", { name: "Board · B" }))
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
     expect([...readBoardPreferences().closedBoardSessionIds]).toEqual(["sess-p1"])
@@ -1471,14 +1354,6 @@ describe("explicit reload", () => {
   })
 
   test("a receipt the snapshot never honors releases the region once its view settles", async () => {
-    /* The remote case observed live (2026-08-16): reload answers a receipt
-       for the next fingerprint, but the machine's snapshot stream stalls, so
-       the board keeps standing on the old fingerprint — whose bundle the
-       daemon no longer serves. The region must not stay inert forever on a
-       presentation that can no longer happen: once the view it actually has
-       settles (here: its failure, after bounded retries) and further
-       snapshots arrive without the receipt's fingerprint, the person gets
-       their sessions back. */
     const stalled: TendBoardStation = {
       ...aStation("reviewers", "PR Reviewers", [
         aSession("s-review", "reviewing"),
@@ -1503,10 +1378,6 @@ describe("explicit reload", () => {
     )
 
     reloadAll(view)
-    /* The stream still ticks — sessions keep resting and running — but no
-       snapshot ever carries revision-b. The first ticks land while the
-       view's bounded retries are still settling its failure; the later
-       ones are the revisions that prove the presentation is not coming. */
     for (const revision of [2, 3, 4, 5, 6]) {
       act(() =>
         client.publish({
@@ -1619,7 +1490,6 @@ describe("explicit reload", () => {
     await act(async () => finishRpc())
 
     await waitForReloadToLeave(view)
-    /* No station is left: the resting stage says so, not 'open one'. */
     expect(view.getByText("No stations yet")).toBeDefined()
     expect(view.getByRole("button", { name: "New station…" })).toBeDefined()
   })
@@ -1741,8 +1611,6 @@ describe("explicit reload", () => {
 
       await waitForReloadToLeave(view)
     },
-    /* Three whole-app renders each, at the end of a 58-file run: the
-       default 5s budget is wall clock, not a claim about the code. */
     20_000,
   )
 
@@ -1776,8 +1644,6 @@ describe("explicit reload", () => {
 
     reloadAll(view)
     await waitFor(() => expect(started.size).toBe(2))
-    /* Closing the tab takes the region off the board mid-reload: the
-       target is now somewhere nobody can present it. */
     fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
 
     act(() =>
@@ -1789,8 +1655,6 @@ describe("explicit reload", () => {
     await act(async () => releaseHeld())
 
     await waitForReloadToLeave(view)
-    /* The unplaced target settles through the snapshot, not through a
-       mounted region; the placed one presents and stands in front. */
     expect(view.queryByRole("heading", { name: "Workers next" })).toBeNull()
     expect(view.getByRole("heading", { name: "Planner next" })).toBeDefined()
   })
@@ -1929,7 +1793,6 @@ describe("explicit reload", () => {
       await receiptCalled
       await Bun.sleep(0)
     })
-    /* Closing the tab takes the target off the board mid-reload. */
     fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
     act(() =>
       client.publish({
@@ -1941,9 +1804,6 @@ describe("explicit reload", () => {
       }),
     )
     await act(async () => releaseReceipt())
-    /* Nothing from this station is mounted, so the committed receipt is the
-       whole fence. The intermediate fingerprint may be coalesced away before
-       this tab is opened again. */
     await waitForReloadToLeave(view)
 
     await act(async () =>
@@ -1958,13 +1818,11 @@ describe("explicit reload", () => {
 
     await waitForReloadToLeave(view)
     expect(view.queryByText("old hidden control")).toBeNull()
-    /* Taking the tab again remounts the region from the new href. */
     jump(view, "Workers next")
     fireEvent.click(view.getByRole("option", { name: /^Workers next/ }))
     await waitFor(() => expect(view.getByText("new hidden control")).toBeDefined())
     expect(fetched).toEqual([
       "/v1/views/workers/hidden-a",
-      /* Sidebar presentation loads an unplaced station’s current view too. */
       "/v1/views/workers/hidden-c",
       "/v1/views/workers/hidden-b",
     ])
@@ -2085,8 +1943,6 @@ describe("explicit reload", () => {
 
     reloadAll(view)
 
-    /* The refusal is a toast a person can see (h8), not a screen-reader
-       line: the chip staying "outdated" comes with its reason. */
     await waitFor(() =>
       expect(view.getByText("The station could not be reloaded.").closest("[role='status']")).not.toBeNull(),
     )
@@ -2094,8 +1950,6 @@ describe("explicit reload", () => {
     expect(reloadStanding(view)).toBe(true)
   })
 
-  /* UX-09 (TDA-01): a failed view is named in the header's state slot —
-     which failure, and the sentence behind its word. */
   const viewFailureOf = () => {
     const slot = document.querySelector("[data-view-failure]")
     return slot === null
@@ -2109,9 +1963,6 @@ describe("explicit reload", () => {
   test("a replacement bundle failure keeps the barrier and retries until that view presents", async () => {
     let finishRpc!: () => void
     let replacementFetches = 0
-    /* The retry's success is the test's to release: the barrier is
-       asserted while the failure still stands, so a fast retry must not
-       present the view before the assertion reads the interior. */
     let releaseRetry!: () => void
     const retryReleased = new Promise<void>((resolve) => {
       releaseRetry = resolve
@@ -2184,9 +2035,6 @@ describe("explicit reload", () => {
       { timeout: 1_500 },
     )
     expect(replacementFetches).toBe(2)
-    /* The barrier lifts on the update after the view presents (the reload
-       settles once the fetched module is installed); it is asserted, not
-       assumed to land in the same commit. */
     await waitFor(() =>
       expect(
         regionOf(view, "retry-view")
@@ -2264,9 +2112,6 @@ describe("explicit reload", () => {
         .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
-    /* Three attempts. The first two failures back off the product's own
-       delays, 250 then 500 ms, and not a millisecond sooner; the third
-       failure settles and arms nothing more. */
     for (const [attempt, delayMs] of [[1, 250], [2, 500]] as const) {
       await waitFor(() => expect(replacementFetches).toBe(attempt))
       await waitFor(() => expect(clock.pending()).toEqual([delayMs]))
@@ -2320,15 +2165,12 @@ describe("⌘K jumps to stations and sessions", () => {
     gatheredTreeLeftAs(["workers"])
     const view = renderBoard(busyClient())
 
-    /* A session's name answers in the Sessions section; a station's in
-       Stations. */
     jump(view, "netlify")
     expect(view.getByRole("option", { name: /PR #16 · netlify move/ })).toBeDefined()
 
     jump(view, "PR Babysitters")
     fireEvent.click(view.getByRole("option", { name: /^PR Babysitters/ }))
 
-    /* It joins the focused pane in front of the page that stood there. */
     expect(regionIds(view)).toEqual(["pr-babysitters", "workers"])
     expect(
       view
@@ -2474,7 +2316,6 @@ describe("a region's frame", () => {
 
     expect(failing?.hasAttribute("data-failing")).toBe(true)
     expect(healthy?.hasAttribute("data-failing")).toBe(false)
-    /* The shell's banner says the word; the sentence is its tooltip (h1). */
     expect(view.getByRole("alert")).toBeDefined()
   })
 
@@ -2510,7 +2351,6 @@ describe("a region's frame", () => {
 })
 
 describe("settings", () => {
-  /* The sidebar's foot opens Settings as a page tab (h6). */
   const openSettings = (view: RenderResult) => {
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     return view.getByRole("tab", { name: /Settings/ })
@@ -2524,12 +2364,9 @@ describe("settings", () => {
     expect(view.queryByRole("tab", { name: /Settings/ })).toBeNull()
     openSettings(view)
 
-    /* One section at a time (page 5 G15 A): Appearance opens first — Light
-       · Dark as one choice, the chosen one washed (TDA-20 / TDA-40). */
     const [light, dark] = view.getAllByRole("radio")
     expect(light?.getAttribute("aria-checked")).toBe("true")
     expect(dark?.getAttribute("aria-checked")).toBe("false")
-    /* Every section reads inside the same 560px measure (TDA-20). */
     expect((view.container.querySelector("[data-settings-measure]") as HTMLElement).style.maxWidth).toBe("560px")
     fireEvent.click(view.getByRole("button", { name: "Stations" }))
     expect(
@@ -2605,9 +2442,6 @@ describe("settings", () => {
 })
 
 describe("appearance", () => {
-  /** The OS's colour scheme, under the test's hand: one list for the dark
-   *  query that answers `dark` and tells its listeners when that changes;
-   *  every other query keeps the screen's own answer. */
   let restoreMatchMedia: () => void = () => {}
   const installColorScheme = (dark: boolean) => {
     const base = window.matchMedia
@@ -2651,10 +2485,6 @@ describe("appearance", () => {
         }}
       />,
     )
-    /* The document and the board's memory get the resolved face — never the
-       word "system". The native window hears the preference itself, once:
-       System hands the shell back to the OS, and the OS's later changes are
-       the shell's to follow, not something the board relays. */
     await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("dark"))
     expect(applied).toEqual(["system"])
     expect(rememberedBoard().appearance).toBe("dark")
@@ -2664,8 +2494,6 @@ describe("appearance", () => {
     expect(applied).toEqual(["system"])
     expect(rememberedBoard().appearance).toBe("light")
 
-    /* Settings still shows System chosen, and choosing it again saves the
-       preference, not a colour. */
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     expect(view.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
     fireEvent.click(view.getByRole("radio", { name: "Light" }))
@@ -2681,7 +2509,6 @@ describe("appearance", () => {
     os.set(true)
     expect(document.documentElement.dataset.appearance).toBe("dark")
 
-    /* Served System follows the OS (now dark); served Light lets it go. */
     act(() => client.publish(ready([], { ...someSettings, appearance: "system" })))
     await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("dark"))
     os.set(false)
@@ -2723,11 +2550,6 @@ describe("appearance", () => {
   })
 
   test("choosing System releases the native pin even while the face stays the same, and an explicit choice pins again", async () => {
-    /* No hand on the OS here: the explicit choice starts on the very face
-       the screen answers for the dark query, so entering System changes
-       nothing the board can see — only what the shell is told. This is the
-       transition a face-keyed native update would miss: the shell would keep
-       the explicit pin and never hear that the OS is in charge again. */
     const osFace = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
     const otherFace = osFace === "dark" ? "light" : "dark"
     const applied: string[] = []
@@ -2748,7 +2570,6 @@ describe("appearance", () => {
 
     act(() => client.publish(ready([], { ...someSettings, appearance: "system" })))
     await waitFor(() => expect(applied).toEqual([osFace, "system"]))
-    /* The rendered face and the board's memory stay concrete and unchanged. */
     expect(document.documentElement.dataset.appearance).toBe(osFace)
     expect(rememberedBoard().appearance).toBe(osFace)
 
@@ -2789,7 +2610,6 @@ describe("session affordances", () => {
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
     expect([...readBoardPreferences().closedBoardSessionIds]).toEqual(["sess-w1"])
 
-    /* B from outside a field toggles it back. */
     fireEvent.keyDown(window, { key: "b" })
     expect(await view.findByRole("region", { name: "Board" })).toBeDefined()
     expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
@@ -2922,7 +2742,6 @@ describe("session affordances", () => {
       fireEvent.click(view.getAllByRole("button", { name: /^Reviewer one/ })[0]!)
     })
 
-    /* Resting: no terminal, no apology — the one thing to do is Wake. */
     const stage = view.container.querySelector("[data-resting-shell]")
     expect(stage).not.toBeNull()
     expect(stage?.querySelector("[data-terminal]")).toBeNull()
@@ -2930,13 +2749,10 @@ describe("session affordances", () => {
       fireEvent.click(view.getByRole("button", { name: "Revive" }))
     })
     expect(revived).toEqual(["sess-r1"])
-    /* The pane opens at the press, in the terminal's opening state, and
-       the resting stage is gone before the snapshot answers. */
     expect(view.container.querySelector("[data-resting-shell]")).toBeNull()
     expect(view.container.querySelector("[data-terminal-stage][data-waking] [data-terminal-state='connecting']")).not.toBeNull()
     expect(view.getByRole("status").textContent).toContain("opening")
 
-    /* The snapshot flips alive: the stage attaches on the same render. */
     await act(async () => {
       client.publish(
         ready([
@@ -3067,13 +2883,11 @@ describe("the Archive page", () => {
     )
     const view = renderBoard(client)
 
-    /* The verb lives on the session's header ⋯ (h3); the row opens it. */
     fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
     fireEvent.click(headerMore(view))
     await act(async () => {
       fireEvent.click(view.getByRole("menuitem", { name: /Archive/ }))
     })
-    /* The sidebar's foot opens the Archive page. */
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Archive" }))
     })
@@ -3084,7 +2898,6 @@ describe("the Archive page", () => {
     })
 
     expect(restored).toEqual(["sess-w1"])
-    /* Restore reads the archive again — now empty. */
     await waitFor(() => expect(view.getByText("Nothing archived")).toBeDefined())
   })
 
@@ -3142,8 +2955,6 @@ describe("dragging a workspace tab", () => {
       view.container.querySelectorAll<HTMLElement>("[data-workspace-tab-id]"),
     ).map((tab) => tab.dataset.workspaceTabId)
 
-  /* A test DOM lays nothing out, so the strip's geometry is given to it:
-     one pane, its strip along the top, three tabs across it. */
   const layOutStrip = (view: RenderResult) => {
     const box = (left: number, top: number, width: number, height: number) =>
       ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
@@ -3245,12 +3056,9 @@ describe("dragging a workspace tab", () => {
 })
 
 
-/* ————— the standing itself ————— */
 
 
 describe("links that leave Tend", () => {
-  /* The default draw's own object rows carry the links a station knows —
-     a pull request on GitHub, an issue on Linear. */
   const withLinks = (): TendBoardStation => ({
     ...aStation("pr-babysitters", "PR Babysitters"),
     draw: {
@@ -3305,8 +3113,6 @@ describe("links that leave Tend", () => {
 describe("the appearance across a restart", () => {
   test("the board opens in the ramp it last stood in, before the shell answers", () => {
     boardLeftAs({ appearance: "light" })
-    /* No settings yet — exactly the frame a launch paints before bootstrap
-       comes back. Without the memory this is Tend's default dark. */
     const client = createFakeTendClient({ status: "connecting" })
 
     renderBoard(client)
@@ -3374,8 +3180,6 @@ describe("the machine pin", () => {
 
     expect(view.container.querySelector('[data-sidebar-section="workers"]')?.textContent).toContain("local")
     openContextMenu(view)
-    /* A menu row is a verb (Brian, notes 3): the machine is the section's
-       fact, never a menu row, until the pin is adrift. */
     expect(view.queryByRole("menuitem", { name: /^Machine/ })).toBeNull()
     expect(view.queryByRole("menuitem", { name: /Release from/ })).toBeNull()
   })
@@ -3485,7 +3289,6 @@ describe("the board zoom", () => {
 
     fireEvent.keyDown(window, { key: "0", metaKey: true })
     expect(applied).toEqual([0.9, 1, 1.1, 1])
-    /* Standing scale is no preference at all — the document forgets it. */
     expect(readBoardPreferences().zoom).toBeUndefined()
   })
 
@@ -3525,8 +3328,6 @@ describe("the board as it was left", () => {
     const client = createFakeTendClient({ status: "connecting" })
     const view = render(<TendApp client={client} />)
     expect(view.getByText("Opening Tend…")).toBeDefined()
-    /* Still remembered — a launch has not yet seen a collection to prune
-       against. */
     expect(readBoardPreferences().workspace).toEqual(twoTabs)
 
     client.publish(
@@ -3540,7 +3341,6 @@ describe("the board as it was left", () => {
     ).toBe(false)
     expect(readBoardPreferences().workspace).toEqual(twoTabs)
 
-    /* A station that truly departed is pruned, and the pruning is written. */
     client.publish(ready([aStation("workers", "Workers")]))
     await waitFor(() => {
       expect(tabIdsOf(view)).toEqual(["workers"])

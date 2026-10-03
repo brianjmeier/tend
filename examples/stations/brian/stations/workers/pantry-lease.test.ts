@@ -1,11 +1,3 @@
-/**
- * One lease end to end, with both sides real: Workers' `database` call and
- * Pantry's pool talk through Tend's requests (tend/testing's kit stands for
- * the daemon). Only Docker and the Supabase CLI are faked, as Pantry's
- * driver. The Worker asks; Pantry starts an instance with the Worker as its
- * lease's holder; Workers writes the lease into the clone's .env; the
- * Worker's archive gives the lease back and puts the .env back.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";

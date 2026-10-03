@@ -1,11 +1,3 @@
-/**
- * Skills — the one way an agent is given standing instructions. A skill is
- * a `SKILL.md`: Markdown whose frontmatter names it and says when to use
- * it. A program declares the skills every conversation on it carries
- * (`AgentProgram.skills`); a spawn may add the conversation's own. Tend
- * lays them out the same way for every program and each program's adapter
- * alone says how that program reads them.
- */
 
 import { speakably } from "./refusals"
 

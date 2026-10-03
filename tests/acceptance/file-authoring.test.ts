@@ -14,9 +14,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip(`file-authoring acceptance refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
-  // Completion owns a detached process group and needs language-server
-  // executables this suite never installs; absent either it is a skipped
-  // dependency, not a failure of the file helpers it sits beside.
   const completionUnavailable = !isProvenProcessGroupPlatform() ? UNPROVEN_PROCESS_GROUP
     : !Bun.which("node") || !Bun.which("typescript-language-server") ? "Existing Node and TypeScript language server executables are required; no installation is performed"
     : undefined

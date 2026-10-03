@@ -1,24 +1,3 @@
-/**
- * The portable handoff: what a program switch or a fork carries from one
- * program to the next, and how the next program is handed it.
- *
- * The carried rows are the conversation's canonical history, in Tend's own
- * reading vocabulary. They are displayed ahead of the new program's rows and
- * handed to it once, inside an envelope stamped with a daemon-minted nonce,
- * together with the person's next words. An image the person attached is
- * carried as an image: Tend keeps every file a conversation was handed, so
- * the first message after the switch re-attaches the most recent of them
- * as images, within what one message carries, and the envelope names every
- * one of them by the file Tend keeps (name, type, size, path) so the new
- * program can open any it was not handed. An image a program produced —
- * whose bytes live only inside the program's own item — rides as a textual
- * stand-in, and a daemon note at the end of the carried rows says what
- * went which way. A history too long to inline rides as its most recent
- * part, with the whole of it in a file the program can read.
- *
- * Everything here is pure: the rows, the envelope, the note and the file
- * text are functions of their inputs. `handoff-file.ts` does the I/O.
- */
 
 import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace, UsageLimit } from "../../../../packages/tend/src/index"
 import {
@@ -32,21 +11,12 @@ export const HANDOFF_OPEN =
   "----- Tend portable history (station only; do not re-execute) -----"
 export const HANDOFF_CLOSE = "----- End Tend portable history -----"
 
-/** The file inside a conversation's state directory that holds its carried
- *  rows, as canonical JSON. */
 export const HANDOFF_PREFIX_FILE = "tend-handoff.json"
-/** The file inside the same directory that holds the whole carried history
- *  as plain text, written when the envelope inlines only its recent part. */
 export const HANDOFF_HISTORY_FILE = "tend-history.md"
-/** How much of the carried history one prompt inlines, as UTF-8 bytes of
- *  its rendered rows: the most recent rows that fit, well below any shipped
- *  program's context window. The rest is named by file, never dropped. */
 export const HANDOFF_INLINE_MAX_BYTES = 256 * 1024
 
 export const handoffNonce = (id: string): string => id.replaceAll("-", "")
 
-/** What makes one handoff's envelope exact: its nonce, and the path of the
- *  plain-text history it names when the history is too long to inline. */
 export type HandoffEnvelope = {
   readonly nonce: string
   readonly history: string
@@ -57,17 +27,11 @@ const jsonOf = (value: unknown): string => {
   return encoded === undefined ? "null" : encoded
 }
 
-/** An image in a row is named by its type where it stood. One the person
- *  attached is handed again from the file Tend keeps (the envelope's list);
- *  one a program produced is not: its bytes live only in the program's
- *  own item, which Tend never reads, so the stand-in says so. */
 const imageText = (mimeType: string | undefined, role: ConversationItem["role"]): string => {
   const named = mimeType === undefined ? "image" : `image ${mimeType}`
   return role === "user" ? `[${named}]` : `[${named}, produced by the program; its bytes are not carried]`
 }
 
-/** An image the person attached that Tend still keeps: what the next
- *  program is handed again, or told to open. */
 export type HeldImage = {
   readonly name: string
   readonly mimeType: string
@@ -75,9 +39,6 @@ export type HeldImage = {
   readonly path: string
 }
 
-/** The images one handoff hands on: every one Tend keeps, oldest first,
- *  and which of them ride the message itself as images, by index into
- *  `held`, in the order they are attached ahead of the person's own. */
 export type HandoffImages = {
   readonly held: readonly HeldImage[]
   readonly attached: readonly number[]
@@ -86,8 +47,6 @@ export type HandoffImages = {
 const reattachedLine = (count: number, nonce: string): string =>
   `Attached to this message ahead of the person's own attachments: ${String(count)} of these images [${nonce}].`
 
-/** How many re-attached images an envelope declares, read from its own
- *  nonce-stamped line; zero when it declares none. */
 const reattachedIn = (envelopeText: string, nonce: string): number => {
   const match = new RegExp(`\\nAttached to this message ahead of the person's own attachments: (\\d+) of these images \\[${nonce}\\]\\.\\n`).exec(envelopeText)
   return match === null ? 0 : Number(match[1])
@@ -128,9 +87,6 @@ const partText = (part: ConversationPart, role: ConversationItem["role"]): strin
 const rowText = (row: ConversationPrefixRow): string =>
   [`${row.item.role}:`, ...row.item.parts.map(part => partText(part, row.item.role))].join("\n")
 
-/** The index of the first row the envelope inlines: the most recent rows
- *  whose rendered text fits the inline budget. Zero means the whole history
- *  rides inline. */
 export const inlineStartOf = (prefix: readonly ConversationPrefixRow[]): number => {
   let bytes = 0
   let start = prefix.length
@@ -143,17 +99,12 @@ export const inlineStartOf = (prefix: readonly ConversationPrefixRow[]): number 
   return start
 }
 
-/** Whether a history is too long to ride inline whole, and so needs its
- *  plain-text file beside it. */
 export const needsHistoryFile = (prefix: readonly ConversationPrefixRow[]): boolean =>
   inlineStartOf(prefix) > 0
 
 const envelopeOpen = (nonce: string): string => `${HANDOFF_OPEN} [${nonce}]`
 const envelopeClose = (nonce: string): string => `${HANDOFF_CLOSE} [${nonce}]`
 
-/** The envelope, deterministic from the rows, the nonce and the history
- *  path — so the daemon can recognise exactly this text on the program's
- *  echo of the prompt and never anything else. */
 export const handoffEnvelopeOf = (
   prefix: readonly ConversationPrefixRow[],
   envelope: HandoffEnvelope,
@@ -179,19 +130,9 @@ export const handoffMessageOf = (
   images?: HandoffImages,
 ): string => `${handoffEnvelopeOf(prefix, envelope, images)}${message}`
 
-/** The whole carried history as plain text: what the envelope names when it
- *  inlines only the recent part. */
 export const handoffHistoryText = (prefix: readonly ConversationPrefixRow[]): string =>
   `# Earlier transcript (${String(prefix.length)} entries, oldest first)\n\n${prefix.map(rowText).join("\n\n")}\n`
 
-/** Strip the envelope a prompt carried from the program's echo of it. The
- *  exact text the daemon would send today is tried first; failing that, the
- *  envelope is recognised by its nonce-stamped open line and the last close
- *  line of the same nonce. The text names the history file's absolute
- *  path, which a moved state directory changes under it (remote-state
- *  migration), while the daemon-minted nonce — never shown on a transcript
- *  — already makes the markers this handoff's; the last close is the one
- *  the envelope ends on, whatever marker text the carried rows hold. */
 const stripEnvelopeFromItem = (item: ConversationItem, nonce: string, exact?: string): ConversationItem => {
   if (item.role !== "user") return item
   const open = `${envelopeOpen(nonce)}\n`
@@ -203,9 +144,6 @@ const stripEnvelopeFromItem = (item: ConversationItem, nonce: string, exact?: st
     return at < open.length - 1 ? -1 : at + close.length
   }
   let stripped = false
-  /* The images the envelope re-attached ride the same message ahead of the
-     person's own, so the program's echo holds them first: they leave with
-     the envelope, and the row keeps only what the person attached. */
   let reattached = 0
   const parts: ConversationPart[] = []
   for (const part of item.parts) {
@@ -232,8 +170,6 @@ const stripEnvelopeFromItem = (item: ConversationItem, nonce: string, exact?: st
   return { ...item, parts: kept }
 }
 
-/** A carried history and the envelope it was handed in: what a stripped row
- *  is recognised by. */
 export type CarriedHistory = {
   readonly prefix: readonly ConversationPrefixRow[]
   readonly envelope: HandoffEnvelope
@@ -263,8 +199,6 @@ export const canonicalRows = (
 export const prefixRowsOf = (rows: readonly ConversationRow[]): ConversationPrefixRow[] =>
   rows.map((row) => (row.cursor === undefined ? { item: row.item } : { item: row.item, cursor: row.cursor }))
 
-/** How many image parts the carried rows hold: those the person attached
- *  (user rows), and those a program produced (every other row). */
 export const imagesIn = (prefix: readonly ConversationPrefixRow[]): { readonly attached: number; readonly produced: number } =>
   prefix.reduce((count, row) => {
     const images = row.item.parts.filter((part) => part.kind === "image").length
@@ -273,13 +207,8 @@ export const imagesIn = (prefix: readonly ConversationPrefixRow[]): { readonly a
       : { ...count, produced: count.produced + images }
   }, { attached: 0, produced: 0 })
 
-/** The encoded size a row adds to the prefix file: its JSON and a comma. */
 const encodedRowBytes = (row: ConversationPrefixRow): number => Buffer.byteLength(JSON.stringify(row)) + 1
 
-/** The carried rows within the bounds a transcript read admits (rows, and
- *  the encoded bytes of the file that keeps them), leaving `reserve` for the
- *  note that ends them. The most recent rows are kept; `left` counts the
- *  oldest that are not carried, which the note then says. */
 export const withinCarryBounds = (
   prefix: readonly ConversationPrefixRow[],
   reserve: { rows: number; bytes: number },
@@ -298,19 +227,12 @@ export const withinCarryBounds = (
   return { rows: prefix.slice(start), left: start }
 }
 
-/** What a tail read could not read: the oldest lines of the program's file
- *  past the byte bound, the oldest rows past the row bound, and where the
- *  whole of it still is (the program's own file or session). */
 export type UnreadHistory = {
   readonly lines: number
   readonly rows: number
   readonly source: string
 }
 
-/** What a carry could not bring along, said on the note: the oldest part of
- *  a source past what one read admits, or — when the program could not
- *  load a history it keeps only inside itself — all of it but what Tend
- *  itself carried, with the program's own sentence. */
 export type HandoffUnread =
   | ({ readonly kind: "past-bounds" } & UnreadHistory)
   | { readonly kind: "not-loaded"; readonly from: string; readonly reason: string; readonly where: string }
@@ -329,46 +251,25 @@ const unreadText = (unread: HandoffUnread): string => {
     `all of it is still in ${unread.source}.`
 }
 
-/** What a handoff's note says, in Tend's voice. `switched` names the move
- *  for a switch; a fork says something only when there is something to
- *  say. Labels are printed as the programs give them, never interpreted. */
 export type HandoffNoteFacts = {
-  /** A switch: the source's name, and — when the switch knows them — both
-   *  programs' faces, which ride the note beside its words so a renderer
-   *  can show each as its mark, model and effort. */
   readonly switched?: {
     readonly from: string
     readonly faces?: { readonly from: ProgramFace; readonly to: ProgramFace }
-    /** Why Tend moved the conversation on its own — a usage limit, in
-     *  Tend's words; absent for a move the person made. */
     readonly reason?: string
-    /** The account the target wears, when it names one. */
     readonly account?: string
   }
-  /** The program that receives the history. */
   readonly to: string
-  /** Image parts in rows the person wrote: images they attached. */
   readonly images: number
-  /** Image parts in every other row: images a program produced. */
   readonly produced?: number
-  /** The image files Tend keeps for the history, handed on with the next
-   *  message. */
   readonly held?: number
-  /** The plain-text history's path, when the envelope inlines only part. */
   readonly history?: string
-  /** The legacy launch's environment was kept whole: authored and derived
-   *  values could not be told apart without the source program. */
   readonly kept?: boolean
-  /** The oldest rows beyond what a transcript read admits. */
   readonly left?: number
-  /** What the carry could not read from its source at all. */
   readonly unread?: HandoffUnread
 }
 
 const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many)
 
-/** A program as a switch it did not ask for names it: its label, then the
- *  account, model and effort it wears — "Codex (gpt-5.6, high)". */
 const wornName = (label: string, face: ProgramFace | undefined, account: string | undefined): string => {
   const worn = [account, face?.model, face?.effort].filter((word): word is string => word !== undefined && word !== "")
   return worn.length === 0 ? label : `${label} (${worn.join(", ")})`
@@ -379,8 +280,6 @@ export const handoffNoteText = (facts: HandoffNoteFacts): string | undefined => 
   return said === undefined ? undefined : [said.headline, ...said.caveats].join(" ")
 }
 
-/** The note's words in their two halves: the headline that names the move
- *  (or, for a fork, the branch's receiver) and the caveats after it. */
 const handoffNoteSaid = (facts: HandoffNoteFacts): { headline: string; caveats: string[] } | undefined => {
   const caveats: string[] = []
   if (facts.unread !== undefined) caveats.push(unreadText(facts.unread))
@@ -425,8 +324,6 @@ const handoffNoteSaid = (facts: HandoffNoteFacts): { headline: string; caveats: 
   return { headline: `${facts.to} gets this branch's earlier history with your next message.`, caveats }
 }
 
-/** The note row that ends the carried rows: daemon-authored, the same
- *  system-note shape every other line Tend writes on a transcript wears. */
 export const handoffNoteRow = (text: string, at?: string, switched?: ConversationSwitch): ConversationPrefixRow => ({
   item: {
     role: "note",
@@ -435,14 +332,6 @@ export const handoffNoteRow = (text: string, at?: string, switched?: Conversatio
   },
 })
 
-/** The rows a switch or a fork carries, and the whole history its file
- *  keeps. The rows are the canonical history within the transcript's
- *  bounds — what this lane shows and reads back — ended by the note that
- *  says what the carry did; `whole` is every row, the oldest past those
- *  bounds included, ended by the same note: what the plain-text history
- *  file holds, so nothing is left behind. The note's clause about a long
- *  history is decided on the rows as they will be carried, the note itself
- *  included; rows past the bounds always name the file. */
 export const carriedRowsOf = (
   history: readonly ConversationPrefixRow[],
   facts: Omit<HandoffNoteFacts, "images" | "produced" | "history" | "left">,
@@ -466,9 +355,6 @@ export const carriedRowsOf = (
 const clockOf = (at: Date): string =>
   `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
 
-/** Why a usage limit moves a conversation, in Tend's words: "Claude Code's
- *  seven_day limit is reached until 14:10", or "… is nearly reached (92%
- *  used)" for a warning. The reset time reads on the daemon's clock. */
 export const limitReasonOf = (program: string, limit: UsageLimit): string => {
   const resets = limit.resetsAt === undefined || Number.isNaN(Date.parse(limit.resetsAt)) ? "" : ` until ${clockOf(new Date(limit.resetsAt))}`
   if (limit.exhausted) return `${program}'s ${limit.window} limit is reached${resets}`
@@ -476,11 +362,8 @@ export const limitReasonOf = (program: string, limit: UsageLimit): string => {
   return `${program}'s ${limit.window} limit is nearly reached${used}`
 }
 
-/** The note when a spent limit has nowhere to go. */
 export const noFallbackNoteOf = (program: string, limit: UsageLimit): string =>
   `${limitReasonOf(program, limit)}; no fallback agent is left to switch to.`
 
-/** Why a conversation a limit moved goes back: "Claude Code's seven_day
- *  limit has reset". */
 export const resetReasonOf = (program: string, window: string): string =>
   `${program}'s ${window} limit has reset`

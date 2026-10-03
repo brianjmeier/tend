@@ -1,5 +1,3 @@
-/** One stopped-state, one-time rekey from historical Pi program ids to pi.
- * The planner is pure. File custody and service proof belong to the CLI. */
 
 import { createHash } from "node:crypto"
 
@@ -16,15 +14,9 @@ export type PiMigrationCount = {
 }
 
 export type PiMigrationIntent = {
-  /** Exact post-stop inventory, by custody and old program identity. */
   readonly expected: readonly PiMigrationCount[]
-  /** The sessions deliberately interrupted by this cutover, observed alive
-   * before stop; all other existing revival intent is reported separately. */
   readonly interrupted: readonly { readonly stationId: string; readonly id: string; readonly epoch: number }[]
-  /** Exact records whose named transcript is already missing: leave them
-   * whole, with their refusal reason in the private receipt. */
   readonly skipMissing?: readonly PiMigrationSkip[]
-  /** Exact bytes of each station's new authored Pi launch sources. */
   readonly targetFiles: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 
@@ -62,8 +54,6 @@ export type PiMigrationPlan = {
   readonly document: StateDocument
   readonly count: number
   readonly inventory: readonly PiMigrationCount[]
-  /** Former daemon revival intents are retained in the receipt, then can be
-   * admitted only after the authored Pi stations have activated. */
   readonly deferredRevives: readonly DeferredPiRevive[]
   readonly skipped: readonly RecordedPiMigrationSkip[]
   readonly entries: readonly PiMigrationEntry[]
@@ -129,7 +119,7 @@ export const planPiProgramMigration = (before: StateDocument, intent: PiMigratio
       skipped.push({ ...absent, hadRestedByDaemon: markedForRevive, clearedRestedByDaemon: place === "live" && markedForRevive })
       if (place !== "live" || !markedForRevive) return session
       const { restedByDaemon: _stale, ...rest } = run
-      return { ...session, run: rest } as SessionRecord // The decoder below checks the one-marker edit.
+      return { ...session, run: rest } as SessionRecord
     }
     const deliberate = marked.get(`${stationId}/${session.id}`)
     if (deliberate !== undefined) {
@@ -155,7 +145,7 @@ export const planPiProgramMigration = (before: StateDocument, intent: PiMigratio
         ...(Object.keys(manifests[stationId] ?? {}).length === 0 ? {} : { files: manifests[stationId] }),
         ...(place === "archived" && _rested === true ? { restedByDaemon: true as const } : {}),
       },
-    } as SessionRecord // The strict decoder below rechecks the exceptional program-id rewrite.
+    } as SessionRecord
   }
 
   const stations = before.stations.map((station) => {

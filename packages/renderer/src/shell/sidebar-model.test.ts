@@ -75,7 +75,6 @@ test("an unlisted session is off the sidebar and its count until it is shown", (
   expect(section.needsYou).toBe(0)
 })
 
-/* Ledger 119 (a) / 280: ONE rule for 'N inside' on the whole screen. */
 describe("the children that count as inside", () => {
   test("the live ones only — a returned roster child is inside nothing", () => {
     const parent = session("p", "Extract", { conversation: glance("running") })
@@ -84,8 +83,6 @@ describe("the children that count as inside", () => {
     const spike = session("c3", "spike worker", { parentId: "p", alive: false, conversation: glance("exited") })
     const workers = station("workers", "Workers", [parent, rank, deadline, spike])
     expect(insideChildrenOf(workers, "p").map((child) => child.id)).toEqual(["c1", "c2"])
-    /* Nothing hangs under a child, and a session that names itself is no
-       parent of itself. */
     expect(insideChildrenOf(workers, "c1")).toEqual([])
   })
 
@@ -106,8 +103,6 @@ describe("the children that count as inside", () => {
   test("a live child whose seat is not open yet is inside all the same", () => {
     const parent = session("p", "Extract", { conversation: glance("running") })
     const rank = session("c1", "rank worker", { parentId: "p", conversation: glance("running") })
-    /* A worker just delegated: live on the roster, no session on the
-       snapshot yet — the pane draws its row, so the chip counts it. */
     const draw = {
       workers: [
         { slot: "s-p", sessionId: "p", supervisor: null, goal: "Extract", state: "running" },
@@ -117,7 +112,6 @@ describe("the children that count as inside", () => {
     }
     const workers = station("workers", "Workers", [parent, rank], { draw })
     expect(insideOf(workers, "p").map((child) => child.sessionId)).toEqual(["c1", null])
-    /* The surfaces that draw a ROW still get only the seated one. */
     expect(insideChildrenOf(workers, "p").map((child) => child.id)).toEqual(["c1"])
   })
 })
@@ -204,7 +198,6 @@ describe("sections", () => {
     expect(section?.count).toBe(4)
     expect(section?.add).toBe(true)
     expect(section?.icon).toBe("users")
-    /* One way in (DK-09): a row opens the session's own desk. */
     expect(section?.rows[0]?.tab).toBe("d:workers/session:w3")
   })
 
@@ -406,9 +399,6 @@ test("the seventh authored row, working with a session under it, is among the si
   expect(section?.count).toBe(7)
 })
 
-/* UX-09 (TDA-01): a station whose view failed wears the cue beside its
-   count — the state dot in red, the word for a reader, the sentence as the
-   tooltip — and only while the station still names the bundle that failed. */
 describe("the navigation cue", () => {
   const failed = { href: "/v1/views/workers/fp1", kind: "crash" as const, word: "view crashed", sentence: "stacks is not iterable" }
   const workers = station("workers", "Workers", [], { view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } })
@@ -457,7 +447,6 @@ for (const targetKind of ["session", "desk"] as const) {
   })
 }
 
-/* ————— a station's own grouping in the column (folders, decided) ————— */
 
 describe("the groups a station files its rows under", () => {
   const filed = (groups: unknown) =>
@@ -482,12 +471,9 @@ describe("the groups a station files its rows under", () => {
       { id: "f-deep", label: "Deep links", sessions: ["w-2", "w-1"] },
     ])
     expect(section.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
-      /* Inside a folder the sidebar's own order still decides: what is live
-         before what rests (h2). */
       ["Deep links", ["Ship worker folders", "Trace the reconnect"]],
       ["", ["Nobody filed me"]],
     ])
-    /* The flat list is unchanged: the section's order and its budget. */
     expect(section.rows).toHaveLength(3)
   })
 
@@ -536,9 +522,6 @@ describe("the groups a station files its rows under", () => {
   })
 })
 
-/* L1: a session on a subject is drawn under that subject's row — the first
-   ref in author order whose target is an authored navigation row on the
-   board — and leaves its home; nothing lands, it stays home. Drawn once. */
 describe("what a session is on", () => {
   const onTicket = (desk: string) => ({ kind: "ticket", id: desk, url: `https://linear.app/t/${desk}`, target: { station: "backlog", desk } })
   const backlog = (rows: readonly { id: string; title: string; state?: "needs" | "working" | "settled"; sessionId?: string }[], sessions: readonly TendBoardSession[] = []) =>
@@ -557,8 +540,6 @@ describe("what a session is on", () => {
     ] } } }
     const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-12", title: "TEN-12 · Deadline notifications", state: "settled" }, { id: "TEN-13", title: "TEN-13" }]), workers])
     expect(names(backlogSection!.rows)).toEqual([["TEN-12 · Deadline notifications", ["Builder"]], ["TEN-13", []]])
-    /* The author's row moved: Workers' word and state, not the core's
-       reading of a pi dialog as needs. */
     const landed = backlogSection!.rows[0]!.children![0]!
     expect(landed).toMatchObject({ state: "working", subtitle: "Asked by spec", sessionId: "b1", tab: "d:workers/session:b1" })
     expect(names(workersSection!.rows)).toEqual([["Other builder", []]])
@@ -574,7 +555,6 @@ describe("what a session is on", () => {
     const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-12", title: "TEN-12", sessionId: "s1" }, { id: "TEN-13", title: "TEN-13" }], [spec]), workers])
     expect(names(backlogSection!.rows)).toEqual([["TEN-12", []], ["TEN-13", ["Two subjects"]]])
     expect(names(workersSection!.rows)).toEqual([["Stray builder", []]])
-    /* The generic row rode along: the session's own tab and state. */
     expect(backlogSection!.rows[1]!.children![0]).toMatchObject({ tab: "d:workers/session:b2", sessionId: "b2", state: "settled" })
   })
 
@@ -600,11 +580,8 @@ describe("what a session is on", () => {
       workers,
       plain,
     ])
-    /* TEN-12 itself, TEN-14, and the builder that asks — counted where it
-       is drawn; the one asked by spec is not attention, whatever pi says. */
     expect(backlogSection!.needsYou).toBe(3)
     expect(workersSection!.needsYou).toBe(0)
-    /* A station with no rows of its own: the session's state counts. */
     expect(plainSection!.needsYou).toBe(1)
   })
 
@@ -666,7 +643,6 @@ describe("the stations a session owns (session-owned stations)", () => {
     ])
     expect(owner!.children!.every((row) => row.sessionId === undefined)).toBe(true)
     expect(other!.children).toBeUndefined()
-    /* The owner's row counts as one row of the section, as before. */
     expect(held[0]!.count).toBe(2)
   })
 
@@ -699,10 +675,8 @@ describe("the stations a session owns (session-owned stations)", () => {
     const review = owned("review", "Review", "w-extract")
     const authored = sections([workers, review])
     expect(authored[0]!.rows[0]!.children!.map((row) => row.name)).toEqual(["Helper", "idle · Review"])
-    /* A generic owner with a child under it: sessions first, then what it owns. */
     const generic = sections([station("workers", "Workers", [extract(), helper]), review])
     expect(generic[0]!.rows[0]!.children!.map((row) => row.name)).toEqual(["Helper", "idle · Review"])
-    /* The owner landed on a Backlog row: its owned station rides along. */
     const landing = session("w-extract", "Extract", { refs: [{ kind: "ticket", id: "TEN-1", url: "", target: { station: "backlog", desk: "TEN-1" } }] })
     const backlog = station("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [{ id: "TEN-1", title: "TEN-1", target: { desk: "TEN-1" } }] } } })
     const landed = sections([backlog, station("workers", "Workers", [landing]), review])
@@ -728,21 +702,18 @@ describe("the stations a session owns (session-owned stations)", () => {
     const [section] = sections([workers, research, review, build])
     const owner = section!.rows[0]!
     expect(owner.name).toBe("Extract")
-    /* The Helper by the roster's tree, the unit by the author's word, then the one owned station nobody placed. */
     expect(owner.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
       ["Helper", "working", "d:workers/session:h1"],
       ["running · unit", "working", "d:workers/unit-plan:w-extract"],
       ["idle · Build", "idle", "build"],
     ])
     const unit = owner.children![1]!
-    /* Placed rows wear their station's state — idle with nobody in it, working with the reviewer standing there. */
     expect(unit.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
       ["done · Research", "idle", "d:workers/node-page:research"],
       ["working · Review", "working", "d:workers/node-page:review"],
     ])
     const node = unit.children![1]!
     expect(node.children!.map((row) => [row.name, row.sessionId])).toEqual([["review the diff", "c-review"]])
-    /* Placed once: no second `idle · Research`, no `working · Review` twice. */
     expect(JSON.stringify(section).match(/Research/g)!.length).toBe(1)
     expect(JSON.stringify(section).match(/Review/g)!.length).toBe(1)
     expect(section!.count).toBe(1)
@@ -766,9 +737,6 @@ describe("the stations a session owns (session-owned stations)", () => {
   })
 })
 
-/* 3a: the order the person dragged their stations into, applied to the
-   finished column — landings, owned rows and budgets still read the board's
-   order; only how the sections stand changes. */
 describe("the order the stations stand in", () => {
   const board = [station("a", "A", []), station("b", "B", []), station("c", "C", [])]
   const standing = (order?: readonly string[]) =>

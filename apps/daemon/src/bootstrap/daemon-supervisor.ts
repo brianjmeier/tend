@@ -1,20 +1,3 @@
-/** The local daemon's link to the shell that started it.
- *
- * A supervising pid exists only for a sidecar the native shell launched. A
- * remote or manually run daemon receives no flag and therefore keeps its own
- * lifetime; `kill(pid, 0)` observes without delivering a signal.
- *
- * Three answers mean the shell is gone, not one:
- *
- * - `ESRCH` — no process has that number any more.
- * - `EPERM` — a process has it, but it is not ours to signal. The shell runs
- *   as this user, so a number we may no longer signal has been handed to
- *   someone else's process: the shell exited and the kernel reused its pid.
- * - a changed parent — when the shell spawned this daemon directly, the
- *   daemon's parent *is* the shell, and the kernel reparents an orphan the
- *   moment its parent dies. That catches the reuse `kill` cannot: a same-user
- *   process that inherited the number answers signal 0 as if nothing happened.
- */
 
 import { dlopen } from "bun:ffi"
 
@@ -34,12 +17,8 @@ const errorCode = (error: unknown): string | undefined =>
     ? error.code
     : undefined
 
-/** Whether one observation says the supervisor is gone. Pure, so the three
- *  answers above are testable without a process to kill. */
 export const supervisorHasExited = (observation: {
-  /** The signal-0 probe's outcome: `undefined` when it succeeded. */
   readonly probeError: unknown
-  /** Whether this daemon was spawned directly by the supervisor. */
   readonly directChild: boolean
   readonly supervisingPid: number
   readonly parentPid: number
@@ -49,13 +28,6 @@ export const supervisorHasExited = (observation: {
   return code === "ESRCH" || code === "EPERM"
 }
 
-/** The parent pid as the kernel answers it now.
- *
- * Bun reads `process.ppid` once at startup and keeps that number, so a
- * watcher built on it would never see the reparenting that gives a reused pid
- * away. `getppid(2)` is asked through the same libc the daemon already opens
- * for its source filesystem; when that library cannot be opened the cached
- * value is all there is, and the signal probe alone keeps watching. */
 export const liveParentPid: () => number = (() => {
   let read: (() => number) | undefined
   return () => {
@@ -77,9 +49,7 @@ export const watchSupervisingProcess = (options: {
   supervisingPid: number | undefined
   intervalMs: number
   onSupervisorExit(): void
-  /** The interval the probe re-arms on. */
   timers: Timers
-  /** Test seams: the signal-0 probe and the current parent pid. */
   probe?: (pid: number) => void
   parentPid?: () => number
 }): (() => void) | undefined => {

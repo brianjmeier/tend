@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { decodeNativeDiagnosticContext, decodeDiagnosticHeaders, encodeDiagnosticHeaders } from "./diagnostic-context"
 
-// Rust reads this JSON literal directly; keep the markers and literal delimiters stable.
 const cases = JSON.parse(String.raw`
 [
   {
@@ -337,7 +336,6 @@ test("diagnostic HTTP values are exact, bounded and never split or trimmed", () 
 test("a repeated diagnostic header on the raw list is Tend's own refusal, whatever the runtime joins", () => {
   const parent = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"
   const valid: ReturnType<typeof decodeDiagnosticHeaders> = { kind: "valid", context: { schemaVersion: 1, traceparent: parent } }
-  /* Names are matched as HTTP does, case-insensitively; values stay exact. */
   expect(decodeDiagnosticHeaders([["TeNd-Diagnostic-Version", "1"], ["TraceParent", parent]])).toEqual(valid)
   expect(decodeDiagnosticHeaders([["host", "home"], ["tend-diagnostic-version", "1"], ["x-other", "1"], ["traceparent", parent]])).toEqual(valid)
   const repeated: Array<Array<[string, string]>> = [
@@ -345,13 +343,9 @@ test("a repeated diagnostic header on the raw list is Tend's own refusal, whatev
     [["tend-diagnostic-version", "1"], ["traceparent", parent], ["traceparent", parent]],
     [["tend-diagnostic-version", "1"], ["TEND-DIAGNOSTIC-VERSION", "2"], ["traceparent", parent]],
     [["traceparent", parent], ["tend-diagnostic-version", "1"], ["traceparent", `${parent.slice(0, -1)}0`]],
-    /* Repeated and absent together is still a refusal, never absence. */
     [["traceparent", parent], ["traceparent", parent]],
-    /* A repeat is decided before size: no oversized value is measured. */
     [["tend-diagnostic-version", "1"], ["tend-diagnostic-version", "1"], ["traceparent", "x".repeat(300)]],
   ]
   for (const list of repeated) expect(decodeDiagnosticHeaders(list)).toEqual({ kind: "dropped", reason: "invalid" })
-  /* A runtime that already collapsed the repeat hands over one pair; there is
-     nothing left here to refuse, and the pair is judged on its own. */
   expect(decodeDiagnosticHeaders(new Headers([["tend-diagnostic-version", "1"], ["traceparent", parent]]))).toEqual(valid)
 })

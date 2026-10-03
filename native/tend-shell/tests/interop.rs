@@ -1,7 +1,3 @@
-//! The shell's sealed line against the daemon's real sealed door: `bun`
-//! runs tests/home.ts (tend/apps/daemon/src/phone/sealed-door.ts on a WebSocket), the shell
-//! dials it with the fingerprint it printed, and a plain HTTP client speaks
-//! to the local door as the webview would.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::let_underscore_must_use, reason = "an integration test reports by panicking; its helpers are test code the crate-wide test allowance does not reach")]
 
@@ -54,18 +50,10 @@ impl Drop for Home {
     }
 }
 
-/// A raw HTTP/1.1 exchange, the way any client speaks to the door. Ten
-/// seconds is plenty for a small request: the door answers under its own
-/// deadlines, and a hung test is better dead than parked.
 fn http(address: &str, request: &str) -> (u16, String, String) {
     http_within(address, request, Duration::from_secs(10))
 }
 
-/// The exchange with its own wait for the head. Sealing and unsealing cost
-/// CPU per byte, so a body of megabytes on a slow, loaded runner takes
-/// longer than a flat wait allows; a caller sending one waits at least as
-/// long as the door itself does for that request (`head_deadline_for`), so
-/// the only thing that ends the wait early is the door's own answer.
 fn http_within(address: &str, request: &str, wait: Duration) -> (u16, String, String) {
     let mut stream = TcpStream::connect(address).unwrap();
     stream.set_read_timeout(Some(wait)).unwrap();
@@ -77,7 +65,6 @@ fn http_within(address: &str, request: &str, wait: Duration) -> (u16, String, St
         .split_once("\r\n\r\n")
         .unwrap_or_else(|| panic!("a head and a body within {wait:?}, got {} bytes (read ended: {read:?}): {text:?}", raw.len()));
     let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
-    /* Chunked bodies come as hex-sized pieces; join the pieces. */
     let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
         let mut out = String::new();
         let mut rest = body;
@@ -111,7 +98,6 @@ async fn the_shell_reaches_the_daemons_door_through_the_seal() {
     let seen: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(seen["ok"], true);
     assert!(seen["seen"]["cookie"].is_null(), "browser cookies must never cross an endpoint boundary");
-    /* The native door validates its own Origin before the sealed hop. */
     assert_eq!(seen["seen"]["host"], address);
     assert!(seen["seen"]["origin"].is_null());
 
@@ -135,7 +121,6 @@ async fn the_shell_reaches_the_daemons_door_through_the_seal() {
     door.close();
 }
 
-/// The values a head carries under one header name, whatever its case.
 fn header_values(head: &str, header: &str) -> Vec<String> {
     head.lines()
         .filter_map(|line| line.split_once(':'))
@@ -148,13 +133,6 @@ fn audiences(head: &str) -> Vec<String> {
     header_values(head, "tend-line-audience")
 }
 
-/// D038 as amended by LD-10a: the phone signs for the audience the door
-/// names on the session nonce — the route its pinned line serves and that
-/// line's seal — and never for one a home put in its own answer. No other
-/// answer names it, and the nonce is never cached, so the pin never rests
-/// in the origin's storage. Every route's page shares the door's one
-/// origin, so nothing a route serves may answer for the next route's page:
-/// no service worker, and nothing a machine serves stays in the HTTP cache.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_machine_serves() {
     let home = Home::start();
@@ -164,28 +142,21 @@ async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_mac
     let get = |path: &str| http(&address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
     let asset = "/assets/app-0123abcd.js";
 
-    /* The home asks for its nonce to be cached and names two audiences of
-       its own, in two cases: the door drops all of it and names its line. */
     let (status, head, body) = get("/v1/session/nonce");
     assert_eq!(status, 200);
     assert_eq!(body, "{\"nonce\":\"fixture\"}");
     assert_eq!(audiences(&head), vec![format!("home.{}", home.fingerprint)]);
     assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
-    /* Anywhere else the door names no audience, and drops the home's. */
     for path in ["/v1/health", "/v1/audience-spoof", asset] {
         let (status, head, _) = get(path);
         assert_eq!(status, 200, "{path}");
         assert!(audiences(&head).is_empty(), "{path}: {head}");
     }
-    /* The home's own hashed asset keeps its year in the cache. */
     let (_, head, _) = get(asset);
     assert_eq!(header_values(&head, "cache-control"), vec!["public, max-age=31536000, immutable".to_string()]);
     let (status, _, _) = http(&address, &format!("GET / HTTP/1.1\r\nHost: {address}\r\nService-Worker: script\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 403);
 
-    /* A switch to a machine's route, on the same door and origin: from the
-       next request on, the nonce names the machine, and the machine's answer
-       for the very asset the home cached for a year is never stored. */
     let machine = "cdefghijklmnopqrstuvwxyzab";
     let machine_line = format!("ws://127.0.0.1:{}/i/{}/m/{machine}/pipe", home.port, "a".repeat(26));
     let replacement = Arc::new(LineKeeper::new(vec![machine_line], home.fingerprint.clone()));
@@ -262,15 +233,12 @@ async fn the_door_redials_a_dropped_line_on_the_next_request() {
     let address = door.address.to_string();
     let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 200);
-    /* The line drops — the phone walked out of coverage. */
     let line = keeper.line().await.unwrap();
     line.close();
     assert!(!keeper.alive().await);
-    /* The next request finds it dead and dials again behind the same door. */
     let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 200);
     assert!(keeper.alive().await);
-    /* A home that is gone for good: a plain 502, not a hang. */
     drop(home);
     tokio::time::sleep(Duration::from_millis(200)).await;
     let (status, _, body) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -295,8 +263,6 @@ async fn closing_the_door_retires_an_already_accepted_keep_alive_socket() {
     assert!(String::from_utf8_lossy(&head).starts_with("HTTP/1.1 204"));
 
     door.close_joined().await.unwrap();
-    // Closing the listener must close its accepted sockets too, even while
-    // the old home remains available and its keeper could answer requests.
     if client.write_all(format!("GET /v1/health HTTP/1.1\r\nHost: {}\r\n\r\n", door.address).as_bytes()).await.is_ok() {
         let mut next = [0; 1];
         let received = tokio::time::timeout(Duration::from_secs(1), client.read(&mut next))
@@ -324,7 +290,6 @@ async fn a_webview_that_stops_reading_stops_the_home() {
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
-    /* An answer that never ends: read its first chunk, then walk away. */
     let mut stream = TcpStream::connect(&address).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     stream
@@ -339,7 +304,6 @@ async fn a_webview_that_stops_reading_stops_the_home() {
     }
     drop(stream);
 
-    /* The home is told to stop, and cancels the stream it was serving. */
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     loop {
         let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -359,17 +323,11 @@ async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
-    /* Ask for a flood and never read a byte of it. The socket stays open the
-       whole way through: this must be the full buffer talking, not a body
-       dropped by a client that went away. */
     let mut flood = TcpStream::connect(&address).unwrap();
     flood
         .write_all(format!("GET /v1/flood HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes())
         .unwrap();
 
-    /* The buffer fills, that answer is dropped, and the home is told to stop.
-       Every poll below rides the same line the flood is on — a line that had
-       stalled could not answer them at all. */
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
         let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -386,8 +344,6 @@ async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
     drop(flood);
 }
 
-/// A big answer must cross the seal whole: the line carried ~18 MB before it
-/// broke, so this drives well past that and counts what arrived.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_large_answer_crosses_the_seal_whole() {
     let home = Home::start();
@@ -408,7 +364,6 @@ async fn a_large_answer_crosses_the_seal_whole() {
     let head_end = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("a head") + 4;
     let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    /* Chunked framing costs a little; the body must still be all of it. */
     let body = raw.len() - head_end;
     let want = megabytes * 1024 * 1024;
     assert!(body >= want, "only {body} of {want} bytes crossed the seal");
@@ -429,10 +384,6 @@ async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
         "base64": base64::engine::general_purpose::STANDARD.encode(vec![0; 10 * 1024 * 1024])
     }).to_string();
     let request = format!("POST /v1/rpc/machines.upload HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-    /* The wait is the door's own rule for this request (thirty plus sixty
-       seconds and two per MiB, CS-03) with room for its answer to cross: a
-       flat ten seconds lost the head on a loaded two-vCPU runner, where
-       sealing fourteen megabytes took longer than that. */
     let wait = head_deadline_for("POST", "/v1/rpc/machines.upload", body.len()) + Duration::from_secs(5);
     let (status, _, answer) = http_within(&address, &request, wait);
     assert_eq!(status, 200, "{answer}");
@@ -448,9 +399,6 @@ async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
     door.close();
 }
 
-/// Every wait on the home is bounded (CS-03): a head that never comes is
-/// answered 504 under the request's deadline, the home is told to stop, and
-/// the line carries on for the next request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_head_that_never_comes_is_answered_504_and_the_line_carries_on() {
     let home = Home::start();
@@ -473,8 +421,6 @@ async fn a_head_that_never_comes_is_answered_504_and_the_line_carries_on() {
     keeper.close().await;
 }
 
-/// An answer whose body goes silent past the idle bound ends, and the home
-/// is told to stop sending it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop() {
     let home = Home::start();
@@ -490,8 +436,6 @@ async fn a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop() {
         .unwrap();
     let started = std::time::Instant::now();
     let mut raw = Vec::new();
-    /* The socket ends — cleanly or with the error hyper makes of the timeout —
-       once the body has been silent past the bound. */
     let _ = stream.read_to_end(&mut raw);
     let text = String::from_utf8_lossy(&raw);
     assert!(text.contains("first"), "{text}");
@@ -512,10 +456,6 @@ async fn a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop() {
     keeper.close().await;
 }
 
-/// The writer pings; a home that stops answering — paused, the way a phone
-/// roaming from Wi-Fi to LTE leaves a socket that accepts writes and never
-/// answers — is found dead at the policy's misses, never one, and the next
-/// request redials once the home is back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses() {
     let mut home = Home::start();
@@ -525,12 +465,10 @@ async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses()
     let address = door.address.to_string();
     let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 200);
-    /* A home that answers its pings keeps the line well past the dead count. */
     tokio::time::sleep(policy.dead_after() * 3).await;
     assert!(keeper.alive().await, "a pinged home that answers is alive");
     assert_eq!(keeper.state(), ConnectionState::Connected);
 
-    /* Now the home stops answering everything, the socket still open. */
     let pid = home.child.id() as i32;
     assert_eq!(unsafe { libc::kill(pid, libc::SIGSTOP) }, 0);
     let dead_by = std::time::Instant::now() + policy.dead_after() * 6;
@@ -543,7 +481,6 @@ async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses()
         other => panic!("a paused home reads as a deadline failure, got {other:?}"),
     }
     assert_eq!(unsafe { libc::kill(pid, libc::SIGCONT) }, 0);
-    /* Back on the line: the next request dials again behind the same door. */
     let recovered = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -559,8 +496,6 @@ async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses()
     let _ = home.child.kill();
 }
 
-/// Two requests that find the line dead share one dial: the keeper dials
-/// outside its lock and both get the same line.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn requests_that_find_the_line_dead_share_one_dial() {
     let home = Home::start();
@@ -577,8 +512,6 @@ async fn requests_that_find_the_line_dead_share_one_dial() {
 }
 
 
-/// A test-only stdin owner for browser credential/remount acceptance. It calls
-/// the same durable origin/keeper code as the native command; no production IPC.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "launched explicitly by the isolated browser acceptance fixture"]
 async fn native_origin_browser_fixture() {

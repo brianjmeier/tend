@@ -1,4 +1,3 @@
-// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the time Wrap up runs at (the end of the working hours unless set), the hour Night ends itself (07:00 unless set), the repository a named block's worker starts in when what was published places it nowhere, the checkout Day's assistant works in (DAY-05), and where its store lives. Imports lib/private-state, memory, night and time.
 
 import { join } from "node:path"
 
@@ -20,14 +19,12 @@ export const DAY_CORE_SETTINGS = {
   assistantCheckout: setting.text({ title: "Assistant checkout — the main repo it works in", default: "" }),
 }
 
-/** The shipped station offers gog; Day's core accepts other calendar ports. */
 export const DAY_SETTINGS = {
   ...DAY_CORE_SETTINGS,
   googleAccount: setting.text({ title: "Google Calendar account — the email Day reads calendars as", default: "" }),
   calendarId: setting.text({ title: "Previous Day event calendar ID — unused while read-only", default: "" }),
 }
 
-/** The rail's edges, two local times on the planning day. */
 export type WorkingHours = { from: LocalTime; to: LocalTime }
 
 export type DaySettings = Omit<SettingsOf<typeof DAY_CORE_SETTINGS>, "hours" | "wrapUp" | "nightEnds"> & { hours: WorkingHours; wrapUp: LocalTime; nightEnds: LocalTime; statePath: string }

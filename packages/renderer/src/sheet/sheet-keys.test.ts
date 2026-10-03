@@ -17,7 +17,6 @@ describe("the sheet's keys", () => {
     expect(sheetCommandOf({ key: "r" }, false)).toEqual({ kind: "tool", tool: "rect" })
     expect(sheetCommandOf({ key: "P" }, false)).toEqual({ kind: "tool", tool: "path" })
     expect(sheetCommandOf({ key: "v" }, false)).toEqual({ kind: "tool", tool: "select" })
-    /* Excalidraw's digits, pen.ts's TOOL_KEYS: 1 select, 2 rect … 9 smart; 0 is no tool. */
     expect(sheetCommandOf({ key: "1" }, false)).toEqual({ kind: "tool", tool: "select" })
     expect(sheetCommandOf({ key: "2" }, false)).toEqual({ kind: "tool", tool: "rect" })
     expect(sheetCommandOf({ key: "8" }, false)).toEqual({ kind: "tool", tool: "text" })
@@ -25,7 +24,6 @@ describe("the sheet's keys", () => {
     expect(sheetCommandOf({ key: "0" }, false)).toBeNull()
     expect(sheetCommandOf({ key: "x" }, false)).toBeNull()
     expect(sheetCommandOf({ key: "c" }, false)).toEqual({ kind: "colour" })
-    /* N is the Comment tool — the one letter the strip had free. */
     expect(sheetCommandOf({ key: "n" }, false)).toEqual({ kind: "tool", tool: "comment" })
     expect(sheetCommandOf({ key: "N" }, false)).toEqual({ kind: "tool", tool: "comment" })
     expect(sheetCommandOf({ key: " " }, false)).toEqual({ kind: "space", down: true })

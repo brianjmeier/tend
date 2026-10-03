@@ -1,6 +1,3 @@
-/** An existing opaque Mermaid block's deliberate, whole conversion plan.
- * It reads geometry only and returns one guarded `board.patch` for a future
- * authorized caller to commit. No conversion happens during a read. */
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH } from "../../../boards/src/board-geometry"
 import { mermaidHeader } from "../../../boards/src/board-mermaid"
@@ -13,8 +10,6 @@ import { mermaidState } from "./mermaid-state"
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
 type Target = Destination
 
-/** Add a converter here only when it can express the entire stored source as
- * native shapes. Unsupported syntax remains an untouched legacy block. */
 const NATIVE_CONVERTERS = [
   { type: "flowchart", headers: ["flowchart", "graph"], convert: mermaidFlowchart },
   { type: "erDiagram", headers: ["erDiagram"], convert: mermaidEr },
@@ -35,8 +30,6 @@ export type LegacyConversionInput = {
   id: string
   expectedSource: string
   expectedRevision: number
-  /** Set only after the person accepts every unsaid source comment or
-   * whole-block link whose meaning has no native per-element target. */
   acceptUnsaid?: boolean
 }
 

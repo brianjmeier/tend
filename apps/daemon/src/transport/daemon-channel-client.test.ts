@@ -18,9 +18,6 @@ import {
   createDaemonChannelClient,
   DaemonStreamCleanupError,
 } from "./daemon-channel-client"
-/* A remote daemon of *this* build, whichever build this is: pinning the
-   version here made these fixtures speak a stale build the moment the ring
-   moved, and every stream then read as skew. */
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -310,7 +307,6 @@ test("forwarded conversation header acquisition retains the five-second abort bu
     const opening = client.openConversationStream("remote", owner).finally(() => { settled = true })
     void opening.catch(() => undefined)
     await new Promise(resolve => setImmediate(resolve))
-    /* The default budget, untouched by the test: five seconds exactly. */
     expect(clock.pending()).toEqual([5_000])
     await clock.advance(4_999)
     expect(settled).toBe(false)
@@ -501,9 +497,6 @@ test("ordinary RPC and view deadlines do not retire an accepted silent channel",
     )
 
   try {
-    /* Each request's own 20 ms bound ends it; nothing else would, since
-       the body never completes. The case's budget is the hang bound, not a
-       wall-clock window a loaded machine can miss. */
     const results = await Promise.all([
       outcome(client.rpc("host.sync", {})),
       outcome(client.view("workers", "fp-1")),
@@ -572,7 +565,6 @@ test("only a parked call may name a deadline past the flat unary one", async () 
       }),
   })
 
-  /* The ordinary deadline would kill this answer at twenty milliseconds. */
   await expect(client.rpc("sessions.await", {})).rejects.toThrow(
     'The machine "brian@dev.internal" is unreachable.',
   )
@@ -737,8 +729,6 @@ test("an older remote daemon's retired Inbox feed is dropped unread, never a ref
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, {
           type: "snapshot",
-          /* What a daemon built before the feed was removed still sends —
-             any shape, since nothing reads it any more. */
           snapshot: { revision: 3, stations: [], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
         }),
       ]),
@@ -975,7 +965,6 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
     { ...summary, boards: { plan: board } },
   ])
   expect(await read(summary)).toEqual([summary])
-  /* A hosting daemon's hands on a board ride the same decoder. */
   const viewers = { plan: [{ kind: "phone", name: "Brian's phone", since: "2026-08-28T00:00:00.000Z" }] }
   expect(await read({ ...summary, boards: { plan: board }, boardViewers: viewers })).toEqual([
     { ...summary, boards: { plan: board }, boardViewers: viewers },
@@ -1052,7 +1041,6 @@ test("a hosting daemon's glance names its conversation's program by id and name,
   }
   const face = { programLabel: "House Agent", programIcon: "M4 4h16v16H4z" }
   expect(await read({ ...summary, ...face })).toEqual([{ ...summary, ...face }])
-  /* An older daemon's glance names neither. */
   expect(await read(summary)).toEqual([summary])
   await expect(read({ ...summary, programLabel: "" })).rejects.toThrow(/unreachable/)
   await expect(read({ ...summary, programIcon: "javascript:alert(1)" })).rejects.toThrow(/unreachable/)
@@ -1259,8 +1247,6 @@ test("a newer remote build is accepted on hello; the wire shape still decides", 
 test("sequence, build, and snapshot shape violations fail closed without hostile detail", async () => {
   for (const lines of [
     [
-      /* An older build is never adopted on the wire: the provisioner
-         upgrades it first (CS-04). */
       envelope(0, { type: "hello", buildId: "0.0.0-alpha.1" }),
       envelope(1, { type: "status", status: "ready" }),
     ],
@@ -1702,7 +1688,6 @@ test("remote EOF during a board transfer closes transiently and never publishes 
   expect(closed).toBe(1); expect(seen).toEqual([])
 })
 
-/* CS-03: every wait on a peer is bounded, and a refusal is named. */
 
 test("the board stream's header fetch is bounded without retiring the transport on its own deadline", async () => {
   const reports: number[] = []

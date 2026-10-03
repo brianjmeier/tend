@@ -1,5 +1,3 @@
-/** Relay ownership is separate from live routing. A runtime may supply one
- * atomic authority operation while the durable adapters are built. */
 
 import { HOME_ID_PATTERN } from "../../packages/protocol/src/frames"
 import {
@@ -47,8 +45,6 @@ export const isImmediateHomeFenceSuccessor = (
     ({ homeId }) => homeId,
   )
 
-/** Process-local test adapter. Internet-facing entrypoints must not use it:
- * anonymous first claims would otherwise accumulate until process exit. */
 export const createMemoryHomeFenceStore = (): HomeFenceStore => {
   return createMemoryOwnershipFenceStore({
     keyOf: ({ homeId }) => homeId,

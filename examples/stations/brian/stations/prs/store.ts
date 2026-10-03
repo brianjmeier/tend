@@ -1,4 +1,3 @@
-// store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, the lands Brian asked for, and the presses only a PR has. Imports facts, memory, rules, briefs, lanes, view, landing, published, lib/lanes, lib/pr-items.
 
 import { messageOf, quietly } from "./lib/errors"
 import { closedFactsOf, factsOf, mergedFactsOf, PULLS_QUERY, type ClosedFacts, type ClosedNode, type GitHubFacts, type PullNode } from "./facts"
@@ -13,10 +12,8 @@ import { endedWordsOf, endOf, intakeOf, isPr, landsText, mergedRowOf, publishedO
 import type { PrLand, PrSession } from "./lib/pr-items"
 import { sessionsPublishedOf, type ClosedItem } from "./published"
 
-/** A review's word settled: held as a draft, or landed and kept for the desk. */
 const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
 
-// GitHub prices a GraphQL hour per user, and this reader shares it with every worker and with Brian's own laptop: the store spends at most its share, spread evenly over what is left of the hour.
 export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
 
@@ -24,7 +21,6 @@ export class GitHubRateLimited extends Resting { constructor(readonly resetAt: n
 
 export type StoreState = LaneStoreState<PullRequest, Review, LaneName, SwitchName, number, HeldFor> & { prs: PullRequest[]; budget: Budget | null }
 
-// The least time between reads: the hour's remaining share spread over the reads it affords; none at all once the share is spent; nothing once the hour has turned and the budget is unknown again.
 export const budgetFloorMs = (budget: Budget | null, now: number): number => {
   if (budget === null || budget.cost <= 0 || now >= budget.resetAt) return 0
   const affordable = budget.remaining - budget.limit * (1 - BUDGET_SHARE)
@@ -36,11 +32,7 @@ const owedKey = (gh: GitHubFacts) => [gh.hasConflicts, gh.isCiGreen, gh.hasChang
 export const fingerprintOf = (prs: PullRequest[]) => prs.map((pr) => `${pr.gh.number}@${pr.gh.head}:${owedKey(pr.gh)}`).join(" ")
 
 const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
-  // `main` names the repository's root branch, even if another open PR
-  // happens to propose merging a branch with that name into a release.
   if (gh.baseRef === "main") return undefined
-  // A base branch is in this repository. The parent's author can differ from
-  // the child's; a same-named branch in a fork cannot be that base.
   const matches = all.filter((candidate) => candidate.headRef === gh.baseRef && !candidate.isCrossRepository && candidate.number !== gh.number)
   return matches.length === 1 ? matches[0] : undefined
 }
@@ -49,9 +41,6 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>)
   const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
-  // GitHub can have reciprocal bases, especially across authors. A parent
-  // graph must be a forest before lane ordering or the page walks it. Drop
-  // the highest-numbered link in each cycle so feed order cannot choose it.
   const settled = new Set<number>()
   for (const pr of prs) {
     const trail: PullRequest[] = []
@@ -75,7 +64,6 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>)
 }
 
 type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { closed?: { nodes: ClosedNode[] }; pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
-/* A PR closed without merging is published this long after it closed (answer 12, 2026-10-01). */
 export const CLOSED_KEPT_MS = 7 * 24 * 60 * 60_000
 type ParentPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: { merged: boolean; baseRefName: string; headRefName: string; isCrossRepository: boolean } | null } }
 const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
@@ -84,7 +72,6 @@ const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) { merged baseRefName headRefName isCrossRepository }
   }
 }`
-/** A child stacked on a PR into main, watched so it is rebased onto main once that parent merged — draft or not (round-2 ruling 2); `head` is the child's head when the merge was seen, and a head that moved since, off draft, is the rebase done. */
 type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
@@ -118,9 +105,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
 }
 
 type Side = "author" | "reviewer"
-/** The two conversations a PR keeps for its life: the author's writes and fixes it; the reviewer's reviews it and never saw the author's reasoning (WC-05). The other lanes have no worker. */
 const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", nudge: null, "held-reply": null, cleanup: null }
-// A PR's remembered conversation is woken, not replaced, by any lane on its side — never by the other side's.
 const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
   const side = SIDE_OF_LANE[from]
   if (side === null || side !== SIDE_OF_LANE[to]) return null
@@ -150,10 +135,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
-  // Every change Tend makes on GitHub is stamped at this boundary, so no lane can forget to: the PR's lanes wait for a read that began after it.
   const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) } })
 
-  // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }
@@ -243,23 +226,17 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         }
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {
-        // A later report replaces the proposed fix; the old approval cannot
-        // authorize a different local commit in the same worker.
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       }
       return settle(pr, report, filed, io)
     },
-    // Giving up is said where the PR's people look: a review's claim — only someone else's PR is claimed — is a lock other agents honor, so it closes on the PR with the reason rather than decay for a day; and a provider wall pauses new claims for the hour, so one cap does not brick PR after PR.
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") noteProviderWall(io.now())
-      // Best-effort, as every claim withdraw is: a refused close is no reason to lose the tick — the marker decays in a day, the row already says why.
       if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
     },
     handoff: wokenOnItsSide,
     keepsConversations: true,
-    // A self-review reaches its author. A direct-stack draft becomes ready
-    // only while GitHub still shows exactly the pushed head on main.
     afterSettle: async (n, lane, outcome) => {
       if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && core.subjectOf(n)?.gh.promoteFrom != null) {
         try {
@@ -268,8 +245,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           let undraftError: unknown = null
           if (before.isDraft) {
             if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable")
-            // A transport error can arrive after GitHub accepted the write.
-            // Its result is uncertain until the next point read.
             try { await io.github.setDraft(n, false) }
             catch (error) { undraftError = error }
           }
@@ -301,13 +276,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     pace: {
       floorMs: (now) => budgetFloorMs(budget, now),
       restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
-      // The reset GitHub named on the last read outranks a guessed rest.
       restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
     },
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
 
-  // One land change at a time: a Cancel land never races the tick that would arm the next PR.
   const landing = <T,>(change: () => Promise<T>): Promise<T> => {
     const task = landTail.then(change)
     landTail = task.catch(() => {})
@@ -326,7 +299,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: n })) as ParentPage
     return page.repository.pullRequest?.merged === true
   }
-  // Each step is the land's own act on one PR; a refusal holds the land there with GitHub's or the lane's words, never retried behind Brian's back.
   const STEPS: Record<NonNullable<Standing["step"]>, (intent: LandIntent, n: number) => Promise<LandIntent>> = {
     check: async (intent, n) => {
       try {
@@ -346,7 +318,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       } catch (error) { return { ...intent, refused: [...intent.refused, { pr: n, why: `GitHub refused auto merge: ${messageOf(error)}` }] } }
     },
   }
-  /* A PR's title and lane sessions as last read open: the ones a merged PR keeps. */
   const freshened = (intent: LandIntent): LandIntent => ({
     ...intent,
     members: intent.members.map((member) => {
@@ -355,7 +326,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }),
   })
   const ended = (intent: LandIntent, end: LandEnd): LandIntent => ({ ...intent, end: { ...end, at: io.now() } })
-  /* Answer 10 (2026-10-01): a land that cannot go on takes back the auto merge it turned on, so nothing it armed merges after it stopped; auto merge it did not turn on is not its to touch. */
   const disarmed = async (intent: LandIntent): Promise<Disarm> => {
     const disarm: Required<Disarm> = { disarmed: [], stillArmed: [] }
     for (const pr of selfArmedOf(intent, openPr, io.settings.me)) {
@@ -368,7 +338,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   const finished = async (intent: LandIntent, end: LandEnd): Promise<LandIntent> =>
     ended(intent, end.state === "Held" ? { ...end, ...(await disarmed(intent)) } : end)
-  // Bottom first, each PR read again after the one below moved: a root found merged lets its child's rebase be pressed on the same pass. The land ends by itself on the pass that finds it landed or held.
   const advance = async (intent: LandIntent): Promise<LandIntent> => {
     let moved = freshened(intent)
     for (const [index] of intent.members.entries()) {
@@ -378,27 +347,22 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const end = endOf(moved, standingsOf(moved, openPr, io.settings.me))
     return end === null ? moved : finished(moved, end)
   }
-  /** Every land that stands one step on: a PR whose parent merged and whose rebase is done has its auto merge turned on; a land whose PRs all merged ends Landed, one that cannot go on ends Held. An ended land stays as it ended until Brian clears it. */
   const advanceLands = () => landing(async () => {
     const next = new Map<number, LandIntent>()
     for (const [root, intent] of lands) next.set(root, intent.end === null ? await advance(intent) : intent)
     await saveLands(next)
   })
   const wordsOfLand = (intent: LandIntent): Map<number, string> => (intent.end === null ? wordsOf(standingsOf(intent, openPr, io.settings.me)) : endedWordsOf(intent))
-  /** The land's words on each PR it holds, with the land they come from. */
   const landWords = (): Map<number, { intent: LandIntent; reason: string }> =>
     new Map([...lands.values()].flatMap((intent) => [...wordsOfLand(intent)].map(([n, reason]) => [n, { intent, reason }] as const)))
   const landOfRow = (n: number, word: { intent: LandIntent; reason: string } | undefined): Row["land"] =>
     word === undefined ? null : { root: word.intent.root, reason: word.reason, isMerged: word.intent.merged.includes(n), hasEnded: word.intent.end !== null }
-  /** The lane sessions each land kept of the PRs it holds, as they stood when last read open. */
   const landSessions = (): Map<number, PrSession[]> =>
     new Map([...lands.values()].flatMap((intent) => intent.members.flatMap((member) => (member.sessions === undefined ? [] : [[member.pr, member.sessions] as const]))))
-  /** Each PR closed without merging lately, with the lane sessions PRs still remembers on it and the land's words where a land held it. */
   const closedPublished = (): ClosedItem[] => {
     const words = landWords()
     return closed.map((gh) => ({ gh, isMine: gh.author === io.settings.me, sessions: sessionsPublishedOf(core.memoryOf(gh.number)), landing: words.get(gh.number)?.reason ?? null }))
   }
-  /** Each land PRs keeps, as it publishes it. */
   const landsPublished = (): PrLand[] => [...lands.values()].map((intent) => publishedOf(intent, standingsOf(intent, openPr, io.settings.me)))
 
   const read = (): StoreState => {
@@ -416,11 +380,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       .map((member) => mergedRowOf(member, io.settings.me, landOfRow(member.pr, words.get(member.pr))!)))
     return [...open, ...merged]
   }
-  /** The pull request whose memory holds this session, and the lane it is filed under; null when none remembers it. */
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
     [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
 
-  // The review on the desk — held or landed — goes to the PR's authoring worker; with none, and `startsFixer`, a fixer starts briefed with it and is the author from then on. Nothing reaches GitHub.
   const deliverReview = async (n: number, startsFixer: boolean): Promise<void> => {
     const pr = core.subjectOf(n)
     const memory = core.memoryOf(n)
@@ -443,7 +405,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       }
       return core.actions.press(n, "fix", saidOf(words, caller))
     },
-    // Review on a draft of mine is its self-review: the press runs it again, past a give-up at this head, handed over or not.
     review:    (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)
       return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, caller))
@@ -457,7 +418,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     unmute:    core.actions.unmute,
     discard:   core.actions.discard,
-    // The draft sent stops asking Brian; the self-review's next word answers it.
     sendReview: async (n: number) => {
       const pr = core.subjectOf(n)
       await deliverReview(n, true)
@@ -466,7 +426,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await core.write(n, presses.release(core.memoryOf(n), routeOf(pr, io.settings.me).lane, draft.head))
     },
     stop:      core.actions.stop,
-    // Push tells the fixer that held its work to push and stops asking Brian; it files `pushed` and the row lands, or holds again and asks afresh.
     push:      async (n: number, caller: "user" | "agent" = "user") => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       const pr = core.subjectOf(n)
@@ -484,7 +443,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await core.actions.tell(n, "fix", "Push it.")
       await core.write(n, presses.release(core.memoryOf(n), "fix", pr.gh.head))
     },
-    // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
     post:      async (n: number) => {
       const pr = core.subjectOf(n)
       const draft = core.memoryOf(n).draft
@@ -505,7 +463,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
-    /** Close: his open PR is closed on GitHub without merging (answer 12); the next read leaves it off the page and publishes it Closed. */
     close: async (n: number) => {
       const pr = core.subjectOf(n)
       if (pr === undefined || pr.gh.isMerged || !isMine.holds(pr, io.settings.me)) throw new Error("Only your pull requests are closed here.")
@@ -513,7 +470,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await io.github.close(n)
       core.quicken()
     },
-    /** A land asked by request `id`: one PR, or the stack from it up. Asked again — by the same id, or for a PR a land that stands already holds — it answers that land. */
     land: (id: string, root: number, isStack: boolean) => landing(async (): Promise<number[]> => {
       const standing = [...lands.values()].find((intent) => intent.id === id) ?? standingWith(root)
       if (standing !== undefined) return prsOf(standing)
@@ -522,7 +478,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await saveLands(new Map([...lands, [root, intake.intent]]))
       return prsOf(intake.intent)
     }),
-    /** Cancel land: Brian withdraws a land that stands. Auto merge goes off on every PR of it not yet merged; a land that merged nothing is gone, one that merged a PR ends Cancelled and keeps it listed until cleared. */
     cancelLand: (n: number) => landing(async () => {
       const intent = standingWith(n)
       if (intent === undefined) throw new Error(endedWith(n) === undefined ? `No land stands on #${n}.` : `The land on #${n} already ended; Clear it instead.`)
@@ -540,7 +495,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
       if (failures.length > 0) throw new Error(`The land is cancelled, but auto merge is still on for ${failures.join("; ")}.`)
     }),
-    /** Clear: an ended land and the merged PRs it kept listed leave the page. */
     clearLand: (n: number) => landing(async () => {
       const intent = endedWith(n)
       if (intent === undefined) throw new Error(standingWith(n) === undefined ? `No land holds #${n}.` : `The land on #${n} still stands; Cancel land first.`)
@@ -548,7 +502,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       next.delete(intent.root)
       await saveLands(next)
     }),
-    // A Worker that opened the PR hands its session over: the PR is watched from that session on.
     adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
     refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,

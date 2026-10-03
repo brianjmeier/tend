@@ -1,7 +1,3 @@
-//! The one update operation a desktop has in flight, and the artifact it
-//! retains between them. The backend provides the bounded, authenticated
-//! check/download/install; this owner provides the ownership: one task at a
-//! time, an opaque token per checked artifact, install consumed once.
 
 use serde::Serialize;
 use std::future::Future;
@@ -18,18 +14,12 @@ pub struct Checked<A> {
     pub artifact: A,
 }
 
-/// Production Bytes is Vec<u8>. It is deliberately not Clone. Download must
-/// return only authenticated, bounded bytes and must own its cancellable work
-/// inside its future (no detached child). Install must join its actual installer
-/// before returning. This owner never aborts an installer after admission.
 pub trait Backend: Send + Sync + 'static {
     type Artifact: Send + Sync + 'static;
     type Bytes: AsRef<[u8]> + Send + 'static;
     type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, progress: Progress) -> Work<Self::Bytes>;
-    /** Must finish before any installed file can change. Dropping the permit
-     *  releases its admission fence if installation fails or is interrupted. */
     fn prepare_install(&self) -> Work<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, bytes: Self::Bytes, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
@@ -81,7 +71,6 @@ struct State<B: Backend> {
 
 impl<B: Backend> State<B> {
     fn advance(&mut self) -> Result<(), String> {
-        // Every revision is exactly representable by the JavaScript receiver.
         if self.view.revision >= 9_007_199_254_740_991 {
             self.closed = true;
             return Err("The update status counter is exhausted. Restart Tend.".into());
@@ -100,11 +89,6 @@ impl<B: Backend> State<B> {
     }
 }
 
-/// One desktop lifetime. Call shutdown().await from the native shutdown owner.
-/// Event callbacks must be nonblocking and must not panic. Their revisions allow
-/// clients to reject reordered IPC events. No callback runs under the state lock.
-/// The installed callback only schedules the existing shutdown/restart path;
-/// it must not synchronously join this owner from inside the installer task.
 pub struct Updater<B: Backend> {
     backend: Arc<B>,
     state: Mutex<State<B>>,
@@ -160,8 +144,6 @@ impl<B: Backend> Updater<B> {
         Ok(self.lock()?.view.clone())
     }
 
-    /// The async guard is the admission reservation. Await a borrowed handle:
-    /// canceling this caller releases the guard but leaves task custody intact.
     async fn prepare(&self) -> Result<tokio::sync::MutexGuard<'_, Option<JoinHandle<()>>>, String> {
         let mut task = self
             .task
@@ -205,8 +187,6 @@ impl<B: Backend> Updater<B> {
             if abort {
                 handle.abort();
             }
-            // Never take the handle before this await. Dropping the caller must
-            // not detach unfinished cleanup or an admitted installer.
             handle.await
         } else {
             return Ok(());
@@ -436,9 +416,6 @@ impl<B: Backend> Updater<B> {
         Ok(view)
     }
 
-    /// Joins the operation in flight; installation is joined, never aborted.
-    /// The shell's exit path is synchronous and ends in the process, so only
-    /// tests have a caller.
     #[cfg(test)]
     pub async fn shutdown(&self) -> Result<(), String> {
         let mut task = self.task.lock().await;
@@ -460,8 +437,6 @@ impl<B: Backend> Updater<B> {
 
 impl<B: Backend> Drop for Updater<B> {
     fn drop(&mut self) {
-        // Last-resort cancellation only. Successful shutdown requires the joined
-        // async method above; Drop cannot claim that a foreign owner was joined.
         if let Ok(state) = self.state.get_mut() {
             if !state.install_entered {
                 if let Some(task) = self.task.get_mut() {

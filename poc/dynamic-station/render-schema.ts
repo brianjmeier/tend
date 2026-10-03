@@ -1,16 +1,9 @@
-/**
- * The render contract a station consumes, derived from the question
- * vocabulary, plus the cross-field checks a schema cannot see. Both speak
- * the same plain words, and both end up in one numbered list a model can
- * act on.
- */
 
 import { ParseResult, Schema } from "effect"
 
 import type { LifeState } from "../../packages/protocol/src/presentation"
 import { answerSchema, choice, noul, schemaOf, score, text, type Question } from "./questions"
 
-/** The kit's dot vocabulary (packages/kit/src/primitives.tsx), exactly. */
 export const LIFE_STATES = [
   "working",
   "settled",
@@ -45,7 +38,6 @@ export type Render = {
   readonly note?: string
 }
 
-/** What a station asks of every row it draws. */
 export const rowQuestions = (verbs: readonly string[], plates: readonly string[]): readonly Question[] => [
   choice("plate", "which plate this row reads under", [...plates, "omitted"]),
   choice("state", "the dot the row wears", LIFE_STATES),
@@ -59,7 +51,6 @@ export const rowQuestions = (verbs: readonly string[], plates: readonly string[]
   text("lead.label", "what that press says", 24),
 ]
 
-/** What a station asks once, about the page as a whole. */
 export const stationQuestions = (plates: readonly string[]): readonly Question[] => [
   choice("firstPlate", "the plate the person reads first", plates),
   text("note", "one sentence about the page, if anything is worth saying", 140),
@@ -140,7 +131,6 @@ const placementProblems = (render: Render, rowIds: readonly string[]): string[] 
   return problems
 }
 
-/** Everything a schema cannot see: who is placed where, and how often. */
 export const checkRender = (render: Render, rowIds: readonly string[]): string[] => [
   ...plateProblems(render),
   ...placementProblems(render, rowIds),

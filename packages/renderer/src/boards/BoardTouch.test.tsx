@@ -1,10 +1,3 @@
-/**
- * The whiteboard under fingers and a pen: before a pen has been seen a
- * finger draws; once one has, fingers pan, pick and pinch while the pen
- * draws — and while the pen is down, the palm is nobody. A pen's
- * pressure becomes the path's width; a pen in the air leaves a faint
- * mark where the pencil would land.
- */
 
 import { setCoarsePointer } from "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
@@ -66,9 +59,6 @@ const world = () => {
 const pen = (pointerId = 7) => ({ pointerId, pointerType: "pen", button: 0, buttons: 1 })
 const finger = (pointerId: number) => ({ pointerId, pointerType: "touch", button: 0, buttons: 1 })
 
-/** The screen at 1180×820, the pencil in hand, the sheet in view. The
- *  camera fits the one rect (40..200 × 60..116) into the fallback
- *  viewport: board (x, y) sits at screen (x + 280, y + 212). */
 const open = (it: ReturnType<typeof world>) => {
   const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
   fireEvent.click(view.getByRole("button", { name: "Pencil" }))
@@ -123,7 +113,6 @@ describe("once a pen has been seen", () => {
     const { view, svg } = open(it)
     stroke(svg, pen())
     expect(it.patches.length).toBe(1)
-    /* A finger dragged across empty sheet: no stroke, the camera moved. */
     const before = svg.getAttribute("viewBox")
     fireEvent.pointerDown(svg, { ...finger(1), clientX: 500, clientY: 500 })
     fireEvent.pointerMove(svg, { ...finger(1), clientX: 560, clientY: 540 })
@@ -137,7 +126,6 @@ describe("once a pen has been seen", () => {
     const it = world()
     const { svg } = open(it)
     stroke(svg, pen())
-    /* Board (100, 80), inside "intake". */
     fireEvent.pointerDown(svg, { ...finger(2), clientX: 380, clientY: 292 })
     fireEvent.pointerUp(svg, { ...finger(2), clientX: 380, clientY: 292 })
     const last = it.patches.at(-1)!.ops
@@ -270,8 +258,6 @@ describe("the Ends control under a finger (BD-58)", () => {
     }
   }
 
-  /** The app's one stylesheet, compiled by Tailwind for exactly the
-   *  classes these elements wear: what the browser would be handed. */
   const compiledFor = async (elements: readonly Element[]): Promise<string> => {
     const base = join(import.meta.dir, "../../../kit/src")
     const compiler = await compile(readFileSync(join(base, "design-system.css"), "utf8"), {
@@ -281,11 +267,6 @@ describe("the Ends control under a finger (BD-58)", () => {
     return compiler.build([...new Set(elements.flatMap((element) => [...element.classList]))])
   }
 
-  /** The rules of that sheet that reach `element` as the document stands
-   *  now, and the box they give it: `min-height` and `min-width` in px,
-   *  `var(--spacing)` resolved from the same sheet. A variant is written
-   *  `.cls:is(:root[data-tablet] *, …)`; each of its arms is asked of the
-   *  element as `:root[data-tablet] .cls`. */
   const minBoxOf = (css: string, element: Element): { height: number; width: number } => {
     const spacing = Number(/--spacing:\s*([\d.]+)px/.exec(css)?.[1])
     const px = (value: string): number => {
@@ -311,9 +292,6 @@ describe("the Ends control under a finger (BD-58)", () => {
   }
 
   test("under a finger the stylesheet gives every key of the control a 44 px hit area — an iPad in landscape, wide as a desk, too — and at the desk it does not", async () => {
-    /* The iPad in landscape reads as a desk by width (1366 px, no
-       data-tablet on the root); its coarse pointer gives the sheet the
-       touch companion, and that is what must size the keys. */
     for (const [screen, width, height, companion, hitArea] of [
       ["iPad landscape", 1366, 1024, "tablet", 44],
       ["iPad portrait", 1024, 1366, "tablet-portrait", 44],
@@ -325,8 +303,6 @@ describe("the Ends control under a finger (BD-58)", () => {
       const it = world()
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withArrow()} {...(companion === undefined ? {} : { companion })} />)
       const ends = within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })
-      /* The island's height follows its finger-sized keys: it wears no fixed 32px row
-         for a later sheet's height utility to reorder over it. */
       const island = view.getByRole("toolbar", { name: "Selection" })
       expect({ screen, fixedRow: island.classList.contains("h-8") }).toEqual({ screen, fixedRow: hitArea === 0 })
       const keys = [...ends.querySelectorAll("button, select")]
@@ -355,7 +331,6 @@ describe("the Ends control under a finger (BD-58)", () => {
       }
       tap("Dash")
       expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "ab", fields: { dash: true } }]])
-      /* Two lines and the box selected: the finger's swap sets both lines in one patch. */
       view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withArrow(["ab", "cd", "intake"])} companion={companion} />)
       tap("Swap ends")
       expect(it.patches.map((patch) => patch.ops)[1]).toEqual([
@@ -394,10 +369,6 @@ describe("the board pills under a finger", () => {
   })
 })
 
-/* BD-10: a fingertip is wider than the square it aims at. On a coarse
-   screen the handles are drawn at 12 px and each wears a 44 px zone the
-   browser hits, so a finger that lands just outside the square still
-   grabs it. */
 describe("a finger on a handle", () => {
   afterEach(() => setCoarsePointer(false))
 
@@ -408,8 +379,6 @@ describe("a finger on a handle", () => {
   }
   const camera = fitCamera(session().conversation!.boards!.plan!.shapes, { width: 800, height: 600 })
   const toScreen = (x: number, y: number) => ({ x: x * camera.scale + camera.x, y: y * camera.scale + camera.y })
-  /** What the browser would hit under a screen point: the topmost handle
-   *  zone that holds it, else the sheet. */
   const underFinger = (svg: Element, at: { x: number; y: number }): Element => {
     const zones = [...svg.querySelectorAll("[data-hit]")].reverse()
     const holds = (zone: Element) => {
@@ -420,7 +389,6 @@ describe("a finger on a handle", () => {
     }
     return zones.find(holds) ?? svg
   }
-  /** Intake's SE square, on screen. */
   const seSquare = (svg: Element) => {
     const square = svg.querySelector('[data-handle="se"]:not([data-hit])')!
     const from = toScreen(Number(square.getAttribute("x")), Number(square.getAttribute("y")))
@@ -460,7 +428,6 @@ describe("a finger on a handle", () => {
     const it = world()
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
     const svg = view.getByRole("img", { name: "rollout" })
-    /* A pen hovering the sheet is a pen seen; it presses nothing. */
     fireEvent.pointerMove(svg, { pointerId: 7, pointerType: "pen", buttons: 0, clientX: 600, clientY: 500 })
     const square = seSquare(svg)
     drag(svg, 2, { x: square.right + 10, y: square.bottom + 10 }, { x: 40, y: 20 })
@@ -485,8 +452,6 @@ describe("a finger on a handle", () => {
   })
 })
 
-/* BD-53: a finger's double-tap on a Mermaid diagram opens its source; a
-   pen, or a finger, in an ink tool draws instead. */
 describe("a double-tap on a diagram", () => {
   const withDiagram = (): TendBoardSession => {
     const held = session()
@@ -539,7 +504,6 @@ describe("a double-tap on a diagram", () => {
     tap(svg, finger(1), { x: 200, y: 200 })
     const editor = view.getByRole("textbox", { name: DIAGRAM_EDITOR_LABEL }) as HTMLTextAreaElement
     expect(editor.value).toBe("pie\n  \"A\" : 1\n")
-    /* Each still tap was a pick; the double-tap sent nothing more. */
     expect(it.patches.every((patch) => patch.ops.every((op) => op.op === "select"))).toBe(true)
   })
 
@@ -558,8 +522,6 @@ describe("a double-tap on a diagram", () => {
     tap(svg, pen(), { x: 200, y: 200 })
     expect(view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).toBeNull()
     expect(it.patches.every((patch) => patch.ops.every((op) => op.op !== "set"))).toBe(true)
-    /* The pen has been seen: a finger on the clear part of the diagram
-       picks it, rather than the ink dots the pen left. */
     tap(svg, finger(2), { x: 260, y: 200 })
     time.tick(50)
     tap(svg, finger(2), { x: 260, y: 200 })

@@ -1,4 +1,3 @@
-// afk.ts — the AFK rail, which is the state: `off · on`. On opens a named or unnamed actual window from now; a scheduled AFK block may link to it but never supplies its actual end. Back closes the window. Both are undoable. Routing is not connected here. Imports lib/decode, log, time and undo; types from memory. No Tend import; nothing here reaches node.
 
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
 import { oneLine } from "./lib/text"
@@ -10,8 +9,6 @@ import { acted } from "./undo"
 
 const STARTED_BY = ["press", "meeting, unrefused"] as const
 export type StartedBy = (typeof STARTED_BY)[number]
-/** `id` survives edits; `epoch` is fresh each time this window opens, even
- * after Undo. The clock time is presentation, never grant identity. */
 export type AfkWindow = { id: string; epoch: string; from: Instant; to?: Instant; startedBy: StartedBy; name?: string; blockId?: string; occurrence?: string; calendarStale?: boolean }
 
 const STORE = "day.json"
@@ -24,13 +21,11 @@ const openWindowOf = (windows: readonly AfkWindow[]): AfkWindow => windows.find(
 
 export const isAfkOn = (windows: readonly AfkWindow[]): boolean => openWindowOf(windows) !== NOT_OPEN
 
-/** The instant the open window started. */
 export const doubledFrom = (windows: readonly AfkWindow[]): Instant => openWindowOf(windows).from
 
 export const afkNameOf = (windows: readonly AfkWindow[]): string => openWindowOf(windows).name ?? ""
 export const afkBlockOf = (windows: readonly AfkWindow[]): string => openWindowOf(windows).blockId ?? ""
 
-/** The authority generation changes whenever an Undo/Redo reopens a window. */
 export const doubledEpoch = (windows: readonly AfkWindow[]): string => openWindowOf(windows).epoch
 
 const newWindow = (from: Instant, startedBy: StartedBy, newId: () => string): AfkWindow => {
@@ -48,7 +43,6 @@ export const turnAfkOn = (state: State, clock: PlanningClock, at: Instant, newId
   return acted(state, next, { what: "turned AFK on", before: [], after: [], afk: { before: [], after: [opened] } }, at)
 }
 
-/** A meeting starts an actual AFK window; its calendar end never closes it. */
 export const turnAfkOnFromMeeting = (state: State, clock: PlanningClock, at: Instant, occurrence: string, title: string, calendarStale: boolean, newId: () => string): State => {
   if (isAfkOn(state.afk)) throw new Error(`AFK is already on since ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
   if (!isOccurrenceKey(occurrence)) throw new Error("A meeting AFK window needs its occurrence key.")
@@ -93,8 +87,6 @@ const isWindow = (value: unknown): value is { id?: string; epoch?: string; from:
   (value.occurrence === undefined || isOccurrenceKey(value.occurrence)) &&
   (value.calendarStale === undefined || typeof value.calendarStale === "boolean")
 
-/** Older Day files had no window id. Their stable content fingerprint keeps
- * undo's before/after copies matched during the migration. */
 const legacyWindowId = (window: { from: string; startedBy: StartedBy; name?: string; blockId?: string; occurrence?: string }): string => {
   const identity = JSON.stringify([window.from, window.startedBy, window.name ?? "", window.blockId ?? "", window.occurrence ?? ""])
   let hash = 2166136261

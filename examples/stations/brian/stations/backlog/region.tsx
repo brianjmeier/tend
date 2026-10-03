@@ -35,17 +35,9 @@ import { intentOf, writesOfDrop } from "./sorting";
 import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
 import type { Plate as PlateId } from "./view";
 
-/* The PAGE: four plates — Now · Next · Later · Not now — each row filed by
-   the source's status (`plate`), Later and Not now folded with their
-   counts inline; one line per ticket (`line.tsx`). Sorting is a write
-   (`sorting.ts`): a drop into another plate is a status, a drop inside one
-   the priority band it lands in (the ghost says so); ⌘↑ ⌘↓ step the band,
-   1 2 3 0 file the row, ↑↓ rove. The desk of one ticket is `desk.tsx`.
-   The view decides; this file is kit pieces over it. */
 
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
 
-/* ——— the plates' fold state, remembered per station ——— */
 
 const foldKey = (stationId: string): string => `tend.backlog.${stationId}.plates.v1`;
 
@@ -63,13 +55,10 @@ const writeFolds = (stationId: string, folds: ReadonlySet<PlateId>): void => {
 	try {
 		globalThis.localStorage?.setItem(foldKey(stationId), JSON.stringify([...folds]));
 	} catch {
-		/* No storage here: the fold lives for the render. */
 	}
 };
 
-/* ——— the header: the filters press and its readout, the rails, Refresh ——— */
 
-/** The chips readout beside the Filters press: the clauses' chips with `or` between them, the assignee chip wearing the users glyph, a cycle's number faint, the rest folded to `+N`, the standing and the cost. */
 function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
 	const readout = filterChipsOf(draw.filter);
 	const chip = (entry: FilterChip, index: number) => (
@@ -94,7 +83,6 @@ function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
 	);
 }
 
-/* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow voice, then off · on — on, the lane starts by itself and its worker decides whether the work lands or holds. */
 function ModeRail({ draw, name, controls }: { readonly draw: BacklogDrawLike; readonly name: "speccing" | "starting"; readonly controls: Controls }) {
 	const key = `switch:${name}`;
 	const state = controls.state(key);
@@ -111,7 +99,6 @@ function ModeRail({ draw, name, controls }: { readonly draw: BacklogDrawLike; re
 	);
 }
 
-/* New ticket opens a spec conversation beside the page: an agent asks, drafts the title and the spec, and files both once Brian agrees. */
 function NewTicket({ controls, hands }: { readonly controls: Controls; readonly hands: Hands }) {
 	const state = controls.state("newTicket");
 	return (
@@ -128,7 +115,6 @@ const readStandingOf = (ms: number | null): string => (ms === null ? "not read y
 
 const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
 
-/** A set with the member toggled: in if it was out, out if it was in. */
 const toggled = <T,>(held: ReadonlySet<T>, member: T): Set<T> => {
 	const next = new Set(held);
 	if (next.has(member)) next.delete(member);
@@ -145,7 +131,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 	const [focused, setFocused] = useState<string | null>(null);
 	const rows = draw?.rows ?? [];
 	const drawn = useMemo(() => (draw === null ? null : pageOf([...draw.rows])), [draw]);
-	/* A tick that hands no draw keeps the page it drew last: the skeleton stands only before the first. */
 	const lastDrawn = useRef(drawn);
 	if (drawn !== null) lastDrawn.current = drawn;
 	const screenOf = lastDrawn.current;
@@ -160,7 +145,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		});
 	const toggleRow = (id: string) => setRowFolds((held) => toggled(held, id));
 
-	/* Sorting is a write: one zone per plate; a drop into another plate is the plate's status (Not now a mute), into a band inside one the band. */
 	const zones: readonly CarryZone[] = useMemo(
 		() => (screenOf === null ? [] : PLATES.map((plate) => ({ zone: plate, label: PLATE_LABEL[plate], keys: flatten(screenOf[plate]).map((row) => row.id) }))),
 		[screenOf],
@@ -187,7 +171,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		return intentOf(carried, inHand.from as PlateId, zone, places, places[carry.target.index]?.id ?? null);
 	})();
 
-	/* The row keys: ↑↓ rove, Esc leaves, ↵ opens, ⌘↵ beside, 1 2 3 file, 0 mutes or unmutes, ⌘↑ ⌘↓ step the band — one dispatch per keydown, none while the grip holds a row, no bare letters. */
 	const roving = (from: HTMLElement, by: 1 | -1) => {
 		const all = [...(from.closest("[data-backlog-page]")?.querySelectorAll<HTMLElement>("[data-ticket-row]") ?? [])];
 		const at = all.indexOf(from);
@@ -227,7 +210,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		},
 	};
 
-	/* The Backlog's own ⌘K: the Filters press, `/` on the page and the catalog's `Filter…` row open it. */
 	const dispose = useRef<(() => void) | undefined>(undefined);
 	const folds: Folds = { later: folded.has("later"), notNow: folded.has("notNow") };
 	const openCenter = () => {
@@ -244,7 +226,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 	useEffect(() => {
 		if (filtersOpen) openCenter();
 		return () => dispose.current?.();
-		// An authored "filters" destination opens the mode once, at mount.
 	}, []);
 
 	return (
@@ -295,7 +276,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 					)}
 					{PLATES.map((id) => {
 						const nodes = screenOf[id];
-						/* An empty plate is not drawn — except while a row is in the hand, when it stands as a place to drop it. */
 						if (nodes.length === 0 && inHand === null) return null;
 						const open = !folded.has(id) || (id === "now" && rows.some((row) => row.pending));
 						const specless = countOf(nodes, (row) => !row.isSpecced);

@@ -38,12 +38,6 @@ import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
-/**
- * Mail (§5), from the outside: what a send does to the document, what a
- * read is allowed to see, and what a bounded wait does on every one of its
- * exit paths. The waiter registry is checked after each — a wait that ends
- * and leaves a listener behind is the leak this file exists to refuse.
- */
 
 type Scheduled = {
   callback: () => void
@@ -51,7 +45,6 @@ type Scheduled = {
   cleared: boolean
 }
 
-/** The instant the suite's session host reads; every mail is stamped with it. */
 const MAIL_CLOCK_AT = 1_000_000_000_000
 
 const fakeTimers = () => {
@@ -172,9 +165,6 @@ const wireSession = (world: World, id: string) =>
 
 const asUser = { kind: "user" } as const
 
-/** Rewrite a spawned session into a conversation record the way the
- *  conversation host would have left it. The three mail-delivery tests each
- *  need one; only the glance differs. */
 const becomeConversation = async (
   world: World,
   id: string,
@@ -360,7 +350,6 @@ describe("send", () => {
     const terminalSessionId = sessionRecord(world, id)!.terminalSessionId
 
     await world.host.mail.send({ id, delivery: "queue", body: "wake up and read this" }, asUser)
-    /* The send ends at the commit; delivery is the daemon's own errand. */
     await world.host.mailDelivery.settled()
 
     const session = sessionRecord(world, id)!
@@ -395,11 +384,7 @@ describe("send", () => {
     await world.host.mail.send({ id, delivery: "queue", body: "resume this" }, asUser)
     await world.host.mailDelivery.settled()
 
-    /* The record must already carry the message when the child stands: a
-       revive that outran the commit would resume beside an empty mailbox. */
     expect(wakes).toEqual([{ id, bodies: ["resume this"] }])
-    /* And standing it up is only half the errand — a revived pi resumes its
-       session file with no prompt, so the words are spoken into it too. */
     expect(spoken).toHaveLength(1)
     expect(spoken[0]!.id).toBe(id)
     expect(spoken[0]!.message).toContain("resume this")
@@ -417,9 +402,6 @@ describe("send", () => {
       deliverMail: async (_id: string, message: string) => { spoken.push(message) },
     } as never)
 
-    /* The bug this file now refuses: a lane that finished its goal is alive
-       and idle, so revive is a no-op — and mail that only revives is mail
-       nothing ever consumes. */
     await world.host.mail.send({ id, delivery: "queue", body: "start wave 0" }, {
       kind: "agent",
       sessionId: "sess-supervisor",
@@ -451,8 +433,6 @@ describe("send", () => {
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
     expect(spoken).toEqual([])
 
-    /* The watermark still moved past it: a later message is delivered on
-       its own, without the lane's own words riding along. */
     await world.host.mail.send({ id, delivery: "queue", body: "from outside" }, asUser)
     await world.host.mailDelivery.settled()
     expect(spoken).toHaveLength(1)
@@ -489,9 +469,6 @@ describe("send", () => {
     world.terminal.spawn = () =>
       fakeTerminalSpawn(Promise.reject(new Error("wake failed")))
 
-    /* Speech is said the moment it commits. A recipient this daemon cannot
-       stand up right now is the daemon's problem to retry, never a reason
-       to tell the sender its durable message did not happen. */
     await world.host.mail.send({ id, delivery: "queue", body: "keep this" }, asUser)
     await world.host.mailDelivery.settled()
 
@@ -501,8 +478,6 @@ describe("send", () => {
       "keep this",
     ])
 
-    /* And the watermark stayed back: the next commit tries again, and this
-       time the session stands. */
     world.terminal.spawn = fakeTerminal().terminal.spawn
     await world.host.mail.send({ id, delivery: "queue", body: "and this" }, asUser)
     await world.host.mailDelivery.settled()
@@ -512,8 +487,6 @@ describe("send", () => {
   test("a body over 16 KiB is refused, in bytes", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    /* Multi-byte characters weigh what UTF-8 says they weigh, not what
-       JavaScript's length says. */
     const body = "é".repeat(MAIL_MAX_BODY_BYTES / 2 + 1)
 
     await expect(
@@ -608,8 +581,6 @@ describe("send", () => {
 describe("steer as a delivery", () => {
   type Spoken = { id: string; message: string; delivery: string }
 
-  /** A session in the planner station, standing idle, and a custody that
-   *  records what it was asked to speak and how. */
   const plannerLane = async (canSteer: boolean) => {
     const world = await openWorld()
     const { id } = await world.host
@@ -953,8 +924,6 @@ describe("await", () => {
 
     expect(answer).toEqual({ kind: "message", revision: 1 })
     expect(world.host.mail.parkedWaiters()).toBe(0)
-    /* Nothing was scheduled: an answer already standing never becomes a
-       timer to clean up. */
     expect(world.scheduled).toHaveLength(scheduledBefore)
   })
 

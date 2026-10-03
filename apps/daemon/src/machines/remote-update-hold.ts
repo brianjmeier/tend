@@ -1,17 +1,10 @@
-/** A remote daemon's update fence, reached through its machine-specific SSH
- * socket forward. The response body stays open until the old daemon stops. */
 
 export type RemoteUpdateHold = {
-  /** Refuse to stop a predecessor if its fence has already gone away. */
   alive(): boolean
-  /** Mark a successful handoff before the service stop closes the socket. */
   commit(): Promise<void>
-  /** Release the socket even when staging, commit, or activation fails. */
   close(): Promise<void>
 }
 
-/** The force hold deliberately has no commit operation: if service stop
- * fails, closing its socket releases the still-running predecessor. */
 export type RemoteForcedUpdateHold = Pick<RemoteUpdateHold, "alive" | "close">
 
 const unavailable = () => new Error("The remote Tend daemon could not hold active conversations for an update; its service was left running.")

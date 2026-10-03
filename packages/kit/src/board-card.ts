@@ -34,7 +34,6 @@ export const CARD_DROP_BOX = {
   range: { w: 250, h: 72 },
 } as const
 
-/** Which box a card lands in: the one thing a `dragover` needs to know. */
 export const cardDropKind = (card: CarriedCard): "file" | "range" => (card.range === undefined ? "file" : "range")
 
 /** A `dragover` may read the drag's TYPES but not its data, which is what
@@ -65,7 +64,6 @@ export const carriedCardOf = (raw: string | undefined | null): CarriedCard | und
   if (source === undefined || !named(source.machine) || !named(source.root) || !named(source.path)) return undefined
   const where = { machine: source.machine, root: source.root, path: source.path }
   if (held.range === undefined) {
-    /* A revision speaks for lines, so it cannot arrive without them. */
     return held.revision === undefined ? { source: where } : undefined
   }
   const range = held.range as Record<string, unknown>

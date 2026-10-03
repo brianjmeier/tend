@@ -194,8 +194,6 @@ const connectionWith = (
   }
 }
 
-/** The readiness bounds are judged on this clock, which every sleep
- *  advances by what was asked — so a 120 s bound passes in test time. */
 const fakeClock = (
   sleep: (milliseconds: number) => Promise<void> = async () => {},
 ) => {
@@ -265,8 +263,6 @@ const captureProvisionScripts = async (
   return fake
 }
 
-/** Whether `parent` came to wait in a `flock` child — found in /proc by
- *  its parent pid — before it exited. */
 const flockWaitingUnder = async (parent: { pid: number; exitCode: number | null }): Promise<boolean> => {
   for (;;) {
     if (parent.exitCode !== null) return false
@@ -1017,7 +1013,6 @@ describe("remote provision transaction invariants", () => {
     )
   })
 
-  // Eight real subprocess retirement scenarios share this test budget.
   test("failed daemon health retires only the captured exact launcher or runtime process", async () => {
     type ProcessState =
       | "runtime-term"
@@ -1238,8 +1233,6 @@ ${signalBehavior}
     expect(nearMatch.cleanupCall).toBeDefined()
     expect(nearMatch.signalContents).toBe("")
     expect(nearMatch.observed).toBeInstanceOf(AggregateError)
-    /* The primary cause is the readiness failure: the bound that passed and
-       the remote daemon log's tail ride its message (CS-04). */
     expect((nearMatch.observed as AggregateError).message).toStartWith(
       'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s. Remote daemon log tail:',
     )
@@ -2913,10 +2906,6 @@ esac
 `,
           { mode: 0o700 },
         )
-        /* The script's grace polls run on this clock: `sleep` returns at
-           once, so a grace is its twenty (then ten) polls, not seconds.
-           A pathless live holder instead parks the first poll until the
-           test has looked. */
         await writeFile(
           join(fakeBin, "sleep"),
           `#!/bin/sh
@@ -2999,9 +2988,6 @@ done
           }
         }
         if (signalMode === "kill-success") {
-          /* The grace has run out: the script now waits on the gate a
-             shared holder keeps. While its flock is parked there, KILL
-             has not been sent. */
           const parked = await flockWaitingUnder(child)
           const signals = (await Bun.file(signalLog).exists())
             ? await Bun.file(signalLog).text()
@@ -4255,8 +4241,6 @@ ${startScript}`,
     },
   )
 
-  /* The GC script exactly as a deploy hands it over, captured once for the
-     two cases that run it. */
   let capturedGc: Promise<string> | undefined
   const gcScript = (): Promise<string> =>
     (capturedGc ??= captureProvisionScripts().then((fake) => {
@@ -4265,8 +4249,6 @@ ${startScript}`,
       return gc
     }))
 
-  /** One real GC run over the active pair (runtime `a`, daemon `1`) and
-   *  `unreferenced` older generations of each kind. */
   const runArtifactGc = async (unreferenced: 2 | 3) => {
     const script = await gcScript()
     const uid = String(process.getuid?.() ?? 0)

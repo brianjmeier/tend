@@ -1,8 +1,3 @@
-/**
- * ⌘K (h2; gen_s2.py palette): the input, sections only when they match,
- * ↑↓ move, ↵ runs / opens here, ⌘↵ opens beside, Esc closes. The rows come
- * from its caller; matching and actions stay outside this renderer.
- */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 
@@ -18,8 +13,6 @@ type ShortcutEvent = Pick<globalThis.KeyboardEvent, "altKey" | "ctrlKey" | "key"
 
 const shortcutHint = (event: ShortcutEvent): string | null => {
   if ((!event.metaKey && !event.ctrlKey) || event.altKey) return null
-  /* Shift+\\ is reported as | on the common layouts, while the printed
-     shortcut names the physical key. */
   const key = event.key === "|" ? "\\" : event.key.length === 1 ? event.key.toUpperCase() : event.key
   return `⌘${event.shiftKey ? "⇧" : ""}${key}`
 }
@@ -48,13 +41,6 @@ export function CommandPalette<Entry extends PaletteItem>({
   const flatRef = useRef(flat)
   flatRef.current = flat
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
-  /* The keyboard owns the selection until the mouse actually moves (CK-06;
-     Spotlight, Raycast). Revealing the selected row scrolls the list under
-     a resting pointer, and the webview answers with a pointermove on
-     whichever row lands there — which pulled ↑ from the first row back to
-     the row under the mouse instead of the last. Every key in the field
-     disarms hover; the first move over the palette re-arms it, after the
-     row under it has already seen that same event and let it pass. */
   const pointerArmed = useRef(false)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     pointerArmed.current = false
@@ -64,8 +50,6 @@ export function CommandPalette<Entry extends PaletteItem>({
       onClose()
       return
     }
-    /* A shortcut gets one selected, scrolled frame before its actual row
-       click. While that click is pending, no second key can run it twice. */
     if (activationFrame.current !== null) {
       event.preventDefault()
       event.stopPropagation()
@@ -85,9 +69,6 @@ export function CommandPalette<Entry extends PaletteItem>({
       return
     }
   }
-  /* The webview can deliver a chord before autoFocus reaches the input. Own
-     every printed shortcut while mounted, then take the row's exact path:
-     select it, reveal it, and press it after the selected frame is painted. */
   useLayoutEffect(() => {
     const onShortcut = (event: globalThis.KeyboardEvent) => {
       const hint = shortcutHint(event)
@@ -102,8 +83,6 @@ export function CommandPalette<Entry extends PaletteItem>({
 
       const row = document.getElementById(`palette-${entry.id}`)
       if (row === null) return
-      /* A chord is a key in the field too: its reveal-scroll must not hand
-         the selected frame to the row under the mouse. */
       pointerArmed.current = false
       setCursor(index)
       row.scrollIntoView?.({ block: "nearest" })
@@ -123,13 +102,11 @@ export function CommandPalette<Entry extends PaletteItem>({
     },
     [],
   )
-  /* The selected row stays in view as ↑↓ walk a long list. */
   useEffect(() => {
     const entry = flat[selected]
     if (entry === undefined) return
     document.getElementById(`palette-${entry.id}`)?.scrollIntoView?.({ block: "nearest" })
   }, [selected, flat])
-  /* Rows are numbered across sections: ↑↓ walk the flat list. */
   let at = -1
   const rendered = sections.map((section) => ({
     label: section.label,
@@ -153,8 +130,6 @@ export function CommandPalette<Entry extends PaletteItem>({
       }
     }),
   }))
-  /* React bubbles a row's onPointerMove before this one, so the move that
-     arms the pointer never selects — only the moves after it do. */
   const armPointer = () => {
     pointerArmed.current = true
   }
@@ -178,7 +153,6 @@ export function CommandPalette<Entry extends PaletteItem>({
       </dl>
     </section>
   )
-  /* The phone (page 3 M6): the search fills the screen, Cancel in the bar. */
   if (phone) {
     return (
       <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="" onPointerMove={armPointer}>

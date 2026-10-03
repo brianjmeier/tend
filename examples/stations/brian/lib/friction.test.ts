@@ -1,8 +1,3 @@
-/**
- * DAY-06's shared shapes: a friction record any station's agents file, the
- * `retrospect` request a station asks the Retrospective with, and what the
- * Retrospective publishes of the retrospectives it ran on friction.
- */
 
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";

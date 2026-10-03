@@ -27,7 +27,6 @@ import {
   withoutRootTokens,
 } from "./station-view-styles"
 
-/** The reason a build refused, or null when it did not refuse. */
 const buildFailure = async (build: Promise<unknown>): Promise<string | null> =>
   build.then(
     () => null,
@@ -66,8 +65,6 @@ describe("a view's sheet never redefines the app's tokens (ledger 188)", () => {
     ].join("\n")
     const kept = withoutRootTokens(css)
     expect(kept).not.toMatch(/:root|:host/)
-    /* The document's base resets and faces are the app sheet's (slice 6):
-       a view sheet carries neither. */
     expect(kept).not.toContain("box-sizing")
     expect(kept).not.toContain("@font-face")
     expect(kept).toContain("@media (prefers-reduced-motion){.a{transition:none}}")
@@ -186,11 +183,6 @@ describe("station-authored view styles", () => {
 
   test("a bracketed token carrying a brace never reaches the sheet: the rules after it stand (the Worker desk's @container rules)", async () => {
     const { stationDirectory, viewPath } = writeStyleFixture()
-    /* A test beside the view (delivery-workflow/tend.view.test.tsx:491): the
-       scanner read `[aClaim("x", { … }), aClaim("y", { … })]` as one arbitrary
-       property whose declaration carries an unbalanced `{`; Chromium then
-       swallowed every rule after it in `@layer utilities`, `@container`
-       included, and the desk stacked at any width. */
     writeFileSync(
       join(stationDirectory, "tend.view.test.tsx"),
       `const claims = [aClaim("x", { originSessionId: b.id, sessionId: a.id }), aClaim("y", { originSessionId: a.id, sessionId: b.id })]`,
@@ -212,13 +204,6 @@ describe("station-authored view styles", () => {
 
   test("a class written INSIDE an array literal, a generic or an index expression reaches the sheet: ordinary code no longer swallows the classes under it", async () => {
     const { stationDirectory, viewPath } = writeStyleFixture()
-    /* DK-10. The scanner counted `[` / `]` over the whole file and flushed
-       no token while the depth was above zero, so an array literal held it
-       open for its whole body. The desk writes its regions that way — 244
-       lines — and every class inside was swallowed: `@container/files` was
-       never declared, so the file region's side-by-side layout was dead
-       code and the tree stacked above the editor at every width. This is
-       the desk's own shape, one region to a line. */
     writeFileSync(
       viewPath,
       [
@@ -234,10 +219,8 @@ describe("station-authored view styles", () => {
 
     const { css } = await buildStationViewStyles(stationDirectory)
 
-    /* Both containers are declared, not only the one outside the array. */
     expect(css).toContain("container-name: desk")
     expect(css).toContain("container-name: files")
-    /* And the utilities written inside it compile, at both breakpoints. */
     expect(css).toContain("flex-direction: row")
     expect(css).toContain("220px")
     expect(css).toContain("30dvh")
@@ -246,11 +229,6 @@ describe("station-authored view styles", () => {
 
   test("a bracketed token whose property part is no CSS name never reaches the sheet: a quote before its first colon compiled to a declaration cut mid-string", async () => {
     const { stationDirectory } = writeStyleFixture()
-    /* A test beside the Day view (day/undo.test.ts): the scanner read
-       `[moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")]` as an
-       arbitrary property named `moved(WIRE, "14`; Tailwind wrote its value
-       cut inside a quote, and the sheet reader refused the whole build as
-       unbalanced. */
     writeFileSync(
       join(stationDirectory, "undo.test.ts"),
       `const recut = { blocks: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")] }`,
@@ -409,9 +387,6 @@ describe("station-authored view styles", () => {
 
   test("applies the socket size limit after embedding the stylesheet", async () => {
     const { stationDirectory, viewPath } = writeStyleFixture()
-    /* Just under the limit as bare JavaScript; the embedded sheet — small
-       now that a view's sheet carries no token block (ledger 188) — tips
-       it over. */
     const filler = "x".repeat(MAXIMUM_STATION_VIEW_BYTES - 400)
     writeFileSync(
       viewPath,
@@ -472,8 +447,6 @@ describe("the view-sheet contract (ledger 241): a view's sheet cannot beat the s
     )
     const { css } = await buildStationViewStyles(stationDirectory)
     const rules = rulesOf(css)
-    /* Every rule sits in the app's own layers — an unlayered rule would beat
-       every layered one of the app's whatever its specificity. */
     expect(rules.length).toBeGreaterThan(5)
     expect(rules.filter((rule) => rule.layer === null)).toEqual([])
     expect(new Set(rules.map((rule) => rule.layer))).toEqual(new Set(["utilities", "properties"]))
@@ -541,8 +514,6 @@ describe("the compiler keeps the contract (ledger 273): a faulty sheet never shi
 })
 
 describe("a station's sheet is that station's own (ledger 288)", () => {
-  /** A stations root holding two stations and the `lib/` they share, with
-   *  the authored `ui/` directory beside the root. */
   const writeStationsRoot = () => {
     const root = mkdtempSync(join(tmpdir(), "tend-view-scope-"))
     const stationsRoot = join(root, "stations")
@@ -582,8 +553,6 @@ describe("a station's sheet is that station's own (ledger 288)", () => {
 
   test("a dead class in one station fails that station's build alone, naming the file; its neighbour builds clean", async () => {
     const { alpha, beta } = writeStationsRoot()
-    /* The class that took every station down (ledger 287): written inside
-       a JavaScript string, `\\:` reaches the scanner as two characters. */
     writeFileSync(
       join(alpha, "tend.view.tsx"),
       String.raw`export default () => <section className="[&_.group-hover\\:flex]:flex">Alpha</section>`,
@@ -647,13 +616,9 @@ describe("no station source carries a class escaped twice (ledger 287)", () => {
         })
       }
     }
-    /* The scan reads what the compiler would read; an empty one would pass
-       this test without proving anything. */
     expect(sources.length).toBeGreaterThan(20)
 
     const escapedTwice = [...tailwindCandidatesFrom(sources)]
-      /* A class-shaped token — a name before the doubled backslash — not a
-         bare `\\:` quoted in a comment, which compiles to nothing. */
       .filter(([candidate]) => /[A-Za-z0-9\]_-]\\\\:/.test(candidate))
       .map(([candidate, file]) => `${file.relativePath}: ${candidate}`)
 

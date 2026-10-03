@@ -11,7 +11,6 @@ afterEach(cleanup)
 const HOUR = 60 * 60 * 1000
 const utc = (iso: string): number => Date.parse(iso)
 
-/** 08:00 – 16:00 in Europe/Madrid on 23 September 2026; the labels are the caller's. */
 const WORKING: RailBounds = { start: utc("2026-09-23T06:00:00Z"), end: utc("2026-09-23T14:00:00Z"), hours: 8 }
 const LABELS = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"]
 

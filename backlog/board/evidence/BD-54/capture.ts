@@ -1,4 +1,3 @@
-/** Desktop and tablet BoardCanvas evidence in an isolated local browser. */
 import { copyFile, mkdtemp, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { extname, join, resolve } from "node:path"

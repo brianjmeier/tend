@@ -1,5 +1,3 @@
-/** The page the server hands back: Tend's look, one station, and what it
- *  cost to decide it. Plain HTML, one script, no framework. */
 
 export const PAGE = (fixtures: readonly string[], models: readonly string[], styles: readonly string[]): string => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Dynamic station</title>

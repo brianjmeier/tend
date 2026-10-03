@@ -1,6 +1,3 @@
-/** BD-09: intake returns to rank's top edge from three screen pixels away.
- * The live box and its guide are read before release, on desk mouse and iPad
- * finger; the committed box is read after release. */
 import { centreOf, near, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 const STEPS = 12

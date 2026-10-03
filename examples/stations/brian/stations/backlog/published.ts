@@ -1,4 +1,3 @@
-// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not, each in the repository Backlog's builders work in, each ticket with how far its spec stands, whether its spec conversation waits on Brian, and what blocks it; beside them, the spec text of every specced ticket; how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none — and how it files a `file-ticket` request's words as a ticket of its source. Every mapping from the source into that shape lives here. Imports memory, rules, lib/errors, lib/published-items, sources/contract.
 
 import { quietly } from "./lib/errors"
 import type { Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
@@ -28,21 +27,18 @@ const projectItem = (listed: readonly Ticket[], repository: string) => (project:
 
 const isListed = (ticket: Ticket): boolean => !ticket.isGone
 
-/** A spec is being written while a conversation stands on the ticket, its spec worker runs, or the spec it held waits for Post. */
 const isBeingSpecced = (subject: Subject): boolean =>
   subject.conversation !== undefined || isSpeccing(subject) || subject.memory.draft?.kind === "spec"
 
 const SPEC_STATES: readonly [SpecState, (subject: Subject) => boolean][] = [["specced", isSpeccedFor], ["speccing", isBeingSpecced]]
 export const specStateOf = (subject: Subject): SpecState => SPEC_STATES.find(([, holds]) => holds(subject))?.[0] ?? "none"
 
-/** The session the spec is written in: the conversation standing on the ticket, else the spec worker while it is being specced. */
 const specSessionOf = (subject: Subject): string | undefined => {
   if (subject.conversation !== undefined) return subject.conversation
   const worker = subject.memory.sessions.spec
   return worker !== undefined && isBeingSpecced(subject) ? worker.id : undefined
 }
 
-/** The needs-you rulings: a spec conversation that rests while the ticket is still being specced waits on Brian's reply. */
 const isWaitingOn = (subject: Subject, session: string | undefined, resting: ReadonlySet<string>): boolean =>
   session !== undefined && subject.conversation === session && resting.has(session) && specStateOf(subject) === "speccing"
 
@@ -53,7 +49,6 @@ const readinessOf = (subject: Subject, resting: ReadonlySet<string>): Readiness 
 
 const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Subject): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting) })
 
-/** `repository` is the managed repository Backlog's builders clone: every item Backlog publishes is worked there. `resting` names the spec conversations that rest, their turn over. */
 export const itemsOf = (subjects: readonly Subject[], projects: readonly Project[], source: string, at: number, repository: string, resting: ReadonlySet<string> = new Set()): Items => {
   const listed = subjects.filter((subject) => isListed(subject.ticket))
   const tickets = listed.map((subject) => subject.ticket)
@@ -62,7 +57,6 @@ export const itemsOf = (subjects: readonly Subject[], projects: readonly Project
 
 const hasSpecText = (subject: Subject): boolean => isSpeccedFor(subject) && subject.ticket.body.trim() !== ""
 
-/** The spec text another station reads on demand: a specced ticket's spec is its body. */
 export const specsOf = (subjects: readonly Subject[]): Specs => ({
   specs: subjects.filter((subject) => isListed(subject.ticket) && hasSpecText(subject)).map(({ ticket }) => ({ id: ticket.id, key: ticket.id, text: ticket.body, isClipped: false })),
 })
@@ -99,8 +93,6 @@ export const resolveName = async (typed: string, world: ResolveWorld): Promise<R
 
 export type FileWorld = { create: (draft: Draft) => Promise<string>; label: string; repository: string }
 
-/** Words another station asked Backlog to file, on Brian's press there: a ticket of Backlog's own source, the words its title, answered by the id the source gave it. */
-/** A ticket filed: always an item, never none. */
 export type Filed = Resolved & { item: Item }
 
 export const fileTicket = async (typed: string, world: FileWorld): Promise<Filed> => {

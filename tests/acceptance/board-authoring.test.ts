@@ -52,17 +52,11 @@ export default defineStation({ id: 'drawing', title: 'Drawing', machine: local({
 } })
 `)
     await world.host.tick()
-    /* The station spreads Tend's board actions from tend/kit: the catalogue
-       lists them under its own id, as any action it declares. */
     const tools = await expectOk(world, "tools", {})
     const names = (tools.tools as Array<{ name: string }>).map((tool) => tool.name)
     for (const action of ["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]) {
       expect(names).toContain(`actions.drawing.${action}`)
     }
-    /* WB-11: this station has no board guidance of its own. The one skill
-       every agent gets, as shipped, names each call in the catalogue's form
-       `actions.<station>.<name>`; with this station's id in place of
-       `<station>` (what `tend tools` prints), each is a call it holds. */
     const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1]!)
     expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise", "boardMermaid", "boardMermaidSource", "boardMermaidRevise", "boardTable"]))
     const boardTools = names.filter((name) => name.startsWith("actions.drawing.board"))
@@ -116,8 +110,6 @@ export default defineStation({ id: 'drawing', title: 'Drawing', machine: local({
     expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:0:edge:0")).toMatchObject({ text: "Check" })
     for (const [name, input] of [
       ["place", { anchor: "missing", relation: "below", newId: "bad", gap: 20, alignment: "center" }],
-      /* Markup in an unquoted label refuses; a `click` line is read past
-         and listed as unsaid (BD-30), so it no longer stands for refusal. */
       ["diagram", { source: "flowchart TD\nA[<b>Unsafe</b>]", namespace: "invalid" }],
       ["diagram", { source, namespace: "review" }],
     ] as const) {

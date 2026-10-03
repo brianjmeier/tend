@@ -1,7 +1,3 @@
-/** Proposal only: mount in the existing visual harness after agreement.
- * Imports REAL components and tokens; no mocked Tend client or daemon writes.
- * The wrapper's inline layout is documentation-only, not a second product sheet.
- */
 import { useEffect, useState } from "react"
 import { KitSheet } from "../../../../packages/kit/src/KitSheet"
 import { Press, Segmented, StateWord, S2_TYPE } from "../../../../packages/kit/src/index"

@@ -22,8 +22,6 @@ import {
   type TendPiWire,
 } from "./pi-extension"
 
-/** The one tool's commands — the palette's table of contents, spelled in the
- *  description (never a schema enum, whose refusal names nothing). */
 const commandsOf = (tool: PiToolDefinition): string[] =>
   tool.description
     .split("\n")
@@ -32,8 +30,6 @@ const commandsOf = (tool: PiToolDefinition): string[] =>
       return match === null ? [] : [match[1]!]
     })
 
-/** The checkout's own `tend` (bun over src/cli-entry.ts): the real wrapper
- *  path, end to end, against a fake daemon on a real socket. */
 const TEND_FROM_CHECKOUT = resolve(import.meta.dir, "../../../cli/bin/tend")
 
 type PiHandlers = {
@@ -126,9 +122,7 @@ const withDefaultWireTool = async (
     controls: {
       reply(status: number, body: string): void
       stopServer(): Promise<void>
-      /** Palette reads the fake daemon has answered. */
       toolReads(): number
-      /** A board revision on the open change feed; false while no feed is open. */
       boardChanged(): boolean
     },
   ) => Promise<void>,
@@ -223,7 +217,6 @@ const withDefaultWireTool = async (
   }
 }
 
-/** The test's clock, plus the delay of the next timer the adapter arms on it. */
 const replayClock = () => {
   const clock = testClock()
   const armed: Array<ReturnType<typeof Promise.withResolvers<number>>> = [Promise.withResolvers<number>()]
@@ -329,8 +322,6 @@ describe("the shipped Pi program adapter", () => {
       { socketPath: "/tmp/tend.sock", token },
     ])
     expect(watched).toBeDefined()
-    /* One tool, every catalogue entry a command, each command's own input
-       schema spelled beside it. */
     expect(registrations.map(({ name, label }) => [name, label])).toEqual([
       [TEND_TOOL_NAME, TEND_TOOL_NAME],
     ])
@@ -514,10 +505,6 @@ describe("the shipped Pi program adapter", () => {
     })
   })
 
-  /* A `tend` whose patience runs out (exit 3) while the daemon keeps
-     working: the fake answers `tools`, says "still running" to the first
-     `call` of an action and to every `call` of a read, and answers the
-     action's replay. */
   const withStillRunningTend = async (run: (tool: PiToolDefinition, replay: ReturnType<typeof replayClock>) => Promise<void>) => {
     const directory = await mkdtemp("/tmp/tend-pi-still-running-")
     const executable = join(directory, "tend")
@@ -578,14 +565,11 @@ describe("the shipped Pi program adapter", () => {
 
   const ANSWER_BOUND_BYTES = 512 * 1024
 
-  /** Valid JSON of exactly `bytes` UTF-8 bytes whose text ends in `tail`. */
   const answerOfBytes = (bytes: number, tail: string): string => {
     const frame = `{"text":"${tail}"}`
     return `{"text":"${"a".repeat(bytes - Buffer.byteLength(frame))}${tail}"}`
   }
 
-  /* A `tend` that answers each command with the bytes laid out for it and
-     records every call it is asked, so a replay would show. */
   const withAnsweringTend = async (
     answers: Readonly<Record<string, string>>,
     run: (tool: PiToolDefinition, asked: () => Promise<string[]>) => Promise<void>,
@@ -711,8 +695,6 @@ describe("the shipped Pi program adapter", () => {
       listTools: async () => ({ tools: descriptors }),
       invoke: async (name) => {
         asked.push(name)
-        /* What the daemon says to a credential that cannot reach a
-           procedure (\`agentMayCall\`), verbatim. */
         throw Object.assign(
           new Error("The Tend session credential cannot reach that procedure."),
           { name: "TendPiRefusal" },
@@ -742,9 +724,6 @@ describe("the shipped Pi program adapter", () => {
       (tool.parameters as { properties: { command: { description: string } } })
         .properties.command.description,
     ).toContain("actions.workers.work")
-    /* The tool passes the ask through — it holds no permission of its own.
-       Once the daemon has said no to a command the catalogue never listed,
-       the sentence the model hears is the catalogue. */
     expect(
       await rejectedMessage(
         tool.execute("pi-reach-1", { command: "sessions.spawn", input: {} }, undefined),
@@ -753,7 +732,6 @@ describe("the shipped Pi program adapter", () => {
       'No command "sessions.spawn" in this session\'s catalogue. The commands are: actions.workers.work.',
     )
     expect(asked).toEqual(["sessions.spawn"])
-    /* A listed command's refusal stays the daemon's own. */
     expect(
       await rejectedMessage(
         tool.execute("pi-reach-1b", { command: "actions.workers.work", input: {} }, undefined),
@@ -822,8 +800,6 @@ describe("the shipped Pi program adapter", () => {
     await flush()
 
     expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
-    /* The surface changed, so the one tool was registered again — with the
-       new commands and without the old context's. */
     expect(registrations).toHaveLength(2)
     expect(commandsOf(registrations.at(-1)!)).toEqual([
       "sessions.kill",
@@ -943,7 +919,6 @@ describe("the shipped Pi program adapter", () => {
     await flush()
 
     expect(listCalls).toBe(3)
-    /* Twenty revisions, one refresh: the tool was re-registered once. */
     expect(registrations).toHaveLength(2)
     expect(commandsOf(registrations.at(-1)!)).toEqual([
       "sessions.kill",
@@ -1003,8 +978,6 @@ describe("the shipped Pi program adapter", () => {
     changed?.()
     await flush()
 
-    /* The failed read took nothing away: the old palette stands until the
-       new one is read, because the daemon — not the palette — scopes calls. */
     expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
     expect(commandsOf(registrations.at(-1)!)).toEqual([
       "sessions.kill",
@@ -1066,15 +1039,12 @@ describe("the shipped Pi program adapter", () => {
     await handlers.session_start?.()
     const activations = active.length
 
-    /* The board redrew; the `tend tools` read is in flight. */
     changed?.()
     await flush()
     expect(listCalls).toBe(2)
     expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
     expect(active.length).toBe(activations)
 
-    /* The agent's call in that window lands; its answer waits for the
-       palette read already in flight, as any action's does. */
     const pending = registrations[0]!.execute(
       "pi-mid-refresh",
       { command: "actions.prs.report", input: {} },
@@ -1139,13 +1109,11 @@ describe("the shipped Pi program adapter", () => {
     })(fakePi(handlers, [], active))
     await handlers.session_start?.()
 
-    /* The board-driven read also arms its pace window, which is not a retry. */
     const isRetry = ({ delayMs }: { delayMs: number }) => delayMs !== 30_000
     const retries = () => clock.pending().filter(isRetry)
 
     changed?.()
     await flush()
-    /* Failing reads never take the standing tool away. */
     expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
     expect(listCalls).toBe(2)
     expect(retries()).toHaveLength(1)
@@ -1171,8 +1139,6 @@ describe("the shipped Pi program adapter", () => {
     expect(clock.pending().map(({ delayMs }) => delayMs)).toEqual([30_000])
     expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
 
-    /* A revision inside the window waits for it; the read it earns then
-       fails into the backoff from its start. */
     failRefresh = true
     changed?.()
     await flush()
@@ -1408,7 +1374,6 @@ describe("the shipped Pi program adapter", () => {
 
   test("the daemon's change feed reaches the palette read over the socket", async () => {
     await withDefaultWireTool(async (_tool, { toolReads, boardChanged }) => {
-      /* The feed's opening line is the board session_start already read. */
       while (!boardChanged()) await Bun.sleep(20)
       expect(toolReads()).toBe(1)
       while (toolReads() < 2) await Bun.sleep(20)

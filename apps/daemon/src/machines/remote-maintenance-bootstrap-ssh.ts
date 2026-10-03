@@ -1,7 +1,6 @@
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-client"
 import { MACHINE_SEAL_BINDING_MAX_BYTES, type MachineSealBinding } from "./machine-endpoint"
-/** Production SSH adapter for the explicit D037 maintenance bootstrap. */
 
 import { readFile } from "node:fs/promises"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -217,7 +216,6 @@ const proveAdoptionEventually = async (input: {
   throw failure ?? new Error("The persistent Tend service did not become ready.")
 }
 
-/** Read a finite control answer without letting a remote body grow unbounded. */
 const readControlJson = async (response: Response): Promise<unknown> => {
   const reader = response.body?.getReader()
   if (reader === undefined) throw new Error("The machine control answer is empty.")
@@ -262,17 +260,13 @@ export const probePhoneEndpoint = async (input: {
           value.daemonInstanceId === input.binding.daemonInstanceId && value.buildId === TEND_BUILD_ID &&
           value.artifactGeneration === input.expectedGeneration && board.status === 401 && isRecord(refused) &&
           isRecord(refused.error) && refused.error.code === "device-unpaired") return
-    } catch { /* Reconnect only with the same SSH-observed pin; the relay cannot replace it. */ }
+    } catch {  }
     finally { if (line !== undefined) { line.close(); await line.closed } }
     await input.sleep(250)
   }
   throw new Error("The remote machine sealed phone endpoint did not become ready.")
 }
 
-/** The Mac's phones as a machine's gateway document holds them: only those
- * that hold a device key. A secret is a LAN page's bearer and names no
- * route; a machine's route never accepts one (D038, amended by LD-10a), so
- * it never leaves the Mac. */
 export const machinePhoneProjection = (
   gateway: Pick<GatewayDocument, "port" | "devices">,
 ): Readonly<{ enabled: true; port: number; devices: GatewayDocument["devices"] }> => {
@@ -283,8 +277,6 @@ export const machinePhoneProjection = (
   return { enabled: true, port: gateway.port, devices }
 }
 
-/** Runs on the stopped target. Only the public projection crosses SSH; the
- * existing remote seal remains inside its private gateway document. */
 export const publishMachineGatewayCommand = (input: {
   readonly runtimePath: string; readonly path: string; readonly ownerUid: string; readonly contents: string
 }): Readonly<{ argv: readonly string[]; stdin: string }> => ({
@@ -539,15 +531,6 @@ export const bootstrapRemoteOverSsh = async (options: {
         report("legacy daemon: stopped; source ready for durable migration")
       },
       restoreLegacy: async () => {
-        /* Availability is whatever the provisioner converges: a fresh
-           deployment restarts the daemon from the carried artifacts and
-           proves its health, exactly as the first run did. Before the
-           migration published, the authority probe still says legacy and
-           the legacy daemon comes back on its own state; once the persistent
-           state directory stands, the probe says persistent and the
-           provisioner starts that service instead — the legacy state is
-           stale by then, and a second legacy writer would lose its writes
-           at the adoption the rerun performs. */
         const restorer = createRemoteDaemonProvisioner({
           scope,
           connection,

@@ -1,4 +1,3 @@
-// stable-id.ts — a short id that is the same every time for the same words, so a request retried with the same input reopens the one the daemon already holds instead of asking twice. FNV-1a, 32 bits, base 36: a key, never a secret. No Tend import; nothing here reaches node.
 
 const OFFSET = 0x811c9dc5
 const PRIME = 0x01000193

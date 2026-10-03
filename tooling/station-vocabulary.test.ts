@@ -1,12 +1,3 @@
-/**
- * The Tend unit is a station (ST-02, ADR 2026-09-30). `context` stays only
- * where it means something else, or where old data or the one-alpha aliases
- * need its literal spelling. This guard reads every current source file and
- * refuses a `context` it cannot place in one of those senses, so the old word
- * cannot come back as a second name for a station. It is a classifier, not a
- * word ban: a new use in another sense belongs in one of the lists below,
- * with its reason.
- */
 
 import { expect, test } from "bun:test"
 import { join } from "node:path"
@@ -15,7 +6,6 @@ const ROOT = join(import.meta.dir, "..")
 const ROOTS = ["apps", "packages", "examples", "tests", "tooling", "native", "poc"]
 const EXTENSIONS = /\.(ts|tsx|js|mjs|cjs|rs|css|html|sh|toml|md|c|swift|kt|mm|m|h|yml|yaml)$/
 
-/** Whole files whose `context` is another sense, or old data by design. */
 const FILES: readonly (readonly [RegExp, string])[] = [
   [/^packages\/tend\/src\/[a-z-]*-transport[a-z.-]*\.ts$/, "program transports: the model's context and the encode context"],
   [/^tests\/acceptance\/agents\/fake-[a-z]+\.ts$/, "fake programs speaking their programs' protocols"],
@@ -36,7 +26,6 @@ const FILES: readonly (readonly [RegExp, string])[] = [
   [/^tooling\/station-vocabulary\.test\.ts$/, "this guard"],
 ]
 
-/** Identifiers in another sense, or kept as aliases. */
 const IDENTIFIERS = new Set(`
 contextWindow contextPercent contextTokens context_management contextPercentOf contextFillOf modelContextWindow
 model_context_window contextCompaction contextUsage environment_context turn_context generate_context
@@ -54,8 +43,6 @@ defineContext ContextConfig ContextProps useContextView context_order contextOrd
 settings_tolerate_and_shed_the_legacy_context_order
 `.split(/\s+/).filter(Boolean))
 
-/** Phrases that are another sense, a legacy literal or an alias. Each one
- *  places only the `context` it spells; the rest of its line is still read. */
 const PHRASES = new RegExp([
   "context window", "context-window", "model'?s context", "model context", "\\bcontext (percentage|reading|limit|length|size|fill|usage)",
   "React context", "\\.Provider\\b", "context menu", "Context menu", "context-menu", "Context actions",
@@ -76,16 +63,11 @@ const PHRASES = new RegExp([
   "\"/contexts\"", "Context builder",
 ].join("|"), "g")
 
-/** Words that put their whole line in another sense: a trace, a Rust task,
- *  the model's usage chip or compaction, GitHub's status rollup, the handle's
- *  non-tool keys. */
 const MARKERS = new RegExp([
   "[Dd]iagnostic", "traceparent", "traceCorrelation", "std::task", "\\bPoll\\b", "from_waker",
   "RESERVED_CHIPS", "compaction", "statusCheckRollup", "TendNonToolKey",
 ].join("|"))
 
-/** Old data's spelling and the aliases, allowed only in the file that
- *  handles them and only on lines that say so. */
 const OLD_DATA = /contextId|kind: "context"|kind === "context"|window kind "context"|\{ context, desk \}|contexts-root-children|"context", "station"/
 const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^examples\/stations\/brian\/lib\/(roster-shape\.ts|worker-roster\.test\.ts)$/, OLD_DATA, "a roster's station origin and desk target"],
@@ -105,7 +87,6 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
 
 const TOKEN = /[A-Za-z0-9_$]*[Cc][Oo][Nn][Tt][Ee][Xx][Tt][A-Za-z0-9_$]*/g
 
-/** Every current source line that says `context`, as `path:line:text`, from one `git grep`. */
 const contextLines = (): string[] => {
   const listing = Bun.spawnSync(["git", "grep", "-n", "-i", "-I", "context", "--", ...ROOTS], { cwd: ROOT }).stdout.toString()
   return listing.split("\n").filter((row) => row !== "")

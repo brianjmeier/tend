@@ -1,12 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Needs you at Day's boundary (needs-you rulings, 2026-09-30): the list rides
- * Day's draw with the one number and the notices; seen, Dismiss and Snooze
- * are Day's own presses over it; Talk to Day opens the assistant pre-filled;
- * undoing a spec Take asks Backlog to withdraw what it filed; Change reviews
- * an answer and opens its worker.
- */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -31,7 +24,6 @@ let testIds = stationIoFixture().io.newId;
 resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
-/** Wednesday 30 September 2026, 10:30 in Madrid. */
 const NOW = Date.parse("2026-09-30T08:30:00Z")
 const at = (time: string): number => Date.parse(`2026-09-30T${time}:00+02:00`)
 

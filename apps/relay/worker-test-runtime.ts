@@ -27,7 +27,6 @@ type WorkerPlatform = {
   fetch(url: string, options?: RequestInit): Promise<Response>
   now(): number
   sleep(ms: number): Promise<void>
-  /** The clock the stderr drain's bounds run on. */
   readonly timers: Timers
 }
 
@@ -61,7 +60,6 @@ const bounded = async <T>(promise: Promise<T>, timeoutMs: number, timers: Timers
   }
 }
 
-/** Drain continuously, but retain only a bounded diagnostic tail. */
 const drainStderr = (stream: ReadableStream<Uint8Array>, timers: Timers) => {
   const reader = stream.getReader()
   let cancelled = false
@@ -82,7 +80,6 @@ const drainStderr = (stream: ReadableStream<Uint8Array>, timers: Timers) => {
     if (cancelled) throw new Error("wrangler stderr was incomplete")
     return `${truncated ? "[earlier stderr truncated]\n" : ""}${tail}`.trim()
   })()
-  // Observe early reader failures; finish() still reports them to the caller.
   void result.catch(() => {})
   let cancellation: Promise<void> | undefined
   return {
@@ -211,7 +208,6 @@ export class LocalWorkerRuntime {
   }
 }
 
-/** Register only after startup has decided which runtime the suite can use. */
 export const withLocalWorker = async (
   name: string,
   runtime: LocalWorkerRuntime,

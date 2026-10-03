@@ -1,7 +1,4 @@
 #!/usr/bin/env bun
-/** The reviewed operator entry for one stopped alpha.48 devbox. Bundle this
- * file and the authored-program module separately; run with the exact
- * Nix-store Bun 1.3.2 binary, never active/runtime or a login-PATH bun. */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"

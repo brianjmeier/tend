@@ -19,25 +19,18 @@ const ORPHAN_CLEANUP_CAPACITY = 64
 const ORPHAN_CLEANUP_MAX_ATTEMPTS = 4
 const ADAPTER_CALL_TIMEOUT_MESSAGE = "The terminal adapter did not answer within 5 seconds."
 
-/** Owns terminal deadlines, unaccepted spawns and bounded orphan reconciliation.
- * Session policy sees an adoption/retirement handle, never its internal phases. */
 export const createTerminalRuntime = (options: {
   scope: DaemonScope
   beforeDrain?: () => Promise<void>
   timers: Timers
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
-  /** Where a cleanup failure no caller awaits is spoken; the daemon log by default. */
   report?: Report
 }) => {
   const { timers } = options
   const report = reporterOf(options.report)
   const scope = options.scope.child(undefined, options.beforeDrain)
   const operations = scope.child()
-  /** Bound every asynchronous Terminal seam. A call that answers after its
-   *  caller timed out still gets reconciled when the verb supplied a
-   *  compensation — especially spawn/revive, whose late process would
-   *  otherwise be orphaned beyond the state document. */
   const timedAdapterCall = async <Result>(
     call: () => Promise<Result>,
     options: {
@@ -80,9 +73,6 @@ export const createTerminalRuntime = (options: {
     lastFailure?: unknown
     inFlight?: Promise<void>
   }
-  /** A terminal process born outside an accepted document remains a named
-   *  reconciliation obligation until one bounded kill succeeds. Polling
-   *  retries it; no individual cleanup can hold a verb or poll forever. */
   const orphanCleanupCapacity =
     Math.max(
       1,
@@ -196,9 +186,6 @@ export const createTerminalRuntime = (options: {
     return result
   }
 
-  /** Reserve room for the one external process a spawn/revive may create.
-   *  At capacity, one exact retained obligation gets a fresh bounded attempt;
-   *  its own adapter error is the refusal if no slot opens. */
   const reserveCleanupCapacity = async (): Promise<() => void> => {
     if (orphanCleanupCount + cleanupReservations >= orphanCleanupCapacity) {
       const retained = cleanupObligations()[0]
@@ -231,8 +218,6 @@ export const createTerminalRuntime = (options: {
     retirement?: Promise<void>
     commitDecision?: ReturnType<typeof Promise.withResolvers<void>>
   }
-  // Only inconclusive retirement without an identity remains here. This is
-  // resource evidence for diagnostics and a late result, not a drain registry.
   const unidentifiedRetirements = new Set<OwnedTerminalSpawn>()
 
   const acceptTerminalSpawn = (owned: OwnedTerminalSpawn): void => {
@@ -281,8 +266,6 @@ export const createTerminalRuntime = (options: {
   const beginTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
     if (owned.phase !== "result" && owned.phase !== "committing") return
     owned.phase = "retiring"
-    // Invoke the foreign admission closure in this call, before awaiting the
-    // operation scope or racing its already-admitted cleanup against a bound.
     try { owned.retirement = Promise.resolve(owned.operation.retire()) }
     catch (error) { owned.retirement = Promise.reject(error) }
     void owned.retirement.catch(() => undefined)
@@ -307,17 +290,9 @@ export const createTerminalRuntime = (options: {
         `[tend] a retired adapter call could not be reconciled (${owned.terminal.id}):`,
         messageOf(error),
       )
-      /* A failed retirement is itself the initial cleanup attempt. When
-         its result already revealed an identity, retain that exact orphan
-         for the ordinary bounded retry schedule without issuing a second
-         overlapping kill immediately. */
       if (owned.terminalSessionId !== undefined) {
         retainFailedTerminalSpawnRetirement(owned, error)
       } else {
-        /* retire() has synchronously closed materialization admission by
-           contract. Its rejected/timed-out completion is diagnosed and
-           retained, but it cannot hold shutdown open without a process
-           identity on which bounded orphan reconciliation can operate. */
         unidentifiedRetirements.add(owned)
       }
     }
@@ -404,9 +379,6 @@ export const createTerminalRuntime = (options: {
     terminalSessionId: string,
   ): void => {
     owned.terminalSessionId = terminalSessionId
-    /* Stop retires result-phase operations. A conforming custom adapter may
-       still reveal work admitted before retire() while that cleanup is in
-       flight; such a result must never overwrite retirement with commit. */
     if (owned.phase !== "result") {
       throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
     }

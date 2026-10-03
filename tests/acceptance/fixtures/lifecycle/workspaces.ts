@@ -9,10 +9,8 @@ export interface LifecycleWorkspaces {
   reclaim(slot: string, workspace: Workspace): Promise<void>
 }
 
-// A station creates a runner per invocation; checkout custody spans those factories.
 const preparing = new Map<string, Promise<void>>()
 
-/** Real Git, with repository and executable supplied by the caller. */
 export const lifecycleWorkspaces = (options: {
   stateHome: string; repository: string; gitExecutable: string; commands: CommandRunner
 }): LifecycleWorkspaces => {

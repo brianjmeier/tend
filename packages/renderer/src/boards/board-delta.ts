@@ -1,16 +1,8 @@
-/**
- * The board delta that rides a user's message (Q20b): what changed on the
- * conversation's boards since the agent last saw them, as a few lines of
- * plain text under a fixed header — transport, never interpretation. The
- * renderer keeps what it last sent per board (renderer state, per session)
- * and diffs against it; nothing kept means "list it all".
- */
 
 import type { BoardLineShape, BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
 
-/** Pinned equal to the daemon's `TEND_BOARD_DELTA_HEADER` by test. */
 export const BOARD_DELTA_HEADER = "[tend board]"
 
 export type BoardSeen = {
@@ -18,9 +10,6 @@ export type BoardSeen = {
   readonly shapes: ReadonlyMap<string, string>
 }
 
-/** What the renderer remembers per board: the revision it last sent and a
- *  fingerprint per shape, so a moved box prints and an untouched one
- *  does not. */
 export type BoardsSeen = ReadonlyMap<string, BoardSeen>
 
 export type BoardDeltaRow = {
@@ -32,12 +21,9 @@ export type BoardDeltaRow = {
 }
 
 export type BoardDelta = {
-  /** The whole block, header included; empty when no board changed. */
   readonly text: string
   readonly rows: readonly BoardDeltaRow[]
-  /** At least one board was never shown to this session in this renderer. */
   readonly snapshot: boolean
-  /** What to remember once the message is accepted. */
   readonly next: BoardsSeen
 }
 
@@ -53,22 +39,18 @@ const anchor = (value: unknown): string =>
 const isPoint = (value: unknown): value is { x: number; y: number } =>
   typeof value === "object" && value !== null && "x" in value && "y" in value
 
-/** What an arrow or a line wears beyond its anchors (BD-58), only when it
- *  wears anything: the heads as `ends <from>→<to>`, and `dashed`. */
 const ends = (shape: BoardLineShape): string => {
   const worn = lineHeadsOf(shape)
   const heads = shape.fromHead === undefined && shape.toHead === undefined ? "" : ` ends ${worn.from}→${worn.to}`
   return `${heads}${shape.dash === true ? " dashed" : ""}`
 }
 
-/** One shape as one line, its link and its group last. */
 export const shapeLine = (shape: BoardShape): string => {
   const link = shape.link === undefined ? "" : ` link ${shape.link.session}`
   const group = shape.group === undefined ? "" : ` group ${shape.group}`
   return `${shapeBody(shape)}${link}${group}`
 }
 
-/** What a shape's line says of its own kind. */
 const shapeBody = (shape: BoardShape): string => {
   switch (shape.kind) {
     case "rect":
@@ -85,14 +67,10 @@ const shapeBody = (shape: BoardShape): string => {
     }
     case "line":
       return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}`
-    /* One card, one line: the file it names, and the lines it points at
-       when it points at some. */
     case "html":
       return `${shape.id} html ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}`
     case "file":
       return `${shape.id} file ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(shape.range === undefined ? shape.source.path : `${shape.source.path}:${shape.range.from}–${shape.range.to}`)}`
-    /* A diagram is its type and title, never its source: the agent reads
-       the source with board.read when it wants it. */
     case "mermaid": {
       return `${shape.id} mermaid ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(mermaidLabelLine(mermaidLabel(shape.source)))}`
     }
@@ -118,9 +96,6 @@ export const describeBoards = (
   let snapshot = false
   for (const [id, board] of Object.entries(boards ?? {})) {
     const label = board.name === undefined || board.name === "" ? id : board.name
-    /* The agent is shown the id it must pass back, and the name the person
-       calls the board by (WB-10): an agent that saw only the name drew a
-       second board under it. */
     const head = label === id ? `board ${id}` : `board ${id} ${JSON.stringify(label)}`
     const before = seen.get(id)
     if (before === undefined) snapshot = true
@@ -152,13 +127,9 @@ export const describeBoards = (
   }
 }
 
-/** The message as it rides the wire: the user's words, a blank line, the
- *  block. Nothing appended when there is nothing to say. */
 export const withBoardDelta = (message: string, delta: BoardDelta): string =>
   delta.text === "" ? message : `${message}\n\n${delta.text}`
 
-/** Keep large Board blocks out of the prompt body. A person's own words do
- * not count toward this limit. The file carries the complete delta block. */
 export const BOARD_DELTA_INLINE_MAX_CHARS = 3_800
 export const BOARD_DELTA_FILE_NAME = "tend-board-state.txt"
 export const boardDeltaDelivery = (message: string, delta: BoardDelta):
@@ -172,14 +143,8 @@ export const boardDeltaDelivery = (message: string, delta: BoardDelta):
   }
 }
 
-/** What every conversation's agent has seen of its boards, keyed by session
- *  — renderer state for the renderer's life. A fresh window lists every
- *  board whole once, which is the honest first delta. */
 export type BoardsMemory = Map<string, BoardsSeen>
 
-/** A message about to be spoken, with the boards' delta riding it. The
- *  memory moves only through `remember`, called once the prompt is
- *  accepted — a refused prompt leaves the agent's view where it was. */
 export const speakWithBoards = (
   memory: BoardsMemory,
   sessionId: string,
@@ -196,8 +161,6 @@ export const speakWithBoards = (
   }
 }
 
-/** The renderer's side of the split: the user's own words, and the block
- *  if one rode along — so a bubble prints the words and folds the rest. */
 export const splitBoardDelta = (
   text: string,
 ): { words: string; delta: string | null; summary: string } => {
@@ -212,9 +175,6 @@ export const splitBoardDelta = (
   return { words: text.slice(0, at), delta, summary: summaryOf(delta) }
 }
 
-/** A board line's label for the person: its name when the line carries one
- *  (`board b-pgx7v8 "Board 1" @3`), else what stands before the revision —
- *  the id, or a name as older messages spelled it (`board Board 1 @3`). */
 const BOARD_HEAD = /^board (?:\S+ ("(?:[^"\\]|\\.)*")|(.+)) @(\d+)( unchanged)?$/
 const boardHeadOf = (line: string): { label: string; revision: string; unchanged: boolean } | null => {
   const head = BOARD_HEAD.exec(line)
@@ -223,8 +183,6 @@ const boardHeadOf = (line: string): { label: string; revision: string; unchanged
   return { label: quoted === undefined ? plain! : (JSON.parse(quoted) as string), revision: revision!, unchanged: unchanged !== undefined }
 }
 
-/** "pipeline @2 · 3 changes" — one clause per board line. The row that
- *  shows this already says the word 'board'; the clauses do not repeat it. */
 const summaryOf = (delta: string): string => {
   const parts: string[] = []
   const lines = delta.split("\n").slice(1)

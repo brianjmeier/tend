@@ -8,12 +8,6 @@ const mkdtempSync = (prefix: string): string => {
   return directory
 }
 
-/**
- * §12 carried as a test: the installed contract is exercised the way an
- * editor exercises it — a real TypeScript program over the written
- * tsconfig — against a station and a view written to the served surfaces,
- * and against an import the daemon does not serve, which must be named.
- */
 
 import { beforeAll, describe, expect, test } from "bun:test"
 import {
@@ -39,10 +33,6 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 const configDirectory = mkdtempSync(join(tmpdir(), "tend-station-types-"))
 const stationDirectory = join(configDirectory, "stations", "sample")
 
-/** The editor's own read: a program over the installed tsconfig. Each call
- *  sees its own root files, but the ambient declarations (now including the
- *  vendored @types/node) never change between calls — threading the prior
- *  program through lets the compiler reuse their parsed source files. */
 let previousProgram: ts.Program | undefined
 const diagnose = (): string[] => {
   const parsed = ts.getParsedCommandLineOfConfigFile(
@@ -77,9 +67,6 @@ const diagnose = (): string[] => {
     )
 }
 
-/* The suite's one full emission doubles as the best-effort path's install
-   case — a second emission just to watch the wrapper install would cost
-   seconds for no extra coverage. */
 let bestEffortInstallSentence = ""
 beforeAll(() => {
   bestEffortInstallSentence = installStationTypesIfPossible(configDirectory)
@@ -242,8 +229,6 @@ describe("install-station-types", () => {
   test("reinstalling regenerates its own artifacts and stays whole", () => {
     installStationTypes(configDirectory)
 
-    /* The world after a second install reads exactly as after the first:
-       the two unserved names still named, nothing else broken. */
     const problems = diagnose()
 
     expect(problems).toHaveLength(2)

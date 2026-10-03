@@ -1,10 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { composer,H,pane,para,sidebar,trace,user } from "./gen_s2";
 import { dot,FOOT,HAND,head,ibtn,icon,MONO,press,S2_DARK,S2_LIGHT,type Palette } from "./lib";
-/** Stage 2 — the board. The sheet is a VIEW of its session (Chat · Board),
-opened beside the chat as a linked pane. Chrome floats and stays small;
-the sheet is the page. Selection gets a word island; the agent's hand shows
-as presence; a linked session is a card on the sheet. */
 export function sheet_chrome(t: Palette, touch = false) {
     let tabs = `<div style="position:absolute; top:10px; left:10px; display:flex; align-items:center; gap:2px; padding:3px; border-radius:8px; background:${t["surface"]}; box-shadow:${t["pop"]}; z-index:5;"><span style="display:inline-flex; align-items:center; height:24px; padding:0 9px; border-radius:6px; background:${t["selected"]}; font-size:12px; font-weight:500; color:${t["ink"]};">diagram-proof</span><span style="display:inline-flex; align-items:center; height:24px; padding:0 9px; border-radius:6px; font-size:12px; color:${t["muted"]};">scratch</span>${ibtn(t, "plus", 13, "New board", undefined, "width:24px; height:24px;")}</div>`;
     let zoom = `<div style="position:absolute; top:10px; right:10px; display:flex; align-items:center; gap:2px; padding:3px; border-radius:8px; background:${t["surface"]}; box-shadow:${t["pop"]}; z-index:5;"><span style="display:inline-flex; align-items:center; height:24px; padding:0 8px; font-size:12px; color:${t["muted"]};">fit</span><span style="width:1px; height:14px; background:${t["line_strong"]};"></span><span style="display:inline-flex; align-items:center; height:24px; padding:0 8px; font-family:${MONO}; font-size:11px; color:${t["ink"]};">91%</span>${ibtn(t, "chevron_d", 12, "Zoom menu", undefined, "width:22px; height:24px;")}</div>`;
@@ -50,7 +46,6 @@ export function sheet(t: Palette, touch = false) {
     return `<div style="position:relative; flex:1; min-height:0; overflow:hidden; background:${t["surface"]}; ${grid}"><div style="position:absolute; inset:0;">${content}</div>${sheet_chrome(t, touch)}</div>`;
 }
 export function view_switch(t: Palette, which: string) {
-    /** One sheet toggle. which: 'chat' = sheet closed · 'board'/'both' = open · 'window' = out on another display. */
     let on = (["board", "both"] as const).some(item => item === which);
     let out = which === "window";
     let bg = on ? t["selected"] : "transparent";
@@ -76,7 +71,6 @@ export function board(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t)}${stage}</div>` + FOOT;
 }
 export function board_wide(t: Palette) {
-    /** The divider dragged right: the sheet takes the pane, the chat stays as a narrow column. */
     let lines = [user(t, "Rank the boxes by risk."), trace(t, "mcp", "tend", "board.patch · reword"), para(t, "Rewording the decision diamond so it names the handler.")];
     let chat_col = `<div style="display:flex; flex-direction:column; min-width:0; min-height:0; background:${t["surface"]};"><div style="flex:1; min-height:0; overflow:hidden; padding:14px 14px 0;">${lines.join("")}</div>` + composer(t, "Message…").replaceAll("padding:8px 16px 6px", () => "padding:8px 10px 6px") + "</div>";
     let body = board_head(t, "both") + `<div style="display:grid; grid-template-columns:1fr 8px 300px; flex:1; min-height:0;">${sheet(t)}${divider(t)}${chat_col}</div>`;
@@ -91,8 +85,6 @@ export function write(p: string, s: string) {
     writeFileSync(p, s);
 }
 export function board_detached_main(t: Palette) {
-    /** The main window while the sheet is out: chat fills the pane; a dock at
-      the edge holds the sheet's icon wearing a window glyph — click brings it back. */
     let lines = [user(t, "Draw the supervisor contradiction as a diagram on the board, then rank the boxes by risk."), trace(t, "mcp", "tend", "board.patch · 6 shapes, 4 arrows"), para(t, "Drawn. The contradiction is the blue arrow — the test says the supervisor re-arms every time, the logs say it stays up."), `<div style="display:flex; align-items:center; gap:8px; margin:8px 0; padding:8px 10px; border-radius:8px; border:1px solid ${t["line"]}; background:${t["paper"]}; font-size:12.5px; color:${t["muted"]};">${icon("shapes", 14)}<span style="color:${t["ink"]}; font-weight:500;">diagram-proof</span><span>· 1 selected</span></div>`, para(t, "Ranking by risk now — I'm rewording the decision diamond so it names the handler.")];
     let tip = `<div style="position:absolute; top:44px; right:44px; padding:5px 8px; border-radius:6px; background:${t["ink"]}; color:${t["paper"]}; font-size:11.5px; white-space:nowrap; z-index:8;">diagram-proof · Display 2 · click to bring back</div>`;
     let dock = `<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; width:40px; padding-top:10px; border-left:1px solid ${t["line"]}; background:${t["paper"]};"><span style="position:relative; display:inline-flex;">${ibtn(t, "shapes", 16, "diagram-proof · Display 2", true)}<span style="position:absolute; right:2px; bottom:2px; display:inline-grid; place-items:center; width:12px; height:12px; border-radius:3px; background:${t["surface"]}; color:${t["muted"]};">${icon("external", 9, 2.2)}</span></span>${tip}</div>`;
@@ -107,8 +99,6 @@ export function board_detached_main(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${side}${stage}</div>` + FOOT;
 }
 export function board_window(t: Palette) {
-    /** The detached window: one session, its name and state on the title strip,
-      the sheet, a floating composer, Bring back. Nothing else can live here. */
     let [WW, WH] = [1000, 680] as const;
     let strip = `<div style="display:flex; align-items:center; gap:10px; height:44px; padding:0 12px 0 14px; border-bottom:1px solid ${t["line"]}; background:${t["paper"]};"><span style="font-family:${HAND}; font-size:19px; font-weight:600; color:${t["ink"]};">Tend</span><span style="width:1px; height:18px; background:${t["line_strong"]};"></span><span style="color:${t["muted"]};">${icon("leaf", 14)}</span><span style="font-size:13.5px; font-weight:600; color:${t["ink"]};">Extract Sprint Grooming Action Items</span><span style="font-size:11.5px; color:${t["muted"]};">Workers · dev-brian</span><span style="color:${t["faint"]};">›</span><span style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:${t["ink"]};">${icon("shapes", 13)} diagram-proof</span><span style="flex:1;"></span><span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:${t["muted"]};">${dot(t["green"], 7)} settled</span>${press(t, "Bring back", "quiet", "panel_left", "sm")}${ibtn(t, "x", 14, "Close — returns to the pane")}</div>`;
     let lines = [user(t, "Rank the boxes by risk."), trace(t, "mcp", "tend", "board.patch · reword"), para(t, "Rewording the decision diamond so it names the handler.")];

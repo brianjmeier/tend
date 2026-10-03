@@ -15,9 +15,6 @@ const canonicalManifestBytes = artifactManifestBytes(
 const invalidManifest = (): Error =>
   new Error("The remote Tend artifact manifest is invalid.")
 
-/** Capture the active generation before the remote daemon publishes anything.
- * Only the opaque generation escapes this function; the opened manifest and
- * its small byte buffer are released when capture returns. */
 export const captureRemoteArtifactGeneration = async (
   path: string,
 ): Promise<ArtifactGeneration> => {

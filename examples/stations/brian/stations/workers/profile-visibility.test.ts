@@ -1,8 +1,3 @@
-/**
- * What the Workers station publishes to ⌘K (CK-03): a row per Worker that
- * says its work in Brian's words, its hand line and its age — where the
- * palette used to print "· Workers" and nothing else.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -52,9 +47,6 @@ describe("workerSearchRow", () => {
 		});
 	});
 
-	/* One source for the word (review 2 q5): ⌘K used to say "done" where the
-	   page's row said "settled"; now it prints the row's own word, count and
-	   all, and its dot is the row's — amber for a parent whose child asks. */
 	test("the word is the row's own — settled · returned · needs you · 1 of 3 — the dot the row's, and a long hand line is clipped", () => {
 		expect(workerSearchRow(row({ work: "needs", life: "needs", word: "needs you" }), NOW)).toMatchObject({ state: "needs", word: "needs you" });
 		expect(workerSearchRow(row({ work: "done", life: "returned", word: "returned" }), NOW)).toMatchObject({ state: "returned", word: "returned" });
@@ -74,7 +66,6 @@ describe("workerSearchRow", () => {
 });
 
 describe("presentProfileWorkers", () => {
-	/* Fixtures and the presenter read the same injected instant. */
 	const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 	const session = (id: string, displayName: string) => ({
 		id,

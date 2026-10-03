@@ -3,23 +3,6 @@ import { decodeConversationReadFailure } from "../../../packages/protocol/src/co
 import { decodeStationRefusal } from "../../../packages/protocol/src/station-refusals"
 import { isStreamObjectContentType } from "../../../packages/protocol/src/stream-objects"
 import { decodeStreamObjectBytes } from "../../../packages/protocol/src/stream-objects"
-/**
- * The production client: the shell's native commands wrapped into the
- * `TendClientPort` the app holds.
- *
- * Bootstrap asks the shell to ensure a daemon and answer the settings; the
- * board stream rides a Tauri channel into the §7 decoder; the attachment
- * port is the shell's PTY. What failure looks like is this module's whole
- * craft:
- *
- * - A stream that dies before its first event retries briefly (the daemon
- *   may still be binding its socket after a spawn — the readiness grace).
- * - A stream that dies after a board was seen recovers silently, twice,
- *   before it admits unavailability — an upgrade handshake retires daemons
- *   mid-flight and the replacement is usually up in a breath.
- * - A daemon of a different build is named and never retried: retrying
- *   cannot change which binary is on the far end.
- */
 
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
@@ -73,8 +56,6 @@ export interface NativeBootstrapResult {
     | {
         readonly status: "unavailable"
         readonly issue: {
-          /** `daemon-crashed`: the shell gave up respawning; its sentence
-           *  names the log and is shown as written. */
           readonly code: "daemon-unavailable" | "daemon-crashed"
           readonly message: string
         }
@@ -162,16 +143,6 @@ class AmbiguousProcedureOutcome extends Error {}
 
 class DefinitiveProcedureRefusal extends Error {}
 
-/**
- * The optional diagnostic member of one bridge request. Only the shared
- * decoder's `valid` verdict rides, rebuilt as a fresh closed
- * `{ schemaVersion: 1, traceparent }` so nothing of the caller's object is
- * retained or forwarded. Everything else — absent, malformed, an unsupported
- * version, over budget, or a value whose accessor or proxy throws while the
- * decoder reads it — is omitted outright: correlation can never fail, delay
- * or retry the operation it rides with. Native rechecks the member and owns
- * the header encoding; nothing is encoded here.
- */
 const acceptedDiagnosticContext = (
   diagnostics: unknown,
 ): DiagnosticContextV1 | undefined => {
@@ -185,14 +156,6 @@ const acceptedDiagnosticContext = (
   }
 }
 
-/**
- * One request over the shell's unary bridge, its response shape-checked and
- * its bytes decoded to text — the leg every bridge read shares before the
- * caller judges the status. Anything malformed between here and the daemon
- * is named as the native service's problem, not the caller's. A parent the
- * caller supplies explicitly rides as the outer request's own `diagnostics`
- * member beside the operational request, never inside it.
- */
 const bridgeRequest = async (
   invoke: NativeInvoke,
   request: { method: "GET" | "POST"; path: string; body?: number[] },
@@ -224,7 +187,6 @@ const bridgeRequest = async (
     throw new AmbiguousProcedureOutcome("Tend’s local service could not be reached. Retry to reconnect.")
   } finally {
     signal?.removeEventListener("abort", cancel)
-    // Also retire registrations when dispatch itself failed before native admission.
     if (requestId) cancel()
     await cancellation
   }
@@ -246,14 +208,6 @@ const bridgeRequest = async (
   }
 }
 
-/**
- * One §7 procedure call over the shell's unary bridge: message in, JSON
- * answer out, a 400's speakable message rethrown as the Error the caller
- * shows. The optional `diagnostics` parent is this adapter's one internal
- * entry point for explicit correlation: supplied per invocation by the
- * caller, never read from ambient state, and omitted by every production
- * caller in this module.
- */
 export const callProcedure = async (
   invoke: NativeInvoke,
   name: string,
@@ -289,8 +243,6 @@ export const callProcedure = async (
   ) {
     throw decodeConversationReadFailure(payload.error.code, payload.error.message) ?? decodeStationRefusal(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
   }
-  /* A 500 with a sentence: the outcome is still unknown, but the daemon
-     said why (the machine it could not reach), and that is what shows. */
   if (
     status === 500 &&
     isRecord(payload) &&
@@ -319,13 +271,6 @@ const decodeReloadReceipt = (value: unknown): TendReloadReceipt => {
   }
 }
 
-/**
- * One §8 view-bundle read over the same unary bridge: a bodiless GET at the
- * snapshot's own `view.href`, answered with the built JavaScript. The bundle
- * is immutable per fingerprint, so a non-200 means the daemon moved on — the
- * snapshot that carried this href is stale, and the sentence says so instead
- * of pretending the daemon is gone.
- */
 const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
   href: string,
@@ -393,12 +338,6 @@ const decodeNativeAttachmentEvent = (value: unknown): TendAttachmentEvent => {
   return attachmentFailure()
 }
 
-/**
- * The native shell forwards the daemon's NDJSON body as byte chunks. This
- * adapter owns only the channel's event shape; the framing and the decoded
- * wire vocabulary are the board stream's own (`board-stream.ts`), shared
- * with every other transport.
- */
 const createNativeBoardTransportDecoder = (
   handlers: BoardStreamHandlers & { readonly timers: Timers },
 ) => {
@@ -435,13 +374,9 @@ const createNativeBoardTransportDecoder = (
 
 const decodeNativeSettings = (value: unknown): TendSettings => {
   const keys = ["appearance", "stationsDirectory"]
-  /* The retired ordering policy, tolerated and dropped the same way: the
-     Board is deterministic and dragging owns the order now. */
   if (isRecord(value) && Object.hasOwn(value, "stationOrder")) {
     keys.push("stationOrder")
   }
-  /* The connection heartbeat a person set by hand (CS-03): the shell keeps
-     it and the daemon reads it; the form does not carry it. */
   if (isRecord(value) && Object.hasOwn(value, "heartbeat")) {
     keys.push("heartbeat")
   }
@@ -485,8 +420,6 @@ const decodeNativeDaemon = (
     throw new Error("invalid native daemon")
   }
   if (value.issue.code === "daemon-crashed") {
-    /* The shell's sentence is the diagnosis: it says the daemon stopped
-       twice and where its log is. Nothing generic could say more. */
     return { status: "unavailable", issue: { code: "daemon-crashed", message: value.issue.message } }
   }
   return {
@@ -785,11 +718,6 @@ export const createTauriTendClient = (
     const isCurrent = () => attempt === streamAttempt
     const channel = (options.createChannel ?? createTauriChannel)()
     let receivedEvent = false
-    /* The settings as they stand now, not as they stood when this stream
-       opened. A snapshot arrives on every board tick, and republishing the
-       booted-with settings under it silently undid whatever the person had
-       just saved — the appearance they chose snapped back a tick later. The
-       stream's own copy remains the fallback for a state that has none. */
     const currentSettings = () => state.settings ?? settings
     const consumer = createNativeBoardTransportDecoder({
       timers: options.timers,
@@ -815,19 +743,8 @@ export const createTauriTendClient = (
           ),
         )
       },
-      /* The daemon outlives the application, and the shell joins any daemon
-         whose health probe passes — so a build left running by a previous
-         install gets adopted, answers protocol 1, and then speaks a board
-         this renderer was not built for. Naming it is the whole fix: the
-         person needs to replace the daemon, and no amount of retrying does
-         that. */
       onBuildSkew: () => {
         if (!isCurrent()) return
-        /* The verdict is final and the stream that earned it is condemned:
-           invalidate the attempt so the skewed daemon's next lines — a
-           board this renderer was not built for, or a decode refusal that
-           would re-collapse skew into retryable corruption — are never
-           heard over it. */
         cancelAttempt()
         streamAttempt += 1
         finishAutomaticRecovery()
@@ -891,8 +808,6 @@ export const createTauriTendClient = (
     const isCurrentBootstrap = () => bootstrapAttempt === streamAttempt
     let payload: unknown
     try {
-      /* A person's Retry forgives a daemon the shell gave up on; the
-         automatic recovery gets the shell's own verdict. */
       payload = await invoke("native_bootstrap", manual ? { retry: true } : undefined)
     } catch {
       if (!isCurrentBootstrap()) return false
@@ -926,8 +841,6 @@ export const createTauriTendClient = (
     }
     replaceInitialSources(result.initialSources)
     if (result.daemon.status === "unavailable") {
-      /* The shell giving up on a crashing daemon is news even mid-recovery:
-         the automatic retries would otherwise end on the generic "lost". */
       if (silentRecovery !== undefined && result.daemon.issue.code !== "daemon-crashed") return false
       if (result.daemon.issue.code === "daemon-crashed") finishAutomaticRecovery()
       publish(
@@ -980,20 +893,12 @@ export const createTauriTendClient = (
   }
 
   const attachment: TendAttachmentPort = {
-    /* Take-over reaches the wire like everything else (§10): ask the daemon
-       for the AttachCommand, then hand exactly that argv to the shell's
-       PTY — the app knows nothing of the terminal behind the string. */
     attach: async ({ attachmentId, rows, cols, onEvent }) => {
       const channel = (
         options.createAttachmentChannel ?? createTauriAttachmentChannel
       )()
       channel.onmessage = (event) =>
         onEvent(decodeNativeAttachmentEvent(event))
-      /* Two failure faces, on purpose: the daemon's refusal is a
-         diagnosis ("revive it first", "the adapter is gone") and reaches
-         the person verbatim; the shell's PTY machinery failing is
-         transport, and native detail stays behind the one fixed
-         sentence. */
       let command: { argv: string[]; env?: Record<string, string> }
       try {
         command = decodeAttachCommand(
@@ -1039,7 +944,6 @@ export const createTauriTendClient = (
     },
   }
 
-  /* The verbs every transport speaks the same way, over the unary bridge. */
   const ports = wireVerbs((name, body, signal) =>
     callProcedure(invoke, name, body as Record<string, unknown>, options.timers, undefined, signal),
   )
@@ -1057,8 +961,6 @@ export const createTauriTendClient = (
       const invocationId = crypto.randomUUID()
       let retryNumber = 0
       const acknowledgeAnswer = (): void => {
-        /* Losing this release is safe: the durable answer remains retained.
-           It must not hold the accepted pair's publication fence open. */
         void callProcedure(invoke, "host.reload", {
           stationId,
           expectedFingerprint,
@@ -1103,9 +1005,6 @@ export const createTauriTendClient = (
         }
       }
     },
-    /* One shot, no invocation id: the pin is a durable fact the next
-       snapshot reports, so an answer lost in flight is read off the board
-       rather than replayed from a receipt. */
     releaseStation: ports.releaseStation,
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,
@@ -1125,9 +1024,6 @@ export const createTauriTendClient = (
     presence: ports.presence,
     sessions: ports.sessions,
     machineFiles: ports.machineFiles,
-    /* The conversation surface (chat-surface S7): the stream rides its own
-       native channel — same replace-and-cancel slot discipline as the
-       board's — and the verbs ride the unary bridge like every other. */
     chat: {
       ...ports.chatVerbs,
       subscribe: (sessionId, handlers) => {
@@ -1165,9 +1061,6 @@ export const createTauriTendClient = (
             consumer.closed()
           }
         }
-        /* The native slot is registered first and acknowledged before either
-           the asynchronous reader or its stop may run. This closes the race
-           where a quickly removed tab could stop before its reader existed. */
         const registered = invoke("native_conversation_stream_register", {
           streamId,
         })
@@ -1189,10 +1082,6 @@ export const createTauriTendClient = (
         return () => {
           cancelled = true
           consumer.cancel()
-          /* Folding the stage must CLOSE its native stream, not merely go
-             deaf to it — a daemon subscription with no listener is a leak.
-             The id makes this exact: another pane in the same Tauri window
-             owns another logical channel over the same SSH master. */
           void registered.then(
             () =>
               invoke("native_conversation_stream_stop", { streamId }).catch(

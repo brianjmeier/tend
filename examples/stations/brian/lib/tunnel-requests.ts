@@ -1,8 +1,3 @@
-// tunnel-requests.ts — a devbox Worker asks the person's Mac for a port forward.
-// Calls route Mac → devbox only, so the ask is a line in a mailbox on the
-// devbox that the Mac's tunnels station drains on its loop; this is the one
-// writer of that line. The mailbox path and the port bounds are spelled here
-// once; the tunnels station (stations/tunnels/controller.ts) imports them.
 import type { ManagedCommandRunner } from "./managed-command";
 
 export const PORT_MIN = 1024;
@@ -13,7 +8,6 @@ export const REQUEST_TIMEOUT_MS = 5_000;
 export type TunnelRequestVerb = "open" | "close";
 export type TunnelRequested = { readonly verb: TunnelRequestVerb; readonly port: number; readonly url: string; readonly text: string };
 
-/** A port this Mac will forward: a whole number in the unprivileged range. */
 export const isTunnelPort = (value: unknown): value is number =>
 	typeof value === "number" && Number.isInteger(value) && value >= PORT_MIN && value <= PORT_MAX;
 
@@ -26,8 +20,6 @@ export const urlOf = (port: number): string => `http://localhost:${port}`;
 
 const mailboxRef = (mailbox: string): string => `"$HOME/${mailbox}"`;
 
-/** One append, one write: `printf` a single line after `mkdir -p`. The verb
- *  and port ride as positional arguments, never spliced into the script. */
 export const requestArgv = (mailbox: string, verb: TunnelRequestVerb, port: number): readonly string[] => [
 	"sh", "-c",
 	`f=${mailboxRef(mailbox)}; mkdir -p "$(dirname "$f")" && printf '%s %s\\n' "$1" "$2" >> "$f"`,

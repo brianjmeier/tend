@@ -60,13 +60,11 @@ export const pi = (options?: {
     command: ({ stateDir, resume, files: prepared, skills: carried }: Parameters<AgentProgram["command"]>[0]) => ({
       executable,
       args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],
-      /* With skills in hand, the adapter shim hands pi none of its own. */
       ...(carried === undefined ? {} : { env: { TEND_PI_GUIDANCE_SUPPLIED: "1" } }),
     }),
   })
 }
 
-/** How pi loads extensions: each prepared file after `--extension`. */
 const piExtensionArgsOf = (names: readonly string[], prepared: Readonly<Record<string, string>> | undefined): string[] =>
   names.flatMap((name) => {
     const path = prepared?.[name]
@@ -74,6 +72,5 @@ const piExtensionArgsOf = (names: readonly string[], prepared: Readonly<Record<s
     return ["--extension", path!]
   })
 
-/** How pi takes skills: each skill's folder after `--skill`. */
 const piSkillArgsOf = (skills: LaunchSkills | undefined): string[] =>
   skillFoldersOf(skills).flatMap((folder) => ["--skill", folder])

@@ -42,7 +42,6 @@ describe("live terminal rendering", () => {
     const terminal = createAttachmentTerminal("light")
 
     try {
-      /* The ground and the ink are tokens; ANSI colours remain xterm defaults. */
       expect(terminal.options.theme).toMatchObject({
         background: "#f7f7f5",
         foreground: "#1a1a1c",

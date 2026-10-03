@@ -7,15 +7,7 @@ import { expectArgs, expectExecutable, expectOptions } from "./options"
 
 export const CLAUDE_CODE_INSTALL = "install Claude Code (https://code.claude.com/docs/en/setup) where your shell finds it"
 
-/* Claude Code has no status command Tend may run: `claude auth status`
- * writes into the person's Claude home on every run (it creates or touches
- * `~/.claude.json`, a backup of it and a lock directory; seen with claude
- * 2.1.280 against an empty scratch HOME, 2026-09-23). Checking would change
- * the person's provider setup (C3), so the row only says "installed". */
 
-/** The captured environment a Claude launch may read, refusing one that
- *  names no home. The process's own environment is never a fallback: a
- *  caller that wants one hands it in. */
 const capturedHomeEnvironment = (environment: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> => {
   if (environment !== undefined && hasClaudeHome(environment)) return environment
   return speakably("Claude Code needs HOME or CLAUDE_CONFIG_DIR in the conversation's captured environment; Tend does not guess the user's home.")
@@ -93,10 +85,6 @@ export const claudeCode = (options?: {
     files,
     skills,
     transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }),
-    /* This is a separate no-prompt CLI connection. Safe mode retains the
-     * ordinary Claude sign-in while skipping user hooks, plugins, MCP and
-     * project instructions. Bare mode uses different authentication; opaque
-     * extra flags could select a different provider or model universe. */
     modelDiscovery: !bare && extra.length === 0 ? {
       protocol: "claude-initialize" as const,
       command: () => ({ executable, args: [
@@ -129,13 +117,10 @@ export const claudeCode = (options?: {
           "--permission-prompt-tool", "stdio",
           ...(bare ? ["--bare"] : []),
           "--append-system-prompt-file", presence!,
-          /* How Claude Code takes skills: the skills root is a plugin root as it stands. */
           ...(carried === undefined ? [] : ["--plugin-dir", carried.root]),
           ...(wornModel === undefined ? [] : ["--model", wornModel]),
           ...(permissionMode === undefined ? [] : ["--permission-mode", permissionMode]),
           ...(wornEffort === undefined ? [] : ["--effort", wornEffort]),
-          /* A first launch names the session; a revive resumes the one the
-             program spoke through `resume`. */
           ...(named === undefined ? ["--session-id", crypto.randomUUID()] : ["--resume", named.sessionId]),
           ...extra,
         ],

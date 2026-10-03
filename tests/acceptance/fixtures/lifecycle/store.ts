@@ -16,7 +16,6 @@ export interface LifecycleStore {
   update<T>(change: (state: LifecycleState) => T | Promise<T>): Promise<T>
 }
 
-/** One activation owns this file. Updates are serialized and replace atomically. */
 export const lifecycleStore = (path: string): LifecycleStore => {
   let tail: Promise<unknown> = Promise.resolve()
   const read = async (): Promise<LifecycleState> => {

@@ -7,23 +7,13 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 
 export type StationActivationLifetime = {
   readonly handle: Tend
-  /** Internal owner for reads of this activation's authored program catalog. */
   readonly catalogScope: DaemonScope
-  /** The same activation's handle, running for the caller an action was
-   *  invoked by — what a `stations.load` from that action is authored as,
-   *  and what its mail is stamped with — and, for a `stations.start`, bound
-   *  to the program the person picked. */
   handleFor(actor: StationChangeAuthor, running: StationMailRun, start?: SessionStart): Tend
-  /** Install only in the writer's synchronous publication handoff. */
   install(): void
-  /** Start the prepared loop after the committed activation pin is saved. */
   start(): void
-  /** The complete, idempotent drain of this activation's resources. */
   retire(): Promise<void>
 }
 
-/** Construction and start preparation may refuse before publication. Once
- * prepared, the handle, managed scope, and loop have one lifetime owner. */
 export const prepareStationActivation = (options: {
   scope: DaemonScope
   stationId: string
@@ -40,8 +30,6 @@ export const prepareStationActivation = (options: {
   settings?: Parameters<typeof makeTendHandle>[0]["settings"]
   credentials?: Parameters<typeof makeTendHandle>[0]["credentials"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
-  /** Background work that begins with the started activation and drains
-   *  with it — forked on the activation's own scope, never detached. */
   startWork?: (scope: DaemonScope) => void
 }): StationActivationLifetime => {
   let installed = false
@@ -75,8 +63,6 @@ export const prepareStationActivation = (options: {
     scope.own(() => loop?.host.stop())
     start = loop?.prepareStart()
   } catch (error) {
-    // The parent scope joins this drain; a refused preparation leaves no
-    // custody behind for anyone to track.
     void scope.close()
     throw error
   }
@@ -90,8 +76,6 @@ export const prepareStationActivation = (options: {
       start?.()
       options.startWork?.(scope)
     },
-    // scope.close() is memoized before any teardown can reenter retire(), so
-    // every caller — including a reentrant teardown — observes one drain.
     retire: () => scope.close(),
   }
 }

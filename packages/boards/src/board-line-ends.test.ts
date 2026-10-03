@@ -3,12 +3,6 @@ import { describe, expect, test } from "bun:test"
 import { BOARD_PATH_WIDTH_DEFAULT, type BoardPoint, type BoardShape } from "./board-geometry"
 import { arrowHeadPoints, BOARD_DASH_PATTERN, boardDashArray, boardLineDrawing, headOutline, lineHeadsOf, type BoardDrawnHead } from "./board-line-ends"
 
-/**
- * The one head drawer (BD-58): each head's outline for a tip, a direction
- * and a stroke, the shaft stopping at the base of a closed head, the dash
- * in stroke widths — and an absent field drawing exactly what boards drew
- * before ends existed.
- */
 
 const near = (a: BoardPoint, b: BoardPoint) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-9
 const line = (ends: Partial<Extract<BoardShape, { kind: "line" }>> = {}): Extract<BoardShape, { kind: "line" }> => ({ id: "l", kind: "line", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, ...ends })
@@ -57,7 +51,6 @@ describe("headOutline", () => {
     for (const kind of ["arrow", "triangle", "diamond", "filled-diamond"] as const satisfies readonly BoardDrawnHead[]) {
       for (const direction of [{ x: 0, y: 1 }, { x: -1, y: 0 }, { x: Math.SQRT1_2, y: -Math.SQRT1_2 }]) {
         const head = headOutline(kind, tip, direction)
-        /* The tip is a corner, and every other corner lies behind it along the direction. */
         expect(head.points.some((point) => near(point, tip))).toBe(true)
         for (const point of head.points) {
           expect((tip.x - point.x) * direction.x + (tip.y - point.y) * direction.y).toBeGreaterThanOrEqual(-1e-9)
@@ -89,7 +82,6 @@ describe("boardLineDrawing", () => {
     expect(both.to?.points[0]).toEqual({ x: 100, y: 0 })
     const open = boardLineDrawing(line({ fromHead: "arrow", toHead: "arrow" }), straight)
     expect(open.shaft).toEqual(straight)
-    /* The `from` head points back along the route, out of its own end. */
     expect(open.from?.points).toEqual([{ x: 9, y: -4 }, { x: 0, y: 0 }, { x: 9, y: 4 }])
     const filled = boardLineDrawing(arrow({ toHead: "filled-diamond" }), straight)
     expect(filled.shaft).toEqual([{ x: 0, y: 0 }, { x: 84, y: 0 }])
@@ -98,15 +90,12 @@ describe("boardLineDrawing", () => {
   test("a closed head on a short final leg meets the shaft at its base", () => {
     const bent = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 10 }]
     const drawing = boardLineDrawing(arrow({ toHead: "diamond" }), bent)
-    /* The 10 px terminal leg cannot hold the 16 px head. The shaft takes a
-       direct final leg to its base instead of leaving a visible gap. */
     expect(drawing.shaft).toEqual([{ x: 0, y: 0 }, { x: 50, y: -6 }])
     expect(drawing.to?.points[0]).toEqual({ x: 50, y: 10 })
     expect(drawing.to?.base).toEqual({ x: 50, y: -6 })
     const from = boardLineDrawing(line({ fromHead: "diamond" }), [{ x: 0, y: 0 }, { x: 0, y: 10 }, { x: 50, y: 10 }])
     expect(from.from?.base).toEqual({ x: 0, y: 16 })
     expect(from.shaft).toEqual([{ x: 0, y: 16 }, { x: 50, y: 10 }])
-    /* A route shorter than the head keeps its start alone. */
     expect(boardLineDrawing(line({ toHead: "diamond" }), [{ x: 0, y: 0 }, { x: 5, y: 0 }]).shaft).toEqual([{ x: 0, y: 0 }])
   })
 

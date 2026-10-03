@@ -54,10 +54,6 @@ test("presentation validates explicit session identity without interpreting desk
  expect(validPresentation(presentation(42))).toBe(false)
 })
 
-/* L1: the section header wears what needs Brian under it — the amber dot
-   with a count beside the row count — and a section with nothing to ask
-   wears no dot. A landed session from another station is drawn under its
-   subject's row, nested, and opens its own desk. */
 test("the Backlog header counts what needs Brian under it, and a landed Workers row opens its own desk from under the ticket", () => {
   const opened: string[] = []
   const noop = () => {}
@@ -93,9 +89,6 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
   expect(opened).toEqual(["d:workers/session:b1"])
 })
 
-/* Session-owned stations: the row under its owner wears `word · title`; an
-   idle child joins its connector directly to the name without a silent dot.
-   Folding the owner folds them, as any children. */
 test("an owned station's idle child has no dot beside its connector and folds with the owner", () => {
   const opened: string[] = []
   const noop = () => {}

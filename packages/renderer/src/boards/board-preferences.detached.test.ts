@@ -42,7 +42,6 @@ describe("the windows carried out of the main one", () => {
       { subject: { kind: "boards", id: "ses_2.c9", boards: [{ sessionId: "ses_2", boardId: "c9" }] }, frame },
       { subject: { kind: "boards", id: "w3", boards: [{ sessionId: "s", boardId: "b" }] }, frame },
     ])
-    /* Told what it holds now, a window keeps its frame. */
     updateDetachedBoards("w1", [{ sessionId: "ses_2", boardId: "c1" }])
     expect(stored().detached[0]).toEqual({
       subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_2", boardId: "c1" }] },

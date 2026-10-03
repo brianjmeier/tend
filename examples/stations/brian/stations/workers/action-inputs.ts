@@ -6,8 +6,6 @@ import { delegateInput } from "./lib/delegation-inputs";
 
 export { delegateInput, inspectInput, modelsInput, stopTreeInput, workerIdInput, workspaceChoice, type DelegateInput } from "./lib/delegation-inputs";
 
-/* What each of the Workers verbs takes — the schemas the daemon shows an
-   agent and validates its input against (station.ts mounts them). */
 
 export const workerTranscriptInput = {
 	workerId: { type: "string", description: "The exact Worker session whose transcript this page reads." },
@@ -27,7 +25,6 @@ export const replyToWorkerInput = {
 	mode: { type: "string", optional: true, description: "A delivery mode chosen by the person's composer, such as the program's declared steer or follow-up mode; doubles cannot choose one." },
 } as const;
 
-/** The file actions' shared input (backend-contract.md): the whole identity. */
 export const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
 export const filesReadInput = {
 	...fileReference,
@@ -45,7 +42,6 @@ export const revealInput = {
 	revision: { type: "string", optional: true, description: "The saved revision you read, when you know it." },
 } as const;
 
-/** A New worker draft (lib/worker-drafts): started before its first word. */
 export const prestartInput = (profile: WorkflowProfile) => {
 	const { workspace, link } = delegateInput(profile);
 	return {
@@ -66,8 +62,6 @@ export const doneInput = {
 	pr: { type: "number", optional: true, description: "Your pull request's number, when the work is on one." },
 } as const;
 
-/* Brian, 2026-10-01: no all-optional input — ⌘K ran it bare. One required
-   name: how it names the Worker, and the id. */
 export const archiveInput = {
 	by: {
 		type: "string",
@@ -86,7 +80,6 @@ const ARCHIVE_NAMES: Record<InferActionInput<typeof archiveInput>["by"], (id: st
 	slot: (slot) => ({ slot }),
 };
 
-/** The one name an archive's input carries, in the shape the controller reads. */
 export const archiveNameOf = (input: InferActionInput<typeof archiveInput>): ArchiveName => ARCHIVE_NAMES[input.by](input.id);
 
 export const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
@@ -143,7 +136,6 @@ export const deleteInput = {
 
 export const proposalInput = { id: { type: "string", description: "The proposal's id, as Day named it." } } as const;
 
-/* ————— monitors (docs/worker-monitors.md): the four actions' inputs ————— */
 export const addMonitorInput = {
 	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
 	description: { type: "string", optional: true, description: "What it watches, in your own words." },

@@ -1,7 +1,3 @@
-/**
- * A station's settings file (`<station directory>/settings.json`) and the one
- * admission that turns it into the values the handle carries.
- */
 
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"

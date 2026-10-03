@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { readReference, selectExcerpt, revisionOf, EXCERPT_LIMIT, LINE_LIMIT, type Selection } from './file-reference'
 import { SOURCE_LIMIT, O_CLOEXEC, badComponent, loadPlatformLibrary, readFully, type FileReference, type RootReader } from './rooted-read'
 type Excerpt = { id: string; reference: FileReference; revision: string; selection: Selection; text: string; digest: string }
-// On-disk JSON bytes per entry, enforced identically when writing and reading back.
 const ENTRY_LIMIT = 256 * 1024
 const LOCK_EX = 2; const LOCK_NB = 4
 const SHA256 = /^[0-9a-f]{64}$/
@@ -34,13 +33,7 @@ function validateExcerpt(value: unknown): asserts value is Excerpt {
   const lines = value.text.split('\n')
   if (lineCount > LINE_LIMIT || lines.length !== lineCount ||
     (lineCount === 1 ? end.column - start.column !== value.text.length : end.column !== lines.at(-1)!.length)) return invalid()
-  // Source bytes are absent on reopen: well-formed provenance is not authenticated.
 }
-// Exactly one live owner per trusted, private store directory. Nonblocking flock
-// admission is exclusive across processes; synchronous calls serialize admissions.
-// Limits count on-disk JSON bytes, including metadata. No eviction. The directory
-// is trusted owner-only storage, not an attacker-controlled filesystem root.
-// The reusable lock inode is never unlinked; process exit releases the OS lock.
 export function openExcerptStore(directory: string, limits = { maxEntries: 128, maxBytes: 4 * 1024 * 1024 }) {
   const { maxEntries, maxBytes } = limits
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || !Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid capacity')
@@ -102,7 +95,6 @@ export function openExcerptStore(directory: string, limits = { maxEntries: 128, 
       count++; bytes += size
       const parent = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
       try { fsyncSync(parent) } finally { closeSync(parent) }
-      // Deliberate readback: the returned excerpt is what the store can actually reopen.
       return read(value.id)
     },
     close() { if (!closed) { closed = true; release() } },

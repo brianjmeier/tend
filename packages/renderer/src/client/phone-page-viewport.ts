@@ -1,4 +1,3 @@
-/** The system bars and display cutout around the page, in CSS pixels. */
 export type SystemBarInsets = {
   readonly top: number
   readonly right: number
@@ -6,15 +5,10 @@ export type SystemBarInsets = {
   readonly left: number
 }
 
-/** Where the bars stand now; null where the shell does not say. */
 export type ReadSystemBars = () => SystemBarInsets | null
 
 const SIDES = ["top", "right", "bottom", "left"] as const
 
-/** Android's WebView reports only the display cutout through
- *  `env(safe-area-inset-*)`, so a landscape page drawn edge to edge sits
- *  under the status bar and the gesture handle. The generated activity
- *  publishes the bars as `TendSystemBars.insets()`; any other host has none. */
 export const androidSystemBars = (view: Window): ReadSystemBars => () => {
   const bridge: unknown = Reflect.get(view, "TendSystemBars")
   if (typeof bridge !== "object" || bridge === null) return null
@@ -28,8 +22,6 @@ export const androidSystemBars = (view: Window): ReadSystemBars => () => {
   return { top: top!, right: right!, bottom: bottom!, left: left! }
 }
 
-/** Keep layout width stable while the visual viewport leaves room for the keyboard.
- * Board gestures stay on their own SVG; the surrounding page never magnifies. */
 export const installPhonePageViewport = (
   root: HTMLElement,
   page: Document,
@@ -44,8 +36,6 @@ export const installPhonePageViewport = (
     if (input === null || !root.contains(input) || !input.matches("input, textarea, [contenteditable=true]")) return
     const bounds = input.getBoundingClientRect()
     const visible = root.getBoundingClientRect()
-    // A very short landscape viewport cannot fit both chrome and an editor.
-    // Scroll only this page container; never pan the browser or transcript.
     if (bounds.bottom > visible.bottom) root.scrollTop += Math.ceil(bounds.bottom - visible.bottom)
     else if (bounds.top < visible.top) root.scrollTop -= Math.ceil(visible.top - bounds.top)
   }
@@ -67,8 +57,6 @@ export const installPhonePageViewport = (
     if (viewport !== undefined) {
       root.style.setProperty("--phone-layout-height", `${viewport.height}px`)
       root.style.setProperty("--phone-layout-top", `${viewport.offsetTop}px`)
-      // Below this, preserve enough layout for the chrome and editor and let
-      // the root scroll, instead of collapsing the conversation to zero height.
       root.style.setProperty("--phone-layout-min-height", "240px")
     }
     scheduleReveal()

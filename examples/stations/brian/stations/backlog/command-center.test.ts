@@ -1,12 +1,3 @@
-/**
- * The Backlog's own ⌘K: the ruled sections in order — Needs you only while
- * something needs Brian · Filters, one section per clause with `or` between
- * them · This ticket over the highlighted row · Page · Jump to — typing
- * narrowing all of them, a filter word opening its values inline, and every
- * filter choice a `filters` dispatch that narrows its one clause and carries
- * the others as they stood, so the daemon saves it and the next read is
- * narrower.
- */
 
 import { describe, expect, test } from "bun:test"
 

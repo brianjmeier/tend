@@ -1,4 +1,3 @@
-/** Isolated real BoardCanvas viewport for the BD-56 evidence screenshots. */
 import "../../../../packages/kit/src/design-system.css"
 import { createRoot } from "react-dom/client"
 import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/board-geometry"

@@ -1,10 +1,3 @@
-/** The crash-visible boundaries of one remote active-pair replacement.
- *
- * Each method is one separately acknowledged remote transaction step. A lost
- * SSH channel can therefore leave state only between these named boundaries;
- * the next locked recovery pass inventories that state before this sequence is
- * attempted again.
- */
 export type ActivePairCandidateStage = {
   prepareGeneration(): Promise<void>
   writeManifestTemporary(): Promise<void>
@@ -23,7 +16,6 @@ export type ActivePairTransaction = ActivePairCandidateTransaction & {
   cleanPrevious(): Promise<void>
 }
 
-/** Only a pre-start activation failure permits predecessor restoration. */
 export type ActivePairActivationFailure =
   Readonly<{ phase: "activation"; cause: unknown }>
 
@@ -42,7 +34,6 @@ export type HealthCheckedActivePairResult = Readonly<{
   maintenanceFailure?: unknown
 }>
 
-/** Publish a complete candidate without changing the standing active pair. */
 export const stageActivePairCandidate = async (
   transaction: ActivePairCandidateStage,
 ): Promise<void> => {
@@ -51,7 +42,6 @@ export const stageActivePairCandidate = async (
   await transaction.publishManifest()
 }
 
-/** Cross the availability boundary while retaining predecessor custody. */
 export const activateActivePairCandidate = async (
   transaction: ActivePairCandidateActivation,
 ): Promise<void> => {
@@ -59,7 +49,6 @@ export const activateActivePairCandidate = async (
   await transaction.promoteGeneration()
 }
 
-/** Publish a candidate while retaining the predecessor as rollback custody. */
 export const prepareActivePairCandidate = async (
   transaction: ActivePairCandidateTransaction,
 ): Promise<void> => {
@@ -67,7 +56,6 @@ export const prepareActivePairCandidate = async (
   await activateActivePairCandidate(transaction)
 }
 
-/** Existing all-at-once path retained until its caller moves to health commit. */
 export const runActivePairTransaction = async (
   transaction: ActivePairTransaction,
 ): Promise<void> => {
@@ -75,7 +63,6 @@ export const runActivePairTransaction = async (
   await transaction.cleanPrevious()
 }
 
-/** Cross one staged generation's availability boundary with explicit start custody. */
 export const runHealthCheckedActivePairActivation = async <StartReceipt>(
   transaction: HealthCheckedActivePairActivation<StartReceipt>,
 ): Promise<HealthCheckedActivePairResult> => {
@@ -92,9 +79,6 @@ export const runHealthCheckedActivePairActivation = async <StartReceipt>(
     }
     throw primaryFailure
   }
-  /* An unacknowledged marker may already be durable. Once its write is
-     attempted, neither start ambiguity nor failed health permits old bytes
-     to run against the candidate's potentially newer state document. */
   await transaction.markStartIntent()
   const receipt = await transaction.startCandidate()
   await transaction.proveCandidate(receipt)

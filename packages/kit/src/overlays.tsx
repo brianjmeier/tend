@@ -1,9 +1,3 @@
-/**
- * What floats: the ⋯ menu, the ⌘K palette, and the three undrawn pieces
- * built from h8 — banner (icon · sentence · Retry), toast (a refusal, 4s)
- * and confirm (Kill, Archive all resting, revoke a device). Values from
- * gen_s2kit.py menu / pal and gen_s2.py palette.
- */
 
 import { createPortal } from "react-dom"
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
@@ -17,9 +11,7 @@ import { FOCUS_RING, IconButton, Kbd, Press, StateDot, type DotState } from "./p
 import { useScreen, useWantsMotion } from "./screen"
 import { TimeLeft } from "./time-left"
 
-/* ——— menu ——— */
 
-/** Where a menu's focus lands as it opens: its first enabled row. */
 const MENU_ITEM = "[role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio']"
 
 /** A rule between two groups of verbs (R9): 1px of line, 4px of air. Never
@@ -64,7 +56,6 @@ export type MenuPicks = {
   readonly onPick: (values: readonly string[]) => void
 }
 
-/** The picks a picks row holds while its menu stands: toggled in place, read in the options' order. */
 export function usePicks(picks: MenuPicks) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const toggle = (value: string) =>
@@ -91,17 +82,8 @@ const MENU_ROW =
 
 const SUBMENU_WIDTH = 180
 
-/** The air a floating menu keeps from the window's edges. */
 const VIEWPORT_AIR = 8
 
-/**
- * Wherever the shell hung a floating box, it stays in view (ledger 270;
- * 285 #27–#28): past the right edge it slides left, past the bottom it
- * slides up — 8px of air. Measured before every paint, so a new place with
- * the same rows still clamps, and again when the window resizes under a
- * standing menu. The transform the shift draws is subtracted from the
- * measure, so the answer converges in one pass.
- */
 function useInView(box: RefObject<HTMLElement | null>) {
   const [shift, setShift] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 })
   const held = useRef(shift)
@@ -127,11 +109,6 @@ function useInView(box: RefObject<HTMLElement | null>) {
   }
 }
 
-/** The submenu's options — one open at a time, so it keeps its own clamp
- *  and its own keys. ↑↓ walk the options from the chosen one (wrapping),
- *  Esc closes only the submenu (a second Esc reaches the menu's dismiss);
- *  both heard first at the window, before any dismiss on the document
- *  (ledger 215 #3). */
 function Submenu({
   label,
   side,
@@ -150,12 +127,10 @@ function Submenu({
   const box = useRef<HTMLDivElement | null>(null)
   const inView = useInView(box)
   const optionButtons = () => [...(box.current?.querySelectorAll<HTMLElement>("[role='menuitemradio']") ?? [])]
-  /* Focus lands on the chosen option, so the walk starts where the value is. */
   useEffect(() => {
     const buttons = optionButtons()
     const chosen = options.findIndex((option) => option.value === value)
     ;(buttons[Math.max(0, chosen)] ?? buttons[0])?.focus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -209,7 +184,6 @@ function Submenu({
   )
 }
 
-/** A picks row on the desktop menu: label · how many picked · chevron, and beside it the options that check in place and the verb that takes them. */
 function PicksRow({ item, picks, highlighted, open, onOpen }: { readonly item: MenuItem; readonly picks: MenuPicks; readonly highlighted: boolean; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
   const { picked, toggle, values, word } = usePicks(picks)
   return (
@@ -245,9 +219,6 @@ function PicksRow({ item, picks, highlighted, open, onOpen }: { readonly item: M
   )
 }
 
-/** G20's choice row: label · the current word · chevron, and its submenu
- *  beside the row — to the right, or to the LEFT when the menu sits at the
- *  window's right edge (the station ⋯ does) and the submenu would leave it. */
 function ChoiceRow({
   item,
   choice,
@@ -271,7 +242,6 @@ function ChoiceRow({
     setSide(rect !== undefined && rect.right + 4 + SUBMENU_WIDTH > room ? "left" : "right")
     onOpen(!open)
   }
-  /* Esc hands focus back to the row it opened from. */
   const close = useCallback(() => {
     onOpen(false)
     row.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus()
@@ -301,12 +271,10 @@ function ChoiceRow({
   )
 }
 
-/** The rule between two groups (R9). */
 function MenuRule({ className }: { readonly className: string }) {
   return <div role="separator" aria-orientation="horizontal" className={cx("my-1 h-px bg-line", className)} />
 }
 
-/** G20's switch: accent track on, line-strong off, a 12px knob. */
 export function MenuSwitch({ on }: { readonly on: boolean }) {
   return (
     <span
@@ -324,7 +292,6 @@ export function MenuSwitch({ on }: { readonly on: boolean }) {
   )
 }
 
-/** The phone's switch (page 5 G5): 40×24, the same tokens. */
 function SheetSwitch({ on }: { readonly on: boolean }) {
   return (
     <span aria-hidden="true" data-switch={on ? "on" : "off"} className={cx("relative inline-block h-6 w-10 flex-none rounded-[12px]", on ? "bg-accent" : "bg-line-strong")}>
@@ -335,13 +302,6 @@ function SheetSwitch({ on }: { readonly on: boolean }) {
 
 const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-5 text-left text-[15px] enabled:active:bg-hover disabled:cursor-default disabled:opacity-40"
 
-/** The phone's bottom sheet, bare (h7: on the phone every menu is one): a
- *  scrim, the handle, and the surface the rows stand in, speaking the
- *  overlay contract (use-dismiss) — focus in on its first row, Tab kept
- *  inside, focus back to what opened it. The scrim is outside whatever
- *  hangs the sheet, and `[data-menu-sheet]` is how a hanger tells a press
- *  on the sheet from one beside it. `MenuSheet` stands its rows in it; so
- *  does the program picker, whose rows are its own. */
 export function SheetFrame({ label, autoFocus, children }: { readonly label?: string; readonly autoFocus: boolean; readonly children: ReactNode }) {
   const root = useRef<HTMLDivElement | null>(null)
   const onKeyDown = useOverlayFocus(root, { into: MENU_ITEM, enabled: autoFocus })
@@ -354,8 +314,6 @@ export function SheetFrame({ label, autoFocus, children }: { readonly label?: st
         aria-label={label}
         data-menu-sheet=""
         onKeyDown={onKeyDown}
-        /* Never taller than the screen less a band of scrim: past that the
-           rows scroll under the handle (ledger 285 #29). */
         className="fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] overflow-y-auto rounded-t-[16px] bg-surface pb-[calc(24px+env(safe-area-inset-bottom))] pt-[6px] shadow-pop"
       >
         <span aria-hidden="true" className="mx-auto mb-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" />
@@ -365,7 +323,6 @@ export function SheetFrame({ label, autoFocus, children }: { readonly label?: st
   )
 }
 
-/** A picks row's options in the sheet: each checks in place, the verb takes every one picked. */
 function SheetPicks({ label, picks, onDone }: { readonly label: string; readonly picks: MenuPicks; readonly onDone: () => void }) {
   const { picked, toggle, values } = usePicks(picks)
   return (
@@ -390,14 +347,8 @@ function SheetPicks({ label, picks, onDone }: { readonly label: string; readonly
   )
 }
 
-/** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
- *  station ⋯ becomes a sheet-style menu'): the frame above, an optional
- *  header (icon · title · fact), 48px rows; a choice row opens its options
- *  in place. */
 export function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuEntry[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
   const [choosing, setChoosing] = useState<MenuItem | null>(null)
-  /* The one row whose options stand open, narrowed off the state so the
-     options branch below never has to assert them back. */
   const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
   const picker = choosing === null || choosing.picks === undefined ? null : { label: choosing.label, picks: choosing.picks }
   return (
@@ -497,32 +448,18 @@ export function Menu({
   className,
 }: {
   readonly items: readonly MenuEntry[]
-  /** The highlighted row (keyboard or pointer). */
   readonly active?: number
   readonly width?: number
-  /** The phone's sheet header (icon · name · machine). */
   readonly title?: MenuTitle
-  /** What the menu is about, for assistive tech — the sheet's title word
-   *  when there is one; a menu with neither announces as a bare menu. */
   readonly label?: string
-  /** The overlay contract (use-dismiss): the menu takes focus on its first
-   *  row as it opens, keeps Tab inside, and hands focus back to whatever
-   *  opened it when it closes. False draws a menu at rest (the design
-   *  sheet) that neither takes nor returns focus. */
   readonly autoFocus?: boolean
   readonly className?: string
 }) {
-  /* The one open submenu, by its row's label. */
   const [openChoice, setOpenChoice] = useState<number | null>(null)
-  /* On the phone every menu is a bottom sheet (h7) — the same rows. */
   const phone = useScreen().kind === "phone"
-  /* Wherever the shell hung it, the menu stays in view (ledger 270). */
   const root = useRef<HTMLDivElement | null>(null)
   const inView = useInView(root)
   const onKeyDown = useOverlayFocus(root, { into: MENU_ITEM, enabled: autoFocus && !phone })
-  /* A bottom sheet is `fixed`; inside a transformed ancestor (the strip's
-     centred toolbar) `fixed` resolves against that box and the sheet paints
-     under the strip — so the sheet leaves for the body (ledger 283). */
   if (phone) {
     const sheet = <MenuSheet items={items} title={title} label={label} autoFocus={autoFocus} />
     return typeof document === "undefined" ? sheet : createPortal(sheet, document.body)
@@ -601,7 +538,6 @@ export function Menu({
   )
 }
 
-/* ——— palette ——— */
 
 export type PaletteRowProps = {
   /** The option's element id (aria-activedescendant on the field). */
@@ -623,7 +559,6 @@ export type PaletteRowProps = {
   readonly onHover?: () => void
 }
 
-/** A press on a row leaves the field's focus where it is: a row whose select keeps the palette open (a checked choice) still answers Esc and the next typed letter. */
 const keepFieldFocus = (event: MouseEvent<HTMLElement>) => event.preventDefault()
 
 export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
@@ -673,9 +608,9 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
       <span className="text-muted">
         <Icon name={icon} size={size === "shell" ? 15 : 14} />
       </span>
-      {/* The label is the row's name and gives way last: a long sub (a
-          path, a line of code) is what shortens, up to the label's own
-          three quarters. */}
+      {
+
+}
       <span className={cx("max-w-[75%] shrink-0 truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}>{label}</span>
       {state === undefined ? null : <StateDot state={state} size={6} />}
       {sub === undefined ? null : <span className="min-w-0 truncate text-meta text-faint">{sub}</span>}
@@ -711,27 +646,18 @@ export function Palette({
   readonly placeholder?: string
   readonly query: string
   readonly onQuery?: (query: string) => void
-  /** The field's keys, captured: ↑↓ ↵ ⌘↵ Esc are the shell's. */
   readonly onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   readonly sections: readonly PaletteSection[]
-  /** The key hints line under the rows. */
   readonly foot?: ReactNode
-  /** Optional selected-result content; the kit knows no domain fields. */
   readonly preview?: ReactNode
   readonly width?: number
-  /** shell = the ⌘K geometry on page 1 (48px head, 15px, 36px rows);
-   *  phone = the full-screen search with Cancel (page 3 M6). */
   readonly size?: "sheet" | "shell" | "phone"
-  /** The phone's Cancel. */
   readonly onCancel?: () => void
   readonly className?: string
 }) {
   const filled = sections.filter((section) => section.rows.length > 0)
   const shell = size === "shell"
   const listId = useId()
-  /* The overlay contract (use-dismiss): the field takes focus, Tab stays
-     inside, focus returns to what opened ⌘K. The page-2 sheet's palette
-     (size sheet) is drawn at rest and takes none. */
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, { into: "input", enabled: size !== "sheet" })
   const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
@@ -815,9 +741,6 @@ export function Palette({
           aria-autocomplete="list"
           aria-activedescendant={activeId}
           autoFocus={shell}
-          /* A query, not prose (CK-05): the webview's autocorrect bubble and
-             its capitalisation stay off, or "review" becomes "Review" and the
-             matches change under the typist. The phone field above says the same. */
           autoCorrect="off"
           autoCapitalize="off"
           autoComplete="off"
@@ -828,7 +751,6 @@ export function Palette({
           )}
           value={query}
           placeholder={placeholder}
-          /* onInput fires where React's delegated onChange does not (the ui test-dom). */
           onInput={(event) => onQuery?.((event.target as HTMLInputElement).value)}
           onKeyDownCapture={onKeyDown}
         />
@@ -861,7 +783,6 @@ export function Palette({
   )
 }
 
-/* ——— h8: one banner row at the top of the pane; never a red heading ——— */
 
 export function Banner({
   tone = "warn",
@@ -874,13 +795,8 @@ export function Banner({
   readonly tone?: "warn" | "lost"
   readonly children: ReactNode
   readonly onRetry?: () => void
-  /** The state is in motion (reconnecting, provisioning): the XS leaf is in
-   *  the wind, in the word's amber; still once the state has stopped. */
   readonly busy?: boolean
-  /** Folded detail — the compiler line, the two versions. */
   readonly detail?: ReactNode
-  /** The sentence behind the word, as the row's tooltip (h1: the row
-   *  prints data, never the explanation). */
   readonly title?: string
 }) {
   return (
@@ -907,23 +823,12 @@ export function Banner({
   )
 }
 
-/* ——— h8: refusals from verbs = toast (4s) with the reason ——— */
 
-/**
- * The pill: never wider than the window less 16px a side (UX-19), so a
- * long refusal — a revive's, in the program's own words — wraps onto as
- * many 20px lines as it needs and stays centred, the icon beside the first
- * line; a one-line toast is the same 32px pill as before. `w-max` sizes
- * the pill to its words up to the cap (a fixed box at `left-1/2` would
- * otherwise shrink to the half window it can see), and `wrap-anywhere`
- * breaks a token the window cannot hold (a path, an id).
- */
 const TOAST_PILL =
   "flex w-max overflow-hidden max-w-[calc(100%-32px)] min-h-8 items-start gap-[10px] rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
 
 const TOAST_TONE = { error: "text-red", warning: "text-amber", info: "text-faint" } as const
 
-/** How long a refusal's toast stands before its caller lets it go, ms. */
 export const TOAST_MS = 4_000
 
 export function Toast({
@@ -934,12 +839,7 @@ export function Toast({
 }: {
   readonly children: ReactNode
   readonly tone?: "info" | "warning" | "error"
-  /** Drawn in flow, at rest (the design sheet), instead of floating over
-   *  the window's foot. */
   readonly rest?: boolean
-  /** How long its caller lets it stand from when it is drawn, ms: a
-   *  hairline along its foot shrinks over it. Null: it stands until its
-   *  caller lets it go, with no hairline. */
   readonly standsMs: number | null
 }) {
   const timers = useTimers()
@@ -965,10 +865,7 @@ export function Toast({
   )
 }
 
-/* ——— a suggestion: bottom-right, one press with its glyph, gone by itself ——— */
 
-/** The slide out (design-system.css `tend-suggestion-out`): the last slice
- *  of the stand, so the caller's ttl is the whole of it. */
 export const SUGGESTION_LEAVE_MS = 160
 
 export function Suggestion({
@@ -982,27 +879,16 @@ export function Suggestion({
 }: {
   readonly children: ReactNode
   readonly action: { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
-  /** The card is gone: after its ttl, after the x, and after the press —
-   *  the caller lets go of it here, never in `onPress`. */
   readonly onDismiss: () => void
-  /** How long it stands unattended, ms; the pointer over it holds it, and
-   *  the hairline along its foot shrinks over what is left. Null: it
-   *  stands until pressed or dismissed, with no bar. */
   readonly ttl?: number | null
-  /** Drawn in its container's flow instead of floating at the corner, so
-   *  a caller can stack several. */
   readonly rest?: boolean
-  /** The press runs and the card keeps standing: only the x lets it go. */
   readonly staysOnPress?: boolean
-  /** The x's word, in its tooltip and to a screen reader. */
   readonly dismissLabel?: string
 }) {
   const animated = useWantsMotion()
-  /* The stand and the slide out run on the kit's timers (clock.ts). */
   const timers = useTimers()
   const [isLeaving, setLeaving] = useState(false)
   const [isHovered, setHovered] = useState(false)
-  /* Each time the pointer leaves, the stand starts over. */
   const [startedAt, setStartedAt] = useState(() => timers.now())
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
@@ -1045,7 +931,6 @@ export function Suggestion({
   )
 }
 
-/* ——— h8: Kill, Archive all resting, revoke a device ——— */
 
 export function Confirm({
   title,
@@ -1062,9 +947,6 @@ export function Confirm({
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
-  /* The overlay contract (use-dismiss): focus lands on Cancel, Tab stays
-     between the two presses, focus returns to the invoker; Esc cancels
-     (h3: Esc closes a dialog first). */
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, { into: "button" })
   return (

@@ -1,8 +1,3 @@
-/**
- * Files dragged over a surface: whether the drop target stands, and the
- * handlers that keep it honest. Enter and leave fire for every child the
- * pointer crosses, so the target counts them rather than trusting the last.
- */
 
 import { useRef, useState, type DragEvent } from "react"
 

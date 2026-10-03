@@ -1,10 +1,3 @@
-/**
- * `stations.repair` (ST-19): Fix with an agent. Hosting composes the brief
- * from what the daemon already knows — no station code runs — and the
- * user's own spawn opens a conversation in the station's directory: under
- * the station's id when it runs, or under its `dir:<name>` record when it
- * never evaluated, where hosting lends the daemon's repair program.
- */
 
 import type { SessionHost } from "../sessions/session-host"
 import type { StationHost } from "./station-hosting"

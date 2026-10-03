@@ -30,8 +30,6 @@ const actualChild = (input: ChildSpawn) => Bun.spawn([input.executable, ...input
   cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
 })
 const flatten = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(flatten) : [error]
-/** The fixture's note on disk, once it has words: a file is created
- *  before its bytes land, so an empty read is not yet the note. */
 const waitFile = async (path: string) => {
   const deadline = Date.now() + 5_000
   for (;;) {
@@ -50,7 +48,6 @@ const gone = async (pid: number) => {
   return true
 }
 
-/** Collects frames and answers the first one a predicate accepts. */
 const frameCollector = (child: NdjsonChild) => collector<unknown>(listener => child.frames(listener), "frame")
 const pongOf = (id: string) => (frame: unknown) => (frame as { pong?: string }).pong === id
 
@@ -78,16 +75,12 @@ describe("the child owner's clock", () => {
     expect(clock.pending()).toEqual([250])
     clock.advance(250)
     expect(await result).toEqual({ before: 0, after: 250, elapsed: 250 })
-    /* Wall time is only the default reading. */
     expect(Math.abs(clockOf(clock.timers).unsafeCurrentTimeMillis() - Date.now())).toBeLessThan(1_000)
   })
 })
 
 describe("the ndjson child owner", () => {
   test("frames are fanned out in order, replay whole to the first subscriber, and survive a throwing listener", async () => {
-    /* A child whose output the test serves line by line: the owner asks for
-       the next chunk only once it has parsed and held the last, so the
-       fourth ask proves all three are held — no real time waited. */
     const encoder = new TextEncoder()
     const lines = [{ pong: "one" }, { said: "two" }, { pong: "three" }].map(frame => `${JSON.stringify(frame)}\n`)
     const held = Promise.withResolvers<void>()
@@ -107,13 +100,11 @@ describe("the ndjson child owner", () => {
       }),
     })
     children.push(child)
-    /* Nothing subscribed yet: the frames wait for the first listener. */
     await held.promise
     const replayed: unknown[] = []
     const dispose = child.frames(frame => replayed.push(frame))
     dispose()
     expect(replayed).toEqual([{ pong: "one" }, { said: "two" }, { pong: "three" }])
-    /* A live child: a throwing listener does not starve the next one. */
     const live = await spawnChild(commandFor(fixtureDirectory("tend-child-listeners-")), { scope: runtime.scope("services") })
     children.push(live)
     const good: unknown[] = []
@@ -199,9 +190,6 @@ describe("the ndjson child owner", () => {
   })
 
   test("`ended` reads the tail again: last words still in the pipe when the exit was observed are not lost", async () => {
-    /* stderr is held behind a gate the test opens only after the exit has
-       been observed, so the snapshot on `exited` provably predates the
-       program's last words and `ended` provably carries them. */
     const gate = Promise.withResolvers<void>()
     let processChild!: ReturnType<typeof actualChild>
     const child = await spawnChild(commandFor(fixtureDirectory("tend-child-last-words-")), { scope: runtime.scope("services"), spawn: input => {
@@ -249,13 +237,11 @@ describe("the ndjson child owner", () => {
     children.push(child)
     child.write({ do: "exit" })
     const observed = await child.exited
-    /* The pipe never drains: the bound passes on injected time and the snapshot stands. */
     const bounded = drainedExit(child, observed, { timers: clock.timers, drainBoundMs: 5_000 })
     await clock.whenPending(pending => pending.length > 0)
     expect(clock.pending()).toEqual([5_000])
     clock.advance(5_000)
     expect(await bounded).toBe(observed)
-    /* The pipe drains: the last words answer and the timer is released. */
     const drained = drainedExit(child, observed, { timers: clock.timers, drainBoundMs: 5_000 })
     gate.resolve()
     expect(await drained).toEqual({ code: 3, stderrTail: "fixture exit\n" })
@@ -264,9 +250,6 @@ describe("the ndjson child owner", () => {
   })
 
   test("a write that finds the pipe already broken is the child's death, not a failure of its own", async () => {
-    /* The exit observation is gated, so the write provably lands after the
-       process is gone and before its exit is observed: the race a loaded
-       machine runs at the probe. */
     const gate = Promise.withResolvers<void>()
     let processChild!: ReturnType<typeof actualChild>
     const child = await spawnChild({ executable: process.execPath, args: ["-e", "process.stderr.write('gone'); process.exit(5)"] }, {
@@ -318,7 +301,6 @@ describe("the ndjson child owner", () => {
     const child = await spawnChild(commandFor(fixtureDirectory("tend-child-drain-bound-")), {
       scope: local.scope("services"), timers: clock.timers, now: clock.now, drainBoundMs: 40,
       report: (message, error) => { reports.push([message, error]); reported.resolve() },
-      /* A child that ignores its kill and never reports an exit. */
       spawn: input => {
         processChild = actualChild(input)
         return { stdout: processChild.stdout, stderr: processChild.stderr, stdin: processChild.stdin, kill: () => {}, exited: exited.promise }
@@ -330,7 +312,6 @@ describe("the ndjson child owner", () => {
     await clock.whenPending(pending => pending.includes(40))
     expect(reports).toEqual([])
     clock.advance(40)
-    /* The diagnosis is heard when it is reported, never waited out. */
     await reported.promise
     expect(reports[0]![0]).toContain("did not exit within the drain bound")
     expect(reports[0]![1]).toBeInstanceOf(ForeignWorkUnjoinedError)
@@ -451,7 +432,6 @@ describe("the ndjson child owner", () => {
     expect(processChild.stderr.locked).toBe(false)
   })
 
-  /* CS-08: the child and what it starts are one process group. */
   const fakeLedger = () => {
     const recorded: number[] = []
     let forgotten = 0
@@ -476,8 +456,6 @@ describe("the ndjson child owner", () => {
       expect(alive(loop)).toBe(true)
       expect(notes.recorded).toEqual([pid])
       expect(notes.forgotten()).toBe(0)
-      /* The grace runs on the manual clock, but a signalled group needs real
-         time to be reaped before a poll can find it gone. */
       await driven(clock, child.close(), { pauseMs: 25 })
       expect(await gone(pid)).toBe(true)
       expect(await gone(loop)).toBe(true)
@@ -493,9 +471,6 @@ describe("the ndjson child owner", () => {
     const recording = Promise.withResolvers<void>()
     const releaseRecord = Promise.withResolvers<void>()
     let hasLanded = false
-    /* A ledger whose write is held open. The child exits on its own, which
-       closes its scope and retires its group while the note is still being
-       written: a forget that ran then would leave the late note standing. */
     const ledger = {
       record: async (_pgid: number) => { order.push("record"); recording.resolve(); await releaseRecord.promise; hasLanded = true; order.push("recorded") },
       forget: async () => { order.push(hasLanded ? "forget" : "forget before the note landed") },
@@ -509,7 +484,6 @@ describe("the ndjson child owner", () => {
     try {
       await recording.promise
       await processChild.exited
-      /* Real time for the self-close to reach the note, were it not held. */
       await Bun.sleep(200)
       releaseRecord.resolve()
       const child = await spawning
@@ -531,11 +505,9 @@ describe("the ndjson child owner", () => {
       scope: local.scope("services"), timers: clock.timers, now: clock.now,
       report: (message, error) => reports.push([message, error]),
       spawn: input => processChild = actualChild(input),
-      /* A host whose signals reach the child but whose group never empties —
-         the shape of a member the daemon may not signal. */
       processGroup: { ledger: notes.ledger, budget: { termGraceMs: 60, killGraceMs: 60 }, signals: { signal: (pgid, signal) => {
         expect(pgid).toBe(processChild.pid)
-        if (signal !== 0) { sent.push(String(signal)); try { process.kill(pgid, signal) } catch { /* already gone */ } }
+        if (signal !== 0) { sent.push(String(signal)); try { process.kill(pgid, signal) } catch {  } }
         return true
       } } },
     })
@@ -546,7 +518,6 @@ describe("the ndjson child owner", () => {
       expect(reports.map(([message]) => message).some(message => message.includes("survived SIGKILL"))).toBe(true)
       expect(notes.recorded).toEqual([processChild.pid])
       expect(notes.forgotten()).toBe(0)
-      /* The whole budget ran on the manual clock: TERM grace, then KILL grace. */
       expect(clock.now()).toBeGreaterThanOrEqual(120)
     } finally {
       if (alive(processChild.pid)) process.kill(processChild.pid, 9)

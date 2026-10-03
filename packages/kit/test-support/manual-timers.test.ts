@@ -1,8 +1,3 @@
-/**
- * The manual clock the kit's tests step: what it runs, in what order, at
- * what stamp — the contract every test that stands it over a tree relies
- * on.
- */
 
 import { describe, expect, test } from "bun:test"
 

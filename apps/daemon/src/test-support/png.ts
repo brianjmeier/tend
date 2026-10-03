@@ -1,4 +1,3 @@
-/** Decode the bounded RGBA PNGs produced by the rasterizer for pixel tests. */
 import { inflateSync } from "node:zlib"
 export const readPng = (data: string) => {
   const png = Buffer.from(data, "base64")

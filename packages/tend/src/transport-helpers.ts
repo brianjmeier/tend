@@ -1,11 +1,3 @@
-/**
- * What the shipped transport adapters share (`pi-transport.ts`,
- * `claude-code-transport.ts`, `codex-transport.ts`, `opencode-transport.ts`):
- * the tolerant readers of a program's frames, the one tool-part builder,
- * the token formatting a station chip prints, and the transcript pager
- * every adapter's `select` is. No program's word lives here — an adapter
- * owns its vocabulary, this module owns only the shapes Tend reads into.
- */
 
 import type {
   ChildTransport,
@@ -29,7 +21,6 @@ export const stringOf = (value: unknown): string | undefined => (typeof value ==
 
 export const numberOf = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined)
 
-/** The window a limit names when the program's frame names none. */
 export const UNNAMED_LIMIT_WINDOW = "usage"
 
 const LATEST_EPOCH_SECONDS = 8_640_000_000_000
@@ -48,8 +39,6 @@ const limitDetailOf = (program: string, window: string, facts: UsageLimitFacts):
   return `${program}'s ${window} limit is ${Math.round(facts.utilization * 100)}% used.`
 }
 
-/** A usage limit as Tend carries it, from the facts a program's frame
- *  states: the reset moment in epoch seconds becomes an ISO string. */
 export const usageLimitOf = (program: string, window: string, facts: UsageLimitFacts): UsageLimit => {
   const seconds = facts.resetsAtSeconds
   const isResetKnown = seconds !== undefined && Math.abs(seconds) <= LATEST_EPOCH_SECONDS
@@ -65,7 +54,6 @@ export const usageLimitOf = (program: string, window: string, facts: UsageLimitF
 export const withoutKey = <Value>(record: Readonly<Record<string, Value>>, key: string): Record<string, Value> =>
   Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key))
 
-/** The text of a content block list (its `text` blocks, joined), or of a string. */
 export const textBlocksOf = (content: unknown): string => {
   if (typeof content === "string") return content
   if (!Array.isArray(content)) return ""
@@ -75,7 +63,6 @@ export const textBlocksOf = (content: unknown): string => {
 const compactNumber = (value: number): string =>
   Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, "")
 
-/** '41.2k', '1m' — a token count as a status line prints it. */
 export const tokensOf = (count: number): string => {
   if (count >= 1_000_000) return `${compactNumber(Math.round(count / 100_000) / 10)}m`
   if (count >= 1000) return `${compactNumber(Math.round(count / 100) / 10)}k`
@@ -84,8 +71,6 @@ export const tokensOf = (count: number): string => {
 
 export type ToolPart = Extract<ConversationPart, { kind: "tool" }>
 
-/** One tool part, however much of it is known yet: paint-time (no output),
- *  a cumulative partial (output, no detail), or the tool's close (both). */
 export const toolBody = (
   callId: string,
   name: string,
@@ -104,9 +89,6 @@ export const toolBody = (
 
 type TranscriptSelect = NonNullable<ChildTransport["transcript"]>["select"]
 
-/** The transcript pager over a reading of the file's lines as rows: the
- *  page after the cursor (the start without one), and the next cursor when
- *  rows remain. */
 export const selectOf = (rowsOf: (lines: readonly unknown[]) => readonly { item: ConversationItem; cursor: string }[]): TranscriptSelect =>
   (lines, page) => {
     const rows = rowsOf(lines)
@@ -115,13 +97,7 @@ export const selectOf = (rowsOf: (lines: readonly unknown[]) => readonly { item:
     return { items, ...(rows.length > from + items.length && items.length > 0 ? { next: items[items.length - 1]!.cursor } : {}) }
   }
 
-// ---------------------------------------------------------------------------
-// MCP elicitations — one reading for every program that relays them.
-// ---------------------------------------------------------------------------
 
-/** One field of an elicitation form, as the answer needs it back: its key
- *  in the content object, the value's type, and whether the server needs
- *  it. `options` are the exact values an enum takes. */
 type ElicitedField = {
   readonly key: string
   readonly type: "string" | "number" | "integer" | "boolean" | "enum" | "enums"
@@ -129,18 +105,11 @@ type ElicitedField = {
   readonly options?: readonly string[]
 }
 
-/** What an elicitation ask remembers in its `detail`, under `elicitation`,
- *  so an answer given after a restart or from a phone encodes exactly as
- *  one given live. */
 type ElicitationMemory =
   | { readonly mode: "form"; readonly fields: readonly ElicitedField[] }
   | { readonly mode: "url" }
   | { readonly mode: "unrenderable" }
 
-/** An MCP elicitation as its program relays it: which server asks, its
- *  words, and either a form's JSON Schema or an address to open. `mode` is
- *  the program's own word — `form` (and the variants a program marks as
- *  forms), `url`, or one a later protocol adds. */
 export type Elicitation = {
   readonly requestId: string
   readonly server: string
@@ -150,11 +119,9 @@ export type Elicitation = {
   readonly schema?: unknown
   readonly url?: string
   readonly title?: string
-  /** The adapter's own request memory, kept whole in the ask's `detail`. */
   readonly detail: Record<string, unknown>
 }
 
-/** The MCP answer: the program relays it to the server unchanged. */
 export type ElicitationResult = {
   readonly action: "accept" | "decline" | "cancel"
   readonly content?: Readonly<Record<string, unknown>>
@@ -172,8 +139,6 @@ type FieldAsk = {
   readonly question: ConversationQuestion
 }
 
-/** An enum's options: `oneOf`/`anyOf` const-and-title pairs, else `enum`
- *  with the legacy `enumNames` as its labels. */
 const enumOptionsOf = (schema: Record<string, unknown>): { value: string; label: string }[] | undefined => {
   const titled = Array.isArray(schema.oneOf) ? schema.oneOf : Array.isArray(schema.anyOf) ? schema.anyOf : undefined
   if (titled !== undefined) {
@@ -190,8 +155,6 @@ const enumOptionsOf = (schema: Record<string, unknown>): { value: string; label:
   return options.length === schema.enum.length && options.length > 0 ? options : undefined
 }
 
-/** One property of a form as the question it becomes, or `undefined` for a
- *  property Tend cannot render faithfully (then the whole form is). */
 const fieldAskOf = (key: string, schema: unknown, required: boolean): FieldAsk | undefined => {
   if (key === "" || !isRecord(schema)) return undefined
   const title = stringOf(schema.title)
@@ -223,8 +186,6 @@ const fieldAskOf = (key: string, schema: unknown, required: boolean): FieldAsk |
   }
 }
 
-/** A form's properties as questions, in the schema's own order, or
- *  `undefined` when any part of it is not one Tend renders whole. */
 const formOf = (schema: unknown): FieldAsk[] | undefined => {
   if (!isRecord(schema) || (schema.type !== undefined && schema.type !== "object") || !isRecord(schema.properties)) return undefined
   const required = Array.isArray(schema.required) ? schema.required.filter((key): key is string => typeof key === "string") : []
@@ -236,16 +197,6 @@ const formOf = (schema: unknown): FieldAsk[] | undefined => {
 
 const headOf = (elicitation: Elicitation): string => elicitation.title ?? `${elicitation.server} asks`
 
-/**
- * An MCP elicitation as a Tend ask — never answered by Tend, always the
- * person's (C7). A form of one field is that field's own ask; several
- * fields are one `questions` ask, each answered on its own key; a form
- * with no fields is a confirmation. A URL elicitation is a permission
- * carrying the address as `open`, pressed by the person, never opened on
- * its own. A form Tend cannot render whole is still asked: a permission
- * carrying the server's words whose only answer is to decline — the
- * server hears the person's decline, not Tend's.
- */
 export const elicitationAsk = (elicitation: Elicitation): ConversationAskRequest => {
   const { requestId, message } = elicitation
   const remember = (memory: ElicitationMemory): Record<string, unknown> => ({ ...elicitation.detail, elicitation: memory })
@@ -317,8 +268,6 @@ const memoryOf = (detail: unknown): ElicitationMemory => {
   return { mode: "form", fields }
 }
 
-/** One field's answer as the JSON value the server's schema names, or
- *  `undefined` for an optional field left blank. */
 const fieldValueOf = (field: ElicitedField, answer: ConversationQuestionAnswer): unknown => {
   const named = `The field "${field.key}"`
   switch (field.type) {
@@ -350,9 +299,6 @@ const fieldValueOf = (field: ElicitedField, answer: ConversationQuestionAnswer):
   }
 }
 
-/** The person's answer to an elicitation ask as the MCP result: a whole
- *  cancel is `cancel`, an explicit decline `decline`, and a form's answers
- *  `accept` with content keyed by the schema's own property names. */
 export const elicitationResult = (answer: ConversationAnswer, detail: unknown): ElicitationResult => {
   const memory = memoryOf(detail)
   if (answer.kind === "cancelled") return { action: "cancel" }

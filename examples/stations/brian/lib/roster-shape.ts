@@ -14,12 +14,6 @@ import type {
 } from "./roster-entry";
 import type { WorkerResult } from "./worker-diagnostics";
 
-/**
- * What a roster file must say to be read as one. Every reader refuses with
- * the one sentence below: a key the roster never knew, a field of the wrong
- * kind, a status outside the four — the whole file is refused, never a line
- * of it guessed at. The retired wake stamps are the one exception, read past.
- */
 
 export const ROSTER_SHAPE_ERROR = "The Workers roster file is not valid Workers state.";
 
@@ -41,14 +35,12 @@ const exactly = (
 	optional: readonly string[] = [],
 ): Record<string, unknown> => (isRecord(value) && exactKeys(value, required, optional) ? value : shape());
 
-/** One optional field, read only when the record carries it. */
 const optional = <K extends string, V>(
 	record: Record<string, unknown>,
 	key: K,
 	read: (value: unknown) => V,
 ): { [P in K]?: V } => opt(key, record[key] === undefined ? undefined : read(record[key]));
 
-/** The optional fields of one kind, each read only when the record carries it. */
 const fields = <K extends string, V>(
 	record: Record<string, unknown>,
 	keys: readonly K[],
@@ -56,9 +48,6 @@ const fields = <K extends string, V>(
 ): { [P in K]?: V } =>
 	keys.reduce((all, key) => ({ ...all, ...optional(record, key, read) }), {} as { [P in K]?: V });
 
-/* A roster written before the station rename spells a station origin
-   `{ kind: "context", contextId }` and a desk target `{ context, desk }`;
-   it reads as the same station, and the next write says station. */
 const stationOrigin = (value: unknown): unknown =>
 	isRecord(value) && value.kind === "context" ? renamedKey({ ...value, kind: "station" }, "contextId", "stationId") : value;
 
@@ -135,8 +124,6 @@ const exactLaunchWorkspace = (value: unknown): WorkerLaunchWorkspace => {
 	exactly(value, ["mode"], ["repository", "branch"]);
 	return {
 		mode: record.mode,
-		/* A saved recipe is history. Current settings govern new launches, but
-		   removing a repository must not make the entire roster unreadable. */
 		...optional(record, "repository", text),
 		...optional(record, "branch", text),
 	};
@@ -173,9 +160,6 @@ const exactLaunchWorkflow = (value: unknown): WorkerLaunchWorkflow => {
 	return { owner: text(record.owner), node: text(record.node), ...optional(record, "from", text), ...optional(record, "handoff", text) };
 };
 
-/* Keys launches carried before 2026-09-30, when a workflow node rode the
-   launch as `node` and `handoff`: read and dropped, so a roster written then
-   still loads; the next write leaves them out. */
 const RETIRED_LAUNCH_KEYS = ["node", "handoff"] as const;
 
 const exactLaunch = (value: unknown): WorkerLaunch => {
@@ -254,8 +238,6 @@ const exactNamed = (value: unknown): NonNullable<RosterEntry["named"]> => {
 	};
 };
 
-/* The entry's optional fields by kind, so the decoder is a table rather than
-   eighteen `if` blocks that must agree with the optional-keys list. */
 const TEXT_FIELDS = [
 	"launchFailureMailedAt",
 	"sessionId",
@@ -266,12 +248,6 @@ const TEXT_FIELDS = [
 	"restNotifiedAt",
 	"completionMailedAt",
 ] as const;
-/* Wake stamps from the builds where the delegating lane woke its own
-   supervisor, and the report stamp from the builds where a Worker's mail was
-   signed by the station. The daemon delivers mail and signs it with its
-   sender now, so nothing writes these — but a roster written before that
-   still carries them, and a decoder that refuses unknown keys would refuse
-   the whole file. Accepted here and dropped. */
 const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",
 	"launchFailureWakeCompletedAt",
@@ -327,8 +303,6 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 	};
 };
 
-/* `kill` was a removal until the verb went (2026-09-30); its intents still
-   on disk resume as the archive they now are. */
 const isCleanupReason = (value: unknown): boolean => value === "archive" || value === "kill";
 
 export const exactIntent = (value: unknown): CleanupIntent => {

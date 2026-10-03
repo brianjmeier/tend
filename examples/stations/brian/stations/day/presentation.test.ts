@@ -7,7 +7,6 @@ import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 const utc = (iso: string): number => Date.parse(iso)
 const MINUTE = 60 * 1000
 
-/** Monday 21 September 2026, 10:12 in Buenos Aires; the rail 09:00 – 17:00. */
 const NOW = utc("2026-09-21T13:12:00Z")
 const RAIL = { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T20:00:00Z"), hours: 8 }
 

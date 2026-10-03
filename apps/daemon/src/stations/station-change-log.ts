@@ -1,16 +1,3 @@
-/**
- * The git-styled record of every in-place change to a station (WC-08): one
- * bounded private file per station under the state directory, beside the
- * ownership ledger. An entry names when, who, the digests it moved between,
- * the file delta of the two manifests, and the commit message the change
- * carried. The log keeps the first entry and the last `recent` entries; the
- * last reading of the tree stays with it so a Reload from disk can be
- * diffed against what the daemon activated before.
- *
- * A hosting daemon has no reading of the owner's tree: it adopts the
- * history the owner ships beside every `host.sync`, so `stations.history`
- * answers the same entries on a devbox.
- */
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -27,7 +14,6 @@ export const stationChangeLimits = {
   bodyBytes: 4096,
   listedPaths: 128,
   requestIdBytes: 128,
-  /** What one station's shipped history may weigh on the wire. */
   shippedBytes: 2 * 1024 * 1024,
 } as const
 
@@ -91,8 +77,6 @@ export const decodeStationChangeAuthor = (value: unknown): StationChangeAuthor =
   return invalid("the author kind is unknown")
 }
 
-/** A replacement's message as the daemon carries it durably: the subject and
- *  body the caller wrote, the author the daemon stamped. */
 export type StampedStationChange = { readonly subject: string; readonly body: string; readonly author: StationChangeAuthor }
 
 export const decodeStampedStationChange = (value: unknown): StampedStationChange => {
@@ -104,8 +88,6 @@ export const decodeStampedStationChange = (value: unknown): StampedStationChange
 export const stampStationChange = (message: StationChangeMessage, author: StationChangeAuthor): StampedStationChange =>
   ({ subject: message.subject, body: message.body === undefined ? "" : message.body, author })
 
-/** Who a load from station code is authored as: the caller its action ran
- *  for when the host knows one, the station itself otherwise. */
 export const stationChangeAuthorOf = (stationId: string, actor: StationChangeAuthor | undefined): StationChangeAuthor =>
   actor === undefined ? { kind: "station", id: stationId } : actor
 
@@ -136,8 +118,6 @@ export const decodeStationChange = (value: unknown): StationChange => {
   })
 }
 
-/** The owner's shipped history as a hosting daemon accepts it: bounded in
- *  count and bytes, every entry naming the station it arrived for. */
 export const decodeShippedStationHistory = (value: unknown, stationId: string): readonly StationChange[] => {
   if (!Array.isArray(value) || value.length > stationChangeLimits.recent + 1) return invalid("the shipped history is not a bounded list")
   if (Buffer.byteLength(JSON.stringify(value)) > stationChangeLimits.shippedBytes) return invalid("the shipped history is too large")
@@ -146,9 +126,6 @@ export const decodeShippedStationHistory = (value: unknown, stationId: string): 
   return Object.freeze(changes)
 }
 
-/** The owner's history as it fits on the wire: the oldest entries leave
- *  until the list weighs at most `shippedBytes`, the first entry staying
- *  last as the log keeps it. The owner never ships what the host refuses. */
 export const shippableStationHistory = (changes: readonly StationChange[]): readonly StationChange[] => {
   if (changes.length < 2) return changes
   const weights = changes.map(change => Buffer.byteLength(JSON.stringify(change)))
@@ -161,9 +138,6 @@ export const shippableStationHistory = (changes: readonly StationChange[]): read
   return Object.freeze([...changes.slice(0, recent), changes.at(-1)!])
 }
 
-/** `git diff --stat` between two manifests: paths only in `to` were added,
- *  paths only in `from` removed, paths whose hash moved changed. Each list
- *  is bounded; what did not fit is counted in `omitted`. */
 export const stationChangeFiles = (from: StationLoadManifest | null, to: StationLoadManifest | null): StationChangeFiles => {
   const before = new Map((from === null ? [] : from.files).map(file => [file.path, file.sha256]))
   const after = new Map((to === null ? [] : to.files).map(file => [file.path, file.sha256]))
@@ -202,8 +176,6 @@ const decodeLog = (value: unknown, stationId: string): LogFile => {
     recent: Object.freeze(file.recent.map(decodeStationChange)) })
 }
 
-/** Newest first: the recent entries reversed, then the first entry when it
- *  has already left the recent window. */
 const newestFirst = (log: LogFile): readonly StationChange[] => {
   const recent = [...log.recent].reverse()
   if (log.first === null || recent.some(change => change.requestId === log.first!.requestId)) return recent
@@ -211,13 +183,10 @@ const newestFirst = (log: LogFile): readonly StationChange[] => {
 }
 
 export type StationChangeLog = {
-  /** Append one entry; the same requestId answers the entry already written. */
   record(input: StationChangeRecordInput, at?: string): Promise<StationChange>
   history(stationId: string, limit?: number): Promise<readonly StationChange[]>
   find(stationId: string, requestId: string): Promise<StationChange | undefined>
-  /** The tree as the log last saw it activated, for the next Reload's delta. */
   reading(stationId: string): Promise<StationSourceReading | null>
-  /** A hosting daemon adopts the history its owner shipped, whole. */
   receive(stationId: string, changes: readonly StationChange[]): Promise<void>
 }
 
@@ -280,7 +249,6 @@ export const createStationChangeLog = (options: { scope: DaemonScope; stateDirec
   }
 }
 
-/** `stations.history` as the wire asks it, answered from the log. */
 export const answerStationHistory = async (log: StationChangeLog, raw: unknown): Promise<StationHistoryReceipt> => {
   const input = decodeTendToolInput("stations.history", raw) as StationHistoryInput
   return { stationId: input.stationId, changes: await log.history(input.stationId, input.limit) }

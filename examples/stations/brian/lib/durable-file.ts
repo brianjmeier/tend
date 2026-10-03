@@ -20,9 +20,6 @@ export type DurableFileDecoder<T> = {
 	missing: () => T;
 };
 
-/** Bounded free text from a decoded file: prose, so newlines are legitimate.
- *  Identifiers are `boundedText` in the worker layer, which additionally
- *  rejects control characters — a summary would fail that check. */
 export const boundedProse = (value: unknown, noun: string, maximum: number): string => {
 	if (typeof value !== "string") throw new Error(`The ${noun} must be text.`);
 	const trimmed = value.trim();
@@ -45,18 +42,12 @@ const decode = <T>(raw: string, decoder: (value: unknown) => T): DurableFileLoad
 	}
 };
 
-/** One temporary per save, never per process: two saves of one path
- *  overlapping in the same daemon (the prs loop and a press both saving
- *  board.json) shared `.tmp-<pid>`, and the second rename found nothing —
- *  "ENOENT … rename board.json.tmp-1148979 -> board.json" (2026-08-27). */
 const pathsFor = (path: string) => ({
 	directory: dirname(path),
 	backup: `${path}.bak`,
 	temporary: `${path}.tmp-${randomUUID()}`,
 });
 
-/** Overlapping async saves of one path land in call order, last value on
- *  disk — the backup copy and the rename of one save never straddle another's. */
 const saves = new Map<string, Promise<unknown>>();
 const oneSaveAtATime = <T>(path: string, save: () => Promise<T>): Promise<T> => {
 	const previous = saves.get(path) ?? Promise.resolve();
@@ -67,7 +58,6 @@ const oneSaveAtATime = <T>(path: string, save: () => Promise<T>): Promise<T> => 
 
 const serialized = <T>(value: T): string => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Load and strictly decode a durable JSON file without blocking the caller. */
 export const loadDurableFile = async <T>(
 	path: string,
 	decoder: DurableFileDecoder<T>,
@@ -81,7 +71,6 @@ export const loadDurableFile = async <T>(
 	return decode(raw, decoder.decode);
 };
 
-/** Load and strictly decode a durable JSON file synchronously. */
 export const loadDurableFileSync = <T>(
 	path: string,
 	decoder: DurableFileDecoder<T>,
@@ -95,7 +84,6 @@ export const loadDurableFileSync = <T>(
 	return decode(raw, decoder.decode);
 };
 
-/** Back up the previous contents, then atomically replace a durable JSON file. */
 export const saveDurableFile = <T>(path: string, value: T): Promise<void> =>
 	oneSaveAtATime(path, async () => {
 		const paths = pathsFor(path);
@@ -103,20 +91,17 @@ export const saveDurableFile = <T>(path: string, value: T): Promise<void> =>
 		try {
 			await copyFile(path, paths.backup);
 		} catch {
-			/* First write — there is no previous file to back up. */
 		}
 		await writeFile(paths.temporary, serialized(value), "utf8");
 		await rename(paths.temporary, path);
 	});
 
-/** Synchronous surface over the same durable JSON format and file protocol. */
 export const saveDurableFileSync = <T>(path: string, value: T): void => {
 	const paths = pathsFor(path);
 	mkdirSync(paths.directory, { recursive: true });
 	try {
 		copyFileSync(path, paths.backup);
 	} catch {
-		/* First write — there is no previous file to back up. */
 	}
 	writeFileSync(paths.temporary, serialized(value), "utf8");
 	renameSync(paths.temporary, path);

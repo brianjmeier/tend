@@ -1,6 +1,3 @@
-// A Worker may suggest a new Goal, a revision, or attachment to a Goal. Only
-// Brian's explicit approval chooses the target and whether its source block
-// attaches. A suggested ticket survives that approval as a separate action.
 
 import { createGoal, reviseGoal } from "./goal"
 import type { Goal } from "./goal"
@@ -46,7 +43,6 @@ const seatMatchesStart = (start: WorkerStart, seat: WorkerSeat): boolean =>
   start.slot === seat.slot &&
   (seat.requestId === undefined || start.requestId === seat.requestId)
 
-/** The session id comes from authenticated caller identity; seats come from Workers' roster. */
 const sourceOf = (state: State, worker: string, seats: readonly WorkerSeat[]): GoalProposalSource => {
   const matched = seats.filter((seat) => seat.sessionId === worker)
     .flatMap((seat) => state.starts.filter((start) => seatMatchesStart(start, seat)).map((start) => ({ seat, start })))
@@ -68,7 +64,6 @@ const intentOf = (goals: readonly Goal[], input: ProposingGoal["intent"]): GoalP
   return { kind: "existing", goalId: goal.id, basedOnRevision: goal.revision, ...(input.line === undefined ? {} : { line: input.line }) }
 }
 
-/** Proposing changes neither Goals nor blocks. A pending proposal is durable. */
 export const proposeGoal = (state: GoalProposalState, worker: string, seats: readonly WorkerSeat[], input: ProposingGoal, at: Instant): GoalProposalState => {
   if (!isInstant(at) || !isLine(input.id) || state.goalProposals.some((each) => each.id === input.id)) return refuse("A Goal proposal needs a new id and a valid instant.")
   const source = sourceOf(state, worker, seats)
@@ -115,7 +110,6 @@ const proposalsOnApproval = (state: State, proposal: PendingGoalProposal, decisi
     : entry)
 }
 
-/** Approval is one pure decision: chosen Goal, optional revision, source block only if explicitly requested. */
 export const approveGoalProposal = (state: GoalProposalState, id: string, decision: GoalApproval, at: Instant): GoalProposalState => {
   const proposal = proposalIn(state, id)
   if (proposal.status !== "pending") return refuse("This Goal proposal was already approved.")
@@ -133,7 +127,6 @@ export const approveGoalProposal = (state: GoalProposalState, id: string, decisi
   }
 }
 
-/** A pending filing cannot be dismissed before Backlog answers. */
 export const dismissGoalProposal = (state: GoalProposalState, id: string): GoalProposalState => {
   const proposal = proposalIn(state, id)
   if (proposal.ticket?.filing === "asked") return refuse("The ticket is being filed; wait for Backlog's answer before dismissing it.")
@@ -151,14 +144,12 @@ const askedTicketOf = (state: GoalProposalState, proposal: GoalProposal, standin
   }
 }
 
-/** Explicit user press to file. The caller opens this request before saving its returned state. */
 export const askGoalTicket = (state: GoalProposalState, id: string): { state: GoalProposalState; request: GoalTicketRequest } => {
   const proposal = proposalIn(state, id)
   if (proposal.status !== "approved") return refuse("Approve the Goal before filing its suggested ticket.")
   return askedTicketOf(state, proposal, proposal.ticket)
 }
 
-/** Needs-you rulings: a Worker's double may file the ticket its Worker suggested before Brian has decided the Goal; the Goal suggestion stays his. */
 export const askSuggestedGoalTicket = (state: GoalProposalState, id: string): { state: GoalProposalState; request: GoalTicketRequest } => {
   const proposal = proposalIn(state, id)
   if (proposal.ticket === null) return refuse("This Goal suggestion carries no ticket.")
@@ -167,7 +158,6 @@ export const askSuggestedGoalTicket = (state: GoalProposalState, id: string): { 
 
 const isFiling = (proposal: GoalProposal): boolean => proposal.ticket?.filing === "asked"
 
-/** A filed suggestion leaves the attention list — a pending Goal suggestion stays, without its ticket; a refusal remains actionable. */
 export const settleGoalTicket = (state: GoalProposalState, id: string, outcome: GoalTicketOutcome): GoalProposalState => {
   const proposal = proposalIn(state, id)
   if (!isFiling(proposal)) return refuse("This ticket was not awaiting a filing answer.")
@@ -188,7 +178,6 @@ const filingAnswer = (outcome: NonNullable<ReturnType<Asked["get"]>>): GoalTicke
   return filed.item === null ? { kind: "refused", reason: "Nothing was filed." } : { kind: "filed", key: filed.item.key }
 }
 
-/** Hear each answered filing once; a refused suggestion remains for another press. */
 export const hearGoalTicketAnswers = (state: GoalProposalState, asked: Asked, at: Instant): GoalProposalState => {
   let next = state
   const answered = state.goalProposals.filter(isFiling).flatMap((proposal) => {

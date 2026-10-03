@@ -5,8 +5,6 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { expect, test, setDefaultTimeout } from "bun:test"
 
-/* Worker-per-call tests spawn real processes; under a loaded machine the
-   default 5s per-test bound flakes. The bound is about hangs, not speed. */
 setDefaultTimeout(30_000)
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -113,9 +111,6 @@ test("a worker over its time budget is killed and speaks, not parked on", async 
   const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-budget-"))
   try {
     await createContext(root, "slow", "Slow")
-    /* A real worker needs far more than one millisecond to boot; the
-       deadline fires first, the bracket kills the child, and the caller
-       hears the budget named. */
     const error = await fingerprintStationDirectories([root], { runtime,
       timeoutMs: 1,
     }).then(
@@ -136,8 +131,6 @@ test("runtime disposal kills the actual discovery child and removes its scratch 
   const started = new Promise<void>((resolve) => { spawned = resolve })
   let child!: Bun.Subprocess
   let scratch!: string
-  /* The daemon's own worker, with its spawn wrapped to hold the very child
-     (and scratch directory) the job's bracket owns. */
   const worker: StationDiscoveryWorker = (request, options) => invokeStationDiscoveryWorker(request, { ...options,
     spawn: (spawnOptions) => {
       child = Bun.spawn(spawnOptions)

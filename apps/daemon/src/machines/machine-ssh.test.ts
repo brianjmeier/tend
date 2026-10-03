@@ -156,8 +156,6 @@ test("the SSH master classifier names only the observed IAP interactive reauthen
   expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) tunnel unavailable\nReauthentication failed.\ncannot prompt during non-interactive execution.")).toBeUndefined()
 })
 
-/* Captured from the 2026-10-01 outage and OpenSSH's own wording: the IAP
-   ProxyCommand outlasted ssh's ConnectTimeout before the server's banner. */
 const SLOW_PROXY_STDERR = [
   "Connection timed out during banner exchange\r\nConnection to UNKNOWN port 65535 timed out\r\n",
   "kex_exchange_identification: Connection closed by remote host\r\nConnection closed by UNKNOWN port 65535\r\n",
@@ -318,9 +316,6 @@ test("the production runner holds custody input until explicit release", async (
     ).releaseStdin
     expect(releaseStdin).toBeFunction()
     releaseStdin?.()
-    /* Released input ends the child's read: its exit is awaited, not raced
-       against a window a loaded machine can outrun. A release that did not
-       reach the child never joins, and the test's own bound names it. */
     await joined
     expect(exited).toBe(true)
   } finally {
@@ -350,7 +345,6 @@ test("signaling a custodied child does not silently release its input", async ()
   })
 
   try {
-    /* The child says it is reading; a loaded machine may take its time. */
     while (!(await Bun.file(ready).exists())) await Bun.sleep(5)
     held.kill("SIGTERM")
     await Bun.sleep(50)
@@ -433,7 +427,6 @@ while :; do sleep 1; done`,
   })
 
   try {
-    /* The child says it has its TERM trap; a loaded machine may take its time. */
     while (!(await Bun.file(readyPath).exists())) await Bun.sleep(2)
 
     child.kill("SIGTERM")
@@ -475,7 +468,6 @@ const leaveRefusingUnixSocket = async (path: string) => {
     fetch: () => new Response("unused"),
   })
   try {
-    // Preserve the real socket inode when Bun unlinks its listener on stop.
     await rename(listenerPath, path)
   } finally {
     await server.stop(true)
@@ -1160,7 +1152,6 @@ describe("one supervised SSH master per machine", () => {
   test("standalone caller finalizer reports the original cleanup failure after root joins real command custody", async () => {
     const retirementFailure = new Error("exact SSH retirement failure")
     const fixture = await heldShutdownPool(undefined, retirementFailure)
-    // Both standalone SSH entrypoints install this reporter before acquisition.
     poolScope.own(() => fixture.pool.stop())
     expectedPoolRuntimeFailure = retirementFailure
     const connection = await fixture.pool.connection("dev-brian")
@@ -1663,9 +1654,6 @@ describe("one supervised SSH master per machine", () => {
     await connection.spawnRemote(["true"])
     await pool.stop()
 
-    /* The autossh posture, spelled out: a probe every five seconds, four
-       misses is a dead line (never one), a black-hole dial gives up in
-       thirty — the master's readiness budget. Whatever ~/.ssh/config says, Tend says this itself. */
     const liveness = [
       "-o",
       "ServerAliveInterval=5",
@@ -1679,8 +1667,6 @@ describe("one supervised SSH master per machine", () => {
       expect(argv[0]).toBe("ssh")
       const at = argv.indexOf("ServerAliveInterval=5") - 1
       expect(argv.slice(at, at + liveness.length)).toEqual(liveness)
-      /* Options belong to ssh, not to the remote command: they sit before
-         the host and before any "--" that ends option parsing. */
       const host = argv.indexOf("dev-brian")
       expect(host).toBeGreaterThan(at + liveness.length - 1)
       const dashes = argv.indexOf("--")
@@ -1689,9 +1675,6 @@ describe("one supervised SSH master per machine", () => {
   })
 
   test("the real ssh accepts Tend's liveness options where Tend places them, over whatever ssh_config says", async () => {
-    /* `ssh -G` prints the effective configuration without connecting: the
-       one way to prove the binary parses this argv shape, on this machine,
-       with no network. The host is a name no config is likely to pin. */
     const printed = Bun.spawnSync(
       ["ssh", "-G", ...SSH_LIVENESS_OPTIONS, "--", "tend-liveness-probe.invalid"],
       { stdout: "pipe", stderr: "pipe" },
@@ -2080,9 +2063,6 @@ describe("one supervised SSH master per machine", () => {
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
 
-    /* Awaited, not raced against a window: a shutdown blocked on the TERM-ignoring master
-       never settles, and the test's own bound names it. The TERM grace is waited on the
-       pool's injected clock, never on real time, so shutdown is prompt. */
     await pool.stop()
 
     expect(signals).toEqual(["SIGTERM", "SIGKILL"])
@@ -2231,10 +2211,6 @@ describe("one supervised SSH master per machine", () => {
     const starting = connection.ensureMaster()
     await checkStarted
 
-    /* Awaited, not raced against a window: a shutdown blocked on the master check
-       never settles, and the test's own bound names it. The pool's clock never
-       moves here, so a shutdown that waited out any grace could not finish: it
-       is the abort that released the check. */
     await pool.stop()
 
     expect(slept).toEqual([])
@@ -2308,10 +2284,6 @@ describe("one supervised SSH master per machine", () => {
     const states: string[] = []
     let installs = 0
     let readyPublications = 0
-    /* The socket each install created, as it stood right after it. The
-       filesystem may hand a freed inode straight back, so "a different
-       inode" is no proof of a fresh forward; "the one the second install
-       created, on a path it found empty" is. */
     const created = new Map<number, bigint>()
     const readyAgain = Promise.withResolvers<void>()
     const transport: SshProcessRunner = {
@@ -2370,7 +2342,6 @@ describe("one supervised SSH master per machine", () => {
       await readyAgain.promise
       expect(spawns).toHaveLength(2)
       expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(2)
-      /* The replacement found the old forward gone and made the one that stands. */
       expect(created.has(2)).toBe(true)
       expect((await lstat(local, { bigint: true })).ino).toBe(created.get(2)!)
       expect(states).toEqual([
@@ -3402,10 +3373,6 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     )
     await forwardStarted
 
-    /* Awaited, not raced against a window: a shutdown blocked on the forward command
-       never settles, and the test's own bound names it. The pool's clock never
-       moves here, so a shutdown that waited out any grace could not finish: it
-       is the abort that released the forward. */
     await pool.stop()
 
     expect(slept).toEqual([])

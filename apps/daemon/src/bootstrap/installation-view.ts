@@ -1,9 +1,3 @@
-/** One installation's runtime-neutral board and ownership view.
- *
- * Snapshot federation and mutation targeting must agree about ambiguity.
- * Callers therefore resolve an owner in one operation instead of checking a
- * collision and looking up a machine through separate interfaces.
- */
 
 import {
   createSnapshotMerger,

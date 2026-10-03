@@ -1,10 +1,3 @@
-/**
- * Board authoring (ST-08) — the half of `tend/kit` a station's own code may
- * import as well as its view: pure over the board's shapes, no React, no
- * daemon state. The daemon serves exactly these names under `tend/kit` to a
- * station's controller (`apps/daemon/src/stations/station-build.ts`); the
- * view gets them with the rest of the kit.
- */
 export {
   boardActions,
   mermaidRoute,

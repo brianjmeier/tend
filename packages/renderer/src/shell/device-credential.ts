@@ -1,29 +1,3 @@
-/**
- * The phone's credential and the session it opens with it (mobile §3.2,
- * revised for the away link).
- *
- * Two credentials, one port, chosen by where the page runs:
- *
- * - On a SECURE context (the native door's loopback, or https) the page
- *   owns a P-256 keypair whose private half is non-extractable and lives in
- *   IndexedDB — no script on this origin, an authored station view
- *   included, can read it, though any of them can ask it to sign. A session
- *   opens with a signature over a nonce the daemon just issued and the
- *   audience the door named for it: the route and its seal fingerprint
- *   (D038, amended by LD-10a). One key serves every route; a proof made for
- *   one opens no other. A script a machine serves can still sign for any
- *   route, which is why D038 keeps machine phone doors out of automatic
- *   setup.
- * - On plain http (the LAN) `crypto.subtle` does not exist, so the page
- *   holds the 48-hex secret the daemon minted at pairing, in localStorage —
- *   readable by any script on the origin, the posture a bearer always had.
- *   A session opens by sending the secret once.
- *
- * Either way the session itself is an HttpOnly cookie the daemon sets: no
- * script ever sees it, and every request rides it with `credentials:
- * "include"`. What the page keeps between launches is only the device id
- * and which kind of credential it holds.
- */
 
 import type { FetchLike } from "./pairing"
 import {
@@ -48,13 +22,9 @@ export type StoredDevice = {
   readonly credential:
     | { readonly kind: "secret"; readonly token: string }
     | { readonly kind: "key" }
-  /** The home this device is paired to, as the seal knows it: the
-   *  fingerprint from the pairing QR (src/seal.ts). A device paired
-   *  before the seal existed remembers none. */
   readonly home?: { readonly fingerprint: string }
 }
 
-/** The home a stored record names — nothing at all when it names none. */
 const homeOf = (parsed: Record<string, unknown>): { home?: { readonly fingerprint: string } } => {
   const home = parsed.home as Record<string, unknown> | undefined
   return isSealFingerprint(home?.fingerprint)
@@ -67,8 +37,6 @@ export interface DeviceStore {
   readonly write: (device: StoredDevice | null) => void
 }
 
-/** The remembered device — tolerant on the way in: the shape before
- *  sessions (`{token, deviceId}`) is a secret credential by another name. */
 export const createStorageDeviceStore = (storage: Storage): DeviceStore => ({
   read: () => {
     try {
@@ -96,14 +64,10 @@ export const createStorageDeviceStore = (storage: Storage): DeviceStore => ({
       if (device === null) storage.removeItem(DEVICE_STORE_KEY)
       else storage.setItem(DEVICE_STORE_KEY, JSON.stringify(device))
     } catch {
-      /* Storage refused (private mode, quota): the session still opens,
-         the phone just will not remember. */
     }
   },
 })
 
-/** Where the keypair sleeps. IndexedDB keeps a CryptoKey as itself, so a
- *  non-extractable key stays non-extractable across launches. */
 export interface KeyVault {
   readonly save: (deviceId: string, pair: CryptoKeyPair) => Promise<void>
   readonly load: (deviceId: string) => Promise<CryptoKeyPair | null>
@@ -160,8 +124,6 @@ export const createMemoryKeyVault = (): KeyVault => {
 
 export type { SessionProof }
 
-/** What a key signs for: the daemon's nonce and the audience the native
- *  door named on the answer that carried it. */
 export type SessionChallenge = { readonly nonce: string; readonly audience: LineAudience }
 
 const base64url = (bytes: ArrayBuffer): string =>
@@ -171,7 +133,6 @@ const base64url = (bytes: ArrayBuffer): string =>
     .replace(/=+$/, "")
 
 export interface DeviceCredentialPorts {
-  /** `crypto.subtle` on a secure context; undefined on plain http. */
   readonly subtle: SubtleCrypto | undefined
   readonly vault: KeyVault
   readonly store: DeviceStore
@@ -179,11 +140,7 @@ export interface DeviceCredentialPorts {
 }
 
 export interface Enrolment {
-  /** The public half to send with the pairing code — absent on plain http,
-   *  where the daemon mints a secret instead. */
   readonly publicKey: JsonWebKey | undefined
-  /** Remember the device the daemon answered with — and the home's
-   *  fingerprint when the QR carried one. */
   readonly remember: (
     deviceId: string,
     token: string | undefined,
@@ -192,14 +149,9 @@ export interface Enrolment {
 }
 
 export interface DeviceCredentialPort {
-  /** "key" on a secure context, "secret" on plain http. */
   readonly mode: () => "key" | "secret"
   readonly remembered: () => StoredDevice | null
-  /** Start a pairing: a keypair on a secure context, nothing on http. */
   readonly enrol: () => Promise<Enrolment>
-  /** The proof for one session, for the remembered device. A key proves
-   *  only a challenge — a nonce and the audience it is for; a secret needs
-   *  none. */
   readonly prove: (device: StoredDevice, challenge?: SessionChallenge) => Promise<SessionProof | null>
   readonly forget: () => Promise<void>
 }
@@ -278,24 +230,14 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
   }
 }
 
-// ---------------------------------------------------------------------------
-// Opening a session.
-// ---------------------------------------------------------------------------
 
 export type SessionOpening =
-  /** The cookie is set; `expiresAt` says for how long. */
   | { readonly kind: "opened"; readonly expiresAt: number }
-  /** The daemon no longer knows this device — pair again. */
   | { readonly kind: "unpaired" }
-  /** The proof did not prove: the key store lost the key, or the secret changed. */
   | { readonly kind: "refused" }
-  /** This phone's Tend app is older than the proof the daemon accepts: its
-   *  door names no audience, or the daemon said so. The key and the
-   *  pairing stand — updating the app is the whole remedy. */
   | { readonly kind: "outdated" }
   | { readonly kind: "unreachable" }
 
-/** The refusal code a gateway answered with, when it answered one. */
 const refusalCodeOf = async (response: Response): Promise<unknown> => {
   try {
     const body = (await response.json()) as { error?: { code?: unknown } } | null
@@ -305,7 +247,6 @@ const refusalCodeOf = async (response: Response): Promise<unknown> => {
   }
 }
 
-/** The session port the HTTP client renews through. */
 export interface SessionPort {
   readonly open: () => Promise<SessionOpening>
 }
@@ -323,8 +264,6 @@ export const createSessionPort = (ports: {
       } else {
         const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include" })
         if (!challenge.ok) return { kind: "unreachable" }
-        /* The door stamps the audience on the answer of the line that
-           carried it; a door too old to stamp one leaves nothing to sign. */
         const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
         if (audience === undefined) return { kind: "outdated" }
         const { nonce } = (await challenge.json()) as { nonce?: unknown }

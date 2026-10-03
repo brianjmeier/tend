@@ -1,11 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Night (slice 8, Q5–Q7, Q10): only what Brian put on tonight's list runs,
- * each thing first passing an `if`; Good night opens a window to the set hour
- * under AFK; Day starts every item once per night; the night ends itself at
- * its hour, even read after a restart; and nothing in it merges.
- */
 
 import { describe, expect, test } from "bun:test"
 

@@ -1,13 +1,3 @@
-/**
- * The phone's real composition, driven end to end with fakes only at the
- * edges: PairedRoot → usePhoneCredential → the real page client and its
- * board-stream decoder → TendApp, over a fake `fetch` that plays the
- * daemon's network arm and a memory credential store. What it proves
- * (UX-04's empty phone Home): pairing into an empty world keeps the
- * credential and shows 'No stations yet'; New station… reaches Settings ›
- * Stations and ‹ returns Home; the last station leaving keeps the pairing;
- * only the daemon's own device-unpaired refusal clears it back to the code.
- */
 
 import "../../../../packages/renderer/test-support/test-dom"
 import { setScreenWidth } from "../../../../packages/renderer/test-support/test-dom"
@@ -60,7 +50,6 @@ const snapshotOf = (stations: readonly { id: string; title: string }[], revision
   machinePins: [],
 })
 
-/** A board stream the test keeps writing into — the arm's live NDJSON. */
 const liveStream = () => {
   const encoder = new TextEncoder()
   let controller!: ReadableStreamDefaultController<Uint8Array>
@@ -76,8 +65,6 @@ const liveStream = () => {
   }
 }
 
-/** The daemon's network arm on plain http: pairing mints a secret, the
- *  session opens on that secret, the stream is whatever `streams` says. */
 const networkArm = () => {
   const calls: string[] = []
   let revoked = false
@@ -99,12 +86,10 @@ const networkArm = () => {
   return {
     fetch,
     calls,
-    /** The open stream — the test writes snapshots into it. */
     stream: () => {
       if (opened === null) throw new Error("no stream is open")
       return opened
     },
-    /** Revoke the device on the Mac: every authenticated answer is now 401 device-unpaired. */
     revoke: () => { revoked = true },
   }
 }
@@ -122,34 +107,27 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
     <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
 
-  /* Nothing remembered: the pairing screen; a whole code pairs at once. */
   const field = await view.findByRole("textbox", { name: "Pairing code" })
   fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
   await waitFor(() => expect(store.held()?.deviceId).toBe("phone-1"))
 
-  /* The daemon authenticates the device and streams a ready, empty world. */
   await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
   await act(async () => {
     arm.stream().snapshot([], 1)
   })
   await waitFor(() => expect(home(view)).not.toBeNull())
   expect(within(home(view) as HTMLElement).getByText("No stations yet")).toBeDefined()
-  /* An empty home is not a lost credential. */
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(arm.calls).toEqual(expect.arrayContaining(["POST /v1/pair", "POST /v1/session", "GET /v1/board/stream"]))
 
-  /* New station… lands on Settings › Stations, honest about adding; ‹ returns Home. */
   fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "New station…" }))
   await waitFor(() => expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull())
   expect((view.getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
-  /* CB-01: the offer stands in its absent state — the shipped template is
-     named, and the press waits for it. */
   const offer = view.container.querySelector("[data-new-station]") as HTMLElement
   expect(offer.dataset.newStation).toBe("absent")
   fireEvent.click(within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "Back" }))
   await waitFor(() => expect(home(view)).not.toBeNull())
 
-  /* A station arrives, then leaves again: the pairing rides both. */
   await act(async () => {
     arm.stream().snapshot([{ id: "workers", title: "Workers" }], 2)
   })
@@ -161,9 +139,6 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
 
-  /* The Mac revokes the device: the stream ends, the ladder's first rung
-     reopens it, the arm answers 401 device-unpaired, and the phone forgets
-     the credential and returns to code entry. */
   arm.revoke()
   await act(async () => {
     arm.stream().end()
@@ -187,7 +162,6 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
     if (path === "/v1/session") {
       return new Response(JSON.stringify({ error: { code: SESSION_PROOF_OUTDATED_CODE, message: "Update Tend." } }), { status: 426, headers: { "content-type": "application/json" } })
     }
-    /* No session: every other route would call the device a stranger. */
     return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
   }
   const clock = manualTimers()

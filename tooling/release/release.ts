@@ -27,8 +27,6 @@ export function expectedAssets(version: string): string[] {
     .flatMap(target => targetAssets(target, version))
 }
 
-/** The update artifacts a desktop target signs beside its downloads: the
- * `.app.tar.gz` the DMG's app updates through, and a `.sig` for each. */
 export function updaterAssets(target: PublishTarget, version: string): string[] {
   const keys = (Object.keys(UPDATER_KEYS) as UpdaterKey[]).filter(key => UPDATER_KEYS[key].startsWith(`${target}.`))
   return keys.flatMap(key => {
@@ -104,8 +102,6 @@ async function build(target: Target, version: string) {
   }
 }
 
-/** The shell only offers updates it can verify, so a tag must carry the
- * key its signatures will be checked against. */
 export function updaterPublicKey(desktop: { plugins?: { updater?: { pubkey?: unknown } } }): string {
   const pubkey = desktop.plugins?.updater?.pubkey
   if (typeof pubkey !== "string" || !pubkey.trim()) throw new Error("Commit the updater public key in tauri.conf.json before tagging; see docs/releases.md")

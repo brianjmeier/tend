@@ -1,12 +1,3 @@
-/**
- * A Markdown file read as prose: the buffer parsed by the same lezer
- * grammar the editor highlights it with (CommonMark with GitHub's tables,
- * task lists and strikethrough) and drawn as ordinary elements in the
- * kit's type. Nothing is fetched and nothing is executed — raw HTML in the
- * file is printed as the text it is, never mounted — and a link opens the
- * way every link in the kit does. The preview is a READING surface: what
- * the buffer says right now, unsaved typing included.
- */
 
 import { Fragment, memo, useMemo, type ReactNode } from "react"
 
@@ -19,11 +10,8 @@ export const isMarkdownPath = (path: string): boolean => /\.(md|markdown|mdx)$/i
 
 const parser = commonmark.configure([GFM])
 
-/** Marks are the syntax a reader does not see: `#`, `*`, backticks, the
- *  brackets of a link, a list's bullet. */
 const MARKS = new Set(["HeaderMark", "EmphasisMark", "CodeMark", "LinkMark", "QuoteMark", "ListMark", "StrikethroughMark", "TaskMarker", "TableDelimiter", "URL", "LinkTitle"])
 
-/** The source the tree was parsed from. */
 type Walk = { readonly text: string }
 
 const textOf = (walk: Walk, node: SyntaxNode): string => walk.text.slice(node.from, node.to)
@@ -34,13 +22,10 @@ const Anchor = ({ href, children }: { readonly href: string; readonly children: 
   </a>
 )
 
-/** A node's children, in order, as React nodes — text between children is
- *  the node's own words. */
 const inline = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
   const parts: ReactNode[] = []
   let at = node.from
   let index = 0
-  /* The space after a mark (`# `, `[x] `, `> `) is the mark's, not the words'. */
   let afterMark = false
   const words = (from: number, to: number) => {
     const text = walk.text.slice(from, to)
@@ -62,8 +47,6 @@ const hrefOf = (walk: Walk, node: SyntaxNode): string | undefined => {
   return url === null ? undefined : textOf(walk, url)
 }
 
-/** A safe href: http(s), mailto and relative paths; anything with another
- *  scheme (javascript:, data:) is printed as text. */
 const SAFE_HREF = /^(https?:|mailto:|#|\.{0,2}\/|[^:]+$)/i
 
 const render = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode => {
@@ -189,8 +172,6 @@ const cells = (walk: Walk, row: SyntaxNode, keyed: string, head: boolean): React
   return out
 }
 
-/** A table's rows come as TableHeader / TableDelimiter / TableRow siblings:
- *  the body rows are gathered under one `tbody`. */
 const blocks = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
   const out: ReactNode[] = []
   const body: ReactNode[] = []

@@ -24,10 +24,7 @@ const answer = <A>(value: A): A => {
   return value
 }
 
-/** Local authored policy, using public station/session facts and explicit roots. */
 export function createFilesBackend(configuration: FilesConfiguration) {
-  // One predicate with the file helper: Darwin arm64 and Linux x64 both have
-  // an executed libc proof; every other pair, Linux arm64 included, refuses.
   if (!isVerifiedPlatform()) throw new Error('These file actions require a verified local platform: Darwin arm64 or Linux x64.')
   const configured: Record<string, string> = Object.create(null)
   for (const root of configuration.roots) {
@@ -36,9 +33,6 @@ export function createFilesBackend(configuration: FilesConfiguration) {
     configured[root.name] = root.absolutePath
   }
   const lsp = configuration.typescript
-  // Files are enabled by the libc proof above; completion additionally owns a
-  // detached process group, whose retirement is proven on fewer platforms. The
-  // file capability stays available where completion is refused.
   if (lsp && !isProvenProcessGroupPlatform()) throw new Error(UNPROVEN_PROCESS_GROUP)
   if (lsp && (lsp.roots[lsp.root] !== configured[lsp.root] || Object.entries(lsp.roots).some(([name, path]) => configured[name] !== path))) throw new Error('TypeScript roots must match configured file roots')
   let completion: ReturnType<typeof createTypeScriptCompletion> | undefined
@@ -48,9 +42,6 @@ export function createFilesBackend(configuration: FilesConfiguration) {
   const editors = new Map<string, { version: number; text: string; request: symbol; active: number }>()
   const reveals = new Map<string, FilesReveal>()
   let cueTime = 0
-  // Authority is this activation's canonical machine (hosting passes it as
-  // ctx.machine), never a local literal: hosted on a remote daemon, the same
-  // source answers for that daemon's sessions and that daemon's files.
   const authority = (input: FilesListInput & { machine?: string }, ctx: ActionProps) => {
     const machineId = ctx.machine
     if (typeof machineId !== 'string' || machineId.length === 0) throw new Error('The station’s execution machine is unavailable')
@@ -118,7 +109,6 @@ export function createFilesBackend(configuration: FilesConfiguration) {
       const run = async (): Promise<FilesCompleteAnswer> => {
         if (editor.request !== request) throw new Error('Completion is stale')
         completion ??= createTypeScriptCompletion({ manage: tend.manage }, lsp)
-        // Browser versions are per editor; one real URI has one LSP version.
         const version = ++nextDocumentVersion
         const reply = await completion.complete({ reference: { root: input.root, path: input.path }, version, text: input.text }, { line: input.line, column: input.column })
         if (editor.request !== request) throw new Error('Completion is stale')

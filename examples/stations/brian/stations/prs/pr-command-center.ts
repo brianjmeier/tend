@@ -13,7 +13,6 @@ type PrCommandOptions = {
 const toggle = <T,>(values: readonly T[], value: T): readonly T[] =>
   values.includes(value) ? values.filter(held => held !== value) : [...values, value];
 
-/** All PR vocabulary and matching live here; the shell only hosts the mode. */
 export function prCommandCenter(options: PrCommandOptions): CommandCenterMode {
   const { records, filters, query, onApply } = options;
   const authors = [...new Set([...records.map(row => row.author).filter(Boolean), ...filters.authors])].sort();

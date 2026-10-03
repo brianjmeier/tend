@@ -1,15 +1,5 @@
-/** shift-resize (BD-07): shift while dragging a corner handle keeps the
- *  box's ratio, anchored at the opposite corner. Ported from the
- *  2026-09-23 audit's desktop-resize run, whose fact was: "intake" grown
- *  to 228×103 by its SE handle, then its NE handle shift-dragged +40,−10 →
- *  268×268, a square that swallowed its neighbour. The same shift-drag on
- *  "rank" is the ticket's visual. Exits non-zero when a ratio drifts by
- *  more than 0.01 or the anchored corner moves. */
 import { centreOf, near, type Box, type Geometry, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
-/* The ratio and the anchor are read from the geometry (board units, the
-   stroke left out), which is what the pen sets; the screen-pixel sizes
-   are printed as the audit printed them. */
 type Extent = Pick<Geometry, "x" | "y" | "w" | "h">
 const ratioOf = (box: Extent): number => box.w / box.h
 const sw = (box: Extent): Point => ({ x: box.x, y: box.y + box.h })
@@ -21,7 +11,6 @@ const boundsOf = (a: Extent, b: Extent): Extent => ({
   h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y),
 })
 
-/** A shift-drag of one corner handle, by (dx, dy) screen px, with a shot mid-way. */
 const shiftDragHandle = async ({ board, mouse, keys, shot, check }: Proof, corner: "ne" | "se", dx: number, dy: number, label: string): Promise<void> => {
   const handle = await board.handleBox(corner)
   check(handle !== null, `the selection wears a ${corner} handle`)
@@ -65,7 +54,6 @@ const shiftResize: Scenario = {
     const { board, mouse, keys, fact, check, settle, shot } = proof
     await board.open()
     await board.tool("Select")
-    /* The audit's box: intake grown by its SE handle to 228×103. */
     const intake = await board.shapeBox("intake")
     check(intake !== null, "the board holds intake")
     if (intake === null) return
@@ -80,7 +68,6 @@ const shiftResize: Scenario = {
     fact("intake se drag (+80,+50)", grown === null ? null : `${size(intake)} → ${size(grown)}`)
     await shiftResizeOf(proof, "intake")
 
-    /* The ticket's visual: rank. */
     const rank = await board.shapeBox("rank")
     check(rank !== null, "the board holds rank")
     if (rank === null) return
@@ -88,7 +75,6 @@ const shiftResize: Scenario = {
     await settle(200)
     await shiftResizeOf(proof, "rank")
 
-    /* A group: intake and rank together, by the multi-selection's SE corner. */
     await keys.down("Shift")
     await mouse.click(centreOf((await board.shapeBox("intake"))!))
     await keys.up("Shift")

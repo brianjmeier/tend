@@ -4,8 +4,6 @@ import { mkdtempSync,readdirSync,readFileSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import expected from "./artboards.sha256.json";
-// Captured from the original generators; only the two kit sheets' source-file
-// label changes from lib.py to tokens.ts. All other artboard bytes are unchanged.
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true }); });

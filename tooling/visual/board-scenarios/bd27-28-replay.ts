@@ -1,4 +1,3 @@
-/** The reviewed label and port fixtures on the current-main board canvas. */
 import { readFileSync } from "node:fs"
 import type { Scenario } from "../board-proof/proof"
 

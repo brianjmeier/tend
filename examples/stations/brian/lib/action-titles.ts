@@ -1,4 +1,3 @@
-// action-titles.ts — what a station says of its agent-callable actions beside their declarations (DAY-05): each one's title (answer 5), the verb the person reads in ⌘K, on the page and in Day's "What the assistant may do"; and which act outside Tend or delete something (answer 3), so a station granting an extra-powerful agent such an action has it judged first. An action that titles itself keeps its own title. A name in either table that is no action is refused, so the tables never go stale. No node import.
 
 import type { ActionEffect, ActionSection } from "tend";
 

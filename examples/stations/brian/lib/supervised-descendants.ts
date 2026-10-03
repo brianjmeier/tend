@@ -4,17 +4,8 @@ import type { LifecycleSession } from "./worker-lifecycle";
 
 const MAX_DEPTH = 32;
 
-/** A background Worker under a supervisor, with the session it stands in. */
 export type Supervised = RosterEntry & { supervisor: string; sessionId: string };
 
-/**
- * The supervised background subtree, deepest-first.
- *
- * Supervision is a live link: only a background Worker this station can still
- * see is walked, so a Worker that moved away detaches itself and its subtree
- * from the cascade exactly as the lifecycle table requires. A frontline Worker
- * is a peer, never a descendant, so the walk never crosses one.
- */
 export const supervisedDescendants = (
 	entries: readonly RosterEntry[],
 	rootSessionId: string,

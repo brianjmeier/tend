@@ -1,11 +1,3 @@
-/**
- * The door to Mermaid, without opening it (BD-53): what refuses before
- * Mermaid runs — ZenUML, a source over the bound — how an error's line
- * and message are read out of what Mermaid throws, which keys a source's
- * own directive may not touch, and that the Mermaid installed is the one
- * the type table was read from: a bump fails here until the table is
- * read again at the new tag.
- */
 
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
@@ -29,7 +21,6 @@ const root = join(import.meta.dir, "../../../..")
 const fixtures = join(root, "packages/boards/src/board-mermaid-fixtures")
 const theme = diagramThemeOf({}, "light")
 
-/** Read the package Bun actually resolves, including a worktree's parent install. */
 const installedMermaidVersion = (): string => {
   let directory = dirname(createRequire(import.meta.url).resolve("mermaid"))
   while (directory !== dirname(directory)) {

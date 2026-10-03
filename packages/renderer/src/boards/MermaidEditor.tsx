@@ -1,40 +1,19 @@
-/**
- * The source editor for a Mermaid diagram (BD-53): a mono textarea that
- * holds the exact source, beside the shape on a desktop or an iPad and as
- * a sheet at the foot of a phone. The draft redraws into the shape as it
- * settles (the canvas debounces it); the line under the textarea prints
- * where the draft is broken, or why a commit was refused.
- *
- * ⌘/Ctrl+Enter and a blur commit; Esc drops the draft; a phone, which
- * has neither, gets Apply and Cancel. The editor owns no board state: the
- * canvas holds the draft and sends the one `set` a commit is worth.
- */
 
 import type { KeyboardEvent } from "react"
 
 import { Press } from "../../../kit/src/primitives"
 
 export const DIAGRAM_EDITOR_LABEL = "Diagram source"
-/** Why an emptied draft is not applied: a diagram keeps at least one character. */
 export const DIAGRAM_EMPTY_REFUSAL = "The source is empty; a diagram keeps at least one character. Type one, or press Esc to keep the diagram that stands."
-/** The id of the line under the textarea, which describes it. */
 const DIAGRAM_EDITOR_NOTE_ID = "tend-diagram-editor-note"
-/** The panel's width beside the shape, in CSS px. */
 export const DIAGRAM_EDITOR_WIDTH = 360
-/** The panel's height beside the shape. */
 export const DIAGRAM_EDITOR_HEIGHT = 320
-/** The phone sheet's share of the visible viewport. */
 export const DIAGRAM_SHEET_SHARE = 0.45
 
 export type DiagramEditorPlace =
   | { readonly kind: "panel"; readonly left: number; readonly top: number; readonly width: number; readonly height: number }
   | { readonly kind: "sheet"; readonly height: number; readonly bottom: number }
 
-/**
- * Where the panel stands beside a shape's screen box: to its right when
- * the sheet has the room, else to its left, else over the shape's own
- * right edge — and always inside the sheet.
- */
 export const diagramPanelPlace = (
   box: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
   room: { readonly width: number; readonly height: number },
@@ -64,11 +43,8 @@ export function MermaidEditor({
 }: {
   readonly value: string
   readonly place: DiagramEditorPlace
-  /** A touch screen: Apply and Cancel presses, no key hint. */
   readonly touch?: boolean
-  /** Where the draft is broken, as the shape's face says it. */
   readonly error?: string
-  /** Why the last commit was refused; the draft stands. */
   readonly refusal?: string
   readonly onInput: (value: string) => void
   readonly onCommit: () => void
@@ -91,18 +67,16 @@ export function MermaidEditor({
         place.kind === "panel" ? "rounded-card" : "rounded-t-palette"
       }`}
       style={style}
-      /* A press inside the editor is the editor's: the sheet under it
-         starts no gesture and takes no selection. */
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-meta text-muted">Mermaid source</span>
         {touch ? null : <span className="text-meta text-faint">⌘↩ apply · esc cancel</span>}
       </div>
-      {/* A long line wraps — the panel fits some forty characters, and
-          most statements run longer — so the start of every line stays in
-          view; the value itself is never wrapped. The line under the
-          textarea describes it, and says so when it changes. */}
+      {
+
+
+}
       <textarea
         aria-label={DIAGRAM_EDITOR_LABEL}
         aria-describedby={DIAGRAM_EDITOR_NOTE_ID}

@@ -1,4 +1,3 @@
-// unblock.ts — how Backlog answers `unblock` and `reblock` (the refusal audit, 2026-09-30): only the one station whose Brian's word it carries (Day) asks; `unblock` takes away what makes one ticket block another, `reblock` — its undo — puts it back, each once, on the source; the answer names the ticket. Asked again, each answers the same. Imports lib/published-items, lib/request-pass.
 
 import type { StationRequest } from "tend"
 
@@ -6,7 +5,6 @@ import { decodeBlocking, REBLOCK, type Reblocked, type Unblocked } from "./lib/p
 import type { Answer } from "./lib/request-pass"
 
 export type UnblockWorld = {
-  /** The one station whose word an unblock carries. */
   asker: string
   unblock: (key: string, blockedBy: string) => Promise<void>
   block: (key: string, blockedBy: string) => Promise<void>

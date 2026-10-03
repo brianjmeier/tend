@@ -1,4 +1,3 @@
-// runtime.ts — Day's doubles at the Tend boundary: each tick claims what waits on Brian while he is away, closes and retires what is over, dispatches the open window's claims to their doubles, nudges a double that rests with a claim open, and times each held question's default; Catch up and the Log are read from Day's book joined onto the daemon's grant journal; the gate judges every call a double or the assistant makes under a reviewed grant. The pure transitions live beside it in doubles/; the wiring and the verbs are station.ts's.
 
 import type { ActionProps, StationRequest, ConversationTranscriptAnswer, GrantReviewRequest, GrantReviewVerdict, ManagedWork, SessionSummary, Tend } from "tend"
 
@@ -32,7 +31,6 @@ export type DoublesPorts = {
   readonly backlogId: string
   readonly root: string
   readonly clock: PlanningClock
-  /** Doubles stand only where Day's sweep can run them. */
   readonly isOn: boolean
   readonly reviewBudgetMs: number
   now(): Instant
@@ -44,7 +42,6 @@ export type DoublesPorts = {
   readItems(): Promise<Items>
   logging(words: string): Promise<void>
   drawn(tend: Tend<DayDraw>): Promise<void>
-  /** DAY-06: friction a checker noted beside its verdict. */
   noteFriction(note: { flow: string; step: string; what: string; why: string; by: string }): Promise<void>
 }
 
@@ -53,17 +50,14 @@ export type DoubleRecord = { catchUp: DrawnCatchUp; log: DoubleLogEntry[]; logDa
 export const createDoubles = (ports: DoublesPorts) => {
   const { dayId, workersId, backlogId, root, clock, now, inTurn } = ports
   const doors = { dayId, workersId }
-  // The v2 pages retain their predecessor cursor so unfinished outcomes can be refreshed.
   const grantCalls = createGrantCallArchive(`${root}/grant-calls-v2`, clock)
   const openWindow = async () => (await ports.loadState()).afk.find((window) => window.to === undefined)
-  /** Night is configuration (2026-09-30): while a Night window is open, its held questions raise no card and a default goes at once. */
   const isNightEpoch = (state: State, epoch: string): boolean => isNightOn(state.night) && state.night.window?.afkEpoch === epoch
   const escalationWaitFor = async (claimId: string, book: DoubleClaimBook): Promise<number> => {
     const claim = book.claims.find((entry) => entry.id === claimId)
     return escalationWaitOf(claim !== undefined && isNightEpoch(await ports.loadState(), claim.epoch))
   }
   const isEpochOpen = async (epoch: string): Promise<boolean> => (await openWindow())?.epoch === epoch
-  /** Mail committed only while its window is still open; false when Back won that order. */
   const sendWhileOpen = (tend: Tend<DayDraw>, epoch: string, input: { id: string; body: string; requestId: string; tags?: string[] }): Promise<boolean> => inTurn(async () => {
     if (!(await isEpochOpen(epoch))) return false
     await tend.sessions.send({ ...input, delivery: "queue" })
@@ -95,10 +89,8 @@ export const createDoubles = (ports: DoublesPorts) => {
       ).finally(() => runningEscalations.delete(escalation.claimId)).catch(() => {})
     }
   }
-  /** Every call a window's claims were served under: its own grant's and each ticket claim's. */
   const windowCalls = (book: DoubleClaimBook, epoch: string) => grantEpochsOfWindow(book, epoch).flatMap((each) => grantCalls.forEpoch(each))
   const syncCalls = (tend: Tend<DayDraw>) => grantCalls.sync((input) => tend.grants.calls(input))
-  /** Every claim whose answer the daemon journal shows reached the worker, across every window; none when the journal will not read. */
   const answeredClaims = async (tend: Tend<DayDraw>, book: DoubleClaimBook): Promise<Set<string>> => {
     if (book.claims.length === 0) return new Set()
     const read = async (): Promise<Set<string>> => {
@@ -118,7 +110,6 @@ export const createDoubles = (ports: DoublesPorts) => {
       revoke: (doubleId, epoch) => inTurn(() => tend.grants.revoke({ sessionId: doubleId, epoch })),
       markClosed: (workerId, epoch) => closeDoubleEpoch(root, workerId, epoch).then(() => undefined),
     }, book, await answeredClaims(tend, book))
-  /** What each standing double handed a claim in this window stands at; one whose transcript will not read is left for the next pass. */
   const restsOf = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: DoubleClaimBook, epoch: string): Promise<Map<string, DoubleRest>> => {
     const ids = new Set(book.claims.flatMap((claim) => (claim.epoch === epoch && claim.doubleId !== undefined ? [claim.doubleId] : [])))
     const read = await Promise.all(sessions.filter((session) => ids.has(session.id)).map(async (session) => {
@@ -127,7 +118,6 @@ export const createDoubles = (ports: DoublesPorts) => {
     }))
     return new Map(read.flat())
   }
-  /** A double ends every turn with a call unless it is answering the person (Brian, 2026-10-01): one resting on Day's mail with a claim open is nudged once, the nudge saved once committed; resting so again after it, the claim waits on Brian. */
   const nudgeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed, epoch: string): Promise<void> => {
     const book = await readDoubleClaimBook(root)
     const steps = nudgeStepsOf(book, epoch, await answeredClaims(tend, book), isClaimStillWaiting(workers), await restsOf(tend, sessions, book, epoch))
@@ -141,11 +131,9 @@ export const createDoubles = (ports: DoublesPorts) => {
     await tend.grants.revoke({ sessionId: grant.doubleId, epoch: grant.epoch })
     await changeDoubleBook(root, (book) => markUndoRevoked(book, grant.doubleId, grant.epoch))
   }
-  /** Needs-you rulings: a re-grant after Back ends once its double recorded the undo, or its time ran out; revoked at the daemon first, then marked. */
   const revokeUndoGrants = async (tend: Tend<DayDraw>): Promise<void> => {
     for (const grant of undoGrantsToRevoke(await readDoubleClaimBook(root), now())) await revokeUndoGrant(tend, grant)
   }
-  /** A double's standing checker goes with it: its read grants revoked by their epochs, its session archived. */
   const retireReviewerOf = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: DoubleClaimBook, owner: string): Promise<void> => {
     const reviewer = (book.reviewers ?? []).find((each) => each.owner === owner)
     if (reviewer === undefined) return
@@ -153,7 +141,6 @@ export const createDoubles = (ports: DoublesPorts) => {
     if (sessions.some((session) => session.id === reviewer.checkerId)) await tend.sessions.archive(reviewer.checkerId)
   }
   const workerTitleIn = (book: DoubleClaimBook, workerId: string): string => book.claims.find((claim) => claim.sessionId === workerId)?.workerTitle ?? workerId
-  /** Needs-you rulings: a double retires once its Worker retired and every answer it gave was marked — its re-grants revoked, its session archived, its record kept. */
   const retireDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
     const book = await readDoubleClaimBook(root)
     for (const retiring of retiringDoublesOf(book, workers, await answeredClaims(tend, book))) {
@@ -193,12 +180,10 @@ export const createDoubles = (ports: DoublesPorts) => {
     }, book, window.epoch, await answeredClaims(tend, book))
     await quietly(nudgeDoubles(tend, sessions, workers, window.epoch))
   }
-  /** What Night leaves when it is over — on its hour, on Day or on Back: the doubles' grants closed and their escalations suppressed, as Back leaves them. */
   const handOver = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     await closeDoubles(tend, sessions, await readDoubleClaimBook(root))
     await suppressClosedDoubleEscalations(root, (await openWindow())?.epoch, new Date(now()).toISOString())
   }
-  /** A double's filing (needs-you rulings): only the double Day handed that proposal's claim, for its own Worker; what it asked Backlog saved beside the claim before the request opens. Brian's own press passes untouched. */
   const fileForDouble = async (ctx: ActionProps, kind: DoubleTicket["kind"], proposalId: string, requestId: string): Promise<void> => {
     const caller = ctx.caller
     if (caller.kind === "user") return
@@ -206,7 +191,6 @@ export const createDoubles = (ports: DoublesPorts) => {
     if (claim === undefined || !isDoubleOf(ctx.sessions, caller.sessionId, claim.sessionId)) throw new Error("A double files only a ticket its own Worker suggested, under the claim Day handed it.")
     await changeDoubleBook(root, (book) => recordTicketAsked(book, claim.id, requestId))
   }
-  /** Change on a filed ticket, or its double's undo: the withdraw saved, then asked of Backlog by its key; a withdraw already asked is not asked twice. */
   const withdrawing = async (tend: Tend<DayDraw>, claimId: string): Promise<void> => {
     const asked = askTicketWithdraw(await readDoubleClaimBook(root), claimId)
     if (asked.opening === null) return
@@ -214,13 +198,11 @@ export const createDoubles = (ports: DoublesPorts) => {
     await tend.requests.open({ to: backlogId, ...asked.opening })
     await ports.logging(`Asked Backlog to withdraw ${ticketFilingOf(asked.book, claimId)?.key ?? ""}`)
   }
-  /** The withdraws the book asked that the daemon no longer holds, opened again under their ids. */
   const reopenTicketWithdraws = async (tend: Tend<DayDraw>, asked: readonly StationRequest[]): Promise<void> => {
     const openings = ticketWithdrawOpeningsOf(await readDoubleClaimBook(root)).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
   const catchUpIn = (book: DoubleClaimBook, workers: DayWorkerFeed, at: Instant, epoch: string): DrawnCatchUp => catchUpOf(book, windowCalls(book, epoch), workers, clock, at, epoch, workersId, dayId)
-  /** Needs-you rulings: Catch up keeps every AFK window's answers until each Stands or is Changed; what waits is the last window's, as it was. */
   const catchUpAcross = (book: DoubleClaimBook, state: State, last: string, workers: DayWorkerFeed): DrawnCatchUp => {
     const at = now()
     const current = catchUpIn(book, workers, at, last)
@@ -253,20 +235,17 @@ export const createDoubles = (ports: DoublesPorts) => {
       hasHandover: book.decisions.length > 0,
     }
   }
-  /** Catch up for one AFK window — a night's —, read from the journal. */
   const catchUpOfWindow = async (tend: Tend<DayDraw>, workers: DayWorkerFeed, epoch: string): Promise<DrawnCatchUp> => {
     const book = await readDoubleClaimBook(root)
     if (book.claims.length > 0) await syncCalls(tend)
     return catchUpIn(book, workers, now(), epoch)
   }
   const reviewQueue = createReviewQueue()
-  /** What a checker is told of a worker at review time: its title and question from Workers' feed, and the double's brief. */
   const workerStationOf = async (workerId: string): Promise<ReviewStation> => {
     const feed = await ports.currentWorkers()
     const fact = everyWorkerOf(feed.workers).find((worker) => worker.sessionId === workerId)
     return { workerTitle: fact?.title ?? workerId, question: fact?.hand ?? "", brief: doubleBriefOf(await ports.loadState(), feed, workerId, await ports.readItems()) }
   }
-  /* The gate (Brian, 2026-09-30): every grant Day mints a double carries review "issuer", so each call it makes under one is judged here before it runs. */
   const reviewPortsOf = (tend: Tend<DayDraw>): ReviewPorts => ({
     tend, doors, budgetMs: ports.reviewBudgetMs, now, sleep: ports.sleep, queue: reviewQueue,
     readBook: () => readDoubleClaimBook(root),
@@ -280,7 +259,6 @@ export const createDoubles = (ports: DoublesPorts) => {
     noteFriction: ports.noteFriction,
   })
   const review = (tend: Tend<DayDraw>, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => reviewCall(reviewPortsOf(tend), request, sessions)
-  /** A ticked act of the assistant's that reaches outside Tend or deletes (DAY-05 answer 3). */
   const reviewAct = (tend: Tend<DayDraw>, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => reviewAssistantAct(reviewPortsOf(tend), request, sessions)
   return { reviewAct, scheduleEscalations, observe, handOver, revokeUndoGrants, workerTitleIn, fileForDouble, withdrawing, reopenTicketWithdraws, recordFor, catchUpOfWindow, review }
 }

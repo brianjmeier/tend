@@ -2,14 +2,6 @@ import { writeFileSync } from "node:fs";
 import { phone_bar, phone_frame, tbtn } from "./gen_mobile";
 import { composer, H, pane, para, session_head, sidebar, trace, user } from "./gen_s2";
 import { chip, dot, FOOT, head, ibtn, icon, ICONS, MONO, press, S2_DARK, S2_LIGHT, type Palette } from "./lib";
-/** "Before it runs" — a Worker's workflow as a flow diagram on the desk's `plan`
-region. The same boxes the Worker drew on the board, now carrying their plan:
-title · model · effort · actions, ports on the left (consumes) and right
-(produces) edges, connectors whose line style IS the via (move · spawn · send),
-the handoff riding each connector, and an inlet on the target showing where the
-artefact lands. One node's brief is open in a flyout. At lock the drawing does
-not change shape; it starts to fill. Marks are the board's: open arrow tips
-(board-geometry `arrowHeadPoints`), soft corners, the kit's lucide glyphs. */
 type Kind = "text" | "file" | "files";
 type Inject = "prompt" | "mail" | "workspace";
 type Via = "move" | "spawn" | "send";
@@ -42,8 +34,6 @@ export function moods(t: Palette): Record<string, Mood> {
         done: { word: "done", dot_color: f, dot_hollow: false, box: ink, edges: [g, g, g], occupants: [null, null, null] }
     };
 }
-/** Kind marks: the kit's lucide outlines at one weight — `file`, `files`, and
-three short lines for text (lucide `text`). */
 const KIND_ICON: Record<Kind, string> = {
     text: "<path d=\"M17 6.1H3\"/><path d=\"M21 12.1H3\"/><path d=\"M15.1 18H3\"/>",
     file: ICONS["file"] ?? "",
@@ -58,14 +48,12 @@ export function kind_glyph(kind: Kind, size = 11) {
 export function plane(color: string, size = 12) {
     return glyph(ICONS["send"] ?? "", size, color);
 }
-/** The board's open tip: 9 back, ±4 across, following the last segment. */
 export function arrow_head([ax, ay]: Pt, [bx, by]: Pt) {
     let l = Math.hypot(bx - ax, by - ay);
     let dx = (bx - ax) / l, dy = (by - ay) / l;
     let p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
     return `M${p(bx - dx * 9 - dy * 4, by - dy * 9 + dx * 4)} L${p(bx, by)} L${p(bx - dx * 9 + dy * 4, by - dy * 9 - dx * 4)}`;
 }
-/** An orthogonal polyline with soft corners (radius 6). */
 export function soft(points: readonly Pt[], r = 6) {
     let d = `M${points[0]![0]} ${points[0]![1]}`;
     for (let i = 1; i < points.length - 1; i++) {

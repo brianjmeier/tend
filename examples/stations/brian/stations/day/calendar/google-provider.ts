@@ -1,7 +1,3 @@
-// Google Calendar's events.list adapter. OAuth custody is injected: this file
-// receives a short-lived access token, never a refresh token or client secret.
-// A pull returns a complete snapshot plus a candidate checkpoint; the caller
-// persists that checkpoint only after Day's snapshot commits.
 
 import type { Instant } from "../time"
 import { isCalendarDate, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
@@ -15,7 +11,7 @@ export type GoogleWindowPull = { occurrences: CalendarOccurrence[]; allDay: Cale
 
 const MAX_PAGES = 1_000
 const MAX_WINDOW_MS = 48 * 60 * 60 * 1_000
-const MAX_ID = 1_024 // Day's durable calendar decoder has the same bound.
+const MAX_ID = 1_024
 const MAX_TITLE = 1_000
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const isId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= MAX_ID && value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value)
@@ -23,19 +19,16 @@ const isToken = (value: unknown): value is string => typeof value === "string" &
 const isInstant = (at: number): boolean => Number.isSafeInteger(at)
 const refuse = (reason: string): never => { throw new Error(reason) }
 
-/** Google returns 410 when its incremental cursor can no longer be used. */
 export class GoogleSyncExpired extends Error {
   constructor() { super("Google Calendar's sync token expired; a full sync is required.") }
 }
 
-/** Google forbids time bounds with syncToken; both bounded edges travel on every page. */
 export const assertGoogleListRequest = (request: GoogleListRequest): void => {
   if (request.syncToken !== undefined && (request.timeMin !== undefined || request.timeMax !== undefined)) refuse("Google Calendar cannot use a sync token with a Day window.")
   if ((request.timeMin === undefined) !== (request.timeMax === undefined)) refuse("A Google Calendar Day window needs both time edges.")
   if (request.timeMin !== undefined && request.timeMax !== undefined && !(timeOf(request.timeMax) > timeOf(request.timeMin))) refuse("A Google Calendar Day window must end after it starts.")
 }
 
-/** No credential value or provider response body enters an error. */
 export const createGoogleEventsPage = (options: { accessToken: () => Promise<string>; fetch: (input: URL, init?: RequestInit) => Promise<Response> }): GoogleListPage => async (request) => {
   if (!isId(request.calendarId)) return refuse("A Google calendar needs an id.")
   assertGoogleListRequest(request)
@@ -77,7 +70,6 @@ const responseOf = (value: unknown): CalendarResponse => {
   return response === "accepted" || response === "declined" || response === "tentative" || response === "needsAction" ? response : "needsAction"
 }
 
-/** Google dates have no time zone or hour. Keep them separate from meetings. */
 const allDayOf = (calendarId: string, raw: unknown): CalendarAllDayEvent | null => {
   if (!isRecord(raw) || raw.status === "cancelled" || !isRecord(raw.start) || !isRecord(raw.end) ||
       (raw.start.date === undefined && raw.end.date === undefined)) return null
@@ -98,7 +90,6 @@ const allDayOf = (calendarId: string, raw: unknown): CalendarAllDayEvent | null 
   }
 }
 
-/** A partial cancellation uses the old occurrence's UID and edges as a tombstone. */
 const eventOf = (calendarId: string, raw: unknown, prior: CalendarOccurrence | undefined, now: Instant): { id: string; occurrence: CalendarOccurrence | null } => {
   if (!isRecord(raw) || !isId(raw.id)) return refuse("A Google Calendar event has no usable id.")
   const id = raw.id
@@ -108,16 +99,11 @@ const eventOf = (calendarId: string, raw: unknown, prior: CalendarOccurrence | u
     return { id, occurrence: { ...prior, cancelled: true, updatedAt } }
   }
   if (raw.status !== undefined && raw.status !== "confirmed" && raw.status !== "tentative") return refuse("A Google Calendar event has an unknown status.")
-  // All-day rows have a date rather than dateTime; they never enter Day's
-  // timed occurrence store or meeting-start scheduler.
   if (isRecord(raw.start) && isRecord(raw.end) && typeof raw.start.date === "string" && typeof raw.end.date === "string") return { id, occurrence: null }
   if (!isId(raw.iCalUID)) return refuse("A Google Calendar event has no iCal UID.")
   const start = dateTimeOf(raw.start)
   const end = dateTimeOf(raw.end)
   if (end <= start) return refuse("A Google Calendar event ends before it starts.")
-  // Google supplies originalStartTime for recurring instances. A moved
-  // one-off event has no such field, so retain the start first observed for
-  // this event id instead of changing its durable occurrence identity.
   const originalStart = raw.originalStartTime === undefined ? prior?.originalStart ?? start : dateTimeOf(raw.originalStartTime)
   const updatedAt = timeOf(raw.updated)
   const title = typeof raw.summary === "string" ? raw.summary.slice(0, MAX_TITLE) : ""
@@ -174,7 +160,6 @@ const oneCalendar = async (
   return run(prior?.syncToken)
 }
 
-/** Pull all selected calendars. No checkpoint is mutated or saved here. */
 export const pullGoogleMeetings = async (input: {
   calendarIds: readonly string[]
   checkpoint: GoogleCalendarCheckpoint
@@ -193,10 +178,6 @@ export const pullGoogleMeetings = async (input: {
   return { occurrences, syncedAt, checkpoint: { byCalendar } }
 }
 
-/**
- * Full, bounded read of one Day window. Google expands recurring instances
- * inside the window. No sync token is read, returned, or persisted here.
- */
 export const pullGoogleMeetingsWindow = async (input: {
   calendarIds: readonly string[]
   window: { from: Instant; to: Instant }

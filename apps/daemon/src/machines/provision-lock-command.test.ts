@@ -212,8 +212,6 @@ ${START_DETACHED_PROVISION_COMMAND}`,
         outerGate,
         "sh",
         "-c",
-        /* The answer lands whole: written beside the path and renamed onto
-           it, so the file never exists empty for the poll below to read. */
         'if [ -e /dev/fd/8 ] || [ -e /dev/fd/9 ]; then answer=open; else answer=closed; fi; printf %s "$answer" > "$1.incoming" && mv "$1.incoming" "$1"',
         "tend-test-detached-child",
         observed,

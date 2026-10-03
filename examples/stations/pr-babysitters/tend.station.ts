@@ -51,12 +51,6 @@ const cardFor = (pullRequest: PullRequest): BabysitterCard => ({
       : {}),
 })
 
-/**
- * Discovery draws objects only (§13). The loop reads the authored pull
- * requests, keeps the cards of the sessions the user already started honest,
- * and archives a babysitter whose pull request has left the world. It never
- * spawns and never revives: observation is not execution (§11).
- */
 export const observePullRequests = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,
   ctx: StationProps,
@@ -71,8 +65,6 @@ export const observePullRequests = async (
       pullRequest,
     ]),
   )
-  /* A session outlives one page of the feed: ask GitHub about its pull
-     request directly before concluding the work here is over. */
   for (const session of ctx.sessions) {
     const number = numberFrom(session.displayName)
     if (number === undefined || byNumber.has(number)) continue
@@ -98,11 +90,6 @@ export const observePullRequests = async (
   await tend.draw({ pullRequests: [...byNumber.values()] })
 }
 
-/**
- * The user's word (§13): re-read the chosen pull request, refuse a stale
- * identity, and spawn the one focused session that babysits it. Clicking
- * Babysit again returns the session already on the board.
- */
 export const babysitPullRequest = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,
   ctx: StationProps,

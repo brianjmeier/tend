@@ -1,23 +1,3 @@
-/**
- * A refusal toast wraps to the screen instead of running off it (UX-19).
- * The pill is never wider than the window less a 16px gutter each side; a
- * long sentence takes as many lines as it needs, stays centred and keeps
- * its icon beside the first line; a one-line toast keeps its 32px pill.
- *
- * happy-dom lays nothing out, so this suite runs the kit's own markup under
- * the app's own sheet in Chromium, at the desktop's 1440 and the phone's
- * 390 — the two widths the tour's refusals ran off. The sentences are the
- * tour's, verbatim (backlog/cli-first-citizen/evidence/2026-09-23-307-rulings).
- * Geist is not served into the page, so the fallback sans draws the words;
- * every rule here holds for any face, since the cap is the window's.
- *
- * A real Chromium is a real binary, so this is a gate file (`*.gate.ts`,
- * tooling/test-shards.ts): `bun run test:gate` runs it, and plain `bun test`
- * and the ui shard never see it, so a machine without a browser stays green
- * on the everyday suite. The browser is `TEND_CHROMIUM`, else Playwright's
- * own download, else the machine's Chrome; `launchChromium` names all three
- * when none is there.
- */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
@@ -34,14 +14,11 @@ import { Toast } from "./overlays"
 import { TimersContext } from "./clock"
 import { testClock } from "../../protocol/src/test-clock"
 
-/** The toast's own source, for the classes the sheet must carry. */
 const overlaysSource = await Bun.file(new URL("./overlays.tsx", import.meta.url)).text()
 
 const DESKTOP = 1440
 const PHONE = 390
-/** The air the pill keeps from the window's edges, each side. */
 const GUTTER = 16
-/** The one-line pill, as it was before the wrap (h-8). */
 const ONE_LINE = 32
 
 const OPENCODE_REFUSAL =
@@ -50,8 +27,6 @@ const MISSING_PI_REFUSAL =
   'Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it.'
 const SHORT_REFUSAL = "Too narrow to split"
 
-/** The app's sheet, compiled for the toast's own classes — the same
- *  compile the daemon runs for a view's sheet, against the same tokens. */
 const sheetFor = async (): Promise<string> => {
   const text = (value: unknown) => value as unknown as string
   const compiler = await compile(text(designSystemCss), {
@@ -66,10 +41,6 @@ const sheetFor = async (): Promise<string> => {
   return compiler.build([...candidates.keys()])
 }
 
-/** The Chromium to run: `TEND_CHROMIUM` names the machine's own (the
- *  pixel check's `shot.mjs` reads the same), else Playwright's download,
- *  else the machine's Chrome. With none of the three, the refusal names
- *  all three instead of Playwright's own "chrome is not found". */
 const launchChromium = async (): Promise<Browser> => {
   const own = process.env.TEND_CHROMIUM
   if (own !== undefined && own !== "") return chromium.launch({ executablePath: own })
@@ -94,7 +65,6 @@ type Measured = {
   readonly icon: Box
   readonly words: Box
   readonly text: string
-  /** Whether the words run past their own box (a nowrap overflow). */
   readonly overflows: boolean
 }
 
@@ -108,7 +78,6 @@ afterAll(async () => {
   await browser?.close()
 })
 
-/** The toast on a page of the given width, measured after layout. */
 const measure = async (width: number, sentence: string, appearance: "light" | "dark" = "light"): Promise<Measured> => {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 })
   try {
@@ -133,8 +102,6 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
       if (pill === null || pill === undefined || icon === null || icon === undefined) {
         throw new Error("The toast and its icon must both be on the page.")
       }
-      /* The words' own box, where the toast names one; a toast that runs
-         its words bare in the pill is measured as the pill. */
       const words = pill.querySelector("[data-toast-words]") ?? pill
       return {
         pill: box(pill),
@@ -149,7 +116,6 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
   }
 }
 
-/** The pill's centre sits on the window's centre. */
 const centred = (pill: Box, width: number) => Math.abs((pill.left + pill.right) / 2 - width / 2)
 
 describe.each([

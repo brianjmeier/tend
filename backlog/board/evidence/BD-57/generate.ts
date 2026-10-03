@@ -1,4 +1,3 @@
-/** Regenerate BD-57's stored score and agent-image proof. */
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"

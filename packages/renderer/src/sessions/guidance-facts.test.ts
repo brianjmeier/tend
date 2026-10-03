@@ -62,7 +62,6 @@ test("a malformed answer yields no fact and never throws", () => {
   for (const answer of [undefined, null, 42, "commands", [], {}, { commands: null }, { commands: "skill:x" }, { commands: { commands: [] } }]) {
     expect(guidanceFactOf(answer)).toBeNull()
   }
-  /* Malformed entries inside a well-formed list are skipped, not fatal. */
   const cyclic: Record<string, unknown> = {}
   cyclic.self = cyclic
   const fact = guidanceFactOf({

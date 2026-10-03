@@ -1,7 +1,4 @@
-/** Byte-stable legacy provision-lock holder shared with sealed cutover. */
 
-/* This script is process identity: changing any byte changes the cmdline
- * recognized by current and legacy provisioners. */
 export const HOLD_TRANSACTION_LOCK = `
 set -eu
 umask 077

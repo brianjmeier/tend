@@ -1,4 +1,3 @@
-// regions.tsx — a PR's desk standing in the desk's own resizable row: the PR conversation's board under the PR's live strip, beside one region holding what the PR needs now — the call where one waits, else its facts and verbs — with the conversation under it; the sizes remembered beside that conversation as a Worker's desk remembers its own. Imports memory, view, strip, lib/desk-arrangement, lib/desk-standing.
 
 import type { ReactNode } from "react";
 import { type BoardFocus, cx, type DeskProps, type DeskRegion, EmptyState, RegionRow, type TendBoardSession, useNonceRequest, useScreen } from "tend/kit";
@@ -9,16 +8,13 @@ import { PR_BOARD } from "./memory";
 import { PrStrip } from "./strip";
 import type { Decision, PrReading, Row } from "./view";
 
-/** The desk's two regions on its first open: the board at the share a Worker's board opens at, beside what the PR needs. */
 const PR_FIRST: DeskArrangement = openInArrangement(FIRST_DESK, "board");
 const PR_CAPACITY: DeskCapacity = { board: true, chat: true };
 const PR_MIN = { board: 560, chat: 360 } as const;
 const PR_MIN_BLOCK = { board: 240, chat: 320 } as const;
 
-/** Where the PR's board stands: on its conversation, on one the PR remembers that left the board, or on none yet. */
 export type BoardOwner = { kind: "conversation"; session: TendBoardSession } | { kind: "gone" } | { kind: "none" };
 
-/** Frames a section of the board, by its shape id; null where no board is shown. */
 export type SeeOnBoard = ((shape: string) => void) | null;
 
 type PrRegionsProps = {
@@ -29,14 +25,11 @@ type PrRegionsProps = {
 	readonly Conversation: DeskProps["Conversation"];
 	readonly Boards: DeskProps["Boards"];
 	readonly rememberDesk: DeskProps["rememberDesk"];
-	/** What the PR needs now, its name on the region: the call, or the facts and verbs. */
 	readonly name: string;
 	readonly side: (seeOnBoard: SeeOnBoard) => ReactNode;
-	/** What stands at the side's foot where no conversation does: the composer that starts one. */
 	readonly foot: ReactNode;
 };
 
-/** A PR's desk: the board region and the side region, sized by the desk's own divider and remembered beside the PR's conversation. */
 export function PrRegions(props: PrRegionsProps) {
 	const session = props.owner.kind === "conversation" ? props.owner.session.id : props.owner.kind;
 	return <Regions key={`${props.row.number}:${session}`} {...props} />;

@@ -1,4 +1,3 @@
-// io.ts — Io from Tend's seams: `gh` under the shared budget, the worker delegation, the sessions API, the mailbox and the ledger. Every activation brings a fresh `ctx`, so the Io reads the latest through `current`, never the one it was built with. Imports lanes, view, mailbox, store.
 
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
@@ -22,10 +21,8 @@ import { GitHubRateLimited } from "./store";
 import type { PrsDraw } from "./view";
 
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
-/** The activation the Io reads through: the daemon's `tend` and the sessions as of now. */
 export type Activation = { tend: PrsTend; ctx: StationProps };
 
-/** One budgeted `gh` runner per activation, every one resting on the same gate. */
 export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
 	const runners = new WeakMap<object, ManagedCommandRunner>();
 	return (tend: PrsTend): ManagedCommandRunner => {
@@ -38,7 +35,6 @@ export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
 
-/** Both PR state files replace complete private snapshots; an interrupted write leaves the old one readable. */
 export const writePrsFile = async (path: string, text: string): Promise<void> => {
 	const dir = dirname(path);
 	await mkdir(dir, { recursive: true });
@@ -64,11 +60,9 @@ export const writePrsFile = async (path: string, text: string): Promise<void> =>
 	}
 };
 
-/** The clock and the state roots the Io reads, bound at the station root. */
 export type PrsWorld = {
 	readonly now: () => number;
 	readonly environment: Readonly<Record<string, string | undefined>>;
-	/** The GitHub budget's rest, shared by every reader. */
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
 	readonly databaseWrites: DatabaseWritesReader;
@@ -108,7 +102,6 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
 				await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
 			},
-			// No merge-method flag: with a merge queue the queue decides, and `--rebase --auto` is refused.
 			setDraft: async (number, draft) => { await gh(current().tend, ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
 			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
 			close: async (number) => { await gh(current().tend, ["pr", "close", String(number), "--repo", repository]); },
@@ -152,7 +145,6 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate, { isKept: true });
 				return sessionOfProvided(provided, remembered, world.now());
 			},
-			/* The daemon delivers mail only to a session on the board: an archived conversation comes back first. */
 			send: async (session, body, tags) => {
 				const { sessions } = current().tend;
 				if (session.offBoard === true) await sessions.restore(session.id);
@@ -170,7 +162,6 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const { tend, ctx } = current();
 				return compactIfWorthIt(tend.sessions, session.id, ctx.sessions.find((entry) => entry.id === session.id), ctx.fallback);
 			},
-			/* A merged PR's worker is archived; its clone goes with the archive unless it holds work nothing else does. */
 			retire: (session) => current().tend.sessions.archive(session.id),
 		},
 		reports: { take: (session) => mailbox.take(session.id), acknowledge: (lane) => lane === "self-review", peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },

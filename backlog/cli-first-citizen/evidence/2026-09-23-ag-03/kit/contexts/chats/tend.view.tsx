@@ -1,11 +1,6 @@
 import { useState } from "react";
 import { EmptyState, IntakeField, IntakeInput, type IntakePrefill, Plate, Press, RegionIntake, type RegionProps, Row, useNow } from "tend/kit";
 
-/* AG-03 proof: the Chats station's page — its + is an intake (one field,
-   the conversation's name), so the start picker Tend adds to every intake
-   stands in it; the rows are the conversations, one line each. Delegate…
-   from a box on one of its conversations' boards opens the same intake
-   with the box's words as the name and the shape linked at spawn. */
 
 export const present = () => ({
 	boardIntake: ({ session, board, shape }: { session: string; board: string; shape: { id: string; text?: string } }) => ({

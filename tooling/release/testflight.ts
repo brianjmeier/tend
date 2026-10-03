@@ -4,7 +4,6 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { releaseVersion } from "./release"
 
-// Apple's JSON:API envelopes; each endpoint below reads only its named fields.
 type Resource = { id: string; attributes: Record<string, any>; relationships?: Record<string, { data: { id: string } }> }
 type Response = { data: Resource | Resource[] }
 type Request = (path: string, method?: string, body?: unknown) => Promise<Response>
@@ -28,7 +27,6 @@ export async function distributeTestFlight(release: Release, request: Request, u
     return builds[0]
   }
   let build = await find()
-  // Immutable tags and committed build numbers make retries reuse Apple's copy.
   if (!build) await upload()
   const deadline = Date.now() + 30 * 60_000
   for (let attempt = 0; attempt < 60 && Date.now() < deadline; attempt++) {
@@ -54,13 +52,11 @@ export async function distributeTestFlight(release: Release, request: Request, u
   await request(existing ? `/betaBuildLocalizations/${existing.id}` : "/betaBuildLocalizations", existing ? "PATCH" : "POST", { data })
   await request(`/buildBetaDetails/${detail.id}`, "PATCH", { data: { type: "buildBetaDetails", id: detail.id, attributes: { autoNotifyEnabled: true } } })
   await request(`/betaGroups/${release.group}/relationships/builds`, "POST", { data: [{ type: "builds", id: build.id }] })
-  // Group assignment may itself advance review state; re-read before submitting.
   const updated = (await request(`/builds/${build.id}/buildBetaDetail`)).data as Resource
   if (!distributable.includes(updated.attributes.externalBuildState)) throw new Error(`TestFlight state changed: ${updated.attributes.externalBuildState}; inspect App Store Connect`)
   if (updated.attributes.externalBuildState === "READY_FOR_BETA_SUBMISSION") {
     await request("/betaAppReviewSubmissions", "POST", { data: { type: "betaAppReviewSubmissions", relationships: { build: { data: { type: "builds", id: build.id } } } } })
   }
-  // A first-time group may not be allowed a public link until it has a build.
   if (!group.attributes.publicLinkEnabled) {
     await request(`/betaGroups/${release.group}`, "PATCH", { data: { type: "betaGroups", id: release.group, attributes: { publicLinkEnabled: true } } })
     group = (await request(`/betaGroups/${release.group}?include=app`)).data as Resource

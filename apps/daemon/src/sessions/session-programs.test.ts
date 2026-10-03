@@ -83,7 +83,6 @@ const recordingCustody = (): {
   calls: Array<{ id: string; programs: readonly AgentProgram[] }>
 } => {
   const calls: Array<{ id: string; programs: readonly AgentProgram[] }> = []
-  /* Only the verb under test, checked against the host's own signature. */
   const programs: Pick<ConversationCustody, "programs"> = {
     programs: (id, offered) => {
       calls.push({ id, programs: offered })

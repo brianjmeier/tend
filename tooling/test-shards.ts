@@ -1,32 +1,3 @@
-/**
- * The sharded suite (REL-02). Bun runs every file of one `bun test` in one
- * process, one after another, so the tree's wall clock is the sum of its
- * files. This runner spawns one `bun test` per shard in parallel, streams
- * each shard's output under its name, merges the summaries and exits
- * non-zero if any shard failed.
- *
- *   bun run test                              # the five shards: core, stations, machines, ui, examples
- *   bun run tooling/test-shards.ts core ui    # named targets only
- *   bun run test:gate                         # the gate target: real binaries, sidecars, bounds
- *   bun run tooling/test-shards.ts --list     # membership, no run
- *
- * Membership is by path, and it is total: every test file in the tree
- * belongs to exactly one shard or to the gate, and a file that belongs to
- * neither refuses the run (exit 2) before anything is spawned, so a new
- * suite cannot silently escape every shard; so does a requested target that
- * has no files, since a bare `bun test` would run the whole tree and an
- * empty one would pass with no tests. Plain `bun test` from the root still
- * runs every shard's files in one process; only the gate's `*.gate.ts`
- * files are outside it, since Bun runs those only when they are named.
- *
- * Every file is handed to Bun as `./path`: Bun treats a bare positional as a
- * filter over the files it discovered by name, and its discovery never sees
- * a `*.gate.ts`, so a bare gate path is silently dropped while `./` makes
- * it a path.
- *
- * Time is injected: the runner takes `now` and reports each shard's wall
- * clock from it.
- */
 import { readdir } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 import { bunVersionRefusal } from "./bun-version"
@@ -35,13 +6,8 @@ export { bunVersionRefusal, MINIMUM_BUN_VERSION } from "./bun-version"
 
 export type TargetName = "core" | "stations" | "machines" | "ui" | "examples" | "gate"
 
-/** A shard-wide stall cap; explicit timeouts on individual tests still win. */
 const SHARD_DEFAULT_TEST_TIMEOUT_MS = 30_000
 
-/** A shard is a set of path roots; the longest root that prefixes a file
- *  claims it, so `tooling/visual/` (ui) wins over `tooling/` (core). The
- *  examples shard runs from `examples/`, whose own bunfig preloads the DOM
- *  from there; the paths it is handed are relative to that directory. */
 export const shards: Record<Exclude<TargetName, "gate">, { roots: readonly string[]; cwd?: string }> = {
   core: {
     roots: [
@@ -58,10 +24,6 @@ export const shards: Record<Exclude<TargetName, "gate">, { roots: readonly strin
   examples: { roots: ["examples/"], cwd: "examples" },
 }
 
-/** The gate: what needs a real binary, a real sidecar or a real bound, run
- *  before a bump rather than on every `bun run test`. Named files plus every
- *  `*.gate.ts` in the tree. A named file that no longer exists refuses the
- *  run, so the list cannot go stale unnoticed. */
 export const gateFiles: readonly string[] = [
   "tooling/verification/packaged-daemon.behavior.test.ts",
   "tooling/verification/runtime-resources.behavior.test.ts",
@@ -74,17 +36,11 @@ export const SHARD_TARGETS: readonly Exclude<TargetName, "gate">[] = ["core", "s
 const TARGETS: readonly TargetName[] = [...SHARD_TARGETS, "gate"]
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".cache", "dist", "target"])
 const IGNORED_WORKTREES = new Set([".claude/worktrees", ".codex/worktrees"])
-/** The sidecar build copies authored station sources here as packaging input.
- * Their copied `*.test.ts` files are not a second source suite. */
 const GENERATED_STATION_SOURCES = "native/tend-shell/binaries/tend-station-sources"
 
-/** Bun's own test-file patterns, plus the gate's `.gate.ts`. */
 export const isTestFile = (path: string): boolean =>
   /(?:[._](?:test|spec))\.[cm]?[jt]sx?$/.test(path) || /\.gate\.ts$/.test(path)
 
-/** Every test file under `root`, as root-relative POSIX paths, sorted. Symlinked
- *  directories are not followed: a `node_modules` link out of the tree would
- *  otherwise be walked as source. */
 export const discoverTestFiles = async (root: string): Promise<string[]> => {
   const found: string[] = []
   const walk = async (directory: string): Promise<void> => {
@@ -105,9 +61,6 @@ export const discoverTestFiles = async (root: string): Promise<string[]> => {
 
 export type Assignment = { targets: Record<TargetName, string[]>; unclaimed: string[]; missingGate: string[] }
 
-/** Which target claims each file. `unclaimed` and `missingGate` are the two
- *  refusals: a file no root and no gate entry claims, and a gate entry the
- *  tree no longer has. */
 export const assign = (files: readonly string[]): Assignment => {
   const targets: Record<TargetName, string[]> = { core: [], stations: [], machines: [], ui: [], examples: [], gate: [] }
   const unclaimed: string[] = []
@@ -131,10 +84,6 @@ export type Summary = { pass: number; fail: number; skip: number; todo: number; 
 
 const emptySummary = (): Summary => ({ pass: 0, fail: 0, skip: 0, todo: 0, error: 0, tests: 0, files: 0 })
 
-/** Bun's closing lines — ` N pass`, ` N fail`, ` N skip`, ` N todo`, ` N error`
- *  and `Ran N tests across M files. [T]` — read back from a shard's output. A
- *  shard that never reached its summary (a crash, a hang killed from outside)
- *  reads as all zeros, and its exit code is what fails the run. */
 export const parseSummary = (output: string): Summary => {
   const summary = emptySummary()
   for (const [, count, kind] of output.matchAll(/^ (\d+) (pass|fail|skip|todo|error)s?$/gm)) {
@@ -151,8 +100,6 @@ export const mergeSummaries = (summaries: readonly Summary[]): Summary =>
     return total
   }, emptySummary())
 
-/** One spawned `bun test`: its two output streams and its exit. The
- *  production seam is Bun.spawn; a test hands in scripted streams. */
 export type ShardProcess = {
   stdout: ReadableStream<Uint8Array>
   stderr: ReadableStream<Uint8Array>
@@ -165,11 +112,9 @@ export type ShardResult = { name: TargetName; exitCode: number; seconds: number;
 export type RunOptions = {
   root: string
   targets: readonly TargetName[]
-  /** Each target's files, root-relative, as `assign` produced them. */
   files: Partial<Record<TargetName, readonly string[]>>
   spawn: Spawn
   now: () => number
-  /** Where a shard's lines go, each already prefixed with its shard's name. */
   stdout: (line: string) => void
   stderr: (line: string) => void
 }
@@ -189,16 +134,10 @@ const forward = async (stream: ReadableStream<Uint8Array>, write: (line: string)
 
 export type RunOutcome = {
   results: ShardResult[]
-  /** 0 when every shard passed, 1 when one failed, 2 when a requested target
-   *  had no files and nothing was spawned (`empty` names them). */
   exitCode: number
   empty: TargetName[]
 }
 
-/** Spawns every requested target at once and waits for all of them; the
- *  exit code is non-zero if any shard's is. A requested target with no files
- *  refuses the whole run before anything is spawned: a bare `bun test`
- *  would run the whole tree, and a run with no tests must not pass. */
 export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   const planned = options.targets.map((name) => {
     const cwd = name === "gate" ? undefined : shards[name].cwd
@@ -211,8 +150,6 @@ export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   if (empty.length > 0) return { results: [], exitCode: 2, empty }
   const results = await Promise.all(planned.map(async ({ name, files, cwd }): Promise<ShardResult> => {
     const started = options.now()
-    /* This raises only the default stall cap: assertions still determine each
-       outcome, explicit test timeouts override it, and gate keeps its command. */
     const timeout = name === "gate" ? [] : [`--timeout=${SHARD_DEFAULT_TEST_TIMEOUT_MS}`]
     const child = options.spawn({ command: [process.execPath, "test", ...timeout, ...files], cwd })
     const output: string[] = []
@@ -240,7 +177,6 @@ export const formatResults = (results: readonly ShardResult[]): string => {
 const cells = (summary: Summary): string[] =>
   [summary.pass, summary.fail, summary.skip, summary.todo, summary.error, summary.tests, summary.files].map(String)
 
-/** The production seam: a real `bun test` child. */
 export const bunSpawn: Spawn = ({ command, cwd }) => {
   const child = Bun.spawn([...command], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   return { stdout: child.stdout, stderr: child.stderr, exited: child.exited }

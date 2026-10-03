@@ -19,18 +19,12 @@ use crate::desktop::{
 };
 
 const DAEMON_UNAVAILABLE_MESSAGE: &str = "The Tend daemon is unavailable.";
-/// The stay-down sentence. It names the log because the log is the answer:
-/// the daemon wrote why it left before it left.
 pub(crate) const DAEMON_CRASHED_MESSAGE: &str =
     "The Tend daemon stopped twice within a minute and was not restarted. Read daemon.log in its state directory (tend diagnose), then Retry.";
 const STARTUP_GRACE: Duration = Duration::from_secs(3);
 pub(crate) const DAEMON_PATH: &str =
     "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
-/// Whether the daemon on the other end of the socket was built from this Tend.
-///
-/// A daemon that names no build at all is `Mismatch`, not a third case: one too
-/// old to say which Tend it is is precisely the one to replace.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum BuildVerdict {
     Match,
@@ -61,26 +55,6 @@ pub(crate) enum DaemonOwner {
     LaunchAgent,
 }
 
-/// What a bootstrap does about whatever is on the socket.
-///
-/// The one interesting row is `Connected(Mismatch)`: a daemon left running by a
-/// previous install answers protocol 1, passes every identity check, and then
-/// speaks a wire this build was not made for. Adopting it is how an upgrade
-/// used to silently lose whatever the new build added, so it gets replaced —
-/// but only ever *once*. Two guards make that true, and both exist because the
-/// alternative is a kill loop:
-///
-/// - inside the spawn grace, the daemon answering may still be the one we just
-///   started, or the old one on its way out;
-/// - while the exact child this shell spawned is still alive, a refused socket
-///   means startup is still in flight, however long reconciliation takes;
-/// - the daemon publishes its private PID lock before slow reconciliation, so
-///   a new shell can recognize that same in-flight startup across app restarts;
-/// - after a replace has already been attempted for this mismatch, the retire
-///   did not take (a daemon that will not die, an old build respawned by
-///   something else), and killing it again on every ensure would be worse than
-///   adopting it. The renderer already names the skew and asks for the one
-///   thing that fixes it.
 fn ensure_action(
     probe: SocketProbe,
     elapsed_since_spawn: Option<Duration>,
@@ -115,8 +89,6 @@ const fn daemon_crashed() -> DaemonIssue {
 pub enum DaemonStatus {
     Joined,
     Spawned,
-    /// Spawned again after the previous daemon exited on its own — the
-    /// renderer says so in its connection status.
     Restarted,
     Unavailable,
 }
@@ -170,19 +142,10 @@ impl DaemonBootstrap {
 struct EnsureState {
     owner: DaemonOwner,
     last_spawn_attempt: Option<Instant>,
-    /// Retained only until matching health proves the detached daemon ready.
     spawned_child: Option<Child>,
-    /// Set when a mismatched daemon has already been retired once, cleared only
-    /// by a join against a matching build. One flag is the whole difference
-    /// between replacing an outdated daemon and killing a daemon repeatedly.
     replace_attempted: bool,
-    /// Exit reaches both `ExitRequested` and `Exit`; the first owns retirement
-    /// so the second never signals a pid a daemon has released.
     shutdown_started: bool,
-    /// A matching daemon answered health while this shell owned it. A refused
-    /// socket after that is an exit nobody asked for, not a first start.
     confirmed: bool,
-    /// Whether, and how soon, an unexpected exit is answered with a respawn.
     restarts: RestartPolicy,
 }
 
@@ -191,16 +154,6 @@ pub struct DaemonCoordinator {
     state: Mutex<EnsureState>,
 }
 
-/// Whether this daemon was built from the same Tend as the shell asking.
-///
-/// The shell reads its own answer out of `packages/protocol/src/wire-vocabulary.ts`, the same
-/// constant the daemon stamps on `/v1/health`, so the comparison is between two
-/// copies of one value rather than between two independent guesses.
-///
-/// A daemon that names no build is `Mismatch`. It is not merely unknown: the
-/// field predates nothing this build understands, so a daemon still lacking it
-/// is older than the fingerprint itself and is the clearest case there is for
-/// replacing.
 fn build_verdict(response: &HealthResponse) -> BuildVerdict {
     match health_build_id(response) {
         Some(build_id) if build_id == wire_vocabulary::tend_build_id() => BuildVerdict::Match,
@@ -243,10 +196,6 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
     }
 }
 
-/// The daemon's whole command line: where to listen, where the stations are,
-/// and, for a shell-spawned local daemon, who supervises it. Everything else —
-/// the state directory included — the daemon derives from the socket path
-/// itself, so there is no repository and no registry to name here.
 pub fn daemon_arguments(
     socket_path: &Path,
     settings: &TendSettings,
@@ -294,14 +243,7 @@ pub fn sidecar_path() -> Result<std::path::PathBuf, ()> {
         .ok_or(())
 }
 
-/// The daemon's command line with its stdio settled: stdin closed, stdout and
-/// stderr on the log when the shell could open one. A daemon without a log
-/// still runs — silently, as every build before this one did — because a
-/// full disk must not be the reason Tend has no daemon at all.
 pub(crate) fn daemon_command(program: &Path, arguments: Vec<String>, log: Option<File>) -> StdCommand {
-    // Tauri places an `externalBin` beside the application executable and
-    // strips its target-triple suffix. Resolve exactly that packaged location
-    // in Rust so no shell command is ever exposed to the webview.
     let mut command = StdCommand::new(program);
     command.args(arguments).env("PATH", DAEMON_PATH);
     command.stdin(Stdio::null());
@@ -327,14 +269,6 @@ const RETIREMENT_TERM_GRACE: Duration = Duration::from_millis(1_500);
 const RETIREMENT_KILL_GRACE: Duration = Duration::from_millis(500);
 const SHUTDOWN_TERM_GRACE: Duration = Duration::from_secs(6);
 
-/// The pid lock the daemon writes beside its socket, as this side reads it.
-///
-/// `deny_unknown_fields` with every field required is the strict half of the
-/// bargain: this document is the only reason the shell ever signals a pid, so a
-/// file that is *nearly* the lock — a truncated write, a different program's
-/// json, a future version's shape — has to fail the decode rather than yield a
-/// number to kill. `src/daemon-host.ts`'s `lockDocument` reads it just as
-/// strictly from the other side.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DaemonLock {
@@ -343,21 +277,11 @@ struct DaemonLock {
     uid: u32,
 }
 
-/* The only place this crate leaves safe Rust. Both calls take scalars, touch no
-memory this process owns, and cannot corrupt anything — the risk in signalling
-a pid is entirely about *which* pid, which is `daemon_lock_pid`'s business,
-not this paragraph's. */
 pub(crate) fn current_uid() -> u32 {
-    // SAFETY: `getuid` reads a process attribute, takes no arguments and has no
-    // failure mode.
     unsafe { libc::getuid() }
 }
 
 fn signal_process(pid: i32, signal: i32) -> Result<(), i32> {
-    // SAFETY: `kill` takes two scalars. `pid` is checked strictly positive
-    // before it reaches here, so this can never address a process *group* —
-    // both `kill(0, …)` and `kill(-n, …)` do, and either would signal Tend
-    // itself.
     let outcome = unsafe { libc::kill(pid, signal) };
     if outcome == 0 {
         Ok(())
@@ -367,34 +291,17 @@ fn signal_process(pid: i32, signal: i32) -> Result<(), i32> {
 }
 
 fn daemon_lock_path(socket_path: &Path) -> std::path::PathBuf {
-    // The daemon appends `.lock` to the socket *path*, so this is a suffix and
-    // not an extension: `with_extension` would turn `tend.sock` into `tend.lock`
-    // and read a file nothing writes.
     let mut path = socket_path.as_os_str().to_owned();
     path.push(".lock");
     std::path::PathBuf::from(path)
 }
 
-/// The pid to retire, or `None` when this lock cannot be trusted to name one.
-///
-/// **The pid-reuse window is real and unclosable from here.** Between the daemon
-/// writing this file and the shell reading it, that daemon can die and the
-/// kernel can hand its number to an unrelated process. Before health exists the
-/// number is used only for signal 0, making ambiguity a conservative wait. A
-/// destructive signal remains gated on a valid Tend health response from the
-/// socket beside the lock. The daemon also unlinks its own lock on ordinary
-/// shutdown and the recorded uid must be ours, keeping the residual risk inside
-/// one user's processes.
 fn daemon_lock_pid(socket_path: &Path) -> Option<i32> {
     let source = std::fs::read_to_string(daemon_lock_path(socket_path)).ok()?;
     let lock: DaemonLock = serde_json::from_str(&source).ok()?;
     (lock.version == 1 && lock.pid > 0 && lock.uid == current_uid()).then_some(lock.pid)
 }
 
-/// A live lock beside a refused socket is non-destructive evidence that a
-/// daemon is still starting. Ambiguous signal failures are treated as live:
-/// waiting can inconvenience the user, while spawning could duplicate an
-/// owner we have not disproved.
 pub(crate) fn daemon_lock_is_live(socket_path: &Path) -> bool {
     let Some(pid) = daemon_lock_pid(socket_path) else {
         return false;
@@ -422,19 +329,6 @@ fn wait_for_retirement(socket_path: &Path, grace: Duration) -> bool {
     }
 }
 
-/// Ends the daemon holding `socket_path`, answering whether the socket is now
-/// free for a new one.
-///
-/// The socket, not the process table, is the verdict: this returns true when
-/// nothing answers a health probe there any more. A daemon that will not go
-/// answers `false`, and the caller adopts it exactly as every build before this
-/// one did — an outdated daemon named on screen is a worse day than a good one,
-/// but a kill loop is worse than both.
-///
-/// Retirement is deliberately the same event as a daemon crash, which the system
-/// already survives: sessions are terminal server processes rather than daemon
-/// children, and the daemon's state is on disk for the next one's reconcile to
-/// re-adopt.
 fn retire_daemon(socket_path: &Path) -> bool {
     let Some(pid) = daemon_lock_pid(socket_path) else {
         return false;
@@ -445,34 +339,19 @@ fn retire_daemon(socket_path: &Path) -> bool {
         |grace| wait_for_retirement(socket_path, grace),
     ) {
         Climb::Exited => true,
-        /* Gone — before the first signal or between two rungs — so there is
-        nothing left to escalate to; but the socket still decides. A lock
-        naming a dead pid beside a socket something else is answering is not
-        a retirement, it is a stranger, and spawning over it is the exact
-        accident this function exists to prevent. */
         Climb::Gone => !daemon_still_answers(socket_path),
         Climb::Survived | Climb::Refused => false,
     }
 }
 
-/// How one climb up the TERM→KILL ladder ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Climb {
-    /// The exit was observed inside a rung's grace.
     Exited,
-    /// Every rung was signalled and the last grace (if any) passed.
     Survived,
-    /// A signal found no such process — before the first rung, or between
-    /// two, when the process left just after a grace ran out.
     Gone,
-    /// A signal was refused for another reason (EPERM, say).
     Refused,
 }
 
-/// The one retire ladder: signal each rung in turn through `signal`, wait
-/// its grace through `exited` when it has one, and stop at the first exit,
-/// refusal or absence. A rung with no grace is sent and not waited on — the
-/// caller reaps.
 fn climb_retirement(
     rungs: &[(i32, Option<Duration>)],
     mut signal: impl FnMut(i32) -> Result<(), i32>,
@@ -493,14 +372,6 @@ fn climb_retirement(
     Climb::Survived
 }
 
-/// Retire the daemon this shell leaves behind when the app itself exits.
-///
-/// Unlike upgrade retirement, this has no safe adopt fallback: Tend's sessions
-/// survive a daemon crash already, while a shell that exits and leaves its
-/// daemon makes the next app silently join code from a past install. A child
-/// handle names the exact process this shell spawned. Once readiness released
-/// that handle, the strict lock plus a valid health response are the only
-/// authority to signal an adopted daemon.
 fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
     if let Some(child) = child {
         if matches!(child.try_wait(), Ok(Some(_))) {
@@ -524,17 +395,12 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
         return;
     }
 
-    /* The valid health response is the destructive-signal gate. The lock is
-    still the only document permitted to name the pid, and the socket stays
-    the exit verdict as it does for the upgrade-retire path above. */
     if !daemon_still_answers(socket_path) {
         return;
     }
     let Some(pid) = daemon_lock_pid(socket_path) else {
         return;
     };
-    /* A process already gone is the goal; retirement is proven by the lock
-    afterwards, not by the climb's answer. */
     #[allow(clippy::let_underscore_must_use, reason = "the climb's outcome is not the question here; the lock is checked by the next daemon")]
     let _ = climb_retirement(
         &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
@@ -560,8 +426,6 @@ fn wait_for_child_exit(child: &mut Child, grace: Duration) -> bool {
     }
 }
 
-/// Where a daemon keeps its state: beside its socket, as the daemon itself
-/// derives it from `--socket-path`.
 pub(crate) fn state_directory_of(socket_path: &Path) -> &Path {
     socket_path.parent().unwrap_or(socket_path)
 }
@@ -569,16 +433,10 @@ pub(crate) fn state_directory_of(socket_path: &Path) -> &Path {
 fn spawn_daemon(arguments: Vec<String>, state_directory: &Path) -> Result<Child, ()> {
     let log = daemon_log::open_daemon_log(state_directory).ok();
     let mut command = daemon_command(&sidecar_path()?, arguments, log);
-    // Retaining this handle distinguishes a slow startup from a dead child.
-    // `Child` has no kill-on-drop behavior, so releasing it after matching
-    // health still leaves the detached daemon running.
     command.spawn().map_err(|_| ())
 }
 
 impl DaemonCoordinator {
-    /// The shell, not a hidden main window, owns its local daemon's lifetime.
-    /// The exit callback is synchronous so shutdown has its bounded drain
-    /// before Tauri takes the process away from the sidecar's supervisor watch.
     pub fn shutdown(&self, socket_path: &Path) {
         let mut state = match self.state.lock() {
             Ok(guard) => guard,
@@ -602,11 +460,6 @@ impl DaemonCoordinator {
         linux_artifact_descriptor_path: &Path,
         native_stations_path: &Path,
     ) -> DaemonBootstrap {
-        /* Held across the retirement too, which can take a couple of seconds.
-        That is the point: two bootstraps racing here would otherwise both
-        read the same mismatch and both signal the same pid, and the second
-        one would be aiming at a number the kernel may already have given
-        away. */
         let mut state = match self.state.lock() {
             Ok(guard) => guard,
             Err(_) => return DaemonBootstrap::unavailable(),
@@ -616,9 +469,6 @@ impl DaemonCoordinator {
         }
         state.owner = owner;
         let state_directory = state_directory_of(socket_path);
-        /* A child that exited before it ever answered health is an exit too:
-        a daemon that dies at boot every time would otherwise be started
-        again on every bootstrap the renderer makes. */
         let mut exited: Option<String> = None;
         let spawn_in_progress = match state.spawned_child.as_mut() {
             None => false,
@@ -643,9 +493,6 @@ impl DaemonCoordinator {
         }
         match ensure_action(probe, elapsed, state.replace_attempted, spawn_in_progress) {
             EnsureAction::Join => {
-                /* Only a matching build clears the bookkeeping. Clearing it on
-                an adopted mismatch would make the very next ensure read a
-                fresh mismatch and retire again, forever. */
                 if probe == SocketProbe::Connected(BuildVerdict::Match) {
                     state.last_spawn_attempt = None;
                     state.spawned_child = None;
@@ -659,23 +506,14 @@ impl DaemonCoordinator {
                 if action == EnsureAction::Replace {
                     state.replace_attempted = true;
                     if !retire_daemon(socket_path) {
-                        // It would not go. Adopt it as every build before this
-                        // one did, and let the renderer name the skew.
                         return DaemonBootstrap::joined();
                     }
                 }
                 if owner == DaemonOwner::LaunchAgent {
-                    // Activation was already handed to launchd before ensure.
-                    // A refused socket here is startup in flight; spawning a
-                    // child from the shell would create a competing owner —
-                    // and launchd's KeepAlive owns the respawn.
                     state.last_spawn_attempt = Some(Instant::now());
                     state.spawned_child = None;
                     return DaemonBootstrap::spawned();
                 }
-                /* Respawn policy: only an exit nobody asked for consults it.
-                A first spawn, and a spawn after an upgrade retirement, is
-                not a restart. */
                 let now = Instant::now();
                 let restarted = match exited {
                     None if state.restarts.is_down(now) => {
@@ -736,8 +574,6 @@ impl DaemonCoordinator {
         }
     }
 
-    /// A person pressed Retry: whatever the daemon did lately is forgiven and
-    /// the next ensure may spawn it again.
     pub fn forgive(&self) {
         if let Ok(mut state) = self.state.lock() {
             state.restarts.forgive();
@@ -762,9 +598,6 @@ mod tests {
     };
     use crate::desktop::{settings::TendSettings, wire_vocabulary};
 
-    /// The ladder's answers, with the signals and clock faked: a process that
-    /// leaves between two rungs is gone, not refused — `retire_daemon` must
-    /// then ask the socket, not adopt a daemon that no longer exists.
     #[test]
     fn the_retire_ladder_reads_a_departure_between_rungs_as_gone() {
         use super::{Climb, climb_retirement};
@@ -798,10 +631,6 @@ mod tests {
         assert_eq!(waits, 1);
     }
 
-    /// The shell's copy of the daemon-status sentences must stay byte-identical
-    /// to the TypeScript table that owns them. `include_str!` is what makes this
-    /// a ratchet rather than a comment: editing `packages/protocol/src/wire-vocabulary.ts` forces
-    /// this crate to rebuild, so the comparison cannot go stale.
     #[test]
     fn the_daemon_status_sentences_match_the_shared_wire_vocabulary() {
         let shared = wire_vocabulary::daemon_status_issue_wire_messages();
@@ -823,10 +652,6 @@ mod tests {
         );
     }
 
-    /// The shell's own build id has to be the one the daemon stamps, or every
-    /// verdict below is answered against the wrong number: pin it low and no
-    /// daemon ever matches (the shell retires each one it starts); pin it high
-    /// and the outdated daemon this whole ticket is about reads as current.
     #[test]
     fn the_shell_and_the_wire_agree_about_which_build_this_is() {
         assert_eq!(
@@ -952,12 +777,6 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove shutdown fixture");
     }
 
-    /// The respawn rule, driven through `ensure` itself: a confirmed daemon
-    /// whose socket refuses is an exit nobody asked for. The first one is
-    /// restarted (the spawn itself fails here — no sidecar sits beside the
-    /// test binary — which is why the log line, not the status, proves the
-    /// attempt); the second inside the window stays down with the crash
-    /// issue, and stays down on later automatic bootstraps, until Retry.
     #[test]
     fn a_daemon_that_exits_twice_in_a_minute_stays_down_until_retry() {
         let directory = fixture_directory("respawn-policy");
@@ -987,7 +806,6 @@ mod tests {
             coordinator.state.lock().expect("coordinator state").confirmed = true;
         };
 
-        // A first start is not a restart: nothing is noted in the log.
         let first = ensure();
         assert_eq!(first.status, super::DaemonStatus::Unavailable);
         assert_eq!(first.issue.map(|issue| issue.code), Some("daemon-unavailable"));
@@ -1013,7 +831,6 @@ mod tests {
         let log = std::fs::read_to_string(&log_path).expect("the shell noted the stay-down");
         assert!(log.contains("that is exit 2 within a minute, so it stays down until Retry"), "{log}");
 
-        // Automatic recovery keeps asking; the answer keeps being the reason.
         assert_eq!(ensure().issue.map(|issue| issue.code), Some("daemon-crashed"));
 
         coordinator.forgive();
@@ -1044,10 +861,6 @@ mod tests {
         );
     }
 
-    /// The upgrade, as a table. A daemon of another build is replaced once and
-    /// then adopted — the second row is what keeps "replace the old daemon"
-    /// from becoming "kill the daemon on every bootstrap forever", which is the
-    /// failure this exchange is one flag away from at all times.
     #[test]
     fn a_daemon_of_another_build_is_replaced_once_and_then_adopted() {
         assert_eq!(
@@ -1068,8 +881,6 @@ mod tests {
             ),
             EnsureAction::Join,
         );
-        // Inside the grace window the daemon answering may be the one we just
-        // started or the one on its way out, and neither is worth a signal.
         assert_eq!(
             ensure_action(
                 SocketProbe::Connected(BuildVerdict::Mismatch),
@@ -1088,7 +899,6 @@ mod tests {
             ),
             EnsureAction::Replace,
         );
-        // A matching build is joined whatever the bookkeeping says.
         assert_eq!(
             ensure_action(
                 SocketProbe::Connected(BuildVerdict::Match),
@@ -1200,12 +1010,6 @@ mod tests {
         }
     }
 
-    /// An absent build id is legacy skew and remains valid; a present malformed
-    /// build id is nonsense and fails identity validation. Rust's half of the
-    /// shared verdict table ensures both languages make that distinction alike.
-    /// Whichever gate a person runs,
-    /// changing one implementation without the other goes red naming the
-    /// language they did not touch.
     #[test]
     fn rust_returns_the_shared_tables_verdict_for_every_case() {
         for (value, accepted) in wire_vocabulary::build_identity_cases() {
@@ -1228,17 +1032,6 @@ mod tests {
         }
     }
 
-    /// A daemon too old to carry a build id is the *common* case of skew, not an
-    /// exotic one: the daemon outlives the GUI and the shell joins any
-    /// protocol-1 daemon it finds, so upgrading Tend while yesterday's daemon is
-    /// still running is the ordinary upgrade path.
-    ///
-    /// It therefore has to decode and count as a valid identity. Refusing it
-    /// here made `probe_tend_health` answer `Ambiguous`, the ensure loop refuse
-    /// to join, and a healthy daemon get reported as unreachable — which is
-    /// precisely the corpse-for-a-live-box failure the fingerprint exists to
-    /// remove. Naming it as skew is the renderer's job, and the renderer never
-    /// gets to see it unless the shell joins first.
     #[test]
     fn a_daemon_too_old_to_name_its_build_is_still_a_tend_daemon() {
         let health = serde_json::from_str::<super::HealthResponse>(
@@ -1272,7 +1065,6 @@ mod tests {
         directory
     }
 
-    /// A socket that answers exactly one health probe with `body`.
     fn probe_a_daemon_answering(name: &str, body: &str) -> SocketProbe {
         let directory = fixture_directory(name);
         let socket_path = directory.join("tend.sock");
@@ -1297,8 +1089,6 @@ mod tests {
         probe
     }
 
-    /// The pid of a process that has run and been reaped: a number nothing is
-    /// listening on, which `kill` answers `ESRCH` for.
     fn reaped_pid() -> u32 {
         let mut child = StdCommand::new("sleep")
             .arg("0")
@@ -1329,9 +1119,6 @@ mod tests {
         panic!("the retirement target outlived its signal");
     }
 
-    /// The verdict is computed against the build id the shell reads out of the
-    /// TypeScript, so this fixture answers with whatever this build actually
-    /// is rather than a literal that would go stale on the next bump.
     #[test]
     fn a_daemon_of_this_build_matches_and_every_other_answer_is_skew() {
         let ours = format!(
@@ -1353,8 +1140,6 @@ mod tests {
              upgrade silently loses whatever the new build added",
         );
 
-        // Still a valid Tend identity — it joins — but a daemon too old to say
-        // which Tend it is is the clearest case there is for replacing.
         assert_eq!(
             probe_a_daemon_answering(
                 "verdict-unnamed",
@@ -1364,10 +1149,6 @@ mod tests {
         );
     }
 
-    /// Every way a lock can fail to name a pid, proven end to end: with the
-    /// socket absent, `retire_daemon` answers true the moment it signals
-    /// anything at all, so a `false` here can only mean the document was
-    /// refused before any signal left the process.
     #[test]
     fn a_lock_that_is_not_exactly_this_daemons_is_never_signalled() {
         let directory = fixture_directory("retire-refused-locks");
@@ -1401,11 +1182,6 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// `kill(0, …)` signals this process's whole group and `kill(-n, …)` signals
-    /// another one — either would have Tend TERM the terminal that started it,
-    /// and `kill(-1, …)` reaches every process the user owns. So this rule is
-    /// pinned one layer below `retire_daemon`, where a regression cannot deliver
-    /// the signal the test is checking for.
     #[test]
     fn a_lock_naming_a_process_group_never_becomes_a_pid() {
         let directory = fixture_directory("retire-group-pids");
@@ -1427,8 +1203,6 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// A lock left behind by a daemon that is already gone: nothing to signal,
-    /// nothing answering the socket, so the socket is free.
     #[test]
     fn a_lock_naming_a_dead_process_leaves_the_socket_free() {
         let directory = fixture_directory("retire-dead-pid");
@@ -1440,10 +1214,6 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// The one test a fake cannot stand in for: a real process, a real signal.
-    /// A mocked `kill` proves the call was made and nothing about it landing,
-    /// and "the TERM landed" is the entire claim this ticket makes to whoever
-    /// installs a new build.
     #[test]
     fn retiring_a_daemon_lands_a_term_on_the_pid_its_lock_names() {
         let directory = fixture_directory("retire-live-target");
@@ -1515,10 +1285,6 @@ mod tests {
         );
     }
 
-    /// The adopt-as-today fallback. The socket, not the process table, is the
-    /// verdict: something is still answering health there, so spawning a second
-    /// daemon over it would be worse than living with the skew the renderer is
-    /// already naming on screen.
     #[test]
     fn a_socket_that_keeps_answering_refuses_to_be_retired() {
         let directory = fixture_directory("retire-stubborn");
@@ -1567,9 +1333,6 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// The shell's paths and supervisor pid are the daemon's entire local
-    /// command line. A flag added here is a flag the daemon has to be taught
-    /// to refuse or obey — the command line is a wire contract like any other.
     #[test]
     fn the_daemon_is_started_with_exactly_its_stable_paths() {
         let settings = TendSettings {
@@ -1639,8 +1402,6 @@ mod tests {
         );
     }
 
-    /// The heartbeat a person set rides the argv; absent, the daemon keeps
-    /// its defaults and the argv says nothing (CS-03).
     #[test]
     fn a_configured_heartbeat_rides_the_daemons_argv() {
         let settings = TendSettings {
@@ -1664,9 +1425,6 @@ mod tests {
         assert_eq!(&arguments[at..at + 4], ["--heartbeat-interval-ms", "10000", "--heartbeat-misses", "6"]);
     }
 
-    /// A login agent outlives the shell that writes its plist, so a supervisor
-    /// pid there would be a dead process number that shuts the daemon down at
-    /// launch. The direct-spawn ratchet above owns the opposite contract.
     #[test]
     fn an_unsupervised_daemon_receives_no_shell_pid() {
         let settings = TendSettings {

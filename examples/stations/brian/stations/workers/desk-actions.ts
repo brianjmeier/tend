@@ -5,13 +5,6 @@ import type { WorkerCard, WorkerRegion } from "./controller";
 import type { DeskBackend, RevealInput } from "./lib/desk-backend";
 import type { FilesCompleteInput, FilesGrepInput, FilesIndexInput, FilesListInput, FilesReadInput, FilesSaveInput, FilesStatusInput, FilesSymbolsInput } from "./lib/desk-types";
 
-/**
- * Pairing on Workers (docs/pairing-on-workers.md): the desk's verbs over the
- * backend the station keeps per Tend handle — eight for the user (the
- * listing, reading, saving and completing; what git says, every path, the
- * lines holding words, what the language server knows by a name), and the
- * Worker's own two cues (`filesMoved`, `filesReveal`).
- */
 export const deskActions = (
 	pairing: (tend: Tend<WorkerRegion, WorkerCard>) => DeskBackend,
 ): Record<string, ActionSection<WorkerRegion, WorkerCard>> => ({

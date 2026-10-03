@@ -1,23 +1,3 @@
-//! The local door: an HTTP/1.1 server on 127.0.0.1 that answers the webview
-//! from the sealed line. The trusted home can serve the page. A machine can
-//! supply only API data, never the shell or assets. An authored view bundle
-//! crosses as inert text to an opaque frame, never as script in this origin;
-//! every allowed fetch leaves sealed and returns on loopback;
-//! `http://127.0.0.1:<port>/` is a secure context to the webview, so the
-//! phone's P-256 device key works exactly as it does behind https.
-//!
-//! This door enforces the browser origin and removes Origin on the sealed hop.
-//! Endpoint session cookies require a browser-held possession gate.
-//! The session nonce's answer, and no other, carries the audience of the
-//! line that carried it — the route and the seal this door pinned —
-//! whatever the home said, so the phone signs a session proof for this line
-//! and no other (LD-10a); that answer is never cached, so the pin stays out
-//! of the origin's storage. Every route's page shares this one origin, so
-//! nothing one route serves may answer for the next: no page may register a
-//! service worker, and only the home's answers may stay in the HTTP cache —
-//! a machine's are all `no-store` and sandboxed if navigated as documents.
-//! Bodies are bounded before collection, with a larger upload allowance;
-//! answers stream chunk by chunk as the home sends them.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -36,20 +16,13 @@ use crate::connection::line::{LineBody, LineError, LineKeeper};
 use crate::connection::trusted_app;
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
-/// What would let an answer outlive its line in the browser's HTTP cache.
 const CACHE_HEADERS: &[&str] = &["cache-control", "expires"];
 /// The door's word on who a proof over this line is for: `<route>.<fingerprint>`.
 pub const AUDIENCE_HEADER: &str = "tend-line-audience";
-/// The one answer that names the audience: the challenge a proof signs.
 const NONCE_PATH: &str = "/v1/session/nonce";
-/// A machine supplies only data through this origin. In particular, its
-/// authored view bundle is executable JavaScript and cannot be imported here.
 fn plain_v1_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
     if !path.starts_with("/v1/") { return false; }
-    /* The daemon and browser may decode or normalize in different orders.
-       Admit one plain spelling only; an encoded slash, dot or letter could
-       turn an apparently safe API path into executable /v1/views. */
     if path.bytes().any(|byte| byte == b'%' || byte == b'\\' || !byte.is_ascii() || byte.is_ascii_control()) || path.contains("//") { return false; }
     !path.split('/').any(|segment| segment == "." || segment == "..")
 }
@@ -82,9 +55,6 @@ fn origin_admitted(origin: Option<&str>, site: Option<&str>, expected: &str, tru
     origin.is_none_or(|origin| origin == expected) && site.is_none_or(|site| matches!(site, "same-origin" | "none"))
 }
 
-/// The launcher (tauri.localhost) enters the page by a top-level navigation,
-/// which is cross-site by definition. A document load of the page is admitted
-/// from anywhere; the API under /v1 never is.
 fn page_navigation(method: &str, path: &str, mode: Option<&str>, destination: Option<&str>) -> bool {
     method == "GET" && mode == Some("navigate") && destination == Some("document") && path != "/v1" && !path.starts_with("/v1/")
 }
@@ -107,8 +77,6 @@ fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> R
         .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "The trusted mobile asset could not be served."))
 }
 fn harden_machine_response(response: hyper::http::response::Builder) -> hyper::http::response::Builder {
-    /* A machine API answer navigated as a document has an opaque sandbox;
-       the response cannot become active content in the key origin. */
     let response = if response.headers_ref().is_some_and(|headers| !headers.contains_key("content-type")) {
         response.header("content-type", "application/octet-stream")
     } else { response };
@@ -116,13 +84,10 @@ fn harden_machine_response(response: hyper::http::response::Builder) -> hyper::h
         .header("content-disposition", "attachment")
         .header("x-content-type-options", "nosniff")
 }
-/// Module imports require a JavaScript MIME type even with nosniff; reject
-/// every active or unrecognized type rather than trusting disposition or CSP
-/// on a subresource fetch. Known data types are all the machine may supply.
 fn machine_active_content(headers: &[(String, String)]) -> bool {
     let types: Vec<_> = headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case("content-type")).map(|(_, value)| value.as_str()).collect();
     if types.len() > 1 { return true; }
-    let Some(value) = types.first() else { return false; }; // The door adds octet-stream.
+    let Some(value) = types.first() else { return false; };
     let mime = value.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     !matches!(mime.as_str(), "application/json" | "application/x-ndjson" | "application/x-tend-objects" |
         "application/octet-stream" | "text/plain" | "text/event-stream" |
@@ -145,7 +110,6 @@ impl LocalDoor {
         format!("http://{}/", self.address)
     }
 
-    /// End every old HTTP connection before exposing the replacement keeper.
     /// The listener stays bound, so browser credential storage keeps its origin.
     pub async fn replace_keeper(&self, keeper: Arc<LineKeeper>) -> std::io::Result<()> {
         let (done, finished) = tokio::sync::oneshot::channel();
@@ -216,10 +180,9 @@ pub async fn open_listener(mut keeper: Arc<LineKeeper>, listener: TcpListener) -
                                 return Err(error);
                             }
                             keeper = next;
-                            // A session belongs to this endpoint, never the shared browser origin.
                             session = Arc::new(Mutex::new(None));
                             cookie_name = Arc::new(format!("tend_proxy_session_{:x}", Sha256::digest(keeper.endpoint_key().as_bytes())));
-                            if done.send(Ok(())).is_err() { /* The caller left after the owned switch completed. */ }
+                            if done.send(Ok(())).is_err() {  }
                         }
                         Some(DoorCommand::Close) | None => {
                             if let Err(error) = keeper.close_checked().await { drain_failure = Some(error); }
@@ -263,9 +226,6 @@ fn plain(status: StatusCode, text: &str) -> Response<Body> {
         .expect("a plain answer")
 }
 
-/// A line that is not there, told plainly — the page's retry ladder reads it.
-/// A home that is on the line but did not answer in time is a 504, the
-/// same word the relay uses, so the page tells a stall from an absence.
 fn not_on_the_line(error: LineError) -> Response<Body> {
     match error {
         LineError::Closed { code, reason } => {
@@ -372,11 +332,8 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
             }
         }
     }
-    /* The shared origin's cache keeps only what the home serves, and never
-       the nonce that names the pin. */
     let uncached = nonce || !keeper.serves_home();
     for (name, value) in &answered.headers {
-        /* The home never names the audience: this door does, below. */
         if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) || (view_data && name.eq_ignore_ascii_case("content-type")) { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
@@ -399,9 +356,6 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
     Ok(response.body(body).unwrap_or_else(|_| plain(StatusCode::BAD_GATEWAY, "The answer's head could not be built.")))
 }
 
-/// The line's answer as a hyper body: each chunk a data frame, an abort an
-/// error, the channel's end the body's end. Hyper drops this stream when the
-/// webview goes — and the `LineBody` inside it tells the home to stop.
 fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<Bytes>, std::io::Error>> {
     futures_util::stream::poll_fn(move |cx| {
         body.poll_chunk(cx).map(|next| match next {

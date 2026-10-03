@@ -5,19 +5,9 @@ import { join } from "node:path";
 import { ensurePrivateDirectory, stateRoot } from "./private-state";
 import type { GitHubCommandEvent } from "./github-service";
 
-/**
- * The durable, content-safe record of Tend's GitHub traffic.
- *
- * One UTC-day JSONL file lives under the ordinary private Tend state root.
- * Events contain a callsite, a coarse operation label and a one-way request
- * fingerprint; argv, GraphQL bodies, fields, review text and credentials are
- * deliberately absent. A telemetry write can fail, but it can never fail the
- * GitHub request it was observing.
- */
 
 export type GitHubTelemetry = {
 	record(event: GitHubCommandEvent): void;
-	/** Wait for records already handed to `record`; used by tests and shutdown tools. */
 	flush(): Promise<void>;
 };
 

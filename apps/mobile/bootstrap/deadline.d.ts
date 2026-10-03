@@ -1,4 +1,3 @@
-/** Editor/type-check contract for the launcher's plain-JS deadline twin. */
 export declare class DeadlineExceeded extends Error {
   readonly deadlineMs: number
   constructor(deadlineMs: number)

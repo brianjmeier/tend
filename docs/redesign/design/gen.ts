@@ -41,9 +41,6 @@ type AuditItem = readonly [
 import { existsSync,readFileSync,writeFileSync } from "node:fs";
 import { GAP_QUESTIONS } from "./gap_questions";
 import { HANDOFF } from "./handoff_notes";
-/** Assemble the Tend redesign audit canvas: screenshot artboards for the
-current app, Stage 1, the explorations and the link alternatives (canvas-explore.json → the audit canvas)
-and the build pages (canvas.json → the handoff canvas). */
 export const [IMG_W, IMG_H] = [960, 600] as const;
 export function img_board(name: string, file: string, w: number = IMG_W, h: number = IMG_H) {
     let html = `<!doctype html>

@@ -5,15 +5,6 @@ import { nestLive, SessionRows } from "@ui/session-rows"
 
 import type { WorkerCard } from "./types"
 
-/**
- * Workers file under their project's plate — the project is a place the
- * worker sits, not a chip it wears; when no worker names a project, the
- * plain list stands (a lone "No project" plate would just be noise).
- *
- * A live child rides under its supervisor as 'N inside' (ledger 119 a /
- * 280) — it is no row of its own here, and no plate counts it; a returned
- * one has left the tree and files under its own project.
- */
 export default function WorkersView({ sessions, stage, dispatch }: RegionProps<unknown, WorkerCard>) {
   return (
     <>
@@ -23,14 +14,6 @@ export default function WorkersView({ sessions, stage, dispatch }: RegionProps<u
   )
 }
 
-/**
- * The page's + (and Delegate… from a whiteboard shape, WB-01): one goal,
- * answered by the station's `delegate` action. The shape the shell named
- * rides along as the spawn's link and is shown so the person knows where
- * the card will stand; it belongs to that request alone. A refusal — the
- * daemon's own words when the shape cannot take the card — prints in the
- * card, the drawing untouched.
- */
 function WorkerIntake({ dispatch }: { readonly dispatch: RegionProps["dispatch"] }) {
   const [goal, setGoal] = useState("")
   const [link, setLink] = useState<IntakePrefill["link"]>()

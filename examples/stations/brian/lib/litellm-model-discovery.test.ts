@@ -135,7 +135,7 @@ test.skipIf(!existsSync("/usr/local/bin/pi"))("real Pi RPC accepts a cached new 
               else reject(new Error("Pi did not publish the cached route"));
             }
             if (value.id === "set") resolve();
-          } catch { /* Pi may write non-RPC startup output. */ }
+          } catch {  }
         });
         child.on("exit", () => { reject(new Error("Pi RPC exited before answering model reads")); });
       });

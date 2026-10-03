@@ -8,13 +8,6 @@ const mkdtemp = async (prefix: string): Promise<string> => {
   return directory
 }
 
-/**
- * What a worker's last word decodes to, and what is refused by name: a
- * pushed without its head or its why, a ready without its why or what held
- * it, a reviewed without its head, its verdict, its land or its why — and,
- * held, what held it — a question without the question or with more choices
- * than a click can take.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -28,7 +21,6 @@ import { reportInput, reportOf, reportOnto, ReportRefused } from "./report";
 
 const HEAD = "a".repeat(40);
 
-/** A store that remembers only what was refused, and of which PR. */
 const standingOf = () => {
 	const refused: [number, string][] = [];
 	return { refused, actions: { refuse: async (pr: number, why: string) => { refused.push([pr, why]); } } };

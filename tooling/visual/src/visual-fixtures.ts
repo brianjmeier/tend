@@ -1,13 +1,5 @@
 import { endsBoard } from "./ends-fixture"
 import { presentFixtureStation } from "./presentation-fixtures"
-/**
- * The board states the visual harness can put on screen —
- * `visual.html?state=<name>` renders one without a daemon anywhere near.
- *
- * Fixtures speak the new wire exactly: facts, opaque draws, frames. Every
- * dark twin is the same world in the other appearance, so a state and its
- * `-dark` sibling can be compared like-for-like.
- */
 
 import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board-geometry"
 import { boardTable } from "../../../packages/kit/src/board-authoring/board-table"
@@ -52,8 +44,6 @@ import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/station
 import type { StationRender } from "../../../packages/kit/src/station-view"
 import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
 
-/* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
-   against the clock, so every ISO instant inside them slides to now. */
 const S2_DRAWS_AT = Date.parse("2026-09-03T12:00:00Z")
 const slidTimes = <T,>(value: T, delta: number): T => {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
@@ -68,17 +58,6 @@ const slidTimes = <T,>(value: T, delta: number): T => {
 }
 const s2Draws = slidTimes(S2_DRAWS, Date.now() - S2_DRAWS_AT)
 
-/* The prs board as the view-model publishes it since PR-01 and the redesign
-   (rulings 1, 4, 7, 9, 12, 14, 15): every row carries the plate it files
-   under, a market row its obligation (`group`) and Later rows their fold,
-   Brian's rows their Next (the row's word), the gates' tones and whether
-   the press stands visible, the switches their own facts and the read its
-   age. The generated draw predates those fields (its generator lives in
-   the ai-sharing setup); until it is regenerated the fixture lays them
-   over it — the group read back off the row's own word, which is the same
-   precedence the view-model ranks by, the plate from the group as
-   `PLATE_OF_GROUP`, and Brian's rows by hand from the facts the generated
-   steps already print (build brief 17). */
 type S2MarketGroup = "asked" | "re-review" | "volunteers" | "waiting" | "with-author" | "drafts"
 const marketGroupOfWord = (word: string, draft: boolean): S2MarketGroup =>
   draft ? "drafts"
@@ -91,24 +70,14 @@ const filingOfGroup = (group: S2MarketGroup): { plate: string; laterGroup: strin
   group === "asked" || group === "re-review" ? { plate: "needsYou", laterGroup: null }
     : group === "volunteers" ? { plate: "volunteers", laterGroup: null }
       : { plate: "later", laterGroup: group }
-/* The row's word leads with its obligation under Needs you alone (ruling 8;
-   ledger 314): the generated words all lead with it, so the fixture keeps
-   the clause on the asked and re-review rows and drops it elsewhere, where
-   the plate or the fold says it. */
 const OBLIGATION_LEAD = /^(asked you|re-review due|needs volunteers|waiting on others|with their author|draft)( · |$)/
 const marketWordOf = (word: string, group: S2MarketGroup): string =>
   group === "asked" || group === "re-review" ? word : word.replace(OBLIGATION_LEAD, "")
 const plated = <Row,>(rows: readonly Row[], plate: string): (Row & { plate: string })[] => rows.map((row) => ({ ...row, plate }))
 type S2Tone = "bad" | "warn" | "ok" | "none"
 type S2Step = { readonly id: string; readonly label: string; readonly state: string; readonly tone?: string; readonly facts: readonly { readonly text: string; readonly tone?: string }[]; readonly hand: string | null }
-/* The four gates' tones in landing order laid over the generated steps
-   (the generator wrote none); a hand on the moving step where one is given. */
 const toned = (steps: readonly S2Step[], tones: readonly S2Tone[], hand: { readonly step: string; readonly line: string } | null = null): S2Step[] =>
   steps.map((step, index) => ({ ...step, tone: tones[index] ?? "none", hand: hand !== null && hand.step === step.id ? hand.line : step.hand }))
-/* Brian's rows as the view-model files them (rulings 2, 7, 9): the plate,
-   the Next as the word in its tone, the rest of the failing gates, the
-   press — Fix where work is owed, Auto merge where the PR is ready — and
-   whether it stands visible. */
 type S2Mine = {
   plate: "needsYou" | "yours" | "later"
   next: string | null
@@ -141,13 +110,9 @@ const mineRow = <Row extends { readonly pr: number; readonly glance: { readonly 
     nextThen: mine.nextThen ?? [],
     steps: toned(row.steps, mine.tones),
     glance: { ...row.glance, word: mine.word ?? mine.next ?? "", tone: mine.tone ?? null, verb: press ?? row.glance.verb ?? null, verbVisible: mine.visible === true },
-    /* The row's presses carry the redesign's labels (rulings 9, 17). */
     ctas: (row.ctas ?? []).map((cta) => (cta.kind === "fix" ? { ...cta, label: mine.plate === "needsYou" ? "Fix" : "Watch" } : cta.kind === "merge" ? { ...cta, label: "Auto merge" } : cta)),
   }
 }
-/* The one lane the generated draw runs (#3268): its gates' tones, the
-   worker's own line in the hand on the step it moves through (ruling 26),
-   and the lane's word. */
 const S2_FIX_HAND = { step: "rebase", line: "rebasing onto main, one conflict left in registry.sql" }
 const s2PrsBoard = {
   ...s2Draws.prs,
@@ -167,7 +132,6 @@ const s2PrsBoard = {
     const group = marketGroupOfWord(row.glance.word, false)
     return { ...row, group, alsoAsked: [] as string[], ...filingOfGroup(group), glance: { ...row.glance, word: marketWordOf(row.glance.word, group), verbVisible: group === "asked" || group === "re-review" } }
   }),
-  /* Drafts, Brian's and the market's, file under Later's drafts fold (rulings 4, 5). */
   draftPrs: s2Draws.prs.draftPrs.map((row) =>
     row.rowKind === "yours"
       ? mineRow(row as Parameters<typeof mineRow>[0])
@@ -179,14 +143,6 @@ const s2PrsBoard = {
   status: [] as string[],
 }
 
-/* One market row per obligation for `state=prs-market` (PR-01): the verb by
-   group — Review where asked or wanted, Re-review where Brian's review went
-   stale, Open where the PR waits on others or sits with its author. The word
-   is what the view-model prints under a plate (ruling 8; ledger 314): under
-   Needs you the obligation leads it — `asked you · CI + CodeRabbit at head`,
-   a bare `asked you` — elsewhere the next fact or nothing, never the
-   plate's own name. `alsoAsked` names the other reviewers GitHub asks, for
-   the desk's `@mariana also asked` (ruling 22). */
 const s2MarketRow = (
   pr: number,
   title: string,
@@ -228,15 +184,8 @@ const s2MarketBoard = {
     s2MarketRow(3341, "fix(pl): bellwether export loses the plaintiff's county", "kaio", 26, "with-author", "", "open"),
     s2MarketRow(3402, "docs(adr): workspace scoping for the GC portfolio", "tiago", 5, "with-author", "you reviewed 4c1d0e7", "open"),
   ],
-  /* The pills' facts (ruling 14): Reviewing off would start three (the
-     artboard's), Fixing off holds three queued — nothing running while the
-     switch is off but the one lane Brian pressed himself. */
   switchFacts: { reviewing: { on: false, wouldStart: [3473, 3394, 3419] }, fixing: { on: false, queued: 3, running: [] as number[] } },
 }
-/* state=prs-desk-3473; layout=g4desk3473 opens the market PR's desk (ruling
-   22, build brief 14): the obligation card, a read-only ledger with the CI
-   and Review facts the market read holds, and the size line under it —
-   the one fact the desk reads on its own, laid here as if read. */
 const s2MarketDeskBoard = {
   ...s2MarketBoard,
   market: s2MarketBoard.market.map((row) =>
@@ -308,9 +257,6 @@ const populatedStations: readonly TendBoardStation[] = [
   ]),
   {
     ...station("planner", "Planner", []),
-    /* A sectioned draw, so the rail and the columns both show the default
-       view's project plates — the fold the sections carry is part of what
-       the harness must let a browser pass press. */
     draw: {
       sections: [
         {
@@ -367,10 +313,6 @@ const framedStations: readonly TendBoardStation[] = [
   }),
 ]
 
-/* The default card with both slots speaking (§9): the station's draw in
-   print, the agent's in the hand, chips in their tones — plus one foreign
-   shape the default card must ignore rather than crash on, and a dead card
-   whose revive affordance shows. */
 const cardStations: readonly TendBoardStation[] = [
   station("pr-babysitters", "PR Babysitters", [
     {
@@ -403,8 +345,6 @@ const cardStations: readonly TendBoardStation[] = [
     {
       ...session("sess-w1", "TICKET-114 · wheel focus ring"),
       card: {
-        /* A shape some other card owns — the default card renders nothing
-           for it. */
         station: { headline: "never printed", severity: 9 },
         agent: {
           title: "writing tests",
@@ -416,11 +356,6 @@ const cardStations: readonly TendBoardStation[] = [
   ]),
 ]
 
-/* The default card's mail affordances (§9): one card carrying unread mail
-   whose drawer holds all three author voices, one card with a single unread
-   line, and one whose mailbox has never been spoken to. Open the drawer from
-   the card's mail button — the bodies come from this fixture's client
-   options, never from the snapshot. */
 const mailStations: readonly TendBoardStation[] = [
   station("workers", "Workers", [
     {
@@ -475,9 +410,6 @@ const mailbox: readonly TendSessionMessage[] = [
   },
 ]
 
-/* A crowded board, and the width rule running down it: every third station
-   is a resting history — no session alive in it — so the wide columns and
-   the ordinary ones stand side by side to be compared. */
 const denseStations: readonly TendBoardStation[] = Array.from(
   { length: 6 },
   (_, stationIndex) => {
@@ -498,10 +430,6 @@ const denseStations: readonly TendBoardStation[] = Array.from(
   },
 )
 
-/* A planner conversation holding a whiteboard — the S0 experience: open
-   its card and the stage splits, the drawing beside the chat. Labelled
-   rects, two arrows, an ellipse, a freehand path, one shape linked to a
-   worker on the snapshot, one selected. */
 const conversationGlance = (
   status: "idle" | "running" | "waiting",
 ): NonNullable<TendBoardStation["sessions"][number]["conversation"]> => ({
@@ -542,12 +470,8 @@ const whiteboardStations: readonly TendBoardStation[] = [
                   { x: 670, y: 214 }, { x: 700, y: 184 },
                 ],
               },
-              /* An arrow to a shape the board no longer holds: draws nothing. */
               { id: "dangling", kind: "arrow", from: "deliver", to: "gone" },
-              /* A link whose session left the snapshot: the last name seen
-                 (here never seen — the id), greyed, and `gone`. */
               { id: "old", kind: "rect", x: 560, y: 300, w: 160, h: 56, text: "first reviewer", link: { session: "sess-r9" } },
-              /* A Mermaid diagram (BD-53): its source, drawn on the screen. */
               { id: "flow", kind: "mermaid", x: 800, y: 48, w: 360, h: 240, source: "sequenceDiagram\n  title Patch flow\n  Agent->>Daemon: board.patch\n  Daemon-->>Agent: revision\n" },
             ],
             selection: ["rank"],
@@ -556,7 +480,6 @@ const whiteboardStations: readonly TendBoardStation[] = [
         },
       },
     },
-    /* No boards yet: the stage shows the one control that starts one. */
     { ...session("sess-fresh", "Metrics Q&A"), conversation: conversationGlance("idle") },
   ]),
   station("workers", "Workers", [
@@ -564,7 +487,6 @@ const whiteboardStations: readonly TendBoardStation[] = [
       ...session("sess-w1", "TICKET-114 · rank worker"),
       conversation: {
         ...conversationGlance("running"),
-        /* The agent's own hand line, long enough to be cut inside the box. */
         statusLine: "ranking 212 items by project — 40% through the feed, two duplicates folded",
       },
     },
@@ -572,10 +494,6 @@ const whiteboardStations: readonly TendBoardStation[] = [
   ]),
 ]
 
-/* The BD-58 board (every head at each end, the dash, a class sketch's
-   relations) in the planner's conversation, so a board proof opens it
-   through the sidebar as it opens the whiteboard: one layout for the
-   desk and the iPad, one for a phone's column. */
 const endsStations = (layout: "desktop" | "phone"): readonly TendBoardStation[] =>
   whiteboardStations.map((station) => ({
     ...station,
@@ -586,17 +504,11 @@ const endsStations = (layout: "desktop" | "phone"): readonly TendBoardStation[] 
     ),
   }))
 
-/* A running conversation with a queue: the agent is mid-answer, one steer
-   waits for the next tool call, one follow-up for the settle — the rows
-   below the live work say "sent, not read" without a daemon. */
 const queuedStations: readonly TendBoardStation[] = [
   station("planner", "Planner", [
     { ...session("sess-plan", "Notifications rollout"), conversation: conversationGlance("running") },
   ]),
 ]
-/* The wire's conversation snapshot, in Tend's reading vocabulary: items
-   with roles and parts, the program's description and chips. A fixture
-   says only what a snapshot says. */
 type FixtureItem = { role: "user" | "agent" | "tool" | "note"; parts: unknown[] }
 const userItem = (text: string): FixtureItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const say = (text: string, thinking?: string): FixtureItem => ({
@@ -624,7 +536,6 @@ const fixtureProgram = (model: { value: string; label: string }, models: { value
     { id: "fork", label: "Branch before a message", kind: "action" },
   ],
   commands: [{ id: "model", label: "/model", description: "Pick a model" }],
-  /* The model and the effort are the settings above, never chips. */
   chips: [],
 })
 const snapshotOf = (facts: {
@@ -698,9 +609,6 @@ const queuedChat: TendChatPort = {
   ...chatVerbs,
 }
 
-/* A compacted conversation keeps the durable turns on the stream while the
-   transcript folds everything before the summary behind its usual earlier
-   control. This fixture exists for browser QA of both halves of that seam. */
 const compactedStations: readonly TendBoardStation[] = [
   station("planner", "Planner", [
     {
@@ -732,8 +640,6 @@ const compactedChat: TendChatPort = {
   ...chatVerbs,
 }
 
-/* A conversation the harness can stage: the stream says hello and settles
-   idle, so the chat prints beside the drawing without a daemon. */
 const settledChat: TendChatPort = {
   subscribe: (_id, handlers) => {
     queueMicrotask(() => {
@@ -745,10 +651,6 @@ const settledChat: TendChatPort = {
   ...chatVerbs,
 }
 
-/* The Stage 2 shell's world (page 1 Main / Stations / Drag / Palette): the
-   five stations the drawings name, on dev-brian and local, with the
-   sessions the sidebar lists — states as drawn — and a Pull requests
-   region draw carrying twelve PRs, one with a fix lane on it. */
 const s2Session = (
   id: string,
   displayName: string,
@@ -765,21 +667,12 @@ const s2Session = (
   ...extra,
 })
 
-/* The stations' real views, built by `bun run tooling/visual/fixture-views.ts` into
-   ui/public/fixture-views (throwaway, never committed): the harness renders
-   the Workers / Pull requests / … pages the daemon would serve. A missing
-   build falls back to the default interior wearing the failure. */
 const fixtureView = (id: string): { readonly view: NonNullable<TendBoardStation["view"]> } => ({
   view: { href: `/fixture-views/${id}.js`, fingerprint: `fixture-${id}` },
 })
 export const fetchFixtureView = (href: string): Promise<string> =>
   fetch(href).then((response) => (response.ok ? response.text() : Promise.reject(new Error(`${href}: ${response.status}`))))
 
-/* The dynamic station's one decided face (`poc/dynamic-station`), saved by
-   hand across its eight fixture worlds: the plates a person would expect,
-   the words and reasons their facts already hold, one press each. The
-   harness draws it under `layout=j1decided`; nothing else in the app
-   reaches it. */
 export const DECIDED_RENDER: StationRender = {
   plates: [
     { label: "Needs you", rowIds: ["pr-3473", "pr-3260", "pr-3512", "pr-3546"] },
@@ -874,11 +767,6 @@ export const DECIDED_AGES: Readonly<Record<string, string>> = {
   "pr-3467": "30h",
 }
 
-/* The drawn sheet (gen_board.py sheet(), page 1 Board): six boxes, the
-   arrows, a note, and the card linked to the rank worker — in the
-   artboard's own pixels, so the harness camera at 1:1 (visual.tsx) lays
-   it where the drawing has it. The person's selection is the first box;
-   `shell-presence` hands the diamond to the agent instead. */
 const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable<TendBoardStation["sessions"][number]["conversation"]>["boards"] => ({
   proof: {
     name: "diagram-proof",
@@ -905,17 +793,11 @@ const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable
 
 const SESSION_CLOCK = Date.now()
 
-/** The session clocks the drawing prints (page 1's ages), slid to now. */
 const since = (minutes: number): { createdAt: string; lastActiveAt: string } => ({
   createdAt: new Date(SESSION_CLOCK - minutes * 60_000).toISOString(),
   lastActiveAt: new Date(SESSION_CLOCK - Math.min(minutes, 3) * 60_000).toISOString(),
 })
 
-/* PR #289: an agent's HTML page on the board, and the person's comments on
-   it (D1–D4). The page is long enough to scroll inside its box and wears
-   hover styles of its own; its colours are inherited from the sheet's
-   tokens so it reads in both appearances. Drawn beside a box, an arrow and
-   a note, at 1:1 in the harness camera. */
 const HTML_COMMENTS_PAGE = `<style>
   body{font-family:Geist,Inter,system-ui,sans-serif;padding:22px 24px 36px;max-width:440px;margin:0}
   .kicker{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
@@ -971,8 +853,6 @@ const HTML_COMMENTS_SHAPES: BoardRecord["shapes"] = [
   { id: "caption", kind: "text", x: 300, y: 500, text: "HTML lives alongside your shapes\nand arrows." },
 ]
 const htmlCommentsAt = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString()
-/* The seeded comments: a draft on the headline, a sent one on the box with
-   the agent's reply, a resolved one on the lede. */
 const HTML_COMMENTS_SEEDED: readonly BoardComment[] = [
   {
     id: "bc-seed-1", target: { shape: "landing", element: { selector: "#headline", text: "Good ideas need room." }, at: { x: 340, y: 120 }, box: { x: 300, y: 64, w: 490, h: 400 } },
@@ -995,8 +875,6 @@ const htmlCommentsBoard = (comments: readonly BoardComment[]): BoardRecord => ({
   shapes: [...HTML_COMMENTS_SHAPES],
   ...(comments.length === 0 ? {} : { comments: [...comments] }),
 })
-/* The shell's stations with Extract's boards replaced by the review board,
-   so the board layouts (s2board, t1session, m5sheet) open it. */
 const htmlCommentsStations = (comments: readonly BoardComment[]): readonly TendBoardStation[] =>
   s2Stations.map((held) =>
     held.id !== "workers"
@@ -1027,8 +905,6 @@ const s2Stations: readonly TendBoardStation[] = [
     s2Session("w-previews", "Previews V2 Prototyping Reuse", "running", since(14)),
     s2Session("w-assess", "Assess Deadline Notifications Scope", "waiting", since(41)),
     s2Session("w-invest", "Investigate Missing Tend Workers", "exited", since(3 * 24 * 60)),
-    /* Extract's background workers: tethered on the wire (parentId,
-       ledger 18 a) as the roster names them (page 1). */
     s2Session("c-rank", "rank worker", "running", {
       ...since(14),
       parentId: "w-extract",
@@ -1037,20 +913,16 @@ const s2Stations: readonly TendBoardStation[] = [
     s2Session("c-deadline", "deadline worker", "waiting", {
       ...since(41),
       parentId: "w-extract",
-      /* The hand narrates its own work; the QUESTION is its own fact
-         (ledger 127), and the effort rides beside the model (223). */
       conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the two scopes", question: "two scopes for THE-4335 — which one?" },
     }),
     s2Session("c-spike", "spike worker", "exited", { ...since(3 * 60), parentId: "w-extract" }),
   ]),
-  /* The roster as the Workers station publishes it (s2-draws.generated.ts). */
   draw: s2Draws.workers,
   ...fixtureView("workers"),
   },
   {
     ...station("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
     ...fixtureView("prs"),
-    /* The prs view-model's board, as the station publishes it (s2-draws.generated.ts). */
     draw: s2PrsBoard,
   },
   { ...station("planner", "Planner", []), ...fixtureView("planner") },
@@ -1058,17 +930,11 @@ const s2Stations: readonly TendBoardStation[] = [
   { ...station("toolwrights", "Toolwrights", []), ...fixtureView("toolwrights") },
 ]
 
-/* The written `notes` station has a station, so the Stations sheet can
-   photograph its needs-setup standing and the daemon's sentence (S3). */
 const stationsBoard: readonly TendBoardStation[] = [
   ...s2Stations,
   station("notes", "Notes", []),
 ]
 
-/* The drawn conversations (page 1 Main and Subagents), one stream per
-   session: what each transcript holds, and the ask the needs-you session
-   waits on. A tool call ends an agent turn, so the prose · trace · prose
-   rhythm of the drawing is several agent items. */
 const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly items: FixtureItem[]; readonly pendingRequests?: unknown[] }>> = {
   "day-THE-4402": {
     status: "waiting",
@@ -1169,7 +1035,6 @@ const kimiProgram = fixtureProgram(
   ["off", "low", "medium", "high", "xhigh"],
   "xhigh",
 )
-/* The drawn subagents page uses Extract's delegating transcript. */
 const s2Chat = (extractTranscript: string): TendChatPort => ({
   subscribe: (id, handlers) => {
     const transcript = s2Transcripts[id === "w-extract" ? extractTranscript : id]
@@ -1191,8 +1056,6 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
   ...chatVerbs,
 })
 
-/* The Subagents drawing: Extract runs with three background workers on
-   the Workers roster (the station draw), each a session of its own. */
 const s2PresenceStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id !== "workers"
     ? entry
@@ -1254,11 +1117,6 @@ const s2SubagentStations: readonly TendBoardStation[] = s2Stations.map((entry) =
       },
 )
 
-/* TDA-14: links whose session has left. The roster still calls 'first
-   reviewer' running but the snapshot no longer holds c-review, and the
-   sheet has a card linked to it: the child card prints the goal it had and
-   `gone`; the board's card prints its own text and `gone`, no name line,
-   no ↗ — never the join key. */
 const goneLinkStations: readonly TendBoardStation[] = s2SubagentStations.map((entry) => {
   if (entry.id !== "workers") return entry
   const draw = entry.draw as { readonly workers: readonly unknown[] }
@@ -1274,7 +1132,6 @@ const goneLinkStations: readonly TendBoardStation[] = s2SubagentStations.map((en
     state: "running",
     createdAt: new Date(Date.now() - 3 * 24 * 3_600_000).toISOString(),
   }
-  /* The drawn sheet, hand-authored above: both halves stand. */
   const boards = s2Board("user")!
   const proof = boards.proof!
   return {
@@ -1300,11 +1157,6 @@ const goneLinkStations: readonly TendBoardStation[] = s2SubagentStations.map((en
   }
 })
 
-/* Session-owned stations: the Extract Worker owns two stations — Review,
-   with a reviewer working inside it, and Build, holding nothing yet. The
-   sidebar nests them under Extract's row (`working · Review`, `idle ·
-   Build`); ⌘K lists them as `Extract … › Review`; and the drawn sheet's
-   card on the reviewer prints `working · Review` on its state line. */
 const ownedStations: readonly TendBoardStation[] = [
   ...s2SubagentStations.map((entry) => {
     if (entry.id !== "workers") return entry
@@ -1344,18 +1196,8 @@ const ownedStations: readonly TendBoardStation[] = [
   { ...station("build", "Build", []), ownerSessionId: "w-extract" },
 ]
 
-/* ————— a workflow on the orchestrator's board (workers/workflows) ————— */
 
-/* The Extract Worker orchestrates three stages it drew and defined, each a
-   station it owns, each starting sub-Workers on its own program: Research
-   ran on Claude Code and finished (green, linked to the Worker who did it),
-   Build runs on Codex with a second Worker on OpenCode chipped under the box
-   (accent, both tappable), Review waits on Pi (muted). The arrow Research →
-   Build was taken with its handoff (green); Build → Review is drawn, not yet
-   taken. The frame, its caption and the orchestrator card are Workers' own.
-   `layout=w1workflow` opens Extract's desk with the board beside its words. */
 const WF_OWNER = "w-extract"
-/* sessionHash("w-extract") and sessionHash("c-build-2") — workers/workflows/workflow-record.ts; the harness has no node:crypto. */
 const WF_HASH = "7e99cda9"
 const WF_CHIP = `wf-${WF_HASH}-build-dfdcfd74`
 const wfMinutes = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
@@ -1416,10 +1258,6 @@ const workflowBoardStations = (): readonly TendBoardStation[] => {
   ]
 }
 
-/* WB-04 (X4 Board cards): the drawn sheet with a file range pinned beside
-   the first box and an arrow from the box to the card — the card wears its
-   path:from–to and machine · root, never the bytes. The note moves down
-   under the card, out of the arrow's way. */
 const evidenceCardStations: readonly TendBoardStation[] = s2Stations.map((entry) => {
   if (entry.id !== "workers") return entry
   const boards = s2Board("user")!
@@ -1452,8 +1290,6 @@ const evidenceCardStations: readonly TendBoardStation[] = s2Stations.map((entry)
                       revision: "4f2c9e1884c7d65b9f86d0812a3e5c7d4b6a8f90e1c2d3a4b5c6d7e8f9012345",
                     },
                     { id: "a6", kind: "arrow", from: "b1", to: "e1", color: "muted", text: "the gate" },
-                    /* DK-04: the same card without a range — the agent's
-                       direction of pointing, a whole file. */
                     {
                       id: "f1",
                       kind: "file",
@@ -1464,11 +1300,6 @@ const evidenceCardStations: readonly TendBoardStation[] = s2Stations.map((entry)
                       source: { machine: "dev-brian", root: "dashboard", path: "lib/notification-center/prefetch.ts" },
                     },
                     { id: "a7", kind: "arrow", from: "e1", to: "f1", color: "muted" },
-                    /* DK-12: the same kind of card, naming a machine this
-                       Worker is not on. It is a fair thing to point at —
-                       the agent meant it — and the desk draws it as
-                       something that will not open rather than letting it
-                       fail under the hand. */
                     {
                       id: "g1",
                       kind: "file",
@@ -1488,9 +1319,6 @@ const evidenceCardStations: readonly TendBoardStation[] = s2Stations.map((entry)
   }
 })
 
-/* Page 5 G7/G8: a shell in the Shells station — no conversation, so its
-   pane is the terminal. `shell-terminal` attaches and prints the drawn
-   scrollback; `shell-terminal-lost` meets the refusing transport. */
 const s2TerminalStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id !== "shells"
     ? entry
@@ -1527,8 +1355,6 @@ const scrollbackAttachment: TendAttachmentPort = {
   detach: async () => {},
 }
 
-/* G8: the scrollback lands, then the attach fails — the banner over the
-   dimmed board, the tab's dot and the word red 'lost' (ledger 247). */
 const lostAttachment: TendAttachmentPort = {
   attach: async ({ onEvent }) => {
     const bytes = [...new TextEncoder().encode(SCROLLBACK.join("\r\n"))]
@@ -1562,18 +1388,10 @@ const ready = (
 
 const ago = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
 
-/* ————— the desk's drawn workspace (X1 Files) ————— */
 
-/* The tree the Worker desk stands on (state=desk-workers; layout=x1workers
-   opens it): the file actions are answered from an in-memory tree modelled
-   on the X1 Files drawing — one root, the LSP on, and the agent's cue
-   pointing at the race that drawing highlights. Nothing touches a disk. */
 
-/** The Worker whose clone the drawn tree stands as. */
 const WORKERS_DESK_ROOT = { name: "worker:s-extract", label: "monorepo · main" } as const
 const DESK_FOCUS_PATH = "apps/dashboard/lib/notification-center/focus.ts"
-/** focus.ts as the drawing prints it: lines 118–148 verbatim, the rest
- *  authored so the file reads as a real module above the highlighted race. */
 const DESK_FOCUS_TS = `/**
  * Thread-scoped notification focus: the gate between a deep link landing
  * in the dashboard and the card it names being selected on screen.
@@ -1724,9 +1542,6 @@ export function selectDeepLinkedCard(
 }
 `
 
-/* The drawn tree, root to leaf: apps › dashboard › lib › comments and
-   notification-center, then test, pred-eng, src. Folders are derived from
-   the paths in this order, so the listing lands as the drawing has it. */
 const deskFiles = new Map<string, { text: string; generation: number }>(
   (
     [
@@ -1748,8 +1563,6 @@ const deskFiles = new Map<string, { text: string; generation: number }>(
   ).map(([path, text]) => [path, { text, generation: 0 }]),
 )
 
-/** A 64-hex revision the example's backend would accept, from the text and
- *  the number of saves — so a save bumps it and a re-read agrees. */
 const deskRevision = (text: string, generation: number): string => {
   let out = ""
   for (let seed = 0; seed < 8; seed++) {
@@ -1778,11 +1591,6 @@ const deskListing = (folder: string): FilesListEntry[] | null => {
   return [...directories.map((name): FilesListEntry => ({ name, kind: "directory" })), ...files]
 }
 
-/** The harness's file backend: the four file actions a desk dispatches,
- *  answered from the tree above for one station and one root name (the
- *  pairing example's `project`, or a Worker's `worker:<slot>` — the same
- *  drawn tree standing as that Worker's clone); anything else is refused
- *  in a sentence. */
 const filesDispatcher =
   (owner: { readonly stationId: string; readonly root: { readonly name: string; readonly label: string } }) =>
   async (stationId: string, action: string, input: object): Promise<object> => {
@@ -1815,14 +1623,9 @@ const filesDispatcher =
       }
       case "filesComplete":
         return { version: typeof named.version === "number" ? named.version : 0, items: [] }
-      /* A New worker draft's clone and session are made behind its desk;
-         the harness never lands one, so the desk stays as the press left it. */
       case "newWorker":
       case "prestart":
         return new Promise<object>(() => {})
-      /* What git would say of the drawn tree: on a feature branch, the
-         focus file edited, a test untracked — so the eyebrow, the marks and
-         ⌘P's Changed section have something to draw. */
       case "filesStatus":
         return {
           kind: "git",
@@ -1853,8 +1656,6 @@ const filesDispatcher =
     }
   }
 
-/* The agent's cue on the focus session: the four highlighted lines of the
-   race, in the agent's own words, at the revision it read. */
 const deskCue: DeskReveal = {
   root: WORKERS_DESK_ROOT.name,
   path: DESK_FOCUS_PATH,
@@ -1865,17 +1666,7 @@ const deskCue: DeskReveal = {
   by: "agent",
 }
 
-/* ————— the PR desk: Brian's Pull requests view (examples/stations/brian) ————— */
 
-/* state=prs-desk; layout=g4desk opens #3075's desk (PR-05, PR-06). The
-   generated draw predates the desk's Next line, the step tones and the kept
-   report, so the fixture lays them over Brian's row for #3075 the way the
-   view-model reads them from these facts: CI failing on the ADR gate, three
-   approvals at head, a conflict with main, auto merge armed. The Next is the
-   first failing predicate (nextStepOf: the conflict, before CI), each hollow
-   mark wears its gate's tone (armed Land reads ok — the gates above say why
-   it has not landed), and the last fold's needs-brian report stands as the
-   first card after the ledger, the conversation folded under it. */
 const S2_DESK_BRANCH = "brian/the-4289-foundation-workspace-document-registry"
 const S2_DESK_SHA = "d5965a5f0c3b8e2a41d7f9c6b0e1a2d3c4f5a6b7"
 const s2DeskRow3075 = {
@@ -1911,21 +1702,8 @@ const s2DeskBoard = {
 }
 const s2DeskStations: readonly TendBoardStation[] = s2Stations.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
 
-/* ————— the Worker desk: Brian's Workers view (examples/stations/brian) ————— */
 
-/* state=desk-workers; layout=x1workers opens the Extract Worker's desk: the
-   Stage 2 world whose Workers station wears Brian's own view
-   (fixture-views/brian-workers.js, built by fixture-views.ts from
-   examples/stations/brian/stations/workers/tend.view.tsx) and whose draw is
-   the roster's projection plus the desk facts that station folds in
-   (docs/pairing-on-workers.md): one `files` entry for the Extract Worker —
-   its managed clone standing as the drawn tree, the LSP on — and the
-   agent's cue on it. Brian's view scopes its rows by the example's profile
-   selection (profile/selection.json), Work since the live sync: every
-   session on `local` is hidden, so the sessions keep the devbox the Stage 2
-   world pins the station to (`dev-brian`), and the desk stands. */
 
-/** When this fixture's filings were last seen — a stamp, never a clock. */
 const WORKERS_FILED_AT = "2026-09-10T09:00:00.000Z"
 const brianWorkersStation: TendBoardStation = {
   ...s2Stations[0]!,
@@ -1933,10 +1711,6 @@ const brianWorkersStation: TendBoardStation = {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
     reveal: { "w-extract": deskCue },
-    /* The page filed (folders, decided): the station's own record, as its
-       draw carries it — two folders, the Workers in them, and the grouping
-       the sidebar follows. The harness holds these bytes and reads no field
-       of them; the view and the sidebar do. */
     folders: {
       grouping: "folder",
       folders: [
@@ -1957,15 +1731,6 @@ const brianWorkersStation: TendBoardStation = {
 }
 const s2WorkersDeskStations: readonly TendBoardStation[] = [brianWorkersStation, ...s2Stations.slice(1)]
 
-/* state=backlog; layout=b1backlog stands Brian's Backlog page up (the view
-   built by fixture-views.ts from examples/stations/brian/stations/backlog/
-   tend.view.tsx as `brian-backlog`), layout=b2ticket the desk of THE-4335.
-   The draw is the one the station publishes: every row a situation — an
-   ask to Brian, a held spec, a build held for Open, a builder on it,
-   a build the builder landed with its PR chip and its reason, a spec the
-   worker landed with its reason, a sub-issue under its root, a mute — the
-   two lanes' modes (off · on), the saved filter and its choices, the
-   read's age. */
 const BACKLOG_READ_AT = FIXTURE_NOW - 12 * 60_000
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
   url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting", stacked: [],
@@ -2002,7 +1767,6 @@ const backlogDraw: BacklogDrawLike = {
   },
   readAge: 12 * 60_000,
   restingUntil: null,
-  /* The refinement prep (DAY-03, `layout=b3refinement`): Sprint Grooming tomorrow, two projects Brian put in it, each with its agent; a question open, a split and a move waiting for Post. */
   refinement: {
     publishedAt: BACKLOG_READ_AT,
     meeting: { title: "Sprint Grooming", start: FIXTURE_NOW + 26 * 3_600_000, end: FIXTURE_NOW + 27 * 3_600_000 },
@@ -2042,7 +1806,6 @@ const backlogStations: readonly TendBoardStation[] = [
   },
 ]
 
-/* state=retrospective-friction; layout=r1retro stands the Retrospective's page up (the view built by fixture-views.ts from examples/stations/brian/stations/retrospective/tend.view.tsx as `brian-retrospective`) on a run Day asked on Workers' friction (DAY-06): why it was asked, its findings, the change its worker staged behind the Allow — beside last week's run on the landing ledgers. */
 const RETRO_AT = new Date(FIXTURE_NOW - 40 * 60_000).toISOString()
 const retrospectiveDraw: RetrospectiveDraw = {
   runs: [
@@ -2066,84 +1829,10 @@ const retrospectiveStations: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-group-resized · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default · day-log · day-log-sunday · day-afk · day-afk-back · day-proposed · day-proposed-filing · day-proposed-agreed · day-needs · day-night); layout=d1day
-   stands Brian's Day page up (the view built by fixture-views.ts from
-   examples/stations/brian/stations/day/tend.view.tsx as `brian-day`). The
-   draw is the one the station will publish once the projection lands: the
-   rail over the working hours of Monday 21 September 2026 in Buenos Aires,
-   Brian's blocks with their tickets inside, the workers' blocks with their
-   workers inside, the two beside the plan, every word the design drew. The
-   scenes are the same day at 10:12, 11:40 (eleven workers), 12:00 and
-   13:34, the morning after three cuts by hand (day-cut: a project, a
-   ticket by its id, a line of text, as the daemon draws a block it has
-   just been handed — no press, nothing behind ⋯ yet — with an hour of
-   empty time at noon to drag across), and the first-run empty day; the
-   Tend north stands over each but
-   the empty day, and day-norths stands two scopes' norths side by side.
-   Every scene carries the items Backlog publishes (A3b) — the source's
-   label is data, so it may say Linear here and nowhere in Day's code;
-   day-stale is the morning with that projection 42 minutes old.
-   day-group is day-cut after Wire the cut was dragged over Close the loop
-   (A4): the two stand as one band over both, each row carrying its own
-   two edges (A4b); day-group-resized is the same morning just after Wire
-   the cut's start was carried to 15:00, the two apart again and the corner
-   naming the resize with Undo; day-late holds a block that
-   runs past the rail's end, and its daemon refuses a move that would carry
-   the hidden edge further off it; day-gap is the Sunday Madrid's clocks go
-   forward, its rail seven hours across the shift, and its daemon refuses a
-   move into the hour that does not happen. day-undo is day-cut just after
-   Close the loop was dragged to 14:00, the corner naming the move with
-   Undo (A3a; the Suggestion stands its eight seconds, longer under the
-   pointer); day-undone is the same morning after ⌘Z, the corner offering
-   Redo; day-undo-refused is ⌘Z the calendar refused — the move stands,
-   its row says why, and the corner offers Undo again.
-   Later stands under every scene but the first run (A5): a project
-   counting its tickets done, a ticket by its key, an idea parked at 09:48;
-   day-later is the morning again, for `ui=more:<row>` to open a row's ⋯;
-   day-parked is just after Park on the block in progress, day-planned just
-   after Plan on Retire Planner, day-filing after File as a ticket on the
-   idea (filing) beside one Backlog refused. Each row's ⋯ offers Plan with a
-   worker (A7), waiting on a repository where the row places none.
-   day-starting is the morning just after Start on Close the loop (A7): it
-   reads Starting…, its Start gone and Delegate waiting; day-start-refused is
-   Workers' refusal standing on it, Start back; day-planned-worker is just
-   after Plan with a worker on Retire Planner. day-back-burner is the
-   morning at 10:40 after Back-burner on Backlog intake at 10:12 (A8): off
-   the clock, at the foot with the decoder, Bring back to lead;
-   day-back-burner-asks is the morning with the decoder needing Brian,
-   lifted to the head of the foot and counted. Every scene stands the Wrap
-   up band at 16:00 (A9); day-wrap-up is the afternoon at 15:40 naming the
-   closure list, day-wrapped just after the press, day-wrap-skipped after
-   Skip tonight, day-wrap-up-default the band under the rail at 17:00.
-   Log stands folded beside Later under every scene (A10): day-log is the
-   morning for `ui=log` to open it — the morning's own events, oldest
-   first — `ui=log-more:<line>` to open a line's ⋯ and
-   `ui=log-filter:<filter>` to choose a filter that holds none yet;
-   day-log-sunday is the same morning after a press on the earlier day.
-   day-afk is noon just after the AFK rail was flipped on (A13): the band
-   above the lanes with Back, `ui=more:doubled` opening its ⋯; day-afk-back
-   is 13:34 just after Back, the rail off and the band gone.
-   day-proposed is 10:40 just after the worker on Close the loop proposed
-   Tend's north and suggested a ticket (A2a): the proposal under the north
-   with ✓, `ui=more:p-loop` opening its ⋯ and `ui=edit-proposal:p-loop`
-   pressing Edit behind it so the line stands open in place;
-   day-proposed-filing is just after File the ticket, day-proposed-agreed
-   just after ✓ at 10:45 — the north at revision 2, the log saying so.
-   `ui=carry:<block>:<px>` over any of them
-   holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
-   its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
-   daemon answers shows.
-   `ui=more:header` over any of them opens Day's own ⋯ in the header and
-   `ui=day-settings` the settings sheet behind its Settings (A6);
-   `ui=north` over any of them opens the empty north line + adds (A2);
-   `ui=cut&typed=day` opens the cut's name with the matches listed under it,
-   `ui=north&typed=in` the north's project name with its matches. */
 const DAY_ZONE = "America/Argentina/Buenos_Aires"
-/** A wall time on that Monday, as an instant: Buenos Aires is three hours behind UTC. */
 const dayAt = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const DAY_RAIL = { start: dayAt("09:00"), end: dayAt("17:00"), hours: 8 }
 const DAY_HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
-/* A6: the audit's six behind a block's ⋯, the ones a later story owns disabled naming what is missing; A7: Start and Delegate to a worker live. */
 const DELEGATE_ITEM = { label: "Delegate to a worker", action: "delegate" }
 const BLOCK_MENU = [
   { label: "Later", action: "later" },
@@ -2203,13 +1892,11 @@ const DAY_LATER: readonly DayLater[] = [
   dayLater("l-4266", "Retire Planner", { chips: ["THE-4266"], menu: [PARK_ITEM, PLAN_WITH_WORKER, { label: "Open the ticket", action: "openTicket", href: "https://linear.app/the/issue/THE-4266" }, DROP_ITEM] }),
   dayLater("l-layout", "A richer station layout", { word: "parked 09:48", menu: [PARK_ITEM, NO_PLACE_FOR_WORKER, { label: "File as a ticket", action: "file" }, DROP_ITEM] }),
 ]
-/* A9: the Wrap up band at 16:00 as the design draws it, across both lanes, naming the closure list — the decoder, three days on the back burner. */
 const DAY_WRAP_MENU = [{ label: "Skip tonight", action: "skipTonight" }, { label: "Change the time", action: "settings" }, { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." }]
 const DAY_WRAP_UP: DayWrapUp = {
   span: { start: dayAt("16:00"), end: dayAt("17:00") }, isOnRail: true, timeLabel: "16:00", state: "resting",
   headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "sunset" }, menu: DAY_WRAP_MENU,
 }
-/* A10: Log, the record — the morning's own events from Day's store, oldest first, each line's ⋯ opening what it refers to where it still stands; Sunday behind it one press away. */
 const OPEN_REFERS = { label: "Open what it refers to", action: "openRefers" }
 const dayLogLine = (key: string, timeLabel: string, what: string, opens: DayLogLine["menu"][number]): DayLogLine => ({ key, timeLabel, what, settlement: "", menu: [opens] })
 const logOpens = (kind: "block" | "later" | "north", id: string) => ({ ...OPEN_REFERS, opens: { kind, id } })
@@ -2309,7 +1996,6 @@ const dayCut = dayScene("10:12", [
   dayBlock("b-4410", "Wire the cut into the day", "11:30", "12:00", { chips: ["THE-4410"], headline: "Not started", menu: [] }),
   dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
-/* DAY-09: the rail of an empty day runs from the hour of now to the end of the working hours. */
 const dayEmpty: DayDrawLike = { ...dayScene("10:12", [], [], [], []), day: { label: "Mon 21 Sep", now: dayAt("10:12"), nowLabel: "10:12", rail: { start: dayAt("10:00"), end: dayAt("17:00"), hours: 7 }, hours: DAY_HOURS.slice(1) }, wrapUp: { ...DAY_WRAP_UP, headline: "writes the log" } }
 const dayGroup = dayScene("10:12", [
   dayCut.blocks[0]!,
@@ -2321,10 +2007,6 @@ const dayLate = dayScene("10:12", [
   dayMorning.blocks[0]!,
   dayBlock("b-late", "Review the intake rules", "16:00", "18:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
-/* The Sunday the clocks go forward in Madrid (02:00 becomes 03:00): the rail
-   from 01:00 to 09:00 draws seven hours across the shift, as the daemon draws
-   a day the clocks skip an hour of, and a block carried into the hour that
-   does not happen is refused with the daemon's reason. */
 const DAY_GAP_REFUSAL = "02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes."
 const gapAt = (time: string): number => Date.parse(`2026-03-29T${time}:00+02:00`)
 const dayGap: DayDrawLike = {
@@ -2359,7 +2041,6 @@ const dayUndoRefused: DayDrawLike = {
   blocks: [dayCut.blocks[0]!, dayCut.blocks[1]!, dayLoopAt("14:00", "16:00", { headline: `Not started · ${DAY_REFUSED}`, headlineTone: "warn" })],
   corner: { key: `undo:${DAY_UNDO_AT}`, words: `${DAY_MOVED} · not undone`, reason: DAY_REFUSED, press: DAY_UNDO_PRESS },
 }
-/* A5: the morning just after Park on the block in progress, just after Plan on Retire Planner, and after File as a ticket on the idea. */
 const dayParked: DayDrawLike = {
   ...dayMorning,
   blocks: [dayMorning.blocks[1]!],
@@ -2381,7 +2062,6 @@ const dayFiling: DayDrawLike = {
     dayLater("l-retry", "Split the retry ladder", { word: "parked Sun 20 Sep", headline: "Linear is not answering.", headlineTone: "warn", menu: DAY_LATER[2]!.menu }),
   ],
 }
-/* A7a: the morning with a block named by words, which resolves no repository: its second line says Start needs a repository in amber, its Start waits on the same words, and its ⋯ offers the repositories Workers manages beside Delegate; day-repo-attached is the same morning just after Attach chose tend. */
 const NEEDS_REPOSITORY = "Start needs a repository"
 const ATTACH_ITEM = { label: "Attach a repository", action: "attach", choice: { field: "repository", options: ["monorepo", "ai-sharing", "michiadas", "tend"].map((name) => ({ value: name, label: name })) } }
 const UNLINKED_MENU = BLOCK_MENU.filter((item) => item.action !== "openTicket")
@@ -2396,7 +2076,6 @@ const dayRepoAttached: DayDrawLike = {
   blocks: [dayMorning.blocks[0]!, dayNotes({ headline: "Not started", press: START_PRESS, menu: UNLINKED_MENU }), dayMorning.blocks[1]!],
   corner: { key: `act:${DAY_UNDO_AT}`, words: "attached tend to Tidy the intake notes", reason: "", press: DAY_UNDO_PRESS },
 }
-/* A7: the morning just after Start on Close the loop — Starting…, its Start gone and Delegate waiting while Workers is asked; the refusal Workers answered with, Start back; and the morning just after Plan with a worker on Retire Planner. */
 const STARTING_MENU = BLOCK_MENU.filter((item) => item.action !== "openTicket").map((item) => (item.action === "delegate" ? { ...item, reason: "A worker is already starting for this block." } : item))
 const dayLoopStarting = dayBlock("b-loop", "Close the loop", "13:00", "15:00", { word: "flexible", headline: "Starting…", menu: STARTING_MENU })
 const dayStarting: DayDrawLike = { ...dayMorning, blocks: [dayMorning.blocks[0]!, dayLoopStarting] }
@@ -2409,7 +2088,6 @@ const dayPlannedWorker: DayDrawLike = {
   blocks: [dayMorning.blocks[0]!, dayBlock("l-4266", "Retire Planner", "11:30", "12:30", { chips: ["THE-4266"], headline: "Starting…", menu: STARTING_MENU }), dayMorning.blocks[1]!],
   corner: NO_DAY_CORNER,
 }
-/* A8: the morning at 10:40, Backlog intake set on the back burner at 10:12 — off the clock, at the foot with the decoder, Bring back to lead; and the morning with the decoder back-burner needing Brian, lifted to the head of the foot. */
 const dayBackBurner: DayDrawLike = {
   ...dayScene("10:40", dayMorning.blocks, [
     dayMorning.workers[0]!,
@@ -2421,7 +2099,6 @@ const dayBackBurnerAsks: DayDrawLike = {
   ...dayMorning,
   workers: dayMorning.workers.map((row) => (row.id === "decoder" ? { ...row, needsYou: true, state: "needs" as const, word: "needs you" } : row)),
 }
-/* A9: the afternoon at 15:40 — Bring the Day station to life done, Close the loop ended unbegun — the band naming the closure list; day-wrapped just after the press at 16:00 (Close the loop to Later, the done block filed to the log, the corner naming it with Undo); day-wrap-skipped after Skip tonight; day-wrap-up-default with the time left at the end of the working hours, the band under the rail. */
 const dayWrapUp = dayScene("15:40", [
   dayNoon.blocks[0]!,
   { ...dayMorning.blocks[1]!, headline: "Ended · Answer what came back · get the first flow working · stop at useful", press: null },
@@ -2438,7 +2115,6 @@ const dayWrapSkipped: DayDrawLike = {
   wrapUp: { ...DAY_WRAP_UP, headline: `Skipped tonight · ${DAY_WRAP_UP.headline}`, menu: [{ ...DAY_WRAP_MENU[0]!, reason: "Tonight's Wrap up is already skipped." }, DAY_WRAP_MENU[1]!, DAY_WRAP_MENU[2]!] },
 }
 const dayWrapUpDefault: DayDrawLike = { ...dayWrapUp, wrapUp: { ...DAY_WRAP_UP, span: { start: dayAt("17:00"), end: dayAt("18:00") }, isOnRail: false, timeLabel: "17:00" } }
-/* A13: the rail flipped on at 12:00 — the band above the lanes, Back its worded pill, its ⋯ waiting on slice 4; the log says doubled. day-afk-back is 13:34 just after Back: the rail off, no band, the log says back. */
 const DAY_DOUBLED: DayDrawLike["doubled"] = {
   title: "AFK on",
   fromLabel: "12:00",
@@ -2465,7 +2141,6 @@ const dayAfkPlanned: DayDrawLike = {
   afk: "on",
   doubled: { ...DAY_DOUBLED, title: "Coffee break", fromLabel: "14:00", span: { start: dayAt("14:00"), end: dayAt("14:35") }, headline: "AFK on since 14:00 · Back ends it" },
 }
-/* Needs you (the needs-you rulings): the morning at 10:12 with one list grouped by station — the new rows leading each group, then where someone is blocked — each row its lead, ↗ to the agent on it and Talk to Day last. */
 const NEED_STATIONS: Readonly<Record<"day" | "workers" | "prs" | "backlog", DayNeedStation>> = {
   day: { id: "day", title: "Day", icon: "sun" },
   workers: { id: "workers", title: "Workers", icon: "users" },
@@ -2513,7 +2188,6 @@ const DAY_NEEDS: NonNullable<DayDrawLike["needsYou"]> = {
   groups: DAY_NEED_GROUPS,
 }
 const dayNeeds: DayDrawLike = { ...dayMorning, needsYou: DAY_NEEDS, assistant: { isWired: true, proposals: [] } }
-/* The backlog refinement (DAY-03, `state=day-refinement`): Sprint Grooming tomorrow — Day's reminder with Start prep picking several projects; Backlog's prep under way — an open question hopping to the project's agent, a split and a reassignment stacked on one ticket, each Posted on Backlog's desk; and a prep block carrying the prep's progress in Backlog's counts. */
 const deskHop = (label: string, desk: string): DayHop => ({ label, to: { kind: "desk", station: "backlog", desk }, compose: "" })
 const REFINEMENT_GROUPS: readonly DayNeedGroup[] = [
   needGroup([
@@ -2541,7 +2215,6 @@ const dayRefinement: DayDrawLike = {
   needsYou: { total: REFINEMENT_GROUPS.reduce((count, group) => count + group.rows.length, 0), newCount: REFINEMENT_GROUPS.reduce((count, group) => count + group.newCount, 0), groups: REFINEMENT_GROUPS },
   assistant: { isWired: true, proposals: [] },
 }
-/* DAY-08: What the assistant may do, in Day's settings (`ui=day-settings`) — what it does today in plain words, then four groups each switched as one, their full lists folded; Workers' replacement verbs always on, a per-item action granted by its station. */
 const reachListing = (station: string, stationTitle: string, action: string, title: string, over: Partial<StationActionListing> = {}): StationActionListing =>
   ({ station, stationTitle, action, operation: `actions.${station}.${action}`, title, description: title, access: "user", delegable: true, runsOn: "here", ...over })
 const REACH_LISTINGS: readonly StationActionListing[] = [
@@ -2557,7 +2230,6 @@ const REACH_LISTINGS: readonly StationActionListing[] = [
 ]
 const DAY_REACH = drawnReachOf(REACH_LISTINGS, ["actions.day.cut", "actions.day.arrange", "actions.day.park", "actions.day.later", "actions.day.createGoal", "actions.day.standDoubleAnswer", "actions.day.applyReport", "actions.prs.refresh", "actions.prs.review", "actions.backlog.notNow", "actions.workers.fileWorker"], { dayId: "day", workersId: "workers" })
 const dayReach: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [], reach: DAY_REACH } }
-/* DAY-04: two meetings that ended — Check the transcript? leads each, Talk to Day the hop —, then the question a recurring one asks once Brian checked it; Day's settings (`ui=day-settings`) list a meeting read every time, with Ask first. */
 const meetingNeed = (id: string, title: string, word: string, headline: string, ago: string, lead: NonNullable<DayNeed["lead"]>, quoted: string, isNew: boolean) =>
   dayNeed(NEED_STATIONS.day, id, title, word, headline, ago, { isNew, target: id, lead, canDismiss: true, hop: { lead: talkToDay(`About the meeting "${quoted}" (${headline}): `), others: [] } })
 const CHECK_TRANSCRIPT = { action: "checkTranscript", label: "Check transcript", icon: "file" } as const
@@ -2566,7 +2238,6 @@ const DAY_MEETING_GROUPS: readonly DayNeedGroup[] = [needGroup([
   meetingNeed("meeting-always:weekly", "Do you want me to do this automatically for all Team weekly?", "Recurring", "Each one's transcript read when it ends · Ask first in Day's settings takes it back", "1m", { action: "automateMeeting", label: "Always", icon: "refresh" }, "Team weekly", true),
   meetingNeed("meeting-suggest:design", "Check the transcript of Design review?", "Meeting ended", "08:30–09:15", "57m", CHECK_TRANSCRIPT, "Design review", false),
 ])]
-/* DAY-09 (`state=day-today`): alpha.64's afternoon at 16:40 — no blocks, two Goals, no calendar chosen, the assistant's two proposed blocks at 18:30 and 19:00 standing on a rail that now reaches them (16:00 – 20:00) instead of an empty 09:00 – 16:00, one worker asking in Needs you, Later under the rail. */
 const TODAY_RAIL = { start: dayAt("16:00"), end: dayAt("20:00"), hours: 4 }
 const TAKE_DAY_PROPOSAL = { action: "takeDayProposal", label: "Take", icon: "check" } as const
 const DROP_DAY_PROPOSAL = { label: "Drop", action: "dropDayProposal", danger: true }
@@ -2600,7 +2271,6 @@ const dayToday: DayDrawLike = {
 const dayMeetings: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [] },
   needsYou: { total: 3, newCount: 2, groups: DAY_MEETING_GROUPS },
   meetings: { automatic: [{ series: "standup@google.com", title: "Daily standup", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }, { series: "weekly@google.com", title: "Team weekly", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }] } }
-/* DAY-06: the friction the agents in Day's flows noticed, and what came of it — the assistant's proposed retrospective on Workers' friction waiting under Workers (Take, Drop in its ⋯), what the Retrospective found there and the change it staged behind the Allow, and a proposed retrospective on Day's own Night. */
 const TAKE_RETROSPECTIVE = { action: "takeRetrospective", label: "Take", icon: "check" } as const
 const DROP_RETROSPECTIVE = { label: "Drop", action: "dropRetrospective", danger: true }
 const DAY_FRICTION_GROUPS: readonly DayNeedGroup[] = [
@@ -2625,7 +2295,6 @@ const DAY_FRICTION_GROUPS: readonly DayNeedGroup[] = [
   ]),
 ]
 const dayFriction: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [] }, needsYou: { total: 4, newCount: 1, groups: DAY_FRICTION_GROUPS } }
-/* Back at 13:34: the doubles' answers wait in Catch up; the two questions nothing answered stand on their workers' own rows in Needs you, blocked, the held answer after the worker's line (v2 #27). */
 const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
   waiting: [],
   answered: [
@@ -2640,7 +2309,6 @@ const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
       isBlocked: true, hop: { lead: talkTo("Talk to the worker", "worker-review"), others: [talkTo("Talk to the double", "double-review"), talkToDay("About \"Review #3301\" on Workers: ")] },
     }),
   ])] } }
-/* Night (slice 8): 21:40, the rail on Night until 07:00 — the moon on the station — Tonight listing what Brian pressed for the night, each by its state word; Good night waits while Night is on; what holds a Tonight item back is a quiet Needs you row. */
 const REMOVE_FROM_TONIGHT = { label: "Remove from Tonight", action: "untonight" }
 const STARTED_TONIGHT = { ...REMOVE_FROM_TONIGHT, reason: "It started tonight; its worker keeps running." }
 const tonight = (id: string, title: string, state: DayTonight["state"], headline: string, over: Partial<DayTonight> = {}): DayTonight => ({ id, title, state, headline, headlineTone: "none", menu: [STARTED_TONIGHT], ...over })
@@ -2672,7 +2340,6 @@ const dayNight: DayDrawLike = {
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
 const dayLogSunday: DayDrawLike = { ...dayMorning, log: DAY_LOG_SUNDAY }
-/* A2a: at 10:40 the worker on Close the loop — a line of text, no north of its own — proposed Tend's north and suggested a ticket; day-proposed-filing is just after File the ticket; day-proposed-agreed just after ✓ at 10:45, the north at revision 2 and the log saying so. */
 const PROPOSED_LINE = "Close the intake loop before the day's first flow."
 const DAY_PROPOSAL: DayProposal = {
   id: "p-loop", scope: TEND_NORTH.scope, line: PROPOSED_LINE, facts: "proposed 10:40 · Close the loop",
@@ -2707,14 +2374,6 @@ const dayStationsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
   ] } : station),
 ]
 
-/* state=prs-lanes; layout=m3prs stands the examples' Pull requests page up
-   (the view built by fixture-views.ts from examples/stations/brian/stations/
-   prs/tend.view.tsx as `prs`), layout=g4desk the desk of #3075. The draw is
-   the one the station publishes since land or hold (2026-09-15): a fix the
-   fixer held for Brian's eyes with Push, a review the reviewer held with
-   Post, a fixer at work, a push and a posted review on the Landed plate
-   with their reasons, a red PR of his, a market ask — the two rails off ·
-   on, the read's age. */
 const PRS_LANES_NOW = FIXTURE_NOW
 type PrGateTone = PrRow["gates"][number]["tone"]
 const CI_FACT: Readonly<Record<PrGateTone, string>> = { bad: "✕ failing", ok: "✓ green", warn: "running", none: "running" }
@@ -2737,7 +2396,6 @@ const prRow = (over: Partial<Omit<PrRow, "decision">> & Pick<PrRow, "number" | "
   }
   return { ...row, decision: decisionOf(row) }
 }
-/* Each PR's reading as the station's monitor publishes it: the checks read two minutes ago where the PR keeps a conversation, the store's read alone where it keeps none. */
 const PRS_READ_AT = PRS_LANES_NOW - 2 * 60_000
 const liveRead = (number: number, counts: Omit<PrChecks, "head">, over: Partial<Omit<PrReading, "checks">> = {}): PrReading => ({ checks: { kind: "live", at: PRS_READ_AT, checks: { head: `${number}a1b2c3d4e5f6`, ...counts } }, base: "main", hasConflicts: false, queue: { kind: "none" }, ...over })
 const listRead = (over: Partial<Omit<PrReading, "checks">> = {}): PrReading => ({ checks: { kind: "unread" }, base: "main", hasConflicts: false, queue: { kind: "none" }, ...over })
@@ -2772,10 +2430,6 @@ const prsLanesDraw: PrsDrawLike = {
   readAge: 2 * 60_000,
   restingUntil: null,
 }
-/* state=prs-ready (WC-05): the same page with a PR of Brian's whose
-   self-review landed and marked it ready — the row exactly as the prs
-   view-model reads it (`ticks.test.ts` "a landed self-review reads Ready on
-   the row…"): Landed, `Ready · <verdict> · <why>`, the kept review on its desk. */
 const PRS_READY_HEAD = "5212a1b2c3d4e5f6"
 const prsReadyDraw: PrsDrawLike = {
   ...prsLanesDraw,
@@ -2792,7 +2446,6 @@ const prsReadyDraw: PrsDrawLike = {
   ],
   readings: { ...prsLanesDraw.readings, 5212: listRead() },
 }
-/* The held review's drawing on its reviewer's board `pr` (held-PR decision desk). */
 const heldSectionShapes = (group: string, shapes: readonly BoardShape[]): BoardShape[] => shapes.map((shape) => ({ ...shape, group }))
 const heldComparison = applyOpsLocally(undefined, boardTable({
   namespace: "cmp",
@@ -2852,14 +2505,6 @@ const prsLanesStations: readonly TendBoardStation[] = s2Stations.map((held) =>
     : held,
 )
 
-/* DK-12: the same desk, with cards on its board that the desk CAN open and
-   one it cannot. The Worker is on `local`; the third card names `laptop`,
-   which is a fair thing for an agent to point at — a file on the box it was
-   working from — and the desk draws it as something that will not open
-   rather than letting it fail under the hand. */
-/* The desk as the person left it: all three regions standing, the board
-   with the biggest share so its cards are in the frame, `focus.ts` open —
-   the daemon's opaque bytes, read by nothing here. */
 const CARD_EXTRACT_DESK =
   '{"v":1,"opened":["files","board","chat"],"sizes":{"files":4,"board":6,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
 const cardDeskStation: TendBoardStation = {
@@ -2916,10 +2561,6 @@ const cardDeskStation: TendBoardStation = {
 }
 const s2CardDeskStations: readonly TendBoardStation[] = [cardDeskStation, ...s2Stations.slice(1)]
 
-/* The same board with a card that names the Worker's own machine and a path that is not
-   on disk yet (DK-12's "after the file arrives"): `gc-case.ts` beside the
-   two cards that open. The desk writes it off on a press — dashed, "not on
-   disk" — and gets it back when the tree moves under it. */
 const ARRIVING_PATH = "apps/dashboard/lib/notification-center/gc-case.ts"
 const ARRIVING_TS = [
   "import type { NotificationIntent, WorkspaceRouteId } from './focus'",
@@ -3011,16 +2652,7 @@ const arrivalDeskStation: TendBoardStation = {
 }
 const s2ArrivalDeskStations: readonly TendBoardStation[] = [arrivalDeskStation, ...s2Stations.slice(1)]
 
-/** How long the written-off card stands before the tree moves under it:
- *  long enough for the camera, shorter than two of the desk's polls. */
 export const ARRIVAL_AFTER_MS = 2500
-/** The Worker desk's dispatcher with a tree that moves under it. Git answers
- *  with the drawn tree as it stands until a read of `gc-case.ts` has failed
- *  — the press that writes the card off — and from its first answer
- *  `ARRIVAL_AFTER_MS` later the branch has changed and the file is on disk:
- *  the checkout an agent made in its own shell, seen by the desk's poll.
- *  Keyed on the press rather than on a count, so the camera's sequence
- *  cannot race the poll, and the card stands written off for the frame. */
 export const arrivingFilesDispatcher = (
   owner: { readonly stationId: string; readonly root: { readonly name: string; readonly label: string } },
   now: () => number = Date.now,
@@ -3045,8 +2677,6 @@ export const arrivingFilesDispatcher = (
       case "filesRead":
         if (arriving && arrived) return { revision: deskRevision(file.text, file.generation), text: file.text }
         if (arriving) {
-          /* Refused the way the machine refuses it, which is what the desk
-             reads "not on disk" from. */
           missedAt ??= now()
           throw new Error(`ENOENT: no such file or directory, open '/Users/brian/dev/monorepo/${ARRIVING_PATH}'`)
         }
@@ -3066,13 +2696,6 @@ export const arrivingFilesDispatcher = (
     }
   }
 }
-/* The same world with the Extract Worker's desk already written down
-   (DK-08): the daemon's opaque bytes on the session record, exactly as
-   `sessions.desk` would have left them. The harness holds the string and
-   knows nothing about it — reading a field of it here would be the fixture
-   doing what core must not. A renderer opened cold on this state stands the
-   desk back up: a file region beside the conversation with the board on the
-   rail, and the file it held open. */
 const REMEMBERED_EXTRACT_DESK =
   '{"v":1,"opened":["files","board","chat"],"sizes":{"files":6,"board":4,"chat":3},"tucked":["board"],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
 const rememberedWorkersStation: TendBoardStation = {
@@ -3082,9 +2705,6 @@ const rememberedWorkersStation: TendBoardStation = {
   ),
 }
 const s2RememberedDeskStations: readonly TendBoardStation[] = [rememberedWorkersStation, ...s2Stations.slice(1)]
-/* And the same desk left on a region this build does not have — a terminal,
-   which the `+` menu still only names. The desk opens on what it can and
-   prints what it dropped above the row rather than failing whole (DK-08). */
 const LOST_EXTRACT_DESK =
   '{"v":1,"opened":["files","terminal","chat"],"sizes":{"files":6,"terminal":4,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
 const lostWorkersStation: TendBoardStation = {
@@ -3094,11 +2714,6 @@ const lostWorkersStation: TendBoardStation = {
   ),
 }
 const s2LostDeskStations: readonly TendBoardStation[] = [lostWorkersStation, ...s2Stations.slice(1)]
-/* state=workers-mixed; layout=g6intake: the same page with one row under
-   each of By state's plates (WK-01) — the ask (Needs you), the run
-   (Working), the settled lanes the assistant closed (Done), and two lanes
-   nobody has spoken to for a week (Idle): `since` slides every clock to
-   within three minutes, so these two are slid back past IDLE_DAYS. */
 const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
 const IDLE_SLID: Readonly<Record<string, number>> = { "w-invest": 8, "w-demo": 6 }
 const mixedWorkersStation: TendBoardStation = {
@@ -3109,10 +2724,6 @@ const mixedWorkersStation: TendBoardStation = {
   })),
 }
 const s2MixedWorkersStations: readonly TendBoardStation[] = [mixedWorkersStation, ...s2Stations.slice(1)]
-/* Every shape a machine pin takes at once — held here, held away and agreed
-   on, held away while the definition says otherwise — and every reach: two
-   stations on a machine that has dropped, one of them still running work
-   and one of them not. */
 const unreachableFrame = (machineId: string): TendBoardStation["frame"] => ({
   kind: "reconnecting",
   detail: `The machine "${machineId}" is unreachable.`,
@@ -3120,8 +2731,6 @@ const unreachableFrame = (machineId: string): TendBoardStation["frame"] => ({
 
 const machineStations: readonly TendBoardStation[] = [
   ...populatedStations,
-  /* Out of reach, work still standing on it: a full column, and the pin
-     dimmed. */
   station(
     "builders",
     "Builders",
@@ -3131,8 +2740,6 @@ const machineStations: readonly TendBoardStation[] = [
     ],
     unreachableFrame("dev-cloud"),
   ),
-  /* Out of reach with nothing running: stubs. Before this each of them
-     spent a whole column printing the same unreachable sentence. */
   station(
     "toolwrights",
     "Toolwrights",
@@ -3166,11 +2773,6 @@ const unavailable = (
   ...(snapshot === undefined ? {} : { snapshot }),
 })
 
-/* UX-09 (TDA-01): the Workers page whose view failed one of the three ways
-   a view can — the bundle did not load, it loaded but is not a component,
-   it crashed drawing — over the sessions the station still holds. Which
-   one is the fake client's answer for the failing href (`failingViewBundle`);
-   the other pages keep their built views. */
 export type ViewFailureFixture = "fetch" | "module" | "crash"
 const failingViewHref = (kind: ViewFailureFixture): string => `/fixture-views/workers-failing-${kind}.js`
 const failedViewStations = (kind: ViewFailureFixture): readonly TendBoardStation[] =>
@@ -3196,8 +2798,6 @@ export const failingViewBundle =
       case "module":
         return Promise.resolve("export default 42")
       case "crash":
-        /* The Workers draw has no `stacks`: the same sentence the audit's
-           screenshot printed, from a real read of undefined. */
         return Promise.resolve(
           [
             `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -3207,12 +2807,6 @@ export const failingViewBundle =
     }
   }
 
-/* UX-09-4: the recovery cases, each a Workers page whose failure the
-   harness presses through (`ui=press:<verb>`, visual.tsx) — the fetch
-   that fails once and lands on Retry; the crash that crashes again on
-   Retry, honestly counted; the bundle that is not a component until the
-   authored fix waiting as the pending version is reloaded in; and the
-   crash the daemon goes away behind. */
 export type ViewRecoveryFixture = "fetch-retried" | "crash-again" | "reload-fixed"
 const recoveringViewHref = (kind: ViewRecoveryFixture): string => `/fixture-views/workers-recovering-${kind}.js`
 const recoveringViewStations = (kind: ViewRecoveryFixture): readonly TendBoardStation[] =>
@@ -3221,7 +2815,6 @@ const recoveringViewStations = (kind: ViewRecoveryFixture): readonly TendBoardSt
       ? {
           ...entry,
           view: { href: recoveringViewHref(kind), fingerprint: `fixture-workers-recovering-${kind}` },
-          /* The authored fix, built and waiting: what the Reload takes. */
           ...(kind === "reload-fixed" ? { pendingVersion: { fingerprint: "fixture-workers" } } : {}),
         }
       : entry,
@@ -3237,16 +2830,11 @@ export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string)
     if (href !== recoveringViewHref(kind)) return fetchFixtureView(href)
     switch (kind) {
       case "fetch-retried":
-        /* The first fetch refuses; the person's Retry lands the built view. */
         fetches += 1
         return fetches === 1
           ? Promise.reject(new Error("The Tend daemon answered 503 for this view bundle. Retry when it is back."))
           : fetchFixtureView("/fixture-views/workers.js")
       case "crash-again":
-        /* Every draw crashes on the same missing `stacks`; the sentence
-           counts the draws so a Retry that crashes again says so. React
-           replays a throwing render once, synchronously in the same task
-           — one draw, so the count moves once per task. */
         return Promise.resolve(
           [
             `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -3270,9 +2858,6 @@ export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string)
     }
   }
 }
-/** The daemon's reload of a Workers view: the pending version lands as
- *  `view` — published as the snapshot the real daemon would send, then the
- *  receipt the shell waits on. */
 const reloadWorkersViewTo =
   (view: NonNullable<TendBoardStation["view"]>): NonNullable<FakeTendClientOptions["reloadStation"]> =>
   async (stationId, expectedFingerprint) => {
@@ -3294,16 +2879,8 @@ const reloadWorkersViewTo =
     })
     return { fingerprint: expectedFingerprint, revision: state.snapshot.revision + 1 }
   }
-/** `view-reload-fixed`: the reload lands the built Workers view. */
 const reloadFixedWorkersView = reloadWorkersViewTo(fixtureView("workers").view)
 
-/* UX-09-5: the retained last-good case. The Workers view is built and
-   standing, a newer version waits (`pendingVersion`), and the person's
-   Reload station (`ui=menu:Reload station`) publishes the new fingerprint —
-   the reload signal — whose bundle then never crosses the bridge. The
-   region stands as it last stood: the built view whole, inert under the
-   shell's reload, never a blank or the default interior, until the
-   replacement lands (RegionView.test "an old pair keeps running…"). */
 export const HELD_WORKERS_VIEW: NonNullable<TendBoardStation["view"]> = {
   href: "/fixture-views/workers-held.js",
   fingerprint: "fixture-workers-held",
@@ -3315,12 +2892,8 @@ const lastGoodViewStations: readonly TendBoardStation[] = s2Stations.map((entry)
 )
 export const lastGoodViewBundle = (href: string): Promise<string> =>
   href === HELD_WORKERS_VIEW.href ? new Promise<string>(() => {}) : fetchFixtureView(href)
-/** `view-last-good`: the reload publishes the held version, never served. */
 const reloadHeldWorkersView = reloadWorkersViewTo(HELD_WORKERS_VIEW)
 
-/* SDK-08: a station two requests wait for, and the rows its list reads.
-   The kinds are the senders' own words and the bodies raw JSON — the page
-   prints both and decodes neither. */
 const requestStations: readonly TendBoardStation[] = populatedStations.map((station) =>
   station.id === "workers"
     ? { ...station, requests: { waiting: 2, asked: 1 } }
@@ -3331,8 +2904,6 @@ const requestStations: readonly TendBoardStation[] = populatedStations.map((stat
 
 const REQUESTS_OPENED = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString()
 
-/* Refuse by hand mutates the fixture's rows (the harness's daemon), so the
-   page's re-read after the settle shows the row refused by you. */
 const requestRowsFixture: TendStationRequest[] = [
   {
     id: "req_1f0c",
@@ -3392,8 +2963,6 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "chat-compacted-dark": ready(compactedStations, "dark"),
   machines: ready(machineStations, "light", machinePins),
   "machines-dark": ready(machineStations, "dark", machinePins),
-  /* The Archive drawer's world: live conversations let it read closed
-     boards while the other entries come from the fixture's client ports. */
   archived: ready(whiteboardStations),
   "archived-dark": ready(whiteboardStations, "dark"),
   connecting: { status: "connecting" },
@@ -3409,72 +2978,42 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   },
   error: unavailable("light"),
   "error-dark": unavailable("dark"),
-  /* The board survives an outage: the last snapshot stands behind the
-     banner. */
   stale: unavailable("light", { revision: 7, stations: populatedStations }),
-  /* The Stage 2 design-system sheet (kit/KitSheet.tsx): visual.tsx renders
-     the sheet itself for these two names — the empty world is only so the
-     harness lists them and their twin holds. */
   kit: ready([]),
   "kit-dark": ready([], "dark"),
-  /* The Stage 2 shell (page 1): `layout=s2main` / `s2stations`, `ui=…`. */
   "smart-search": ready([{ ...s2Stations[1]!, draw: s2PrsBoard }]),
   "smart-search-dark": ready([{ ...s2Stations[1]!, draw: s2PrsBoard }], "dark"),
-  /* PR-01 / PR-04: the market by obligation, all five plates populated, the
-     switches off in the strip with the queue waiting on them; `layout=single`. */
   "prs-market": ready([{ ...s2Stations[1]!, draw: s2MarketBoard }], "light", s2Pins),
   "prs-market-dark": ready([{ ...s2Stations[1]!, draw: s2MarketBoard }], "dark", s2Pins),
-  /* PR-05 / PR-06: #3075's desk with its Next line, toned marks and kept
-     report; `layout=g4desk`. */
   "prs-desk": ready(s2DeskStations, "light", s2Pins),
   "prs-desk-dark": ready(s2DeskStations, "dark", s2Pins),
-  /* Ruling 22: a market PR's desk — the obligation card, the read-only
-     ledger, the size line; `layout=g4desk3473`. */
   "prs-desk-3473": ready([{ ...s2Stations[1]!, draw: s2MarketDeskBoard }], "light", s2Pins),
   shell: ready(s2Stations, "light", s2Pins),
   "shell-dark": ready(s2Stations, "dark", s2Pins),
-  /* PR #289: the review board with a draft, a replied and a resolved
-     comment (`layout=s2board`, `t1session`, `m5sheet`); `-fresh` holds no
-     comment yet, for the flow from the first draft to the agent's reply. */
   "html-comments": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "light", s2Pins),
   "html-comments-dark": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "dark", s2Pins),
   "html-comments-fresh": ready(htmlCommentsStations([]), "light", s2Pins),
   "html-comments-fresh-dark": ready(htmlCommentsStations([]), "dark", s2Pins),
-  /* The Shipped stations plate (`layout=g3stations`, the Configure sheet
-     `g3configure`): the shell's board with the settings tab open on
-     Stations, the fixture's native `workers` with a settings schema and the
-     written `notes` the daemon refused. */
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
   "stations-dark": ready(stationsBoard, "dark", s2Pins),
-  /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentStations, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentStations, "dark", s2Pins),
-  /* TDA-14: `layout=s2board` (the sheet's gone card beside the chat's) and
-     `layout=m4session` / `m5sheet` on the phone. */
   "gone-links": ready(goneLinkStations, "light", s2Pins),
   "gone-links-dark": ready(goneLinkStations, "dark", s2Pins),
-  /* Session-owned stations under the Extract Worker (`layout=s2board`). */
   "owned-stations": ready(ownedStations, "light", s2Pins),
   "owned-stations-dark": ready(ownedStations, "dark", s2Pins),
-  /* The workflow on the orchestrator's board (`layout=w1workflow`). */
   "workflow-board": ready(workflowBoardStations(), "light", s2Pins),
   "workflow-board-dark": ready(workflowBoardStations(), "dark", s2Pins),
-  /* WB-04: `layout=s2board` (the pinned file range beside the first box)
-     and `layout=m5sheet` on the phone. */
   "evidence-cards": ready(evidenceCardStations, "light", s2Pins),
   "evidence-cards-dark": ready(evidenceCardStations, "dark", s2Pins),
-  /* Page 5 G7 / G8: `layout=s2term`. */
   "shell-terminal": ready(s2TerminalStations, "light", s2Pins),
   "shell-terminal-dark": ready(s2TerminalStations, "dark", s2Pins),
   "shell-terminal-lost": ready(s2TerminalStations, "light", s2Pins),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
-  /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
   "shell-presence": ready(s2PresenceStations, "light", s2Pins),
   "shell-presence-dark": ready(s2PresenceStations, "dark", s2Pins),
-  /* UX-09: `layout=single` (desktop) / `layout=g6intake` (phone) open the
-     Workers page wearing each failure in its header's state slot. */
   "view-fetch-failed": ready(viewFailureStations.fetch, "light", s2Pins),
   "view-fetch-failed-dark": ready(viewFailureStations.fetch, "dark", s2Pins),
   "view-invalid": ready(viewFailureStations.module, "light", s2Pins),
@@ -3487,45 +3026,25 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "view-crashed-again-dark": ready(viewRecoveryStations["crash-again"], "dark", s2Pins),
   "view-reload-fixed": ready(viewRecoveryStations["reload-fixed"], "light", s2Pins),
   "view-reload-fixed-dark": ready(viewRecoveryStations["reload-fixed"], "dark", s2Pins),
-  /* The daemon went away behind a crashed view: the shell's one banner
-     over the last board, the page's slot as it stood (D-17). */
   "view-crashed-daemon-lost": unavailable("light", ready(viewFailureStations.crash, "light", s2Pins).snapshot),
   "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureStations.crash, "dark", s2Pins).snapshot),
-  /* The built Workers view with a newer version waiting; `ui=menu:Reload
-     station` reloads it and the replacement never lands, so the last-good
-     view stands whole (UX-09-5). */
   "view-last-good": ready(lastGoodViewStations, "light", s2Pins),
   "view-last-good-dark": ready(lastGoodViewStations, "dark", s2Pins),
-  /* Pairing on Workers: Brian's Workers desk for the Extract Worker
-     (`layout=x1workers`), its page under `s2stations` and the rest. */
   "desk-workers": ready(s2WorkersDeskStations, "light", s2Pins),
   "desk-cards": ready(s2CardDeskStations, "light", s2Pins),
   "desk-cards-dark": ready(s2CardDeskStations, "dark", s2Pins),
-  /* The board after the file arrives (DK-12): a card written off on a press
-     comes back when the desk's poll sees the tree move. */
   "desk-cards-arrival": ready(s2ArrivalDeskStations, "light", s2Pins),
   "desk-workers-dark": ready(s2WorkersDeskStations, "dark", s2Pins),
-  /* The same Worker, reopened from a fresh renderer: nothing but the
-     daemon's bytes stands this desk up (DK-08). */
   "desk-workers-remembered": ready(s2RememberedDeskStations, "light", s2Pins),
   "desk-workers-remembered-dark": ready(s2RememberedDeskStations, "dark", s2Pins),
-  /* A remembered desk this one cannot stand up whole: it opens on the rest
-     and says what it dropped. */
   "desk-workers-dropped": ready(s2LostDeskStations, "light", s2Pins),
   "desk-workers-dropped-dark": ready(s2LostDeskStations, "dark", s2Pins),
-  /* The Workers page before it can delegate (`layout=g6intake`, the page's
-     own layout): no repository configured, so the station's setup surface
-     and its lead photograph above the roster. */
   "workers-setup": ready(s2WorkersDeskStations, "light", s2Pins),
   "workers-setup-dark": ready(s2WorkersDeskStations, "dark", s2Pins),
-  /* Brian's Workers page with a row under each By-state plate (WK-01):
-     `layout=g6intake` stands the page up. */
   "workers-mixed": ready(s2MixedWorkersStations, "light", s2Pins),
   "workers-mixed-dark": ready(s2MixedWorkersStations, "dark", s2Pins),
-  /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
   backlog: ready(backlogStations, "light", s2Pins),
   "backlog-dark": ready(backlogStations, "dark", s2Pins),
-  /* Brian's Day page (`layout=d1day`): the morning, two norths side by side, the crowded lane, noon, the afternoon, three cuts by hand, the first run. */
   day: ready(dayStationsOf(dayMorning), "light", s2Pins),
   "day-dark": ready(dayStationsOf(dayMorning), "dark", s2Pins),
   "day-norths": ready(dayStationsOf(dayNorths), "light", s2Pins),
@@ -3547,7 +3066,6 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-meetings-dark": ready(dayStationsOf(dayMeetings), "dark", s2Pins),
   "day-friction": ready(dayStationsOf(dayFriction), "light", s2Pins),
   "day-friction-dark": ready(dayStationsOf(dayFriction), "dark", s2Pins),
-  /* DAY-06: the Retrospective's page (`layout=r1retro`) on a run Day asked on Workers' friction. */
   "retrospective-friction": ready(retrospectiveStations, "light", s2Pins),
   "retrospective-friction-dark": ready(retrospectiveStations, "dark", s2Pins),
   "day-night": ready(dayStationsOf(dayNight), "light", s2Pins),
@@ -3614,7 +3132,6 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-wrap-skipped": ready(dayStationsOf(dayWrapSkipped), "light", s2Pins),
   "day-wrap-skipped-dark": ready(dayStationsOf(dayWrapSkipped), "dark", s2Pins),
   "day-wrap-up-default": ready(dayStationsOf(dayWrapUpDefault), "light", s2Pins),
-  /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesStations, "light", s2Pins),
   "prs-ready": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
   "prs-ready-dark": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
@@ -3631,7 +3148,6 @@ export const getVisualState = (name: string): TendClientState => {
   return state.snapshot === undefined ? state : { ...state, snapshot: { ...state.snapshot, stations: state.snapshot.stations.map(presentFixtureStation) } }
 }
 
-/* ————— client options for the states that need a verb answered ————— */
 
 const archivedEntries: readonly TendArchivedSession[] = [
   {
@@ -3647,8 +3163,6 @@ const archivedEntries: readonly TendArchivedSession[] = [
   },
 ]
 
-/* Honest like the fake's own default: what this harness state does not
-   stage, it refuses the way a daemonless board would. */
 const refuseSpeakably = () =>
   Promise.reject(new Error("There is no daemon behind this board."))
 
@@ -3657,9 +3171,6 @@ const unstagedVerbs = {
   move: refuseSpeakably,
   archive: refuseSpeakably,
   rename: refuseSpeakably,
-  /* The fixture board has no daemon behind it, so the desk it draws is the
-     one it opens on: settling an arrangement resolves and remembers
-     nothing (DK-08). */
   desk: () => Promise.resolve(),
   restore: refuseSpeakably,
   delete: refuseSpeakably,
@@ -3704,9 +3215,6 @@ const archivedBoardPort = (): TendBoardArchivePort => {
   }
 }
 
-/* The mail state's daemon: one session's mailbox answered a page at a time,
-   ascending, exactly as `sessions.messages` does — every other mailbox is
-   empty, and sending resolves so the drawer's form can be exercised. */
 const mailSessionVerbs: TendSessionVerbsPort = {
   ...unstagedVerbs,
   send: () => Promise.resolve(),
@@ -3731,8 +3239,6 @@ const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = 
   discard: async () => {},
 }
 
-/* The Workers desk's client: the same chat and views, the drawn tree
-   answering as the Extract Worker's clone under its `worker:<slot>` root. */
 const workersDeskClientOptions: FakeTendClientOptions = {
   chat: s2Chat("w-extract"),
   machineFiles: fixtureMachineFiles,
@@ -3740,9 +3246,6 @@ const workersDeskClientOptions: FakeTendClientOptions = {
   dispatchAction: filesDispatcher({ stationId: "workers", root: WORKERS_DESK_ROOT }),
 }
 
-/* The Workers station as the shell lists it — the settings its page draws
-   its own setup from. `state=desk-workers` runs configured; `state=workers-setup`
-   has no repository, so the setup surface stands. */
 const workersStation = (repositories: readonly string[], login: string): TendStation => ({
   name: "workers",
   title: "Workers",
@@ -3771,9 +3274,6 @@ const workersSettingsClient = (repositories: readonly string[]): FakeTendClientO
   repairStation: async () => ({ sessionId: "w-repair" }),
 })
 
-/* The Shipped plate's daemon (`layout=g3stations` / `g3configure`): the rows
-   the plate lists — the shipped `workers` with a settings schema a person can
-   fill in, and the written `notes` the daemon refused by its settings. */
 const stationsClient: FakeTendClientOptions = (() => {
   const rows: TendStation[] = [
     {
@@ -3824,10 +3324,6 @@ const stationsClient: FakeTendClientOptions = (() => {
   }
 })()
 
-/* Settings › Agents (`state=agents`, `layout=g3agents`): two machines, the
-   Mac where Codex is not signed in listed first, the devbox where it is
-   ready; each write changes what the next read says, as the daemon's
-   document does. */
 const agentsClient: FakeTendClientOptions = (() => {
   const catalog = (models: ReadonlyArray<{ value: string; label: string }>) => ({ status: "ok", models: { models } })
   const claude = (state: "ready" | "signed-out"): AgentStationProgram => ({ id: "claude-code", label: "Claude Code", state, available: state === "ready", efforts: ["low", "medium", "high", "xhigh", "max"], catalog: catalog([{ value: "claude-opus-5-5", label: "Opus 5.5" }, { value: "claude-sonnet-5", label: "Sonnet 5" }]) })
@@ -3870,7 +3366,6 @@ const agentsClient: FakeTendClientOptions = (() => {
   }
 })()
 
-/* The station behind Brian's Day page, as the daemon lists it: the zone and the working hours, so the header's Settings opens the sheet every station draws. */
 const dayStation: TendStation = {
   name: "day",
   title: "Day",
@@ -3887,12 +3382,10 @@ const dayStation: TendStation = {
   },
 }
 const dayClientOptions: FakeTendClientOptions = { chat: s2Chat("w-extract"), fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}), listStations: () => listed([dayStation]), configureStation: async () => {} }
-/* DAY-09: Day's settings list the calendars its connection reads, none chosen yet. */
 const dayTodayClientOptions: FakeTendClientOptions = {
   ...dayClientOptions,
   dispatchAction: async (_station: string, action: string) => (action === "listCalendars" ? { calendars: [{ id: "brian@example.com", label: "Brian" }, { id: "team", label: "Team" }, { id: "holidays", label: "Holidays in Argentina" }] } : {}),
 }
-/* A Day fixture whose daemon answers every arrange with one refusal, so the row's reason shows. */
 const dayRefusing = (refusal: string): FakeTendClientOptions => ({
   fetchViewBundle: fetchFixtureView,
   dispatchAction: async (_station: string, action: string) => {
@@ -3931,12 +3424,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "archived-dark": { sessions: archivedSessionVerbs },
   mail: { sessions: mailSessionVerbs },
   "mail-dark": { sessions: mailSessionVerbs },
-  /* Held deliberately: browser QA can inspect the committed inert/loading
-     state after clicking the global action without a daemon racing it away. */
   pending: { reloadStation: () => new Promise(() => {}) },
   "pending-dark": { reloadStation: () => new Promise(() => {}) },
-  /* The whiteboard's daemon: a patch lands on the snapshot the way the
-     real one would, so the pen can be tried without a daemon. */
   whiteboard: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "whiteboard-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   ends: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
@@ -3964,9 +3453,6 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "html-comments-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-comments-fresh": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-comments-fresh-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
-  /* The failed views' daemon: it answers the Workers bundle with the
-     failure the state names, reloads nothing (a held reload keeps the
-     Reload press busy for inspection), and serves the other pages. */
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-invalid": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadStation: () => new Promise(() => {}) },
@@ -3998,33 +3484,22 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workers-mixed-dark": workersDeskClientOptions,
   "workers-setup": workersSettingsClient([]),
   "workers-setup-dark": workersSettingsClient([]),
-  /* The Backlog's client: the spec worker's chat, the views; a dispatch answers so a press settles. */
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
-  /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
   ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-reach", "day-reach-dark", "day-meetings", "day-meetings-dark", "day-friction", "day-friction-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
   "retrospective-friction": { machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "retrospective-friction-dark": { machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
-  /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
   "day-today": dayTodayClientOptions,
   "day-today-dark": dayTodayClientOptions,
-  /* DAY-09: no calendar connected yet — Day's settings say what to enter. */
   "day-empty": { ...dayClientOptions, dispatchAction: async (_station: string, action: string) => { if (action === "listCalendars") throw new Error("No calendar is connected yet: enter your Google Calendar account in Day's settings and save."); return {} } },
   "day-afk-planned-dark": dayClientOptions,
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
-  /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */
   "day-gap": dayRefusing(DAY_GAP_REFUSAL),
   "day-gap-dark": dayRefusing(DAY_GAP_REFUSAL),
 }
 
-/* The harness's client, wired once it exists, for the fixtures that
-   publish the way the daemon would: the board update the pen sends, the
-   reload that lands a fixed view. */
 let wiredClient: FakeTendClient | undefined
-/* The harness's stand-in for the daemon's board update: the ops the pen
-   sends, applied to the fixture's snapshot and republished. Only the ops
-   the pen uses; the daemon's own applier is the law. */
 export const wireVisualWhiteboard = (client: FakeTendClient): void => {
   wiredClient = client
 }
@@ -4063,11 +3538,6 @@ async function applyWhiteboardPatch(input: {
   })
 }
 
-/* The harness's stand-in for the daemon's comment verbs (PR #289): each
-   one rewrites the board's comments on the fixture's snapshot and
-   republishes it, the way `board.comments.*` land on the next snapshot.
-   The bounds and the refusals are the daemon's; here only the sentences
-   a flow meets. */
 let commentSerial = 0
 const rewriteBoard = (input: { session?: string; station?: string; board: string }, change: (board: BoardRecord) => BoardRecord): void => {
   const client = wiredClient
@@ -4154,11 +3624,6 @@ export function visualBoardCommentsPort(): TendBoardCommentsPort {
   },
   }
 }
-/** The agent's side, for the harness to play: a reply threads under a sent
- *  comment, a resolve closes it — as the next snapshot, the way the daemon
- *  answers `board.comments.reply` / `.resolve` from a session; and a
- *  `board.patch` lands on the whiteboard, the way an agent draws (a proof
- *  scenario lays an agent's drawing on the sheet with it, BD-06). */
 export const visualAgentHand = {
   patch: (input: { session: string; board: string; ops: BoardOp[] }): Promise<void> => applyWhiteboardPatch(input),
   reply: (input: { session: string; board: string; comment: string; body: string }): void =>
@@ -4173,7 +3638,6 @@ export const visualAgentHand = {
         : comment))),
 }
 
-/** The fake-client options a state needs beside its snapshot, when it does. */
 export const getVisualClientOptions = (
   name: string,
 ): FakeTendClientOptions | undefined => {

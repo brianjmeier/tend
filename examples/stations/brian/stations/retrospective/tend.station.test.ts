@@ -1,18 +1,4 @@
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * The Retrospective station as the daemon drives it — through
- * `actions.<name>.run` with the testing kit's sessions and an explicit
- * caller — over a private state root that holds both ledgers as
- * lib/ledger.ts wrote them. What is proven: Run spawns one worker whose
- * brief carries the ledger's window and nothing younger than a day; a
- * second Run while it is on the run tells the same worker again and starts
- * no second one; the worker's report is filed and drawn, a person's
- * refused, a missing field refused by name; Discard drops a proposed edit
- * and keeps the report; the first words on a finding brief one frontline
- * session ending with them and every later message reaches the same one;
- * the loop draws and starts nothing; the file reads back into a fresh
- * station.
- */
 
 import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
@@ -53,17 +39,14 @@ const settingsOf = (state: string): Settings => ({ repo: "acme/repo", workspaceR
 const fixture = async () => {
   const state = temp("tend-retrospective-state-")
   const environment = { XDG_STATE_HOME: state }
-  /* Both ledgers on the state root, as the prs and Backlog stores leave them. */
   for (const record of fixtureLedger(now)) await appendLedger(ledgerPath(environment, record.station), recordOf(record))
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-  /* The worker's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const make = () => createRetrospectiveStation(profile, settingsOf(state), { now: () => now, environment, workers: { workspacesFor: () => workspaces } })
   const station = make()
   const kit = conversationTestKit()
   const draws: RetrospectiveDraw[] = []
   const mail: { id: string; body: string; delivery: "queue" }[] = []
-  /* The daemon's archive, which the kit has no word for: an archived lane is off the board until restored. */
   const archived = new Set<string>()
   const onBoard = () => kit.props().filter((session) => !archived.has(session.id))
   const requests = requestTestKit({ stations: ["day", "prs", "retrospective"] })
@@ -284,7 +267,6 @@ test("a run written before discussions and subjects were kept reads back with ne
   expect(draws.at(-1)!.runs[0]!.findings).toEqual([{ ...finding, id: `${draws.at(-1)!.runs[0]!.id}:f0`, discussion: null }])
 })
 
-/* ——— DAY-06: a station's friction, asked by Day on Brian's Take ——— */
 
 const FRICTION = { id: "fr-1", station: "day", flow: "Night", step: "start", what: "Two starts were refused for a missing repository", why: "I had to propose a repository by hand each time", evidence: [{ ref: "log:1", at: 1, headline: "Workers refused · no repository" }], by: "s-assistant", at: now - 3_600_000 }
 const RETROSPECT_INPUT = { station: "day", title: "Day", records: [FRICTION], why: "Night refused two starts this week" }

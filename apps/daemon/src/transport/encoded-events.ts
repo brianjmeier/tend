@@ -8,8 +8,6 @@ import {
   type EncodeStreamObjectOptions,
 } from "../../../../packages/protocol/src/stream-objects"
 
-/** Finite bounded reads fit the existing unary native bridge. Complete encoding
- * stays inside the admitted request lifetime; no encoder survives its response. */
 export const encodeFiniteObject = async (
   value: unknown,
   options: EncodeStreamObjectOptions = {},
@@ -24,7 +22,6 @@ export const encodeFiniteObject = async (
   return concatBytes(chunks, length)
 }
 
-/** Encode logical conversation envelopes once, lazily before the transport seal. */
 export const encodeConversationEvents = (
   source: ReadableStream<Record<string, unknown>>,
   options: EncodeStreamObjectOptions,

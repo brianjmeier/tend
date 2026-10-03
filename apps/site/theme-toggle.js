@@ -1,12 +1,3 @@
-/*
- * Tend landing theme toggle — self-contained, print voice.
- *
- * Wiring (index.html):
- *   <script src="theme-toggle.js" defer></script>
- * Dark is the default, exactly like the app (`:root` carries the dark ramp);
- * light is the choice, applied via the `:root[data-theme="light"]` override
- * in index.html.
- */
 (() => {
   "use strict"
 
@@ -31,11 +22,9 @@
     try {
       localStorage.setItem(STORAGE_KEY, theme)
     } catch {
-      /* Private mode: the toggle still works for this visit. */
     }
   }
 
-  // Apply before the button exists so the page never flashes the wrong ramp.
   applyTheme(currentTheme())
 
   const SUN =
@@ -79,7 +68,6 @@
     const renderButton = () => {
       const theme = currentTheme()
       const next = theme === "dark" ? "light" : "dark"
-      // Static, developer-authored SVG markup only — no untrusted content.
       button.innerHTML = theme === "dark" ? SUN : MOON
       const label = document.createElement("span")
       label.textContent = `${next} mode`

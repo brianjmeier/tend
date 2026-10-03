@@ -19,7 +19,6 @@ const expectPin = async (input: { stateDirectory: string; directoryName: string 
   if (!("pin" in answer)) throw new Error("pin refused")
   return answer.pin
 }
-/** A hand-written record beside its files, as an older daemon left it. */
 const writeRaw = async (input: { directory: string }, record: object, files: Record<string, string> = {}) => {
   await mkdir(input.directory, { recursive: true })
   const raw = JSON.stringify(record)

@@ -1,7 +1,3 @@
-/** BD-40: the audit's comparison fixtures 06 and 07 on the desk in light and
- *  dark, each with its accent box selected by the person. Reads back the
- *  painted strokes: the accent box keeps its own colour, the halo wears the
- *  selection's, and accent, amber and the selection all differ. */
 import { readFileSync } from "node:fs"
 import { centreOf, type Proof, type Scenario } from "../board-proof/proof"
 

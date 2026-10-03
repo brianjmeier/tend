@@ -1,25 +1,3 @@
-/**
- * The requests a station holds (SDK-08): who asked, the kind in the sender's
- * own word, how long ago, where it stands, and a short generic reading of
- * the input and answer. Their exact JSON is available on disclosure. The
- * preview reads literal keys and JSON types; it assigns no meaning to them.
- * Presentational — the
- * renderer resolves names and ages, reads the list and holds the hand;
- * nothing here decodes a kind.
- *
- * The one verb a row offers is the person's (Brian, 2026-09-24): a pending
- * row's Refuse asks for a one-line reason and hands it, with the row's id,
- * to `onRefuse`. The caller settles the request as the person and reads the
- * list again; a refusal the hand throws stands under the field, the reason
- * kept, so the person can say it another way. Without a hand no row offers
- * anything.
- *
- * Esc follows focus (h3): the reason field holds its own Escape
- * (`data-holds-escape`, which `useDismiss` leaves to it), so a list hung in
- * a popover puts the field away first and closes on the next Escape. When
- * the field goes, focus goes back to the row's Refuse, or to the row itself
- * once it is answered and offers nothing.
- */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
@@ -47,7 +25,6 @@ export type RequestListRow = {
   readonly answer?: { readonly result: unknown } | { readonly refusal: string }
 }
 
-/** The person's hand on a pending row: refuse it, saying why in one line. */
 export type RequestRefuseHand = (id: string, refusal: string) => Promise<void>
 
 const STATE_WORD: Readonly<Record<RequestListRow["state"], string>> = {
@@ -58,7 +35,6 @@ const STATE_WORD: Readonly<Record<RequestListRow["state"], string>> = {
 
 export const REFUSE_REASON_LABEL = "Why not, in one line"
 
-/** A ref that files its element under the row's id while it stands. */
 const heldIn =
   <E extends HTMLElement>(held: Map<string, E>, id: string) =>
   (element: E | null): void => {
@@ -128,11 +104,6 @@ function Json({ label, value, requestName }: { readonly label: "Input" | "Result
   )
 }
 
-/** The reason field under a row whose Refuse was pressed: one line, sent
- *  by Enter in the field (never mid-composition) or the Refuse press, put
- *  away by Escape or Keep. While the hand runs the press is busy and the
- *  field is held; a refusal from the hand stands under the field and the
- *  reason stays. */
 function RefuseIntake({
   id,
   onRefuse,
@@ -159,8 +130,6 @@ function RefuseIntake({
     })
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    /* Enter sends from the field alone: on Keep or Refuse it is that
-       press's own, and a candidate being composed is the IME's. */
     if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
       event.preventDefault()
       send()
@@ -196,16 +165,11 @@ export function RequestList({
   className,
 }: {
   readonly rows: readonly RequestListRow[]
-  /** What the list says when it holds nothing — the caller's reading state
-   *  included ("Reading the requests…"). */
   readonly emptyReason?: string
-  /** The person's hand: given, every pending row offers Refuse. */
   readonly onRefuse?: RequestRefuseHand
   readonly className?: string
 }) {
-  /* The one row asking for a reason right now. */
   const [asking, setAsking] = useState<string | null>(null)
-  /* Where focus goes once the field has left: the row's Refuse, else the row. */
   const [returning, setReturning] = useState<string | null>(null)
   const presses = useRef(new Map<string, HTMLButtonElement>())
   const sections = useRef(new Map<string, HTMLElement>())

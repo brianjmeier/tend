@@ -7,14 +7,10 @@ import { ageOf, prRefOf, type DrawnRow } from "./presentation";
 import { HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf, verbKey, type Hands, type Stage } from "./verbs";
 import type { Plate as PlateId, Tone } from "./view";
 
-/* ONE line of 40px per ticket — `grip · dot · priority glyph · id↗ · title #PR · project · status · age · lead · ⋯` — every column but the title fixed, so nothing moves between rows or under the pointer; sub-issues indent inside the title cell, their root wearing an `N inside` fold. The phone draws two lines and no acts. */
 
 const FACT_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
-/** The wait on another party as a fact, where the row has one. */
 const waitFactOf = (row: DrawnRow): string[] => (row.wait === null || row.wait === undefined ? [] : [row.wait]);
-/** The status column's whole text, for the tooltip where the fixed track cuts it. */
 const statusTitleOf = (row: DrawnRow): string => [row.headline, ...waitFactOf(row)].join(" · ");
-/** The headline: the first fact in its tone, the rest muted, a wait on another party after them. */
 const factsOf = (row: DrawnRow): ReactNode => {
 	const facts = [...row.headline.split(" · ").filter((text) => text.length > 0), ...waitFactOf(row)];
 	return facts.map((text, index) => (
@@ -25,7 +21,6 @@ const factsOf = (row: DrawnRow): ReactNode => {
 	));
 };
 
-/** The fold chip after a root's title: a chevron and `N inside` — the sub-issues under it on this plate. */
 function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
 	const word = `${count} inside`;
 	return (
@@ -46,7 +41,6 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 
 const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
 
-/* The line's columns: grip 12 · dot 14 (the dot centred) · glyph 14 · id 66 · title · project 96 · status 220 · age 32 · lead 104 · ⋯ 28, 10px apart, on one 40px line — the title the one growing track with the #PR chip inside its cell so every row's grid is the headers', the status fixed to its widest phrase, the marks in tracks that fit them, and whatever lines up with a column placed in the grid, never padded to it. Under 1100px the status goes under the title and the project goes; under 640px the glyph and the chip go too, the acts narrowing to the lead and ⋯. */
 const COLUMNS = cx(
 	"grid gap-x-[10px] pl-[10px] pr-2",
 	"grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_96px_220px_32px_104px_28px]",
@@ -58,7 +52,6 @@ const LINE = cx(
 	"group h-10 items-center rounded-press outline-none hover:bg-hover focus-visible:bg-hover",
 	"@max-[1100px]/backlog:h-auto @max-[1100px]/backlog:grid-rows-[20px_18px] @max-[1100px]/backlog:py-[6px]",
 );
-/* The refusal under a line stands on the same columns, from the id's. */
 const REFUSAL = "col-start-4 -col-end-1 @max-[640px]/backlog:col-start-3";
 const NARROW = {
 	grip: "@max-[1100px]/backlog:col-[1] @max-[1100px]/backlog:row-[1/3]",
@@ -74,7 +67,6 @@ const NARROW = {
 	menu: "@max-[1100px]/backlog:col-[8] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[7]",
 };
 
-/** The column headers on every open plate, on the same grid as its lines: Title · Project · Status · Age. */
 export function ColumnHeaders() {
 	return (
 		<div data-column-headers="" aria-hidden="true" className={cx(LINE, "h-5 hover:bg-transparent @max-[1100px]/backlog:grid-rows-[20px] font-mono text-fact text-faint")}>
@@ -166,7 +158,6 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 	);
 }
 
-/** The phone's row: two lines — the title, then `headline · age` — no lead, no grip; a tap opens the desk. */
 export function PhoneLine({ node, depth, stage }: { readonly node: Node; readonly depth: number; readonly stage: Stage }) {
 	const row = node.row as DrawnRow;
 	const age = ageOf(row.ageHours);

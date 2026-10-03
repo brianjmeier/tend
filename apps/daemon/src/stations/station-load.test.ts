@@ -101,11 +101,9 @@ test("an explicitly supplied local manifest remains intended input through captu
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = [], restores: Array<() => void> = []
 afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
-  /* Only after every hosted station is gone: a loop tick reads XDG_STATE_HOME afresh. */
   for (const restore of restores.splice(0)) restore()
   for (const root of roots.splice(0)) await rm(root, { recursive: true })
 })
-/** Point the state root at a private directory until this test's runtimes are disposed. */
 const privateStateHome = (path: string) => {
   const previous = process.env.XDG_STATE_HOME
   process.env.XDG_STATE_HOME = path
@@ -114,8 +112,6 @@ const privateStateHome = (path: string) => {
 const user = { kind: "user" as const }, station = { kind: "station" as const, stationId: "author" }
 const change = { subject: "Rewrite the controller", body: "Why: the test replaces the running source.\nTested: bun test station-load.test.ts" }
 const live = { assertLive() {} }
-/* An agent reaches an action only under a grant its station declares
-   (ADR 2026-09-27); `agentGrants` declares one for this action. */
 const controller = (id = "loaded", version = "loaded", agentGrants = false) => `import {defineStation,local} from "tend";
 const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};
 export default defineStation({id:${JSON.stringify(id)},title:"Loaded",machine:local({terminal}),${agentGrants ? `sessionCapabilities:{forSession(){return [{resources:["@action"],operations:["actions.${id}.version"]}]}},` : ""}actions:{version:{description:"Version",input:{},async run(){return ${JSON.stringify(version)}}}}})`
@@ -133,7 +129,6 @@ const world = async () => {
     const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
     const hostingOptions = { changes,
       loadStation: (stationId: string, input: StationLoadInput, lease: never, actor?: never) => loads.load({ kind: "station", stationId, ...(actor === undefined ? {} : { actor }) }, input, lease) }
-    /* Agents need a session host with grants; the load mechanics alone do not. */
     const agentWorld = agents
       ? await bootTestHosting({ runtime, writer, stationsRoot: extra.stationsRoot ?? stationsRoot, stateDirectory, socketPath: join(root, "agents.sock"), hosting: hostingOptions as never })
       : undefined
@@ -181,7 +176,6 @@ test("stations.load replaces local source with a usable generation and replays i
 }, 30_000)
 
 test("a replacement whose station pairs settings.ts with its settings.json lands, locally and from a remote publication (WC-13)", async () => {
-  /* Workers' own layout: the entry imports "./settings" beside the settings.json the daemon writes. */
   const pairedStation = async (source: string, version: string) => {
     await writeFile(join(source, "settings.ts"), `export const version = ${JSON.stringify(version)}`)
     await writeFile(join(source, "settings.json"), '{"login":"brian"}')
@@ -202,7 +196,6 @@ test("a replacement whose station pairs settings.ts with its settings.json lands
 
   await pairedStation(setup.source, "remote replacement")
   const capture = await captureDirectory(setup.source)
-  /* A Worker on the devbox stamps its own change, as WC-07's literal case did. */
   const published = { ...setup.input, requestId: "published-replacement",
     change: { ...change, author: { kind: "session" as const, id: "worker-1", machine: "brian@dev.internal" } },
     source: { machine: "brian@dev.internal", directory: "/remote/workers", expectedManifest: capture.manifest },
@@ -214,7 +207,6 @@ test("a replacement whose station pairs settings.ts with its settings.json lands
 
 test("the shipped Workers takes a one-line README replacement, locally and published from the devbox (WC-13's literal case)", async () => {
   const setup = await world(), authorityRuntime = createDaemonRuntime(); runtimes.push(authorityRuntime)
-  /* The tree the app ships: settings.ts beside its settings.json, links flattened. */
   const resource = join(setup.root, "resource")
   await writeStationSourceBundle(join(import.meta.dir, "../../../.."), resource)
   const source = join(resource, "native", "workers")
@@ -306,7 +298,6 @@ test.each(["old identity", "old digest", "controller", "view"] as const)("statio
   if (failure === "view") await writeFile(join(setup.source, "tend.view.tsx"), "export default function View(){return <div>}")
   const refused = await owner.loads.load(user, input).then(() => undefined, error => error)
   expect(refused).toBeInstanceOf(Error)
-  // A controller that does not compile is refused for good: the bytes are the digest's, and a retry would hang the caller on the same answer.
   if (failure === "controller") { expect(refused).toBeInstanceOf(StationLoadRefusedError); expect((refused as Error).message).toContain("The source does not build:") }
   else if (failure === "view") expect(refused).toBeInstanceOf(StationLoadPendingError)
   else expect(refused).not.toBeInstanceOf(StationLoadPendingError)

@@ -1,8 +1,3 @@
-/**
- * A Worker's end. The one archive verb every path runs through — a
- * supervisor's clearSettled, the user's stopTree — and the Worker's own
- * `done` word.
- */
 import { messageOf } from "./errors";
 import { createWorkerLifecycle } from "./worker-lifecycle";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
@@ -10,7 +5,6 @@ import type { WorkerRecovery } from "./worker-recovery";
 import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
 
-/** A background Worker's word goes to its supervisor, as mail. */
 export const BACKGROUND_DONE_REFUSAL =
 	'A background Worker reports to its supervisor with sessions.send { delivery: "queue" }, not done; done is the frontline Worker\'s word to the person.';
 
@@ -29,8 +23,6 @@ export const createWorkerRetirement = ({
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
 	recovery: Pick<WorkerRecovery, "ownedWorker">;
 }) => {
-	/** The one name an archive goes by: a workerId resolves through ownership
-	 *  to the session it has or the slot it stands in; else exactly one of the two. */
 	const archiveNameOf = async (
 		ctx: WorkerStation,
 		input: { workerId?: string; sessionId?: string; slot?: string },
@@ -48,12 +40,6 @@ export const createWorkerRetirement = ({
 		return input;
 	};
 
-	/**
-	 * The approved end of a background goal: report, natural rest, explicit
-	 * archive. Archive runs through the one public verb, so the hook does
-	 * safe cleanup, retaining the clone and its reason when local work or a
-	 * filesystem failure prevents reclamation.
-	 */
 	const archive = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -90,8 +76,6 @@ export const createWorkerRetirement = ({
 			);
 		}
 		if (worker.sessionId === null) {
-			// A delegation whose spawn was lost: there is no session to archive,
-			// only the clone it had already prepared.
 			await lifecycle.discardPending(tend, worker.slot);
 		} else {
 			await tend.sessions.archive(worker.sessionId);
@@ -99,12 +83,6 @@ export const createWorkerRetirement = ({
 		return { slot: worker.slot, sessionId: worker.sessionId, role: worker.role };
 	};
 
-	/**
-	 * The Worker's own word that its work is finished. Only the session itself
-	 * may say so; the word stands — replaced by a later one — until the person
-	 * hands its PR to the PRs station or the record leaves. Nothing here ends
-	 * the session: that is their call, made on the page.
-	 */
 	const done = async (
 		ctx: WorkerStation,
 		input: { summary: string; pr?: number },
@@ -130,7 +108,6 @@ export const createWorkerRetirement = ({
 		};
 	};
 
-	/** Archive settled direct children through the ordinary lifecycle path. */
 	const clearSettled = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -148,7 +125,6 @@ export const createWorkerRetirement = ({
 		if (parent === undefined || !ctx.sessions.some((session) => session.id === parent)) {
 			throw new Error("Name a parent session visible in this station.");
 		}
-		/* Cleanup observes the roster without running notification/wake reconciliation. */
 		const projection = projectWorkers(await roster.entries(), ctx.sessions);
 		const children = projection.workers.filter((worker) => worker.role === "background" && grouped(worker.state));
 		const cleared: string[] = [];
@@ -175,11 +151,6 @@ export const createWorkerRetirement = ({
 		return { cleared, skipped, failures };
 	};
 
-	/**
-	 * User-only emergency control: stop the visible background work in one
-	 * tree, deepest-first, through the same archive verb. Frontline Workers in
-	 * the tree are peers and are spared — ancestry never sweeps a peer.
-	 */
 	const stopTree = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,

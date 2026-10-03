@@ -6,7 +6,6 @@ import type { DrawnAutomaticMeeting, DrawnMeetings } from "./presentation";
 
 type Dispatch = (action: string, input: object) => Promise<object>;
 
-/** The meetings Day reads by itself (DAY-04): each recurring meeting Brian said Always to, with Ask first to take it back. Nothing set, nothing drawn. */
 export function AutomaticMeetings({ meetings, dispatch }: { readonly meetings: DrawnMeetings; readonly dispatch: Dispatch }) {
 	const [busy, setBusy] = useState("");
 	const [refusal, setRefusal] = useState("");

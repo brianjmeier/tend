@@ -1,11 +1,3 @@
-/**
- * A clone has exactly one owner record (ADR 2026-10-01, one owner per clone).
- * A handover moves ownership: the record that takes a clone over names where
- * it lives, and the record that handed it over owns none. Between two
- * rosters, one pass on each side settles a handover — the receiver takes the
- * clone its session works in, and the giver drops its record once the clone
- * is owned elsewhere — and running it again changes nothing.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";

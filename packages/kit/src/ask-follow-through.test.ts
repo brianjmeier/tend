@@ -7,15 +7,11 @@ describe("following a secret ask's address", () => {
     let clock = 1_000
     const follow = createAskFollowThrough(() => clock)
     const ask = { requestId: "r2", open: "https://accounts.google.com/o/oauth2/auth?x=1" }
-    /* Nobody answered here: another device pressed Allow. */
     expect(follow.addressToFollow("s1", ask)).toBeUndefined()
     follow.noteAnswered("s1")
-    /* Another session's answer is not this session's. */
     expect(follow.addressToFollow("s2", ask)).toBeUndefined()
     expect(follow.addressToFollow("s1", ask)).toBe(ask.open)
-    /* Once: the row and the desk both show the ask on this renderer. */
     expect(follow.addressToFollow("s1", ask)).toBeUndefined()
-    /* The answer was spent: a retry's fresh address waits for the next. */
     expect(follow.addressToFollow("s1", { requestId: "r3", open: "https://x.test/b" })).toBeUndefined()
     follow.noteAnswered("s1")
     expect(follow.addressToFollow("s1", { requestId: "r3", open: "https://x.test/b" })).toBe("https://x.test/b")

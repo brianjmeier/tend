@@ -1,8 +1,3 @@
-/**
- * `bun poc/dynamic-station/eval.ts [--models a,b] [--runs 3]` — every
- * fixture through every model, cheapest reasoning first, climbing the
- * ladder until one is decent and stopping there. Writes EVAL.md.
- */
 
 import { Undecided, type Attempt, type Decision } from "./decider"
 import { ALL_FIXTURES, type Fixture, type PlateKind } from "./fixtures"

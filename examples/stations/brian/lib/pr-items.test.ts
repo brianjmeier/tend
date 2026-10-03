@@ -1,9 +1,3 @@
-/**
- * What PRs publishes of its pull requests for other stations to read: one
- * durable file its tick writes, bounded, stamped with when GitHub was read —
- * so a reader tells a missing file from a stale one from today's picture,
- * and a file that does not read as one is missing, never half-read.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

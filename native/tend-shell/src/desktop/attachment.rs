@@ -1,15 +1,3 @@
-//! Attachment clients for take-over, holding no knowledge of the terminal
-//! behind them.
-//!
-//! The plan's law (docs/rebuild-plan.md §10): the app asks `sessions.attach`
-//! and runs the argv it gets. Whatever a session actually lives in — zellij,
-//! tmux, a user-written adapter, an ssh process joining a machine's master
-//! connection — is the terminal adapter's business, answered on the daemon
-//! side and delivered here as a finished command. This module is only the PTY
-//! that runs the answer: it spawns exactly `argv[0]` with `argv[1..]` as
-//! arguments and the given env laid over the inherited environment, streams
-//! the bytes, and refuses an argv that names no program. If a function in
-//! here ever names a terminal again, the law is broken.
 
 use crate::desktop::issue::Issue;
 use std::{
@@ -53,7 +41,6 @@ struct AttachmentSpawnRequest {
     cols: u16,
 }
 
-/// Registry key for one attachment client.
 type AttachmentKey = String;
 
 fn attachment_key(attachment_id: &str) -> AttachmentKey {
@@ -75,11 +62,6 @@ trait AttachmentBackend: Send + Sync {
     fn spawn(&self, request: AttachmentSpawnRequest) -> Result<SpawnedAttachment, ()>;
 }
 
-/// The whole translation from wire answer to process: `argv[0]` is the
-/// program, `argv[1..]` are its arguments, and the given env is laid over
-/// this process's own — `CommandBuilder::new` starts from the inherited
-/// environment, so a given entry wins where names collide and every untouched
-/// name passes through. Nothing is added, interpreted, or recognised.
 fn attachment_command(
     argv: &[String],
     env: &HashMap<String, String>,
@@ -529,19 +511,10 @@ mod tests {
     };
     use crate::desktop::wire_vocabulary;
 
-    /// The argv a test attaches with when the command itself is not the point.
-    /// It deliberately names no real terminal: this module must treat the
-    /// string as opaque, so the tests hand it one nothing could recognise.
     fn any_argv() -> Vec<String> {
         vec!["any-terminal".into(), "attach".into(), "session-1".into()]
     }
 
-    /// This sentence runs the other way: Rust owns it, the renderer compares
-    /// against it. `apps/desktop/src/tauri-client.ts` accepts a `failed` attachment event
-    /// only when `issue.message` matches byte for byte, and falls back to
-    /// synthesising the same failure when it does not — so a reword here does
-    /// not break anything loudly. It just stops the renderer from ever
-    /// recognising a real failure event as the one it already knows about.
     #[test]
     fn the_attachment_sentence_matches_the_one_the_renderer_compares_against() {
         for (path, sentence) in wire_vocabulary::renderer_attachment_sentences() {
@@ -1242,10 +1215,6 @@ mod tests {
         assert_eq!(*attempts.lock().expect("attempts lock"), 2);
     }
 
-    /// The law itself, held at the seam: what the wire answered is what the
-    /// backend is asked to run — verbatim argv, verbatim env, and nothing this
-    /// module invented. The argv here is an ssh take-over precisely because
-    /// this module must not care that it is one.
     #[test]
     fn the_backend_is_asked_to_run_exactly_the_given_argv_and_env() {
         let spawned = Arc::new(Mutex::new(Vec::new()));
@@ -1285,10 +1254,6 @@ mod tests {
         manager.detach("attachment-1").expect("detach succeeds");
     }
 
-    /// The spawn's command, one layer down: program from `argv[0]`, arguments
-    /// from `argv[1..]`, and the given env laid over the process's own — an
-    /// inherited name the env does not touch passes through, and a given
-    /// entry wins where the names collide.
     #[test]
     fn the_pty_command_is_the_argv_with_the_given_env_over_the_inherited_one() {
         let argv: Vec<String> = vec!["tmux".into(), "attach".into(), "-t".into(), "s-1".into()];
@@ -1323,9 +1288,6 @@ mod tests {
         );
     }
 
-    /// An argv that names no program is refused before anything is reserved
-    /// or spawned — and refusing it must leave the attachment id free, or a
-    /// bad answer from the wire would burn the id for the good one after it.
     #[test]
     fn an_argv_that_names_no_program_is_refused_before_anything_spawns() {
         let spawned = Arc::new(Mutex::new(Vec::new()));

@@ -1,4 +1,3 @@
-/** A declared JSONL protocol peer with explicit per-launch choreography. */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { basename, dirname } from "node:path"
 import { createInterface } from "node:readline"
@@ -9,8 +8,6 @@ type Json = Record<string, unknown>
 type Mail = { messages: Array<{ revision: number; body: string }>; nextRevision: number }
 const { scenario, goal, supervisor, home } = JSON.parse(process.env.TEND_LIFECYCLE_SCENARIO!) as ScenarioConfiguration
 const sessionFile = process.argv[process.argv.indexOf("--session") + 1]!
-/* The session's id is the name of the state directory the daemon owns for
-   it — `<conversations>/<id>/session.jsonl`. */
 const sessionId = basename(dirname(sessionFile))
 const event = (value: Json) => recordEvent(home, value)
 const log = (step: string, detail: Json = {}) => event({ kind: "agent", tag: scenario.tag, step, ...detail })

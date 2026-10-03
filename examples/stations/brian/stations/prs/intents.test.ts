@@ -49,7 +49,6 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 
 const working = { id: "fix-42", running: true, checkout: "/tmp/42", startedAt: 1, lastActiveAt: 1 };
 
-/** The ledger over these rows, and a press of `action` on PR `pr` answered by `answer`. */
 const pressing = (rows: Row[]) => {
 	const intents = createIntents<Row>(rowKey);
 	intents.observe(rows);

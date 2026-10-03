@@ -1,7 +1,4 @@
 #!/bin/bash
-# AG-04 proof world, built with this kit (#307's tour kit): one Chats context — #307's tour context with its work
-# directory moved into this world — state in $AG04_RUN. The daemon runs from $DAEMON_REPO (the base branch's checkout
-# for "before", this branch's for "after"); the UI and the program stand-ins run from $UI_REPO.
 set -e
 source "$(dirname "$0")/env.sh"
 mkdir -p "$TEND_RUN/work"

@@ -1,6 +1,3 @@
-/** A resting program's authored model catalog crosses this boundary as
- * public facts only. Never serialize an authored callback's extra fields,
- * error, endpoint or credentials onto the wire. */
 
 import type { AgentModelCatalog, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
 import { Effect, Either, Exit } from "effect"
@@ -57,10 +54,6 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
   return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable } }, thinkingLevels: { levels: [] }, stats: null }
 }
 
-/** A child scope owns the callback through foreignPromise. The read deadline
- * aborts it and joins for JOIN_MS; an unjoined callback is reported and its
- * late result is fenced. The host retains the entry for this generation until
- * the raw callback settles, so repeated SDK reads cannot restart it. */
 export const startRestingModelCatalogRead = (
   owner: DaemonScope,
   read: (input: { readonly signal: AbortSignal }) => Promise<AgentModelCatalog>,

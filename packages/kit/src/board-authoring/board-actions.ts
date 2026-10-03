@@ -1,14 +1,3 @@
-/**
- * The board-authoring actions (ST-08): placement beside a shape, a flowchart
- * drawn as native shapes, a flowchart read back and revised as source, and
- * Supported Mermaid flowcharts, ER, class and state diagrams translated to
- * editable native shapes (BD-60, BD-54, BD-55 and BD-56), and tables laid out
- * on one grid.
- * Tend's own, shipped in `tend/kit` for every station whose agents hold a
- * board: spread `boardActions` into a station's `actions`. They are ordinary
- * actions over `tend.board` — pure over the board's shapes, no model decides
- * a placement, and what they draw is ordinary shapes Tend never interprets.
- */
 import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
@@ -125,7 +114,6 @@ const isBoardRevisionConflict = (error: unknown, boardId: string, expectedRevisi
 	return /^\d+$/.test(error.message.slice(prefix.length, -suffix.length));
 };
 
-/** A session's board as one whole read: its geometry, or an empty board it has not drawn yet — never an unchanged-revision answer. */
 export async function readWholeBoard(tend: Pick<Tend, "board">, target: { session: string; board: string }): Promise<Extract<BoardReadBoard, { shapes: unknown }>> {
 	const answer = await tend.board.read(target);
 	if (!("boards" in answer)) throw new Error("Expected full board geometry.");
@@ -134,10 +122,6 @@ export async function readWholeBoard(tend: Pick<Tend, "board">, target: { sessio
 	return board;
 }
 
-/** Where a board action may draw (ST-08): an agent on its own conversation's
- *  board, the person on a session of this station they name. Station actions
- *  hold broader authority than an agent does, so the destination is fixed
- *  before anything is read or written. */
 export async function readDestination(tend: Pick<Tend, "board">, input: { session?: string; board: string }, ctx: ActionProps) {
 	const session = ctx.caller.kind === "agent" ? ctx.caller.sessionId : input.session;
 	if (!session || (ctx.caller.kind === "agent" && input.session !== undefined && input.session !== session)) {
@@ -151,7 +135,6 @@ export async function readDestination(tend: Pick<Tend, "board">, input: { sessio
 
 type OriginInput = { x?: number; y?: number; anchor?: string; relation?: RelativePlacementInput["relation"]; gap?: number; alignment?: RelativePlacementInput["alignment"] };
 
-/** Absolute coordinates, or the anchor's geometry and the diagram's own size. Exactly one, complete. */
 function originOf(
 	input: OriginInput,
 	board: BoardReadBoard,
@@ -167,8 +150,6 @@ function originOf(
 		throw new Error("Give a complete origin: x and y, or an anchor with a relation and a gap — one, not both.");
 	}
 	if (isAbsolute) return { x: input.x!, y: input.y! };
-	/* Measured from an origin of (0,0), so its x/y are how far the drawing reaches
-	   back past the origin — a self-cycle bends above and right of its own box. */
 	const measured = measure();
 	const placed = placeBeside(board, {
 		anchor: input.anchor!,
@@ -180,13 +161,10 @@ function originOf(
 	return { x: placed.x - measured.x, y: placed.y - measured.y, side: placed.side };
 }
 
-/** Nonvisual source comments the drawing does not show, when there are any. */
 const unsaidOf = (plan: { unsaid: string[] }): { unsaid?: string[] } => (plan.unsaid.length === 0 ? {} : { unsaid: plan.unsaid });
 
 type Target = Awaited<ReturnType<typeof readDestination>>["target"];
 
-/** boardFlowchart's whole body, once: boardMermaid draws a flowchart it
- *  keeps native through exactly this. */
 async function drawFlowchart(tend: Pick<Tend, "board">, input: OriginInput & { source: string; namespace: string }, target: Target, board: BoardReadBoard) {
 	const draft = { destination: target, board, namespace: input.namespace };
 	const { side, ...origin } = originOf(input, board, () => mermaidFlowchart(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
@@ -227,12 +205,8 @@ async function drawMindmap(tend: Pick<Tend, "board">, input: OriginInput & { sou
 	return { basedOnRevision: plan.basedOnRevision, ids: plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []), origin: plan.origin, ...(side === undefined ? {} : { side }), ...unsaidOf(plan), result };
 }
 
-/** A converter must accept the entire source before any board write. Other
- *  Mermaid types join here as their native converters land. */
 export function mermaidRoute(source: string): { converter: "flowchart" | "erDiagram" | "classDiagram" | "stateDiagram-v2" | "mindmap" } {
 	const keyword = mermaidHeader(source).keyword;
-	// Only a whole statement starts another diagram. A flowchart node such as
-	// `erDiagram[Entity] --> B` is ordinary node syntax, not a second header.
 	const headers = source.split(/\r\n|\r|\n/).flatMap(line => statementsOf(line.trim())).map(statement => statement.replace(/\s*%%.*$/, "").trim());
 	const types = new Set(headers.flatMap(statement => {
 		if (/^(flowchart|graph)(?:\s+(?:TD|TB|BT|LR|RL))?$/i.test(statement)) return ["flowchart"];

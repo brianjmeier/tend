@@ -1,19 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Moves a setup and the installed app that reads it from `contexts/` to
- * `stations/` (REL-09, ST-32), and back.
- *
- *   preflight --config <dir> --app-state <dir> --setup <checkout>
- *   cutover   --config <dir> --app-state <dir> --setup <checkout> --backup <new dir>
- *   rollback  --backup <dir>
- *   verify    --backup <dir>
- *
- * `--config` is the editor-facing directory that holds the `contexts` link
- * (`~/.config/tend`), `--app-state` the shell's data directory (settings.json,
- * the remote ownership ledger, station loads), `--setup` the ai-sharing
- * checkout. Every path is named by the operator; nothing here has a default.
- * The setup change is committed, never pushed. Run with Tend quit.
- */
 
 import { createHash } from "node:crypto"
 import { spawnSync } from "node:child_process"
@@ -81,9 +66,6 @@ const writeAtomically = (path: string, bytes: string | Uint8Array, mode: number)
   renameSync(temporary, path)
 }
 
-/** Path references to the old source directory in setup text: `contexts/x`,
- *  `…/contexts`, a `"contexts"` path segment, the daemon's old flag. Words
- *  that merely mention contexts are left alone. */
 export const rewriteReferences = (text: string): string => text
   .replace(/(?<![A-Za-z0-9_-])contexts\//g, "stations/")
   .replace(/\/contexts(?![A-Za-z0-9_.-])/g, "/stations")
@@ -140,7 +122,6 @@ export const daemonAnswers: DaemonProbe = async (appState) => {
   }
 }
 
-/** Every check the cutover rests on, mutating nothing. */
 export const preflight = async (roots: Roots, probe: DaemonProbe): Promise<Plan> => {
   for (const [flag, path] of [["--config", roots.config], ["--app-state", roots.appState], ["--setup", roots.setup]] as const) {
     if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory()) refuse(`${flag} must name an existing absolute directory.`)
@@ -329,7 +310,6 @@ export const readManifest = (backup: string): Manifest => {
   return manifest
 }
 
-/** Undoes exactly the steps the manifest records, newest first. */
 export const rollback = async (backup: string, probe: DaemonProbe): Promise<Manifest> => {
   const manifest = readManifest(backup)
   if (manifest.status === "rolled-back") refuse("This cutover was already rolled back.")
@@ -378,7 +358,6 @@ const boardSnapshot = async (appState: string): Promise<readonly BoardStation[]>
   }
 }
 
-/** After reopening: every moved station is on the board under its own id. */
 export const verify = async (backup: string): Promise<{ readonly found: readonly BoardStation[]; readonly missing: readonly string[] }> => {
   const manifest = readManifest(backup)
   const board = await boardSnapshot(manifest.roots.appState)

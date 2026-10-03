@@ -99,7 +99,7 @@ test("stopped-service proof distinguishes Pi writers from surviving shells witho
     await writeFile(command, "opencode\0--continue\0")
     await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()
     await writeFile(environment, "PATH=/bin\0TEND_SOCKET=/tmp/tend-test.sock\0TEND_SESSION_TOKEN=private\0")
-    await chmod(environment, 0o000) // Yama-denied environ is irrelevant to the command-line proof.
+    await chmod(environment, 0o000)
     await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()
     await writeFile(command, "/usr/lib/systemd/systemd\0--user\0")
     await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()

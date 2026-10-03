@@ -1,5 +1,3 @@
-/** Strict build-time inputs for a captured source generation. Runtime I/O in
- * trusted controller code is unchanged; this is not an evaluation sandbox. */
 import { isBuiltin } from "node:module"
 import { CapturedSourceBuildFailure, type StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 export { CapturedSourceBuildFailure }
@@ -27,15 +25,6 @@ export type CapturedBuildResult = {
 
 const namespace = "tend-captured-source"
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc"]
-/* An extensionless import resolves as the on-disk build resolves it, so a tree
-   that builds from disk builds captured (WC-13). Bun's order, probed on 1.4.2:
-   a code module (.tsx .jsx .mts .ts .mjs .js .cts .cjs), then JSON, and only
-   then the folder's index the same way; `.jsonc` is never reached without its
-   extension. Two code modules of one stem still refuse: Bun would pick by an
-   order (`.jsx` before `.ts`) no author writes against, so the capture asks
-   for the extension instead. A lone `.mts` or `.cts` is what Bun would load,
-   so it is resolved and then refused by onLoad, never skipped for the JSON
-   or index behind it. */
 const codeExtensions = [".tsx", ".jsx", ".mts", ".ts", ".mjs", ".js", ".cts", ".cjs"]
 const resolveExtensionless = (path: string, captured: (candidate: string) => boolean): string | "ambiguous" | undefined => {
   for (const stem of [path, `${path}/index`]) {
@@ -61,8 +50,6 @@ const capturedResolver = (source: CapturedStationSource, entry: string, target: 
       build.onResolve({ filter: /.*/ }, args => {
         if (args.importer === "" && args.path === virtualRoot + entry) return { namespace, path: entry }
         if (target === "bun" && isBuiltin(args.path)) return { path: args.path, external: true }
-        // Bun 1.3.5 reports "file" here even for a custom-namespace importer.
-        // Bind to the actual captured module identity instead of that field.
         if (!files.has(args.importer) || !(args.path.startsWith("./") || args.path.startsWith("../"))) {
           return refuse(args.path, "only captured relative files and framework modules are available")
         }
@@ -86,17 +73,13 @@ const capturedResolver = (source: CapturedStationSource, entry: string, target: 
   return { plugin, assertComplete() { if (failure) throw failure } }
 }
 
-/** Called by the existing disposable build worker, never by an SDK verb. */
 export const buildCapturedStationSourceInProcess = async (input: CapturedStationSource, ownedWorkDirectory: string): Promise<CapturedBuildResult> => {
   const source = decodeCapturedStationSource(input)
   if (source.files.some(file => /(^|\/)(tsconfig|jsconfig)\.json$/.test(file.path))) {
     throw new Error("The captured source compiler does not accept authored tsconfig.json or jsconfig.json; it uses fixed framework settings.")
   }
-  // The parent owns this directory too, so killing the worker still cleans it.
   const directory = await mkdtemp(join(ownedWorkDirectory, "captured-compiler-"))
   try {
-    // Bun requires a real root even for virtual modules. These fixed compiler
-    // inputs prevent implicit package/tsconfig lookup in surrounding trees.
     await writeFile(join(directory, "package.json"), '{"type":"module"}', { mode: 0o600 })
     await writeFile(join(directory, "tsconfig.json"), '{"compilerOptions":{"jsx":"react-jsx"}}', { mode: 0o600 })
     try { return await compileCaptured(source, directory + "/") }
@@ -147,8 +130,6 @@ export const buildCapturedStationSource = async (options: { readonly runtime: Da
   return Object.freeze({ sourceDigest: answer.sourceDigest, controllerSource: answer.controllerSource, view: Object.freeze(view) })
 }
 
-/** Evaluate the captured controller through the daemon's existing SDK gate.
- * The declared identity is not a publication claim or an activation receipt. */
 export const prepareCapturedStationSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedStationSource; readonly stateDirectory: string; readonly worker?: StationDiscoveryWorker }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
   const built = await buildCapturedStationSource(options)
   const root = join(options.stateDirectory, "station-builds")

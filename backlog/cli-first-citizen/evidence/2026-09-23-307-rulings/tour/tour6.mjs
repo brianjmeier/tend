@@ -1,6 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 08 A18: OpenCode cannot load this conversation's session (its store entry is gone), so the revive refuses in
-   OpenCode's words and the conversation keeps its recorded session, resting, ready for the next try. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   await h.open("OpenCode revive")

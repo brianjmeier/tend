@@ -1,4 +1,3 @@
-/** Native pairing orchestration. All state, relay traffic and simulator ownership are private to this run. */
 import { openSync, closeSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { isAbsolute, join, resolve } from "node:path"
@@ -19,7 +18,6 @@ const delay = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, r
   signal.addEventListener("abort", cancelled, { once: true })
 })
 
-/** The Bun harness owns Xcode and simulator teardown. SIGTERM aborts work while its bounded cleanup drains. */
 export const runNativeStage = async (run: string, stage: Stage, options: StageOptions,
   command: readonly string[] = [process.execPath, join(import.meta.dir, "run.ts"), stage, "--run", run, ...options.args ?? []],
 ): Promise<void> => {
@@ -46,9 +44,6 @@ export const runNativeStage = async (run: string, stage: Stage, options: StageOp
     if (result.code !== 0) throw new Error(`Native ${stage} stage exited ${result.code}; see ${options.log}`)
   } catch (primary) {
     const errors: unknown[] = [primary]
-    // Worst paired/probe unwind: nested command joins 40s + readiness 55s +
-    // appearance restore 44s + probe 30s + shutdown/state 100s = 269s.
-    // This cleanup allowance leaves 31s margin; the rendered predicate stays 10s.
     for (const [signal, milliseconds] of [["SIGTERM", 300_000], ["SIGKILL", 5_000]] as const) {
       try { child.kill(signal) } catch (error) { errors.push(error) }
       let deadline: ReturnType<typeof setTimeout> | undefined
@@ -82,7 +77,6 @@ const enrolledIds = (status: any): string[] => {
   return status.devices.map((device: { id: string }) => device.id).sort()
 }
 
-/** Inject only external boundaries for behavior tests; production always uses the real relay and signed artifact gate. */
 export const runPairedFixture = async (inputs: Inputs, signal: AbortSignal, dependencies = {
   startRelay, verifyDaemon: verifyPackagedDaemon, runStage: runNativeStage, rpc: socketRpc,
 }) => {
@@ -125,7 +119,6 @@ export const runPairedFixture = async (inputs: Inputs, signal: AbortSignal, depe
         let prior = enrolledIds(await dependencies.rpc(socketPath, "gateway.status", {}, exerciseSignal))
         if (prior.length !== 0) throw new Error("Paired fixture requires a fresh device inventory.")
         for (const [formFactor, deviceType] of [["phone", inputs.phone], ["tablet", inputs.tablet]]) {
-          // Mint after compilation, immediately before each native test; code TTL is ten minutes.
           const minted = await dependencies.rpc(socketPath, "devices.pair", {}, exerciseSignal)
           const code = minted?.code?.code
           if (typeof code !== "string" || !/^[A-Z0-9 -]{6,32}$/.test(code)) throw new Error("Gateway did not mint a pairing code.")

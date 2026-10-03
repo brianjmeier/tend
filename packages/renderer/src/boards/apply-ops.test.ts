@@ -1,9 +1,3 @@
-/**
- * The optimistic overlay agrees with the daemon: a box the hand drew grows
- * to fit its prose, an arrow it drew between two shapes is routed around
- * what stands between them, and moving a box re-routes the arrows — all
- * before the snapshot answers, so nothing on the sheet jumps when it does.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -13,7 +7,6 @@ import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { penDown, penMove, penUp, type PenWorld } from "./pen"
 import { duplicateOps } from "./pen"
 
-/** The id source for a gesture that mints nothing. */
 const unminted = (): string => {
   throw new Error("This gesture mints no id.")
 }
@@ -40,8 +33,6 @@ const arrowOf = (board: BoardRecord | undefined, id: string): Extract<BoardShape
   return shape
 }
 
-/** Whether a point sits inside a box grown by the router's own margin —
- *  the corridor a route is not allowed to enter. */
 const insideMargin = (shape: BoardShape, point: BoardPoint): boolean => {
   if (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond") return false
   const margin = BOARD_ROUTE_MARGIN_PX
@@ -118,7 +109,6 @@ describe("the board's ops, applied locally", () => {
       { op: "set", id: "a", fields: { toHead: "arrow" } },
     ])
     expect(plain?.shapes).toEqual(held.shapes)
-    /* The copy the island duplicates keeps the ends with the shape. */
     const copies = duplicateOps(dressed!.shapes, new Set(["l"]), () => "l2").ops
     expect(copies).toHaveLength(1)
     expect(copies[0]).toMatchObject({ op: "add", shape: { id: "l2", kind: "line", fromHead: "diamond", toHead: "triangle", dash: true } })
@@ -141,16 +131,12 @@ describe("the board's ops, applied locally", () => {
   })
 })
 
-/* BD-08: an arrow's end re-pointed by its handle. The pen sends only the
-   end; the applier routes an auto arrow again for where it now goes, and
-   leaves a hand route's points as the hand left them. */
 describe("a re-pointed arrow end", () => {
   const centre = (board: BoardRecord, anchor: string | BoardPoint): BoardPoint => {
     if (typeof anchor !== "string") return anchor
     const shape = shapeOf(board, anchor)
     return shape.kind === "rect" ? { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 } : { x: 0, y: 0 }
   }
-  /** The pen's `set` for dragging `id`'s `to` handle onto `at`. */
   const repoint = (board: BoardRecord, id: string, at: BoardPoint) => {
     const w: PenWorld = {
       shapes: board.shapes,
@@ -195,10 +181,6 @@ describe("a re-pointed arrow end", () => {
   })
 })
 
-/* The painted board — the stored one with every unanswered patch on it — is
-   derived once per (stored, pending) pair. A pointermove's render asks
-   again with the same two and is handed the very same object, so nothing
-   is applied, fitted or routed on a paint (BD-05). */
 describe("the painted board", () => {
   const stored: BoardRecord = { revision: 1, shapes: [box("a", 0, 0), box("between", 200, 0), box("b", 400, 0)] }
   const moved: PendingPatch = { board: "plan", revision: 2, ops: [{ op: "set", id: "between", fields: { y: 600 } }] }

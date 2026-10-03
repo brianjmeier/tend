@@ -1,7 +1,3 @@
-/** Capture an author's intended generation, never infer one from live scans.
- * This is a bytes-only boundary: compilation, dependency closure, publication,
- * authorization and activation are deliberately owned by later integration.
- */
 import { digestEncodedStationTransferFiles } from "./station-transfer"
 import { STATION_ENTRY_FILENAMES, stationEntryNameIn } from "./station-discovery"
 import type { StationSourceDirectory, StationSourceFilesystem } from "./station-source-filesystem"
@@ -34,8 +30,6 @@ export const decodeStationSourceManifest = (input: unknown): StationSourceManife
     if (parts.length > 32 || pathBytes > 256 * 1024) {
       throw new Error("Station source path metadata exceeds its 32-component / 256 KiB limit.")
     }
-    // The initial publication format deliberately uses portable ASCII names.
-    // Hidden/backup/deployment files are not authored discovery inputs.
     if (parts.some((part: string) => part.length > 255 || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(part) || part.toLowerCase().endsWith(".bak") || part.toLowerCase() === "node_modules")) invalid()
     const key = file.path.toLowerCase()
     if (paths.has(key)) throw new Error("Station source paths collide.")
@@ -63,8 +57,6 @@ export const decodeStationSourceManifest = (input: unknown): StationSourceManife
   return Object.freeze({ version: 1 as const, files: Object.freeze(files) })
 }
 
-/** Call with intended bytes before writing source files, not with a scan of an
- * independently changing directory. Internal proof helper, not a new SDK verb. */
 export const createStationSourceManifest = (
   files: readonly { readonly path: string; readonly bytes: Uint8Array }[],
 ): StationSourceManifest => {
@@ -94,7 +86,6 @@ export const captureStationSource = (
   return Object.freeze({ manifest, files: Object.freeze(files), sourceDigest: digestEncodedStationTransferFiles(files) })
 }
 
-/** Re-establish byte identity after serialization, before a worker compiles it. */
 export const decodeCapturedStationSource = (input: unknown): CapturedStationSource => {
   const refuse = (): never => { throw new Error("The captured source bytes or digest are invalid.") }
   if (!input || typeof input !== "object" || !("manifest" in input) || !("files" in input) || !Array.isArray(input.files) || !("sourceDigest" in input) || typeof input.sourceDigest !== "string" || !/^[0-9a-f]{64}$/.test(input.sourceDigest)) return refuse()

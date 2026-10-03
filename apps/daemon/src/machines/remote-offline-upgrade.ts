@@ -1,9 +1,3 @@
-/**
- * The safety order for the one authorized alpha.47 -> alpha.48 offline cutover.
- * This is a coordinator, not an SSH adapter or an executable maintenance CLI.
- * Every proof in the port must be an independent observation of the remote
- * machine; the caller may not treat an earlier successful command as proof.
- */
 
 import {
   deriveArtifactGeneration,
@@ -40,27 +34,15 @@ export type OfflineBackupProof = Readonly<{
 }>
 
 export type OfflineRemoteUpgradePort = Readonly<{
-  /** Two stable reads of health, unit, PID, active manifest, state authority. */
   proveSource(): Promise<OfflineSourceProof>
   proveMacClosed(): Promise<void>
-  /** Validate and stage exact bytes under the persistent provision gate. */
   stageTarget(): Promise<OfflineTargetProof>
-  /** Require explicit same-user stop, no writer, and private backup outside root. */
   proveManualStopAndBackup(): Promise<OfflineBackupProof>
-  /** Recheck unit, inactive/dead, no PID/socket writer, active, and state digest. */
   proveStoppedSource(source: OfflineSourceProof, backup: OfflineBackupProof): Promise<void>
-  /** Exact active -> unique previous; no source or state overwrite. */
   moveSourceToPrevious(): Promise<void>
-  /** Exact staged target -> active; fsync the containing directory. */
   promoteTarget(): Promise<void>
-  /**
-   * Only before any target start attempt: prove no writer and unchanged state,
-   * classify exact topology, restore old active, start and health-prove source.
-   * An uncertain SSH result must refuse without changing an arbitrary tree.
-   */
   restoreBeforeStart(source: OfflineSourceProof, backup: OfflineBackupProof): Promise<void>
   startTarget(): Promise<void>
-  /** Prove exact unit/PID, socket health, active manifest and state continuity. */
   proveTarget(target: OfflineTargetProof, backup: OfflineBackupProof): Promise<void>
 }>
 
@@ -107,13 +89,8 @@ const exactBackup = (backup: OfflineBackupProof): boolean =>
   !backup.path.split("/").includes("..") &&
   /^[0-9a-f]{64}$/.test(backup.stateDigest)
 
-/**
- * After `startTarget` is invoked, even a timeout can hide a completed start and
- * state migration. No automatic old-code restart or backup restoration is safe.
- */
 export const runOfflineRemoteUpgrade = async (
   port: OfflineRemoteUpgradePort,
-  /** Frozen after hashing the final alpha.48 package, before any remote work. */
   expectedTarget: OfflineTargetProof,
 ): Promise<Readonly<{ status: "ready"; backupPath: string }>> => {
   if (

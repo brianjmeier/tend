@@ -1,9 +1,3 @@
-/**
- * `@tend/protocol` — the wire: everything the daemon, the shells, the relay
- * and the phone agree on, re-exported from the module that owns it. Import a
- * module directly when you want one thing; import the barrel when you want
- * the vocabulary whole.
- */
 export * from "./attachment-wire"
 export * from "./backoff"
 export * from "./bounded-body"

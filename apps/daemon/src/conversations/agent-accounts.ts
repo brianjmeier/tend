@@ -1,14 +1,3 @@
-/**
- * The per-daemon account registry: the accounts a program may run under on
- * this machine, the sign-in child that fills one, and the exhaustion ledger
- * the agent policy reads. An account reaches a program only as an env
- * overlay (`overlayOf`); no adapter learns the word, and the program's own
- * words live in `packages/tend/src/program-accounts.ts`.
- *
- * `<state>/accounts-v1.json` holds the records and the ledger;
- * `<state>/accounts/<program>/<name>/` is the account's home — a shadow home
- * when the program shares parts of its primary home across accounts.
- */
 
 import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
 import { join } from "node:path"
@@ -173,8 +162,6 @@ const REDACTION = "•••"
 const ANY_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)\]'"<>]+/gi
 const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g
 
-/** A sign-in child's words as the UI may show them: without the code the
- *  person typed, any address, or any token shaped like a JWT. */
 export const redactedSignInOutput = (text: string, code: string): string => {
   const withoutCode = code === "" ? text : text.split(code).join(REDACTION)
   return withoutCode.replace(ANY_ADDRESS, REDACTION).replace(JWT, REDACTION)

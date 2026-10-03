@@ -22,8 +22,6 @@ test("the choice lives beside the machine's state and reads as the named build",
     await writeFile(choice.path, "not a build\n")
     await expect(choice.read()).resolves.toBeUndefined()
 
-    /* Spending the choice removes the file; spending an absent one is
-       nothing to do. */
     await writeFile(choice.path, "0.0.1-alpha.17\n")
     await choice.consume()
     await expect(choice.read()).resolves.toBeUndefined()

@@ -12,7 +12,6 @@ import { closeWorlds, openWorld } from "../../tests/acceptance/world"
 const isolatedArgs = ["--offline", "--no-context-files", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-tools", "--provider", "openai", "--model", "gpt-5.5"]
 const skills = (data: any): Array<{ name: string; sourceInfo: unknown }> => data.commands.filter((entry: any) => entry.source === "skill").map(({ name, sourceInfo }: any) => ({ name, sourceInfo }))
 
-/** Registration and immutable-launch proof only. No prompt or model request. */
 export const verifyLivePiGuidance = async (executable: string) => {
   if (!isAbsolute(executable) || !await Bun.file(executable).exists()) throw new Error("Pass an existing absolute Pi executable.")
   const world = await openWorld()
@@ -59,8 +58,6 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEND_")))
       const client = await spawnTransport({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { scope: world.runtime.scope("services"), transport: piTransport(), probeTimeoutMs: 15_000 })
       try {
-        /* The probe's describe already spoke: pi's own command list rides
-           the description's `detail`. */
         const described: Extract<ConversationEvent, { kind: "described" }>[] = []
         client.events(event => { if (event.kind === "described") described.push(event) })
         const outcome = await client.send({ kind: "describe" })

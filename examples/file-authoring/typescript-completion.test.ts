@@ -21,13 +21,6 @@ test('completion rejects invalid ranges, surrogate splits and oversized edits', 
   }
 })
 
-// Detached process-group retirement is a separate platform question from the
-// file ABI: Linux keeps a SIGKILLed group present until its init reaper
-// collects the zombies, which this owner does not control, and it reports no
-// EPERM for a zombie-only group at all. Unproven there, so Darwin arm64 only;
-// see backlog/research/2026-09-09-linux-x64-enumeration-proof.md. Every test
-// that spawns the owner runs exactly where the owner admits itself, so the
-// predicate and its coverage cannot drift apart.
 const processGroupTest = isProvenProcessGroupPlatform() ? test : test.skip
 const unprovenConfig = { roots: { project: '/tmp' }, root: 'project', executable: process.execPath, args: [], tsserverPath: '/tmp/tsserver.js' }
 test('the TypeScript owner refuses platforms whose process-group retirement is unproven', () => {
@@ -84,7 +77,6 @@ const nodeExecutable = () => {
   if (!node) throw new Error('Configure the existing Node executable')
   return node
 }
-/** Read the PID a fixture writes as its first stdout line. */
 const reportedPid = async (stdout: ReadableStream<Uint8Array>, missing: string) => {
   const reader = stdout.getReader()
   let line = ''

@@ -1,13 +1,3 @@
-/**
- * Pantry keeps the databases Workers eat from. A Worker's lease is a request
- * from Workers; Pantry reuses the shared instance of the same schema or
- * starts one in its own workdir, asks Workers to configure the clone, and
- * answers with the connect info. It runs at most `maxInstances`, queues past
- * that and refuses past `maxWait`, resets a shared instance's data between
- * lease generations, puts away what nobody holds, and only reports stacks it
- * did not start. Docker and the Supabase CLI are a fake driver here; the
- * requests are Tend's own (tend/testing's kit stands for the daemon).
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -61,17 +51,14 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		await pantry.settled();
 		return draw;
 	};
-	/** Workers asks for a database for `session` from the schema named `schema`. */
 	const ask = (session: string, schema: string, mode: LeaseMode = "shared") =>
 		workers.open({ id: leaseRequestId(mode, session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, holder: { station: "workers", sessionId: session } } });
-	/** Workers' side of every configure Pantry asked: written, or refused with `refusal`. */
 	const configure = async (refusal?: string) => {
 		for (const request of kit.props("workers").requests.filter((candidate) => candidate.kind === "configure")) {
 			await workers.settle(refusal === undefined ? { id: request.id, result: { file: ".env", keys: ["SUPABASE_DB_URL"] } } : { id: request.id, refusal });
 		}
 	};
 	const outcomeOf = (session: string, mode: LeaseMode = "shared") => kit.props("workers").asked.find((request) => request.id === leaseRequestId(mode, session))?.outcome;
-	/** Pass until the lease stands answered: up, configured, settled. */
 	const granted = async (session: string, mode: LeaseMode = "shared") => {
 		await pass();
 		await pass();
@@ -80,7 +67,6 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		return outcomeOf(session, mode);
 	};
 	const release = (holder: string) => workers.open({ id: `release-${holder}-${at}`, to: "pantry", kind: "release", input: { holder } });
-	/** The same record under a fresh activation's Pantry. */
 	const reload = () => {
 		const fresh = createPantry({ ...deps, newId: () => String(++minted) });
 		return { pass: async () => { const draw = await fresh.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }); await fresh.settled(); return draw; } };

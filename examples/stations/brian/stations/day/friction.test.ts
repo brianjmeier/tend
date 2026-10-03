@@ -1,12 +1,3 @@
-/**
- * DAY-06 on Day's side (Brian, 2026-10-01): an agent in one of Day's flows
- * records friction it noticed — its judgment, with the facts Day already
- * holds as evidence when it judges them relevant; Day's assistant may
- * propose a retrospective on the friction of one station, which waits in
- * Needs you under that station's group and is never automatic; Brian's Take
- * asks the Retrospective through a `retrospect` request; what the
- * Retrospective found for that station stands under its group too.
- */
 
 import { describe, expect, test } from "bun:test"
 

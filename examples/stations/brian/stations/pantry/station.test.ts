@@ -1,9 +1,4 @@
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Pantry as a station: it runs where its settings say, keeps at most the
- * cap its settings name (15 unless told), leaves the heavy containers out,
- * and gives the person — never an agent — the presses on what it reports.
- */
 
 import { expect, test } from "bun:test";
 

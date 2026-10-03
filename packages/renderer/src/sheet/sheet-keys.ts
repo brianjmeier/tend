@@ -1,12 +1,3 @@
-/**
- * The sheet's keys (h4): Esc clears the selection — never leaves the pane
- * — ⌘A all, Delete, ⌘D duplicate, ⌘G group / ⌘⇧G ungroup, ⌘Z / ⌘⇧Z, space+drag hand, the bare tool
- * keys (the letters V H S R D O A L P T E and Excalidraw's digits 1–9,
- * pen.ts's TOOL_KEYS) and C for the colour well. A bare key fires only
- * while focus is outside an editable field (h3 key scope); the ⌘ chords
- * the sheet owns fire whenever the sheet is on stage; N is the Comment
- * tool. Pure: an event's facts in, a command out — the canvas runs it.
- */
 
 import type { ToolName } from "../../../kit/src/icons"
 import { TOOL_KEYS, TOOLS, type Tool } from "../boards/pen"
@@ -37,13 +28,10 @@ export type SheetKeyEvent = {
   readonly shiftKey?: boolean
 }
 
-/** The strip's letters (gen_board.py tools), by the pen's tool names: each
- *  tool's first key, as the strip prints it. */
 export const TOOL_LETTER: Readonly<Record<Tool, string>> = Object.fromEntries(
   TOOLS.map((tool) => [tool, TOOL_KEYS[tool][0]!.toUpperCase()]),
 ) as Record<Tool, string>
 
-/** The kit's glyph name for a pen tool (the pen says path, the strip pencil). */
 export const TOOL_GLYPH: Readonly<Record<Tool, ToolName>> = {
   select: "select",
   hand: "hand",
@@ -66,11 +54,6 @@ const NUDGE: Readonly<Record<string, readonly [number, number]>> = {
   ArrowDown: [0, 1],
 }
 
-/** Where focus stands: outside any field (`false`), in a field that holds
- *  text of its own (`true`), or on a choice — a `<select>` — which keeps
- *  the letters and the arrows for its options but has no text to undo, so
- *  the sheet's history chords still reach the sheet (BD-58: a head just
- *  picked in the Ends control is undone with ⌘Z where focus stays). */
 export type SheetFocus = boolean | "choice"
 
 export const sheetCommandOf = (event: SheetKeyEvent, editable: SheetFocus): SheetCommand | null => {

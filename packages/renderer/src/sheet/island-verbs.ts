@@ -1,13 +1,3 @@
-/**
- * What the selection island offers (h4): the base group for any selection
- * — 'N selected' · swatches · S M L · B · Group · Ungroup · Duplicate ·
- * Delete, Group for shapes not yet one group and Ungroup when any is in
- * one — and, for one box, the link verbs by its state: unlinked → Link…
- * (and Delegate… when it has words); linked and standing → Open beside ·
- * Relink · Unlink; linked to a session that left → Unlink only, its click
- * a plain select. Arrows, lines, text and paths never link. Pure: shapes
- * and a 'gone' oracle in, a verb list out — the island only prints it.
- */
 
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { isBoxKind } from "../../../boards/src/board-geometry"
@@ -25,9 +15,7 @@ export type IslandVerb =
   | "delete"
 
 export type IslandModel = {
-  /** 'N selected'. */
   readonly count: number
-  /** The one box the link verbs act on, when there is exactly one. */
   readonly box: BoardShape | undefined
   readonly verbs: readonly IslandVerb[]
 }
@@ -58,8 +46,6 @@ export const islandModelOf = (
   return { count: selected.length, box, verbs }
 }
 
-/** The island's words for its verbs (drawn: 'Delegate…', 'Link…', 'Open
- *  beside', 'Relink', 'Unlink', 'Group', 'Ungroup', 'Duplicate', 'Delete'). */
 export const ISLAND_WORD: Readonly<Record<IslandVerb, string>> = {
   delegate: "Delegate…",
   link: "Link…",

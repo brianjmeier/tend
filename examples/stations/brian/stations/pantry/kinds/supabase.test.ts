@@ -1,11 +1,3 @@
-/**
- * The Supabase kind: an instance runs from Pantry's copy of a clone's
- * `supabase/` with its own project id and port block, with the heavy
- * containers left out and Docker told never to bring it back by itself.
- * Two clones share an instance exactly when their schema — config less id
- * and ports, migrations, seeds, functions — is the same. The CLI and Docker
- * are a recording fake; the files are real, in a scratch directory.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -42,7 +34,6 @@ afterEach(async () => {
 	directories = [];
 });
 
-/** A clone's `supabase/` directory with the given files beside config.toml. */
 const supabaseDir = async (files: Record<string, string> = {}, config = CONFIG): Promise<string> => {
 	const root = await mkdtemp(join(tmpdir(), "tend-pantry-kind-"));
 	directories.push(root);

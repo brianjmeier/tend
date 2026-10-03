@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-/** One-time D037 migration for Tend's sole legacy remote installation. */
 
 import { lstat } from "node:fs/promises"
 import { isAbsolute, resolve } from "node:path"

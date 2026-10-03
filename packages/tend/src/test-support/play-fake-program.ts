@@ -1,10 +1,3 @@
-/**
- * The transport tape tests' one harness: a deterministic stand-in program
- * spawned for real, its stdout read line by line through the transport's
- * `decode`, every reply the adapter owes written straight back, and the
- * events kept in order for the test's script to wait on. The scratch
- * directory is removed whatever the script does.
- */
 
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -13,14 +6,9 @@ import { join } from "node:path"
 import type { ChildTransport, ConversationEvent } from "../index"
 
 export type FakeProgramSession = {
-  /** One frame to the program, as its own line. */
   write(frame: unknown): void
-  /** Answers once the events seen so far satisfy the predicate — a fact
-   *  about the whole tape, so one that landed before the call counts. */
   until(predicate: (seen: readonly ConversationEvent[]) => boolean): Promise<void>
-  /** Every event decoded so far, in order. */
   readonly seen: readonly ConversationEvent[]
-  /** The fold's memo as `decode` last left it. */
   memo(): unknown
 }
 
@@ -28,15 +16,12 @@ export type FakeProgramLaunch<Launched> = {
   readonly argv: readonly string[]
   readonly cwd?: string
   readonly env?: Readonly<Record<string, string | undefined>>
-  /** Whatever the script needs of the launch (a state directory, roots). */
   readonly launched: Launched
 }
 
 export const playFakeProgram = async <Launched>(options: {
-  /** The scratch directory's name prefix. */
   readonly prefix: string
   readonly transport: ChildTransport
-  /** The launch, in the scratch directory the harness made for it. */
   readonly launch: (directory: string) => FakeProgramLaunch<Launched>
   readonly script: (session: FakeProgramSession, launched: Launched) => Promise<void>
 }): Promise<{ readonly events: ConversationEvent[]; readonly launched: Launched }> => {
@@ -75,7 +60,6 @@ export const playFakeProgram = async <Launched>(options: {
     })()
     const until = (predicate: (seen: readonly ConversationEvent[]) => boolean) => new Promise<void>((resolve, reject) => {
       if (predicate(events)) { resolve(); return }
-      /* The guard turns a hang into a failure that names what was seen. */
       const timer = setTimeout(() => reject(new Error(`the awaited event never arrived; seen: ${events.map(event => event.kind).join(" ")}`)), 10_000)
       waiters.push({ predicate, resolve: () => { clearTimeout(timer); resolve() } })
     })

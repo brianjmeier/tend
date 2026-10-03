@@ -1,7 +1,3 @@
-/**
- * The shell's minute clock (ledger 210 #11, 11): the printed ages move on
- * an idle board, and one timer does it for every row on screen.
- */
 
 import "../../test-support/test-dom"
 
@@ -16,7 +12,6 @@ afterEach(cleanup)
 
 const START = Date.parse("2026-09-09T12:00:00Z")
 
-/** A clock over hand-fired timers, and the stamp it reads. */
 const fakeClock = () => {
   const timers = manualTimers()
   let stamp = START
@@ -24,7 +19,6 @@ const fakeClock = () => {
   return {
     clock,
     pending: timers.pending,
-    /** A minute passes and the tick fires. */
     tick: async () => {
       stamp += MINUTE_MS
       await act(async () => {
@@ -41,18 +35,15 @@ describe("the shell's minute clock", () => {
     let first = 0
     let second = 0
     const drop = [clock.subscribe(() => (first += 1)), clock.subscribe(() => (second += 1))]
-    /* Two listeners, ONE armed timer (never one per row). */
     expect(pending()).toEqual([MINUTE_MS])
     expect(clock.now()).toBe(START)
 
     await tick()
     expect([first, second]).toEqual([1, 1])
     expect(clock.now()).toBe(START + MINUTE_MS)
-    /* And it arms itself again, still alone. */
     expect(pending()).toEqual([MINUTE_MS])
 
     for (const stop of drop) stop()
-    /* Nothing is listening: the shell holds no timer at all. */
     expect(pending()).toEqual([])
   })
 

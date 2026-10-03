@@ -1,9 +1,3 @@
-/**
- * A model behind the station. The system prompt is the station's own
- * instructions, its questions in words, and one small example; the user
- * turn is the facts. A wrong answer comes back with the numbered list of
- * what was wrong, and the model gets two more tries.
- */
 
 import { jsonOf, Undecided, type Attempt, type Brief, type Decider, type Decision } from "./decider"
 import { entryOf } from "./models"

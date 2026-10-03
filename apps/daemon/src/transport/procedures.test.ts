@@ -695,8 +695,6 @@ describe("the request procedures", () => {
     await procedures["requests.forget"]!({ id })
     expect(((await procedures["requests.list"]!({})) as { requests: unknown[] }).requests).toEqual([])
 
-    /* The person's reach is every verb: a request a session opened that
-       nobody answers is refused, or cleared, over the same wire. */
     await procedures["requests.open"]!({ to: "workers", kind: "stray", input: {}, id: "stray" }, agentIn(planner, "backlog"))
     await procedures["requests.open"]!({ to: "workers", kind: "stray", input: {}, id: "stuck" }, agentIn(planner, "backlog"))
     await procedures["requests.settle"]!({ id: "stray", refusal: "Nobody here reads stray." })
@@ -716,9 +714,6 @@ describe("the request procedures", () => {
     await procedures["requests.open"]!({ to: "backlog", kind: "build", input: { ticket: 118 }, id: "to-backlog" }, agentIn(planner))
     await procedures["requests.open"]!({ to: "prs", kind: "babysit", input: { pr: 41 }, id: "to-prs" }, agentIn(planner))
 
-    /* The app's Refuse is the settle verb with a one-line reason: a
-       session on another station is refused, the person is not — for a
-       request to any station, and a paired phone is the person. */
     const refusal = "A request is settled by the station it is addressed to, by a session that station holds, or by the person."
     await expect(procedures["requests.settle"]!({ id: "to-backlog", refusal: "Not today." }, agentIn(planner)))
       .rejects.toThrow(`${refusal} Request "to-backlog" is addressed to backlog.`)
@@ -728,7 +723,6 @@ describe("the request procedures", () => {
       ["to-backlog", { state: "refused", refusal: "The Backlog is closed this week.", at: expect.any(String), by: { kind: "user" } }],
       ["to-prs", { state: "refused", refusal: "Keep the PR on the worker.", at: expect.any(String), by: { kind: "user" } }],
     ])
-    /* Answered once: a second refusal by hand is refused too. */
     await expect(procedures["requests.settle"]!({ id: "to-prs", refusal: "Again." }))
       .rejects.toThrow('Request "to-prs" is already refused; a request is answered once.')
     await runtime.dispose(); await writer.close()
@@ -1235,7 +1229,6 @@ describe("the hosting procedures", () => {
     expect(
       await procedures["stations.start"]({ stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" }),
     ).toEqual({ id: "sess-new" })
-    /* No input is an empty input, as the action route has it. */
     await procedures["stations.start"]({ stationId: "workers", action: "delegate", program: "pi" })
     expect(started).toEqual([
       { stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
@@ -1362,14 +1355,12 @@ describe("the hosting procedures", () => {
     })
     const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
 
-    /* A patch without file cards answers nothing about them (DK-12). */
     expect(
       await procedures["board.patch"]!(
         { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect }] },
         { caller: { kind: "user" } },
       ),
     ).toEqual({})
-    /* The agent's own conversation is implied by its credential. */
     await procedures["board.patch"]!(
       { board: "plan", ops: [{ op: "select", ids: ["a"] }] },
       agent("sess-plan"),
@@ -1377,7 +1368,6 @@ describe("the hosting procedures", () => {
     expect(boardsOf("sess-plan")).toEqual({
       plan: { revision: 2, shapes: [rect], selection: ["a"], selectedBy: { session: "sess-plan" } },
     })
-    /* Another session draws here only once it is linked on this board. */
     await expect(
       procedures["board.patch"]!(
         { session: "sess-plan", board: "plan", ops: [{ op: "clear" }] },
@@ -1393,7 +1383,6 @@ describe("the hosting procedures", () => {
       agent("sess-worker"),
     )
     expect(boardsOf("sess-plan")?.plan?.name).toBe("from the worker")
-    /* The catalogue's schema is the first gate: a key it does not carry never reaches the board. */
     await expect(
       procedures["board.patch"]!({ session: "sess-plan", board: "plan", ops: [{ op: "clear", loud: true }] }),
     ).rejects.toThrow(/does not know the key "loud"/)

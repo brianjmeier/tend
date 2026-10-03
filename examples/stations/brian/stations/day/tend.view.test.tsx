@@ -1,4 +1,3 @@
-/** The Day page: one timed plan, Worker desks beside it, and a local command mode. */
 
 import "../../testing/test-dom"
 
@@ -17,7 +16,6 @@ afterEach(cleanup)
 
 const utc = (iso: string): number => Date.parse(iso)
 
-/** Monday 21 September 2026, 10:12 in Buenos Aires; the rail 09:00 – 17:00. */
 const NOW = utc("2026-09-21T13:12:00Z")
 const RAIL = { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T20:00:00Z"), hours: 8 }
 const HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]
@@ -166,7 +164,6 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     </TendViewProvider>
   )
   const { view, advance } = renderOnIO(tree(staged))
-  /** The station's ⋯ asking this page to open what it owns: a standing request on the stage, as the shell stands one. */
   const consumed: number[] = []
   let asked = 0
   const openThroughMenu = (key: string, on: RegionStage = staged) => {

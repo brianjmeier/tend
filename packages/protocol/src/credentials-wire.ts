@@ -1,9 +1,3 @@
-/**
- * `credentials.list` on the wire (CFG-05): per host, each declared
- * credential's name, whether it is entered, and the stations that declare
- * it — never a value. Decoding rebuilds every object from those fields
- * alone, so nothing else a far daemon answers crosses a hop.
- */
 
 import { decoderWith } from "./decode"
 
@@ -17,7 +11,6 @@ export type CredentialStatus = {
 
 export type CredentialHost = {
   readonly machine: string
-  /** The host answering is the one the reader asked: only here is a value entered. */
   readonly local: boolean
   readonly credentials: readonly CredentialStatus[]
 }

@@ -1,25 +1,10 @@
-/**
- * A clock a test steps by hand, in the kit's own timer shape (`KitTimers`):
- * `advance(ms)` runs every callback due within the window, in order, each
- * at its own stamp — so a callback that arms the next timer sees it run in
- * the same window when it is due — and `now()` reads the stamp the last
- * callback ran at. Nothing here touches the global timers: a surface that
- * still schedules on the window is one this clock does not reach, and a
- * test that steps this clock and sees nothing move has found it.
- *
- * Step it inside `act` when React state moves on the tick:
- * `act(() => clock.advance(400))`.
- */
 
 import type { KitTimers } from "../src/clock"
 
 export type ManualClock = {
   readonly timers: KitTimers
-  /** The stamp, ms since the clock was made. */
   readonly now: () => number
-  /** How far off each armed timer is, soonest first. */
   readonly pending: () => number[]
-  /** Move `ms` forward, running what comes due on the way. */
   readonly advance: (ms: number) => void
 }
 

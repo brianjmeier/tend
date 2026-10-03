@@ -1,4 +1,3 @@
-// briefs.ts — what a worker is told: the fix, the review, the re-review of a moved head, the self-review of a draft of mine, and the self-review as its author reads it. Imports facts, memory, lib/landing-judgment.
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
@@ -6,7 +5,6 @@ import { HELD_SECTION, PR_BOARD, type PullRequest, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
-// What landing and holding is for each lane, said right after the judgment. A fix lands by pushing and holds as a commit that is not pushed; a review lands by being posted and holds as a draft; a self-review never reaches GitHub — it lands by the draft being marked ready. The person is `settings.me` wherever a sentence needs one; no brief carries a name.
 const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready` — a person reads the branch and tells you `Push it.`, and you then push and file `pushed`."
 export const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
 export const SELF_REVIEW_LANDING = "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: your findings go back to the author, the pull request stays a draft, and the review waits as a draft for a person to read."
@@ -18,7 +16,6 @@ export const SELF_REVIEW_PREPARATION = [
   "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, or that the pass was skipped for a usage limit. The PRs station delivers that review to the authoring worker.",
 ].join("\n")
 
-/** A hold or a question is decided beside a drawing of it: the worker draws it on its own conversation's board, in native shapes, one group per section. */
 export const HELD_EXPLANATION = [
   `When you hold or ask a question, draw it on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each named by the id before it: every shape of a section carries that id as its \`group\`, and its caption — a short text shape at its top-left — has that id as its own. Group in the same patch as the caption, a \`set {id, fields: {group: "<id>"}}\` for each id a board action returned. No box around a section. Drawing again at a later head, remove a section's old shapes before you draw it.`,
   `1. \`${HELD_SECTION.where}\` Where it sits — the part of the system this PR touches, as a \`boardFlowchart\`; this caption also names the head you explain: \`at <short head>\`.`,
@@ -58,7 +55,6 @@ const REVIEW_REPORT = [
   OPTIONS_LINE,
 ]
 
-// The managed clone is `--single-branch`: `origin/<base>` is no ref there, and a hand-made one goes stale. The rebase is told the base's real tip and the one fetch that reaches it.
 const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
 
 const PROMOTED: Readonly<Record<string, { what: string; after: string }>> = {
@@ -66,7 +62,6 @@ const PROMOTED: Readonly<Record<string, { what: string; after: string }>> = {
   false: { what: "PR", after: "" },
 }
 
-/** A fix of the PR at its head: what GitHub says it owes, and — sent from the desk — the review its fixer should answer. */
 export const fixBrief = (pr: PullRequest, me: string, review: Review | null = null) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
   const promoted = PROMOTED[String(pr.gh.isDraft)]
@@ -109,7 +104,6 @@ export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = 
   HELD_EXPLANATION,
 ])
 
-/** The self-review of a draft of mine: a reviewer that never saw the author's reasoning reads the PR before the world does, entirely inside Tend; the PR is marked ready only when the review lands, and a held review's findings go back to the author. */
 export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — a draft of @${me}'s, shown to the world only when your review lands it.`,
   "Use the `review-pr` skill in Tend PR-station mode. This review stays inside Tend: never post, comment or review on GitHub.",
@@ -122,7 +116,6 @@ export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
   saidBy(me, pr.memory.instruction),
 ])
 
-/** A self-review as its author reads it: the PR and the head reviewed, whether it landed, what it said, and — held — that a pushed head is reviewed again. */
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
   report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — the PR is ready for review:` : `Self-review of PR #${pr.gh.number} at head ${short(report.head)} held the draft back:`,
   report.summary === "" ? false : report.summary,

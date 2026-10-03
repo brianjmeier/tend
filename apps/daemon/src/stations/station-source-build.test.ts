@@ -69,7 +69,6 @@ test("relative index imports work but ambiguous extensionless imports refuse", a
 
 test("an extensionless import resolves in Bun's own order: a code module before its JSON, a file before its folder's index", async () => {
   const titled = (files: Record<string, string>) => captured({ "tend.station.ts": controller, ...files })
-  // The pair every station with settings holds (WC-13): settings.ts beside settings.json.
   const settingsPair = captured({
     "tend.station.ts": controller.replace('import { title } from "./lib"', 'import { title } from "./settings"'),
     "settings.ts": `export const title = "Code"`,
@@ -78,13 +77,10 @@ test("an extensionless import resolves in Bun's own order: a code module before 
   expect((await prepareCapturedStationSource({ runtime, source: settingsPair, stateDirectory: await temporary() })).config.title).toBe("Code")
   const beside = titled({ "lib.ts": `export const title = "File"`, "lib/index.ts": `export const title = "Index"` })
   expect((await prepareCapturedStationSource({ runtime, source: beside, stateDirectory: await temporary() })).config.title).toBe("File")
-  // Bun never reaches .jsonc without its extension, so neither does a capture.
   await expect(build(titled({ "lib.jsonc": '{"title":"Commented"}' }))).rejects.toThrow("not in the captured source")
 }, 20_000)
 
 test("a stem holding an .mts or .cts module refuses rather than falling through to its JSON or its folder's index", async () => {
-  /* Bun's order on 1.4.2 is .tsx .jsx .mts .ts .mjs .js .cts .cjs .json: on
-     disk `./lib` beside lib.mts loads lib.mts, which a capture cannot load. */
   const titled = (files: Record<string, string>) => captured({ "tend.station.ts": controller, ...files })
   const mts = `export const title = "Mts"`
   const cts = `export const title = "Cts"`
@@ -106,7 +102,6 @@ test("the shipped Workers tree builds captured to the same station it builds fro
   const fromDisk = (await buildStationBundle({ runtime, entryPath: join(directory, "tend.station.ts"), directoryName: "workers", stateDirectory: await temporary() })).config
   expect(fromCapture.id).toBe(fromDisk.id)
   expect(fromCapture.title).toBe(fromDisk.title)
-  /* `./settings` resolved to settings.ts on both sides: the declared settings, not settings.json's values. */
   expect(Object.keys(fromCapture.settings ?? {})).toEqual(Object.keys(fromDisk.settings ?? {}))
   expect(Object.keys(fromDisk.settings ?? {})).toContain("gcloudAuth")
 }, 60_000)

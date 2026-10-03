@@ -8,7 +8,6 @@ import type { GrantCallReview } from "../../../../packages/tend/src/handle"
 
 export type { GrantCallReview }
 
-// Legacy bounds remain for validating existing files; history has no admission cap.
 const MAX_LEGACY_BYTES = 1024 * 1024
 const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
@@ -31,8 +30,6 @@ export type GrantCall = {
   outcome: GrantCallOutcome
   review?: GrantCallReview
 }
-/** The person's own action call (ADR 2026-10-01, one action seam): no grant
- *  admitted it, and its raw input stays out of the record — only its digest. */
 export type PersonCall = {
   id: string
   by: "person"
@@ -47,7 +44,6 @@ type JournalOptions = {
   path: string
   write?: typeof writeOwnerFile
   id?: () => string
-  /** Test seam: counts rows touched by an issuer read, independent of timing. */
   observeRead?: (kind: "visited" | "cloned") => void
 }
 type Admission = Omit<GrantCall, "id" | "outcome">
@@ -93,7 +89,6 @@ const decodeEntry = (entry: unknown): JournalEntry =>
   isPersonEntry(entry) ? decodePersonCall(entry as Record<string, unknown>) : decodeCall(entry)
 export const isPersonCall = (entry: JournalEntry): entry is PersonCall => "by" in entry
 const ACTION_OPERATION = /^actions\.([^.]+)\.[^.]+$/u
-/** The station whose own action an operation names, or null for an SDK verb. */
 export const stationOfOperation = (operation: string): string | null => ACTION_OPERATION.exec(operation)?.[1] ?? null
 const privateFile = async (path: string, maximumSize: number): Promise<string> => {
   const bytes = await readStableRegularFile({ path, maximumSize,
@@ -127,7 +122,6 @@ const privateDirectory = async (path: string): Promise<boolean> => {
 }
 const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; paths: string[] }> => {
   if (!await privateDirectory(directory)) return { calls: [], paths: [] }
-  // An interrupted atomic replacement can leave its uncommitted temp behind.
   const names = (await readdir(directory)).filter((name) => !TEMP_FILE.test(name)).sort()
   const calls: JournalEntry[] = []
   const paths: string[] = []
@@ -143,7 +137,6 @@ const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; pa
   return { calls, paths }
 }
 
-/** Serial, private daemon journal. An admission is committed before it is returned. */
 export const openGrantJournal = async (options: JournalOptions) => {
   const directory = `${options.path}.calls`
   const legacy = await loadLegacy(options.path)
@@ -153,7 +146,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
   if (ids.size !== calls.length) throw invalid()
   const paths = [...legacy.calls.map(() => options.path), ...stored.paths]
   const write = options.write ?? writeOwnerFile
-  // A crash after admission may have run the action; persist unknown before serving reads.
   const recovered = calls.map((call) => call.outcome === "admitted" ? { ...call, outcome: "unknown" as const } : call)
   if (legacy.calls.some((call) => call.outcome === "admitted")) {
     await write(options.path, JSON.stringify({ version: VERSION, calls: recovered.slice(0, legacy.calls.length) }), 0o600)
@@ -175,7 +167,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positions.push(index)
     positionsByIssuer!.set(identity.issuer, positions)
   }
-  /* The calls made to each station's own actions (`actions.<station>.<action>`), the person's and agents' alike, for that station's own read. */
   const positionsByStation = new Map<string, number[]>()
   const stationCursorById = new Map<string, { station: string; position: number }>()
   const indexStation = (call: JournalEntry, index: number): void => {
@@ -198,7 +189,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
     try { await write(path, text, 0o600) }
     catch (error) { fenced = true; throw error }
   }
-  /** Each new entry is its own file, committed before it is answered. */
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
     const text = JSON.stringify(entry)
     if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
@@ -224,9 +214,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
     return id
   }
   return {
-    /** Build the private issuer index once, after both durable stores open.
-     * Restart already reads every journal record; subsequent reads use only
-     * cursor and issuer maps plus the requested page. */
     indexIssuers: (lookup: (grantId: string) => { issuer: string; epoch: string } | undefined): void => {
       issuerOfGrant = lookup
       positionsByIssuer = new Map()
@@ -239,7 +226,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
         throw error
       }
     },
-    /** A reviewed refusal is recorded `refused` in the same write: it never ran. */
     admit: (input: Admission, outcome: "admitted" | "refused" = "admitted"): Promise<GrantCall> => serialize(async () => {
       if (fenced) throw invalid()
       if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input) ||
@@ -252,7 +238,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
       await commit(call, identity)
       return call
     }),
-    /** The person's own call: its operation and the digest of its input, never the input. */
     admitPerson: (input: { operation: string; input: unknown; at: string }): Promise<PersonCall> => serialize(async () => {
       if (fenced) throw invalid()
       if (!validLabel(input.operation) || !validLabel(input.at)) throw new Error("Invalid person invocation.")
@@ -290,7 +275,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
       })
       return { calls, next: start + calls.length < positions.length ? calls.at(-1)!.id : null }
     }),
-    /** One page of the calls made to `station`'s own actions, in admission order. */
     stationPage: (station: string, after: string | undefined, limit: number): Promise<{ calls: JournalEntry[]; next: string | null }> => serialize(async () => {
       if (fenced) throw invalid()
       const cursor = after === undefined ? undefined : stationCursorById.get(after)

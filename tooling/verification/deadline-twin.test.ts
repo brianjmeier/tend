@@ -1,5 +1,3 @@
-/** `runtime/deadline.ts` and the launcher's `bootstrap/deadline.js` are one
- *  contract in two languages; this table is what both must answer. */
 import { describe, expect, test } from "bun:test"
 
 import * as daemon from "../../apps/daemon/src/runtime/deadline"
@@ -12,7 +10,6 @@ type Twin = {
 
 const twins: ReadonlyArray<[string, Twin]> = [
   ["runtime/deadline.ts", daemon],
-  /* Plain JS: the inferred signature is looser than the TypeScript one. */
   ["bootstrap/deadline.js", launcher as unknown as Twin],
 ]
 

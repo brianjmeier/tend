@@ -1,7 +1,6 @@
 import type { TendBoardSession } from "../../../protocol/src/client"
 import type { LifeState } from "../../../kit/src/index"
 
-/** One state language (h1) from the snapshot's facts. */
 export const sessionState = (session: TendBoardSession): LifeState => {
   if (!session.alive) return "resting"
   const conversation = session.conversation

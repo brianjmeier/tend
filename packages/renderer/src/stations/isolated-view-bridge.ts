@@ -1,7 +1,3 @@
-/** The only parent authority an opaque-origin authored view receives is its
- * own station's action dispatcher. No credential, nonce, line or audience
- * method crosses this port. The iframe must have `sandbox="allow-scripts"`
- * without `allow-same-origin`; its opaque origin cannot open the phone vault. */
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024
 const MAX_PROPS_BYTES = 1024 * 1024
@@ -31,8 +27,6 @@ export const decodeViewAction = (value: unknown): ViewAction | null => {
 export const viewPayloadFits = (source: string, props: unknown): boolean =>
   encoder.encode(source).byteLength <= MAX_SOURCE_BYTES && bytes(props) <= MAX_PROPS_BYTES
 
-/** The channel is lent only after the trusted frame loaded. A malicious view
- * may ask for its own action, but cannot invent a signing or routing verb. */
 export const openIsolatedViewChannel = (
   frame: HTMLIFrameElement,
   stationId: string,

@@ -159,11 +159,6 @@ describe("remote systemd-user service plan", () => {
   })
 
   test("systemd signals only the daemon; the daemon's drain owns its children", () => {
-    /* CS-04: `KillMode=mixed` would SIGKILL every process left in the
-       unit's cgroup after the daemon exits — the terminal server holding
-       the user's sessions among them, which §12 says survive retirement.
-       Children the daemon owns (pi) are stopped by its own drain within
-       the stop timeout; the next boot rests and revives their records. */
     const plan = createRemoteUserServicePlan({
       remoteUid: "1000",
       remoteHome: "/home/brian",
@@ -1226,7 +1221,6 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         remoteUserServiceInstallCommand(occupiedPlan, occupiedToken, NEW_UNIT),
         occupiedPlan.service.unitText,
       )
-      // Shells disagree on the status of a refused noclobber redirection.
       expect(occupied.exitCode).not.toBe(0)
       expect(occupied.stdout).toBe("")
       expect(occupied.stderr).toContain("failed during stage-create")

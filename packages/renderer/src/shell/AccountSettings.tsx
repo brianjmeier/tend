@@ -1,11 +1,3 @@
-/**
- * Settings › Agents › Accounts: one host's program accounts as the policy
- * view model names them — name · state dot · state word · exhausted until —
- * grouped by program, with the verbs on each: Sign in (the program's own
- * page opens; a pasted code goes through the masked field, or the device
- * code is shown and the sign-in is watched until it settles), Remove, and
- * Add account. This machine's sign-in is listed first and takes neither.
- */
 
 import { useEffect, useState } from "react"
 
@@ -20,8 +12,6 @@ const SIGN_IN_POLL_MS = 2_000
 
 const OWN_STATE = "own"
 
-/** The account a choice names by naming none: the program's own sign-in on
- *  that machine, said as such. Every other account is its name. */
 export const accountWordsOf = (name: string): string => (name === OWN_STATE ? "This machine's sign-in" : name)
 
 const DOT_OF: Readonly<Record<AgentAccountRow["state"], DotState>> = {
@@ -38,7 +28,6 @@ const WORD_OF: Readonly<Record<AgentAccountRow["state"], string | null>> = {
   unknown: "unknown",
 }
 
-/** When an exhausted account comes back: the clock time today, else the date too. */
 const untilWords = (until: string, now: Date): string => {
   const at = new Date(until)
   const time = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
@@ -62,7 +51,6 @@ export function AccountSettings({
   readonly accounts: readonly AgentAccountRow[]
   readonly programLabel: (program: string) => string
   readonly agents: Pick<TendAgentsPort, "addAccount" | "removeAccount" | "beginSignIn" | "completeSignIn" | "signInStatus">
-  /** The view model moved: read it again. */
   readonly onChanged: () => void
   readonly phone?: boolean
   readonly pollMs?: number

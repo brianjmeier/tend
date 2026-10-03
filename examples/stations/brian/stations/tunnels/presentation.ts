@@ -8,7 +8,6 @@ const tunnelsUp = (count: number): string => {
 	return `${count} tunnels up`;
 };
 
-/** Tunnels is a control panel: the subtitle counts what is up. */
 export const presentTunnels: StationPresenter<TunnelsDraw | null> = ({ draw }) => {
 	if (draw === null) return { subtitle: "Tunnels unavailable" };
 	if (draw.error !== undefined) return { subtitle: "Tunnel script unavailable" };

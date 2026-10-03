@@ -7,7 +7,6 @@ export type WorkerLifecyclePass = { state: State; transitions: WorkerStart[] }
 
 type ActiveStart = Extract<WorkerStart, { state: "accepted" | "started" }>
 
-/** A duplicate slot is ambiguous, so neither row may move Day's stamp. */
 const factsBySlot = (workers: readonly DayWorkerLifecycleFact[]): Map<string, DayWorkerLifecycleFact | null> => {
   const slots = new Map<string, DayWorkerLifecycleFact | null>()
   const visit = (fact: DayWorkerLifecycleFact): void => {
@@ -18,7 +17,6 @@ const factsBySlot = (workers: readonly DayWorkerLifecycleFact[]): Map<string, Da
   return slots
 }
 
-/** Earlier attempts remain history when Brian retries the same block. */
 const latestByBlock = (starts: readonly WorkerStart[]): Map<string, number> => {
   const latest = new Map<string, number>()
   starts.forEach((start, index) => latest.set(start.block, index))
@@ -49,8 +47,6 @@ const advancedFrom = (start: ActiveStart, fact: DayWorkerLifecycleFact, at: Inst
   return hasSession(fact) ? { ...continued(start, at), state: "started", sessionId: fact.sessionId, via: "delegate" } : null
 }
 
-/** Advance only the latest stamp of each block using a fresh Workers read.
- * Missing slots, stale reads and unknown lifecycle facts change nothing. */
 export const advanceWorkerStarts = (state: State, feed: DayWorkerFeed, at: Instant): WorkerLifecyclePass => {
   if (feed.status !== "fresh") return { state, transitions: [] }
   const latest = latestByBlock(state.starts)

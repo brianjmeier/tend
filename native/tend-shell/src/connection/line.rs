@@ -1,13 +1,3 @@
-//! A sealed line: one WebSocket to a pipe door — the relay's
-//! `wss://…/h/<id>/pipe`, or the Mac's own `ws://…/pipe` — with the seal on
-//! it, and on the seal `request`: the relay's request vocabulary
-//! (`req` / `res` / chunk / `end` / `abort`), answered as a head and a
-//! stream of body chunks. The native port of `tend/apps/daemon/src/phone/seal-client.ts`.
-//!
-//! One task reads the socket and opens frames in order; one task seals
-//! and writes in order — the seal counts, so neither side may reorder.
-//! When the socket ends, every answer in flight fails and the line is dead:
-//! a phone opens a new one (the launcher does, on its ladder).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -53,8 +43,6 @@ pub struct LineDeadlines {
     pub head: Duration,
     pub parked_head: Duration,
     pub body_idle: Duration,
-    /// The dial and the welcome, each: a door that opens and never greets
-    /// is a dead hop, not a slow one.
     pub handshake: Duration,
 }
 
@@ -66,9 +54,6 @@ impl LineDeadlines {
         handshake: HANDSHAKE_TIMEOUT,
     };
 
-    /// The head deadline a request gets, by the route it asks for and the
-    /// body it carries: the parked call its own, authored actions enough for
-    /// a revive followed by an in-turn compaction, an upload one sized to
     /// its body, everything else `head`.
     pub fn head_for(&self, method: &str, path: &str, body_bytes: usize) -> Duration {
         let route = path.split('?').next().unwrap_or(path);
@@ -76,16 +61,10 @@ impl LineDeadlines {
             return self.head;
         }
         if route.starts_with("/v1/rpc/actions.") {
-            // An authored action may revive, then prompt an agent whose
-            // extension compacts before acknowledging. The daemon's remote
-            // action bound is 12m10s; this head needs another hop margin.
             return self.head.max(Duration::from_secs(12 * 60 + 20));
         }
         match route {
             "/v1/rpc/sessions.await" => self.parked_head,
-            // A prompt can wait for an extension's in-turn compaction before
-            // pi acknowledges it. Match the daemon's ten-minute prompt bound
-            // with room for the response to cross the sealed line.
             "/v1/rpc/sessions.prompt" => self.head.max(Duration::from_secs(10 * 60 + 10)),
             "/v1/rpc/machines.upload" => self.head + upload_deadline(body_bytes),
             _ => self.head,
@@ -113,26 +92,16 @@ pub fn head_deadline_for(method: &str, path: &str, body_bytes: usize) -> Duratio
     LineDeadlines::DEFAULT.head_for(method, path, body_bytes)
 }
 
-/// Take a lock, poisoned or not. A panic while one frame was being handled
-/// must not turn every later request on the line into a panic of its own:
-/// each map update here is one insert or remove, so a poisoned guard holds a
-/// map that is still whole, and the request that panicked has already failed.
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[derive(Clone, Debug)]
 pub enum LineError {
-    /// The socket would not open, or the handshake failed.
     Dial(String),
     Seal(SealBroken),
-    /// The line ended — with the close code and reason where known.
     Closed { code: u16, reason: String },
-    /// The home aborted this one answer.
     Aborted,
-    /// The home did not answer in time: its head under the request's
-    /// deadline, or its body's next chunk under the idle bound. The line
-    /// itself carries on; the pinger decides whether it is dead.
     Timeout { what: &'static str },
 }
 
@@ -181,14 +150,11 @@ pub struct LineBody {
     chunks: mpsc::Receiver<Result<Bytes, LineError>>,
     shared: Arc<LineShared>,
     out: mpsc::Sender<Vec<u8>>,
-    /// Re-armed on every chunk; elapsed, the answer is dropped as timed out.
     idle: Pin<Box<tokio::time::Sleep>>,
     ended: bool,
 }
 
 impl LineBody {
-    /// The next chunk, the way a stream polls: `None` once the answer is over.
-    /// A body silent past `BODY_IDLE_DEADLINE` ends with a timeout and the
     /// home is told to stop, so a dead tunnel never parks a reader.
     pub fn poll_chunk(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Bytes, LineError>>> {
         if self.ended {
@@ -218,16 +184,12 @@ impl Drop for LineBody {
     }
 }
 
-/// Forget one answer and tell the home to stop sending it. A no-op once the
-/// flight is gone — the answer ended, or the whole line did.
 fn stop_answer(shared: &LineShared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
     if locked(&shared.pending).remove(&id).is_none() {
         return;
     }
     let out = out.clone();
     let frame = encode_control(&json!({ "t": "abort", "id": id }).to_string());
-    /* A body is dropped wherever its reader lives, and dropping may not
-       block: the frame leaves on a task of its own. */
     tokio::spawn(async move {
         #[allow(clippy::let_underscore_must_use, reason = "a closed channel means the line already ended; there is nobody left to tell")]
         let _ = out.send(frame).await;
@@ -244,20 +206,8 @@ struct LineShared {
     dead: AtomicBool,
     end: Mutex<Option<(u16, String)>>,
     started: std::time::Instant,
-    /// Pings sent since the last pong; the writer counts up, the reader
-    /// resets on a pong, and the writer ends the line at the policy's count.
     unanswered_pings: AtomicU32,
-    /// Whether this peer has ever answered a ping. A carrier that never
-    /// does is not declared dead for that alone — the per-request deadlines
-    /// still bound every wait — rather than a line torn down every twenty
-    /// seconds; but see `timed_out`.
     pong_seen: AtomicBool,
-    /// Whether a request on this line timed out since the peer last spoke
-    /// (a pong, a head, a chunk). Unanswered pings on a peer that never
-    /// ponged are ambiguous; unanswered pings *and* a request nobody
-    /// answered are a dead line, whatever the peer thinks of pings — a
-    /// roam inside the first interval, or a hop that swallows pings, must
-    /// still end in a redial rather than a thirty-second timeout forever.
     timed_out: AtomicBool,
     policy: HeartbeatPolicy,
     deadlines: LineDeadlines,
@@ -278,23 +228,15 @@ impl LineShared {
         }
     }
 
-    /// Whether the pinger should declare the line dead on this tick, before
-    /// it counts the ping it is about to send.
     fn heartbeat_dead(&self) -> bool {
         (self.pong_seen.load(Ordering::SeqCst) || self.timed_out.load(Ordering::SeqCst))
             && self.unanswered_pings.load(Ordering::SeqCst) >= self.policy.misses_before_dead
     }
 
-    /// The peer spoke — a pong, a head, a chunk: a request timeout before
-    /// this no longer counts against it.
     fn heard(&self) {
         self.timed_out.store(false, Ordering::SeqCst);
     }
 
-    /// Misses so far, when the line is under a tolerated silence. Never
-    /// the policy's own count: at that count the next tick ends the line,
-    /// and `heartbeat-missed` is a state below it (the union refuses
-    /// `missed >= of`, and so would the desk decoding it).
     fn heartbeat_missed(&self) -> Option<(u32, u32)> {
         let unanswered = self.unanswered_pings.load(Ordering::SeqCst);
         let of = self.policy.misses_before_dead;
@@ -315,11 +257,6 @@ impl LineShared {
         }
     }
 
-    /// The line ended: remember how, and fail every answer in flight. The
-    /// first recorded reason stands — the writer's seal failure is more
-    /// telling than the close frame the reader sees afterwards — but every
-    /// end fails the flights it finds: a request admitted between the
-    /// writer's end and the reader's must not wait for a head that never comes.
     fn ended(&self, code: u16, reason: String) {
         let (code, reason, first) = {
             let mut end = locked(&self.end);
@@ -345,7 +282,6 @@ impl LineShared {
     }
 }
 
-/// A close frame's code and reason; 1005 is "closed without one".
 fn end_of(frame: Option<CloseFrame>) -> (u16, String) {
     frame.map(|f| (u16::from(f.code), f.reason.to_string())).unwrap_or((1005, String::new()))
 }
@@ -361,14 +297,11 @@ pub struct SealedLine {
 pub const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl SealedLine {
-    /// Dial `url`, say hello to the home behind `fingerprint`, hold the line
     /// under the default heartbeat policy.
     pub async fn connect(url: &str, fingerprint: &str) -> Result<SealedLine, LineError> {
         SealedLine::connect_with(url, fingerprint, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT).await
     }
 
-    /// `connect`, pinging on `policy`'s cadence and declaring the line dead
-    /// at its count of unanswered pings — several, never one — with every
     /// per-request wait bounded by `deadlines`.
     pub async fn connect_with(
         url: &str,
@@ -409,10 +342,6 @@ impl SealedLine {
         let writer = {
             let shared = shared.clone();
             tokio::spawn(async move {
-                /* The writer is also the pinger: every `policy.interval` a
-                   WebSocket ping leaves on the same sink, so a roamed
-                   socket that accepts writes and never answers is found
-                   within the policy's misses — the wait no request had. */
                 let mut ticker = tokio::time::interval(policy.interval);
                 ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 ticker.tick().await;
@@ -423,10 +352,6 @@ impl SealedLine {
                             let sealed = match sealer.seal(&plain) {
                                 Ok(sealed) => sealed,
                                 Err(broken) => {
-                                    /* The seal itself failed — a counter exhausted, a
-                                       frame too large — so the line ends here, with
-                                       the reason recorded before the socket closes
-                                       and the reader sees only a close frame. */
                                     shared.ended(4400, format!("the seal failed: {}", broken.0));
                                     break;
                                 }
@@ -475,13 +400,10 @@ impl SealedLine {
                                 Some(Plain::Control(text)) => hear(&shared, &out, text),
                                 Some(Plain::Chunk { id, data }) => {
                                     let sender = locked(&shared.pending).get(&id).and_then(|p| p.body.clone());
-                                    /* Never waited on: one answer nobody reads
-                                       must not stall the line for the others. */
                                     if let Some(sender) = sender {
                                         match sender.try_send(Ok(Bytes::copy_from_slice(data))) {
                                             Ok(()) => {}
                                             Err(TrySendError::Full(_)) => stop_answer(&shared, &out, id),
-                                            /* The reader left; its body's drop said so already. */
                                             Err(TrySendError::Closed(_)) => {
                                                 locked(&shared.pending).remove(&id);
                                             }
@@ -534,9 +456,6 @@ impl SealedLine {
         }
     }
 
-    /// One request through the seal, answered as a head and a body stream.
-    /// The head has a deadline (`head_deadline_for`): past it the request
-    /// is over — the home is told to stop — and the caller hears a timeout
     /// it can answer 504 with, while the line itself carries on.
     pub async fn request(
         &self,
@@ -604,11 +523,6 @@ impl Drop for SealedLine {
     }
 }
 
-/// Chunks a slow reader may leave unread — a count, not the relay's byte bound;
-/// the loopback socket's kernel buffer is the real backpressure, and 512 is past
-/// any stutter a live webview makes. Past it the answer is dropped and the home
-/// told to stop (`RELAY_ANSWER_BUFFER_BOUND`'s posture), so one webview that
-/// stopped reading never pins the line.
 const BODY_BUFFER: usize = 512;
 
 /// The keeper of a line: which doors to try and which home to expect, and
@@ -621,7 +535,6 @@ const BODY_BUFFER: usize = 512;
 pub struct LineKeeper {
     lines: Vec<String>,
     fingerprint: String,
-    /// `<route>.<fingerprint>`: who a proof made over this line is for.
     audience: Option<String>,
     policy: HeartbeatPolicy,
     deadlines: LineDeadlines,
@@ -634,13 +547,9 @@ type Dial = Shared<Pin<Box<dyn Future<Output = Result<Arc<SealedLine>, LineError
 struct KeeperState {
     line: Option<Arc<SealedLine>>,
     closed: bool,
-    /// The dial in flight, numbered so a late result installs nothing over
-    /// a newer dial's line.
     dialing: Option<(u64, Dial)>,
     dials: u64,
-    /// Dials since the line was last up.
     attempts: u32,
-    /// Why the last dial failed, until one succeeds.
     failed: Option<LineError>,
 }
 
@@ -659,14 +568,11 @@ impl LineKeeper {
         Self { lines, fingerprint, audience, policy, deadlines, state: Mutex::new(KeeperState::default()) }
     }
 
-    /// The audience the door names on the session nonce this keeper
     /// carries: the route its lines serve and the seal they pinned (LD-10a).
     pub fn audience(&self) -> Option<&str> {
         self.audience.as_deref()
     }
 
-    /// Whether these lines serve the installation's home. A machine's line,
-    /// or lines naming no single route, share the door's origin with the
     /// home, so nothing they answer may stay in its HTTP cache.
     pub fn serves_home(&self) -> bool {
         self.audience.as_deref().and_then(|audience| audience.split_once('.')).is_some_and(|(route, _)| route == super::HOME_ROUTE)
@@ -722,7 +628,6 @@ impl LineKeeper {
             state.dialing = None;
         }
         if state.closed {
-            /* Retired while dialing: a line opened late is closed, not kept. */
             if let Ok(line) = &outcome {
                 line.close();
             }
@@ -770,8 +675,6 @@ impl LineKeeper {
         }
         match state.failed.as_ref() {
             Some(error) => ConnectionState::ReconnectFailed { attempt, reason: error.reason() },
-            /* The line dropped and nobody has asked for it since: the next
-               request redials, and the drop's own reason names the failure. */
             None => match state.line.as_ref() {
                 Some(line) => ConnectionState::ReconnectFailed { attempt, reason: line.closed_error().reason() },
                 None => ConnectionState::Reconnecting { attempt: 1, reason: None },
@@ -797,8 +700,6 @@ impl LineKeeper {
     }
 }
 
-/// A control's kind and flight id, when it names one: the head both
-/// `hear` below and `frames.ts`'s `parseControl` read the same way.
 pub(crate) fn control_head(text: &str) -> Option<(Value, String, u32)> {
     let control: Value = serde_json::from_str(text).ok()?;
     let kind = control.get("t")?.as_str()?.to_owned();
@@ -808,7 +709,6 @@ pub(crate) fn control_head(text: &str) -> Option<(Value, String, u32)> {
 
 fn hear(shared: &Arc<LineShared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
     let Some((control, kind, id)) = control_head(text) else { return };
-    /* A control frame is the peer speaking, whatever it says. */
     shared.heard();
     let kind = kind.as_str();
     let mut pending = locked(&shared.pending);
@@ -836,8 +736,6 @@ fn hear(shared: &Arc<LineShared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
                 idle: Box::pin(tokio::time::sleep(shared.deadlines.body_idle)),
                 ended: false,
             };
-            /* The lock goes before the head does: a head nobody is waiting for
-               drops the body, and that drop wants this same lock. */
             drop(pending);
             #[allow(clippy::let_underscore_must_use, reason = "the requester has gone; dropping the answer tells the home to stop")]
             let _ = head.send(Ok(LineResponse { status, headers, body }));
@@ -848,7 +746,6 @@ fn hear(shared: &Arc<LineShared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
                     #[allow(clippy::let_underscore_must_use, reason = "the requester has gone; an answer with no reader is dropped")]
                     let _ = head.send(Err(LineError::Closed { code: 1006, reason: "the answer ended before its head".into() }));
                 }
-                /* Dropping the body sender closes the stream cleanly. */
             }
         }
         "abort" => {
@@ -883,8 +780,6 @@ mod tests {
         assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.prompt", 64), Duration::from_secs(10 * 60 + 10));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/actions.workers.replyToWorker", 64), Duration::from_secs(12 * 60 + 20));
         assert_eq!(head_deadline_for("GET", "/v1/rpc/actions.workers.replyToWorker", 0), Duration::from_secs(30));
-        /* An upload's head waits for the home's own body-sized forward
-           (`uploadDeadlineMs`: 60 s + 2 s/MiB) plus the hop's thirty. */
         assert_eq!(upload_deadline(0), Duration::from_secs(60));
         assert_eq!(upload_deadline(6 * 1024 * 1024), Duration::from_secs(60 + 12));
         assert_eq!(upload_deadline(6 * 1024 * 1024 + 1), Duration::from_secs(60 + 14));
@@ -925,14 +820,9 @@ mod tests {
         assert!(!shared.heartbeat_dead());
         shared.unanswered_pings.store(4, Ordering::SeqCst);
         assert!(shared.heartbeat_dead());
-        /* At the policy's count the line is about to end; the state read in
-           between is still one the union allows (`missed < of`). */
         assert_eq!(shared.heartbeat_missed(), Some((3, 4)));
     }
 
-    /// A peer that never ponged and never answered a request either is a
-    /// dead line, not an ambiguous one: the roam that happens inside the
-    /// first interval, or a hop that swallows pings, still ends in a redial.
     #[test]
     fn unanswered_pings_beside_a_request_nobody_answered_are_a_dead_line_even_without_a_pong() {
         let shared = LineShared::new(HeartbeatPolicy { interval: Duration::from_secs(5), misses_before_dead: 4 }, LineDeadlines::DEFAULT);
@@ -946,7 +836,6 @@ mod tests {
         assert!(!shared.heartbeat_dead(), "the peer speaking again clears the timeout's evidence");
     }
 
-    /// Poison a mutex the way a panic mid-update would.
     fn poison<T: Send + 'static>(mutex: &Mutex<T>) {
         let poisoned = std::thread::scope(|scope| {
             scope
@@ -969,7 +858,6 @@ mod tests {
         locked(&shared.pending).insert(7, Pending { head: Some(head), body: None });
         poison(&shared.pending);
 
-        // Control frames, cleanup and the line's end all take the lock again.
         hear(&shared, &out, r#"{"t":"end","id":7}"#);
         assert!(locked(&shared.pending).get(&7).is_none());
         stop_answer(&shared, &out, 7);
@@ -981,7 +869,6 @@ mod tests {
     fn a_flight_admitted_between_two_ends_is_failed_with_the_first_reason() {
         let shared = shared();
         shared.ended(4400, "the seal failed: counter exhausted".into());
-        // The writer ended the line; the reader has not seen the close yet.
         let (head, head_rx) = oneshot::channel();
         locked(&shared.pending).insert(2, Pending { head: Some(head), body: None });
 
@@ -1016,7 +903,6 @@ mod tests {
         }
     }
 
-    /// The control heads both ends read, from the table `seal-framing.test.ts` reads too.
     #[test]
     fn control_heads_match_the_cross_language_vectors() {
         let cases: serde_json::Value =

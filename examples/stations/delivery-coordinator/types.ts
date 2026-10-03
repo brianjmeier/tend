@@ -9,7 +9,6 @@ export type WorkSubmission = {
   submissionId: string
   summary: string
   changedPaths: string[]
-  /** Authored claims/references, not proof that Tend executed these checks. */
   evidence: string[]
 }
 export type ReviewDecision = {

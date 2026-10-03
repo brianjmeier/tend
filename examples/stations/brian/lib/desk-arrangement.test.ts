@@ -1,7 +1,3 @@
-/**
- * The desk's memory, on its own (DK-08): one value, and what happens to a
- * remembered desk this one cannot stand up again.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -16,7 +12,6 @@ import {
   type DeskCapacity,
 } from "./desk-arrangement"
 
-/** A desk that can hold everything — the ordinary Worker. */
 const whole: DeskCapacity = { files: true, board: true, chat: true }
 
 const roundTrip = (arrangement: DeskArrangement, capacity: DeskCapacity = whole) =>
@@ -28,7 +23,6 @@ describe("what a Worker opens on", () => {
     expect(arrangement.opened).toEqual(["chat"])
     expect(arrangement.file).toBeUndefined()
     expect(arrangement.layout.tucked).toEqual([])
-    /* Nothing was lost: there was nothing to lose. */
     expect(dropped).toEqual([])
     expect(arrangement).toEqual(FIRST_DESK)
   })
@@ -45,8 +39,6 @@ describe("one value, not two", () => {
   test("the regions stand Files | Board | Chat whichever order they were opened in (Brian, 2026-09-11)", () => {
     const files = openInArrangement(FIRST_DESK, "files")
     expect(openInArrangement(files, "board").opened).toEqual(["files", "board", "chat"])
-    /* The board opened first used to stand left of the file region and be
-       remembered that way for good; the order is the desk's, not the hand's. */
     const board = openInArrangement(FIRST_DESK, "board")
     expect(openInArrangement(board, "files").opened).toEqual(["files", "board", "chat"])
   })
@@ -55,16 +47,12 @@ describe("one value, not two", () => {
     const desk = openInArrangement(openInArrangement(FIRST_DESK, "board"), "terminal")
     expect(openInArrangement(desk, "notes").opened).toEqual(["board", "terminal", "notes", "chat"])
     expect(openInArrangement(desk, "files").opened).toEqual(["files", "board", "terminal", "chat"])
-    /* No conversation standing — a desk of regions only — and the same
-       order holds without a right edge to hold it. */
     const bare: DeskArrangement = { opened: ["board"], layout: { sizes: { board: 4 }, tucked: [] } }
     expect(openInArrangement(openInArrangement(bare, "terminal"), "files").opened).toEqual(["files", "board", "terminal"])
   })
 
   test("a settled layout cannot carry a region the desk does not hold", () => {
     const desk = openInArrangement(FIRST_DESK, "files")
-    /* The row settles on a layout naming a region that left the desk — the
-       one value prunes it rather than writing down two lists that disagree. */
     const settled = settleLayout(desk, {
       sizes: { chat: 1, files: 2, board: 9 },
       tucked: ["board", "files"],
@@ -110,8 +98,6 @@ describe("closing the tab and coming back", () => {
   })
 
   test("the order is the desk's, not the memory's: a remembered Board | Files | Chat opens Files | Board | Chat, sizes kept", () => {
-    /* A desk an earlier build left with the board first — the order it was
-       opened in, not a person's choice — is repaired on load, no migration. */
     const left: DeskArrangement = {
       opened: ["board", "files", "chat"],
       layout: { sizes: { chat: 3, files: 7, board: 2 }, tucked: ["board"] },
@@ -119,7 +105,6 @@ describe("closing the tab and coming back", () => {
     const repaired = roundTrip(left).arrangement
     expect(repaired.opened).toEqual(["files", "board", "chat"])
     expect(repaired.layout).toEqual({ sizes: { chat: 3, files: 7, board: 2 }, tucked: ["board"] })
-    /* Likewise one written with the conversation first. */
     const appended: DeskArrangement = {
       opened: ["chat", "files", "board"],
       layout: { sizes: { chat: 3, files: 6, board: 4 }, tucked: ["board"] },
@@ -207,8 +192,6 @@ describe("a remembered desk that cannot be stood up opens on what it can", () =>
       whole,
       FIRST_DESK,
     )
-    /* The duplicate and the non-string went silently; the shares that were
-       not shares fell back to the ones the desk was designed at. */
     expect(arrangement.opened).toEqual(["files", "chat"])
     expect(arrangement.layout).toEqual({ sizes: { chat: 3, files: 6 }, tucked: [] })
     expect(arrangement.file).toBeUndefined()

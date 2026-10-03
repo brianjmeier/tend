@@ -1,11 +1,3 @@
-/**
- * The shared DOM harness under bun:test. A failing matcher prints the node
- * it received; without a bound inspection a happy-dom node prints its
- * whole graph (parent → document → window → …), hundreds of megabytes that
- * take seconds to build — inside `waitFor`, whose every poll fails until
- * the DOM settles, that is the difference between a test that passes and
- * one that exhausts its timeout with the event loop blocked.
- */
 
 import "./test-dom"
 import { setCoarsePointer, setScreenWidth } from "./test-dom"
@@ -54,10 +46,6 @@ describe("a failing matcher's picture of a DOM node", () => {
   })
 })
 
-/* The window `setScreenWidth` drives is the one every renderer reads:
-   `globalThis.window` — so a second bootstrap in the same process (an
-   example's own copy, a preload) reuses it rather than standing up a
-   window the assertions cannot see. */
 test("setScreenWidth acts on the global window the kit reads", () => {
   setScreenWidth(390)
   expect(globalThis.window.matchMedia("(max-width: 500px)").matches).toBe(true)

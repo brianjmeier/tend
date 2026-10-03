@@ -1,4 +1,3 @@
-/** Pure block parsing for the deliberately small chat Markdown dialect. */
 
 export type TableAlignment = "left" | "center" | "right" | null
 
@@ -158,8 +157,6 @@ export const parseMarkdownBlocks = (markdown: string): MarkdownBlock[] => {
       continue
     }
     const body: string[] = []
-    /* Guarantee progress: the first line is consumed unconditionally, so a
-       line no branch claims (e.g. "```js extra") can never stall the loop. */
     body.push(line)
     index += 1
     while (index < lines.length) {

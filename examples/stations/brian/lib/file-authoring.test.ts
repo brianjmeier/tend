@@ -2,7 +2,6 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
-// Use the same personal import as desk-backend, through its owned symlink.
 import { isVerifiedPlatform, openRoots } from './file-authoring/rooted-read'
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
@@ -19,8 +18,6 @@ for (const code of ['EIO', 'EBADF', 'ENAMETOOLONG', 'EINTR', 'EAGAIN'] as const)
     let calls = 0
     let fail = true
     const roots = openRoots({ work: directory }, { readDirectoryEntry(read) {
-      // Three records include at least one real entry, so returning that
-      // collected prefix as a successful listing would lose visible files.
       if (++calls === 4 && fail) return constants.errno[code]
       return read()
     } })

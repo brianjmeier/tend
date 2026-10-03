@@ -1,38 +1,4 @@
-/**
- * gcloud sign-in for a Worker, with the person's hand on the code and the
- * agent's hand off it. Two pi tools ride the Worker's program as an
- * extension file beside pi (`--extension`), on the machine the Worker runs
- * on — which is where gcloud runs:
- *
- * - `ask_gcloud_auth {mode, scope}` — a confirm dialog puts the agent's
- *   scope in front of the person (Allow / Deny on the row, Yes / No on the
- *   desk). Deny answers the agent in one sentence and the run continues.
- *   Allow starts `gcloud auth [application-default] login
- *   --no-launch-browser`, reads the sign-in address off gcloud's output,
- *   and asks a SECRET input wearing that address: Tend opens it once on
- *   the device that pressed Allow, and draws a masked field. The pasted
- *   code goes down gcloud's stdin and nowhere else; the agent is told
- *   "authenticated as …" or "not authenticated", never the code. A code
- *   gcloud refuses starts gcloud over and asks again; Esc on the field
- *   (a cancelled dialog) stops. No timeout of Tend's own.
- * - `ask_gcloud_revoke {mode}` — confirms, then `gcloud auth revoke` or
- *   `gcloud auth application-default revoke --quiet`.
- *
- * The tools are named `ask_…` so Tend ties their dialogs to the running
- * tool the way it ties pi-ask-user's (the asker rule), and the dialog ends
- * with the tool. The prompt guidelines on the tool are the agent's
- * instruction: name the scope so plainly that the person and their permission
- * reviewer (which reads the transcript, where the call's `scope` lands)
- * know exactly what the access is for; do that and only that; revoke.
- *
- * The extension imports nothing: pi loads it from a launch file and the
- * bundler has no text loader, so it lives here as a source string (no
- * backticks or dollar-braces inside — it is a template literal).
- */
 
-/** The envelope Tend's protocol folds into a secret ask
- *  (`secretAskPlaceholder` in packages/protocol). Spelled here by hand, and
- *  pinned to the protocol's by the test. */
 export const GCLOUD_AUTH_EXTENSION_SOURCE = `
 import { spawn } from "node:child_process";
 

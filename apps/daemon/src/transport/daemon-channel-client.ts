@@ -1,6 +1,5 @@
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType } from "../../../../packages/protocol/src/stream-objects"
-/** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
@@ -59,12 +58,7 @@ export type DaemonChannelClient = {
     input: Record<string, unknown>,
     options?: {
       readonly signal?: AbortSignal
-      /** A call whose far-side work outlives the flat unary deadline — a
-       *  parked wait, a lifecycle hook, a spawn's probe, compaction, an
-       *  action, an upload — names its own bound (remote-routing.ts). */
       readonly deadlineMs?: number
-      /** Verified by the reading daemon and accepted by the hosting daemon
-       *  only for an action crossing their trusted channel. */
       readonly forwardedAgent?: ForwardedAgent
       readonly publicationCredential?: string
       readonly maximumResponseBytes?: number
@@ -76,10 +70,6 @@ export type DaemonChannelClient = {
     fingerprint: string,
     options?: { readonly signal?: AbortSignal },
   ): Promise<string>
-  /** One conversation's NDJSON stream, as raw bytes — a pure relay for the
-   *  reading daemon's proxy arm (chat-surface S10). The hello, epoch, and
-   *  revisions inside are the HOSTING daemon's; nothing here reads them.
-   *  Long-lived on purpose: the caller cancels the stream to hang up. */
   openConversationStream(
     sessionId: string,
     scope: DaemonScope,
@@ -96,11 +86,8 @@ export type DaemonChannelClient = {
 }
 
 class ProtocolRefusal extends Error {}
-/** A well-formed hello from a daemon of another build: skew, not corruption. */
 class BuildSkewRefusal extends ProtocolRefusal {}
 
-/** Distinguishes an accepted channel that could not be released from the
- * ordinary AbortError used to close a healthy stream during shutdown. */
 export class DaemonStreamCleanupError extends Error {}
 
 const refuse: (message?: string) => never = (message = "refused") => {
@@ -196,8 +183,6 @@ const SESSION_KEYS = [
 
 const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
-  /* `conversation` (absent = terminal) and the clocks / parent are the
-     optional session keys. */
   const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs", "unlisted"].filter((key) =>
     Object.hasOwn(value, key),
   )
@@ -224,8 +209,6 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt) } : {}),
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId) } : {}),
-    /* A remote daemon's remembered desk crosses as it is: a string of a
-       bounded length, never parsed (DK-08). */
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: decode.expectTrue(record.unlisted, "unlisted") } : {}),
   }
@@ -330,8 +313,6 @@ const decodeStation = (value: unknown): WireStation => {
   }
 }
 
-/** The state document's own decoder throws a plain Error; between daemons
- *  every fault is the one protocol refusal. */
 const decodeActions = (value: unknown): WireStation["actions"] => {
   try {
     return decodeStationActions(value, "station.actions")
@@ -342,10 +323,6 @@ const decodeActions = (value: unknown): WireStation["actions"] => {
 
 const decodeSnapshot = (value: unknown): WireSnapshot => {
   if (!isRecord(value)) refuse()
-  /* A hosting daemon's composer recents are its own and dropped — the
-     recents are the reader's. A hosting daemon built before the Inbox feed
-     was removed still sends its `inbox`; it is dropped unread rather than
-     refusing that daemon's whole snapshot. */
   const { inbox: _retiredInbox, composer: _composer, ...envelope } = value
   const record = exact(envelope, ["revision", "stations"])
   if (
@@ -368,7 +345,6 @@ const namePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/
 const sessionPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
-// Activation may evaluate and build a view through two bounded discovery jobs.
 const HOST_ACTIVATION_TIMEOUT_MS = 5 * 60_000
 const INDEPENDENT_DEADLINES_TO_PROBE = 3
 const BULK_DEADLINES_TO_RETIRE = 2
@@ -379,35 +355,19 @@ export const createDaemonChannelClient = (options: {
   readonly socketPath: string
   readonly machineId: string
   readonly fetch?: UnixFetch
-  /** Decode admission; production uses the shared budget, tests can fill a
-   *  smaller one to prove the remote stream's backpressure path. */
   readonly streamObjectBudget?: StreamObjectBudget
   readonly requestTimeoutMs?: number
-  /** Silence bound for the board stream. The wire sends only on change, so
-   *  quiet is healthy — but a half-dead forwarded tunnel is silent forever
-   *  and would otherwise freeze the reader without any close event. */
   readonly idleReadTimeoutMs?: number
-  /** A forwarded transport failed independently of caller cancellation. The
-   *  SSH owner uses this proof to retire a master whose process may still be
-   *  alive while its data path is wedged. */
   readonly transportFailure?: {
     snapshot(): number
     report(generation: number): void
   }
-  /** Where a fault or a refusal is spoken, once per streak; the daemon log
-   *  unless the owner hands in its own. */
   readonly report?: Report
-  /** The clock every request deadline and idle bound runs on; the wall
-   *  clock unless a test hands in its own. */
   readonly timers?: Timers
-  /** Clock for the short window of independent deadline evidence. */
   readonly now?: () => number
-  /** A lane carrying one kind of call retires its generation after this many
-   *  consecutive deadlines, without the distinct-path probe. */
   readonly deadlinesToRetire?: number
   readonly bulk?: {
     readonly socketPath: string
-    /** Opens the lane and holds it until the returned release. */
     open(): Promise<() => void>
     readonly transportFailure?: {
       snapshot(): number
@@ -434,16 +394,12 @@ export const createDaemonChannelClient = (options: {
       }),
     }
   })()
-  /** The stable refusal, carrying why: the connection state the desk shows
-   *  names the reason, and the cause rides for the log. */
   const unavailable = (reason?: ConnectionFailureReason, cause?: unknown): MachineUnavailable =>
     new MachineUnavailable({
       machineId: options.machineId,
       ...(reason === undefined ? {} : { reason }),
       ...(cause === undefined ? {} : { cause }),
     })
-  /** A protocol refusal as the stable refusal: skew when the hello named
-   *  another build, refused otherwise; each streak is logged once. */
   const refused = (error: ProtocolRefusal, path: string): MachineUnavailable => {
     const skew = error instanceof BuildSkewRefusal
     noteRefusal(
@@ -457,18 +413,9 @@ export const createDaemonChannelClient = (options: {
     try {
       options.transportFailure?.report(generation)
     } catch {
-      /* Diagnosis must never replace the channel's stable refusal. */
     }
   }
-  /* The speakable "machine unreachable" collapse is the contract, but the
-     underlying fault (refusal, reset, bug) must stay observable. Log the
-     first failure of a streak only: a machine that is simply down would
-     otherwise spam on every poll. */
   let lastLoggedFault: string | undefined
-  /* Refusals keep their own streak: a refused stream still opened its
-     socket, so the transport streak alone would log every retry. The
-     streak ends when the peer speaks well again — an accepted answer or a
-     delivered snapshot. */
   let lastLoggedRefusal: string | undefined
   const noteFault = (line: string, error: unknown): void => {
     if (line === lastLoggedFault) return
@@ -514,8 +461,6 @@ export const createDaemonChannelClient = (options: {
       lastLoggedFault = undefined
       return response
     } catch (error) {
-      // Our own request deadline proves only that this response was slow.
-      // Retiring the shared SSH master here drops unrelated live streams.
       if (!init.signal?.aborted) {
         reportTransportFailure(transportGeneration)
       }
@@ -557,9 +502,6 @@ export const createDaemonChannelClient = (options: {
       return body
     } catch (error) {
       if (error instanceof DaemonStreamCleanupError) throw error
-      /* Headers arriving does not prove the forwarded path survived through
-         the body. A reset retires the exact master used; a request deadline
-         or caller cancellation is not transport evidence. */
       if (!signal.aborted) reportTransportFailure(transportGeneration)
       else if (signal.reason === CHANNEL_DEADLINE && path !== undefined) await observeUnaryDeadline(path, transportGeneration, callerSignal)
       throw unavailable(signal.reason === CHANNEL_DEADLINE ? "deadline" : "transport", error)
@@ -619,8 +561,6 @@ export const createDaemonChannelClient = (options: {
     try {
       await bounded(signal, async probeSignal => {
         const response = await fetchUnix("http://tend.local/v1/health", { unix: options.socketPath, signal: probeSignal })
-        // A complete HTTP answer proves that this forward carried a round trip.
-        // An application refusal is not a reason to restart its SSH master.
         await responseText(response, probeSignal, 4 * 1024)
       })
       return true
@@ -663,8 +603,6 @@ export const createDaemonChannelClient = (options: {
       await running.promise
       if (deadlineEvidence !== evidence || callerSignal?.aborted || options.transportFailure?.snapshot() !== generation) return
     }
-    // The first failed call owns the probe through its actual completion;
-    // concurrent failures join that promise instead of starting extra work.
     const completed = Promise.withResolvers<void>()
     const probe: DeadlineProbe = { generation, controller: new AbortController(), promise: completed.promise }
     const epoch = successEpoch
@@ -793,8 +731,6 @@ export const createDaemonChannelClient = (options: {
             answer = encodedObject ? await decodeStreamObjectText(body, { timers }) : JSON.parse(body)
           } catch (error) {
             if (error instanceof StreamObjectError) throw new StreamObjectError(error.code, "The remote daemon refused the encoded answer.")
-            /* A complete malformed answer is a protocol refusal, not proof
-               that the shared SSH transport broke underneath the request. */
             throw unavailable()
           }
           if (response.status === 200) { lastLoggedRefusal = undefined; return answer }
@@ -862,14 +798,13 @@ export const createDaemonChannelClient = (options: {
       let ended = false
       let output: ReadableStreamDefaultController<Uint8Array> | undefined
       const closeOutput = () => {
-        try { output?.close() } catch { /* already cancelled */ }
+        try { output?.close() } catch {  }
       }
       const owner = parent.child(() => {
         abort.abort()
         void owner.close().then(closeOutput, closeOutput)
       })
       owner.own(async () => {
-        // Header acquisition retains custody even when foreign fetch ignores abort.
         await acquired.promise
         try {
           if (upstream === undefined) return
@@ -885,15 +820,12 @@ export const createDaemonChannelClient = (options: {
           upstream?.releaseLock()
         }
       })
-      // Only headers have a deadline; the accepted stream keeps this abort signal.
       const path = `/v1/sessions/${sessionId}/conversation/stream`
       try {
         const answering = request(path, { signal: abort.signal }, transportGeneration, undefined, false)
         const response = await withDeadline(answering, {
           ms: requestTimeoutMs,
           timers,
-          /* The abort makes the fetch itself reject through `request` as a
-             deadline; that settlement is adopted rather than left unobserved. */
           expired: () => { abort.abort(CHANNEL_DEADLINE); return answering },
         })
         upstream = response.body?.getReader()
@@ -910,9 +842,6 @@ export const createDaemonChannelClient = (options: {
             let result: Awaited<ReturnType<typeof reader.read>>
             let silent = false
             try {
-              /* The hosting daemon says "still here" every minute on a quiet
-                 conversation; silence past the idle bound is a dead tunnel,
-                 not a quiet one. */
               const reading = reader.read()
               pendingRead = reading
               result = await withDeadline(reading, {
@@ -926,8 +855,6 @@ export const createDaemonChannelClient = (options: {
               })
             } catch (error) {
               sourceFailure = { error }
-              /* A source that failed has ended; a silent one is still open
-                 and is cancelled by the owner's drain. */
               ended = !silent
               if (!abort.signal.aborted) reportTransportFailure(transportGeneration)
               await owner.close()
@@ -942,7 +869,6 @@ export const createDaemonChannelClient = (options: {
         })
       } catch (error) {
         acquired.resolve()
-        // The stable refusal is primary; a failed drain remains on its owner/root.
         await owner.close().catch(() => undefined)
         throw error
       }
@@ -952,9 +878,6 @@ export const createDaemonChannelClient = (options: {
       let closeReason: "backpressure" | undefined
       const transportGeneration = options.transportFailure?.snapshot()
       try {
-        /* The header fetch is bounded like a unary call: a tunnel that
-           accepts the connect and never answers used to park the machine
-           forever, with `failedOpens` never counting the open that failed. */
         const headers = new AbortController()
         const headerSignal = handlers.signal === undefined
           ? headers.signal
@@ -995,17 +918,11 @@ export const createDaemonChannelClient = (options: {
           const receive = async (value: unknown): Promise<void> => {
             const line = envelope.next(value)
             if (line.type === "keepalive") {
-              /* A quiet stream saying it is still there. */
               if (!hasExactKeys(line.record, STREAM_ENVELOPE_KEYS)) refuse()
               return
             }
             if (line.type === "hello") {
               const identity = envelope.hello(line)
-              /* Same or newer by order (CS-04): the provisioner upgrades an
-                 older daemon before a stream is ever opened, so an older or
-                 nonsensical hello here is a daemon this build must not
-                 read. A newer one is adopted; if its snapshot then proves
-                 undecodable, the skew surfaces below as the refusal. */
               if (identity.buildId !== TEND_BUILD_ID) {
                 const relation = relateBuilds(TEND_BUILD_ID, identity.buildId)
                 if (relation !== "same" && relation !== "remote-newer") {
@@ -1034,8 +951,6 @@ export const createDaemonChannelClient = (options: {
             refuse()
           }
 
-          /* One read, under the silence bound. Expiry refuses with the same
-             protocol refusal any other fault would raise. */
           const readChunk = async () => {
             pendingRead = reader.read().catch((error: unknown) => {
               if (!handlers.signal?.aborted) {
@@ -1048,9 +963,6 @@ export const createDaemonChannelClient = (options: {
               timers,
               expired: () => {
                 reportTransportFailure(transportGeneration)
-                /* Silence is a deadline, not a refusal: the state the desk
-                   shows must say the connection went silent, as the
-                   conversation stream's idle bound already does. */
                 throw unavailable("deadline", new ProtocolRefusal("the board stream went silent past its idle bound"))
               },
             })
@@ -1098,10 +1010,6 @@ export const createDaemonChannelClient = (options: {
         decoder?.cancel()
         let cancellationFailure: { readonly error: unknown } | undefined
         try {
-          /* A completed or rejected protocol/handler must release its accepted
-             channel. Awaiting cancellation keeps that body inside the stream
-             owner; stable primary selection keeps cleanup from replacing the
-             protocol or handler failure that caused retirement. */
           await cancel()
         } catch (error) {
           cancellationFailure = { error }
@@ -1138,8 +1046,6 @@ export const createDaemonChannelClient = (options: {
         if (error instanceof DaemonStreamCleanupError) throw error
         if (error instanceof ProtocolRefusal) throw refused(error, "/v1/board/stream")
         if (error instanceof StreamObjectError) throw new StreamObjectError(error.code, "The remote daemon refused the stream object.")
-        /* An already-tagged unavailability passes through untouched;
-           anything else collapses into it. */
         if (isMachineUnavailable(error, options.machineId)) throw error
         throw unavailable("transport", error)
       } finally {

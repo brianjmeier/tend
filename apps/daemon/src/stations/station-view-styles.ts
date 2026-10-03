@@ -17,7 +17,6 @@ const themeText = themeCss as unknown as string
 const utilitiesText = utilitiesCss as unknown as string
 const designSystemText = designSystemCss as unknown as string
 const STYLE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx"])
-/** One sheet per station now (ledger 288), not one per stations root. */
 const MAXIMUM_CACHED_STYLESHEETS = 32
 
 export type StyleCandidateFile = {
@@ -27,15 +26,8 @@ export type StyleCandidateFile = {
   readonly relativePath: string
 }
 
-/**
- * Where a scan starts, and the directory the files it finds are named
- * against. The two differ so a station's own files are named from the
- * stations root — `delivery-workflow/tend.view.test.tsx`, the name a fault
- * can speak — while the scan itself descends no further than that station.
- */
 export type StyleScanRoot = {
   readonly directory: string
-  /** Defaults to the directory itself. */
   readonly base?: string
 }
 
@@ -55,7 +47,6 @@ const isMissingOrLinkCycle = (error: unknown): boolean => {
   return code === "ENOENT" || code === "ELOOP"
 }
 
-/** Reads every source file Tailwind may draw utility candidates from. */
 export const scanStyleCandidates = async (
   roots: readonly (string | StyleScanRoot)[],
 ): Promise<readonly StyleCandidateFile[]> => {
@@ -142,8 +133,6 @@ const fingerprintFor = (files: readonly StyleCandidateFile[]): string => {
   return fingerprint.digest("hex")
 }
 
-/** One entry per station (ledger 288), replaced when that station's own
- *  file-set fingerprint changes; a captured build keys by the fingerprint. */
 const stylesheetCache = new Map<
   string,
   { readonly css: string; readonly hash: string }
@@ -151,10 +140,6 @@ const stylesheetCache = new Map<
 
 type CompileStyles = typeof compile
 
-/** A bare `[property:value]` candidate names a CSS property before its
- *  first colon; one that opens a quote before it (`[moved(WIRE, "14:00")]`
- *  read out of a test) compiles to a declaration cut mid-string, and the
- *  reader then refuses the whole sheet. */
 const QUOTE_BEFORE_PROPERTY_COLON = /^\[[^:\]]*["'][^:\]]*:/
 const isMisnamedArbitraryProperty = (token: string): boolean =>
   QUOTE_BEFORE_PROPERTY_COLON.test(token)
@@ -171,7 +156,6 @@ const carriesDeclarationDelimiter = (token: string): boolean => {
     } else if (character === '"' || character === "'") {
       quote = character
     } else if (character === "(" && /(?:^|[^\w-])url$/i.test(token.slice(0, index))) {
-      // A data URL's semicolon is URL data, not a declaration separator.
       inUrl = true
     } else if (character === ")") {
       inUrl = false
@@ -182,12 +166,6 @@ const carriesDeclarationDelimiter = (token: string): boolean => {
   return false
 }
 
-/**
- * Every token Tailwind may read as a utility, with the file it was read
- * out of — so a sheet that breaks the contract names the file that carries
- * the class, not only the selector Tailwind compiled it into (ledger 288).
- * A token read from two files is credited to the first in scan order.
- */
 export const tailwindCandidatesFrom = (
   files: readonly StyleCandidateFile[],
 ): ReadonlyMap<string, StyleCandidateFile> => {
@@ -197,11 +175,6 @@ export const tailwindCandidatesFrom = (
     let token = ""
     let brackets = 0
     const flush = () => {
-      /* Unquoted, unescaped braces and semicolons outside URLs can break a
-         declaration; quoted content utilities remain valid. `[aClaim("x", { … })]` read
-         out of a test beside the view compiled to a rule whose unbalanced `{` made Chromium drop
-         every rule after it, `@container` included (the Worker desk stacked
-         at any width). */
       if (
         token.length > 0 &&
         !carriesDeclarationDelimiter(token) &&
@@ -213,14 +186,6 @@ export const tailwindCandidatesFrom = (
       token = ""
     }
     for (const character of content) {
-      /* A candidate never spans a line, so a line break both flushes and
-         clears the bracket depth. Without the clear the depth was counted
-         over the whole file, and ORDINARY CODE opened it: an array literal
-         (`const everyRegion: readonly DeskRegion[] = [`) held it open for
-         its whole body, so every class written inside was swallowed into
-         one unflushed token and none of them reached the sheet. The desk's
-         regions are written that way — 244 lines of them — which is why
-         its `@min-[480px]/files:*` layout never compiled (DK-10). */
       if (character === "\n") {
         flush()
         brackets = 0
@@ -228,9 +193,6 @@ export const tailwindCandidatesFrom = (
       }
       if (character === "[") brackets += 1
       if (character === "]" && brackets > 0) brackets -= 1
-      /* Inside an arbitrary value the quotes and spaces are the value's, so
-         the token runs on: `before:content-[';']` is one candidate, and a
-         declaration delimiter smuggled into one is rejected whole. */
       if (
         brackets === 0 &&
         (character === '"' ||
@@ -250,16 +212,6 @@ export const tailwindCandidatesFrom = (
   )
 }
 
-/**
- * A station's sheet is compiled from that station's own files (ledger 288),
- * never from the whole stations tree: a dead class in one view used to fail
- * EVERY station's reload, and the fault named a selector rather than a file.
- * The file-set is the one the docs name (docs/design-system.md): the
- * station's own source — its carried `.tend-ui/` inside it — the `lib/`
- * directory the stations share, and the authored `ui/` directory beside the
- * stations root. Files are named from the stations root, so `lib/rows.ts`
- * and `lib/worker-desk.tsx` say which file a fault came out of.
- */
 export const buildStationViewStyles = async (
   stationDirectory: string,
   compileStyles: CompileStyles = compile,
@@ -280,12 +232,9 @@ export const buildStationViewStyles = async (
   )
 }
 
-/** Captured builds supply their immutable candidates instead of scanning disk. */
 export const buildStationViewStylesFromCandidates = async (
   files: readonly StyleCandidateFile[],
   compileStyles: CompileStyles = compile,
-  /** The station this sheet belongs to; a captured build has none and keys
-   *  its one sheet by the fingerprint itself. */
   owner?: string,
 ): Promise<{ readonly css: string; readonly hash: string }> => {
   const hash = fingerprintFor(files)
@@ -297,14 +246,6 @@ export const buildStationViewStylesFromCandidates = async (
     return { css: cached.css, hash }
   }
 
-  /* The view's sheet is the app's own sheet compiled for the view's
-     candidates (ledger 241): design-system.css declares the cascade layers
-     and imports Tailwind's theme and utilities into them — an unlayered
-     view sheet would beat every layered rule of the app on any property,
-     whatever its specificity; inside one shared layer the order is
-     specificity, and the width variants (0,3,0) outrank a re-emitted bare
-     utility (0,1,0). The two imports are answered from the texts this
-     binary embeds (no node_modules at the far end). */
   const input = designSystemText
   const compiler = await compileStyles(input, {
     base: ".",
@@ -316,11 +257,6 @@ export const buildStationViewStylesFromCandidates = async (
   })
   const origins = tailwindCandidatesFrom(files)
   const css = withoutRootTokens(compiler.build([...origins.keys()]))
-  /* The contract is kept by the compiler, not only by a fixture test
-     (ledger 273): a sheet that would outrank or recolour the shell never
-     ships — the build fails with the reason, the way an unresolved import
-     does. The reason names the file the class was read out of when the
-     class can be traced back to one (ledger 288). */
   const fault = sheetFaultOf(css)
   if (fault !== null) {
     throw new Error(`the view's sheet ${describeSheetFault(fault, origins)}`)
@@ -335,8 +271,6 @@ export const buildStationViewStylesFromCandidates = async (
   return { css, hash }
 }
 
-/** Braces outside strings and comments open and close in step; a sheet
- *  that does not is cut short by the browser at the first stray one. */
 const bracesBalance = (css: string): boolean => {
   let depth = 0
   let quote: string | null = null
@@ -362,18 +296,9 @@ const bracesBalance = (css: string): boolean => {
   return depth === 0
 }
 
-/** The mark the width variants wear; a marked rule may weigh (0,3,0). */
 const WIDTH_MARK = /\[data-(phone|tablet)\]/
 const VARIANT_WEIGHT: Specificity = [0, 3, 0]
 
-/**
- * A class name that ends in a backslash, with a pseudo-class after it —
- * what `group-hover\\:flex` written inside a JavaScript string compiles to
- * (ledger 287). A backslash elsewhere in a class name is the author's own
- * (`[&_[data-x=\"a\"]]:hidden` compiles to a live rule); only this one
- * turns the variant the author wrote into a pseudo-class on a class that
- * nothing wears.
- */
 const holdsBackslashBeforePseudo = (selector: string): boolean => {
   let afterEscapedBackslash = false
   for (let at = 0; at < selector.length; at += 1) {
@@ -389,7 +314,6 @@ const holdsBackslashBeforePseudo = (selector: string): boolean => {
   return false
 }
 
-/** A fault and the selector it is charged to, when a rule carries it. */
 type SheetFault = {
   readonly reason: string
   readonly selector: string | null
@@ -408,12 +332,6 @@ const sheetFaultOf = (css: string): SheetFault | null => {
   for (const rule of rulesOf(css)) {
     if (rule.layer === null) return { reason: `carries an unlayered rule \`${rule.selector}\` (it would outrank every layered rule of the shell)`, selector: rule.selector }
     if (namesRoot(rule.selector)) return { reason: `carries a \`${rule.selector}\` token block (the shell's tokens are the shell's)`, selector: rule.selector }
-    /* `[&_.group-hover\\:flex]:flex` — an escaped class written inside a
-       JavaScript string — reaches the scanner with both backslashes, and
-       Tailwind compiles them to a backslash in the class name plus a
-       `:flex` pseudo-class: a (0,3,0) rule matching nothing the view
-       renders (ledger 287). The specificity check below would refuse it
-       too; this one says what went wrong. */
     if (holdsBackslashBeforePseudo(rule.selector)) return { reason: `carries \`${rule.selector}\` — a class name ending in a backslash before \`:\` (a \`\\\\:\` written inside a JavaScript string escapes the backslash, not the variant)`, selector: rule.selector }
     if (!WIDTH_MARK.test(rule.selector) && compareSpecificity(specificityOf(rule.selector), VARIANT_WEIGHT) >= 0) {
       return { reason: `carries \`${rule.selector}\` at specificity (${specificityOf(rule.selector).join(",")}) — at or above the shell's width variants (0,3,0)`, selector: rule.selector }
@@ -422,21 +340,9 @@ const sheetFaultOf = (css: string): SheetFault | null => {
   return null
 }
 
-/**
- * What a compiled view sheet may not carry (the ratchet's reader, run on
- * every build): `!important`, an unlayered rule, a rule outranking the
- * shell's width variants without their mark, a `:root` / `:host` block, a
- * class name ending in a backslash before a pseudo-class. Null when the
- * sheet keeps the contract.
- */
 export const viewSheetFault = (css: string): string | null =>
   sheetFaultOf(css)?.reason ?? null
 
-/**
- * The fault with the class and the file it was read out of, when the
- * offending rule can be traced back to one candidate (ledger 288: the
- * fault named a selector, and a selector is not a file anyone can open).
- */
 const describeSheetFault = (
   fault: SheetFault,
   origins: ReadonlyMap<string, StyleCandidateFile>,
@@ -451,8 +357,6 @@ const describeSheetFault = (
   return fault.reason
 }
 
-/** Every class name a selector carries, unescaped back to the class the
- *  source wrote — `.\!hidden` is the candidate `!hidden`. */
 const classNamesOf = (selector: string): readonly string[] => {
   const names: string[] = []
   for (let at = 0; at < selector.length; at += 1) {
@@ -477,8 +381,6 @@ const classNamesOf = (selector: string): readonly string[] => {
   return names
 }
 
-/** The selector of the rule whose body holds `at` — the `!important` fault
- *  is found in a declaration, and the class it belongs to is its rule's. */
 const ruleHeadBefore = (css: string, at: number): string | null => {
   if (at < 0) return null
   const open = css.lastIndexOf("{", at)
@@ -496,14 +398,6 @@ const ruleHeadBefore = (css: string, at: number): string | null => {
   return head.length === 0 || head.startsWith("@") ? null : head
 }
 
-/**
- * A view's sheet never redefines the app's tokens (ledger 188): the compile
- * includes design-system.css for its utilities, but the `:root` / `:host`
- * token blocks Tailwind emits from `@theme` would be ADOPTED document-wide
- * and recolour the whole shell with whatever tend the station was compiled
- * against. Every rule whose selector names `:root` or `:host` is dropped —
- * the document's own design-system.css defines the tokens once.
- */
 export const withoutRootTokens = (css: string): string => {
   let out = ""
   let index = 0
@@ -513,10 +407,6 @@ export const withoutRootTokens = (css: string): string => {
       out += css.slice(index)
       break
     }
-    /* The run may open with the closing braces of what came before; the
-       selector proper starts after the last of them. A `}` written inside a
-       comment is prose, not a brace: the run is read without its comments
-       (ledger 250). */
     const run = withoutComments(css.slice(index, open))
     const close = matchingBrace(css, open)
     const head = run.slice(run.lastIndexOf("}") + 1)
@@ -525,15 +415,11 @@ export const withoutRootTokens = (css: string): string => {
       index = close + 1
       continue
     }
-    /* The document's own base resets and faces are the app sheet's: a view
-       sheet re-emitting `body { … }` or `@font-face` adds nothing but
-       weight (and a second `:root[data-phone]` rule). */
     if (/^\s*@(layer\s+base\b|font-face\b)/.test(head)) {
       out += run.slice(0, run.lastIndexOf("}") + 1)
       index = close + 1
       continue
     }
-    /* An at-rule block (@layer, @media) is walked inside, not skipped. */
     if (/^\s*@(layer|media|supports|container)\b/.test(head)) {
       out += run + "{"
       index = open + 1
@@ -547,13 +433,6 @@ export const withoutRootTokens = (css: string): string => {
 
 const withoutComments = (css: string): string => css.replaceAll(/\/\*[\s\S]*?\*\//g, "")
 
-/**
- * Whether a selector list addresses the root element itself — `:root`,
- * `:host`, `:root[data-appearance="dark"]`, `:root, :host` — as opposed to
- * a descendant rule that merely mentions it, like a width variant's
- * `.touch\:h-11:is(:root[data-phone] *, :root[data-tablet] *)` (ledger 241:
- * those must survive; the old `[\s,]:root` test dropped them).
- */
 const namesRoot = (selectorList: string): boolean => {
   const members: string[] = []
   let depth = 0
@@ -574,8 +453,6 @@ const namesRoot = (selectorList: string): boolean => {
   members.push(selectorList.slice(start))
   return members.some((member) => {
     const compound = member.trim()
-    /* A single compound (no combinator at the top level) whose subject is
-       the root: the pseudo-class first, qualifiers after it. */
     if (!/^:(root|host)\b/.test(compound)) return false
     let inner = 0
     for (const character of compound) {
@@ -587,13 +464,9 @@ const namesRoot = (selectorList: string): boolean => {
   })
 }
 
-/** The next `{` at or after `from` that opens a block — not one quoted in
- *  a string or written in a comment. */
 const nextBrace = (css: string, from: number): number => {
   for (let at = from; at < css.length; at += 1) {
     const character = css[at]
-    /* A backslash escapes the next character anywhere — `\{` and `\"` in
-       an escaped class name are letters (ledger 273). */
     if (character === "\\") {
       at += 1
       continue
@@ -614,8 +487,6 @@ const nextBrace = (css: string, from: number): number => {
   return -1
 }
 
-/** The closing brace of the block opening at `open`; braces inside quoted
- *  strings (`content: "{"`) and comments do not count. */
 const matchingBrace = (css: string, open: number): number => {
   let depth = 0
   for (let at = open; at < css.length; at += 1) {
@@ -648,7 +519,6 @@ const javascriptString = (value: string): string =>
     .replaceAll("\u2028", "\\u2028")
     .replaceAll("\u2029", "\\u2029")
 
-/** Browser-side registration prepended to each station view module. */
 export const stationViewStylesSnippet = (css: string, hash: string): string =>
   [
     "{",

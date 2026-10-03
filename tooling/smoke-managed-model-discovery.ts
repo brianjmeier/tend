@@ -1,8 +1,5 @@
 import { hostProcessGroupSignals } from "../apps/daemon/src/conversations/process-groups"
 import { realTimers } from "../packages/protocol/src/timers"
-/** Manual, credential-free protocol smoke for the installed CLIs. Run with
- * `bun tooling/smoke-managed-model-discovery.ts`. It uses a disposable home,
- * config, data and cache; it never prints model output or provider errors. */
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

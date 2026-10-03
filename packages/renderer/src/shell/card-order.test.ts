@@ -43,8 +43,6 @@ describe("the order, as a sort", () => {
 })
 
 describe("the same sort inside a drawn section", () => {
-  /* A row the order may not move answers no key: the station placed it, and
-     a person dragging their session cards does not get to move it. */
   type Row = { readonly session?: string; readonly object?: string }
   const keyOf = (row: Row) => row.session
   const rows: readonly Row[] = [
@@ -111,7 +109,6 @@ describe("the standing a region's cards keep", () => {
         ["a", "b"],
       ),
     ).toEqual(["a", "new", "b"])
-    /* Two of them keep the order they were drawn in. */
     expect(
       rememberedCardOrder(
         [awake("a"), resting("b"), awake("first"), awake("second")],
@@ -124,7 +121,6 @@ describe("the standing a region's cards keep", () => {
     expect(
       rememberedCardOrder([awake("a"), resting("b"), resting("new")], ["a", "b"]),
     ).toEqual(["a", "b", "new"])
-    /* Even when the cards it joins are all awake. */
     expect(
       rememberedCardOrder([awake("a"), awake("b"), resting("new")], ["a", "b"]),
     ).toEqual(["a", "b", "new"])

@@ -1,4 +1,3 @@
-/** Matched, isolated resource observations. See runtime-resources.md. */
 import { createHash } from "node:crypto"
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { createConnection, createServer, type Server, type Socket } from "node:net"
@@ -23,10 +22,6 @@ type Resources = {
   readers: number
 }
 const workloads: Workload[] = ["ssh", "streams", "publication"]
-// Short Unix paths are part of OpenSSH's real endpoint contract, so every
-// fixture endpoint lives under the platform's private temporary root: macOS
-// resolves /tmp to /private/tmp, Linux keeps /tmp. Each worker owns one unique
-// 0700 directory there; a transport child refuses any endpoint outside it.
 const privateRoot = process.platform === "darwin" ? "/private/tmp" : "/tmp"
 const fixturePrefix = `${privateRoot}/trr-`
 const nativeLsof = ["/usr/sbin/lsof", "/usr/bin/lsof"].find(path => Bun.file(path).size > 0) ?? Bun.which("lsof")
@@ -119,10 +114,6 @@ function observer() {
     const value = sample()
     retirements.push(value)
     invariant(Object.entries(value).filter(([kind]) => kind !== "readers").every(([, count]) => count === 0), `Live resources remain: ${JSON.stringify(value)}`)
-    // Record an EOF reader whose lock the owner failed to release, then drop
-    // observer references for both sources. Retaining the streams here would
-    // manufacture a heap leak in the measuring tool. The nonzero observation
-    // still fails the source's retirement proof and its worker exit status.
     streams.clear()
   }
   return { live, peak, totals, add, track, timers, streams, get retirements() { return retirements }, resetRetirements: () => { retirements = [] }, sample, drained }
@@ -130,8 +121,6 @@ function observer() {
 type Observer = ReturnType<typeof observer>
 type Modules = Awaited<ReturnType<typeof loadModules>>
 async function loadModules(root: string) {
-  // All executable owner imports resolve from the manifest's source. The type
-  // imports above erase; they do not load today's worktree into a baseline.
   const load = (path: string) => import(pathToFileURL(join(root, "apps/daemon/src", path)).href)
   const [runtime, ssh, frames, door, seal, client, writer, presence, projections, files] = await Promise.all([
     load("runtime/daemon-runtime.ts"), load("machines/machine-ssh.ts"), load("transport/answer-frames.ts"),
@@ -155,8 +144,6 @@ async function transportChild(path: string) {
     for (const peer of peers) peer.destroy()
     await Promise.all(forwards.map(closeServer))
     await closeServer(server)
-    // OpenSSH removes its control endpoint on exit. The local stand-in owns
-    // that same endpoint and performs the same filesystem release explicitly.
     await Promise.all([path, ...forwardPaths].map(path => rm(path, { force: true })))
   })()
   const server = createServer(socket => {
@@ -327,8 +314,6 @@ async function streamCycle(modules: Modules, directory: string, observe: Observe
     bounded(carrierClosed.promise, "Server carrier close"),
   ])
   const owners = await Promise.allSettled([Promise.resolve(door?.close()), runtime.dispose()])
-  // Match the existing gateway adapter's two 20ms native close-event windows.
-  // Counters are observations; only server.stop's fulfillment certifies stop.
   await Bun.sleep(40)
   const native = await Promise.allSettled([bounded(stopTransport(), "Native clean-client-disconnected stop", 1_000)])
   const errors = [...new Set([
@@ -372,8 +357,6 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
       return () => { if (stopped) return; stopped = true; stop(); observe.add("subscriptions", -1) }
     },
   }
-  /* The board's own subscriber: every committed document is projected as the
-     snapshot a renderer would read. */
   const snapshots = modules.projections.createStateSnapshotSource(trackedWriter)
   let projected: { stations: Array<{ id: string }> } | undefined
   const stopSnapshots = snapshots.subscribe((snapshot: { stations: Array<{ id: string }> }) => { projected = snapshot })
@@ -410,7 +393,6 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
 
 async function sample(observe: Observer) {
   const memory = process.memoryUsage()
-  // A missing lsof is an unavailable observation, never a zero descriptor count.
   const [descriptors, stderr, exit] = nativeLsof === null
     ? ["", "lsof is not installed; native descriptor counts are unavailable.", null]
     : await (async () => {
@@ -498,8 +480,6 @@ async function worker(manifestPath: string, workload: Workload, out: string, cyc
   }
 }
 
-// Bind a frozen source tree: every regular file's hash and mode plus the
-// recorded head. The frozen root shares only its installed dependencies.
 async function writeManifest(frozenSource: string, out: string, head?: string) {
   const root = await realpath(frozenSource)
   const files: Manifest["files"] = {}

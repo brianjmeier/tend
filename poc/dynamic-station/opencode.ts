@@ -1,9 +1,3 @@
-/**
- * The OpenCode Go endpoint, spoken plainly: one session id for the life of
- * the process, a descriptive agent, and every knob a model might or might
- * not accept kept in one place so a 400 teaches the table in `models.ts`
- * instead of the caller.
- */
 
 import type { Usage } from "./decider"
 

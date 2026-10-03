@@ -22,15 +22,11 @@ test("every letter must appear in order; a query with none left over matches not
 })
 
 test("word starts, runs of letters and the file's own name read best", () => {
-  /* `wd` lands on Worker-Desk's initials rather than on stray letters. */
   expect(rank("wd")[0]).toBe("examples/stations/brian/lib/worker-desk.tsx")
   expect(rank("wdtest")[0]).toBe("examples/stations/brian/lib/worker-desk.test.tsx")
   expect(rank("deskback")[0]).toBe("examples/stations/brian/lib/desk-backend.ts")
-  /* A run of letters beats the same letters scattered. */
   expect(rank("overlay")[0]).toBe("packages/kit/src/overlays.tsx")
-  /* Letters in the file's name beat the same letters in its folders. */
   expect(rank("editor")[0]).toBe("packages/kit/src/file-editor.tsx")
-  /* And the shorter of two equal readings comes first. */
   expect(rank("desk")).toEqual([
     "examples/stations/brian/lib/desk-types.ts",
     "examples/stations/brian/lib/desk-backend.ts",

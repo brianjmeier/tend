@@ -1,6 +1,5 @@
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
-/** Private process runner for the authored restart proof. */
 import { join } from "node:path"
 import { startStationHosting } from "../stations/station-hosting"
 import { NO_MODEL_DISCOVERY } from "./test-daemon"

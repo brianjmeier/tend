@@ -1,49 +1,3 @@
-/**
- * Delivery continuation — the authored view for the copy-owned example in
- * this directory (WF-03.1, bounded slice). Copy it with the station; it is
- * yours. It composes the shipped kit only (`tend/kit`, ledger 116) and reads
- * public facts only: the region's own props (`draw`, `sessions`, `stage`,
- * `dispatch`) and the runtime the shell wraps a region in.
- *
- * What it shows, and what it refuses to say:
- *
- * - The map is STATION-LOCAL. `RegionProps`, `DeskProps` and
- *   `useStationView` carry this station's sessions and nothing else, so the
- *   configured destination is a node whose current workers are "not
- *   observed from this view". No cross-station fetch is invented.
- * - `activationReceipt` is a historical accepted-load record.
- *   `source.retained` is a filesystem existence read. `children[].status` is
- *   the authored claim/setup record. `children[].result` is unreviewed
- *   text. None of them is printed as current readiness, activity or
- *   completion, and no word here says "ready" or "complete".
- * - A child whose recorded session id is not among the current sessions is
- *   "not on this board · location unknown from here" — never "moved",
- *   never "finished". The same session identity joins the claim to a
- *   current row when it IS here.
- * - Sessions come from the props, not from `draw.sessions`: the snapshot is
- *   the current truth, the loop's copy can be a pass behind.
- * - Pause and Resume are the declared `pause`/`resume` actions. Each press
- *   is offered exactly when the station the shell hands `useStationView`
- *   declares that action by name — Pause on `pause`, Resume on `resume`,
- *   each on its own. `admission` in the draw is a reading, never the
- *   authority for a control: a declared press stands with no admission
- *   drawn, and no press stands on admission alone. A draw without
- *   `admission` says "unknown", never "running". Pause closes local
- *   admission and REQUESTS abort; its answer is printed per target as
- *   acceptance beside observed transcript status, never as "stopped" or
- *   "settled". Resume reopens admission and prompts, revives and restarts
- *   nothing. Redirect is not implemented and gets no control. `move` moves
- *   the authenticated worker and gets no user press. `report` belongs to
- *   the accepted child alone.
- * - Admission knowledge is ordered by generation, not by arrival: every
- *   Pause and every Resume opens a fresh generation, so the higher number
- *   is the newer reading. A late answer or an older loop draw never
- *   regresses a newer reading, and an answer the view cannot read invents
- *   no success.
- *
- * The accessible list ("List") and the map ("Map") are two renderings of
- * ONE derived model (`modelOf`), so they cannot disagree.
- */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import {
@@ -84,14 +38,10 @@ import {
 
 import type { ChildClaim, DeliveryDraw } from "./types"
 
-/* ————— the model: one derivation both renderings read ————— */
 
 export type Worker = RegionProps<DeliveryDraw>["sessions"][number]
 type Receipt = NonNullable<DeliveryDraw["activationReceipt"]>
 
-/** Where an authored child's recorded session stands, as far as THIS view
- *  can see. `elsewhere` is not "moved": it is "not among the current
- *  sessions here", which a removed session also satisfies. */
 export type Place = "here" | "elsewhere" | "unrecorded"
 
 export type Origin =
@@ -106,32 +56,21 @@ export type ChildFacts = {
 }
 
 export type DestinationFacts = {
-  /** The canonical destination name from the receipt, or the source
-   *  directory's last segment while no receipt is recorded. */
   readonly name: string
   readonly stationId: string | null
   readonly directory: string | null
-  /** `source.retained`: a filesystem read, never activation or ownership. */
   readonly sourceOnDisk: boolean | null
   readonly receipt: Receipt | null
 }
 
-/** This example's local admission reading: which generation is open or
- *  closed for its authored spawn/create/move. It says nothing about any
- *  conversation's settlement or about workflow-global state. */
 export type Admission = { readonly mode: "running" | "paused"; readonly generation: number }
 
 export type DeliveryModel = {
   readonly stationId: string
-  /** The current sessions of this station — the snapshot's truth. */
   readonly workers: readonly Worker[]
   readonly children: readonly ChildFacts[]
-  /** Present only in the configured originating station (the draw carries
-   *  `source` exactly then). */
   readonly destination: DestinationFacts | null
   readonly originating: boolean
-  /** The draw's own admission reading; null when the draw carries none (an
-   *  older loop pass, or a copy without the admission control). */
   readonly admission: Admission | null
 }
 
@@ -141,7 +80,6 @@ export const PLACE_WORD: Readonly<Record<Place, string>> = {
   unrecorded: "no session identity recorded",
 }
 
-/** `children[].status` is the authored acceptance/setup record. */
 export const CLAIM_WORD: Readonly<Record<ChildClaim["status"], string>> = {
   pending: "claim pending · setup unfinished",
   spawned: "claim accepted · setup recorded",
@@ -152,8 +90,6 @@ export const RECEIPT_IS_HISTORY = "historical · not a sign the destination is a
 export const REPORT_IS_UNREVIEWED = "reported (unreviewed)"
 export const NOT_IMPLEMENTED = "Redirect is not implemented in this example and is not offered."
 
-/** A session's life state from its public facts — this view's own reading,
- *  not the shell's `sessionState` (which a view cannot import). */
 export const lifeOf = (session: {
   readonly alive: boolean
   readonly conversation?: { readonly status: string; readonly pendingRequests: number }
@@ -207,9 +143,6 @@ export const modelOf = (draw: DeliveryDraw | null, sessions: readonly Worker[], 
   }
 }
 
-/** One current session in the map's tree: its canonical claim (if it is an
- *  authored child), its depth, the current sessions it called for, and
- *  the claims it called for whose session is not here. */
 export type SessionTree = {
   readonly session: Worker
   readonly claim: ChildFacts | undefined
@@ -218,16 +151,6 @@ export type SessionTree = {
   readonly lines: readonly ChildFacts[]
 }
 
-/**
- * The current sessions as a forest, each session placed EXACTLY once.
- * Authored edges are records, not a guarantee: a session may be recorded
- * by several claims (duplicate or conflicting edges) and records can loop.
- * So: one canonical parent per session — the first claim recording it,
- * when that claim's caller is a different current session; a visited set,
- * so a loop never recurses past a session already placed; and every
- * session no root reaches (a pure cycle) stands as a root of its own. The
- * recursion is bounded by the number of sessions.
- */
 export const forestOf = (model: DeliveryModel): readonly SessionTree[] => {
   const claimBySession = new Map<string, ChildFacts>()
   for (const child of model.children) {
@@ -253,9 +176,6 @@ export const forestOf = (model: DeliveryModel): readonly SessionTree[] => {
   return forest
 }
 
-/** The desk key a session row opens: the kit's own spelling now that every
- *  way into a session opens its desk (DK-09). Re-exported because this
- *  view's tests name it. */
 export { sessionKey }
 
 const originWord = (origin: Origin): string =>
@@ -264,7 +184,6 @@ const originWord = (origin: Origin): string =>
 const receiptWords = (receipt: Receipt): string =>
   `activation accepted · ${receipt.activation.machine} · revision ${receipt.activation.revision} · view ${receipt.viewStatus}`
 
-/* ————— admission: Pause and Resume, read defensively ————— */
 
 export const ADMISSION_WORD: Readonly<Record<Admission["mode"], string>> = {
   running: "admission running",
@@ -292,32 +211,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const wordOf = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null)
 const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
 
-/** An admission reading from any answer or draw; null unless both the mode
- *  and the generation are readable. */
 export const admissionOf = (value: unknown): Admission | null => {
   if (!isRecord(value)) return null
   const generation = numberOf(value.generation)
   return (value.mode === "running" || value.mode === "paused") && generation !== null ? { mode: value.mode, generation } : null
 }
 
-/**
- * The newer of two admission readings. Every Pause and every Resume opens
- * a fresh generation, so the higher generation is the newer reading; the
- * same generation is the same reading and keeps what was held — no
- * transition is invented inside a generation. Order-independent, so a late
- * answer or an older loop draw can never overwrite a newer reading.
- */
 export const newerAdmission = (held: Admission | null, candidate: Admission | null): Admission | null => {
   if (held === null) return candidate
   if (candidate === null) return held
   return candidate.generation > held.generation ? candidate : held
 }
 
-/**
- * The action names the shell's station declares: `board.actions` is an
- * optional readonly array of descriptors (`name`, `title`, `takesInput`,
- * optional `primary`). Absent declares nothing.
- */
 export const declaredActionNames = (actions: readonly { readonly name: string }[] | undefined): ReadonlySet<string> =>
   new Set(actions === undefined ? [] : actions.map((action) => action.name))
 
@@ -325,17 +230,13 @@ export type AbortFact = { readonly accepted: true } | { readonly accepted: false
 export type ObservedFact = { readonly status: string; readonly held: boolean | null; readonly epoch: number | null; readonly revision: number | null }
 export type TargetOutcome = {
   readonly id: string
-  /** Whether the abort REQUEST was accepted — not whether anything stopped. */
   readonly abort: AbortFact
-  /** The transcript as observed right after the request, if it was. */
   readonly observed: ObservedFact | null
   readonly observationError: string | null
 }
 export type PauseFacts = {
-  /** False when the answer carried no `sessions` array at all. */
   readonly readable: boolean
   readonly requestedGeneration: number | null
-  /** The admission the backend read after its requests, if reported. */
   readonly admission: Admission | null
   readonly targets: readonly TargetOutcome[]
   readonly unreadableTargets: number
@@ -367,7 +268,6 @@ const targetOf = (value: unknown): TargetOutcome | null => {
   return { id, abort, observed, observationError: wordOf(value.observationError) }
 }
 
-/** The Pause answer, field by field; nothing missing becomes success. */
 export const decodePause = (answer: unknown): PauseFacts => {
   const record = isRecord(answer) ? answer : {}
   const entries = Array.isArray(record.sessions) ? record.sessions : null
@@ -388,15 +288,12 @@ export const decodePause = (answer: unknown): PauseFacts => {
   }
 }
 
-/** The Resume answer: its admission, or null when unreadable. */
 export const decodeResume = (answer: unknown): Admission | null => admissionOf(isRecord(answer) ? answer.admission : undefined)
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`
 
 const knownWords = (known: Admission | null): string => (known === null ? "admission now unknown" : `admission now ${known.mode} · generation ${known.generation}`)
 
-/** What the admission line says: the newest reading, and when the loop's
- *  own draw is behind it or silent, that too. */
 export const admissionWords = (known: Admission | null, drawn: Admission | null): string => {
   if (known === null) return ADMISSION_UNKNOWN
   const head = `${ADMISSION_WORD[known.mode]} · generation ${known.generation}`
@@ -404,7 +301,6 @@ export const admissionWords = (known: Admission | null, drawn: Admission | null)
   return `${head} · newer than the loop's draw, which ${drawn === null ? "does not report admission" : `still reports ${drawn.mode} · generation ${drawn.generation}`}`
 }
 
-/** Whether a Pause answer describes the admission known now, or history. */
 export const standingOf = (facts: PauseFacts, known: Admission | null): string => {
   if (facts.requestedGeneration === null) return `requested generation not reported · not the admission known now · ${knownWords(known)}`
   if (known !== null && known.mode === "paused" && known.generation === facts.requestedGeneration) return CURRENT_ADMISSION
@@ -453,9 +349,6 @@ export const resumeWords = (admission: Admission | null): string =>
       ? `Admission reopened · running · generation ${admission.generation}. ${RESUME_TAIL}`
       : `Resume answered · admission still paused · generation ${admission.generation}. ${RESUME_TAIL}`
 
-/** One press of Pause or Resume, kept with its own answer. Requests are
- *  numbered per mount, newest first; an answer settles only its own
- *  request, so a late answer can never speak for a newer press. */
 type Settled<Facts> = { readonly kind: "answered"; readonly facts: Facts } | { readonly kind: "refused"; readonly reason: string }
 type AdmissionRequest<Facts> = { readonly seq: number; readonly state: { readonly kind: "pending" } | Settled<Facts> }
 type SettledRequest<Facts> = { readonly seq: number; readonly state: Settled<Facts> }
@@ -469,7 +362,6 @@ const pendingWords = (verb: "Pause" | "Resume", count: number): string | undefin
 const reasonOf = (failure: unknown, verb: string): string =>
   failure instanceof Error && failure.message.length > 0 ? failure.message : `Tend refused the ${verb}, and did not say why.`
 
-/* ————— the region ————— */
 
 type Mode = "map" | "list"
 
@@ -481,28 +373,20 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
   const [mode, setMode] = useState<Mode>("map")
   const controls = useControls(dispatch)
   const [confirming, setConfirming] = useState<"create" | "remove" | null>(null)
-  /* One request id per mount: a second press is an exact retry, which
-     the backend answers with the accepted receipt (frontend-contract). */
   const requestId = useRef(freshRequestId())
 
-  /* The spawn intake (the region's +), fields the action's schema names. */
   const [chunkKey, setChunkKey] = useState("")
   const [brief, setBrief] = useState("")
 
-  /* A row's ⋯ when the shell lends no session menu: the same verbs, ours. */
   const [menu, setMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const insideMenu = useCallback((target: EventTarget | null) => target instanceof Node && menuRef.current?.contains(target) === true, [])
   const closeMenu = useCallback(() => setMenu(null), [])
   useDismiss(menu !== null, insideMenu, closeMenu)
 
-  /* Inline rename through the shipped affordance, when the shell lends it. */
   const [editing, setEditing] = useState<{ readonly id: string; readonly value: string } | null>(null)
   const [renameFailure, setRenameFailure] = useState<string | undefined>()
 
-  /* Pause and Resume: each press is its own numbered request, answered in
-     place. The admission known here is the newest reading by generation
-     across the draws seen and every answer — never the last to arrive. */
   const requestSeq = useRef(0)
   const [pauses, setPauses] = useState<readonly AdmissionRequest<PauseFacts>[]>([])
   const [resumes, setResumes] = useState<readonly AdmissionRequest<Admission | null>[]>([])
@@ -513,10 +397,6 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
   let known = newerAdmission(drawnBefore, model.admission)
   for (const request of pauses) if (request.state.kind === "answered") known = newerAdmission(known, request.state.facts.admission)
   for (const request of resumes) if (request.state.kind === "answered") known = newerAdmission(known, request.state.facts)
-  /* Each press is offered exactly when the shell's station declares that
-     action by name. Admission is a reading shown beside them, never the
-     authority: a declared press stands with none drawn, and none stands
-     on admission alone. */
   const declared = declaredActionNames(board.actions)
 
   const requestPause = () => {
@@ -541,9 +421,6 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
   const settledResumes = settledOf(resumes)
   const newestPause = settledPauses[0]
   const newestResume = settledResumes[0]
-  /* The newest refusal stands beside its press; answers stand under it
-     (Pause) or beside it (Resume). Older Pause refusals stay listed as
-     lines under the press; Resume shows its latest feedback only. */
   const pauseFailure = newestPause?.state.kind === "refused" ? newestPause.state.reason : undefined
   const resumeFailure = newestResume?.state.kind === "refused" ? newestResume.state.reason : undefined
   const resumeNote = pendingResumes > 0 ? pendingWords("Resume", pendingResumes) : newestResume?.state.kind === "answered" ? resumeWords(newestResume.state.facts) : undefined
@@ -567,8 +444,6 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
 
   const rowOf = (session: Worker, child: ChildFacts | undefined, nested: boolean): ReactNode => {
     const state = lifeOf(session)
-    /* The identity first, then the authored facts (the chunk; a report as
-       its unreviewed flag, never its text), then the machine and model. */
     const chips = [
       session.id,
       ...(child === undefined ? [] : [`chunk ${child.claim.key}`]),
@@ -608,11 +483,6 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
     )
   }
 
-  /* Rows: every current session exactly once, filed under its caller when
-     that caller is here — to any depth (a child may spawn further
-     children; the backend sets no level limit). Claims whose recorded
-     session is not here print as quiet lines under their caller, never as
-     rows. `forestOf` breaks cycles and duplicate edges so no session hides. */
   const forest = forestOf(model)
   const orphaned = model.children.filter((child) => child.place !== "here" && (child.origin.kind === "user" || child.origin.session === undefined))
   const renderTree = (tree: SessionTree): ReactNode => (
@@ -815,7 +685,6 @@ export const destinationFacts = (destination: DestinationFacts): readonly string
   NOT_OBSERVED,
 ]
 
-/* ————— pieces ————— */
 
 function MapNode({ title, id, sub, children }: { readonly title: string; readonly id: string; readonly sub?: string; readonly children: ReactNode }) {
   const headingId = useId()
@@ -853,8 +722,6 @@ function Edge({ label, note }: { readonly label: string; readonly note: string }
   )
 }
 
-/** An authored claim whose recorded session is not on this board — or has
- *  no recorded session yet. Nothing here opens, so it is not a row. */
 function ClaimLine({ child, nested }: { readonly child: ChildFacts; readonly nested?: boolean }) {
   const dot: DotState = child.place === "unrecorded" ? "queued" : "gone"
   return (
@@ -878,8 +745,6 @@ function ClaimLine({ child, nested }: { readonly child: ChildFacts; readonly nes
   )
 }
 
-/** The same model as sentences: full identities, one item per fact — the
- *  screen reader's map and the phone's fallback. */
 function FactList({ model, title, now, onOpen }: { readonly model: DeliveryModel; readonly title: string; readonly now: number; readonly onOpen: (id: string) => void }) {
   const claimOf = (id: string) => model.children.find((child) => child.session?.id === id)
   return (
@@ -956,9 +821,6 @@ function Note({ text }: { readonly text?: string | undefined }) {
   )
 }
 
-/** The admission this view knows, as one line above the declared actions:
- *  unknown until a draw or an answer reports it — never "running" by
- *  default — and marked when it is newer than the loop's own draw. */
 function AdmissionLine({ known, drawn }: { readonly known: Admission | null; readonly drawn: Admission | null }) {
   return (
     <li data-admission={known?.mode ?? "unknown"} data-generation={known?.generation} className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1 pl-3 pr-2 text-meta text-muted phone:min-h-11">
@@ -968,10 +830,6 @@ function AdmissionLine({ known, drawn }: { readonly known: Admission | null; rea
   )
 }
 
-/** Every settled Pause request, newest first, each with what its answer
- *  actually said: the request's generation and standing (current or
- *  history), then per target the abort ACCEPTANCE and, separately, the
- *  transcript as observed. Only the newest answer is announced. */
 function PauseOutcomes({ requests, known, workers }: { readonly requests: readonly SettledRequest<PauseFacts>[]; readonly known: Admission | null; readonly workers: readonly Worker[] }) {
   const nameOf = (id: string): string => {
     const worker = workers.find((session) => session.id === id)
@@ -1027,19 +885,14 @@ function PauseAnswer({ facts, known, announced, nameOf }: { readonly facts: Paus
   )
 }
 
-/** The user-pressable declared actions this view runs itself. `inspect` has
- *  its own press in the toolbar and `spawn` is the region's +. */
 export type PressableAction = "create" | "retain" | "remove" | "pause" | "resume"
 
 type DeclaredAction = {
   readonly name: string
   readonly who: string
   readonly what: string
-  /** Only in the originating station (the draw carries `source` there). */
   readonly originating?: true
-  /** Only when the shell's station declares this action by name. */
   readonly declaredOnly?: true
-  /** The user's press, when the action takes one; absent = no control. */
   readonly press?: { readonly run: PressableAction; readonly label: string; readonly kind: "quiet" | "danger" }
 }
 
@@ -1087,10 +940,10 @@ function DeclaredActions({
               <code className="font-mono text-fact text-ink">{action.name}</code>
               <span>{action.who}</span>
               <span className="text-faint">· {action.what}</span>
-              {/* Feedback stands beside the press that ran the verb — only
-                  rows with a press print any. `inspect` runs from the
-                  toolbar and speaks there; a row without a press is a fact
-                  line and says nothing twice. */}
+              {
+
+
+}
               {action.press === undefined ? null : (
                 <span className="ml-auto inline-flex items-center gap-2">
                   <Press size="sm" kind={action.press.kind} busy={busy(action.name)} onClick={() => onRun(action.press!.run)}>
@@ -1112,7 +965,6 @@ function DeclaredActions({
   )
 }
 
-/* ————— the desk: one session on the stage, with the shell's conversation ————— */
 
 export function Desk({ staged, sessions, draw, stage, Conversation }: DeskProps<DeliveryDraw>) {
   const board = useStationView()
@@ -1167,16 +1019,8 @@ export function Desk({ staged, sessions, draw, stage, Conversation }: DeskProps<
   )
 }
 
-/* ————— the presenter: authored child rows for the shell's own composition ————— */
 
-/** Relationships the shell may show in its own furniture (sidebar child
- *  rows, the page subtitle's 'N inside'): only children whose recorded
- *  session AND caller are both on this board. `originSessionId` is this
- *  example's caller record, not global lineage — so nothing is claimed for
- *  a caller or child that is not here. */
 export const present: StationPresenter<DeliveryDraw | null> = ({ draw, sessions }) => {
-  /* The renderer hands the snapshot's draw through as-is: absent before
-     the first loop pass. Truthiness covers null and undefined alike. */
   if (!draw) return {}
   const here = new Map(sessions.map((session) => [session.id, session] as const))
   const relatedSessions = draw.children.flatMap((child) => {

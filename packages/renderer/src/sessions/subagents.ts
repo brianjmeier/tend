@@ -1,6 +1,3 @@
-/** Related sessions come from the author's presentation and the wire's parentId.
- * The renderer supplies live session facts and draws them in the deck pinned
- * over the composer (ledger 304), in presentation order. */
 
 import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, type DeckGlance, type LifeState } from "../../../kit/src/index"
@@ -16,17 +13,10 @@ export type SubagentFacts = {
   readonly word: string
   readonly age: string
   readonly hand?: string
-  /** The report's summary once the child returned. */
   readonly returned?: string
-  /** The child's own session, when it is on the snapshot. */
   readonly session?: TendBoardSession
-  /** The model on the child's conversation (what the crumb prints, ledger
-   *  248); the author’s model until the wire carries it. */
   readonly model?: string
-  /** The effort the child is thinking at, as the glance names it — the
-   *  card's chip beside the model (ledger 223). */
   readonly effort?: string
-  /** What a needs-you child is asking, in its own words (ledger 127). */
   readonly question?: string
 }
 
@@ -45,7 +35,6 @@ const WORD: Readonly<Record<LifeState, string>> = {
   lost: "lost",
 }
 
-/** Authored related sessions, followed by children the wire names through parentId. */
 export const childrenOf = (
   presentation: StationPresentation | undefined,
   parentSessionId: string,
@@ -59,9 +48,6 @@ export const childrenOf = (
         const session = related.sessionId === null ? undefined : sessions.get(related.sessionId)
         if (session?.parentId !== undefined && session.parentId !== parentSessionId) return []
         if (related.sessionId !== null) placed.add(related.sessionId)
-        /* A named child the snapshot no longer holds has left while the
-           author still calls it live: it prints the title it had and
-           `gone` (TDA-14), never the author's stale state word. */
         const left = related.sessionId !== null && session === undefined && related.live
         const state: LifeState = left ? "gone" : related.state === "working" && session !== undefined ? sessionState(session) : related.state
         const named = session !== undefined && session.displayName.length > 0 ? session.displayName : related.title
@@ -113,10 +99,6 @@ export const childrenOf = (
   return [...fromPresentation, ...fromWire]
 }
 
-/** Where each state stands in the fold's line: a child asking for you is
- *  the one fact a folded deck must not swallow, so it leads. A Record, as
- *  WORD is — the compiler names a state left out, where a list would drop
- *  it from the glance in silence. */
 const GLANCE_RANK: Readonly<Record<LifeState, number>> = {
   needs: 0,
   broken: 1,
@@ -130,7 +112,6 @@ const GLANCE_RANK: Readonly<Record<LifeState, number>> = {
   gone: 9,
 }
 
-/** The deck's folded line: every state present, with how many wear it. */
 export const glanceOf = (children: readonly SubagentFacts[]): readonly DeckGlance[] => {
   const counts = new Map<LifeState, number>()
   for (const child of children) counts.set(child.state, (counts.get(child.state) ?? 0) + 1)
@@ -139,11 +120,9 @@ export const glanceOf = (children: readonly SubagentFacts[]): readonly DeckGlanc
     .map(([state, count]) => ({ state, word: WORD[state], count }))
 }
 
-/** The explicit related-session declarations used by navigation. */
 export const relatedChildrenOf = (presentation: StationPresentation | undefined): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> =>
   new Map((presentation?.relatedSessions ?? []).flatMap((child) => child.sessionId === null ? [] : [[child.sessionId, { parent: child.parent, live: child.live }] as const]))
 
-/** Wire parentId is authoritative; an authored declaration can add older relationships. */
 export const childrenIndexOf = (
   presentation: StationPresentation | undefined,
   sessions: readonly TendBoardSession[],

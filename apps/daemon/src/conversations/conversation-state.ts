@@ -1,25 +1,3 @@
-/**
- * A conversation's state, folded from `ConversationEvent` alone (SDK-03):
- * **snapshots are authoritative, progress is transient paint**, and a
- * monotonic revision orders both. The reducer is pure and knows no
- * program's vocabulary — what it folds is Tend's reading vocabulary: the
- * run pill, the items a person reads, the asks a person answers, the hand
- * line, the chips, the widgets, the queue, the program's own description.
- *
- * The fold is deliberately shallow. Streaming deltas are NOT folded — they
- * relay to subscribers as progress and are superseded whole by the settle
- * reconcile, which the host runs on `settled`. Items append as the program
- * completes them; the reconcile replaces the list with the durable record.
- * Pending asks live HERE, durably, each carrying the program's opaque
- * `detail`, so an ask answered after a daemon restart or from a phone
- * encodes exactly as one answered live; how a dialog ends is the
- * transport's fold (`answered`), never a tool-name heuristic of the
- * daemon's.
- *
- * Everything a snapshot carries must be complete, and everything transient
- * must never be in it (M0's lesson, written into types): a snapshot missing
- * a field wipes that field renderer-side.
- */
 
 import { CONVERSATION_SENT_MAX, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
@@ -42,9 +20,6 @@ import {
   type UsageLimit,
 } from "../../../../packages/tend/src/index"
 
-/** One transcript row: the item and, once the durable record named it, the
- *  program's cursor for it. Live paint arrives without one; the reconcile
- *  supplies it. */
 export type ConversationRow = {
   readonly item: ConversationItem
   readonly cursor?: string
@@ -54,10 +29,6 @@ export type ConversationChip = { readonly id?: string; readonly label: string; r
 
 export type ConversationQueued = { readonly mode?: string; readonly message: string }
 
-/** The setting ids the SDK reserves (`ProgramDescription`): the board sorts
- *  on the three choices and a lane wears them across revives; the two
- *  actions are how Tend's own gestures — compact, branch — reach every
- *  program alike. */
 export const RESERVED_SETTINGS = Object.freeze({
   model: "model",
   effort: "effort",
@@ -66,61 +37,28 @@ export const RESERVED_SETTINGS = Object.freeze({
   fork: "fork",
 } as const)
 
-/** One delivery mode the program's transport declared, as the state
- *  carries it: the wire sorts the queue by `queued`, never by a mode's id. */
 export type ConversationMode = { readonly id: string; readonly label: string; readonly queued?: true }
 
 export const EMPTY_PROGRAM_DESCRIPTION: ProgramDescription = Object.freeze({ settings: [], commands: [], chips: [] })
 
 export type ConversationState = {
-  /** Which child incarnation this is — bumped at every revive. */
   epoch: number
-  /** Monotonic across the session's daemon lifetime, never reset. */
   revision: number
-  /** The user's durable unsent composer words. Snapshot state, not paint,
-   *  so every connected device converges on it. */
   draft: string
-  /** The person's sent words, oldest first — the composer's ↑ / ↓. Kept on
-   *  the record, bounded by `sentAfter`. */
   sent: readonly string[]
-  /** The base liveness: waiting is DERIVED (pending asks exist), so it
-   *  cannot drift from the queue that defines it. */
   status: Exclude<ConversationStatus, "waiting" | "compacting" | "stopping" | "failed"> | "starting"
-  /** Whether the last item the program completed was the error that ended
-   *  its turn: the glance reads failed while the child stands idle on it. */
   hasTurnFailed: boolean
-  /** The program's own word for an operation that refuses new words
-   *  ("compacting"): printed, never matched on. */
   busy: string | null
-  /** The transcript, authoritative after every settle reconcile. */
   items: readonly ConversationRow[]
-  /** The asks the program is blocked on, oldest first, each whole — the
-   *  program's `detail` rides with it, handed back verbatim on `respond`. */
   pendingRequests: readonly ConversationAskRequest[]
-  /** The agent's hand line — the one sanctioned sentence on its card. */
   statusLine: string | null
-  /** The program's chips, replace-whole: a model, an effort, a station
-   *  percentage, an extension's status — whatever it chose to show. */
   chips: readonly ConversationChip[]
-  /** Program lines around the editor. Keys are opaque and global across
-   *  the two placements. */
   widgets: ConversationWidget[]
-  /** What the program holds for after the running turn, in its own modes. */
   queue: readonly ConversationQueued[]
-  /** The delivery modes the program's transport declared — the fact that
-   *  sorts the queue: a mode marked `queued` lands after the running turn,
-   *  any other steers it. Set once per incarnation; the reducer never
-   *  touches it. */
   modes: readonly ConversationMode[]
-  /** What the program says about itself, merged by top-level key from
-   *  every `described` it spoke. */
   program: ProgramDescription
   exit: { code: number | null; reason?: string } | null
-  /** The usage limit the program last reported, replace-whole. A settle
-   *  keeps the limit its own turn reported and clears one no turn since
-   *  has reported again. */
   limit?: UsageLimit
-  /** Whether `limit` was reported after the last settle. */
   isLimitNew?: true
 }
 
@@ -148,8 +86,6 @@ export const initialConversationState = (
   exit: null,
 })
 
-/** One accepted draft replacement. It is a coarse snapshot transition:
- * every renderer needs the whole newest value, never a delta backlog. */
 export const withConversationDraft = (
   state: ConversationState,
   draft: string,
@@ -158,25 +94,15 @@ export const withConversationDraft = (
     ? state
     : { ...state, revision: state.revision + 1, draft }
 
-/** The sent list after one more send: blank words and a repeat of the
- *  newest are not new entries, and the oldest fall off past the count. */
 export const sentAfter = (sent: readonly string[], words: string): readonly string[] => {
   const kept = words.trim()
   if (kept === "" || sent[sent.length - 1] === kept) return sent
   return [...sent, kept].slice(-CONVERSATION_SENT_MAX)
 }
 
-/**
- * What one event does to the snapshot. `coarse` marks the transitions the
- * board summary is written on — the run pill moving, an ask raised or
- * answered, the hand line, the program's facts — and nothing per-delta
- * ever is.
- */
 export type Reduction = {
   state: ConversationState
   coarse: boolean
-  /** A bounded refusal fact for the host's diagnostic sink. It never contains
-   *  program-controlled text. */
   diagnostic?: string
 }
 
@@ -218,9 +144,6 @@ const reduceWidget = (state: ConversationState, event: Extract<ConversationEvent
   return { state: { ...state, revision: state.revision + 1, widgets }, coarse: true }
 }
 
-/** `described` merges by top-level key, last writer wins: a program that
- *  needs five reads to describe itself is as legible as one that answers
- *  in a single frame. */
 const mergeDescription = (standing: ProgramDescription, partial: Partial<ProgramDescription>): ProgramDescription => ({
   ...standing,
   ...(partial.label === undefined ? {} : { label: partial.label }),
@@ -267,8 +190,6 @@ export const reduceConversationEvent = (
         coarse: false,
       }
     case "request": {
-      /* A re-asked id replaces its earlier self; several programs' asks may
-         stand at once (a Codex question outlives its turn). */
       const pendingRequests = [...state.pendingRequests.filter(ask => ask.requestId !== event.ask.requestId), event.ask]
       return { state: { ...bumped(state), pendingRequests }, coarse: true }
     }
@@ -278,8 +199,6 @@ export const reduceConversationEvent = (
       return { state: ended ? { ...bumped(state), pendingRequests } : bumped(state), coarse: ended }
     }
     case "statusLine":
-      /* Coarse: the hand line rides the card glance — and it moves at the
-         program's narration pace, not per delta. */
       return state.statusLine === event.text
         ? { state: bumped(state), coarse: false }
         : { state: { ...bumped(state), statusLine: event.text }, coarse: true }
@@ -288,12 +207,8 @@ export const reduceConversationEvent = (
     case "widget":
       return reduceWidget(state, event)
     case "draft":
-      /* A program returning words to the composer (a cancelled preflight):
-         composer snapshot state, so every connected surface sees them. */
       return { state: withConversationDraft(state, event.text), coarse: true }
     case "queue":
-      /* Coarse: the queue is snapshot-owned (the composer's chips read it)
-         and it moves at user pace — a message per gesture, never per delta. */
       return { state: { ...bumped(state), queue: event.queued }, coarse: true }
     case "described":
       return { state: { ...bumped(state), program: mergeDescription(state.program, event.program) }, coarse: true }
@@ -308,16 +223,10 @@ export const reduceConversationEvent = (
     case "resume":
     case "accepted":
     case "refused":
-      /* Paint, a page the host correlates itself, a cursor the host
-         persists, an outcome the driver already took: the revision moves so
-         progress lines are ordered, and the snapshot stays untouched. */
       return { state: bumped(state), coarse: false }
   }
 }
 
-/** An ask Tend answered and the program accepted: it leaves the queue at
- *  once, without waiting for the program's own `answered` (which is then a
- *  no-op). Coarse — the card's needs-you stamp rides on this count. */
 export const withRequestAnswered = (
   state: ConversationState,
   requestId: string,
@@ -327,8 +236,6 @@ export const withRequestAnswered = (
   pendingRequests: state.pendingRequests.filter(ask => ask.requestId !== requestId),
 })
 
-/** The settle reconcile, applied: the durable record's rows replace the
- *  streamed approximation. */
 export const withItems = (
   state: ConversationState,
   items: readonly ConversationRow[],
@@ -342,19 +249,13 @@ export const withExit = (
   revision: state.revision + 1,
   status: "exited",
   busy: null,
-  /* The asker is gone: an ask no child is waiting on is not pending. */
   pendingRequests: [],
   exit,
 })
 
-// ---------------------------------------------------------------------------
-// The program's reserved settings, read by id
-// ---------------------------------------------------------------------------
 
 export { settingOf }
 
-/** A choice's current value as the program labels it — the option's label
- *  when the value names one, else the value itself. */
 export const settingLabelOf = (program: ProgramDescription, id: string): string | undefined => {
   const setting = settingOf(program, id)
   if (setting === undefined || setting.kind === "action" || setting.value === undefined) return undefined
@@ -362,48 +263,29 @@ export const settingLabelOf = (program: ProgramDescription, id: string): string 
   return setting.options.find(option => option.value === setting.value)?.label ?? setting.value
 }
 
-// ---------------------------------------------------------------------------
-// The board's glance
-// ---------------------------------------------------------------------------
 
 const wireStatus = (state: ConversationState): ConversationStatus => {
   if (state.status === "exited") return "exited"
   if (state.pendingRequests.length > 0) return "waiting"
-  /* The wire's status list still carries "compacting" for a program that
-     refuses new words (SDK-03 design §4.2, §9.5): every busy word maps
-     onto it until the list is four words long. */
   if (state.busy !== null) return "compacting"
   if (state.status === "running") return "running"
   if (state.hasTurnFailed) return "failed"
   return "idle"
 }
 
-/** A glance status as the base liveness it stands on: an ask, a busy word,
- *  an asked-for stop and a failed turn are all a child that is up and
- *  settled underneath. */
 export const baseStatusOf = (status: ConversationStatus): ConversationState["status"] => {
   if (status === "waiting" || status === "compacting" || status === "stopping" || status === "failed") return "idle"
   return status
 }
 
-/** What the person asked to end and has not ended yet: nothing, the running
- *  turn, or the child itself. */
 export type ConversationStop = "none" | "turn" | "child"
 
-/** The glance while an asked-for stop has not landed: stopping, until the
- *  turn settles or the child is gone. A settled conversation has no turn
- *  to stop, so a turn stop leaves its idle glance alone. */
 export const withStop = (summary: ConversationSummary, stop: ConversationStop): ConversationSummary => {
   if (stop === "none" || summary.status === "exited") return summary
   if (stop === "turn" && (summary.status === "idle" || summary.status === "failed")) return summary
   return { ...summary, status: "stopping" }
 }
 
-/** The station chip, as the glance's percentage. A chip's label is the
- *  program's own words and is never matched on; this reads the chip the
- *  program gave the reserved id `context` (`RESERVED_CHIPS`), taking the
- *  percentage from anywhere in its value ("4%", "41.2k / 1m (4%)"), until
- *  the glance carries chips itself (SDK-02). */
 export const contextPercentOf = (chips: readonly ConversationChip[]): number | undefined => {
   const chip = chips.find(candidate => candidate.id === RESERVED_CHIPS.context)
   const match = chip === undefined ? null : /(?:^|[^\d.])(\d{1,3})\s*%/.exec(chip.value)
@@ -411,21 +293,13 @@ export const contextPercentOf = (chips: readonly ConversationChip[]): number | u
   return Math.max(0, Math.min(100, Number(match[1])))
 }
 
-/** The child's own question, for a glance that cannot open the dialog: the
- *  ask's title, else the first line of its message — the program's words,
- *  clipped, never Tend's (h3). A wordless ask answers nothing: the card
- *  then prints the state word alone. */
 export const clipGlanceLine = (line: string): string =>
   line.length > GLANCE_LINE_MAX ? `${line.slice(0, GLANCE_LINE_MAX - 1)}…` : line
 const clipped = clipGlanceLine
 
-/** The one-line question the glance prints for a pending ask: a single
- *  ask's own title or first message line, else the first question of a
- *  `questions` ask — never the collapsed words of every question. */
 const questionOf = (
   pending: readonly ConversationAskRequest[],
 ): string | undefined => {
-  /* The newest is the one being waited on. */
   const asked = pending[pending.length - 1]
   if (asked === undefined) return undefined
   const first = asked.kind === "questions" ? asked.questions?.[0] : undefined
@@ -436,9 +310,6 @@ const questionOf = (
   return clipped(line)
 }
 
-/** One question of a `questions` ask, on the glance: every id and exact
- *  option value kept whole, each display string clipped to a glance line.
- *  Nothing is dropped or collapsed. */
 const questionGlanceOf = (question: ConversationQuestion): ConversationQuestion => {
   const display = {
     ...(question.title === undefined ? {} : { title: clipped(question.title) }),
@@ -461,12 +332,6 @@ const questionGlanceOf = (question: ConversationQuestion): ConversationQuestion 
   }
 }
 
-/** The shape of the ask beside its words (R10), so a row answers the very
- *  request the desk would: the program's request id, the kind, and a
- *  select's or a permission's options — the program's exact value beside
- *  its label, clipped like the question (an answer names the value) — and
- *  whether a select takes the person's own words or several. A `questions`
- *  ask keeps every question, each with its own id and options. */
 const askOf = (
   pending: readonly ConversationAskRequest[],
 ): ConversationAsk | undefined => {
@@ -486,34 +351,13 @@ const askOf = (
   }
 }
 
-/** The model and effort labels a record kept from an earlier incarnation
- *  — its glance's last facts — standing in on the glance until the program
- *  describes itself (Brian, 2026-09-23: the line reads them from first
- *  paint). From the first describe on, the glance reads the program's own
- *  word alone. */
 export type ConversationKeptFacts = Pick<ConversationSummary, "model" | "thinkingLevel">
 
-/** Whether the program has described itself at all this incarnation: the
- *  state opens on the one empty description and every `described` merges
- *  into a fresh one. */
 const hasDescribed = (program: ProgramDescription): boolean => program !== EMPTY_PROGRAM_DESCRIPTION
 
-/** One reserved fact on the glance: what the program names, else — only
- *  while the program has not described itself yet — what the record kept.
- *  Once it has, a kept label is never read over its word, not even for a
- *  setting it lists without naming: Claude Code launched without `--model`
- *  lists its models and names none until its next turn's init, and what
- *  the last incarnation ran is no word on what this one does (a launch
- *  that names a model names it at that first describe). The same for a
- *  setting it does not list: a child launched without an effort has none.
- *  Nothing is guessed, not even what the last incarnation was launched
- *  with — a wrong model on the line is worse than none. */
 const glanceFactOf = (program: ProgramDescription, id: string, kept: string | undefined): string | undefined =>
   settingLabelOf(program, id) ?? (hasDescribed(program) ? undefined : kept)
 
-/** The facts-only summary the state writer persists on coarse transitions.
- *  Waiting is derived from the pending queue, so the S1 decoder invariant
- *  (waiting ⇔ pendingRequests > 0) holds by construction. */
 export const summarizeConversation = (
   state: ConversationState,
   kept: ConversationKeptFacts = {},
@@ -521,18 +365,12 @@ export const summarizeConversation = (
   const model = glanceFactOf(state.program, RESERVED_SETTINGS.model, kept.model)
   const thinkingLevel = glanceFactOf(state.program, RESERVED_SETTINGS.effort, kept.thinkingLevel)
   const contextPercent = contextPercentOf(state.chips)
-  /* The one sanctioned sentence on the glance (decision D3): the agent's
-     own hand line, first line standing, clamped — and silent once the agent
-     is gone: a dead hand narrates nothing. */
   const status = wireStatus(state)
   const hand = state.statusLine
   const statusLine =
     status === "exited" || hand === null || hand.trim() === ""
       ? undefined
       : hand.slice(0, GLANCE_LINE_MAX)
-  /* What the child is asking, so a card can print the question itself
-     instead of whatever else was on the glance (ledger 127). Only while it
-     is waiting: a gone child asks nothing. */
   const question =
     status === "exited" ? undefined : questionOf(state.pendingRequests)
   const ask = status === "exited" ? undefined : askOf(state.pendingRequests)
@@ -542,7 +380,6 @@ export const summarizeConversation = (
     epoch: state.epoch,
     pendingRequests: state.pendingRequests.length,
     ...(model === undefined ? {} : { model }),
-    /* The effort the child is thinking at, beside its model (ledger 223). */
     ...(thinkingLevel === undefined ? {} : { thinkingLevel }),
     ...(contextPercent === undefined ? {} : { contextPercent }),
     ...(statusLine === undefined ? {} : { statusLine }),

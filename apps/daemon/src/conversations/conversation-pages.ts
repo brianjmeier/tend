@@ -27,25 +27,11 @@ import {
 import type { ConversationItem, ConversationPart } from "../../../../packages/tend/src/index"
 import { EMPTY_PROGRAM_DESCRIPTION, type ConversationState } from "./conversation-state"
 
-/**
- * Bounded conversation pages over Tend's reading vocabulary (SDK-03 design
- * §5, commit 8). The pager knows items, parts and rows — never a program's
- * message shape: an item too large for its page is shaped head-first by its
- * parts (the words spend the budget before the thinking, a tool's output
- * reads by its head, the program's own `detail` waits behind a content
- * read), and the preview facts ride BESIDE the row, so the item stays the
- * item.
- */
 
 const INDEX_BYTES = 16 * 1024 * 1024
 const INDEX_SESSIONS = 32
 const CONTROL_BYTES = 128 * 1024
-// Conservative reservation for row objects, keys, hashes, weak-map facts and
-// replacement bookkeeping. Original items remain owned by the host.
 const ROW_OVERHEAD = 640
-/* Filled in order against the control budget: `sent` comes last, so a full
-   history is what pages out — never the asks, queue or program the
-   composer needs to send. */
 const CONTROL_FIELDS = [
   "draft", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "modes", "sent",
 ] as const
@@ -66,8 +52,6 @@ type Index = {
   bytes: number
 }
 
-/** What the pager pages: the daemon's own state, which is the wire's
- *  snapshot before its page. */
 export type PagerState = Omit<ConversationSnapshot, "page"> | ConversationState
 export type PagedState = Omit<ConversationSnapshot, "page"> & { page: ConversationPage }
 
@@ -94,23 +78,12 @@ const unpack = (value: string): Record<string, unknown> => {
   }
 }
 
-/** Source objects belong to the authoritative host. Only hashes and row metadata
- * are retained here; previews and full-content buffers are never cached. */
 
-/* ————— what a shaped item still says —————
- *
- * An item too large for a page is NOT reduced to a notice: its identity
- * survives whole (a tool part keeps its call id, so the renderer still folds
- * a result under the call that made it) and its text survives head-first up
- * to the preview budget, with the omitted remainder counted. Only the tail —
- * and the program's own `detail` — waits behind a content read. */
 
 const decoder = new TextDecoder("utf-8")
 
 const lines = (text: string): number => text === "" ? 0 : text.split("\n").length
 
-/** The head of `text` within `budget` bytes, cut at a whole line when one
- *  stands near the cut, never mid-character. */
 const head = (text: string, budget: number): { text: string; omittedBytes: number; omittedLines: number } => {
   const bytes = Buffer.from(text)
   if (bytes.length <= budget) return { text, omittedBytes: 0, omittedLines: 0 }
@@ -126,8 +99,6 @@ const head = (text: string, budget: number): { text: string; omittedBytes: numbe
 
 const TRIM_STRING = 512
 
-/** Long strings inside a tool's input, trimmed — an opaque value Tend
- *  never reads is not trusted to be small. */
 const trimmed = (value: unknown, depth = 0): unknown => {
   if (typeof value === "string") return value.length > TRIM_STRING ? `${value.slice(0, TRIM_STRING)}…` : value
   if (depth >= 4) return typeof value === "object" && value !== null ? "…" : value
@@ -136,11 +107,6 @@ const trimmed = (value: unknown, depth = 0): unknown => {
   return value
 }
 
-/** Head-truncate the readable parts of an item, keeping the structural
- *  ones. The words spend the budget first, wherever they stand: thinking
- *  takes only what the words left, so a long deliberation never cuts the
- *  answer it produced; a tool's output reads by its head; an image is bytes
- *  in `detail`, not words, and its part stays. */
 const shapeParts = (parts: readonly ConversationPart[], budget: number): { parts: ConversationPart[]; omittedLines: number } => {
   let left = budget
   let omittedLines = 0
@@ -172,9 +138,6 @@ const shapeParts = (parts: readonly ConversationPart[], budget: number): { parts
   return { parts: shaped, omittedLines }
 }
 
-/** The whole text an item was shaped from: what a pending send is matched
- *  against once only its head is on the page — a turn's words, a tool's
- *  output. */
 const wholeTextOf = (item: ConversationItem): string => {
   const text = textOfItem(item)
   if (text !== "") return text
@@ -192,17 +155,10 @@ const previewFacts = (
   return {
     ...(omittedBytes > 0 || omittedLines > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
     ...(whole === "" ? {} : { fingerprint: textFingerprint(whole) }),
-    /* A prompt that carried files reaches the program with Tend's manifest
-       appended to it. The words the hand actually submitted are witnessed on
-       their own, or no send with an attachment could ever be claimed by the
-       one who sent it. */
     ...(submitted === undefined ? {} : { submittedFingerprint: textFingerprint(submitted) }),
   }
 }
 
-/** An item shaped to the preview budget, with the facts of what it left
- *  behind. The program's `detail` is the part that waits; the head text is
- *  what the row reads by. */
 export const previewOf = (
   item: ConversationItem,
   budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES,
@@ -214,8 +170,6 @@ export const previewOf = (
   if (byteLen(shaped) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) {
     return { item: shaped, preview: previewFacts(item, shaped, cut.omittedLines, whole) }
   }
-  /* Nothing shapeable fits: identity only. A tool part keeps its call, so
-     the renderer still knows whose result this is; the words are gone. */
   shaped = {
     ...rest,
     parts: item.parts.flatMap((part): ConversationPart[] =>
@@ -414,7 +368,6 @@ export const createConversationPager = (
         items.unshift(shipped)
         start = n
       }
-      // Unknown transcripts and oversized turns advance in bounded entry groups.
       if ((!forward && row.user) || entries.length % 32 === 0) turns++
     }
     if (entries.length === 0 && (forward ? anchor < index.rows.length : anchor > 0)) {
@@ -443,9 +396,6 @@ export const createConversationPager = (
     snapshot: (sessionId: string, state: PagerState): PagedState =>
       read(sessionId, state) as PagedState,
     read,
-    /* An oversized progress event is SHAPED, not dropped: a long tool result
-       still paints its head where it belongs, and only an event with no
-       item to shape costs the live paint its footing. */
     progress: (event: ConversationProgressEvent): ConversationProgressEvent => {
       if (byteLen(event) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return event
       if (event.kind === "item") {
@@ -454,8 +404,6 @@ export const createConversationPager = (
         if (byteLen(bare) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return bare
       }
       if (event.kind === "request") {
-        /* The program's own request object is for the daemon's ledger and
-           the detail pane; the card is built from the ask alone. */
         const { detail: _detail, ...ask } = event.ask
         const bare = { ...event, ask }
         if (byteLen(bare) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return bare

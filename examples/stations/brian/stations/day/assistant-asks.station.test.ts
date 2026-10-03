@@ -1,12 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * What Day asks other stations for, on the assistant's word or Brian's press
- * (slices 5–7, 2026-09-30): a tidy of the workers goes to Workers as
- * proposals Brian confirms there; a ticket goes to Backlog to file and spec,
- * its conversation opened from Day; a Land block draws PRs' own words and
- * asks PRs for a land only on Brian's press.
- */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -32,7 +25,6 @@ let testIds = stationIoFixture().io.newId;
 resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
-/** Wednesday 30 September 2026, 08:30 in Madrid. */
 const NOW = Date.parse("2026-09-30T06:30:00Z")
 const at = (time: string): number => Date.parse(`2026-09-30T${time}:00+02:00`)
 

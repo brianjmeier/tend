@@ -1,6 +1,4 @@
 #!/bin/sh
-# Receives exact identities from the paired Mac. The caller already holds
-# provision.gate through fd 8 for this entire stop/backup/activation.
 set -eu
 [ "$#" = 16 ]
 root=$1; uid=$2; unit=$3; stage=$4; previous=$5; backup=$6; unit_digest=$7
@@ -70,9 +68,6 @@ printf '%s\n' "$standing" | grep -qx "MainPID=$source_pid" || refuse standing-pi
 schema=$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")); print(value.get("schemaVersion") if isinstance(value, dict) else "invalid")' "$state")
 [ "$schema" = 2 ] || refuse state-schema
 
-# A failed stop leaves every generation in place. After a proved stop, the
-# trap may restart old code only before *any* candidate start attempt and
-# only when the durable post-stop state bytes are still unchanged.
 stopped=0
 start_attempted=0
 recover() {
@@ -120,8 +115,6 @@ cp -a -- "$root" "$backup"
   [ "$(file_digest "$backup/state/state-document.json")" = "$state_digest" ] ||
   refuse backup-identity
 diff -qr -- "$root" "$backup" >/dev/null || refuse backup-copy
-# GNU sync -f uses syncfs(2): Linux flushes the containing filesystem's
-# pending file data and metadata, including every copied backup descendant.
 sync -f "$backup"
 sync -f "$(dirname "$backup")"
 printf 'cutover: backup synced: %s; state=%s\n' "$backup" "$state_digest" >&2
@@ -143,7 +136,6 @@ exact_pair "$active" "$target_runtime" "$target_runtime_bytes" "$target_bundle" 
 missing "$root/provision.lock" || refuse provision-holder
 [ "$(file_digest "$state")" = "$state_digest" ] || refuse state-changed
 
-# Set this before invoking systemd: a lost reply can hide a completed start.
 start_attempted=1
 printf 'cutover: candidate promoted; attempting alpha.48 start\n' >&2
 systemctl --user start dev.michiadas.tend.daemon.service

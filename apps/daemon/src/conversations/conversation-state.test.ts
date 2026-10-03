@@ -180,7 +180,6 @@ describe("the asks", () => {
     expect(answered.coarse).toBe(true)
     expect(answered.state.pendingRequests).toEqual([])
     expect(summarizeConversation(answered.state).status).toBe("idle")
-    /* An ask already gone is a no-op, not a lie about the count. */
     const twice = reduceConversationEvent(answered.state, { kind: "answered", requestId: "r1" })
     expect(twice.coarse).toBe(false)
   })
@@ -202,7 +201,6 @@ describe("the asks", () => {
   test("the glance carries the ask's shape: each option its exact value beside a clipped label, a secret's address, a text ask bare", () => {
     const select = fold([{ kind: "request", ask: { requestId: "s", kind: "select", message: "Which scope?\nMore words", options: [{ value: "d", label: "dashboard-only" }, { value: "x".repeat(200), label: "y".repeat(200) }] } }])
     expect(summarizeConversation(select)).toMatchObject({ question: "Which scope?", ask: { requestId: "s", kind: "select", options: [{ value: "d", label: "dashboard-only" }, { value: "x".repeat(200), label: `${"y".repeat(139)}…` }] } })
-    /* Two long labels that clip alike keep their distinct exact values. */
     const twins = fold([{ kind: "request", ask: { requestId: "t", kind: "permission", options: [
       { value: "permit-always", label: `${"z".repeat(140)}a` },
       { value: "permit-once", label: `${"z".repeat(140)}b` },
@@ -240,8 +238,6 @@ describe("the asks", () => {
       { id: "why", kind: "text", placeholder: "Why?" },
       { id: "code", kind: "secret", open: "https://example.test/sign-in" },
     ] })
-    /* Duplicate labels keep their distinct exact values and their own
-       descriptions: only display lines clip, identity never. */
     const twins = fold([{ kind: "request", ask: { requestId: "tw", kind: "questions", questions: [
       { id: "pick", kind: "select", title: "Pick", options: [
         { value: "first", label: "Same label", description: "the first" },
@@ -254,7 +250,6 @@ describe("the asks", () => {
         { value: "second", label: "Same label", description: "the second" },
       ] },
     ] })
-    /* A single multiple select carries the flag beside its options. */
     const multiple = fold([{ kind: "request", ask: { requestId: "m", kind: "select", multiple: true, options: [{ value: "a", label: "A" }] } }])
     expect(summarizeConversation(multiple).ask).toEqual({ requestId: "m", kind: "select", options: [{ value: "a", label: "A" }], multiple: true })
   })
@@ -277,9 +272,6 @@ describe("the hand line, the chips and the program's description", () => {
     const state = fold([{ kind: "chips", chips: [{ label: "wearing", value: "Fake Pi" }, { id: "context", label: "context", value: "42%" }] }])
     expect(state.chips).toHaveLength(2)
     expect(summarizeConversation(state).contextPercent).toBe(42)
-    /* The percentage is read from anywhere in the chip's value, and only
-       from the chip the program gave the reserved id: a chip a program
-       happened to label "context" is printed and nothing more. */
     expect(contextPercentOf([{ id: "context", label: "room used", value: "41.2k / 1m (4%)" }])).toBe(4)
     expect(contextPercentOf([{ label: "context", value: "42%" }])).toBeUndefined()
     const replaced = fold([{ kind: "chips", chips: [{ id: "context", label: "context", value: "lots" }] }], state)
@@ -298,37 +290,22 @@ describe("the hand line, the chips and the program's description", () => {
     expect(second.program.label).toBe("pi")
     expect(second.program.settings).toHaveLength(2)
     expect(second.program.commands).toEqual([{ id: "compact", label: "/compact" }])
-    /* A value naming no option is its own label. */
     const bare = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", value: "custom", options: [] }] } }])
     expect(summarizeConversation(bare).model).toBe("custom")
   })
 
   test("the model and effort a record kept stand in on the glance only until the program describes itself, and never over its word", () => {
     const kept = { model: "Default (recommended)", thinkingLevel: "high" }
-    /* A fresh incarnation that has said nothing yet — the child a revive
-       just stood — wears what the record last kept; with nothing kept it
-       wears nothing (never a placeholder). */
     const silent = initialConversationState(2)
     expect(summarizeConversation(silent, kept)).toMatchObject(kept)
     expect(Object.hasOwn(summarizeConversation(silent), "model")).toBe(false)
     expect(Object.hasOwn(summarizeConversation(silent), "thinkingLevel")).toBe(false)
-    /* A program that lists its models but names none yet (Claude Code
-       launched without `--model`, before its next turn's init) has said
-       what it knows: the kept label is not read over it — what the last
-       incarnation ran is no word on what this one does — and the line
-       shows no model until the init names one. One that names its model
-       wins. The effort a program has described itself without is dropped
-       too: a child launched without one has none, and the last launch's
-       is not guessed at (Brian, 2026-09-23: nothing is guessed). */
     const listed = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", options: [{ value: "opus", label: "Opus" }] }] } }], silent)
     expect(Object.hasOwn(summarizeConversation(listed, kept), "model")).toBe(false)
     expect(Object.hasOwn(summarizeConversation(listed, kept), "thinkingLevel")).toBe(false)
     const named = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", value: "opus", options: [{ value: "opus", label: "Opus" }] }] } }], silent)
     expect(summarizeConversation(named, kept)).toMatchObject({ model: "Opus" })
     expect(Object.hasOwn(summarizeConversation(named, kept), "thinkingLevel")).toBe(false)
-    /* The program's own effort — a text fact as well as a choice — wins
-       over the kept one; a listed, unnamed one drops the label the same
-       way the model does. */
     const atEffort = fold([{ kind: "described", program: { settings: [
       { id: "model", label: "Model", kind: "choice", value: "opus", options: [{ value: "opus", label: "Opus" }] },
       { id: "effort", label: "Effort", kind: "text", value: "low" },
@@ -337,14 +314,9 @@ describe("the hand line, the chips and the program's description", () => {
     const listedEffort = fold([{ kind: "described", program: { settings: [{ id: "effort", label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }] }] } }], silent)
     expect(Object.hasOwn(summarizeConversation(listedEffort, kept), "thinkingLevel")).toBe(false)
     expect(Object.hasOwn(summarizeConversation(listedEffort, kept), "model")).toBe(false)
-    /* A description that lists nothing at all still counts as the
-       program's word: what it does not list, it does not have. */
     const bare = fold([{ kind: "described", program: { label: "Bare" } }], silent)
     expect(Object.hasOwn(summarizeConversation(bare, kept), "model")).toBe(false)
     expect(Object.hasOwn(summarizeConversation(bare, kept), "thinkingLevel")).toBe(false)
-    /* The kept label does not come back once the program has spoken, not
-       even when a later description names the setting no better — the
-       same word said twice is still the program's. */
     const listedAgain = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", options: [{ value: "opus", label: "Opus" }] }] } }], listed)
     expect(Object.hasOwn(summarizeConversation(listedAgain, kept), "model")).toBe(false)
   })

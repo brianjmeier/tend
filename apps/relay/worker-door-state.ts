@@ -1,4 +1,3 @@
-/** Production initialization shared by the Durable Object and reconstruction tests. */
 
 import {
   createRelayCore,
@@ -32,7 +31,6 @@ import {
 
 export type WorkerDoorContext<Socket extends WorkerHomeSocket> = {
   readonly storage: WorkerHomeFenceStorage
-  /** The Durable Object's one alarm; absent means nothing is scheduled. */
   readonly alarm?: WorkerAlarmStorage
   getWebSockets(): Socket[]
 }
@@ -42,11 +40,7 @@ export type WorkerDoorOptions = {
   readonly domain?: string
   readonly allowedHomes?: string
   readonly homeFenceMode?: string
-  /** What the hello says this relay's build is (`relayBuildOf` the
-   *  deploy's stamp); unsaid, the tree's version alone. */
   readonly build?: string
-  /** The unauthenticated-socket grace, for a test runtime that cannot
-   *  reach the core's timers; production keeps `RELAY_AUTH_GRACE_MS`. */
   readonly authGraceMs?: number
   readonly report?: (message: string) => void
 }
@@ -54,18 +48,11 @@ export type WorkerDoorOptions = {
 export type WorkerDoorState<Socket extends WorkerHomeSocket> = {
   readonly core: RelayCore
   readonly sessions: Map<Socket, HomeSession>
-  /** The phones piped through the object, restored after a nap once the
-   *  endpoints are, so each finds the one it was on. */
   readonly pipes: Map<Socket, PipeSession>
-  /** A socket closed: forget its pending deadline and recompute the alarm. */
   readonly forgotten: (socket: Socket) => void
-  /** The alarm woke: expire every due pending socket, then rearm for the
-   *  earliest survivor. Adopted or authenticated sockets are never due. */
   readonly expireDue: (at: number) => Promise<void>
 }
 
-/** What a phone's pipe socket remembers for a nap: the endpoint's key and
- *  the id the relay gave the pipe on that endpoint's socket. */
 type RememberedPipe = { readonly kind: "pipe"; readonly key: string; readonly id: number }
 
 const claimsWorkerPipeAttachment = (value: unknown): value is RememberedPipe =>
@@ -147,9 +134,6 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
   const sessions = new Map<Socket, HomeSession>()
   const pipes = new Map<Socket, PipeSession>()
 
-  /* Endpoints first, so every pipe finds the endpoint it was on. A pending
-     attachment is a socket that never authenticated: it is recognized
-     before the authenticated restores and keeps its remaining deadline. */
   const readableAttachment = (socket: Socket): { ok: true; value: unknown } | { ok: false } => {
     try {
       return { ok: true, value: socket.deserializeAttachment() }

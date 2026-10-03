@@ -1,8 +1,3 @@
-/**
- * The example station: Pull requests. It declares its verbs, the reading
- * it wants, and where its facts come from — eight fixtures, or whatever
- * GitHub says right now. Nothing here decides a plate.
- */
 
 import { LANDING_JUDGMENT } from "../../examples/stations/brian/lib/landing-judgment"
 import type { Brief } from "./decider"
@@ -51,7 +46,6 @@ const KINDS: readonly (readonly [PlateKind, readonly string[]])[] = [
   ["later", ["later", "waiting", "with the author", "drafts", "resting", "quiet", "watch", "others", "theirs"]],
 ]
 
-/** Which reading a plate label belongs to, whatever the model called it. */
 export const plateKindOf = (label: string): PlateKind => {
   const lowered = label.toLowerCase()
   for (const [kind, words] of KINDS) {

@@ -27,7 +27,6 @@ const utc = (iso: string): number => Date.parse(iso)
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 const HOURS = { from: "09:00", to: "17:00" }
 const REPOS: DayRepositories = { catalog: repositoriesOf(["brianjmeier/tend", "example-org/monorepo"]), fallback: "" }
-/** Monday 21 September 2026, 10:12 in Buenos Aires. */
 const NOW = utc("2026-09-21T13:12:00Z")
 const unknownOf = (fact: DayWorkerFact): DayWorkerLifecycleFact => ({ ...fact, lifecycle: "unknown", children: fact.children.map(unknownOf) })
 const workerFeed = (status: DayWorkerFeed["status"], workers: readonly DayWorkerLifecycleFact[]): DayWorkerFeed => ({ status, at: status === "missing" ? null : NOW, workers })

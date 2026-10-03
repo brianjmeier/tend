@@ -3,16 +3,12 @@ import { expect, test } from "bun:test"
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 import { TEND_TOOL_DEFINITIONS } from "./catalogue"
 
-/** Every `board.patch` call a skill shows an agent, parsed. */
 const patchesShown = (skill: string): Array<{ board: string; create?: boolean; ops: unknown[] }> =>
   [...skill.matchAll(/```json\n([\s\S]*?)```/g)]
     .map((match) => JSON.parse(match[1]!) as { command: string; input: { board: string; create?: boolean; ops: unknown[] } })
     .filter((call) => call.command === "board.patch")
     .map((call) => call.input)
 
-/* WB-10: an agent shown only "Board 1" passed the name as the id, and the
-   patch silently made a second board. The guidance now says what the id
-   is, that a miss refuses, and how a board is started on purpose. */
 test("the board guidance says a board is named by its id and started only with create", () => {
   expect(TEND_BOARD_SKILL).not.toMatch(/unknown board id creates/i)
   expect(TEND_BOARD_SKILL).toContain('`board <id> "<name>" @<revision>`')
@@ -21,28 +17,16 @@ test("the board guidance says a board is named by its id and started only with c
   expect(TEND_BOARD_SKILL).toContain('send `"create": true` with a short id of your choosing')
   expect(TEND_PAIRING_SKILL).not.toContain("create a board if none exists")
   expect(TEND_PAIRING_SKILL).toContain('start one (`"create": true`) only when there is none')
-  /* The worked example starts its board the way the verb now requires. */
   const shown = patchesShown(TEND_PAIRING_SKILL)
   expect(shown).toHaveLength(1)
   expect(shown[0]).toMatchObject({ board: "sigterm", create: true })
 })
 
-/* WB-11: asked for "a box to the right of the existing box", a real agent
-   computed coordinates for a raw patch; the guidance called the helper
-   optional and never gave the name the catalogue lists it under. The kit
-   ruling (2026-09-23) makes the actions a station's to include, and the
-   skill is one file for every station, so the name it gives is the
-   catalogue's own form with the station's id left for the agent to read. */
 test("the board guidance names the placement call in the catalogue's form, and says when to prefer it", () => {
-  /* The catalogue lists a station's action as `actions.<its id>.<name>`;
-     the guidance names every Tend board action in exactly that form. */
   const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1])
   expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardMermaid", "boardFlowchartSource", "boardFlowchartRevise", "boardMermaidSource", "boardMermaidRevise", "boardTable"]))
-  /* What `<station>` stands for, and where the agent reads it. */
   expect(TEND_BOARD_SKILL).toContain("where\n`<station>` is your station's id, as that listing prints it")
   expect(TEND_BOARD_SKILL).toContain("`tend tools | grep board` lists what your station has")
-  /* A station offers them only when its code includes them: the guidance
-     says so instead of promising a call that may not exist. */
   expect(TEND_BOARD_SKILL).not.toContain("come with the station your conversation belongs to")
   expect(TEND_BOARD_SKILL).toContain("A station offers them\nonly when its code includes them")
   const placement = TEND_BOARD_SKILL.slice(TEND_BOARD_SKILL.indexOf("**`actions.<station>.boardPlace`**"))
@@ -50,9 +34,7 @@ test("the board guidance names the placement call in the catalogue's form, and s
   expect(entry).toContain("When your catalogue\n  lists it, any request to put something beside, below, under, next to or to\n  the right of a shape is this call")
   expect(entry).toContain("rather than working out x and y yourself for a raw\n  `board.patch`")
   expect(entry).toContain("When your catalogue does not list it, place the box with\n  `board.patch`: read the board first")
-  /* The practice points at the call too, on the same condition. */
   expect(TEND_BOARD_SKILL).toMatch(/Place beside, never on top\.\*\*[\s\S]*?`boardPlace`, where your station offers it/)
-  /* The table call names no workflow: what a colour means is a station's brief. */
   const table = TEND_BOARD_SKILL.slice(TEND_BOARD_SKILL.indexOf("**`actions.<station>.boardTable`**"))
   const tableEntry = table.slice(0, table.indexOf("\n\n"))
   expect(tableEntry).toContain("one of the board's colour names")
@@ -75,8 +57,6 @@ test("the board guidance takes the Mermaid agents write: no ban on edge chains (
   expect(prose).toContain("chains, `&`, link text")
 })
 
-/* BD-58: the ends an arrow or a line may wear, in the skill and in
-   board.patch's own description, with the rule that absent is today's drawing. */
 test("the board skill and board.patch's description name fromHead, toHead and dash, and say absent is today's drawing", () => {
   const board = TEND_BOARD_SKILL.replace(/\s+/g, " ")
   expect(board).toContain("- `arrow`: `{id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}`")

@@ -1,22 +1,3 @@
-/**
- * The file editor, tested the way a hand meets it: a real CodeMirror view
- * in happy-dom, driven through its public API (`EditorView.findFromDOM`,
- * `startCompletion`, `acceptCompletion`) and the kit's presses; a fake
- * transport and store the test settles. Behaviour and the words — never a
- * snapshot, never a stand-in for the editor.
- *
- * happy-dom exposes the observers CodeMirror needs on its window, not on
- * the global the library reads; the shared preload (test-dom.ts) hands
- * them across once per process, so nothing here writes a global. What
- * this DOM cannot do is layout: the completion picker's tooltip never gets
- * a position, so the tests read the completion state, not the popup.
- *
- * Nothing here waits a number of milliseconds. CodeMirror's own pauses —
- * the 100 ms after typing before it asks, the 75 ms before a pick is
- * taken — are waited for as positives (`waitFor`, `acceptWhenTaken`); a
- * "nothing more happens" is asserted after one `turn()` of the loop, once
- * every settled promise has run.
- */
 
 import "../../renderer/test-support/test-dom"
 
@@ -43,29 +24,12 @@ const draftKeyOf = (resource: FileEditorResource) => draftKey("s:w-extract", res
 
 afterEach(cleanup)
 
-/* ————— settling without the wall clock ————— */
 
-/** One turn of the event loop: every continuation of a promise that has
- *  already settled has run — the controller's, the kit's, CodeMirror's —
- *  and nothing still waiting on a timer or on the transport has. What a
- *  "nothing more happens" assertion stands on, in place of a window of
- *  milliseconds that a loaded machine can outrun. */
 const turn = () => act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)) })
 
-/* Typing asks the service by itself once the hand pauses (CodeMirror's own
-   100 ms debounce). A test that types and then wants a completion waits
-   for THAT ask rather than starting another: an explicit start landing on
-   a typing's ask that has already gone out makes CodeMirror discard its
-   answer and ask again — a second request the test never answers, which
-   is exactly what a loaded machine used to hit. `startCompletion` is
-   reserved for a caret that has not typed. */
 
-/** The picker refuses a pick inside its 75 ms interaction delay, as it
- *  would a hand's: press until it takes. A positive wait on the product's
- *  own delay, never a window that a slow machine could miss. */
 const acceptWhenTaken = (editor: EditorView) => waitFor(() => expect(acceptCompletion(editor)).toBe(true), { interval: 10 })
 
-/* ————— fakes ————— */
 
 type Deferred<T> = { readonly promise: Promise<T>; resolve: (value: T) => void; reject: (failure: unknown) => void }
 const deferred = <T,>(): Deferred<T> => {
@@ -119,7 +83,6 @@ function refusingStore(): DraftStore {
   return { ...inner, write: async () => { throw new Error("Quota exceeded") } }
 }
 
-/** Mount the editor and wait until the file is open; hand back the view. */
 async function mount(props: { readonly transport: FileEditorTransport; readonly store?: DraftStore; readonly resource?: FileEditorResource; readonly onShare?: (share: FileEditorShare) => void; readonly companion?: React.ReactNode; readonly carry?: { label: string; onDrag: (share: FileEditorShare, transfer: DataTransfer) => void; pick: (share: FileEditorShare) => void } }) {
   const store = props.store ?? memoryDraftStore()
   const resource = props.resource ?? focus
@@ -134,7 +97,6 @@ const editorOf = (container: HTMLElement): EditorView => {
   return editor
 }
 
-/** Type at the end of the doc, as a hand would. */
 const type = (editor: EditorView, text: string) => {
   const at = editor.state.doc.length
   editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" })
@@ -142,11 +104,7 @@ const type = (editor: EditorView, text: string) => {
 
 const select = (editor: EditorView, from: number, to: number) => editor.dispatch({ selection: { anchor: from, head: to } })
 
-/* ————— the file, opened ————— */
 
-/** The status line's sentence alone. Beside it the row carries the caret's
- *  position readout (DK-03) and, after a refused write, a Retry press —
- *  neither is a word about the file. */
 const statusWords = (view: ReturnType<typeof render>): string => view.getByRole("status").firstElementChild?.textContent ?? ""
 
 describe("opening a file", () => {
@@ -161,7 +119,6 @@ describe("opening a file", () => {
     expect(view.getByText("Saved").getAttribute("data-tone")).toBe("neutral")
     expect(view.getByText("LSP on")).toBeDefined()
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
-    /* TSX is highlighted by the language, not by a fixed colour list. */
     expect(view.container.querySelectorAll(".cm-line span").length).toBeGreaterThan(0)
     expect((view.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -204,7 +161,6 @@ describe("opening a file", () => {
     fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
     view.unmount()
-    /* The draft the effect's controller wrote is the one the store holds. */
     expect(await store.read(draftKeyOf(focus))).toBeNull()
   })
 
@@ -226,8 +182,6 @@ describe("opening a file", () => {
   test("the status line carries the caret's own readout beside its sentence — and what a selection covers, since the Share strip that used to say it is gone", async () => {
     const { view, editor } = await mount({ transport: fakeTransport().transport })
     const readout = () => view.container.querySelector("[data-file-editor-position]")?.textContent ?? null
-    /* The document is `const scope = 1\n// 😀 wide\n`: offset 6 is the `s`
-       of `scope`, the seventh column of the first line. */
     select(editor, 6, 6)
     await waitFor(() => expect(readout()).toBe("Ln 1, Col 7"))
     select(editor, 6, 21)
@@ -240,7 +194,6 @@ describe("opening a file", () => {
   })
 })
 
-/* ————— typing, saving ————— */
 
 describe("typing and saving", () => {
   test("typing turns the word unsaved and enables Save; ⌘S sends the buffer against the base revision; typing during the save stays unsaved", async () => {
@@ -279,8 +232,6 @@ describe("typing and saving", () => {
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
     await waitFor(() => expect(marked()).toBeGreaterThan(0))
 
-    /* A successful save changes the text the file was read as and nothing
-       else — no edit follows it — so the marks have to clear on that alone. */
     fireEvent.click(view.getByRole("button", { name: "Save" }))
     fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
@@ -319,7 +270,6 @@ describe("typing and saving", () => {
   })
 })
 
-/* ————— completion ————— */
 
 describe("completion", () => {
   test("a request names the buffer's version, text and UTF-16 position; accepting inserts the item's exact range", async () => {
@@ -327,7 +277,6 @@ describe("completion", () => {
     const { view, editor } = await mount({ transport: fake.transport })
     type(editor, "// 😀 sc")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
-    /* The hand pauses: the editor asks. */
     await waitFor(() => expect(fake.completions).toHaveLength(1))
     expect(fake.completions[0]!.request).toEqual({ resource: focus, version: 2, text: "const scope = 1\n// 😀 wide\n// 😀 sc", position: { line: 3, column: 8 } })
     expect(view.getByText("LSP…")).toBeDefined()
@@ -377,22 +326,17 @@ describe("completion", () => {
   })
 })
 
-/* ————— the selection, shared ————— */
 
 describe("sharing a selection", () => {
   test("selecting raises a bubble at the selection carrying one verb; it hands over the exact text, and there is no bar under the code", async () => {
     const shares: FileEditorShare[] = []
     const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: (share) => shares.push(share) })
-    /* The strip that used to stand under the code is gone (DK-03), and
-       nothing stands in its place until there is a selection to act on. */
     expect(view.container.querySelector("[data-file-editor-selection]")).toBeNull()
     expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
     expect(view.queryByRole("button", { name: "Share" })).toBeNull()
 
-    /* From 'scope' on line 1 through the emoji on line 2 — UTF-16 columns. */
     select(editor, 6, 21)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
-    /* One verb, and it says what it will take. */
     const bubble = view.container.querySelector("[data-file-editor-bubble]") as HTMLElement
     expect(within(bubble).getByText(/lines 1–2/)).toBeDefined()
     fireEvent.click(within(bubble).getByText(/lines 1–2/))
@@ -412,9 +356,6 @@ describe("sharing a selection", () => {
     const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: () => {} })
     select(editor, 6, 21)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
-    /* The press lands on the editor's content, as a drag starts. (CodeMirror's
-       own press handling runs too and, with nothing painted, moves the
-       selection; it stays a selection, which is all the bubble needs.) */
     fireEvent.mouseDown(editor.contentDOM)
     expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
     expect(editor.state.selection.main.empty).toBe(false)
@@ -430,11 +371,6 @@ describe("sharing a selection", () => {
       expect(held).not.toBeNull()
       return held as HTMLElement
     })
-    /* `anchorFor` measures against the editor's box; an `absolute` bubble
-       hangs from its nearest positioned ancestor, so that ancestor must be
-       a `relative` stage holding the editor and nothing that shifts the
-       box's origin — positioned against the region, the bubble was off by
-       the file tree's width beside the editor. */
     const stage = view.container.querySelector("[data-file-editor-stage]") as HTMLElement
     expect(stage).not.toBeNull()
     expect(stage.className.split(" ")).toContain("relative")
@@ -446,25 +382,16 @@ describe("sharing a selection", () => {
   })
 })
 
-/* The reading behind the bubble: `anchorFor` on a painted view. happy-dom
-   paints nothing, so the view is the slice `anchorFor` measures, with the
-   selection's lines where CodeMirror would have put them: a 600px box at
-   the viewport's top, the document starting 4px into it, 20px lines of ten
-   characters, and — when asked for — a 40px lens line standing over line
-   10 inside that line's block. */
 describe("the bubble's anchor, read off the view", () => {
   const LENS_LINE = 10
   const painted = ({ from, to, head, lens = false }: { readonly from: number; readonly to: number; readonly head: number; readonly lens?: boolean }): MeasuredView => {
     const lineOf = (pos: number) => Math.floor(pos / 10)
-    /* Document-relative, as CodeMirror's blocks are: the lens adds 40px to
-       its line's block and pushes every later line down by as much. */
     const blockTop = (line: number) => line * 20 + (lens && line > LENS_LINE ? 40 : 0)
     return {
       state: { selection: { main: { empty: from === to, from, to, head } } },
       dom: { getBoundingClientRect: () => ({ top: 0, bottom: 600, left: 0, height: 600 }) },
       documentTop: 4,
       lineBlockAt: (pos) => ({ top: blockTop(lineOf(pos)), height: lens && lineOf(pos) === LENS_LINE ? 60 : 20 }),
-      /* The text line itself, in the viewport: under the lens where there is one. */
       coordsAtPos: (pos) => {
         const line = lineOf(pos)
         const top = 4 + blockTop(line) + (lens && line === LENS_LINE ? 40 : 0)
@@ -475,9 +402,6 @@ describe("the bubble's anchor, read off the view", () => {
 
   test("a selection over three lines that ended low hangs the bubble over its FIRST line's block, measured from the document's top — not over the head's line", () => {
     const view = painted({ from: 105, to: 125, head: 125 })
-    /* Line 10's block stands at 204–224 in the viewport; the head's line
-       (12) at 244–264. Hung from the head the bubble would sit on lines
-       10–11: `bottom: 362` instead of `402`. */
     expect(anchorFor(view, 500)).toEqual({ x: 160, y: 402, above: true })
   })
 
@@ -488,8 +412,6 @@ describe("the bubble's anchor, read off the view", () => {
 
   test("a block carries the widgets riding with its line: over a cued line the bubble clears the lens line standing over it, not just the text", () => {
     const view = painted({ from: 105, to: 108, head: 108, lens: true })
-    /* The text of line 10 is painted at 244; its block, lens included,
-       starts at 204 — and that is what the bubble clears. */
     expect(view.coordsAtPos(105)?.top).toBe(244)
     expect(anchorFor(view, 500)).toEqual({ x: 184, y: 402, above: true })
   })
@@ -501,10 +423,6 @@ describe("the bubble's anchor, read off the view", () => {
   })
 })
 
-/* DK-03: the bubble hangs at the selection and covers none of the selected
-   text. happy-dom paints nothing, so the rule is proved on the arithmetic
-   with the lines as CodeMirror would have painted them: a 600px box at the
-   viewport's top, 20px lines. */
 describe("the bubble's place", () => {
   const box = { top: 0, bottom: 600, left: 0, height: 600 }
   const line = (top: number) => ({ top, bottom: top + 20 })
@@ -512,8 +430,6 @@ describe("the bubble's place", () => {
 
   test("a selection of many lines that ended LOW gets the bubble over its FIRST line — not over the head, which is inside it", () => {
     const place = bubblePlace({ box, head: headAt(400), first: line(200), last: line(400), pointerY: 415 })
-    /* `bottom: 406` clears the first line's top at 200 by the gap; hung at
-       the head it would have been `bottom: 206`, sitting on lines 200–400. */
     expect(place).toEqual({ x: 120, y: 406, above: true })
   })
 
@@ -528,11 +444,8 @@ describe("the bubble's place", () => {
   })
 
   test("a side without room gives way: a first line at the box's top edge, or scrolled off it, puts the bubble under the last", () => {
-    /* Ended low, but the first line is at the top: nothing fits over it. */
     expect(bubblePlace({ box, head: headAt(400), first: line(10), last: line(400), pointerY: 415 })).toEqual({ x: 120, y: 426, above: false })
-    /* Ended low, and the first line is not painted at all. */
     expect(bubblePlace({ box, head: headAt(400), first: null, last: line(400), pointerY: 415 })).toEqual({ x: 120, y: 426, above: false })
-    /* Ended high, but the last line is past the box's foot: over the first. */
     expect(bubblePlace({ box, head: headAt(100), first: line(100), last: line(590), pointerY: 110 })).toEqual({ x: 120, y: 506, above: true })
     expect(bubblePlace({ box, head: headAt(100), first: line(100), last: null, pointerY: 110 })).toEqual({ x: 120, y: 506, above: true })
   })
@@ -555,7 +468,6 @@ describe("the bubble's place", () => {
   })
 })
 
-/* ————— an authored view reaches the editor through the served runtime ————— */
 
 describe("the served tend/kit runtime", () => {
   test("an authored view imports the editor, the controller and the stores from tend/kit, and the published runtime answers the kit's own values", async () => {
@@ -579,7 +491,6 @@ describe("the served tend/kit runtime", () => {
   })
 })
 
-/* ————— a CRLF file keeps its endings through every boundary ————— */
 
 describe("a CRLF file", () => {
   const crlf: FileEditorResource = { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/windows.ts" }
@@ -597,7 +508,6 @@ describe("a CRLF file", () => {
     fake.saves[0]!.answer.resolve({ kind: "saved", revision: "crlf000002" })
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
 
-    /* The typing's own ask, in the file's endings. */
     await waitFor(() => expect(fake.completions).toHaveLength(1))
     expect(fake.completions[0]!.request.text).toBe("const a = 1\r\n// 😀 x\r\nsc")
     expect(fake.completions[0]!.request.position).toEqual({ line: 3, column: 2 })
@@ -607,11 +517,9 @@ describe("a CRLF file", () => {
     expect(editor.state.sliceDoc()).toBe("const a = 1\r\n// 😀 x\r\nscope")
     await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
 
-    /* A completion on the emoji line lands after the emoji, not inside it. */
     select(editor, editor.state.doc.line(2).to, editor.state.doc.line(2).to)
     startCompletion(editor)
     await waitFor(() => expect(fake.completions).toHaveLength(2))
-    /* "// 😀 x" is seven UTF-16 units: the emoji counts two, so "x" is 6–7. */
     expect(fake.completions[1]!.request.position).toEqual({ line: 2, column: 7 })
     fake.completions[1]!.answer.resolve({ version: 3, items: [{ label: "xy", text: "xy", start: { line: 2, column: 6 }, end: { line: 2, column: 7 } }] })
     await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["xy"]))
@@ -620,7 +528,6 @@ describe("a CRLF file", () => {
   })
 })
 
-/* ————— drafts across a remount, a store that refuses, a switch ————— */
 
 describe("drafts", () => {
   test("an unsaved buffer survives a remount through the store and is announced as restored", async () => {
@@ -671,7 +578,6 @@ describe("drafts", () => {
   })
 })
 
-/* ————— the open's outcome, reported for the resource it was asked for ————— */
 
 describe("onOpened", () => {
   test("reports opened, refused (the previous file stays open) and failed, each for the resource asked, and nothing for the seed", async () => {
@@ -688,7 +594,6 @@ describe("onOpened", () => {
 
     view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} onOpened={onOpened} />)
     await waitFor(() => expect(reports[1]).toEqual({ path: other.path, kind: "refused" }))
-    /* The buffer, its selection and the field's label are the first file's still. */
     expect(editorOf(view.container)).toBe(editor)
     expect([editor.state.selection.main.from, editor.state.selection.main.to]).toEqual([0, 5])
     expect(view.getByRole("textbox", { name: focus.path })).toBeDefined()
@@ -705,17 +610,11 @@ describe("onOpened", () => {
   })
 })
 
-/* ————— the status line after a refused switch ————— */
 
-/** The reason the controller gives a switch away from a dirty buffer the store refused. */
 const REFUSAL = "Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"
 const NOT_STORED = "Draft not stored: Quota exceeded. It lives only in this editor."
-/** The draft's word once the memory-backed store holds the buffer. */
 const KEPT = "Draft kept in memory only — a reload loses it."
 
-/** A store that refuses every write while `gate.refusing` (a full storage)
- *  and keeps drafts once the gate is lifted — the refusing store with a
- *  way back. */
 function gatedStore() {
   const inner = memoryDraftStore()
   const gate = { refusing: true }
@@ -731,12 +630,9 @@ function gatedStore() {
 
 describe("the status line after a refused switch", () => {
   const status = (view: ReturnType<typeof render>): HTMLElement => view.getByRole("status")
-  /** The status line's words alone — the first span, before any Retry press. */
   const line = (view: ReturnType<typeof render>): string => status(view).firstElementChild?.textContent ?? ""
   const saveButton = (view: ReturnType<typeof render>) => view.getByRole("button", { name: "Save" }) as HTMLButtonElement
 
-  /** Mount focus.tsx over `store` with no language service, collecting
-   *  each open's report; `ask` hands the editor another resource. */
   async function mountReporting(store: DraftStore) {
     const fake = fakeTransport({ lsp: false })
     const reports: Array<{ path: string; kind: string }> = []
@@ -750,10 +646,6 @@ describe("the status line after a refused switch", () => {
     return { fake, reports, view, editor, ask: (resource: FileEditorResource) => view.rerender(at(resource)) }
   }
 
-  /** A dirty buffer the store refused, then a switch the editor refuses,
-   *  then the request withdrawn to the file the editor kept — what the
-   *  pairing desk does on a refused open (its echo is refused too). Ends
-   *  with the refusal standing on the status line. */
   async function refusedSwitch(store: DraftStore) {
     const h = await mountReporting(store)
     type(h.editor, "fragile\n")
@@ -805,17 +697,12 @@ describe("the status line after a refused switch", () => {
     gate.refusing = false
     fireEvent.click(within(status(h.view)).getByRole("button", { name: "Retry" }))
 
-    /* Controls: the recovery itself succeeds — the store holds the buffer,
-       Retry withdraws, the buffer is the same unsaved v2, nothing was
-       opened again. */
     await waitFor(async () => expect(await store.read(draftKeyOf(focus))).toMatchObject({ version: 2, text: "const scope = 1\n// 😀 wide\nfragile\n" }))
     await waitFor(() => expect(within(status(h.view)).queryByRole("button", { name: "Retry" })).toBeNull())
     expect(h.view.getByText("Unsaved · v2")).toBeDefined()
     expect(editorOf(h.view.container)).toBe(h.editor)
     expect(h.reports).toHaveLength(3)
 
-    /* The line is the draft's word now: the refusal's reason — "are not
-       stored" — is no longer true. */
     await waitFor(() => expect(line(h.view)).toBe(KEPT))
     expect(status(h.view).className).not.toContain("text-red")
   })
@@ -829,19 +716,14 @@ describe("the status line after a refused switch", () => {
     expect(h.fake.saves[0]!.input).toEqual({ resource: focus, expectedRevision: "abcdef1234", text: "const scope = 1\n// 😀 wide\nfragile\n" })
     h.fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
 
-    /* Controls: the save lands — the word is Saved, Save is disabled, the
-       buffer stands, nothing was opened again. */
     await waitFor(() => expect(h.view.getByText("Saved")).toBeDefined())
     expect(saveButton(h.view).disabled).toBe(true)
     expect(h.editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
     expect(h.reports).toHaveLength(3)
 
-    /* A clean saved buffer has nothing to say. */
     await waitFor(() => expect(line(h.view)).toBe(""))
     expect(status(h.view).className).not.toContain("text-red")
 
-    /* And a conflict after it is said, not masked (open v1 → typed v2 →
-       saved, version kept → typed v3). */
     type(h.editor, "again\n")
     await waitFor(() => expect(h.view.getByText("Unsaved · v3")).toBeDefined())
     fireEvent.click(saveButton(h.view))
@@ -854,7 +736,6 @@ describe("the status line after a refused switch", () => {
   })
 })
 
-/* ————— a transport that changes under the buffer ————— */
 
 describe("a transport that changes under the buffer", () => {
   test("the buffer the store refused, its view and its selection stay; the LSP word follows the new transport; nothing is read again — plain or StrictMode", async () => {
@@ -870,9 +751,6 @@ describe("a transport that changes under the buffer", () => {
       const editor = editorOf(view.container)
       type(editor, "fragile\n")
       await waitFor(() => expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
-      /* Typing asks the service once the hand pauses (CodeMirror's own
-         100 ms): settled here, so the switch below is measured from a
-         known count rather than racing that pause. */
       await waitFor(() => expect(fake.completions).toHaveLength(1))
       select(editor, 6, 21)
 
@@ -886,15 +764,12 @@ describe("a transport that changes under the buffer", () => {
       expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded")
       expect(fake.loads).toHaveLength(1)
       expect(off.loads).toHaveLength(0)
-      /* No service: the ask runs its course and reaches no transport — not
-         the old one, whose one request is the typing's from before. */
       startCompletion(editor)
       expect(completionStatus(editor.state)).toBe("pending")
       await waitFor(() => expect(completionStatus(editor.state)).toBeNull())
       expect(fake.completions).toHaveLength(1)
       expect(view.getByText("LSP off")).toBeDefined()
 
-      /* The service back: the same buffer is what it is asked about. */
       const on = fakeTransport()
       view.rerender(at(on.transport))
       await waitFor(() => expect(view.getByText("LSP on")).toBeDefined())
@@ -903,7 +778,6 @@ describe("a transport that changes under the buffer", () => {
       await waitFor(() => expect(on.completions).toHaveLength(1))
       expect(on.completions[0]!.request.text).toBe("const scope = 1\n// 😀 wide\nfragile\n")
       expect(on.loads).toHaveLength(0)
-      /* Typing goes on; a save goes through the transport that stands now. */
       type(editor, "more\n")
       await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
       fireEvent.click(view.getByRole("button", { name: "Save" }))
@@ -939,7 +813,6 @@ describe("a transport that changes under the buffer", () => {
   })
 })
 
-/* ————— a read that failed, asked for again ————— */
 
 describe("retry", () => {
   test("a new retry number opens the same resource again after a failed read and reports the outcome; the same number asks nothing more; a file that is open, clean or dirty, is never reloaded by it", async () => {
@@ -954,19 +827,16 @@ describe("retry", () => {
     expect(reports).toEqual(["apps/dashboard/late.ts:failed"])
     expect(fake.loads).toHaveLength(1)
 
-    /* The same number again: nothing more is asked. */
     view.rerender(at(0))
     await turn()
     expect(fake.loads).toHaveLength(1)
     expect(reports).toHaveLength(1)
 
-    /* Still unreadable: the retry reads again, fails again, and says so. */
     view.rerender(at(1))
     await waitFor(() => expect(reports).toEqual(["apps/dashboard/late.ts:failed", "apps/dashboard/late.ts:failed"]))
     expect(fake.loads).toHaveLength(2)
     await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
 
-    /* Readable now: the retry opens it. */
     fake.files.set(late.path, { revision: "late000001", text: "export const late = true\n" })
     view.rerender(at(2))
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
@@ -977,13 +847,11 @@ describe("retry", () => {
     await waitFor(() => expect(editor.state.doc.toString()).toBe("export const late = true\n"))
     await waitFor(() => expect(statusWords(view)).toBe(""))
 
-    /* Open and clean: another number reloads nothing. */
     view.rerender(at(3))
     await turn()
     expect(fake.loads).toHaveLength(3)
     expect(reports).toHaveLength(3)
 
-    /* Open and dirty: neither. */
     type(editor, "typed\n")
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
     view.rerender(at(4))
@@ -1006,19 +874,16 @@ describe("refresh", () => {
     const editor = editorOf(view.container)
     expect(fake.loads).toHaveLength(1)
 
-    /* The disk is as it was: read, compared, nothing said. */
     view.rerender(at(1))
     await waitFor(() => expect(fake.loads).toHaveLength(2))
     await turn()
     expect(view.getByText("Saved")).toBeDefined()
 
-    /* A checkout changed it under a clean buffer: the buffer takes it. */
     fake.files.set(focus.path, { revision: "moved00001", text: "const scope = 2\n" })
     view.rerender(at(2))
     await waitFor(() => expect(editor.state.doc.toString()).toBe("const scope = 2\n"))
     expect(view.getByText("Saved")).toBeDefined()
 
-    /* And under a dirty one: the typing stands, the conflict is said. */
     type(editor, "typed\n")
     await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
     fake.files.set(focus.path, { revision: "moved00002", text: "const scope = 3\n" })
@@ -1026,13 +891,11 @@ describe("refresh", () => {
     await waitFor(() => expect(view.getByText("Reload saved")).toBeDefined())
     expect(editor.state.doc.toString()).toBe("const scope = 2\ntyped\n")
 
-    /* The same number again asks nothing. */
     const loads = fake.loads.length
     view.rerender(at(3))
     await turn()
     expect(fake.loads).toHaveLength(loads)
 
-    /* A file that never opened has nothing to compare: that is retry's. */
     const late: FileEditorResource = { ...focus, path: "apps/dashboard/late.ts" }
     view.rerender(at(3, late))
     await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
@@ -1058,11 +921,8 @@ describe("the grammar and the preview", () => {
     view.rerender(at("notes.md"))
     await waitFor(() => expect(view.getByRole("textbox", { name: "notes.md" })).toBeDefined())
     await waitFor(() => expect(syntaxTree(editorOf(view.container).state).topNode.name).toBe("Document"))
-    /* And a Markdown heading is one: the words are not TypeScript's. */
     expect(syntaxTree(editorOf(view.container).state).topNode.firstChild?.name).toBe("ATXHeading1")
 
-    /* JSON's grammar is not in the bundle until a JSON file opens; it lands
-       into the state that asked, and the buffer never moved for it. */
     view.rerender(at("data.json"))
     await waitFor(() => expect(view.getByRole("textbox", { name: "data.json" })).toBeDefined())
     await waitFor(() => expect(syntaxTree(editorOf(view.container).state).topNode.name).toBe("JsonText"))
@@ -1086,12 +946,10 @@ describe("the grammar and the preview", () => {
     expect(within(preview).getByRole("checkbox", { name: "done" }).hasAttribute("checked")).toBe(true)
     expect(within(preview).getByRole("checkbox", { name: "to do" }).hasAttribute("checked")).toBe(false)
     expect(within(preview).getByRole("link", { name: "the kit" }).getAttribute("href")).toBe("https://example.com")
-    /* A scheme the kit does not follow is words, not a link. */
     expect(within(preview).queryByRole("link", { name: "bad" })).toBeNull()
     expect(within(preview).getByText("bad")).toBeDefined()
     expect(within(preview).getByRole("columnheader", { name: "a" })).toBeDefined()
     expect(within(preview).getByRole("cell", { name: "2" })).toBeDefined()
-    /* The editor is there under it, hidden, its buffer intact. */
     const host = view.container.querySelector("[data-file-editor-host]") as HTMLElement
     expect(host.hidden).toBe(true)
     const editor = editorOf(view.container)
@@ -1103,7 +961,6 @@ describe("the grammar and the preview", () => {
     expect(host.hidden).toBe(false)
     expect(editorOf(view.container)).toBe(editor)
 
-    /* TypeScript has no prose to read. */
     view.rerender(at("preview", focus.path))
     await waitFor(() => expect(view.getByRole("textbox", { name: focus.path })).toBeDefined())
     expect(view.container.querySelector("[data-markdown-preview]")).toBeNull()
@@ -1111,7 +968,6 @@ describe("the grammar and the preview", () => {
   })
 })
 
-/* ————— a reveal and a find: the caller's explicit requests, once each ————— */
 
 describe("reveal and find", () => {
   const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
@@ -1137,27 +993,19 @@ describe("reveal and find", () => {
     const view = render(at(cue))
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
 
-    /* The wash is on the cued lines, and the lens line says whose it is and
-       what it points at — in the agent's own words. */
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
     const lens = view.container.querySelector("[data-file-editor-lens]") as HTMLElement
     expect(lens.textContent).toContain("The agent points at lines 1–2")
     expect(lens.textContent).toContain("this is the race")
     expect(view.container.querySelectorAll(".cm-tend-cue").length).toBeGreaterThan(0)
-    /* Findable when it is scrolled off: a tick in a ruler beside the code. */
     expect(view.container.querySelector("[data-file-editor-ruler]")).not.toBeNull()
 
-    /* Tapping the lens selects the cued range, so one bubble serves both. */
     const editor = editorOf(view.container)
     fireEvent.click(view.container.querySelector("[data-file-editor-lens-select]") as HTMLElement)
     expect(selection(editor)).toEqual([0, 21])
 
-    /* The cue landed, and the editor said so once. */
     await waitFor(() => expect(marked).toEqual([{ nonce: "2026-09-06T10:00:00Z", applied: true }]))
 
-    /* Exactly one place dismisses it: the lens line's own ×. It REPORTS —
-       the cue is the host's standing state, so the mark leaves when the
-       host drops it, the same rule a reveal follows. */
     fireEvent.click(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
     expect(dismissed).toEqual([1])
     view.rerender(at(undefined))
@@ -1185,9 +1033,6 @@ describe("reveal and find", () => {
     fireEvent.click(view.getByRole("button", { name: "Discard" }))
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
 
-    /* Discard hands the editor a fresh state, whose cue field is empty. The
-       cue is still the host's and was never dismissed, so it is marked
-       again rather than leaving a ruler tick pointing at nothing. */
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
     expect(view.container.querySelectorAll(".cm-tend-cue").length).toBeGreaterThan(0)
     expect(dismissed).toEqual([])
@@ -1208,8 +1053,6 @@ describe("reveal and find", () => {
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
 
-    /* A native button turns Enter/Space into a click with no mousedown
-       before it, and so does assistive technology. */
     const editor = editorOf(view.container)
     const chooseLines = view.container.querySelector("[data-file-editor-lens-select]") as HTMLButtonElement
     chooseLines.focus()
@@ -1234,12 +1077,8 @@ describe("reveal and find", () => {
     const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} reveal={at(1, 1, 1)} />)
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
     const editor = editorOf(view.container)
-    /* The doc is `const scope = 1\n// 😀 wide\n`: line 1 entire, not the
-       caret at its head. */
     await waitFor(() => expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("const scope = 1"))
 
-    /* And a span keeps its last line rather than stopping at its first
-       column. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} reveal={at(1, 2, 2)} />)
     await waitFor(() => expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("const scope = 1\n// 😀 wide"))
   })
@@ -1273,20 +1112,17 @@ describe("reveal and find", () => {
     const editor = editorOf(view.container)
     const before = document.activeElement
 
-    /* 'scope = 1\n// 😀' — the same range the share test selects by hand. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(focus, { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, 1)} />)
     await waitFor(() => expect(outcomes).toEqual([{ nonce: 1, applied: true }]))
     expect(selection(editor)).toEqual([6, 21])
     expect(document.activeElement).toBe(before)
     expect(document.activeElement).not.toBe(editor.contentDOM)
 
-    /* The same nonce again applies nothing more. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(focus, { start: { line: 1, column: 0 }, end: { line: 1, column: 1 } }, 1)} />)
     await turn()
     expect(outcomes).toHaveLength(1)
     expect(selection(editor)).toEqual([6, 21])
 
-    /* A reveal naming the other file waits until that file is the one open. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, 2)} />)
     await turn()
     expect(outcomes).toHaveLength(1)
@@ -1297,7 +1133,6 @@ describe("reveal and find", () => {
     expect(second.state.sliceDoc(7, 12)).toBe("const")
     expect(selection(second)).toEqual([7, 12])
 
-    /* A range the file does not have (it changed since the cue) is reported, not guessed. */
     view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 9, column: 0 }, end: { line: 9, column: 4 } }, 3)} />)
     await waitFor(() => expect(outcomes[2]).toEqual({ nonce: 3, applied: false }))
     expect(selection(second)).toEqual([7, 12])
@@ -1318,7 +1153,6 @@ describe("reveal and find", () => {
     await waitFor(() => expect(found).toEqual([{ nonce: 1, matches: 1, index: 1 }]))
     expect(editor.state.sliceDoc(...(selection(editor) as [number, number]))).toBe("scope")
 
-    /* 'e' sits at 10 (scope) and at 25 (wide, after the two-unit emoji). */
     find("e", 2)
     await waitFor(() => expect(found[1]).toEqual({ nonce: 2, matches: 2, index: 1 }))
     expect(selection(editor)).toEqual([10, 11])
@@ -1360,11 +1194,8 @@ describe("a host that draws the header itself", () => {
   })
 })
 
-/* ————— the iPad (DK-06) ————— */
 
 describe("the system edit menu", () => {
-  /** A host standing in for the iOS shell's: it keeps what it was last
-   *  offered, exactly as the native one does. */
   const fakeMenu = () => {
     const offered: Array<readonly EditMenuItem[]> = []
     let held: readonly EditMenuItem[] = []
@@ -1378,7 +1209,6 @@ describe("the system edit menu", () => {
         offered.push([])
       },
     })
-    /* Installing and removing a host is a React update like any other. */
     return { offered, uninstall: () => act(remove), items: () => held }
   }
 
@@ -1395,17 +1225,13 @@ describe("the system edit menu", () => {
       editor.focus()
       select(editor, 6, 21)
       await waitFor(() => expect(menu.items()).toHaveLength(3))
-      /* Never both: two menus over one selection is the whole failure the
-         decision avoids. */
       expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
       expect(menu.items().map((item) => [item.id, item.title, item.disabled === true])).toEqual([
         ["share", "Put these lines in the conversation", false],
         ["carry", "Add these lines to the board", false],
-        /* Present and refused, as the bubble has it. */
         ["link", "Copy link", true],
       ])
 
-      /* The item does what the bubble's press does, down to the provenance. */
       menu.items()[0]!.run()
       expect(shares).toEqual([
         { owner: "s:w-extract", resource: focus, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "saved", revision: "abcdef1234" } },
@@ -1413,7 +1239,6 @@ describe("the system edit menu", () => {
       menu.items()[1]!.run()
       expect(carried).toEqual(shares)
 
-      /* The selection goes, and the verbs go with it. */
       select(editor, 6, 6)
       await waitFor(() => expect(menu.items()).toHaveLength(0))
     } finally {
@@ -1421,9 +1246,6 @@ describe("the system edit menu", () => {
     }
   })
 
-  /* The verbs read the selection when they are PRESSED, not when they were
-     offered: two selections on the same lines differ in their columns, and
-     an item that closed over the first would hand over the wrong text. */
   test("a second selection on the same lines is the one the verb acts on", async () => {
     const shares: FileEditorShare[] = []
     const menu = fakeMenu()
@@ -1432,8 +1254,6 @@ describe("the system edit menu", () => {
       editor.focus()
       select(editor, 6, 21)
       await waitFor(() => expect(menu.items()).toHaveLength(2))
-      /* Settled, the way a hand's second selection is before it can reach
-         the menu: the verbs are the same objects, and read the new range. */
       await act(async () => select(editor, 0, 15))
       menu.items()[0]!.run()
       expect(shares).toHaveLength(1)
@@ -1444,11 +1264,6 @@ describe("the system edit menu", () => {
     }
   })
 
-  /* Review (#119): the system's edit menu is ONE menu, shared by every
-     editable on the page. CodeMirror keeps its range after the caret leaves
-     — right for the bubble, which hangs at the lines it names — so the verbs
-     were still offered while the hand was selecting in the composer, and the
-     native side would have put them on that selection's menu. */
   test("the verbs are withdrawn when the caret leaves the editor, and offered again when it comes back", async () => {
     const menu = fakeMenu()
     try {
@@ -1460,9 +1275,6 @@ describe("the system edit menu", () => {
       select(editor, 6, 21)
       await waitFor(() => expect(menu.items()).toHaveLength(2))
 
-      /* Another field takes the caret. The editor still HAS the range —
-         the bubble would still hang at those lines — but the selection the
-         system menu is about is no longer ours. */
       await act(async () => {
         editor.contentDOM.dispatchEvent(new window.Event("blur"))
         elsewhere.focus()
@@ -1473,7 +1285,6 @@ describe("the system edit menu", () => {
       await act(async () => editor.focus())
       await waitFor(() => expect(menu.items()).toHaveLength(2))
       elsewhere.remove()
-      /* And the bubble is not what changed: the range is the same one. */
       expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
     } finally {
       menu.uninstall()
@@ -1500,8 +1311,6 @@ describe("the lens line under a finger", () => {
     const { view } = await mount({ transport: fakeTransport().transport })
     const editor = view.container.querySelector(".cm-editor") as HTMLElement
     expect(editor.classList.contains("cm-tend-touch")).toBe(true)
-    /* The rule itself, in the sheet CodeMirror injected: a class nothing
-       reads would prove nothing. */
     const sheets = [...document.querySelectorAll("style")].map((style) => style.textContent ?? "").join("\n")
     const rule = sheets.split("}").find((block) => block.includes("cm-tend-touch") && block.includes("cm-tend-lens") && !block.includes("button"))
     expect(rule).toContain("min-height: 44px")

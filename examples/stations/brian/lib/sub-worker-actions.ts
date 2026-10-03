@@ -7,11 +7,6 @@ import { recoveryActions } from "./recovery-actions";
 import type { WorkerCard, WorkerDelegation } from "./worker-delegation";
 import type { WorkflowProfile } from "./workflow-profile";
 
-/**
- * A lane's own sub-Workers: the verbs a station mounts so the Workers it owns
- * delegate background children into its own roster, under the delegating
- * Worker, instead of handing a peer to the Workers station.
- */
 export const subWorkerActions = <Region, Card extends WorkerCard>(profile: WorkflowProfile, delegation: WorkerDelegation): Record<string, ActionSection<Region, Card>> => {
 	const { role: _role, node: _node, handoff: _handoff, link: _link, interactive: _interactive, ...input } = delegateInput(profile);
 	const { stopTree: _stopTree, models, ...recovery } = recoveryActions<Region, Card>(delegation);

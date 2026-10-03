@@ -1,6 +1,5 @@
 import type { RetirableTerminalSpawn } from "../../../../packages/tend/src/index"
 
-/** Small fake-adapter operation used by tests whose process settles at once. */
 export const fakeTerminalSpawn = (
   result: string | Promise<string>,
   retire: (terminalSessionId: string) => Promise<void> = async () => {},
@@ -16,7 +15,6 @@ export const fakeTerminalSpawn = (
   }
 }
 
-/** Delay starting a fake operation while preserving retirement ownership. */
 export const gatedTerminalSpawn = (
   gate: Promise<void>,
   start: () => RetirableTerminalSpawn,

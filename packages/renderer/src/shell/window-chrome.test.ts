@@ -10,7 +10,6 @@ describe("the window inset", () => {
   })
 
   test("the strip holds its physical height under page zoom — the lights never move", () => {
-    /* 38 physical px at every scale: CSS px are divided by the zoom. */
     expect(windowInsetOf("tauri", 2)).toBe(TRAFFIC_LIGHT_INSET / 2)
     expect(windowInsetOf("tauri", 0.5)).toBe(TRAFFIC_LIGHT_INSET * 2)
     expect(windowInsetOf("tauri", 1.1) * 1.1).toBeCloseTo(TRAFFIC_LIGHT_INSET)
@@ -43,9 +42,7 @@ describe("a detached window's title strip", () => {
 
   test("under the Tauri shell its words start after the lights' column, and zoomed out it grows to their strip", () => {
     expect(detachedHeadStyle("tauri", 1, 10)).toEqual({ height: DETACHED_HEAD_HEIGHT, paddingLeft: RAIL_WIDTH })
-    /* 0.5×: the strip is 76 CSS (38 physical), the column 168 CSS (84 physical). */
     expect(detachedHeadStyle("tauri", 0.5, 10)).toEqual({ height: TRAFFIC_LIGHT_INSET * 2, paddingLeft: RAIL_WIDTH * 2 })
-    /* Zoomed in the drawn 44 already holds the lights' 38 physical px. */
     expect(detachedHeadStyle("tauri", 2, 14)).toEqual({ height: DETACHED_HEAD_HEIGHT, paddingLeft: RAIL_WIDTH })
   })
 })

@@ -16,7 +16,6 @@ test("read-only remote calendar authorization pins account, client, home, servic
   const settings = { runner, account, client: "day", home: "/private/day-gog", executable: "fake-gog" }
   const first = createGogCalendarAuthorization(settings)
   expect(await first.begin()).toEqual({ url: authUrl })
-  // The daemon may restart after step 1. gog's PKCE state remains in GOG_HOME.
   const afterRestart = createGogCalendarAuthorization(settings)
   expect(await afterRestart.complete(redirect)).toEqual({ connected: true })
   expect(calls.map(({ argv }) => argv)).toEqual([

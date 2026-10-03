@@ -1,4 +1,3 @@
-// meetings-store.ts — what Day keeps of meeting transcripts (meeting-transcripts.ts): the reads it asked Workers for and the meetings Brian set to be read every time, one durable file beside Day's store. A read or a setting that does not read as one is dropped; a file that does not read is none. Imports meeting-transcripts (types), lib/decode, lib/durable-file.
 
 import { boundedLine, isInstant, isRecord } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"

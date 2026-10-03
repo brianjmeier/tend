@@ -1,10 +1,3 @@
-/**
- * SDK-08 over a real daemon: two stations speak only through a request. The
- * asker opens one; the daemon holds it across a restart; the answerer's
- * ordinary loop settles it from `ctx.requests`; the asker reads the outcome
- * from `ctx.asked` — and `requests.list` over the socket answers the same
- * record at every step.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { writeFile } from "node:fs/promises"
@@ -35,7 +28,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         outcome: { state: "pending" },
       }])
       await until("the answerer's loop to see the request", () => region(world, "answerer")?.waiting?.length === 1 || undefined)
-      /* The document holds it; the snapshot a renderer reads carries its count, never its body. */
       expect(world.writer.current().requests.map((request) => request.id)).toEqual(["errand-1"])
 
       await world.restart()
@@ -50,7 +42,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(settled.outcome).toEqual({ state: "settled", result: { done: "water the plants" }, at: expect.any(String), by: { kind: "station", stationId: "answerer" } })
       await until("the asker's loop to read the answer", () => region(world, "asker")?.asked?.[0]?.outcome?.state === "settled" || undefined)
 
-      /* A request to a station this daemon does not hold is refused, speakably. */
       const refused = await rpc(world, "requests.open", { to: "elsewhere", kind: "errand", input: {} })
       expect(refused.status).not.toBe(200)
       expect(JSON.stringify(refused.body)).toContain("No station elsewhere on this daemon; a request reaches only stations this daemon holds.")

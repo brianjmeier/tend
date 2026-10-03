@@ -11,8 +11,6 @@ import {
 import { lookupPairingHome, probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
-/* Where this launcher's relay lives — the deployment's one edit. The
-   phone never sees it: codes and QR frames are the whole vocabulary. */
 const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
 
 const destinations = createDestinationStore(localStorage, RELAY_ORIGIN);
@@ -26,13 +24,9 @@ let reopenRung = 0;
 let reopenTimer;
 let reconnectGeneration = 0;
 
-/* The shell lends the scanner over Tauri's IPC (withGlobalTauri); a plain
-   browser tab has none, so scanning only exists inside the shell. */
 const invoke = globalThis.__TAURI__?.core?.invoke;
 const listen = globalThis.__TAURI__?.event?.listen;
 const canScan = typeof invoke === "function";
-/* The sealed line is the shell's too: a plain browser tab has no proxy
-   and goes to the relay's page as before. */
 const canSeal = canScan;
 if (canScan) body.dataset.canScan = "";
 
@@ -56,11 +50,8 @@ const fail = (sentence) => {
   show("error");
 };
 
-/* Somewhere to go back to: the target the QR named, or a sealed line. */
 const somewhereToGo = () => lastAttempt !== null;
 
-/* What to open again: the target the QR named, or the line the shell
-   remembers from an earlier pairing. */
 const reopen = () => {
   if (opening || scanning || lastAttempt === null) return;
   return open(lastAttempt);
@@ -96,10 +87,8 @@ const reopenNow = () => {
   void reopen();
 };
 
-/* One departure at a time. */
 let opening = false;
 
-// Only this bundled launcher may give a selected origin the scanner handoff.
 const prepareConnection = async (address) => {
   if (!canScan) return;
   say(mainStatus, "Preparing connection…");
@@ -123,9 +112,6 @@ const depart = (address) => {
   location.replace(address);
 };
 
-/* The sealed way in: the shell dials the door, proves the home by its
-   fingerprint, and answers the webview from 127.0.0.1. A QR without a
-   key (a Tend from before the seal) takes the plain way below. */
 const openSealed = async (line, fragment, remember) => {
   let local;
   try {
@@ -144,8 +130,6 @@ const openSealed = async (line, fragment, remember) => {
   depart(`${local}${fragmentWithoutKey(fragment)}`);
 };
 
-/** One attempted navigation: destination, transient pairing fragment, and
- * whether this explicit selection should become the next launch's target. */
 const open = async (attempt) => {
   if (opening || scanning) return;
   const { destination, fragment = "", remember = false } = attempt;
@@ -184,8 +168,6 @@ const open = async (attempt) => {
   scheduleReopen();
 };
 
-/* A typed (or scanned) code: the relay says whose it is, the launcher
-   goes there, and the daemon's own page does the pairing. */
 const openByCode = async (typed) => {
   if (opening) return;
   chooseConnection();
@@ -245,7 +227,6 @@ document.getElementById("try-again").addEventListener("click", () => {
   else show("form");
 });
 
-// --- the camera ---------------------------------------------------------
 
 const cameraAllowed = async () => {
   const asked = await invoke("plugin:barcode-scanner|check_permissions");
@@ -283,7 +264,6 @@ const scan = async () => {
       await open({ destination: pageDestination(target), fragment: target.fragment, remember: true });
       return;
     }
-    /* A code drawn as a bare QR, or a hand-me-down: still worth asking. */
     if (/^[A-HJKMNP-Z2-9]{4}-?[A-HJKMNP-Z2-9]{4}$/i.test(scanned?.content ?? "")) {
       await openByCode(scanned.content);
       return;
@@ -312,9 +292,6 @@ const cancelScan = () => {
 };
 document.getElementById("scan-cancel").addEventListener("click", cancelScan);
 
-/* A scan whose camera closed without an answer can leave its invoke
-   pending forever (seen on emulators without the decoder); coming back
-   into view with nothing resolved re-arms the launcher. */
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !opening && body.dataset.screen === "scan") {
     cancelScan();
@@ -342,8 +319,6 @@ const acceptIncomingMachineAddress = (incoming) => {
   return true;
 };
 
-/* The native event covers a running launch; the one-shot command covers a
-   cold launch whose iOS Opened event arrived before this module loaded. */
 const resumeConnection = () => {
   const destination = destinations.read({ canSeal });
   if (destination === null) return;
@@ -384,11 +359,9 @@ const start = async () => {
       const incoming = await invoke("take_opened_url");
       if (acceptIncomingMachineAddress(incoming)) return;
     } catch {
-      /* An older shell has no incoming-URL command; remembered routes still work. */
     }
   }
 
-  // Normal launch reconnects; the explicit camera handoff above remains on the launcher.
   resumeConnection();
 };
 void start();

@@ -1,4 +1,3 @@
-/** Reviewed design reference shared by the artboards and the kit token gate. */
 export const SANS = "'Geist', -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif";
 export const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
 export const HAND = "'Caveat', 'Bradley Hand', 'Chalkboard SE', cursive";

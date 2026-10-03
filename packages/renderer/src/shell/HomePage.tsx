@@ -1,11 +1,3 @@
-/**
- * Home (Brian's rulings 4, g-q18 C; page 5 G19-C): the palette LAID OUT as
- * a page — the search at the top, then Actions · Sessions in one column
- * and Pull requests · Plans · Stations in the other, every row the ⌘K
- * row; reached by the mark's click, ⌘K's overlay is the same index in a
- * dialog. The rows are `palette-index.ts`; what a row does is the shell's.
- * On the phone one column under the bar (the bar's search press opens it).
- */
 
 import { useEffect, useState, type KeyboardEvent } from "react"
 
@@ -22,7 +14,6 @@ export function HomePage({
   nav,
   inset,
 }: {
-  /** The index for a query — the palette's own. */
   readonly sectionsOf: (query: string) => readonly PaletteSectionModel[]
   readonly onRun: (entry: PaletteEntry, beside: boolean) => void
   readonly phone?: boolean
@@ -34,7 +25,6 @@ export function HomePage({
   const sections = sectionsOf(query)
   const flat = sections.flatMap((section) => section.rows)
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
-  /* ↑↓ walk the flat list; ↵ runs, ⌘↵ opens beside; Esc clears the query. */
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()

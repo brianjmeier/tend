@@ -10,14 +10,11 @@ import { flatten, pageOf } from "./page";
 import { ageOf, assigneeWord, detailOf, PLATE_LABEL, PRIORITY_WORD, prRefOf, stateFactOf, STATUS_WORD, type BacklogDrawLike, type DrawnRow } from "./presentation";
 import { dispatchOn, keepVerbOf, leadOf, runWithWords, startVerbOf, useHands, verbKey, verbOn, VerbPress, type Hands, type Stage } from "./verbs";
 
-/* The DESK of one ticket: crumb · plate · state word · #PR · Open beside · ⋯; title · facts · the Next card · Sub-issues · Spec · Ticket · the spec conversation with the crew strip in its head, or the composer whose press is Spec or Start. The view decides; this file is kit pieces over it. */
 
 const NEEDS_BORDER = "border-amber";
 
-/** Who the ticket waits for while a lane's start is pending. */
 const PENDING_WORKER: Readonly<Record<LaneName, string>> = { spec: "spec worker", start: "builder", cleanup: "cleanup worker" };
 
-/** The desk's first card: NEXT with the state's dot in its eyebrow, the state fact with the headline's detail under it, the situation's words and its press — an amber border only when Brian is needed, the press quiet. */
 function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly row: DrawnRow; readonly controls: Controls; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage; readonly words: string; readonly onSent: () => void }) {
 	const state = row.state;
 	const lead = row.pending ? null : leadOf(row);
@@ -53,7 +50,6 @@ type ProposalWords = { readonly title: string; readonly body: string };
 type ProposalOf<K extends Proposal["kind"]> = Extract<Proposal, { kind: K }>;
 const ticketText = (ticket: { readonly title: string; readonly body: string }) => `${ticket.title}\n${ticket.body}`;
 
-/** What each kind of proposal reads as on the desk: its title and its body. */
 const PROPOSAL_WORDS: Readonly<{ [K in Proposal["kind"]]: (draft: ProposalOf<K>) => ProposalWords }> = {
 	spec: (draft) => ({ title: "Spec drafted", body: draft.body }),
 	comment: (draft) => ({ title: "Proposes a comment", body: draft.text }),
@@ -62,7 +58,6 @@ const PROPOSAL_WORDS: Readonly<{ [K in Proposal["kind"]]: (draft: ProposalOf<K>)
 };
 const proposalWordsOf = (draft: Proposal): ProposalWords => (PROPOSAL_WORDS[draft.kind] as (draft: Proposal) => ProposalWords)(draft);
 
-/** The lane's held spec, named `draft` (store.ts), then every write stacked on the ticket by its own id. */
 const LANE_DRAFT = "draft";
 type Waiting = { readonly which: string; readonly proposal: Proposal };
 const waitingOf = (row: DrawnRow): Waiting[] => [
@@ -70,7 +65,6 @@ const waitingOf = (row: DrawnRow): Waiting[] => [
 	...row.stacked.map((stacked) => ({ which: stacked.stackId, proposal: stacked })),
 ];
 
-/** Every proposal waiting for Brian — the drafted spec, a held write, several at once — each with its own Post and Discard. */
 function DraftCards({ row, controls }: { readonly row: DrawnRow; readonly controls: Controls }) {
 	return <>{waitingOf(row).map((waiting) => <DraftCard key={waiting.which} row={row} waiting={waiting} controls={controls} />)}</>;
 }
@@ -96,7 +90,6 @@ function DraftCard({ row, waiting, controls }: { readonly row: DrawnRow; readonl
 	);
 }
 
-/** A builder is on the sub-issue and the lane with it: what the desk counts as building. */
 const isBuilding = (row: DrawnRow): boolean => row.state === "working" && row.sessions.start !== undefined;
 const buildingCountOf = (children: readonly DrawnRow[]): number => children.filter(isBuilding).length;
 const countWithBuilding = (children: readonly DrawnRow[]): string => {
@@ -106,7 +99,6 @@ const countWithBuilding = (children: readonly DrawnRow[]): string => {
 
 const SPLIT_INSTRUCTION = "Split this ticket into sub-issues: one per independently buildable piece, each with a title and a body, filed under this ticket through `actions.backlog.split`.";
 
-/** The sub-issues under the ticket: Split asks the spec worker to cut it; each child opens, or starts where the lane would take it. */
 function SubIssues({ row, children, controls, stage }: { readonly row: DrawnRow; readonly children: readonly DrawnRow[]; readonly controls: Controls; readonly stage: Stage }) {
 	const split = verbOn(row, "split", "Split", "shapes", { action: "spec", input: { id: row.id, instruction: SPLIT_INSTRUCTION } });
 	return (
@@ -143,17 +135,14 @@ function SubIssues({ row, children, controls, stage }: { readonly row: DrawnRow;
 
 const hoursSince = (at: string, now: number): number => Math.max(0, now - Date.parse(at)) / 3_600_000;
 
-/** The Spec card's standing: when the spec was posted, else whether one stands. */
 const specStandingOf = (row: DrawnRow, now: number): string => {
 	const spec = row.spec;
 	if (spec !== null) return `posted to Linear ${ageOf(hoursSince(spec.at, now)) ?? "just now"} ago`;
 	return row.isSpecced ? "specced" : "no spec";
 };
 
-/** What stands where no spec was posted yet. */
 const specNoteOf = (row: DrawnRow): string => (row.isSpecced ? "The spec stands on the ticket." : "Nothing posted yet — Spec writes one.");
 
-/** The posted spec: the spec worker's last comment on the ticket, and when it was posted — and, on a ticket changed since, Spec stands. */
 function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now: number; readonly controls: Controls }) {
 	const spec = row.spec;
 	return (
@@ -169,7 +158,6 @@ function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now
 	);
 }
 
-/** Where a lane's session stands, as its crew chip says: the spec worker's here (on the board, running or resting) or gone; the builder's with Workers, building or resting. State words capitalized where they stand as one. */
 type Crew = { readonly session: Session | undefined; readonly onBoard: ReadonlySet<string> };
 type Standing = { readonly holds: (crew: Crew) => boolean; readonly fact: string };
 const hasNone = (crew: Crew) => crew.session === undefined;
@@ -186,10 +174,8 @@ const BUILDER_STANDING: readonly Standing[] = [
 	{ holds: isRunning, fact: "Building · Workers" },
 	{ holds: () => true, fact: "Resting · Workers" },
 ];
-/** Every table ends in an entry that always holds, so the standing is total. */
 const standingOf = (table: readonly Standing[], crew: Crew): string => (table.find((entry) => entry.holds(crew)) ?? table[table.length - 1]).fact;
 
-/** The crew strip in the conversation's head: `spec` inline, `builder` beside through the shell's session door, `reviewer` the PR's desk in Pull requests beside — or the PR's page until a desk exists. */
 function CrewStrip({ row, onBoard, stage, hands }: { readonly row: DrawnRow; readonly onBoard: ReadonlySet<string>; readonly stage: Stage; readonly hands: Hands }) {
 	const builder = row.sessions.start;
 	const pr = prRefOf(row);
@@ -307,7 +293,6 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 	);
 }
 
-/** The composer before there is a conversation: the words ride the verb — Spec on an unspecced ticket, Start on a specced one in Now — as the worker's instruction. */
 function FirstMessage({ row, controls, words, onWords }: { readonly row: DrawnRow; readonly controls: Controls; readonly words: string; readonly onWords: (words: string) => void }) {
 	const verb = row.isSpecced && row.plate === "now" ? startVerbOf(row) : verbOn(row, "spec", "Spec", "pencil");
 	const key = verbKey(verb, row.id);

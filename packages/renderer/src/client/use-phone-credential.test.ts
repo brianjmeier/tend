@@ -49,7 +49,6 @@ describe("shouldReloadForSkew", () => {
 import "../../test-support/test-dom"
 import { act, cleanup, renderHook, waitFor } from "../../test-support/render"
 
-/* No hook outlives its test. */
 afterEach(cleanup)
 
 import { createFakeTendClient } from "../../../protocol/src/client"
@@ -213,8 +212,6 @@ describe("the phone's credential at boot", () => {
     )
     await waitFor(() => expect(result.current.state.phase).toBe("paired"))
 
-    /* The daemon authenticated this device and streamed a ready, empty world:
-       only the daemon's own refusal (device-unpaired) may forget it. */
     act(() => {
       client.publish({
         status: "ready",
@@ -223,14 +220,12 @@ describe("the phone's credential at boot", () => {
       })
       rerender()
     })
-    /* The pairing settles through promises alone: one turn of the loop. */
     await act(async () => {
       await new Promise<void>((resolve) => setImmediate(resolve))
     })
     expect(result.current.state.phase).toBe("paired")
     expect(held.held()).toEqual(remembered)
 
-    /* The last station leaving keeps the pairing too. */
     act(() => {
       client.publish({
         status: "ready",

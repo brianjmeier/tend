@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/** Real component layout regression with a controlled visual viewport.
- * Run the mobile Vite server, then:
- * node tooling/visual/keyboard.mjs http://127.0.0.1:5173/visual.html
- * Native keyboard/IME testing remains a separate simulator check. */
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 
@@ -22,8 +18,6 @@ try {
       await page.goto(url.href)
       await page.locator("textarea").waitFor()
       await page.locator("textarea").focus()
-      // Open without typing, pan, close, and reopen. No input event may be
-      // necessary to make the app and composer fit the visible space.
       for (const [available, top] of [[height - keyboard, 0], [height - keyboard, 30], [height, 0], [height - keyboard, 0]]) {
         await page.evaluate(({ available, top }) => {
           Object.assign(window.visualViewport, { height: available, offsetTop: top })

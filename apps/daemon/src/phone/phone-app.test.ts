@@ -64,7 +64,6 @@ describe("a directory", () => {
     expect(await index?.body.text()).toBe("<h1>Tend</h1>")
     expect(index?.contentType).toBe("text/html; charset=utf-8")
     expect(index?.cacheControl).toBe("no-store")
-    /* The page carries the policy that keeps a drawing off the network; a script does not. */
     expect(index?.contentSecurityPolicy).toBe(PHONE_PAGE_CSP)
     expect(PHONE_PAGE_CSP).toContain("img-src 'self' data:")
     expect(PHONE_PAGE_CSP).toContain("default-src 'self'")

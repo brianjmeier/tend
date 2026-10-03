@@ -29,7 +29,6 @@ export const acceptanceTerminal = (options: { home: string }): Terminal => {
     attach: () => ({ argv: [] }),
   }
 }
-/** Reap every registered process, whichever side of the daemon registered it. */
 export const stopEveryProcess = (home: string): void => {
   for (const section of ["terminals", "conversations"]) {
     const directory = join(home, section)

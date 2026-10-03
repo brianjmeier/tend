@@ -1,4 +1,3 @@
-/** Copy and select this source through pi({guidance:{source}}); it grants no tools. */
 export default `---
 name: delivery-coordination
 description: Claim bounded delivery work, preserve evidence and obtain independent review through authored Tend tools.

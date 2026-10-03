@@ -1,4 +1,2 @@
 #!/bin/sh
-# Deterministic stand-in for pi: the acceptance suite's fake pi (pi's --mode rpc
-# JSONL, no model, no network). Only on the isolated daemon's PATH.
 exec /root/.bun142/bin/bun @TEND_REPO@/tests/acceptance/agents/fake-pi.ts "$@"

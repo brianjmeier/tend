@@ -1,4 +1,3 @@
-/** Real daemon acceptance world with explicit programs, state and service adapters. */
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
 import { testClock } from "../../packages/protocol/src/test-clock"
@@ -38,9 +37,6 @@ const HERE = dirname(Bun.fileURLToPath(import.meta.url))
 export const EXAMPLE_STATIONS = join(HERE, "../../examples/stations")
 export const FIXTURE_BRANCH = "feature/pr-101"
 export type RawAnswer = { status: number; body: any }
-/** A second daemon this world reads through its real Unix socket. A station
- *  declaring `ssh({ host })` with this alias activates there — no SSH host is
- *  involved; the peer is whatever answers on `socketPath` as `machineId`. */
 export type WorldPeer = { machineId: string; host: string; socketPath: string }
 export type WorldDependencies = {
   runtimeExecutable: string
@@ -57,7 +53,6 @@ export type World = {
   sessions: SessionHost; conversations: ConversationHost
   restart(): Promise<void>
 }
-/** A coordinator scenario minus its identity: the lanes it drives and how it ends. */
 export type CoordinatorPlan = Omit<Extract<Scenario, { kind: "coordinator" }>, "kind" | "tag">
 const running: World[] = []
 export const closeWorlds = async (): Promise<void> => {
@@ -69,10 +64,6 @@ export const closeWorlds = async (): Promise<void> => {
   }
   if (failures.length) throw new AggregateError(failures, "Acceptance world cleanup failed.")
 }
-/** The fixture repository every world starts from: `main` holding README.md
- *  and `feature/pr-101` adding CHANGE.md on top, in a bare repository. It is
- *  written as one `git fast-import` stream — two git runs rather than eight,
- *  two of them full commits, per world. */
 const FIXTURE_HISTORY = [
   "commit refs/heads/main", "committer Fixture <fixture@example.invalid> 1700000000 +0000", "data 4", "main",
   "M 100644 inline README.md", "data 19", "fixture repository", "",
@@ -113,13 +104,6 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     })
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
-    /* With a peer, this daemon is the reading daemon of the real remote
-       path: it merges the peer's board, issues the publication the peer
-       accepts, hands ssh declarations to the coordinator, and routes a user's
-       calls on a peer-held station to the peer's channel client — the owners
-       the sidecar wires for a local daemon, over a Unix socket instead of an
-       SSH tunnel. It hosts nothing for the peer's stations itself; the
-       publication origin (a hosting daemon's side) is not wired. */
     const peer = world.dependencies.peer
     const merger = peer === undefined ? undefined : createInstallationView({ local: createStateSnapshotSource(writer) })
     if (merger !== undefined) runtime.own(() => merger.stop(), "merger")
@@ -240,12 +224,10 @@ export const expectOk = async (
   return answer.body
 }
 
-/** A mailbox page, in revision order. */
 export const mailbox = async (world: World, id: string): Promise<any[]> =>
   (await expectOk(world, "sessions.messages", { id })).messages
 
 export type StationName = "workers" | "pr-reviewers" | "planner" | "shells" | "asker" | "answerer"
-/** Copy the suite's terminal into a station directory; the returned source is how the station declares it. */
 export const installTerminal = async (world: World, directory: string): Promise<{ import: string; terminal: string }> => {
   await mkdir(join(directory, "fixtures"), { recursive: true })
   await Promise.all([
@@ -313,11 +295,6 @@ export default defineStation({ ...real, machine: local({ terminal: ${terminal} }
 })
 ` },
   }
-  /* SDK-08: two stations that speak only through a request. The asker opens
-     one by its `ask` action and draws what its `ctx.asked` says; the
-     answerer's ordinary loop settles what its `ctx.requests` holds — once
-     the person drops the \`answer\` file in the world's home, so a test can
-     stand a restart between the open and the settle. */
   const requestRecipes: Partial<Record<StationName, { copy: () => Promise<unknown>; body: string }>> = {
     asker: { copy: async () => {}, body: `
 export default defineStation({
@@ -366,14 +343,9 @@ export const reloadStation = async (
   await world.host.reload(name, pending.fingerprint)
 }
 
-// ---------------------------------------------------------------------------
-// Reading the world
-// ---------------------------------------------------------------------------
 
-/** The document's own session record, stamped with the station it sits under. */
 export type LiveSession = SessionRecord & { stationId: string }
 
-/** What a station most recently drew into its region. */
 export const region = (world: World, stationId: string): any =>
   world.writer.current().stations.find((station) => station.id === stationId)
     ?.draw ?? null
@@ -410,13 +382,9 @@ export const setPullRequests = (
 export const setTickets = (world: World, tickets: unknown[]): Promise<number> =>
   Bun.write(join(world.home, "linear.json"), JSON.stringify({ tickets }))
 
-// ---------------------------------------------------------------------------
-// Bounded waiting — no acceptance test may hang
-// ---------------------------------------------------------------------------
 
 const WAIT_MS = 20_000
 
-/** Every acceptance test carries its own bound; none may run away. */
 export const TEST_TIMEOUT_MS = 90_000
 
 export const until = async <T>(
@@ -435,8 +403,6 @@ export const until = async <T>(
 
 export type BoardSnapshot = { revision: number; sessions: Array<{ id: string; parentId?: string }> }
 
-/** The board as a renderer reads it off the socket: each snapshot frame in
- *  order, its stations' sessions flattened. */
 export const boardSnapshots = (world: World) => {
   const reading = fetch("http://tend.local/v1/board/stream", { unix: world.socketPath }).then((response) => {
     if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
@@ -462,13 +428,11 @@ export const boardSnapshots = (world: World) => {
   return { next, close: async () => { await (await reading).cancel().catch(() => undefined) } }
 }
 
-/** The lines one agent script wrote — its whole observable behaviour. */
 export const agentLog = (world: World, tag?: string): AcceptanceEvent[] =>
   events(world).filter(
     (event) => event.kind === "agent" && (tag === undefined || event.tag === tag),
   )
 
-/** The `count`-th time the agent logged `step` — one, unless a revive made it repeat. */
 export const waitForAgent = (
   world: World,
   tag: string,
@@ -480,18 +444,15 @@ export const waitForAgent = (
     agentLog(world, tag).filter((event) => event.step === step)[count - 1],
   timeoutMs)
 
-/** The daemon's own poll must see the process gone before `alive` may be believed. */
 export const waitForRest = (world: World, sessionId: string): Promise<true> =>
   until(`session ${sessionId} to be observed resting`, async () => {
     await world.sessions.pollOnce()
     return sessionById(world, sessionId).alive ? undefined : true
   })
 
-/** Managed state on disk, at the paths the lifecycle fixture declares. */
 export const statePath = (world: World, ...parts: string[]): string =>
   join(world.stateHome, "tend", ...parts)
 
-/** A Worker's isolated workspace directory, or a path beneath it. */
 export const workspacePath = (world: World, slot: string, ...parts: string[]): string =>
   statePath(world, "workers", "workspaces", slot, ...parts)
 
@@ -503,7 +464,6 @@ export const cleanupIntents = async (world: World) => (await roster(world)).clea
 export const delegateWorker = async (world: World, input: {
   role: "frontline" | "background"; goal: string; scenario: Scenario; model?: string
   workspace?: { mode: "isolated" | "shared"; branch?: string }
-  /** The shape the new Worker's card will stand on (WB-01). */
   link?: { session?: string; board: string; shape: string }
 }): Promise<{ sessionId: string; slot: string }> => {
   const accepted = await expectOk(world, "actions.workers.delegate", { ...input, scenario: JSON.stringify(input.scenario) })

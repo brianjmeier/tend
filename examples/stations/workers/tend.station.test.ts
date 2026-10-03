@@ -279,9 +279,6 @@ describe("the Workers station", () => {
   })
 })
 
-/* WB-01: a worker started by hand — from the page's + or Delegate… on a
-   whiteboard shape. The shape rides to the spawn as its link; the daemon
-   judges it in the spawn's one accept. */
 describe("delegating a worker", () => {
   const link = { session: "sess-owner", board: "plan", shape: "deliver" }
 
@@ -327,11 +324,6 @@ second line`)
     expect(recording.drawn).toEqual([])
   })
 
-  /* Review (#80): a goal that reads like a ticket — `TEN-9 · Investigate
-     this manually` — must never become the ticket's worker. The Linear
-     loop claims a session by the identifier before its first ` · `; under
-     `by hand` there is none to claim, so neither an active ticket nor a
-     done one touches the person's session. */
   test("a hand-started goal that names a ticket is left alone by the Linear loop: not archived when the ticket is done, not claimed when it is active", async () => {
     const recording = recordingTend()
     const readIdentifiers: string[] = []
@@ -339,7 +331,6 @@ second line`)
     const [spawned] = recording.spawned as Array<{ displayName: string }>
     const manual = { machine: "local", id: "worker-1", displayName: spawned!.displayName, alive: true }
 
-    /* Done ticket, no assignments: the loop reads nothing and archives nothing. */
     await synchronizeWorkers(
       recording.tend,
       { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [], fallback: null },
@@ -348,8 +339,6 @@ second line`)
     )
     expect({ archived: recording.archived, readIdentifiers }).toEqual({ archived: [], readIdentifiers: [] })
 
-    /* Active ticket TEN-9: the loop spawns the ticket's own worker rather
-       than renaming or reviving the person's. */
     await synchronizeWorkers(
       recording.tend,
       { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [], fallback: null },

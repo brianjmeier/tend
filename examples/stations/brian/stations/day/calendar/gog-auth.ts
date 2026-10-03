@@ -38,8 +38,6 @@ const redirectIsComplete = (value: string): boolean => {
   } catch { return false }
 }
 
-/** gog v0.42.0 keeps the PKCE verifier, OAuth client and token under its own
- * home. Day carries only the short-lived consent URL and pasted redirect. */
 export const createGogCalendarAuthorization = (options: {
   runner: ManagedCommandRunner
   account: string

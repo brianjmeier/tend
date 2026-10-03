@@ -1,4 +1,3 @@
-// strip.tsx — a PR's live state, a fixed strip above its board: the number and head, the call where one waits, the gates with the holding ones marked, the checks with a red one named, the merge and the queue, and when the checks were read. The station's monitor reads it; this file renders it. Imports facts, view, lib/landing-judgment, lib/text.
 
 import { cx, StateWord } from "tend/kit";
 
@@ -32,7 +31,6 @@ const COUNTS = [
 
 const countsOf = (checks: Checks): string[] => COUNTS.map(({ count, word }) => ({ count: count(checks), word })).filter(({ count }) => count > 0).map(({ count, word }) => `${count} ${word}`);
 
-/** The CI gate as the monitor read it at this head — the verdict, the red checks by name, the counts — else as the store's read of the page says it. */
 const ciGateOf = (row: Row, checks: ChecksReading): Gate => {
 	const listed = row.gates.find((gate) => gate.id === "ci")!;
 	if (checks.kind !== "live") return listed;
@@ -71,7 +69,6 @@ function Pill({ id, tone, text }: { readonly id: string; readonly tone: Tone; re
 	);
 }
 
-/** The strip: `#<n> · head <sha>` and the call's eyebrow with what held it, the read's moment at the right; under them the gates — CI from the monitor's read — the merge and the queue. */
 export function PrStrip({ row, decision, reading }: { readonly row: Row; readonly decision: Decision | null; readonly reading: PrReading }) {
 	const gates = [ciGateOf(row, reading.checks), ...row.gates.filter((gate) => gate.id !== "ci")];
 	const freshness = freshnessOf(reading.checks);

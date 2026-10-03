@@ -1,19 +1,5 @@
 export { testClock, type TestClock } from "../../protocol/src/test-clock"
 
-/**
- * `tend/testing` — the one way to test code that drives conversations.
- *
- * A station that spawns chat lanes is tested against this kit, not against a
- * hand-rolled fake per suite: `sessions` is a drop-in for the conversation
- * half of the `Tend` handle, every call is recorded on the lane it touched,
- * and the test scripts lane life with `settle`/`rest` while `props()`
- * answers exactly the `StationProps.sessions` shape a loop receives — glance
- * and all.
- *
- * This module serves tests in your own repository. A running station must
- * not import it: the daemon refuses it at activation, the way views refuse
- * the daemon SDK.
- */
 
 import type {
   StationRequest,
@@ -383,9 +369,6 @@ export const conversationTestKit = (): ConversationTestKit => {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Requests between stations (SDK-08)
-// ---------------------------------------------------------------------------
 
 /** `tend.requests`, as one station holds it. */
 export type TestRequestVerbs = {
@@ -460,23 +443,7 @@ export const requestTestKit = (options: {
   }
 }
 
-// The fake agent — the second program (SDK-03).
-// ---------------------------------------------------------------------------
 
-/** The fake agent's child, shipped as a program file so the daemon's own
- *  launch-file custody puts it on disk: a plain script that speaks a wire
- *  deliberately unlike pi's. Scripted prompts: "ask me" blocks on a
- *  permission ask whose verdicts are three, in the program's own words,
- *  the refusal listed FIRST (so nothing that resolves a verdict by position
- *  can pass); "choose" on a select that also takes the person's words;
- *  "write" on a text ask; "whisper" on a secret with a sign-in address;
- *  "sleep" never settles; "quit" exits 3; anything else streams a thinking
- *  fold and a text answer. A cue is read from the message's last line, so
- *  history a message carries ahead of the person's words scripts nothing;
- *  the answer echoes the whole message. `--old` refuses the probe, `--mute` never
- *  acknowledges anything, `--deaf` answers the probe alone, `--refuse-compact`
- *  refuses a compaction, `--compact-later` acknowledges one as it starts and
- *  settles it later. */
 const FAKE_AGENT_SCRIPT = `// The fake agent: a deterministic child that speaks a wire deliberately
 // unlike pi's, far enough for Tend's conversation machinery to be proven
 // against a second program. Argv: --session <file> [--old] [--mute] [--deaf] [--quiet-boot] [--refuse-compact] [--compact-later]
@@ -694,8 +661,6 @@ input.on("line", (line) => {
 input.on("close", () => process.exit(0))
 `
 
-/* \`tend/testing\` is shipped to stations as one self-contained module, so it
-   carries its own reader rather than importing the adapters' helpers. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -739,8 +704,6 @@ const fakeDecode: ChildTransport["decode"] = (frame, memo) => {
     if (isRecord(frame.paint.open)) {
       return one({ kind: "delta", delta: { part, op: "open", body: frame.paint.open as ConversationPart } }, [...open.filter(index => index !== part), part])
     }
-    /* A paint on a part that was never opened is dropped — the fold is
-       what knows, which is why decode carries a memo. */
     if (!open.includes(part)) return keep
     if (typeof frame.paint.add === "string") return one({ kind: "delta", delta: { part, op: "append", text: frame.paint.add } })
     if (frame.paint.close === true) return one({ kind: "delta", delta: { part, op: "close" } }, open.filter(index => index !== part))
@@ -841,8 +804,6 @@ export const fakeAgent = (options?: { executable?: string; args?: string[] }): A
     command: ({ stateDir, files: prepared, resume }: Parameters<AgentProgram["command"]>[0]) => {
       const script = prepared?.["fake-agent.mjs"]
       if (script === undefined) speakably("fakeAgent() needs its prepared program files; launch it through the daemon's launch-file custody.")
-      /* The one transcript path: the child is told to write where the
-         transport says a resting read will look, so the two cannot disagree. */
       return { executable, args: [script!, "--session", transport.transcript!.file(stateDir, resume), ...extra] }
     },
     transport,

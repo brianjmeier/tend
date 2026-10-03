@@ -1,8 +1,3 @@
-/**
- * The view runtime, tested the way a view meets it: the pieces that land
- * in the shell's title slot, the selection's gestures, the switch's state
- * language. Carried over from tend-ui.test when tend/ui left (slice 6).
- */
 
 import "../../renderer/test-support/test-dom"
 
@@ -43,7 +38,6 @@ const aSession = (id: string): TendBoardStation["sessions"][number] => ({
   card: { station: null, agent: null },
 })
 
-/** A region with the shell's title slot lent, the way StationPage lends it. */
 function WithSlot({ children, addsSessions = true }: { readonly children: ReactNode; readonly addsSessions?: boolean }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
@@ -79,8 +73,6 @@ describe("the region's intake (h5, the page-3 card)", () => {
   })
 
   test("closes as soon as a session of the station arrives, long before the action answers (ledger 124)", async () => {
-    /* The station answers when the seat is ready; the row is on the board
-       first. A submit that never resolves stands for that minute. */
     function Standing() {
       const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -103,7 +95,6 @@ describe("the region's intake (h5, the page-3 card)", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Land" }))
     await waitFor(() => expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull())
-    /* The + stands ready again: nothing is left pending on the press. */
     expect(view.getByRole("button", { name: "New worker" })).toBeDefined()
   })
 
@@ -228,7 +219,6 @@ describe("useSelection", () => {
     expect(selected(view)).toBe("f1 f3")
     fireEvent.click(view.getByRole("button", { name: "f3" }), { ctrlKey: true })
     expect(selected(view)).toBe("f1")
-    /* The anchor is f3 (the last ⌘ press), so ⇧ on f0 spans f0..f3. */
     fireEvent.click(view.getByRole("button", { name: "f0" }), { shiftKey: true })
     expect(selected(view)).toBe("f0 f1 f2 f3")
     fireEvent.click(view.getByRole("button", { name: "f2" }))
@@ -316,8 +306,6 @@ describe("the kit's switch", () => {
     )
     const word = view.getByText("Allow connections")
     expect(word.className).toBe("font-sans text-ui text-ink")
-    /* The voice is the word's alone: the control keeps its name, sits in
-       the same label, and still flips. */
     const control = view.getByRole("switch", { name: "Allow connections" })
     expect(word.closest("label")?.contains(control)).toBe(true)
     expect(control.getAttribute("aria-checked")).toBe("false")
@@ -340,21 +328,13 @@ describe("the kit's switch", () => {
   })
 })
 
-/* ————— the start picker (AG-03) ————— */
 
-/** The station's catalog as `stations.programs` answers it: the declared
- *  agent ready, one program missing with the daemon's sentence, one more
- *  installed. */
 const CATALOG: readonly ConversationProgram[] = [
   { id: "pi", label: "Pi", state: "ready", available: true },
   { id: "codex", label: "Codex", state: "missing", available: false, reason: 'Codex is not installed: "codex" is not on the launch PATH.' },
   { id: "claude-code", label: "Claude Code", state: "installed", available: true },
 ]
 
-/** A region whose station declares an agent: the runtime lends the picker
- *  its read and the start's run, and records every program a run was
- *  handed, then `null` as the run returned. `agent` is the station's
- *  declared program as the snapshot names it. */
 function WithStart({
   children,
   bound,
@@ -396,8 +376,6 @@ function WithStart({
   )
 }
 
-/** The phone: the screen hook reads `matchMedia`, so a phone-wide answer
- *  is a phone. Restored after each test. */
 const phoneScreen = () => {
   window.matchMedia = ((query: string) => ({
     matches: query === "(max-width: 699px)",
@@ -432,7 +410,6 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("Loading programs…")
     expect(view.queryByText("No programs")).toBeNull()
 
-    /* Even a null current id from a caller cannot stand in for read status. */
     await act(async () => { answerFirst({ currentProgram: null, programs: [] } as never) })
     expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("No programs")
     expect(view.queryByText("Loading programs…")).toBeNull()
@@ -532,12 +509,8 @@ describe("the intake's provider picker (AG-03)", () => {
       </WithStart>,
     )
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
-    /* The field's word is the one the control and the menu answer to. */
     expect(view.getByText("Provider")).toBeDefined()
     expect(view.queryByText("Program")).toBeNull()
-    /* Icon first (Brian, 2026-09-23): the trigger is the mark and a chevron;
-       the program's full name — not its id — is its tooltip and accessible
-       name, from the first paint, with nothing read. */
     const trigger = view.getByRole("button", { name: "Provider: Pi" })
     expect(trigger.getAttribute("title")).toBe("Pi")
     expect(trigger.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("pi")
@@ -584,8 +557,6 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(rowNamed("Codex").getAttribute("aria-disabled")).toBe("true")
     expect(menu.textContent).toContain('Codex is not installed: "codex" is not on the launch PATH.')
     expect(rowNamed("Claude Code").getAttribute("aria-disabled")).toBeNull()
-    /* The read agrees with the snapshot's name; a blocked row is pressed
-       and nothing changes. */
     expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
     fireEvent.click(rowNamed("Codex"))
     expect(view.getByRole("menu", { name: "Provider" })).toBeDefined()
@@ -594,8 +565,6 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(view.queryByRole("menu")).toBeNull()
     const picked = view.getByRole("button", { name: "Provider: Claude Code" })
     expect(picked.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("claude-code")
-    /* The pick is bound for the view's submit's own run and no longer —
-       a refusal keeps the pick on the open card. */
     submit = () => {
       order.push(`submit:${String(bound.at(-1))}`)
       return Promise.reject(new Error("The clone is busy."))
@@ -613,7 +582,6 @@ describe("the intake's provider picker (AG-03)", () => {
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     expect(order).toEqual(["submit:claude-code", "submit:claude-code"])
     expect(bound).toEqual(["claude-code", null, "claude-code", null])
-    /* The next intake starts on the station's agent again. */
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
     expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
   })
@@ -639,7 +607,6 @@ describe("the intake's provider picker (AG-03)", () => {
     fireEvent.click(view.getByRole("button", { name: "Delegate" }))
     await waitFor(() => expect(view.getByText("The goal is empty.")).toBeDefined())
     expect(bound).toEqual(["claude-code", null])
-    /* The card stands, ready for another try. */
     expect(view.getByRole("button", { name: "Delegate" })).toBeDefined()
   })
 
@@ -667,7 +634,6 @@ describe("the intake's provider picker (AG-03)", () => {
     pi.focus()
     fireEvent.keyDown(pi, { key: "Escape" })
     expect(view.queryByRole("menu")).toBeNull()
-    /* Esc closed the menu alone: the intake still stands. */
     expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
     expect(document.activeElement).toBe(picked)
   })
@@ -699,8 +665,6 @@ describe("the intake's provider picker (AG-03)", () => {
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
     const screen = view.getByRole("dialog", { name: "New worker" })
     expect(screen.hasAttribute("data-intake-screen")).toBe(true)
-    /* The whole 44px line is the press, the field's word inside it, as
-       every other choice row of the form (G6): no chip beside a dead label. */
     const trigger = view.getByRole("button", { name: "Provider: Pi" })
     expect(trigger.className).toContain("h-11")
     expect(trigger.className).toContain("flex-1")
@@ -708,10 +672,6 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(view.getByText("Provider").closest("button")).toBe(trigger as HTMLButtonElement)
     trigger.focus()
     fireEvent.click(trigger)
-    /* The rows stand in a bottom sheet on the body (h7: every menu on the
-       phone is one), never in a popover hung inside the screen's scrolling
-       column: the same rows, the blocked one blocked with its reason, the
-       current one checked. */
     const sheet = await waitFor(() => {
       const found = document.body.querySelector<HTMLElement>("[data-menu-sheet][aria-label='Provider']")
       if (found === null) throw new Error("no sheet")
@@ -724,16 +684,11 @@ describe("the intake's provider picker (AG-03)", () => {
     await waitFor(() => expect(rowNamed("Codex").getAttribute("aria-disabled")).toBe("true"))
     expect(rowNamed("Pi").getAttribute("aria-checked")).toBe("true")
     expect(sheet.textContent).toContain('Codex is not installed: "codex" is not on the launch PATH.')
-    /* The sheet's rows are the phone's 48px rows. */
     expect(rowNamed("Pi").className).toContain("min-h-12")
-    /* The scrim is outside the picker: a press on it closes the sheet and
-       hands focus back to the row — and the sheet's scrim is the picker's
-       alone, so the intake screen under it stands, the same screen. */
     fireEvent.pointerDown(document.querySelector("[data-scrim]")!)
     await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
     expect(view.getByRole("dialog", { name: "New worker" })).toBe(screen)
     expect(document.activeElement).toBe(trigger)
-    /* A pick from the sheet is the pick, and closes it. */
     fireEvent.click(trigger)
     const claude = await waitFor(() => {
       const found = document.body.querySelector<HTMLElement>("[data-menu-sheet]")
@@ -744,7 +699,6 @@ describe("the intake's provider picker (AG-03)", () => {
     fireEvent.click(claude)
     await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
     expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
-    /* The intake screen still stands behind the closed sheet. */
     expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Delegate" }))
     await waitFor(() => expect(bound).toEqual(["claude-code", null]))
@@ -774,11 +728,9 @@ describe("the intake's provider picker (AG-03)", () => {
       })
     fireEvent.click(view.getByRole("button", { name: "main · fresh clone" }))
     await rowSheet()
-    /* The scrim closes the row's sheet and nothing under it. */
     fireEvent.pointerDown(document.querySelector("[data-scrim]")!)
     await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
     expect(view.getByRole("dialog", { name: "New worker" })).toBe(screen)
-    /* A choice from the sheet is the row's; the screen stands with it. */
     fireEvent.click(view.getByRole("button", { name: "main · fresh clone" }))
     const spare = within(await rowSheet()).getByRole("menuitem", { name: "reuse spare" })
     fireEvent.pointerDown(spare)
@@ -786,7 +738,6 @@ describe("the intake's provider picker (AG-03)", () => {
     await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
     expect(chosen).toEqual(["spare"])
     expect(view.getByRole("dialog", { name: "New worker" })).toBe(screen)
-    /* The screen itself still leaves on Esc. */
     fireEvent.keyDown(document.body, { key: "Escape" })
     await waitFor(() => expect(view.queryByRole("dialog", { name: "New worker" })).toBeNull())
   })

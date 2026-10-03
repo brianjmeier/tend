@@ -3,7 +3,6 @@ import { Icon, type RegionStage } from "tend/kit";
 import { type PrFilters as FilterValue, type PrSearchRecord } from "./pr-filters";
 import { prCommandCenter } from "./pr-command-center";
 
-/** A launcher and a readout; all editing happens in the shared command center. */
 export function PrFilters({ value, query, records, stage, onChange, initiallyOpen = false }: {
   readonly value: FilterValue;
   readonly query: string;
@@ -22,7 +21,6 @@ export function PrFilters({ value, query, records, stage, onChange, initiallyOpe
   useEffect(() => {
     if (initiallyOpen) open();
     return () => dispose.current?.();
-    // An authored "filters" destination opens the mode once, at mount.
   }, []);
   const active = (value.prs?.length ?? 0) + value.authors.length + value.statuses.length + (query.trim() ? 1 : 0);
   const summary = [
@@ -39,7 +37,6 @@ export function PrFilters({ value, query, records, stage, onChange, initiallyOpe
   </div>;
 }
 
-/** Authorship stays explicit even on your own PRs. The press narrows the list. */
 export function PrAuthor({ author, onSelect }: { readonly author: string; readonly onSelect: () => void }) {
 	if (!author) return <span className="text-note text-faint">Unknown author</span>;
 	return <button type="button" aria-label={`Show PRs by ${author}`} onClick={(event) => { event.stopPropagation(); onSelect(); }} className="inline-flex cursor-pointer border-0 bg-transparent p-0 flex-none items-center gap-1 rounded-press text-note text-muted hover:text-ink focus-visible:outline-accent">

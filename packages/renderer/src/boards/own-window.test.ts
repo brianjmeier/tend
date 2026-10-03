@@ -3,7 +3,6 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, renderHook, waitFor } from "../../test-support/render"
 
-/* No hook outlives its test. */
 afterEach(cleanup)
 
 import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
@@ -50,8 +49,6 @@ describe("a detached window's subject", () => {
     const boards: BoardWindowSubject = { kind: "boards", id: "w1", boards: [b1, c1] }
     expect(detachedWindowUrl(station)).toBe("index.html?detached=station%3Aprs")
     expect(detachedSubjectFromSearch("?detached=station%3Aprs")).toEqual(station)
-    /* A window of boards is told only its handle: what it holds is the
-       remembered document's, then the main window's. */
     expect(detachedWindowUrl(boards)).toBe("index.html?detached=boards%3Aw1")
     expect(
       detachedSubjectFromSearch(new URL(`tauri://localhost/${detachedWindowUrl(boards)}`).search),
@@ -470,7 +467,6 @@ describe("the browser stand-in", () => {
     popup.closed = true
     tick?.()
     expect(closed).toEqual(["detached-boards-w1"])
-    /* Nothing left to watch: the polling stops. */
     expect(tick).toBeUndefined()
   })
 
@@ -552,9 +548,6 @@ describe("the browser stand-in", () => {
   })
 })
 
-/* Ledger 171 (#17): these decoders read what another window sent, so they
-   are the hostile boundary — an empty id names nothing and a non-finite
-   coordinate lands nowhere. Both used to decode. */
 describe("the window events' decoders", () => {
   test("an empty id is not a board ref", () => {
     expect(isBoardRef(b1)).toBe(true)

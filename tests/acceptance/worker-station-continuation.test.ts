@@ -48,12 +48,10 @@ const drive = async (world: World, id: string, tag: string, steps: {name:string;
     return found.length===steps.length?found.map(row=>row.value):undefined
   })
 }
-/** Reload a station's pending version through the ordinary public RPC, as a user would. */
 const publicReload = async (world: World, stationId: string) => {
   const fingerprint = world.writer.current().stations.find(station => station.id === stationId)!.pendingVersion!.fingerprint
   await expectOk(world, "host.reload", { stationId, expectedFingerprint: fingerprint })
 }
-/** A moved session's resources follow it (ADR 2026-10-01, one owner per clone): the source hands them over on move, the destination takes them in, and the source keeps none. */
 const handedOver=async(world:World,sessionId:string,from:string,to:string)=>{
   const at=(station:string)=>join(world.root,"authored",station,"resources",sessionId)
   await until(`${sessionId}'s resources handed from ${from} to ${to}`,async()=>{
@@ -120,7 +118,6 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   expect(sessionById(world,worker.id).stationId).toBe("review")
   expect(sessionById(world,child.id).stationId).toBe("review")
   expect(JSON.stringify(world.writer.current().stations.find(station=>station.id==="review")?.conditions)).toContain("station-unavailable")
-  // The moved worker's owner is the station it stands in: while that station is gone, nothing can truthfully release what it holds.
   expect((await rpc(world,"sessions.archive",{id:worker.id})).status).not.toBe(200)
   expect((await rpc(world,"sessions.archive",{id:child.id})).status).not.toBe(200)
   expect(await stat(join(world.root,"authored","review","resources",worker.id))).toBeDefined()
@@ -160,12 +157,10 @@ test("interruption after readiness recovers the saved receipt and continues with
 
 test("a worker moves into an already-active destination installed from source, without stations.load or a creation policy, keeping identity and custody",async()=>{
   const world=await openWorld()
-  // The ordinary case: this copy declares no `creation` block at all, so it has no create tool and no receipt to fall back on.
   await install(world,join(world.stationsRoot,"delivery"),"delivery")
   await world.host.tick()
   const worker=await expectOk(world,"actions.delivery.spawn",{key:"existing",brief:"Continue into the standing review station"})
   const before=sessionById(world,worker.id)
-  // The destination's ordinary source exists but has not been activated by a hosting pass yet.
   await install(world,join(world.stationsRoot,"review"),"review")
   const [tools0,unnamed,absent,inactive]=await drive(world,worker.id,"refusals",[
     {name:"tools"},
@@ -287,8 +282,6 @@ test("ordinary reload keeps a previous authored operation exclusive until it set
   const entry = join(directory, "tend.station.ts")
   const entered = join(world.root, "operation-entered"), release = join(world.root, "operation-release")
   const original = (await readFile(entry, "utf8")).replace(/\nexport default defineStation\([\s\S]*$/, "")
-  // An ordinary authored operation holds its store across asynchronous external work.
-  // The real SDK and daemon are neither replaced nor intercepted.
   const source = `${original}
 import { deliveryState } from './source/state'
 import { writeFile } from 'node:fs/promises'

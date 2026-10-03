@@ -1,11 +1,8 @@
-/** Availability-preserving authority transition from bridge to user service. */
 
 export type RemoteStateAuthority = "legacy" | "persistent" | "conflict"
 
 export type RemoteServiceCutoverLease = Readonly<{
-  /** Aborts in-flight remote work when either nested holder is lost. */
   signal: AbortSignal
-  /** Re-proves both holders before and after every admitted operation. */
   checkpoint(): void
 }>
 
@@ -15,8 +12,6 @@ type ProtectedOperation<T = void> = (
 
 export type RemoteServiceCutoverOperations = {
   provePrerequisites(): Promise<void>
-  /** Owns legacy→persistent acquisition, persistent→legacy release, and
-   * release in `finally` for success, failure, cancellation, and rollback. */
   withCutoverLease<T>(
     operation: (lease: RemoteServiceCutoverLease) => Promise<T>,
   ): Promise<T>
@@ -92,8 +87,6 @@ const restoreAvailability = async (
     try {
       await admitted(lease, operations.stopPersistentService)
     } catch (error) {
-      /* An ambiguous live service can share neither its socket nor state with
-       * a direct bridge. Stop proof is an absolute handoff prerequisite. */
       return throwWithRollback(primary, [error])
     }
   }

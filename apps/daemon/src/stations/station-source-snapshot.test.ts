@@ -112,7 +112,7 @@ test("serialized captures reject malformed encoding, file sets and byte identiti
     edit(raw)
     expect(() => decodeCapturedStationSource(raw)).toThrow()
   }
-  change(value => { value.files[1]!.contents = "YR==" }) // same decoded byte, noncanonical padding bits
+  change(value => { value.files[1]!.contents = "YR==" })
   change(value => { value.files[1]!.contents = "!!!!" })
   change(value => { value.files.pop() })
   change(value => { value.files.push({ path: "extra.ts", contents: "" }) })

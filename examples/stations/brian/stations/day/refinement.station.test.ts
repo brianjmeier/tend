@@ -1,13 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * The backlog refinement at Day's boundary (DAY-03): the Sprint Grooming
- * meeting on Day's calendar raises a reminder, never a start; Brian's Start
- * prep asks Backlog through prepare-refinement and the answer is heard and
- * forgotten; the prep Backlog publishes becomes rows in Backlog's group and a
- * prep block's progress; Backlog's propose-action-points becomes Later
- * proposals Brian takes, and nobody else's does.
- */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"

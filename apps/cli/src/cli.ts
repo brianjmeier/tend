@@ -1,24 +1,3 @@
-/**
- * `tend` — the catalogue, projected a third time.
- *
- * The daemon already describes every verb, read, and station action to two
- * callers: the agent (as tools) and the app (as affordances). This is the
- * same catalogue for a shell: a cron job, an alias, another agent, a person
- * at a terminal. Nothing here decides anything — every command is one wire
- * call on the user-private socket, so a call without a credential is the
- * user (the daemon's own rule), and the answer is printed as the daemon
- * gave it. Projections never fork behavior.
- *
- * Verbs carry a minted invocationId so a retried shell command replays the
- * stored answer instead of acting twice; reads carry none. Which is which
- * comes from the catalogue's own source (`TEND_TOOL_DEFINITIONS`, pinned to
- * the interface), never guessed — an action (`actions.<station>.<name>`) is
- * always an invocation.
- *
- * Pure: `runTendCli(argv, io)` takes its fetch, environment, and output as
- * inputs and returns an exit status, so the whole surface is testable
- * without a socket. `cli-entry.ts` binds it to the process.
- */
 
 import { readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
@@ -32,8 +11,6 @@ import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
-/** The reads, by the catalogue's own source: a read carries no replay key.
- *  Everything else — verbs and every `actions.*` — is an invocation. */
 const READS: ReadonlySet<string> = new Set(
   TEND_TOOL_DEFINITIONS.filter((entry) => entry.kind === "read").map((entry) => entry.name),
 )
@@ -47,15 +24,10 @@ export type CliIo = {
   readonly stdout: (text: string) => void
   readonly stderr: (text: string) => void
   readonly env: Readonly<Record<string, string | undefined>>
-  /** Pretty JSON for a person, one line for a pipe. */
   readonly tty?: boolean
   readonly fetch?: UnixFetch
-  /** Arms the shell's patience: `onDue` runs once after `ms`, unless the
-   *  returned stop runs first. */
   readonly startTimer: (ms: number, onDue: () => void) => () => void
-  /** Mints the invocation id a verb is stamped with when no flag names one. */
   readonly invocationId: () => string
-  /** The instant a diagnose export is stamped with. */
   readonly now: () => number
   readonly platform?: string
   readonly uid?: number
@@ -65,10 +37,8 @@ export const EXIT_OK = 0
 export const EXIT_REFUSED = 1
 export const EXIT_UNREACHABLE = 2
 export const EXIT_USAGE = 64
-/** The daemon is still working on the call when the shell's patience ends. */
 export const EXIT_STILL_RUNNING = 3
 
-/** How much of the daemon log `tend diagnose` prints by default. */
 const DIAGNOSE_DEFAULT_LINES = 100
 
 const lastLines = (text: string, count: number): string[] => {
@@ -77,14 +47,9 @@ const lastLines = (text: string, count: number): string[] => {
   return lines.slice(-count)
 }
 
-/** How long a bare call waits before saying so (--deadline overrides). */
 const CLI_PATIENCE_MS = 60_000
-/** The channel client's own bound, pushed past any shell's patience so the
- *  shell's timer speaks first. */
 const CHANNEL_PATIENCE_MS = 2_000_000_000
 
-/** The daemon's Pi adapter reads this opening to know the call is still
- *  being worked on, not lost (pi-extension.ts STILL_RUNNING_OPENING). */
 export const STILL_RUNNING_OPENING = "still running — the daemon is working on "
 
 class StillRunning extends Error {
@@ -127,8 +92,6 @@ export const USAGE = `tend — Tend's daemon from a shell
   Answers are JSON on stdout. Exit 1 = the daemon refused, 2 = no daemon.
 `
 
-/** Where this machine's daemon listens: the app's data directory on macOS,
- *  the provisioned root elsewhere (machine-provisioner's `/tmp/tend-daemon-<uid>`). */
 export const defaultSocketPath = (io: Pick<CliIo, "env" | "platform" | "uid">): string => {
   const configured = io.env.TEND_SOCKET
   if (configured !== undefined && configured.length > 0) return configured
@@ -179,8 +142,6 @@ const jsonOrString = (raw: string): unknown => {
   }
 }
 
-/** `--flag value`, `--flag=value`, `k=v` input pairs, and bare positionals.
- *  A `--` ends flag parsing so a message may begin with a dash. */
 export const parseArguments = (argv: readonly string[]): Parsed => {
   const positional: string[] = []
   const flags = new Map<string, string>()
@@ -200,7 +161,6 @@ export const parseArguments = (argv: readonly string[]): Parsed => {
       const body = argument.slice(2)
       const equals = body.indexOf("=")
       const spelled = equals === -1 ? body : body.slice(0, equals)
-      /* `--context` is `--station` as it was spelled before the rename. */
       const name = spelled === "context" ? "station" : spelled
       if (!FLAGS_WITH_VALUES.has(name)) {
         throw new UsageError(`Unknown option --${spelled}.`)
@@ -246,7 +206,6 @@ type CatalogueEntry = {
   readonly input: unknown
 }
 
-/** The daemon's entries, as given — a wrapper reads them whole. */
 const decodeCatalogue = (answer: unknown): CatalogueEntry[] => {
   const tools = (answer as { tools?: unknown } | null)?.tools
   if (!Array.isArray(tools)) throw new Error("The daemon's catalogue is unreadable.")
@@ -279,8 +238,6 @@ const flattenSessions = (snapshot: WireSnapshot, stationId?: string) =>
               ...(session.conversation.model === undefined
                 ? {}
                 : { model: session.conversation.model }),
-              /* The whiteboards, whole — a live check reads its drawing
-                 back through the same projection it lists lanes with. */
               ...(session.conversation.boards === undefined
                 ? {}
                 : { boards: session.conversation.boards }),
@@ -317,9 +274,6 @@ export const runTendCli = async (
   }
 
   const socketPath = parsed.flags.get("socket") ?? defaultSocketPath(io)
-  /* The credential is the caller's, never the CLI's: a session token makes
-     every call an agent's (the daemon scopes it), no token makes it the
-     user's. Same header the pi adapter sends. */
   const token = parsed.flags.get("token") ?? io.env.TEND_SESSION_TOKEN
   if (token !== undefined && !/^[0-9a-f]{32}$/.test(token)) {
     return fail("The session token is not a Tend credential.", EXIT_USAGE)
@@ -345,8 +299,6 @@ export const runTendCli = async (
   })
   const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId()
 
-  /** The board's holder as the flags name it: a session, a station, or —
-   *  for a session token — neither, its own being implied. */
   const boardAddress = (): { session?: string; station?: string } => {
     const session = parsed.flags.get("session")
     const station = parsed.flags.get("station")
@@ -359,16 +311,9 @@ export const runTendCli = async (
   const catalogue = async (): Promise<CatalogueEntry[]> =>
     decodeCatalogue(await client.rpc("tools", {}))
 
-  /* One call, invocation-stamped when it acts. The daemon keeps working
-     past the shell's patience (a spawn prepares a seat for a minute or
-     more), so running out of it is reported as exactly that — never as a
-     missing daemon (ledger 189): the channel client's own deadline would
-     collapse the abort into 'unreachable'. */
   const invoke = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
     const stamped = kindOf(name) === "verb" ? { ...input, invocationId: mint() } : input
     const patience = deadlineMs ?? CLI_PATIENCE_MS
-    /* The losing side is hung up: an abandoned request (and the client's
-       own timer) would otherwise keep the process alive after the verdict. */
     const hangUp = new AbortController()
     const overdue = Promise.withResolvers<never>()
     const stopTimer = io.startTimer(patience, () =>
@@ -388,9 +333,6 @@ export const runTendCli = async (
     }
   }
 
-  /* Reachability first, outside the channel client: the client logs the
-     first transport fault of a streak (right for a daemon, noise for a
-     shell), so "no daemon" is established quietly before it is asked. */
   const health = async (): Promise<unknown> => {
     const response = await fetchUnix("http://tend.local/v1/health", {
       unix: socketPath,
@@ -401,16 +343,8 @@ export const runTendCli = async (
     return response.json()
   }
 
-  /* One snapshot off the board stream, read plainly: the channel client's
-     decoder is the hostile one between daemons and refuses the reading
-     daemon's own facts (machine pins); a shell wants what the app sees.
-     A snapshot past the compression threshold arrives as an object
-     transfer, so the stream is read through the protocol's own consumer,
-     and the shell's patience bounds the whole wait. */
   const firstSnapshot = async (): Promise<WireSnapshot> => {
     const patience = deadlineMs ?? CLI_PATIENCE_MS
-    /* Aborting the fetch is what hangs up a long-lived stream; cancelling
-       the reader alone leaves the connection — and the process — waiting. */
     const hangUp = new AbortController()
     const answer = Promise.withResolvers<WireSnapshot>()
     const stopTimer = io.startTimer(patience, () =>
@@ -464,10 +398,6 @@ export const runTendCli = async (
     }
   }
 
-  /* Diagnostics are for the day the daemon is not there: the log is read
-     from disk beside the socket first, and the daemon is asked for its trace
-     capture only when it answers. A dead daemon is a line on stderr, not an
-     exit status. */
   const diagnose = async (): Promise<number> => {
     const linesRaw = parsed.flags.get("lines")
     const lines = linesRaw === undefined ? DIAGNOSE_DEFAULT_LINES : Number(linesRaw)
@@ -544,8 +474,6 @@ export const runTendCli = async (
                 .join("\n")}\n`,
             )
           } else {
-            /* Whole entries for a pipe — a wrapper builds its own surface
-               from the input schemas. */
             print(entries)
           }
           return EXIT_OK
@@ -564,9 +492,6 @@ export const runTendCli = async (
         print(await firstSnapshot())
         return EXIT_OK
       }
-      /* The person's comments, as an agent answers them: the read, a reply
-         and a resolution — each one catalogue call. A session token implies
-         its own board's session; --session names another (a linked one). */
       case "comments": {
         const board = parsed.positional[1]
         const state = parsed.flags.get("state")
@@ -656,7 +581,6 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "gateway": {
-        /* A read, unstamped: the status is asked, never invoked. */
         print(await client.rpc("gateway.status", {}))
         return EXIT_OK
       }
@@ -685,7 +609,6 @@ export const runTendCli = async (
   }
 }
 
-/** The process-bound form: argv in, exit status out, the terminal as io. */
 export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
   runTendCli(argv, {
     stdout: (text) => {

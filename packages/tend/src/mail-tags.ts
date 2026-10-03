@@ -1,9 +1,3 @@
-/**
- * Message tags (§5): station-declared labels the daemon stamps on mail from
- * configuration — an action's `mail.tags`, a station's `mail.relations`, a
- * station closure's inline `tags` — never from an agent's input. Core bounds,
- * stores and prints them; nothing in core branches on one.
- */
 
 import type { MessageTag } from "./handle"
 import { speakably } from "./refusals"

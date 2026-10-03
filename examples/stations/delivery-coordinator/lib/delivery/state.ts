@@ -19,7 +19,6 @@ export const deliveryFiles: DeliveryFiles = {
   },
 }
 
-/** The JSON at `path`, or a fresh `initial` value while no file exists yet. */
 const readJson = async <T>(files: DeliveryFiles, path: string, initial: () => T): Promise<T> => {
   try { return JSON.parse(await files.read(path)) as T }
   catch (error) {
@@ -28,7 +27,6 @@ const readJson = async <T>(files: DeliveryFiles, path: string, initial: () => T)
   }
 }
 
-/** JSON is authoritative; SQLite supplies process-death-safe exclusion only. */
 export const deliveryState = (path: string, files: DeliveryFiles = deliveryFiles) => {
   let tail: Promise<unknown> = Promise.resolve()
   const read = () => readJson<DeliveryState>(files, path, () => ({ children: [] }))
@@ -60,7 +58,6 @@ export const deliveryState = (path: string, files: DeliveryFiles = deliveryFiles
 
 type DeliveryControl = { mode: "running" | "paused"; generation: number }
 
-/** Independent of long-running claims so Pause can close admission immediately. */
 export const deliveryControl = (path: string, clock: KitTimers, files: DeliveryFiles = deliveryFiles) => {
   const read = () => readJson<DeliveryControl>(files, path, () => ({ mode: "running", generation: 0 }))
   const exclusive = async <T>(operation: (state: DeliveryControl) => Promise<T>): Promise<T> => {

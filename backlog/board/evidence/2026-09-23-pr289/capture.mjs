@@ -1,25 +1,3 @@
-/**
- * PR #289 evidence: the board's HTML pages and comments, captured from the
- * visual harness (no daemon). Run against `bun run dev` on port 5189:
- *
- *   PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers TEND_CHROMIUM=/opt/pw-browsers/chromium-1194/chrome-linux/chrome \
- *     node backlog/board/evidence/2026-09-23-pr289/capture.mjs [base] [out]
- *
- * Every scene is scripted the way a hand would do it — the mouse's wheel and
- * drag on the desk, a pencil (CDP pen pointer events) and a finger on the
- * iPad, a finger on the phone — and each one is a screenshot and a short
- * video (recordVideo).
- *
- * WHAT THIS DOES NOT SHOW: every scene runs in Chromium. The "iPad" and
- * "phone" scenes are Chromium at those viewports with CDP touch and pen
- * input, not WebKit — this box has no WebKit build. The page is an iframe
- * inside an SVG <foreignObject> under the camera's viewBox, and its pointer
- * mapping reads getBoundingClientRect() against clientWidth; WebKit places
- * and hit-tests composited content in a foreignObject differently from
- * Chromium. The Pencil pick, the finger composer and the drag-move on iPad
- * Safari stay UNVERIFIED until they are run on an iPad (or Playwright's
- * WebKit with its touchscreen; it has no pen input) and checked there.
- */
 
 import { mkdir, readdir, rename, stat, unlink } from "node:fs/promises"
 import { join } from "node:path"
@@ -60,8 +38,6 @@ const openScene = async (context, url, videoName) => {
     },
   }
 }
-/** The sheet takes the whole pane (the divider dragged to the edge), as
- *  a person reviewing a page would have it. */
 const widenSheet = async (page) => {
   const split = page.locator("[data-sheet-split]")
   const handle = page.getByRole("separator", { name: "Sheet divider" })
@@ -79,7 +55,6 @@ const widenSheet = async (page) => {
 const agentReply = (page, comment, body) =>
   page.evaluate(([session, board, comment, body]) => window.tendVisual.agentHand.reply({ session, board, comment, body }), [SESSION, BOARD, comment, body])
 
-/* ——— the desk: a mouse, 1440×1000, the sheet wide beside a 300px chat ——— */
 {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, recordVideo: { dir: out, size: { width: 960, height: 667 } } })
   const scene = await openScene(context, `${base}/visual.html?state=html-comments-fresh&layout=s2boardwide`, "desktop-flow")
@@ -89,7 +64,6 @@ const agentReply = (page, comment, body) =>
   await widenSheet(page)
   await shot(page, "01-desktop-board")
 
-  /* D4: the wheel over the page scrolls it inside its box; hover styles show. */
   const step2 = await center(frame.locator("#step-2"))
   await page.mouse.move(step2.x, step2.y)
   await pause(page)
@@ -101,7 +75,6 @@ const agentReply = (page, comment, body) =>
   console.log("  page scrolled inside its box by", scrolled)
   await shot(page, "02-desktop-html-scrolled")
 
-  /* D4: under Select, a drag anywhere on the page moves the box. */
   await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Select" }).click()
   await pause(page, 200)
   const before = await pageBox()
@@ -116,25 +89,19 @@ const agentReply = (page, comment, body) =>
   const after = await pageBox()
   console.log("  page moved by", Math.round(after.x - before.x), Math.round(after.y - before.y))
   await shot(page, "03-desktop-html-moved")
-  /* And back. */
   await page.mouse.move(grab.x + 60, grab.y + 40)
   await page.mouse.down()
   await page.mouse.move(grab.x, grab.y, { steps: 8 })
   await page.mouse.up()
   await pause(page, 400)
-  /* Scroll the page back to its top for the comment on the headline. */
   await page.mouse.move(step2.x, step2.y)
   await page.mouse.wheel(0, -800)
   await pause(page, 400)
 
-  /* D3: the Comment tool from the strip (N); the panel opens beside. */
   await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Comment" }).click()
   await pause(page, 400)
   await shot(page, "04-desktop-comment-tool")
 
-  /* A comment on an element: hover highlights, a click picks; the pin
-     stands at the point pressed (the headline's left third), the composer
-     beside the headline, never over it. */
   const headline = await center(frame.locator("#headline"))
   await page.mouse.move(headline.x - 60, headline.y)
   await pause(page, 500)
@@ -151,7 +118,6 @@ const agentReply = (page, comment, body) =>
   await page.locator("[data-comment-pin]:not([data-provisional])").first().waitFor()
   await pause(page, 400)
 
-  /* A comment on a plain shape. */
   const calm = await center(page.locator("[data-shape='calm']"))
   await page.mouse.click(calm.x - 30, calm.y + 10)
   await page.getByRole("dialog", { name: "New comment" }).waitFor()
@@ -162,13 +128,11 @@ const agentReply = (page, comment, body) =>
   await pause(page, 500)
   await shot(page, "07-desktop-two-drafts")
 
-  /* Send: one message, both pins turn sent. */
   await page.getByRole("button", { name: "Send comments (2)" }).click()
   await page.getByRole("status").filter({ hasText: "Sent 2" }).waitFor()
   await pause(page, 500)
   await shot(page, "08-desktop-sent")
 
-  /* The agent replies (as `board.comments.reply` would land): the pin threads it. */
   const first = await page.locator("[data-comment-pin]").first().getAttribute("data-comment-pin")
   await agentReply(page, first, "Shortened to “Ideas need room.” — five words. Keep the kicker?")
   await pause(page, 500)
@@ -177,7 +141,6 @@ const agentReply = (page, comment, body) =>
   await pause(page, 500)
   await shot(page, "09-desktop-thread-reply")
 
-  /* Resolve: the pin goes behind the filter; the switch brings it back. */
   await page.getByRole("button", { name: "Resolve", exact: true }).click()
   await page.getByRole("dialog", { name: "Comment 1" }).getByRole("button", { name: "Reopen", exact: true }).waitFor()
   await pause(page, 400)
@@ -188,7 +151,6 @@ const agentReply = (page, comment, body) =>
   await pause(page, 500)
   await shot(page, "11-desktop-show-resolved")
 
-  /* Leaving the tool (Esc, or the panel's close): the pins stay under Select. */
   await page.getByRole("button", { name: "Close comments" }).click()
   await pause(page, 500)
   await shot(page, "12-desktop-pins-under-select")
@@ -197,7 +159,6 @@ const agentReply = (page, comment, body) =>
   await context.close()
 }
 
-/* ——— the desk's board beside its chat: a sheet too narrow for the band ——— */
 {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
   const scene = await openScene(context, `${base}/visual.html?state=html-comments&layout=s2board`, "desktop-narrow")
@@ -206,8 +167,6 @@ const agentReply = (page, comment, body) =>
   await page.locator("[data-comment-bar]").waitFor()
   await pause(page, 300)
   await shot(page, "12b-desktop-narrow-bar")
-  /* The list opens where the bar stood, inside the sheet — never over the
-     chat or the sidebar. */
   await page.getByRole("button", { name: "Comment list" }).click()
   const panel = page.getByRole("complementary", { name: "Board comments" })
   await panel.waitFor()
@@ -221,7 +180,6 @@ const agentReply = (page, comment, body) =>
   await context.close()
 }
 
-/* ——— the desk in the dark: the seeded board and a thread ——— */
 {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, recordVideo: { dir: out, size: { width: 960, height: 667 } } })
   const scene = await openScene(context, `${base}/visual.html?state=html-comments-dark&layout=s2boardwide`, "desktop-dark")
@@ -236,9 +194,6 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("dialog", { name: "Comment 2" }).waitFor()
   await pause(page, 500)
   await shot(page, "14-desktop-dark-thread")
-  /* A long thread: eleven more replies land while it stands open. The
-     composer is bounded by the sheet — the replies scroll inside it, and
-     the Reply field and its buttons stay on the sheet. */
   for (let index = 2; index <= 12; index += 1) await agentReply(page, "bc-seed-2", `Reply ${index}: moved it another 8px and checked the kicker's line length again.`)
   await pause(page, 600)
   const thread = await page.getByRole("dialog", { name: "Comment 2" }).boundingBox()
@@ -258,8 +213,6 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("textbox", { name: "Comment" }).fill("One sentence here.")
   await pause(page, 500)
   await shot(page, "15-desktop-dark-composer")
-  /* A mis-click on the bare sheet while writing: the composer closes and
-     the words are a draft on the lede — a pin, and a row in the batch. */
   await page.mouse.click(60, 700)
   await page.locator("[data-comment-pin][data-state='draft']:not([data-provisional])").last().waitFor()
   await pause(page, 500)
@@ -271,13 +224,11 @@ const agentReply = (page, comment, body) =>
   await context.close()
 }
 
-/* ——— the iPad: 1024×1366, a pencil and a finger ——— */
 {
   const context = await browser.newContext({ viewport: { width: 1024, height: 1366 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, recordVideo: { dir: out, size: { width: 640, height: 854 } } })
   const scene = await openScene(context, `${base}/visual.html?state=html-comments-fresh&layout=t3portrait`, "ipad-flow")
   const { page } = scene
   const cdp = await context.newCDPSession(page)
-  /* Apple Pencil: pen pointer events. */
   const pen = async (type, x, y) =>
     cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, pointerType: "pen", force: type === "mouseReleased" ? 0 : 0.6 })
   const penTap = async (x, y) => {
@@ -286,7 +237,6 @@ const agentReply = (page, comment, body) =>
     await pause(page, 80)
     await pen("mouseReleased", x, y)
   }
-  /* A finger: touch pointer events. */
   const fingerTap = async (x, y) => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
     await pause(page, 80)
@@ -298,7 +248,6 @@ const agentReply = (page, comment, body) =>
   const frame = page.frameLocator("iframe[title='HTML landing']")
   const pageBox = () => page.locator("[data-shape='landing'] foreignObject").boundingBox()
 
-  /* D4 with the pencil, under Select: a drag on the page moves it. */
   await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Select" }).click()
   await pause(page, 200)
   const before = await pageBox()
@@ -313,8 +262,6 @@ const agentReply = (page, comment, body) =>
   console.log("  iPad: pencil moved the page by", Math.round(after.x - before.x), Math.round(after.y - before.y))
   await shot(page, "17-ipad-pencil-moved")
 
-  /* D4 with two fingers: they scroll the page inside its box; the box
-     stays where it is and the camera holds. */
   const step2 = await center(frame.locator("#step-2"))
   const boxBefore = await pageBox()
   const twoFingers = async (from, to, steps = 8) => {
@@ -335,10 +282,8 @@ const agentReply = (page, comment, body) =>
   await twoFingers({ x: step2.x, y: step2.y - 160 }, step2)
   await pause(page, 400)
 
-  /* The Comment tool, in the tablet's strip. */
   await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Comment" }).click()
   await pause(page, 400)
-  /* A pencil tap on an element picks it; nothing hovers first. */
   const headline = await center(frame.locator("#headline"))
   await penTap(headline.x - 40, headline.y)
   await page.getByRole("dialog", { name: "New comment" }).waitFor()
@@ -348,7 +293,6 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.locator("[data-comment-pin]").first().waitFor()
   await pause(page, 400)
-  /* A finger tap on a plain shape. */
   const calm = await center(page.locator("[data-shape='calm']"))
   await fingerTap(calm.x - 20, calm.y + 10)
   await page.getByRole("dialog", { name: "New comment" }).waitFor()
@@ -358,9 +302,6 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("button", { name: "Add", exact: true }).click()
   await page.locator("[data-comment-pin]").nth(1).waitFor()
   await pause(page, 400)
-  /* The iPad's sheet beside its chat has no room for the panel: the batch
-     rides the bar above the strip, and the list opens where the bar
-     stood, inside the sheet — never over the chat. */
   await page.getByRole("button", { name: "Comment list" }).tap()
   const list = page.getByRole("complementary", { name: "Board comments" })
   await list.waitFor()
@@ -390,7 +331,6 @@ const agentReply = (page, comment, body) =>
   await context.close()
 }
 
-/* ——— the phone: 390×844, a finger; the composer a bottom sheet ——— */
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, recordVideo: { dir: out, size: { width: 390, height: 844 } } })
   const scene = await openScene(context, `${base}/visual.html?state=html-comments&layout=m5sheet`, "phone-flow")
@@ -404,11 +344,9 @@ const agentReply = (page, comment, body) =>
   await page.getByRole("button", { name: "Fit the drawing" }).click()
   await pause(page, 500)
   await shot(page, "22-phone-board-pins")
-  /* D3 on the phone: the Comment tool is in the strip, one tap away. */
   await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Comment" }).tap()
   await pause(page, 500)
   await shot(page, "23-phone-comment-bar")
-  /* A finger on the box, clear of the pin already on it. */
   const calm = await center(page.locator("[data-shape='calm']"))
   await fingerTap(calm.x - calm.box.width / 4, calm.y + calm.box.height / 4)
   await page.getByRole("dialog", { name: "New comment" }).waitFor()
@@ -435,7 +373,6 @@ const agentReply = (page, comment, body) =>
 }
 
 await browser.close()
-/* Stray videos (a context closed before its page was renamed) go. */
 for (const name of await readdir(out)) {
   if (/^(page@)?[0-9a-f]{32}\.webm$/i.test(name)) await unlink(join(out, name))
 }

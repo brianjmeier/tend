@@ -25,12 +25,6 @@ import {
   mermaidLabel,
 } from "./board-mermaid"
 
-/**
- * A Mermaid diagram on a board, from the outside: the shape is bounded text
- * the board keeps exactly as given, the label names only the header keyword
- * and the title, and the SVG a screen draws from it is cleaned before any
- * of it reaches a page. Nothing here knows what a sequence diagram is.
- */
 
 const refuse = (detail: string): never => {
   throw new Error(detail)
@@ -145,7 +139,6 @@ describe("the diagram shape", () => {
     ] as BoardShape[]
     expect(boardDrawingBounds(shapes.slice(0, 1))).toEqual({ x: 10, y: 20, w: 640, h: 400 })
     const byId = new Map(shapes.map((shape) => [shape.id, shape]))
-    /* The arrow meets the diagram's right side, as it would a rect's. */
     expect(boardArrowEnds(shapes[2] as Extract<BoardShape, { kind: "arrow" }>, byId)?.to.x).toBe(650)
     const board = decodeBoard({ revision: 1, shapes }, "board", refuse)
     expect(board.shapes[0]).toEqual(shapes[0]!)
@@ -199,7 +192,6 @@ describe("mermaidHeader and mermaidLabel", () => {
     expect(mermaidHeader("pie title From header\n  title From body\n")).toMatchObject({ title: "From header" })
     expect(mermaidHeader("pie showData\n  %% title not this one\n  title \"From body\"\n")).toMatchObject({ keyword: "pie", title: "From body" })
     expect(mermaidHeader("sequenceDiagram\n  A->>B: hi\n")).toEqual({ keyword: "sequenceDiagram" })
-    /* An indented title under front matter is some other key's. */
     expect(mermaidHeader("---\nconfig:\n  title: nested\n---\nmindmap\n  root\n")).toEqual({ keyword: "mindmap" })
   })
 
@@ -207,9 +199,7 @@ describe("mermaidHeader and mermaidLabel", () => {
     expect(mermaidLabel("notADiagram\n  title Kept\n")).toEqual({ title: "Kept", text: "Mermaid diagram" })
     expect(mermaidLabel("")).toEqual({ text: "Mermaid diagram" })
     expect(mermaidLabel("%% only a comment\n\n")).toEqual({ text: "Mermaid diagram" })
-    /* Front matter that never closes is not front matter. */
     expect(mermaidLabel("---\ntitle: open\nsequenceDiagram\n")).toEqual({ text: "Mermaid diagram" })
-    /* The keyword is Mermaid's exact spelling. */
     expect(mermaidLabel("SequenceDiagram\n").type).toBeUndefined()
     expect(mermaidLabel("graph TD;A-->B").type).toBe("graph")
     expect(mermaidLabel("zenuml\n  title Demo\n")).toEqual({ type: "zenuml", title: "Demo", text: "Mermaid zenuml" })

@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * The pixel check's diff: `bun run compare <artboardUrl> <harnessUrl> [WxH]`.
- *
- * Walks both pages, records every element that owns a text run — its box
- * and computed type, colour, background, border, radius, shadow, opacity —
- * keys the runs by their text (and order, for repeats), and prints what
- * differs: DIFF lines per run, MISSING/EXTRA runs, and a tally. Default
- * frame 1240x2560 (the page-2 sheet); pass the artboard's size otherwise.
- */
 import { chromium } from "playwright"
 
 const [artboardUrl, harnessUrl, size = "1240x2560"] = process.argv.slice(2)
@@ -30,7 +21,6 @@ const PROPS = [
 
 const browser = await chromium.launch()
 
-/** One row per element that owns a text run, keyed by that text. */
 const walk = async (url) => {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
   const response = await page.goto(url, { waitUntil: "networkidle" })
@@ -87,7 +77,6 @@ for (const drawn of artboard) {
   const differences = []
   for (const property of Object.keys(drawn)) {
     if (property === "key") continue
-    /* Boxes are within half a pixel; everything else is a string match. */
     const differs =
       typeof drawn[property] === "number"
         ? Math.abs(drawn[property] - built[property]) > 0.5
@@ -115,5 +104,4 @@ console.log(
     `(artboard ${artboard.length} runs, harness ${harness.length})`,
 )
 await browser.close()
-/* A difference is a failing check; the lines above say which. */
 if (diff + missing + extra > 0) process.exitCode = 1

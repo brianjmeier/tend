@@ -1,10 +1,3 @@
-/**
- * The canvas's diagram cache (BD-53): one draw per source and appearance,
- * shared while it is in flight, sixty-four remembered and the oldest
- * forgotten, a failed load retried by forgetting; and the drawing read out
- * of Mermaid's SVG — its content and its box — mounted under the shape's
- * own id in place of the render token.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -16,8 +9,6 @@ import type { DiagramRenderer, DiagramResult } from "./mermaid-render"
 const light = diagramThemeOf({}, "light")
 const dark = diagramThemeOf({}, "dark")
 
-/** A renderer that answers by hand: each call is recorded, and the test
- *  settles it when it likes. */
 const recording = () => {
   const calls: { id: string; source: string; appearance: string; settle: (result: DiagramResult) => void }[] = []
   const renderer: DiagramRenderer = {
@@ -38,7 +29,6 @@ describe("the drawing read out of Mermaid's SVG", () => {
     expect(drawingOf(svgOf("x"))).toEqual({ inner: '<style>#x .node{fill:red}</style><g class="node"><rect/></g>', box: { x: 0, y: 0, w: 400, h: 300 } })
     expect(drawingOf('<svg viewBox="-8, 4 120,60"><g/></svg>')!.box).toEqual({ x: -8, y: 4, w: 120, h: 60 })
     expect(drawingOf('<svg width="640" height="400px"><g/></svg>')!.box).toEqual({ x: 0, y: 0, w: 640, h: 400 })
-    /* No usable box: the content stands, for a screen to measure. */
     expect(drawingOf('<svg width="100%" height="100%"><g/></svg>')).toEqual({ inner: "<g/>" })
     expect(drawingOf('<svg viewBox="0 0 0 10"><g/></svg>')).toEqual({ inner: "<g/>" })
     expect(drawingOf("<g/>")).toBeUndefined()
@@ -61,8 +51,6 @@ describe("the drawing read out of Mermaid's SVG", () => {
   test("no shape id mounts under another source's render token: Mermaid selects its drawing by id across the document", () => {
     const digest = mermaidDigest("sequenceDiagram\n  A->>B: hi\n")
     const token = renderTokenOf(digest)
-    /* A shape named after the token's tail, and every other spelling of
-       it a shape id could take: none wears the token on the sheet. */
     for (const shapeId of [`src-${digest.slice(0, 8)}`, `src_${digest.slice(0, 8)}`, token, token.slice("tend-mmd-".length), `preview-src-${digest.slice(0, 8)}`, `_src_${digest.slice(0, 8)}`]) {
       expect(mountIdOf(shapeId)).not.toBe(token)
       expect(mountIdOf(shapeId).startsWith("tend-mmd-")).toBe(true)
@@ -101,7 +89,6 @@ describe("the diagram cache", () => {
     expect(cache.peek(digest, light)).toBe(drawn)
     expect(await cache.draw(source, light)).toBe(drawn)
     expect(it.calls).toHaveLength(1)
-    /* The other appearance is its own draw. */
     void cache.draw(source, dark)
     expect(it.calls).toHaveLength(2)
     expect(it.calls[1]!.appearance).toBe("dark")
@@ -115,7 +102,6 @@ describe("the diagram cache", () => {
     expect(await draw).toEqual({ state: "drawn", inner: "<text>v12</text>" })
     cache.measured(mermaidDigest("info"), light, { x: 0, y: 0, w: 60, h: 20 })
     expect(cache.peek(mermaidDigest("info"), light)).toEqual({ state: "drawn", inner: "<text>v12</text>", box: { x: 0, y: 0, w: 60, h: 20 } })
-    /* A box that came with the drawing is never overwritten. */
     cache.measured(mermaidDigest("info"), light, { x: 1, y: 1, w: 1, h: 1 })
     expect(cache.peek(mermaidDigest("info"), light)).toMatchObject({ box: { w: 60, h: 20 } })
   })
@@ -164,7 +150,6 @@ describe("the diagram cache", () => {
       await draw
     }
     expect(cache.size).toBe(DIAGRAM_CACHE_SIZE)
-    /* Touching the first keeps it; the second is now the oldest. */
     expect(cache.peek(mermaidDigest('pie\n  "0" : 1\n'), light)?.state).toBe("drawn")
     const extra = cache.draw("pie\n  extra : 1\n", light)
     it.calls[DIAGRAM_CACHE_SIZE]!.settle({ svg: svgOf("x") })

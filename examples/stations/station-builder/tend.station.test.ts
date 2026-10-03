@@ -1,11 +1,3 @@
-/**
- * The builder's actions, driven the way the daemon drives them: a fake
- * `Tend` whose conversation half is the testing kit and whose
- * `stations.load` is scripted, so these tests establish the builder's use of
- * the verb rather than platform or live-daemon support.
- * The bundler itself is real: the shipped compiler runs `bun build` in a
- * child and its sentences are asserted verbatim.
- */
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -41,8 +33,6 @@ export default function StarterView(_props: RegionProps) {
 `
 const STARTER_README = "# Starter\n\nA station with one empty region.\n"
 
-/** The shipped pr-babysitters shape: a card word wears `title:` a hundred
- *  lines before the station declares its own. */
 const CARDED_ENTRY = `import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 
@@ -58,7 +48,6 @@ export default defineStation<unknown, ReturnType<typeof card>>({
   actions: { one: { title: "One…", input: {}, run: async () => card("x") } },
 })
 `
-/** The shipped pr-reviewers shape: the id is a constant, not a literal. */
 const CONSTANT_ENTRY = `import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 
@@ -94,16 +83,12 @@ const setup = async () => {
   await writeFile(join(templatesRoot, "starter", "tend.station.ts"), STARTER_ENTRY)
   await writeFile(join(templatesRoot, "starter", "tend.view.tsx"), STARTER_VIEW)
   await writeFile(join(templatesRoot, "starter", "README.md"), STARTER_README)
-  /* A directory without an entry is not a template. */
   await mkdir(join(templatesRoot, "notes-only"), { recursive: true })
   return { root, templatesRoot, draftsRoot: join(root, "drafts") }
 }
 
 const terminal = { id: "test", spawn: () => ({ result: Promise.resolve("t"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: [] }) }
 
-/** A `Tend` for the builder: draws recorded, managed work run to
- *  completion then torn down, the conversation half the testing kit,
- *  and `stations.load` scripted per test. */
 const fakeTend = (load: (input: StationLoadInput) => Promise<StationLoadReceipt>) => {
   const kit = conversationTestKit()
   const draws: BuilderDraw[] = []
@@ -231,9 +216,6 @@ describe("the Station builder station", () => {
     expect(entry).not.toContain('"Carded"')
     expect(declaredTitleOf(entry)).toBe("My Title")
     expect(declaredIdOf(entry)).toBe("my-carded")
-    /* The call may sit inside a function the export calls (this builder's
-       own shape); without a call, the exported value; without either,
-       nothing is declared. */
     const wrapped = 'const make = (t: Terminal) => defineStation<Draw, Card>({\n  id: "wrapped",\n  title: "Wrapped",\n  machine: t,\n})\nexport default make(zellij())\n'
     expect([declaredIdOf(wrapped), declaredTitleOf(wrapped)]).toEqual(["wrapped", "Wrapped"])
     expect(rewriteIdentity(wrapped, "wrapped", "mine", "Mine")).toBe(wrapped.replace('id: "wrapped"', 'id: "mine"').replace('title: "Wrapped"', 'title: "Mine"'))
@@ -263,7 +245,6 @@ describe("the Station builder station", () => {
     expect(await readFile(join(draftsRoot, "notes", "tend.view.tsx"), "utf8")).toBe(STARTER_VIEW)
     expect(await readFile(join(draftsRoot, "notes", "README.md"), "utf8")).toBe(STARTER_README)
     expect(last().drafts).toEqual([row])
-    /* The title is the template's when none is given. */
     const second = (await run("create", { id: "second", template: "starter" })) as DraftRow
     expect(second.title).toBe("Starter")
     expect(await readFile(join(draftsRoot, "second", "tend.station.ts"), "utf8")).toContain('title: "Starter"')
@@ -292,7 +273,6 @@ describe("the Station builder station", () => {
     const entryPath = join(draftsRoot, "made", "tend.station.ts")
     expect(await readFile(entryPath, "utf8")).toBe(CONSTANT_ENTRY)
     await expect(run("activate", { id: "made" })).rejects.toThrow(`${entryPath} declares no literal id in its default export — edit it to declare id "made" before activating.`)
-    /* The author edits the entry between actions; activate reads it again. */
     await writeFile(entryPath, CONSTANT_ENTRY.replace("id: stationId", 'id: "other"'))
     await expect(run("activate", { id: "made" })).rejects.toThrow(`${entryPath} declares id "other", not "made" — edit it so they match before activating.`)
     await writeFile(entryPath, CONSTANT_ENTRY.replace("id: stationId", 'id: "made"').replace('title: "Constant"', 'title: "Made"'))
@@ -360,12 +340,8 @@ describe("the Station builder station", () => {
     refuse = false
     await run("activate", { id: "notes" })
     expect(inputs.map((input) => input.requestId)).toEqual(["req_1", "req_1"])
-    /* Activation and a working view are separate facts: the receipt's view
-       status rides the row, and the station still counts as active. */
     expect(last().drafts[0]).toMatchObject({ state: "active", failure: null, activation: { viewStatus: "failed" } })
     expect(stateOf({ compile: { status: "failed", detail: "x" }, activation: last().drafts[0]!.activation, failure: null })).toBe("compile-failed")
-    /* The daemon would answer the known request id with its first capture
-       and call that success; the builder refuses instead of replaying. */
     await writeFile(join(draftsRoot, "notes", "tend.view.tsx"), STARTER_VIEW.replace("Nothing yet", "Edited"))
     await expect(run("activate", { id: "notes" })).rejects.toThrow(/already active as station "notes" \(request req_1\); changing a published station is operation "replace"/)
     expect(inputs).toHaveLength(2)
@@ -394,11 +370,9 @@ describe("the Station builder station", () => {
     expect(second).toMatch(/^create-notes-[0-9a-f-]+$/)
     expect(second).not.toBe(first)
     expect(last().drafts[0]).toMatchObject({ requestId: second, requestDigest: await digestOf(join(draftsRoot, "notes")) })
-    /* Agents may recover old identities, but cannot rotate them. */
     await expect(run("activate", { id: "notes", requestId: "mine" })).rejects.toThrow(/Only the user can start a new attempt/)
     await expect(run("activate", { id: "notes", requestId: first })).rejects.toThrow(/enumeration is unverified/)
     expect(inputs.map((input) => input.requestId)).toEqual([first, first, first, second, first])
-    /* The digest is the tree's bytes and paths, node_modules aside. */
     await mkdir(join(draftsRoot, "notes", "node_modules", "dep"), { recursive: true })
     await writeFile(join(draftsRoot, "notes", "node_modules", "dep", "index.js"), "module.exports = 1\n")
     expect(await digestOf(join(draftsRoot, "notes"))).toBe(last().drafts[0]!.requestDigest!)
@@ -442,7 +416,6 @@ describe("the Station builder station", () => {
     expect(compileDetailOf("")).toBe("the bundler exited without a message")
     expect(compileDetailOf("1 | x\nerror: One\n    at /p/a.ts:1:1\nerror: Two\n")).toBe("One at /p/a.ts:1:1; Two")
     expect(compileDetailOf(`error: ${"y".repeat(2_000)}`).length).toBe(1_000)
-    // The result assertions own progress; this cap only bounds a stalled runner.
   }, 30_000)
 
   test("the shipped compiler gives direct and symlinked drafts the same node builtin refusal", async () => {

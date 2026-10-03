@@ -1,3 +1,2 @@
 #!/bin/sh
-# Deterministic stand-in for opencode: the acceptance suite's fake-opencode peer (no model, no network). Only on the isolated daemon's PATH.
 exec /root/.bun142/bin/bun /home/user/wt-run/tests/acceptance/agents/fake-opencode.ts "$@"

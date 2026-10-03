@@ -1,14 +1,3 @@
-/**
- * Settings › Agents: the daemon's one view model (`agents.policy`) drawn
- * whole. The Tend-wide policy — the default (program → model → effort →
- * account), the fallback ladder, the handoff strategy — is written to every
- * reachable machine at once, so it stands once; then each host's stations
- * (what a spawn naming nothing starts on, and the station's own override)
- * and its accounts; then the machines out of reach. Every choice is made in
- * one editor: the program menu, the model menu and the effort and account
- * choices the rest of the app already uses. Nothing here resolves a choice —
- * the effective one is the daemon's word.
- */
 
 import { useEffect, useRef, useState } from "react"
 
@@ -53,14 +42,11 @@ const RETURN_WORDS = { back: "Go back when the limit resets", stay: "Stay on the
 
 const UNCHOSEN = "Choose…"
 
-/** The draft's rules once all three are chosen. */
 const completeRules = (draft: Partial<FallbackRules>): FallbackRules | undefined =>
   draft.onWarning === undefined || draft.compactFromPercent === undefined || draft.returnOnReset === undefined
     ? undefined
     : { onWarning: draft.onWarning, compactFromPercent: draft.compactFromPercent, returnOnReset: draft.returnOnReset }
 
-/** The fallback's rules in words: what a warning does, what a spent limit
- *  does, and the way back — the same sequence the daemon runs. */
 const rulesSentences = (rules: FallbackRules): readonly string[] => [
   rules.onWarning === "stay"
     ? "On a usage warning the conversation stays where it is."
@@ -71,9 +57,6 @@ const rulesSentences = (rules: FallbackRules): readonly string[] => [
     : "It stays on the fallback after the limit it left resets.",
 ]
 
-/** Every program the stations offer, once each, the first station that can
- *  run it (and so its model catalog) standing for it: the policy is written
- *  to every machine, so a program one machine lacks is still a choice. */
 const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStationProgram[] => {
   const seen = new Map<string, AgentStationProgram>()
   for (const station of stations) {
@@ -86,14 +69,11 @@ const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStation
   return [...seen.values()]
 }
 
-/** A chosen model in words: its program's catalog name for it, else the
- *  name its id spells. */
 const modelWordOf = (program: AgentStationProgram | undefined, model: AgentModel): string => {
   const value = modelValueOf(model)
   return modelsFromInfo(program?.catalog).find((row) => row.value === value)?.name ?? modelNameOf(model.modelId)
 }
 
-/** A choice in words: program · model · effort · account, each only when named. */
 const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
   const program = programs.find((candidate) => candidate.id === choice.program)
   return [
@@ -104,20 +84,11 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
   ].filter((word): word is string => word !== undefined).join(" · ")
 }
 
-/** Whether every host holds the same Tend-wide policy — an unreachable one
- *  at the last write may not. */
 const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
   const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
   return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
 }
 
-/**
- * One agent choice, edited: the program menu, then the model menu over that
- * program's catalog, the effort the program accepts, and — for a program
- * with accounts — the account. Choosing a program drops the rest: a model
- * belongs to its program. `inherited` is what an override stands on when it
- * names no program of its own.
- */
 function AgentChoiceEditor({
   label,
   value,
@@ -220,7 +191,6 @@ export function AgentSettings({
 }: {
   readonly client: Pick<TendClientPort, "agents" | "configureStationDefaults">
   readonly phone?: boolean
-  /** How often a device sign-in is asked whether it settled. */
   readonly signInPollMs?: number
 }) {
   const [listing, setListing] = useState<AgentPolicyListing>(NOTHING_LISTED)

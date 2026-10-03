@@ -1,13 +1,3 @@
-/**
- * Settings › Agents on the wire: `agents.policy` (per host, the Tend-wide
- * default, the fallback ladder, the handoff strategy, every agent station's
- * override and effective choice with the programs it offers, and the host's
- * accounts), `accounts.list`, and the answers of `agents.configure` and the
- * sign-in verbs. Decoding rebuilds every object from its known fields alone,
- * so nothing else a far daemon answers crosses a hop. A program's model
- * catalog rides as the `stations.models` answer it is, opaque here as it is
- * on that read.
- */
 
 import { decodeEfforts } from "./conversation-wire"
 import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentFallback as decodeAgentFallbackOf, decoderWith } from "./decode"
@@ -32,19 +22,15 @@ export type AgentStationProgram = {
   readonly state: ConversationProgramState
   readonly available: boolean
   readonly reason?: string
-  /** The efforts the program accepts, offered before any conversation runs it. */
   readonly efforts?: readonly string[]
-  /** The `stations.models` answer for this station and program. */
   readonly catalog: unknown
 }
 
 export type AgentStationRow = {
   readonly stationId: string
   readonly title: string
-  /** The station's authored `machine.agent`. */
   readonly declared: string
   readonly override?: AgentOverride
-  /** What a spawn naming nothing starts on; absent when resolution refuses. */
   readonly effective?: AgentChoice
   readonly refusal?: string
   readonly programs: readonly AgentStationProgram[]
@@ -54,9 +40,7 @@ type AgentHost = { readonly machine: string; readonly local: boolean }
 
 export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
-  /** The ladder a spent agent walks and its rules; null is no fallback. */
   readonly fallback: AgentFallback | null
-  /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
   readonly handoff: string
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
@@ -64,7 +48,6 @@ export type AgentPolicyHost = AgentHost & {
 
 export type MachineUnreachable = { readonly machineId: string; readonly detail: string }
 
-/** A read or verb fanned in across machines: who answered, and who could not be reached. */
 type FannedIn<Host> = {
   readonly hosts: readonly Host[]
   readonly unreachable: readonly MachineUnreachable[]
@@ -76,14 +59,12 @@ export type AgentAccountHost = AgentHost & { readonly accounts: readonly AgentAc
 
 export type AgentAccountListing = FannedIn<AgentAccountHost>
 
-/** `agents.configure`: each key present replaces its field; `null` clears. */
 export type AgentPolicyChange = {
   readonly default?: AgentChoice | null
   readonly fallback?: AgentFallback | null
   readonly handoff?: string | null
 }
 
-/** The hosts that took an `agents.configure`, and those it could not reach. */
 export type AgentPolicyConfigured = FannedIn<AgentHost>
 
 export type AgentSignInStarted = { readonly key: string; readonly url: string; readonly userCode?: string }
@@ -109,7 +90,6 @@ const optional = <Key extends string, Value>(
 ): { [K in Key]?: Value } =>
   (record[key] === undefined ? {} : { [key]: decode(record[key], key) }) as { [K in Key]?: Value }
 
-/** The keys of `record` the decoder reads: an answer may carry more. */
 const knownOf = (record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(keys.filter(key => Object.hasOwn(record, key)).map(key => [key, record[key]]))
 

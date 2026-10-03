@@ -22,7 +22,6 @@ export type NormalizedPublicationInput = {
   readonly destinationName: string
   readonly sourceDigest: string
   readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedStationId: string; readonly expectedSourceDigest: string }
-  /** The commit message a replacement carries, its author stamped by the daemon that saw the caller. */
   readonly change?: StampedStationChange
 }
 export type PreparedFacts = {
@@ -33,7 +32,6 @@ export type PreparedFacts = {
   readonly build: { readonly bunVersion: string; readonly artifactGeneration: string | null }
 }
 export type Admission = { readonly version: 1; readonly authority: ScopeAuthority; readonly requestId: string; readonly input: NormalizedPublicationInput; readonly inputDigest: string; readonly capture: CapturedStationSource }
-/** The durable description of a recorded tree: everything but the source payload. */
 export type TreeEvidence = Omit<RecordedSourceTree, "source">
 export type StagedReceipt = { readonly kind: "private-stage"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence }
 export type CreatedReceipt = { readonly kind: "canonical-create"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence; readonly activation: { readonly fingerprint: string; readonly revision: number; readonly machine?: string; readonly viewStatus?: "absent" | "built" | "failed" } }
@@ -75,8 +73,6 @@ export const filename = (v: unknown): string => { const s = string(v, 255); if (
 const identity = (v: unknown): SourceDirectoryIdentity => { const o = object(v); return Object.freeze({ device: decimal(o.device), inode: decimal(o.inode) }) }
 const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
 export const hash = preRenameDigest
-/** The durable key binding a request to its scope authority, and the stage names derived from it. The
- * journal writes these; `progress` verifies them, so both sides must share one derivation. */
 export const requestKey = (authority: ScopeAuthority, requestId: string): string => hash({ authority, requestId })
 export const stageName = (phase: "building" | "ready", key: string): string => `${phase}-${key}`
 export const authority = (v: unknown): ScopeAuthority => {
@@ -92,7 +88,6 @@ export const input = (v: unknown, scope: ScopeAuthority): NormalizedPublicationI
   const rel = relative(scope.sourceRoot, directory)
   if (source.machineId !== scope.sourceMachineId || rel === ".." || rel.startsWith("../") || isAbsolute(rel) || !scope.allowedOperations.includes(operation.kind as "create" | "replace")) return invalid()
   const selected = operation.kind === "create" ? { kind: "create" as const } : operation.kind === "replace" ? { kind: "replace" as const, expectedStationId: identifier(operation.expectedStationId), expectedSourceDigest: digest(operation.expectedSourceDigest) } : invalid()
-  /* A replacement admitted before change messages existed carries none; the SDK decoder demands one of new input. */
   if (selected.kind === "create" && o.change !== undefined) return invalid()
   return Object.freeze({ source: Object.freeze({ machineId: scope.sourceMachineId, directory,
     ...(source.expectedManifest === undefined ? {} : { expectedManifest: decodeStationSourceManifest(source.expectedManifest) }) }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected),
@@ -141,7 +136,6 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
     return Object.freeze({ fingerprint: activation.fingerprint, revision: activation.revision as number,
       ...(remote ? { machine: string(activation.machine, 512), viewStatus: activation.viewStatus as PreparedFacts["viewStatus"] } : {}) })
   }
-  /** Every receipt restates the admission and the prepared facts; the phase-specific evidence follows. */
   const receipt = <K extends string>(v: unknown, kind: K) => {
     const r = object(v)
     if (r.kind !== kind || r.requestId !== admitted.requestId || r.sourceDigest !== admitted.input.sourceDigest || hash(facts(r.facts)) !== hash(base.facts)) return invalid()

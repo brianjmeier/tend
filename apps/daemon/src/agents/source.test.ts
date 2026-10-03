@@ -63,7 +63,6 @@ describe("the internal program-adapter source seam", () => {
     expect(readFileSync(launcher, "utf8")).toBe(
       `#!/bin/sh\nexec '/opt/tend/bun-runtime' '/opt/tend/it'\\''s the bundle.mjs' --cli "$@"\n`,
     )
-    /* Without a launch there is no launcher — nothing pretends to be a CLI. */
     const bare = await materializeProgramAdapters({
       stateDirectory: mkdtempSync(join(tmpdir(), "tend-program-adapters-")),
     })
@@ -294,8 +293,6 @@ describe("the tend-board skill", () => {
     expect(readFileSync(join(materialized.binDirectory, "pi"), "utf8")).toContain(
       '--skill "$adapter_directory/skills/tend-board"',
     )
-    /* The contract an agent reads: both calls, the delta's header, the
-       rule for the image, and the one key models get wrong. */
     expect(written.startsWith("---\nname: tend-board\ndescription: ")).toBe(true)
     for (const named of [
       "board.read",
@@ -305,14 +302,10 @@ describe("the tend-board skill", () => {
       "since",
       "`kind`, never `type`",
       "link",
-      /* The diagramming contract: the rule, the mechanics Tend owns, and
-         the field an agent uses to hand a route back. */
       "Text fits",
       "Arrows route themselves",
       'route: "auto"',
       'route: "hand"',
-      /* The practices an agent writes to before it calls anything, always on,
-         and the tool catalogue it chooses from — no route is prescribed. */
       "flowchart TD",
       "the node list and the edge list",
       "One diagram answers one question",
@@ -328,8 +321,6 @@ describe("the tend-board skill", () => {
       "boardMermaid",
       "pick what suits the drawing",
       "The same content written twice",
-      /* The person's comments: the message they arrive as, and the three
-         calls an agent answers them with — by id. */
       TEND_BOARD_COMMENTS_HEADER,
       "board.comments.reply",
       "board.comments.resolve",
@@ -339,7 +330,6 @@ describe("the tend-board skill", () => {
     ]) {
       expect(written).toContain(named)
     }
-    /* The image is the last check, not the first, and it is one line. */
     expect(written).toMatch(/Look once at the image/)
     expect(written).toMatch(/Look at it only at key moments/)
     expect(written).toMatch(/when the user asks you in plain words/)
@@ -348,13 +338,10 @@ describe("the tend-board skill", () => {
     expect(pairing).toBe(TEND_PAIRING_SKILL)
     expect(pairing).toContain("Diagram, don't write")
     expect(pairing).toContain("One idea per box")
-    /* The pairing skill points at the numbers; it does not restate them. */
     expect(pairing).toContain("the `tend-board` skill")
-    /* No skill ranks the ways to draw or caps a diagram by node count. */
     for (const source of [written, pairing]) {
       expect(source).not.toMatch(/\b(first|second) way\b/)
       expect(source).not.toMatch(/at most 12 nodes/i)
-      /* A drawing that came from source can be changed through source too. */
       expect(source).not.toContain("the only way to change a drawing")
     }
     expect(pairing).not.toContain("40 characters")

@@ -1,4 +1,3 @@
-/** The public load operation. Journal admissions are its only durable inventory. */
 import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -17,13 +16,9 @@ import { openStationSourceJournal, readStationSourceJournalAdmissions, type Stat
 import * as format from "./station-source-journal-format"
 import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
 
-/** Who is loading: the user over the socket, or trusted station code — running
- *  for the session whose action called it when the host knows one. */
 export type StationLoadOrigin = { readonly kind: "user" } | { readonly kind: "station"; readonly stationId: string; readonly actor?: StationChangeAuthor }
 const authorOf = (origin: StationLoadOrigin): StationChangeAuthor =>
   origin.kind === "user" ? { kind: "user" } : stationChangeAuthorOf(origin.stationId, origin.actor)
-/** A replacement refusal in the daemon's own sentence: a shipped station says
- *  what it is and what to do instead; every other reason names the load. */
 const replacementRefusal = (
   reason: format.ReplacementRejectionReason,
   input: Pick<StationLoadInput, "requestId" | "destinationName">,
@@ -40,8 +35,6 @@ class UnsupportedStationLoad extends StationLoadRefusedError {
 }
 type Journal = Awaited<ReturnType<typeof openStationSourceJournal>>
 type Entry = { summary: Omit<StationSourceAdmissionSummary, "phase">; journal: Journal; pendingCapture?: CapturedStationSource }
-/** The record a request folder keeps once its load can never finish: written
- *  beside the journal, which stays as it was. */
 const ABANDONED = "abandoned.json"
 type Abandonment = { readonly version: 1; readonly requestId: string; readonly phase: StationSourceAdmissionSummary["phase"]; readonly reason: string }
 const finished = (phase: StationSourceAdmissionSummary["phase"]) => phase === "completed" || phase === "replacement-completed" || phase === "replacement-rejected"
@@ -52,17 +45,13 @@ export const createStationLoadService = (options: {
   stateDirectory: string
   stationsRoot: string
   hosting: Pick<StationHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "inspectSource" | "reconcileReleasedSource">
-  /** Fault and capacity seams; limits may only reduce the production bounds. */
   limits?: Partial<Limits>
   prepare?: typeof prepareCapturedStationSource
-  /** Who answers the journals' fingerprint and build jobs; absent, the disposable Bun child. */
   discoveryWorker?: StationDiscoveryWorker
   write?: Parameters<typeof openStationSourceJournal>[0]["write"]
   capture?: (directory: string) => Promise<CapturedStationSource>
   verifyPublication?: (peerMachineId: string, raw: unknown) => PublicationRequest
-  /** Enabled only when hosting has the managed remote coordinator. */
   remoteExecution?: boolean
-  /** The per-station change log hosting writes as a replacement activates; `stations.history` reads it. */
   changes?: StationChangeLog
 }) => {
   let root: string
@@ -76,7 +65,6 @@ export const createStationLoadService = (options: {
   }
   const filesystem = openStationSourceFilesystem()
   const entries = new Map<string, Entry>(), folders = new Set<string>()
-  /** Requests whose records stay as history or abandoned, with the refusal a retry gets. */
   const retired = new Map<string, string>()
   let rootIdentity: { device: string; inode: string } | undefined
   let stationsRoot: string
@@ -124,7 +112,6 @@ export const createStationLoadService = (options: {
       return prepared
     },
   })
-  /** The request's own integrity; a broken one stops the service. */
   const validateAdmission = (summary: StationSourceAdmissionSummary, folder: string) => {
     const { admission } = summary, authority = admission.authority
     if (format.hash(admission.requestId) !== folder || authority.scopeId !== folder ||
@@ -135,7 +122,6 @@ export const createStationLoadService = (options: {
   }
   const isBoundHere = (authority: format.ScopeAuthority) =>
     authority.destinationRoot.directory === stationsRoot && format.hash(authority.destinationRoot.identity) === format.hash(destinationIdentity)
-  /** Where a record that no longer belongs here was admitted, in words. */
   const formerRoot = (authority: format.ScopeAuthority) => authority.destinationRoot.directory === stationsRoot
     ? `an earlier directory at ${stationsRoot}, which is no longer the stations root`
     : `${authority.destinationRoot.directory}, which is no longer the stations root`
@@ -144,10 +130,6 @@ export const createStationLoadService = (options: {
     if (record.version !== 1 || record.requestId !== requestId || typeof record.phase !== "string" || typeof record.reason !== "string") throw new Error("The station load abandonment record is invalid.")
     return record as Abandonment
   }
-  /** A load bound to a stations root that is no longer configured is out of
-   *  reach: a finished one is history, an unfinished one is abandoned for good
-   *  with its reason on disk. Either way its journal stays, unopened. Returns
-   *  the refusal a retry of it gets. */
   const retire = async (summary: StationSourceAdmissionSummary, path: string, wasAbandoned: boolean): Promise<string> => {
     const { requestId, authority } = summary.admission
     if (wasAbandoned) return `Station load ${requestId} was abandoned: ${(await readAbandonment(join(path, ABANDONED), requestId)).reason}.`
@@ -238,15 +220,8 @@ export const createStationLoadService = (options: {
         revision: receipt.activation.revision }, viewStatus: remote ? receipt.activation.viewStatus! : receipt.facts.viewStatus,
       ...(change === undefined ? {} : { change }) }
   }
-  /** The words of a change, without its author: a replay of one request by
-   *  another principal recovers the same admission, and the record keeps who
-   *  first landed it. A replacement admitted before change messages existed
-   *  recorded none, so any message replays it. */
   const messageOf = (change: StampedStationChange | undefined) => change === undefined ? null : { subject: change.subject, body: change.body }
   const sameMessage = (prior: StampedStationChange | undefined, next: StampedStationChange | undefined) => prior === undefined || format.hash(messageOf(prior)) === format.hash(messageOf(next))
-  /** The message a replacement carries into its admission: the caller's
-   *  subject and body, the author the daemon knows. A publication arrives
-   *  already stamped by the daemon that saw its caller. */
   const stampedChange = (origin: StationLoadOrigin, input: StationLoadInput, publication?: PublicationRequest): StampedStationChange | undefined => {
     if (publication !== undefined) return publication.input.change
     if (input.change === undefined) return undefined
@@ -345,8 +320,6 @@ export const createStationLoadService = (options: {
     const grantId = entry.summary.admission.authority.publication?.grant.grantId
     return grantId === undefined ? [] : [grantId]
   }))].sort()
-  /** The read a replacement starts from: the owner's digest and manifest of
-   *  one running station's source. Not journaled — it changes nothing. */
   const source = async (raw: unknown): Promise<StationSourceReceipt> => {
     const input = decodeTendToolInput("stations.source", raw) as StationSourceInput
     assertOpen()

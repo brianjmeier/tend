@@ -48,7 +48,6 @@ test("an HTML page has bounds and clips an arrow at its visible edge", () => {
 test("an arrow's label is part of the drawing a fit must show", () => {
   const arrow: BoardShape = { id: "e", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 40, y: 0 }, text: "a label much wider than its arrow" }
   const label = boardArrowLabel(arrow, { x: 20, y: 0 }, [arrow])
-  /* The label sits on its shaft, half-way, wider than the shaft is long. */
   expect({ x: label.x, y: label.y }).toEqual({ x: 20, y: 0 })
   expect(boardDrawingBounds([arrow])).toEqual({ x: 20 - label.width / 2, y: -label.height / 2, w: label.width, h: label.height })
 })

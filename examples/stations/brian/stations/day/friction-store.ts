@@ -1,4 +1,3 @@
-// friction-store.ts — what Day keeps of friction (friction.ts): the records its flows' agents filed and the retrospectives proposed on them, one durable file beside Day's store. A record or a proposal that does not read as one is dropped; a file that does not read is none. Imports friction (types), lib/decode, lib/durable-file, lib/friction.
 
 import { boundedLine, isInstant, isRecord, isStringArray } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"

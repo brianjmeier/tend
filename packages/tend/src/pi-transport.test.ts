@@ -1,12 +1,3 @@
-/**
- * pi's transport, pinned to recorded reality: every fixture line here is a
- * pi RPC line the repository already asserts on — the fake-pi tape
- * (`tests/acceptance/agents/fake-pi.ts`), the reducer's fixtures
- * (`apps/daemon/src/conversations/conversation-state.test.ts`), the
- * renderer's (`packages/renderer/src/chat/chat-session.test.ts`) and the
- * resting-history entries (`conversation-history.test.ts`) — so the decoder
- * is proven against what pi says BEFORE the daemon starts listening to it.
- */
 
 import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
@@ -21,8 +12,6 @@ import { LAST_REPLY_STATUS_KEY } from "../../protocol/src/provider-output-rate"
 const transport = piTransport()
 const context = { commandId: "tend-cmd-1" }
 
-/** Folds a tape through `decode`, answering every event in order and the
- *  memo it left behind. */
 const fold = (frames: readonly unknown[], memo: unknown = transport.memo0): { events: ConversationEvent[]; memo: unknown } =>
   frames.reduce<{ events: ConversationEvent[]; memo: unknown }>((folded, frame) => {
     const { events, memo: next } = transport.decode(frame, folded.memo)
@@ -31,7 +20,6 @@ const fold = (frames: readonly unknown[], memo: unknown = transport.memo0): { ev
 
 const kinds = (events: readonly ConversationEvent[]): string[] => events.map(event => event.kind)
 
-/* ————— the fake-pi tape, verbatim ————— */
 
 const EDIT_ARGS = {
   path: "apps/daemon/src/sessions/session-host.ts",
@@ -77,11 +65,11 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
     const { events, memo } = fold(editTurn)
     expect(kinds(events)).toEqual([
       "accepted", "status",
-      "delta", "delta",              // thinking opened implicitly, then appended
-      "delta",                       // the tool opens on its own part (1)
-      "delta", "delta",              // cumulative partials re-open it whole
-      "delta",                       // the tool closes, done
-      "delta", "delta", "delta",     // text opened implicitly on part 2, two appends
+      "delta", "delta",
+      "delta",
+      "delta", "delta",
+      "delta",
+      "delta", "delta", "delta",
       "item",
       "status", "settled",
     ])
@@ -92,7 +80,6 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       { kind: "delta", delta: { part: 0, op: "append", text: "A scripted thought." } },
     ])
     expect(events[4]).toEqual({ kind: "delta", delta: { part: 1, op: "open", body: { kind: "tool", callId: "call_fake_1", name: "edit", input: EDIT_ARGS, state: "running" } } })
-    /* partialResult is CUMULATIVE — the part is replaced, never appended. */
     expect(events[6]).toEqual({ kind: "delta", delta: { part: 1, op: "open", body: { kind: "tool", callId: "call_fake_1", name: "edit", input: EDIT_ARGS, state: "running", output: "editing… still" } } })
     expect(events[7]).toEqual({ kind: "delta", delta: { part: 1, op: "close", body: {
       kind: "tool", callId: "call_fake_1", name: "edit", input: EDIT_ARGS, state: "done",
@@ -103,9 +90,6 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       { kind: "delta", delta: { part: 2, op: "append", text: "You said:" } },
       { kind: "delta", delta: { part: 2, op: "append", text: " make an edit" } },
     ])
-    /* The whole message: its tool call carries how the execution ended —
-       the state alone; the output was spoken on the close and is the
-       toolResult item's to carry. */
     expect(events[11]).toEqual({ kind: "item", item: {
       role: "agent",
       parts: [
@@ -116,7 +100,6 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       detail: editTurn[11]!.message,
     } })
     expect(events.slice(12)).toEqual([{ kind: "status", status: "idle" }, { kind: "settled" }])
-    /* The settle empties the memo of the turn. */
     expect(memo).toMatchObject({ status: "idle", tools: [], ended: {}, parts: {}, dialogs: {} })
   })
 
@@ -128,14 +111,11 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       { type: "tool_execution_end", toolCallId: `read_${String(n)}`, result: { content: [{ type: "text", text: big }], details: { bytes: big } }, isError: n === 3 },
     ])
     const { events, memo } = fold([{ type: "agent_start" }, { type: "message_start", message: { role: "assistant" } }, ...reads])
-    /* Every byte still reaches the paint, once, on the close. */
     const closes = events.filter(event => event.kind === "delta" && event.delta.op === "close")
     expect(closes).toHaveLength(3)
     expect(closes.map(event => ((event as Extract<ConversationEvent, { kind: "delta" }>).delta as { body: { output: string } }).body.output.length)).toEqual([big.length, big.length, big.length])
-    /* And none of it is carried between frames: three 120 KiB results leave a memo under a kilobyte. */
     expect(Buffer.byteLength(JSON.stringify(memo))).toBeLessThan(1024)
     expect((memo as PiMemo).ended).toEqual({ read_1: "done", read_2: "done", read_3: "failed" })
-    /* The message that ends after them paints each call's state from that. */
     const ended = transport.decode({ type: "message_end", message: { role: "assistant", content: [
       { type: "toolCall", id: "read_1", name: "read", arguments: { path: "/big/1" } },
       { type: "toolCall", id: "read_3", name: "read", arguments: { path: "/big/3" } },
@@ -194,7 +174,6 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
     expect(transport.encode({ kind: "respond", requestId: "fake-confirm-1", answer: { kind: "choice", value: "no" }, detail }, context)[0]).toEqual({ type: "extension_ui_response", id: "fake-confirm-1", confirmed: false })
     expect(transport.encode({ kind: "respond", requestId: "fake-confirm-1", answer: { kind: "cancelled" }, detail }, context)[0]).toEqual({ type: "extension_ui_response", id: "fake-confirm-1", cancelled: true })
     expect(() => transport.encode({ kind: "respond", requestId: "fake-confirm-1", answer: { kind: "text", text: "maybe" }, detail }, context)).toThrow(/yes or no/)
-    /* pi says nothing to the answer; the settle closes the dialog, then the read answers. */
     const settled = fold([
       { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "You said yes." } },
       { type: "message_end", message: { role: "assistant", content: [{ type: "thinking", thinking: "A scripted thought." }, { type: "text", text: "You said yes." }], stopReason: "stop", model: "fake/fake-pi" } },
@@ -202,11 +181,8 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       { type: "agent_settled" },
       { type: "response", id: "tend-cmd-1#respond", command: "get_state", success: true, data: { model: { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }, thinkingLevel: "high", isStreaming: false, sessionFile: "/s" } },
     ], asked.memo)
-    /* The read behind the answer is a proof, not a describe: its answer is
-       the acknowledgement and nothing else is said of it. */
     expect(kinds(settled.events)).toEqual(["delta", "delta", "item", "answered", "status", "settled", "resume", "accepted"])
     expect(settled.events[3]).toEqual({ kind: "answered", requestId: "fake-confirm-1" })
-    /* Every get_state names pi's file: the resume the daemon hands back at launch. */
     expect(settled.events[6]).toEqual({ kind: "resume", resume: { sessionFile: "/s" } })
     expect(settled.events[7]).toEqual({ kind: "accepted", commandId: "tend-cmd-1" })
   })
@@ -214,7 +190,6 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
   test("the hand's setStatus is the status line; every other key is a chip, colours dropped", () => {
     const narrated = fold([{ type: "extension_ui_request", id: "fake-status-1", method: "setStatus", statusKey: "hand", statusText: "tending the garden" }])
     expect(narrated.events).toEqual([{ kind: "statusLine", text: "tending the garden" }])
-    /* conversation-state.test.ts: an extension's fact is never the hand. */
     const extension = fold([{ type: "extension_ui_request", method: "setStatus", statusKey: "pi-lens-lsp", statusText: "\x1b[38;5;241mLSP Inactive\x1b[39m" }], narrated.memo)
     expect(extension.events).toEqual([{ kind: "chips", chips: [{ label: "pi-lens-lsp", value: "LSP Inactive" }] }])
     const cleared = fold([
@@ -273,9 +248,7 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       { type: "extension_ui_request", method: "notify", message: "hi" }, { type: "some_future_event", payload: 1 },
       { type: "response" }, "a string", null, 7, { nope: true },
     ]) expect(transport.decode(frame, transport.memo0)).toEqual({ events: [], memo: PI_MEMO0 })
-    /* An unrecognisable memo is treated as the first one. */
     expect(transport.decode({ type: "agent_start" }, "garbage")).toEqual({ events: [{ kind: "status", status: "running" }], memo: { ...PI_MEMO0, status: "running" } })
-    /* Pure: the same inputs answer the same outputs, and the memo handed in is not touched. */
     const memo = fold([{ type: "agent_start" }]).memo
     expect(transport.decode(editTurn[5], memo)).toEqual(transport.decode(editTurn[5], memo))
     expect(memo).toEqual({ ...PI_MEMO0, status: "running" })
@@ -415,7 +388,6 @@ describe("a dialog's life is decoded from the tools around it (ledger 269, 285 #
     expect(ask({ id: "r7", method: "input", placeholder: secretAskPlaceholder() })).not.toHaveProperty("open")
     expect(ask({ id: "r9", method: "editor", placeholder: secretAskPlaceholder() })).toMatchObject({ kind: "text" })
     expect(ask({ id: "r5", method: "select", title: "Pick" })).toMatchObject({ kind: "select", options: [] })
-    /* A dialog method Tend cannot answer is not an ask. */
     expect(fold([{ type: "extension_ui_request", id: "r8", method: "spinner" }]).events).toEqual([])
   })
 
@@ -427,7 +399,6 @@ describe("a dialog's life is decoded from the tools around it (ledger 269, 285 #
       .toEqual({ type: "extension_ui_response", id: "r1", value: FREEFORM_SENTINEL })
     expect(transport.encode({ kind: "respond", requestId: "r2", answer: { kind: "text", text: "Ada" }, detail: { method: "input" } }, context)[0])
       .toEqual({ type: "extension_ui_response", id: "r2", value: "Ada" })
-    /* Answered after a restart, from the durable ledger's detail alone. */
     expect(transport.encode({ kind: "respond", requestId: "r3", answer: { kind: "cancelled" } }, context)[0])
       .toEqual({ type: "extension_ui_response", id: "r3", cancelled: true })
   })
@@ -501,7 +472,6 @@ describe("the renderer's live tool fixtures (chat-session.test.ts) paint by part
 describe("pi's messages as items", () => {
   test("every role the transcript prints today", () => {
     expect(itemOfMessage({ role: "user", content: "the original request" })).toEqual({ role: "user", parts: [{ kind: "text", text: "the original request" }], detail: { role: "user", content: "the original request" } })
-    /* An attached image is a part with no bytes — the count the renderer prints, the data left in `detail`. */
     expect(itemOfMessage({ role: "user", content: [{ type: "text", text: "see" }, { type: "image", data: "…", mimeType: "image/png" }] })?.parts)
       .toEqual([{ kind: "text", text: "see" }, { kind: "image", mimeType: "image/png" }])
     expect(itemOfMessage({ role: "user", content: [{ type: "image", data: "…" }, { type: "image", data: "…" }] })?.parts).toEqual([{ kind: "image" }, { kind: "image" }])
@@ -523,8 +493,6 @@ describe("pi's messages as items", () => {
   })
 })
 
-/* Pi 1.0's session format, docs/session-format.md: the first request persists
-   the whole prompt and tool loadout; a later change persists only its patch. */
 const LEADING_SYSTEM = {
   role: "system", content: "",
   sections: { preamble: "You are an expert coding assistant...", tools: "<tools>\n- read: ...\n</tools>", cwd: "/project" },
@@ -563,9 +531,7 @@ describe("Pi 1.0's system messages declare the prompt once and change it after",
     const rows = transcriptRowsOf(entries)
     expect(rows.map(row => row.cursor)).toEqual(["u0", "s1", "u1"])
     expect(rows[1]!.item.parts).toEqual([{ kind: "note", note: "system", text: DELTA_NOTE }])
-    /* A page read from a cursor starts past the declaration: its system messages are all changes. */
     expect(transcriptRowsOf(entries.slice(4)).map(row => row.cursor)).toEqual(["s1", "u1"])
-    /* A session older than system messages declares its prompt at its first request after the upgrade. */
     const upgraded = [
       { type: "message", id: "u0", parentId: null, message: { role: "user", content: "before the upgrade" } },
       { type: "message", id: "s0", parentId: "u0", message: LEADING_SYSTEM },
@@ -577,7 +543,6 @@ describe("Pi 1.0's system messages declare the prompt once and change it after",
   test("live, the declaration is silent and a change speaks its note", () => {
     const first = fold([{ type: "message_end", message: LEADING_SYSTEM }, { type: "message_end", message: SYSTEM_DELTA }])
     expect(first.events).toEqual([{ kind: "item", item: { role: "note", parts: [{ kind: "note", note: "system", text: DELTA_NOTE }], at: "2024-12-03T14:04:00.000Z", detail: SYSTEM_DELTA } }])
-    /* A revived session's probe page already holds the declaration: the first live system message is a change. */
     const probed = fold([
       { type: "response", id: "tend-cmd-1#probe", command: "get_entries", success: true, data: { entries: [{ type: "message", id: "s0", parentId: null, message: LEADING_SYSTEM }], leafId: "s0" } },
       { type: "message_end", message: SYSTEM_DELTA },
@@ -587,7 +552,6 @@ describe("Pi 1.0's system messages declare the prompt once and change it after",
 })
 
 describe("the resting transcript is the transport's own file, walked to its active leaf", () => {
-  /* conversation-history.test.ts's entries, verbatim. */
   const entries = [
     { type: "message", id: "before-user", parentId: null, message: { role: "user", content: "the original request" } },
     { type: "message", id: "before-agent", parentId: "before-user", message: { role: "assistant", content: [{ type: "text", text: "the original answer" }] } },
@@ -606,7 +570,6 @@ describe("the resting transcript is the transport's own file, walked to its acti
     const branch = { type: "message", id: "branch-agent", parentId: "before-user", message: { role: "assistant", content: [{ type: "text", text: "the other answer" }] } }
     expect(transcriptRowsOf([...entries, branch]).map(row => row.cursor)).toEqual(["before-user", "branch-agent"])
     expect(transcriptRowsOf([branch, ...entries]).map(row => row.cursor)).toEqual(["before-user", "before-agent", "compact-1", "after-user"])
-    /* A strange trailing line must not blank the transcript: file order stands in. */
     expect(transcriptRowsOf([...entries, { id: "loose", type: "label" }]).map(row => row.cursor)).toEqual(["before-user", "before-agent", "compact-1", "after-user"])
   })
 
@@ -637,7 +600,6 @@ describe("encode turns every verb the host issues today into pi's commands", () 
       id: "tend-cmd-1",
     }])
     expect(transport.encode({ kind: "prompt", message: "", attachments: [image] }, context)[0]).toMatchObject({ message: "Please inspect the attached files." })
-    /* An image the daemon did not inline is a file on disk, named like one. */
     expect((transport.encode({ kind: "prompt", message: "", attachments: [{ ...image, base64: undefined }] }, context)[0] as { message: string }).message).toContain("[Attached file \"shot.png\"")
     expect(transport.encode({ kind: "prompt", message: "x", mode: "steer", attachments: [image, file] }, context)).toEqual([{
       type: "prompt",
@@ -675,20 +637,17 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     expect(transport.encode({ kind: "history" }, context)).toEqual([{ type: "get_entries", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "history", cursor: "10000003" }, context)).toEqual([{ type: "get_entries", since: "10000003", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, context)).toEqual(transport.encode({ kind: "describe" }, context))
-    /* The history probe proves `get_entries` exists; its page — the whole transcript, at every spawn — is not spoken. */
     expect(transport.encode({ kind: "probe", probe: { kind: "history" } }, context)).toEqual([{ type: "get_entries", id: "tend-cmd-1#probe" }])
     expect(fold([{ type: "response", id: "tend-cmd-1#probe", command: "get_entries", success: true, data: { entries: [{ id: "1", type: "message", message: { role: "user", content: "hello" } }], leafId: "1" } }]).events)
       .toEqual([{ kind: "accepted", commandId: "tend-cmd-1" }])
     expect(fold([{ type: "response", id: "tend-cmd-1#probe", command: "get_entries", success: false, error: "unknown command: get_entries" }]).events)
       .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "unknown command: get_entries" }])
-    /* Every command a Tend conversation depends on is probed by the two reads. */
     const probed = transport.probe.flatMap(probe => transport.encode({ kind: "probe", probe }, context)).map(frame => (frame as { type: string }).type)
     expect(probed.sort()).toEqual(["get_available_models", "get_available_thinking_levels", "get_commands", "get_entries", "get_session_stats", "get_state"])
   })
 })
 
 describe("decode correlates pi's responses with the command that earned them", () => {
-  /* fake-pi's answers to the five reads, verbatim. */
   const answers = {
     get_state: { model: { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }, thinkingLevel: "high", isStreaming: false, sessionFile: "/s" },
     get_session_stats: { tokens: { input: 100, output: 20, cacheRead: 80, cacheWrite: 10, total: 210 }, cost: 0.01, contextUsage: { tokens: 210, contextWindow: 100000, percent: 1 } },
@@ -731,15 +690,9 @@ describe("decode correlates pi's responses with the command that earned them", (
         { id: "session-name", label: "/session-name", description: "Set or clear the session name" },
         { id: "skill:fake", label: "/skill:fake", description: "A fake skill" },
       ],
-      /* The model and the effort are settings, never chips; pi's stats are
-         cut into the context reading (the reserved id lets the glance read
-         its percentage), the cost and the cache hit rate. */
       chips: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { label: "cost", value: "$0.01" }, { label: "cache", value: "44%" }],
-      /* pi's own palette, whole, for a pi-shaped view. */
       detail: { commands: answers.get_commands, models: answers.get_available_models, thinkingLevels: answers.get_available_thinking_levels, stats: answers.get_session_stats },
     } })
-    /* The first answer already says what it knows, and no more — the model
-       it wears leads its own options until the list arrives. */
     expect((events[1] as Extract<ConversationEvent, { kind: "described" }>).program.settings).toEqual([
       { id: "model", label: "Model", kind: "choice", value: "fake/fake/fake-pi", worn: true, options: [{ value: "fake/fake/fake-pi", label: "Fake Pi", description: "fake" }] },
       { id: "effort", label: "Thinking", kind: "choice", value: "high", worn: true, options: [] },
@@ -747,10 +700,8 @@ describe("decode correlates pi's responses with the command that earned them", (
       { id: "fork", label: "Branch before a message", kind: "action" },
     ])
     expect(events[4]).toEqual({ kind: "chips", chips: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { label: "cost", value: "$0.01" }, { label: "cache", value: "44%" }] })
-    /* The fan-out is forgotten once answered; the facts stay for the next chips. */
     expect((memo as PiMemo).commands).toEqual({})
     expect((memo as PiMemo).facts.levels).toEqual(["low", "medium", "high"])
-    /* Answered in any order, the outcome is the same. */
     expect(kinds(fold([...describeAnswers].reverse()).events).filter(kind => kind === "accepted")).toEqual(["accepted"])
   })
 
@@ -761,7 +712,6 @@ describe("decode correlates pi's responses with the command that earned them", (
     expect(events.filter(event => event.kind === "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "unknown command: get_session_stats" }])
     expect(events.some(event => event.kind === "accepted")).toBe(false)
     expect((memo as PiMemo).commands).toEqual({})
-    /* The old pi of the probe tests: get_entries missing. */
     expect(fold([{ type: "response", id: "tend-cmd-2", command: "get_entries", success: false, error: "unknown command: get_entries" }]).events)
       .toEqual([{ kind: "refused", commandId: "tend-cmd-2", message: "unknown command: get_entries" }])
     expect(fold([{ type: "response", id: "tend-cmd-3", command: "prompt", success: false }]).events)
@@ -776,7 +726,6 @@ describe("decode correlates pi's responses with the command that earned them", (
     ])
     expect(kinds(refused.events)).toEqual(["refused", "resume", "described", "chips"])
     expect(refused.events[0]).toEqual({ kind: "refused", commandId: "tend-cmd-1", message: "no such model: refused" })
-    /* The read-back is the program's facts moving, not the answer to a describe: no command id on it. */
     expect(refused.events[2]).not.toHaveProperty("commandId")
     const accepted = fold([
       { type: "response", id: set!.id, command: "set_model", success: true },
@@ -784,9 +733,7 @@ describe("decode correlates pi's responses with the command that earned them", (
     ])
     expect(kinds(accepted.events)).toEqual(["resume", "described", "chips", "accepted"])
     expect(accepted.events[1]).not.toHaveProperty("commandId")
-    /* A model pi wears that its list never named leads the options under its own name. */
     expect((accepted.events[1] as Extract<ConversationEvent, { kind: "described" }>).program.settings?.[0]).toMatchObject({ id: "model", value: "fake/fake/other", options: [{ value: "fake/fake/other", label: "other", description: "fake" }] })
-    /* A model change moves no chip: the chips are pi's stats and status lines alone. */
     expect(accepted.events[2]).toEqual({ kind: "chips", chips: [] })
   })
 
@@ -823,9 +770,6 @@ describe("pi() is a whole program with its transport", () => {
     expect(program.transport!.modes).toEqual([{ id: "steer", label: "Steer the current turn" }, { id: "followUp", label: "After this turn", queued: true }])
     expect(program.transport!.probe).toEqual([{ kind: "describe" }, { kind: "history" }])
     expect(program.command({ stateDir: "/s" }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl"])
-    /* The resting read looks where the launch wrote — the forked file too,
-       by the name pi gave it, inside whatever directory Tend now keeps the
-       record in: the resume is never rewritten when the directory moves. */
     expect(program.transport!.transcript!.file("/s")).toBe("/s/session.jsonl")
     expect(program.transport!.transcript!.file("/s", { sessionFile: "/s/session-fork-2.jsonl" })).toBe("/s/session-fork-2.jsonl")
     expect(program.transport!.transcript!.file("/s", { sessionFile: "/t/session-fork-2.jsonl" })).toBe("/s/session-fork-2.jsonl")
@@ -834,12 +778,9 @@ describe("pi() is a whole program with its transport", () => {
   })
 })
 
-/* ————— the tape at truth: fake-pi itself, through the decoder ————— */
 
 const FAKE_PI = new URL("../../../tests/acceptance/agents/fake-pi.ts", import.meta.url).pathname
 
-/** Drives fake-pi over its real stdin/stdout and folds every line it
- *  prints through the transport, answering the events it produced. */
 const playFakePi = async (script: (
   write: (frame: unknown) => void,
   until: (predicate: (seen: readonly ConversationEvent[]) => boolean) => Promise<void>,
@@ -878,7 +819,6 @@ describe("fake-pi at truth", () => {
       await until(seen => count(seen, "queue") >= 1)
       const answered = send(write, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value: "yes" }, detail: ask.detail })
       await until(seen => acknowledged(seen, answered))
-      /* The follow-up runs as the next turn; wait for its settle too. */
       await until(seen => count(seen, "settled") >= 3)
       const page = send(write, { kind: "history" })
       await until(seen => seen.some(event => event.kind === "history" && event.commandId === page))
@@ -888,7 +828,6 @@ describe("fake-pi at truth", () => {
     expect(events.filter(event => event.kind === "request")).toHaveLength(1)
     expect(events.filter(event => event.kind === "answered")).toEqual([{ kind: "answered", requestId: "fake-confirm-1" }])
     expect(events.filter(event => event.kind === "refused")).toEqual([])
-    /* Each prompt is answered with how pi took it: two turns started, the follow-up queued behind the held one. */
     expect(events.flatMap(event => event.kind === "accepted" && "disposition" in event ? [event.disposition] : [])).toEqual(["started", "started", "queued"])
     const items = events.filter((event): event is Extract<ConversationEvent, { kind: "item" }> => event.kind === "item")
     expect(items.map(event => event.item.role)).toEqual(["agent", "agent", "agent"])
@@ -896,7 +835,6 @@ describe("fake-pi at truth", () => {
     expect(events.find(event => event.kind === "delta" && event.delta.op === "close")).toMatchObject({ delta: { body: { callId: "call_fake_1", state: "done", detail: EDIT_DETAILS } } })
     expect(events.find(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ mode: "followUp", message: "later" }] })
     const history = events.filter((event): event is Extract<ConversationEvent, { kind: "history" }> => event.kind === "history")
-    /* The probe's page is not spoken; the one page asked for holds every turn, user words included. */
     expect(history).toHaveLength(1)
     expect(history[0]!.items.map(row => `${row.item.role}:${(row.item.parts[0] as { text?: string }).text ?? row.item.parts[0]!.kind}`))
       .toEqual(["user:make an edit", "tool:tool", "agent:A scripted thought.", "user:ask me first", "agent:A scripted thought.", "user:later", "agent:A scripted thought."])

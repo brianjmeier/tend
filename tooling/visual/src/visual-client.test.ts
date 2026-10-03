@@ -1,9 +1,3 @@
-/**
- * The visual harness runs the app against the same stateful fake the
- * component tests use — including its publish, which takes the same trip
- * through JSON a production snapshot does. A fixture the harness mutates
- * afterwards must not reach back into what the app is already holding.
- */
 
 import { describe, expect, test } from "bun:test"
 

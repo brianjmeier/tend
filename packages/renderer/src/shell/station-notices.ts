@@ -1,17 +1,3 @@
-/**
- * A station's notices, as the shell raises them (Needs you, 2026-09-30).
- *
- * A notice is a standing fact in a station's presentation — an id and a
- * headline the shell never reads. The shell remembers, per station, the ids
- * it has seen; an id it has not seen raises a corner toast, but only while
- * that station's page is not in view — on the page, the station says it
- * itself. A raised card leaves when the person clears it or the station
- * drops the fact; opening the station's page does not clear it (Catch-up
- * answer 14, 2026-10-01). An info card also fades on its own.
- *
- * What was seen outlives the window, so a relaunch does not raise every
- * fact still standing; the memory holds only ids a station still lists.
- */
 
 import type { TendBoardStation } from "../../../protocol/src/client"
 import type { StationNotice } from "../../../protocol/src/presentation"
@@ -22,7 +8,6 @@ export type RaisedNotice = { readonly stationId: string; readonly notice: Statio
 
 export type NoticeState = { readonly memory: NoticeMemory; readonly raised: readonly RaisedNotice[] }
 
-/** How long an `info` toast stands before it fades. */
 export const INFO_NOTICE_MS = 15_000
 
 const NOTICE_KEY = "tend.notices"
@@ -32,9 +17,6 @@ const NO_IDS: ReadonlySet<string> = new Set()
 const isSameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
   a.size === b.size && [...a].every((id) => b.has(id))
 
-/** The station's facts this reading, or null while it has said nothing yet
- *  (no presentation) — a station not yet heard from is neither raised nor
- *  forgotten. */
 const noticesOf = (station: TendBoardStation): readonly StationNotice[] | null =>
   station.presentation === undefined ? null : (station.presentation.notices ?? [])
 
@@ -98,6 +80,5 @@ export const writeNoticeMemory = (memory: NoticeMemory): void => {
   try {
     window.localStorage.setItem(NOTICE_KEY, JSON.stringify(Object.fromEntries([...memory].map(([stationId, ids]) => [stationId, [...ids]]))))
   } catch {
-    /* Storage refused: the next launch raises what is still standing once more. */
   }
 }

@@ -16,10 +16,6 @@ const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-stati
 const entry = (version: string) => `export default { id: "workers", version: ${JSON.stringify(version)} }\n`;
 const encoded = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => ({ path, contents: Buffer.from(text).toString("base64") }));
 const bytesOf = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => ({ path, bytes: Buffer.from(text) }));
-/* The daemon's own digests of the two fixtures below (`digestStationTransferBytes`,
-   apps/daemon/src/stations/station-transfer.ts), computed once and pinned here:
-   the lib cannot import the daemon, and a drift in the algorithm is a
-   replacement refused at preflight. */
 const DAEMON_DIGEST_OF_THREE = "4be7659af1667b81f45cb7f47a5f1bcb84fb5d811daa49c318f94d62e3ba7c3c";
 const DAEMON_DIGEST_OF_OWNER = "af967537101ab18d63429e386916354d42cd2efc754df5d581d32f5594bf671e";
 

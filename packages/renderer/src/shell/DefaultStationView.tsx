@@ -1,14 +1,3 @@
-/**
- * The interior a station gets when it ships no view of its own — and
- * exactly what a custom view replaces (§8). On the kit (slice 6; the old
- * `tend-ui.tsx` default view left with `styles.css`): a draw in the pinned
- * `DefaultRegionDraw` shape renders as plates of rows — a session's row
- * where an item stands for one, an object row otherwise; any other draw
- * renders the sessions as rows. Sessions the draw did not place render
- * below the plates regardless, so nothing on the board is ever hidden by a
- * stale or partial draw. Ledger 258: not a drawn screen — the Workers
- * page's vocabulary, until a designer draws the view-less station.
- */
 
 import type { ReactNode } from "react"
 
@@ -18,32 +7,21 @@ import { useNow } from "./clock"
 import { insideChildrenOf, primaryActionOf, sessionState } from "./sidebar-model"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
 
-/** The pinned shape a view-less station may draw (§9). */
 export type DefaultRegionDraw = {
-  /** one quiet line above everything */
   note?: string
   sections?: Array<{
-    /** printed as the plate's label */
     label?: string
     items?: Array<DefaultRegionItem>
   }>
 }
 
 export type DefaultRegionItem = {
-  /** the author's own id for this object — a stable React key, and the
-   *  join to a session row */
   key?: string
-  /** one line */
   title: string
-  /** quiet facts */
   chips?: string[]
   tone?: "neutral" | "active" | "warning" | "critical"
-  /** a link out of Tend */
   href?: string
-  /** a CTA dispatching one of this station's actions */
   action?: { label: string; name: string; input?: object }
-  /** a session standing for this item: its live row renders here instead
-   *  of an object row */
   sessionId?: string
 }
 
@@ -86,7 +64,6 @@ const readItem = (candidate: unknown): ItemReading | undefined => {
   }
 }
 
-/** The draw read in the pinned shape, or null when it is some other shape. */
 export const readRegionDraw = (draw: unknown): DrawReading | null => {
   if (typeof draw !== "object" || draw === null || Array.isArray(draw)) return null
   const region = draw as Record<string, unknown>
@@ -111,8 +88,6 @@ const TONE_TEXT: Readonly<Record<NonNullable<DefaultRegionItem["tone"]>, string>
   critical: "text-red",
 }
 
-/** A card slot as the wire carries it (§9): the station's or the agent's
- *  own title and chips; anything else is a shape this row does not read. */
 const readSlot = (slot: unknown): { readonly title?: string; readonly chips: readonly string[] } => {
   if (typeof slot !== "object" || slot === null || Array.isArray(slot)) return { chips: [] }
   const record = slot as Record<string, unknown>
@@ -127,17 +102,11 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
   const state = sessionState(session)
   const agent = readSlot(session.card.agent)
   const station = readSlot(session.card.station)
-  /* The agent's own line wears the hand: its status line, else what it
-     drew on its slot; the chips are both slots' and the model. */
   const hand = session.conversation?.statusLine ?? agent.title
   const chips = [...agent.chips, ...station.chips, ...(session.conversation?.model === undefined ? [] : [session.conversation.model])]
   return {
-    /* One way in (DK-09): the row asks for the session's place and the
-       shell answers with its desk. The station ships no view, so no desk of
-       its own draws it — the shell's own session surface does. */
     ...(openSession === undefined ? {} : { onOpen: () => openSession(session.id, "replace"), onOpenBeside: () => openSession(session.id, "beside") }),
     ...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),
-    /* The shell knows which row the keyboard is on (WK-03): ⌘E / ⌫ act on it. */
     ...(stage?.focusRow === undefined ? {} : { onFocus: () => stage.focusRow!(session.id), onBlur: () => stage.focusRow!(null) }),
     menuOpen: stage?.menuFor === session.id,
     name: session.displayName.length > 0 ? session.displayName : session.id,
@@ -152,7 +121,6 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
 
 function ObjectRow({ item }: { readonly item: ItemReading }) {
   const dispatch = useDispatch()
-  /* The press waits on its dispatch and prints the refusal (codex #6). */
   const controls = useControls(dispatch ?? (() => Promise.reject(new Error("This station takes no actions here."))))
   const control = controls.state(item.key ?? item.title)
   return (
@@ -174,13 +142,6 @@ function ObjectRow({ item }: { readonly item: ItemReading }) {
   )
 }
 
-/** The view-less station's start (AG-03): where the station declares an
- *  agent and its primary action needs no input, the + opens the same
- *  intake every start does, holding the provider picker and nothing else,
- *  so the session starts on the program picked. Without an agent there is
- *  nothing to pick, and the shell runs the action bare as before; an
- *  action that needs input has no view to ask for it, and the shell says
- *  so. */
 function DefaultStart() {
   const { station, dispatch, start } = useRuntime()
   const primary = primaryActionOf(station)
@@ -193,16 +154,12 @@ function DefaultStart() {
 }
 
 export function DefaultStationView({ now: given }: { readonly now?: number }) {
-  /* The rows' ages tick with the shell's clock (ledger 210 #11); a caller
-     may still pin the stamp. */
   const ticking = useNow()
   const now = given ?? ticking
   const { station, stage } = useRuntime()
   const reading = readRegionDraw(station.draw ?? null)
   const startIntake = <DefaultStart />
   const listed = listedSessions(station.sessions)
-  /* A child folds into the parent standing in the SAME list; one whose
-     parent is not on this list keeps its own row, so nothing is hidden. */
   const rows = (sessions: readonly TendBoardSession[]): ReactNode => {
     const present = new Set(sessions.map((session) => session.id))
     const inside = new Map<string, readonly TendBoardSession[]>()
@@ -217,8 +174,6 @@ export function DefaultStationView({ now: given }: { readonly now?: number }) {
       const children = (inside.get(session.id) ?? []).flatMap((child) => rendered.has(child.id) ? [] : [nestedRowOf(child)])
       return { ...rowOf(session, now, stage), id: session.id, ...(children.length === 0 ? {} : { inside: children }) }
     }
-    /* Start at roots, then give any rootless cycle a visible entry. The
-       same visited set cuts cycles and prints each session exactly once. */
     return [...sessions.filter((session) => !folded.has(session.id)), ...sessions]
       .flatMap((session) => rendered.has(session.id) ? [] : [<Row key={session.id} {...nestedRowOf(session)} />])
   }

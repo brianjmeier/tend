@@ -1,9 +1,3 @@
-/**
- * The land request: Day, on Brian's press, asks PRs to land one pull request
- * or a stack from its root up. Only the one station whose press it carries
- * may ask; the input names exactly one target in PRs' repository; PRs'
- * answer is the land recorded, or its refusal in its own words.
- */
 
 import { describe, expect, test } from "bun:test";
 

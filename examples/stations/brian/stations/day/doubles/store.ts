@@ -43,7 +43,6 @@ const updateBook = async <T>(root: string, change: (book: DoubleClaimBook) => { 
   }
 }
 
-/** Persist newly claimed signals — rests, and the tickets Workers suggested — before returning them to any work scheduler. */
 export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined, suggestions: readonly TicketSuggestion[] = [], blockers: readonly BlockerSuggestion[] = []) =>
   updateBook(root, (book) => {
     const rests = claimSignals(book, feed, openWindow)
@@ -52,29 +51,24 @@ export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick
     return { book: blocked.book, answer: { book: blocked.book, added: [...rests.added, ...tickets.added, ...blocked.added] } }
   })
 
-/** One pure change over the book in its turn, saved only when it changed. */
 export const changeDoubleBook = (root: string, change: (book: DoubleClaimBook) => DoubleClaimBook) =>
   updateBook(root, (book) => {
     const changed = change(book)
     return { book: changed, answer: changed }
   })
 
-/** Persist the double's identity before an epoch can mint authority or send mail. */
 export const assignDoubleAndSave = (root: string, workerId: string, epoch: string, doubleId: string) =>
   updateBook(root, (book) => {
     const assigned = assignDouble(book, workerId, epoch, doubleId)
     return { book: assigned, answer: assigned }
   })
 
-/** A double's optional account is durable before its action returns. The
- * daemon's grant journal is the fact of which calls took place. */
 export const recordDoubleDecision = (root: string, input: DoubleDecisionInput, doubleId: string, recordedAt: string) =>
   updateBook(root, (book) => {
     const settled = settleClaim(book, input, doubleId, recordedAt)
     return { book: settled, answer: settled }
   })
 
-/** Called only after the daemon has confirmed epoch revocation. */
 export const closeDoubleEpoch = (root: string, workerId: string, epoch: string) =>
   updateBook(root, (book) => {
     const closed = markDoubleEpochClosed(book, workerId, epoch)
@@ -103,14 +97,12 @@ export const suppressClosedDoubleEscalations = (root: string, openEpoch: string 
     return { book: changed, answer: changed }
   })
 
-/** The gate's review, saved before its verdict returns to the daemon. */
 export const saveDoubleReview = (root: string, review: DoubleReview) =>
   updateBook(root, (book) => {
     const changed = recordReview(book, review)
     return { book: changed, answer: changed }
   })
 
-/** A reviewer's checker and what it has seen, saved before its review is sent. */
 export const saveReviewer = (root: string, reviewer: Reviewer) =>
   updateBook(root, (book) => {
     const changed = withReviewer(book, reviewer)

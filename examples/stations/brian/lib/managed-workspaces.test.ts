@@ -1,10 +1,3 @@
-/**
- * What an archive may throw away: a clone is kept only for work nothing else
- * holds — edits, untracked files, commits or stashes origin lacks, ignored
- * files that are not build output. Dependencies, caches and build output are
- * rebuilt from the checkout, and a commit reachable only through the reflog
- * is one the agent already threw away itself.
- */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

@@ -41,17 +41,7 @@ import type { StateWriter } from "../state/state-writer"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { bootTestHosting, serveTestDaemon } from "./test-daemon"
 
-/**
- * The walking skeleton, proven end to end: a station file on disk, the real
- * daemon (writer + hosting + wire), a unix socket, and the renderer's own
- * decoder on the other side. What this asserts is the §13 acceptance —
- * "one station file on disk renders on the board" — with no fakes between
- * the file and the pixels' input.
- */
 
-/** An agent's base reach, in catalogue order: draw and archive itself, read
- *  its own inbox, wait, and read its own station's cached models. Everything
- *  else arrives through a grant. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
@@ -62,8 +52,6 @@ const AGENT_DIRECT_REACH = [
 ] as const
 
 type World = {
-  /** Hosting's clock: a loop's turns run only when a test advances it, so
-   *  no authored draw can land between a test's own steps unasked. */
   clock: TestClock
   stationsRoot: string
   writer: StateWriter
@@ -137,7 +125,6 @@ const decodeChunkedBody = (source: Buffer): Buffer => {
   throw new Error("the raw response never ended its chunks")
 }
 
-/** A curl-equivalent proof written as the exact HTTP bytes over the UDS. */
 const rawRpc = async (
   socketPath: string,
   token: string,
@@ -203,7 +190,6 @@ const rawRpc = async (
   return { status, body: JSON.parse(decoded.toString()) }
 }
 
-/** Send a complete curl-equivalent request, then lose the response bytes. */
 const abandonRawRpc = async (
   socketPath: string,
   token: string,
@@ -335,7 +321,6 @@ const spawnAgent = async (
   return { id, token }
 }
 
-/** Read the stream through the RENDERER's decoder until `accept` says done. */
 const decodeUntil = async (
   world: World,
   accept: (snapshot: TendBoardSnapshot) => boolean,
@@ -424,7 +409,6 @@ describe("an action over the wire — §7's complete integration", () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ greeting: "hi brian" })
 
-    /* The stored answer replays — retries are safe everywhere (§7). */
     const replay = await fetch(
       "http://tend.local/v1/rpc/actions.workers.hello",
       {
@@ -896,9 +880,6 @@ describe("an action over the wire — §7's complete integration", () => {
       chips: ["authenticated"],
     })
     const station = snapshot.stations[0]!
-    /* This core integration is a .ts file, while the shipped default face is
-       TSX under the renderer's own typecheck. A computed import lets Bun load
-       the real component without asking core tsc to compile the UI project. */
     const kit = await import(`../../../../packages/kit/src/${"index"}.ts`)
     const { DefaultStationView } = await import(`../../../../packages/renderer/src/shell/${"DefaultStationView"}.tsx`)
     const view = render(
@@ -908,8 +889,6 @@ describe("an action over the wire — §7's complete integration", () => {
         createElement(DefaultStationView, {}),
       ),
     )
-    /* The kit's row (slice 6): the agent's slot title is the row's hand line,
-       in the UI voice; its chips are the row's chips. */
     const title = view.getByText("agent wrote")
     expect(title.className).toContain("text-ui")
     expect(title.className).not.toContain("font-hand")
@@ -1311,8 +1290,6 @@ describe("an action over the wire — §7's complete integration", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id, stationId: "reviewers" }),
     })
-    /* Simulate a request whose identity was workers before the move but whose
-       action reaches hosting after it. Execution re-resolves the token. */
     await expect(
       world.host.invokeAction("workers", "work", { note: "raced" }, token),
     ).rejects.toThrow("cannot reach")
@@ -1416,7 +1393,6 @@ describe("an action over the wire — §7's complete integration", () => {
     let active = ["read", "bash"]
     let start: (() => void | Promise<void>) | undefined
     let stop: (() => void | Promise<void>) | undefined
-    /* The palette is prose in the description, never a schema enum. */
     const commandsOf = (tool: PiToolDefinition): string[] =>
       tool.description.split("\n").flatMap((line) => {
         const match = /^- ([^:]+):/.exec(line)
@@ -1429,7 +1405,6 @@ describe("an action over the wire — §7's complete integration", () => {
         TEND_SOCKET: world.socketPath,
         TEND_SESSION_TOKEN: token,
       },
-      /* The real wrapper: the checkout's own `tend` over the socket. */
       tendExecutable: join(import.meta.dir, "../../../cli/bin/tend"),
     })({
       registerTool: (tool) => registered.set(tool.name, tool),
@@ -1544,12 +1519,9 @@ describe("views over the wire — §8", () => {
     })
     expect(served.status).toBe(200)
     const source = await served.text()
-    /* Browser-built: the externals read the renderer's globals, and the
-       author's JSX is compiled in. */
     expect(source).toContain("tend.view.tend/kit")
     expect(source).toContain("hand-rolled")
 
-    /* A view-only edit stands ready: old view and activation stay whole. */
     await writeFile(
       join(directory, "tend.view.tsx"),
       `
@@ -1658,7 +1630,6 @@ describe("cards over the wire — §9's slots", () => {
       `,
     )
     await world.host.tick()
-    /* The loop's first turn is due at activation; run it. */
     expect(world.clock.pending()).toEqual([0])
     await world.clock.advance(0)
     const snapshot = await decodeUntil(
@@ -1685,7 +1656,6 @@ describe("the walking skeleton, end to end", () => {
       stationSource("pr-babysitters", "PR Babysitters", "v1"),
     )
     await world.host.tick()
-    /* The loop's first turn is due at activation; run it. */
     expect(world.clock.pending()).toEqual([0])
     await world.clock.advance(0)
 
@@ -1747,8 +1717,6 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     })
 
     expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
-    /* The send ends at the commit; standing the listener back up is the
-       daemon's own errand behind it (mail-delivery.ts). */
     await world.sessions.mailDelivery.settled()
     const revived = world.writer.current().stations[0]!.sessions.find(
       (session) => session.id === listener.id,
@@ -1772,7 +1740,6 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     })
     expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
 
-    /* The listener's own inbox needs no id; the speaker's is not its to read. */
     const inbox = await rawRpc(
       world.socketPath,
       listener.token,
@@ -1804,7 +1771,6 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
       body: { error: { message: "The Tend session credential has no current grant for that procedure." } },
     })
 
-    /* A parked wait wakes on the next message — no polling anywhere. */
     const parked = rawRpc(world.socketPath, listener.token, "sessions.await", {
       message: { afterRevision: 1 },
     })
@@ -1817,7 +1783,6 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
       body: { kind: "message", revision: 2 },
     })
 
-    /* A retry of the exact invocation delivers once, like every other call. */
     const retried = { id: listener.id, body: "once", delivery: "queue", invocationId: "inv-mail" }
     const first = await rawRpc(
       world.socketPath,
@@ -1853,8 +1818,6 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 })
 
 describe("session lifecycle hooks over the wire — §6's one dispatch", () => {
-  /** A station that keeps something outside Tend for each of its sessions,
-   *  and writes down every hook it is asked to run. */
   const keepersSource = (log: string) => `
 import { defineStation, local, type Terminal } from "tend"
 import { appendFile } from "node:fs/promises"
@@ -1932,7 +1895,6 @@ export default defineStation({
     const gamma = await spawnAgent(world, "Gamma", "keepers")
     const delta = await spawnAgent(world, "Delta", "keepers")
 
-    /* Every one of them carries the owner the declaration earned. */
     expect(
       world.writer
         .current()
@@ -1940,16 +1902,13 @@ export default defineStation({
         .map((session) => session.lifecycleOwner?.stationId),
     ).toEqual(["keepers", "keepers", "keepers", "keepers"])
 
-    /* (a) the user, straight at the verb. */
     expect(await post(world, "sessions.archive", { id: alpha.id })).toEqual({
       status: 200,
       body: {},
     })
-    /* (b) the station's own closure, through an action the user invokes. */
     expect(
       await post(world, "actions.keepers.retire", { id: beta.id }),
     ).toEqual({ status: 200, body: { retired: beta.id, by: "user" } })
-    /* (c) the same action, invoked with an agent's credential. */
     expect(
       await post(world, "actions.keepers.retire", { id: delta.id }, gamma.token),
     ).toEqual({ status: 200, body: { retired: delta.id, by: "agent" } })
@@ -1963,7 +1922,6 @@ export default defineStation({
       world.writer.current().archived.map((entry) => entry.session.displayName),
     ).toEqual(["Alpha", "Beta", "Delta"])
 
-    /* (d) restore runs the owner's other hook before the record returns. */
     expect(await post(world, "sessions.restore", { id: alpha.id })).toEqual({
       status: 200,
       body: {},
@@ -1990,7 +1948,6 @@ export default defineStation({
       world.writer.current().archived.map((entry) => entry.session.displayName),
     ).toEqual(["Delta"])
 
-    /* An agent archiving itself takes the same one path, reason and all. */
     expect(await post(world, "sessions.archive", {}, gamma.token)).toEqual({
       status: 200,
       body: {},

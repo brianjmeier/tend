@@ -26,7 +26,6 @@ test("ADB inventory distinguishes an owned serial from offline or unrelated devi
 
 test("launcher and failed lookup need actual accessibility text", () => {
   const qa = qaPackage("1234567890abcdef")
-  // Android WebView omits the input's HTML aria-label in uiautomator's tree.
   const launcher = `<hierarchy><node package="${qa}" class="android.widget.TextView" text="Enter the code or scan the QR code."/><node package="${qa}" class="android.widget.EditText" content-desc="" bounds="[20,100][300,160]"/><node package="${qa}" class="android.widget.Button" text="Scan"/></hierarchy>`
   expect(launcherVisible(launcher, qa)).toBe(true)
   expect(launcherCodeCenter(launcher, qa)).toEqual([160, 130])

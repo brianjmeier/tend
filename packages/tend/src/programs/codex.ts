@@ -7,17 +7,6 @@ import { expectArgs, expectExecutable, expectOptions } from "./options"
 
 export const CODEX_INSTALL = "install Codex (npm install -g @openai/codex) where your shell finds it"
 
-/* Codex has no status command Tend may run: every run of the `codex`
- * binary, `codex login status` included, prepares its arg0 aliases inside
- * the person's CODEX_HOME before any subcommand runs — it creates the home
- * if absent, creates and chmods `tmp/arg0`, removes stale alias directories
- * there and makes a `codex-arg0*` directory with a lock file and links,
- * which `login status` leaves behind because it ends in `process::exit`
- * (openai/codex `codex-rs/arg0/src/lib.rs` and `cli/src/login.rs`, read
- * 2026-09-23). Checking would change the person's provider setup (C3), and
- * a credentials file cannot stand in for it (Codex may keep credentials in
- * the OS keyring or take an API key from the environment), so the row only
- * says "installed". */
 
 /**
  * Codex over `codex app-server` (AG-02): the third shipped program, spoken
@@ -79,8 +68,6 @@ export const codex = (options?: {
     install: CODEX_INSTALL,
     efforts: REASONING_EFFORTS,
     skills: Object.freeze(cliSkillsOf("codex", options?.guidance)),
-    /* Codex takes the presence as developer instructions and the skills as
-       a root it reads skills from, both in its transport. */
     transport: codexTransport({
       guidance: TEND_CLI_PRESENCE,
       ...(model === undefined ? {} : { model }),

@@ -1,10 +1,3 @@
-/**
- * The tidy request (rulings 9, 10 — 2026-09-30): Day's assistant sends
- * Workers a bounded list of proposals, each named once. Filing a Worker,
- * making a folder and renaming one are applied at once; a fresh session,
- * an archive and a Worker's deletion wait on Brian's press. Only Day may ask;
- * Workers answers each proposal — applied, pending or refused with why.
- */
 
 import { describe, expect, test } from "bun:test";
 

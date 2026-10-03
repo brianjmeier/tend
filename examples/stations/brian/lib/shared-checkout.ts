@@ -1,4 +1,3 @@
-// shared-checkout.ts — ONE read-only checkout per repository a station keeps for itself (Q8, 2026-09-30): cloned once under the station's private state and brought to the default branch's head — a fetch and a hard reset — at most once per `staleAfterMs`, always in the background, never on a press's time. A conversation reads the repository there; none gets a clone of its own. Imports errors, managed-command, managed-repositories, private-state.
 
 import { lstat, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -9,17 +8,13 @@ import { isManagedRepository, type ManagedRepositories, type ManagedRepository }
 import { ensurePrivateDirectory, inside, isMissing } from "./private-state";
 
 export type SharedCheckouts = {
-	/** The checkout's path when one stands, else null. A missing or stale one starts a refresh behind the answer. */
 	ready(repository: string): Promise<string | null>;
-	/** A standing checkout past its age is refreshed behind the answer; a missing one is left missing. */
 	warm(repository: string): Promise<void>;
-	/** Every refresh in flight has finished. */
 	settled(): Promise<void>;
 };
 
 export type SharedCheckoutWorld = {
 	root: string;
-	/** The runner of the activation at hand: a refresh runs git through it. */
 	runner: () => ManagedCommandRunner;
 	repositories: ManagedRepositories;
 	now: () => number;
@@ -89,7 +84,6 @@ export const createSharedCheckouts = (world: SharedCheckoutWorld): SharedCheckou
 	const isDue = (repository: ManagedRepository): boolean =>
 		!inFlight.has(repository) && world.now() - (refreshedAt.get(repository) ?? NEVER) >= staleAfterMs;
 
-	/* A failed refresh waits out the same age before the next try: a clone that cannot reach its origin is not retried every tick. */
 	const startRefresh = (repository: ManagedRepository, standing: boolean) => {
 		refreshedAt.set(repository, world.now());
 		inFlight.set(repository, refresh(repository, standing).finally(() => inFlight.delete(repository)));

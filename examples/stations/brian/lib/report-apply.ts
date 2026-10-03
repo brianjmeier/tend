@@ -1,4 +1,3 @@
-/** The one explicit request Day opens when Brian presses Apply on an edited report. */
 export const APPLY_REPORT = "apply-report"
 
 export type ReportChange =

@@ -37,7 +37,6 @@ function waitForExit(exited: Promise<number>, milliseconds: number, signal?: Abo
   })
 }
 
-/** One owner joins the process group before returning any timeout, cancellation or observer failure. */
 export async function execute(args: string[], options: CommandOptions & {
   spawn?: Spawn
   signalGroup?: (pid: number, signal: NodeJS.Signals) => void
@@ -49,7 +48,6 @@ export async function execute(args: string[], options: CommandOptions & {
   let child: Child
   try { child = (options.spawn ?? spawn)(args, { cwd: options.cwd, env: options.env, output }) }
   finally { closeSync(output) }
-  // An observer may await a nested command before the outer exit is consumed.
   void child.exited.catch(() => {})
   const deadline = performance.now() + (options.timeout ?? 1800) * 1000
   const checkDeadline = () => {

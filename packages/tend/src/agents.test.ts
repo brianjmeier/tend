@@ -6,9 +6,6 @@ import type { AgentProgram } from "./index"
 
 const programWithId = (id: string): AgentProgram => ({ ...fakeAgent(), id })
 
-/* The skills contract every shipped program keeps: Tend's own skills by
-   name, its pairing default, a replacement skill or none, and the launch's
-   skills reaching the program by its own route. */
 const PROGRAMS = [
   { name: "pi", make: (guidance?: false | { source: string }) => pi(guidance === undefined ? undefined : { guidance }), pairsByDefault: true },
   { name: "claudeCode", make: (guidance?: false | { source: string }) => claudeCode(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
@@ -50,10 +47,6 @@ test("a program may carry more skills beside its own, whichever program it is", 
 test("pi opens the session file its resume names, inside its own state directory", () => {
   const ordinary = pi()
   expect(ordinary.command({ stateDir: "/state/sess-1" }).args).toEqual(["--mode", "rpc", "--session", "/state/sess-1/session.jsonl"])
-  /* A fork moved the session to a file beside the first: the resume names
-     it, and the file of that NAME inside the state directory is opened —
-     wherever the directory now is, since a migrated record keeps its
-     resume verbatim. A name that is no file name falls back. */
   expect(ordinary.command({ stateDir: "/state/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args)
     .toEqual(["--mode", "rpc", "--session", "/state/sess-1/session-fork-1.jsonl"])
   expect(ordinary.command({ stateDir: "/moved/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args[3])
@@ -149,7 +142,6 @@ test("a same-id custom and default refuse, and a repeated custom refuses", () =>
   expect(() => agentProgramsFor({ agents: [programWithId("twin"), programWithId("twin")] })).toThrow(/twice/)
 })
 
-/* ————— C8: how to get each program, and whether it is signed in ————— */
 
 test("every shipped program says how to get it, in one line", () => {
   expect(Object.fromEntries(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program.install]))).toEqual({
@@ -162,10 +154,8 @@ test("every shipped program says how to get it, in one line", () => {
 
 test("no shipped program declares a status command: none is known to be free of side effects", () => {
   expect(pi().status).toBeUndefined()
-  /* Every run of the \`codex\` binary writes its arg0 aliases into CODEX_HOME. */
   expect(codex().status).toBeUndefined()
   expect(opencode().status).toBeUndefined()
-  /* `claude auth status` writes into the person's Claude home on every run. */
   expect(claudeCode().status).toBeUndefined()
   expect(claudeCode({ bare: true }).status).toBeUndefined()
 })
@@ -189,16 +179,13 @@ test("a custom program may bring its own mark: SVG path data only, checked where
   expect(() => local({ terminal, agents: [custom("")] })).toThrow(refusal)
   expect(() => local({ terminal, agents: [custom(`M0 0${" L1 1".repeat(1024)}`)] })).toThrow(refusal)
   expect(() => local({ terminal, agent: custom(7) })).toThrow(refusal)
-  /* No shipped program carries one: their marks are the renderer's, found by id. */
   expect(SHIPPED_AGENT_CATALOG.map((program) => program.icon)).toEqual([undefined, undefined, undefined, undefined])
 })
 
 test("the tend-board skill teaches the file card and says plainly how a change made outside Tend reaches the desk (DK-12)", () => {
   const board = pi().skills!["tend-board"]!
-  /* The card, as the catalogue documents it. */
   expect(board).toContain("`file`: `{id, kind, x, y, w, h, source: {machine, root, path}, range?, revision?}`")
   expect(board).toMatch(/look before you\s+point/)
-  /* Not a watcher: the desk hears on its own next ask, or on the agent's word. */
   expect(board).toContain("Tend watches no filesystem, so a change you make on disk is not seen until\nsomething next asks.")
   expect(board).toContain("not at all while nothing on the desk is looking at the tree")
   expect(board).toContain("Where the station offers an action for saying you moved the tree, call it")

@@ -1,93 +1,3 @@
-/**
- * Claude Code's transport (AG-01, the second program through SDK-03): every
- * word of Claude Code's stream-json protocol Tend speaks or hears, written
- * down once, here, as a pure `ChildTransport`. `encode` turns Tend's verbs
- * into the lines `claude -p --input-format stream-json` reads — user
- * messages and `control_request`s — and `decode` folds the lines it prints
- * into Tend's `ConversationEvent`s.
- *
- * Claude Code's shapes are typed locally, on purpose. `@anthropic-ai/claude-
- * agent-sdk` ships TypeScript for this very wire; importing it would let a
- * vendor upgrade reach into Tend's type graph (`bun run check-deps` exists
- * to stop exactly that closure). This adapter types what it sends exactly
- * and reads what arrives tolerantly: the program volunteers frames in no
- * published schema (`active_goal`, `autocompact_state`, `thinking_tokens`,
- * the `task_*` family), and those yield no events. `rate_limit_event` is
- * the one volunteered frame read: its `status` is a usage limit's.
- *
- * Every line here is pinned to recordings of the installed binary (claude
- * 2.1.273, `claude-code-transport.fixtures.ts`, tested in
- * `claude-code-transport.test.ts`), which settled these conventions:
- *
- * - **Approvals ride the same pipe.** `--permission-prompt-tool stdio` (and
- *   `--permission-prompts host`, its default) makes a tool approval a
- *   `control_request {subtype: "can_use_tool"}` on stdout, blocking the tool
- *   with no timeout of its own. It becomes a Tend `request` of kind
- *   `permission` whose verdicts are the program's own — allow; when the
- *   program suggests a rule, allow and stop asking this session (the rule
- *   goes back as `updatedPermissions` with every destination rewritten to
- *   `session`, so nothing is saved) and, when a suggestion names a settings
- *   file, allow and save the rule (sent back as suggested: the program
- *   writes it where it said, the working directory's
- *   `.claude/settings.local.json` for `localSettings`, and the option says
- *   which rule and which file). An ask the program marks
- *   `suppress_always_allow_rule` (its suggestion would allow the whole
- *   tool) offers neither rule verdict, as the program asks of its hosts;
- *   deny (a `deny` with the person's words, which the model reads as the
- *   tool's error) — and the desk's answer goes back as the `control_response`
- *   verdict. `AskUserQuestion` is the one tool whose approval IS the
- *   question: one question is a `select` (its options, the person's own
- *   words allowed); several are one `questions` ask, each carrying its own
- *   id, options, freeform and multi-select, and a malformed, duplicate or
- *   overbound group is never filtered: it is a decline-only ask the person
- *   answers, never a refusal of Tend's. The answer rides the tool's
- *   `updatedInput.answers`, keyed by the question's own words exactly once
- *   each, one string per question (a multi-select's labels joined with
- *   ", ", the program's own schema), which the program hands the model as
- *   the tool's result. A subagent's approval
- *   arrives on the same pipe with no `parent_tool_use_id` on the frame (the
- *   request carries the subagent's `agent_id`) and is the same ask. The
- *   program's permission policy is its own: Tend offers the modes the
- *   program documents — a bypass mode included — and relays the exact value
- *   it is given. An MCP server's `elicitation` control request is the
- *   shared elicitation ask (`transport-helpers.ts`) and its answer the MCP
- *   result — the person's, never Tend's. A control request this adapter
- *   does not serve (`hook_callback`, `mcp_message`, anything the program
- *   adds later) is
- *   answered at once with
- *   the program's own error-shaped `control_response` — which it treats as
- *   "no opinion" — and printed on the transcript, never left blocking in
- *   silence. `request_user_dialog` is not among them by the program's own
- *   rule: it is sent only to a host that declared `supportedDialogKinds` at
- *   `initialize`, which Tend never does.
- * - **A request is proven, never assumed.** Claude Code acknowledges a
- *   `control_request` by its `request_id` and a user message not at all, so
- *   a prompt, and the answer to an ask, are followed by one cheap
- *   `initialize` control request carrying `<commandId>#<verb>`: stdin is
- *   read in order, its answer proves the line before it was consumed, and
- *   that proof is all `decode` says of it (pi's convention, kept). Every
- *   control request Tend sends carries `<commandId>#<verb>` so `decode`
- *   files the answer under the verb that asked — a `describe`'s answer is
- *   `described` with the command id; a `configure`'s success is the
- *   program's facts moving.
- * - **Identity is a session id and a working directory.** `command` mints a
- *   session id for a first launch (`--session-id`) and resumes the one the
- *   program last named (`--resume`, recorded: the resumed process speaks
- *   the same id at `init`, appends to the same file, and its first line
- *   chains on the leaf the earlier process left); `system/init` speaks both
- *   the id and the cwd, which ride `resume`. The program keeps its home
- *   where the captured environment names it — an explicit
- *   `CLAUDE_CONFIG_DIR`, else `HOME/.claude` — and its own transcript lands
- *   at `<config>/projects/<cwd slug>/<session id>.jsonl`, declared as the
- *   session's one read root and read there: at rest, and at every settle of
- *   a standing child, because the program has no read command. A legacy
- *   conversation that kept its home inside the state directory before that
- *   root was declared is still read from `<stateDir>/claude/...`.
- * - **The memo weighs a turn, never a transcript.** It keeps the streaming
- *   parts by block index, the running tools by id, the facts `describe`
- *   folds, and whether a compaction boundary just passed; never a tool's
- *   output or the program's words.
- */
 
 import type {
   AgentModelCatalogRow,
@@ -108,8 +18,6 @@ import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-page
 import { modelNameOf } from "./agent-model"
 import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
-// A no-prompt catalog connection uses the same initialization control frame
-// as `describe`, but it belongs to no conversation and carries no session id.
 const CATALOG_REQUEST_ID = "tend-model-catalog"
 const CATALOG_ROWS_MAX = 512
 const catalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
@@ -120,13 +28,10 @@ export const claudeCatalogRequest = (): Record<string, unknown> => ({
   type: "control_request", request_id: CATALOG_REQUEST_ID, request: { subtype: "initialize" },
 })
 
-/** Claude Code's alias for whatever model Claude Code picks itself. */
 const CLAUDE_CODE_PICKS = "default"
 
 type ClaudeModel = { readonly value: string; readonly label: string; readonly description?: string; readonly resolved?: string }
 
-/** One offered model, named in words: the program's display name, unless
- *  that name is only the id again — then the name its id spells. */
 const claudeModelOf = (raw: Record<string, unknown> & { readonly value: string }): ClaudeModel => {
   const resolved = stringOf(raw.resolvedModel)
   const displayName = stringOf(raw.displayName)
@@ -139,13 +44,9 @@ const claudeModelOf = (raw: Record<string, unknown> & { readonly value: string }
   }
 }
 
-/** Claude Code's own pick, named by the model it resolves to. */
 const pickedLabelOf = (model: ClaudeModel): string =>
   model.resolved === undefined ? "Claude Code's default" : `${modelNameOf(model.resolved)} (Claude Code's default)`
 
-/** The models as a menu offers them, in the program's order. Claude Code's
- *  own pick reads as the model it resolves to, and leaves the menu when
- *  another row already offers that model. */
 const modelMenuOf = (models: readonly ClaudeModel[]): ClaudeModel[] => {
   const isOfferedElsewhere = (pick: ClaudeModel) =>
     pick.resolved !== undefined && models.some(model => model.value !== CLAUDE_CODE_PICKS && model.resolved === pick.resolved)
@@ -155,9 +56,6 @@ const modelMenuOf = (models: readonly ClaudeModel[]): ClaudeModel[] => {
   })
 }
 
-/** The offered models from one matching initialize answer, named as a menu
- *  names them. Claude can list them before sign-in, so this makes no
- *  account-entitlement assertion. */
 export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] => {
   if (!Array.isArray(models) || models.length === 0 || models.length > CATALOG_ROWS_MAX) throw catalogUnavailable()
   const offered: ClaudeModel[] = []
@@ -178,20 +76,9 @@ export const claudeCatalogRowsFromFrame = (frame: unknown): AgentModelCatalogRow
   return claudeModelRows(envelope.response.models)
 }
 
-// ---------------------------------------------------------------------------
-// Where the program keeps its state — its captured home, and the state
-// directory Tend owns.
-// ---------------------------------------------------------------------------
 
-/** The program's home a legacy conversation kept inside its state directory.
- *  A session written since keeps its home where its captured environment
- *  names it: an explicit `CLAUDE_CONFIG_DIR`, else `HOME/.claude`. */
 export const CLAUDE_HOME = "claude"
 
-/** What the program names as its identity, spoken through `resume`. A record
- *  written while the home was private carries `configDir`: the exact
- *  `CLAUDE_CONFIG_DIR` that incarnation ran with, so a revive points the
- *  child back at the home its transcript lives under. */
 export type ClaudeResume = { readonly sessionId: string; readonly cwd: string; readonly configDir?: string }
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -203,12 +90,8 @@ export const claudeResumeOf = (resume: unknown): ClaudeResume | undefined => {
   return { sessionId: resume.sessionId, cwd: resume.cwd, ...(configDir === undefined ? {} : { configDir }) }
 }
 
-/** The longest sanitised working directory Claude Code names a project
- *  directory by whole; a longer one is cut here and suffixed with a hash. */
 const CLAUDE_PROJECT_SLUG_MAX = 200
 
-/** The 32-bit string hash Claude Code suffixes a cut project name with:
- *  `(h << 5) - h + charCode`, over UTF-16 code units, wrapped to 32 bits. */
 const claudeNameHash = (text: string): number => {
   let hash = 0
   for (let index = 0; index < text.length; index += 1) hash = ((hash << 5) - hash + text.charCodeAt(index)) | 0
@@ -226,9 +109,6 @@ export const claudeProjectSlug = (cwd: string): string => {
   return `${sanitised.slice(0, CLAUDE_PROJECT_SLUG_MAX)}-${Math.abs(claudeNameHash(cwd)).toString(36)}`
 }
 
-/** A project directory name Claude Code takes from
- *  `CLAUDE_CODE_PROJECT_DIR_NAME`: a plain name that is not a reserved
- *  device name. */
 const CLAUDE_PROJECT_DIR_NAME = /^[A-Za-z0-9_-]{1,64}$/
 const RESERVED_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/i
 
@@ -245,8 +125,6 @@ export const claudeProjectDirOf = (environment: Readonly<Record<string, string>>
   return claudeProjectSlug(cwd)
 }
 
-/** Whether a captured environment names a home at all — an explicit
- *  `CLAUDE_CONFIG_DIR`, else `HOME`. Nothing else is read. */
 export const hasClaudeHome = (environment: Readonly<Record<string, string>>): boolean => {
   const explicit = environment.CLAUDE_CONFIG_DIR
   if (explicit !== undefined && explicit !== "") return true
@@ -254,11 +132,6 @@ export const hasClaudeHome = (environment: Readonly<Record<string, string>>): bo
   return home !== undefined && home !== ""
 }
 
-/** The directory `CLAUDE_CONFIG_DIR` names for a child, resolved the way the
- *  child resolves it: an explicit non-empty `CLAUDE_CONFIG_DIR` wins, else
- *  `HOME/.claude`, each relative value against the canonical working
- *  directory. Pure: it reads the environment it is handed, never the
- *  process's. */
 export const claudeConfigDirOf = (environment: Readonly<Record<string, string>>, cwd: string): string => {
   const explicit = environment.CLAUDE_CONFIG_DIR
   if (explicit !== undefined && explicit !== "") return resolve(cwd, explicit)
@@ -286,9 +159,6 @@ export const claudeSessionFileOf = (stateDir: string, resume?: unknown, roots?: 
   return `${external}/${named.sessionId}.jsonl`
 }
 
-// ---------------------------------------------------------------------------
-// What Tend says to Claude Code — exact.
-// ---------------------------------------------------------------------------
 
 const MAX_ATTACHMENTS_PER_PROMPT = 8
 const MAX_IMAGES_PER_PROMPT = 4
@@ -308,8 +178,6 @@ export const PERMISSION_MODES: readonly { readonly value: string; readonly label
 
 const RESERVED = Object.freeze({ model: "model", effort: "effort", permissionMode: "permissionMode", compact: "compact", fork: "fork" })
 
-/** The verb a control request serves, carried in its `request_id` so
- *  `decode` can file the answer: `<commandId>#<verb>`. */
 type Verb = "describe" | "configure" | "abort" | "prompt" | "respond"
 const VERBS: readonly Verb[] = ["describe", "configure", "abort", "prompt", "respond"]
 
@@ -325,14 +193,10 @@ const parseRequestId = (id: string): { commandId: string; verb: Verb } | undefin
 const control = (commandId: string, verb: Verb, request: Record<string, unknown>): Record<string, unknown> =>
   ({ type: "control_request", request_id: requestIdOf(commandId, verb), request })
 
-/** The cheap read that proves every line before it was consumed. */
 const proof = (commandId: string, verb: Verb): Record<string, unknown> => control(commandId, verb, { subtype: "initialize" })
 
 type ContentBlock = Record<string, unknown>
 
-/** A prompt as one stream-json user message: the words, images inlined as
- *  base64 blocks, other files named in the manifest the person's words end
- *  with. */
 const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>, commandId: string): readonly unknown[] => {
   const attachments = request.attachments ?? []
   if (attachments.length > MAX_ATTACHMENTS_PER_PROMPT) {
@@ -358,26 +222,18 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>,
   return [{ type: "user", message: { role: "user", content } }, proof(commandId, "prompt")]
 }
 
-/** One AskUserQuestion question as the adapter remembers it: the
- *  adapter-local id an answer names, the provider's own words (the native
- *  `answers` key), and whether it takes several labels. */
 type ClaudeQuestion = {
   readonly id: string
   readonly question: string
   readonly multiSelect?: boolean
 }
 
-/** What the ask's `detail` remembered of the program's request. */
 type AskDetail = {
   readonly request_id: string
   readonly input?: unknown
   readonly questions?: readonly ClaudeQuestion[]
   readonly suggestions?: readonly unknown[]
-  /** The program said this ask offers no rule to keep or save
-   *  (`suppress_always_allow_rule`): only allow and deny answer it. */
   readonly ruleSuppressed?: true
-  /** Why Tend could not show the program's AskUserQuestion: the ask is
-   *  the person's to decline, never Tend's (C7). */
   readonly unrenderable?: string
 }
 
@@ -410,10 +266,6 @@ const verdict = (requestId: string, response: Record<string, unknown>): Record<s
 
 const deny = (requestId: string, message: string): Record<string, unknown> => verdict(requestId, { behavior: "deny", message })
 
-/** One leaf answer as the provider spells it: always one string. The
- *  program's `answers` map takes a string per question, and a question
- *  that takes several has them joined with ", " — the program's own
- *  convention, so a label with a comma in it reads as the program reads it. */
 const nativeQuestionAnswer = (question: ClaudeQuestion, answer: ConversationQuestionAnswer): string => {
   if (question.multiSelect === true) {
     if (answer.kind === "choices") return answer.values.join(", ")
@@ -425,20 +277,15 @@ const nativeQuestionAnswer = (question: ClaudeQuestion, answer: ConversationQues
   return answer.text
 }
 
-/** The desk's closed answer as the program's own verdict. */
 const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>): Record<string, unknown> => {
   const detail = askDetailOf(request.detail)
   const answer = request.answer
   const id = detail.request_id
-  /* An MCP server's elicitation: the MCP result, which the program hands
-     the server unchanged. */
   if (isRecord(request.detail) && request.detail.subtype === ELICITATION) {
     const result = elicitationResult(answer, request.detail)
     return verdict(id, { action: result.action, ...(result.content === undefined ? {} : { content: result.content }) })
   }
   if (detail.unrenderable !== undefined) {
-    /* A question Tend could not show: the person's decline, in words the
-       model reads as the tool's answer. */
     if (answer.kind === "cancelled" || (answer.kind === "choice" && answer.value === "decline")) {
       return deny(id, `The person declined a question Tend could not show them (${detail.unrenderable}).`)
     }
@@ -446,10 +293,6 @@ const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>
   }
   if (answer.kind === "cancelled") return deny(id, "The person dismissed the request without answering it.")
   if (detail.questions !== undefined) {
-    /* AskUserQuestion: the approval carries the answers, one per question,
-       under the question's own words. One question is a leaf answer; a
-       group names each question's id exactly once — no replication, no
-       missing or unknown id. */
     const mapping = detail.questions
     const answers: Record<string, string> = Object.create(null)
     if (mapping.length === 1) {
@@ -481,12 +324,8 @@ const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>
     case "allow":
       return verdict(id, { behavior: "allow" })
     case "allow-session":
-      /* The rule the program suggested, kept to this session: every
-         destination is rewritten to "session", so no settings file changes. */
       return verdict(id, { behavior: "allow", ...(detail.suggestions === undefined ? {} : { updatedPermissions: detail.suggestions.map(sessionOnly) }) })
     case "allow-always":
-      /* The rule the program itself suggested, saved where it said — the
-         option's own words named the file. */
       return verdict(id, { behavior: "allow", ...(detail.suggestions === undefined ? {} : { updatedPermissions: detail.suggestions }) })
     case "deny":
       return deny(id, "The person declined this request.")
@@ -495,9 +334,6 @@ const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>
   }
 }
 
-/** A model as the `model` setting's value: Claude Code takes an alias or a
- *  full name; a provider prefix (`anthropic/sonnet`, the spawn's own
- *  spelling) is dropped. */
 const modelOf = (value: unknown): string => {
   const named = isRecord(value) ? stringOf(value.modelId) : stringOf(value)
   if (named === undefined || named === "") return speakably('Claude Code\'s "model" setting takes a model alias or name.')
@@ -523,8 +359,6 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
           return [control(commandId, "configure", { subtype: "set_permission_mode", mode })]
         }
         case RESERVED.compact:
-          /* The program's own slash command, sent as the person would type
-             it; the prompt's proof read acknowledges it. */
           return [{ type: "user", message: { role: "user", content: "/compact" } }, proof(commandId, "prompt")]
         case RESERVED.effort:
           return speakably("Claude Code takes its effort at launch (claudeCode({ effort })), not mid-conversation.")
@@ -536,8 +370,6 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
     case "describe":
       return [control(commandId, "describe", { subtype: "initialize" })]
     case "history":
-      /* No live read: the standing child's transcript is its own file,
-         read by the daemon (`liveHistory: "transcript"`). */
       return []
     case "probe":
       return request.probe.kind === "describe"
@@ -546,42 +378,22 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
   }
 }
 
-// ---------------------------------------------------------------------------
-// What Claude Code says back — read tolerantly, folded through the memo.
-// ---------------------------------------------------------------------------
 
 type PartKind = "text" | "thinking" | "tool"
 
 export type ClaudeMemo = {
   readonly status: "idle" | "running"
   readonly busy?: string
-  /** The streaming message's parts by content block index — forgotten once
-   *  the block's own `assistant` frame spoke it whole. */
   readonly parts: Readonly<Record<string, PartKind>>
-  /** Tools called and not yet resulted, by tool-use id: their names, for
-   *  the result item. */
   readonly tools: Readonly<Record<string, string>>
-  /** A compaction boundary passed; the next user text is its summary. */
   readonly compacted: boolean
-  /** The hand line, so a settle does not repeat it. */
   readonly statusLine: string | null
   readonly facts: {
     readonly sessionId?: string
     readonly cwd?: string
     readonly version?: string
     readonly model?: string
-    /** The model the child was launched on (`--model`): a fact of the argv
-     *  until the program names what runs (its next init) or accepts a
-     *  `set_model` — the worn model a revive re-applies over the launch's,
-     *  which answers nothing, so the fact leaves and the init names the
-     *  next. Seeded into the first memo by `claudeCodeTransport({ model })`,
-     *  so the description wears it from the first describe. */
     readonly launchModel?: string
-    /** The effort the child was launched at (`--effort`): a fact of the
-     *  argv, which no frame ever names — seeded into the first memo by
-     *  `claudeCodeTransport({ effort })`, so the description wears it from
-     *  the first describe. Absent when the launch named none: nothing is
-     *  guessed for it. */
     readonly effort?: string
     readonly permissionMode?: string
     readonly outputStyle?: string
@@ -589,8 +401,6 @@ export type ClaudeMemo = {
     readonly models?: readonly ClaudeModel[]
     readonly commands?: readonly { readonly id: string; readonly label: string; readonly description?: string }[]
     readonly cost?: number
-    /** The context the last message carried, and the window of the model
-     *  that carried it. */
     readonly contextTokens?: number
     readonly contextModel?: string
     readonly windows?: Readonly<Record<string, number>>
@@ -634,9 +444,6 @@ const chipsOf = (memo: ClaudeMemo): Extract<ConversationEvent, { kind: "chips" }
   }
 }
 
-/** The `model` setting's value for what the program says it runs — else
- *  what it was launched on: the option whose value or resolved name it is,
- *  else the name itself. */
 const modelValueOf = (facts: ClaudeMemo["facts"]): string | undefined => {
   const named = facts.model ?? facts.launchModel
   if (named === undefined) return undefined
@@ -658,13 +465,9 @@ const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
     const current = modelValue !== undefined && !options.some(option => option.value === modelValue) ? [{ value: modelValue, label: modelNameOf(modelValue) }] : []
     settings.push({ id: RESERVED.model, label: "Model", kind: "choice", ...(modelValue === undefined ? {} : { value: modelValue }), worn: true, options: [...current, ...options] })
   }
-  /* The launch's effort, as a fact the line reads and no picker offers: a
-     change is refused at `configure` (the program takes it at launch). */
   if (facts.effort !== undefined) settings.push({ id: RESERVED.effort, label: "Effort", kind: "text", value: facts.effort })
   const mode = facts.permissionMode
   const modes = PERMISSION_MODES.map(({ value, label, description }) => ({ value, label, description }))
-  /* A current mode the documented list does not carry leads under its own
-     name: the provider's reported mode stays visible and selectable. */
   const leading = mode !== undefined && !modes.some(option => option.value === mode) ? [{ value: mode, label: mode }] : []
   settings.push({ id: RESERVED.permissionMode, label: "Permissions", kind: "choice", ...(mode === undefined ? {} : { value: mode }), worn: true, options: [...leading, ...modes] })
   settings.push({ id: RESERVED.compact, label: "Compact the context", kind: "action" })
@@ -700,8 +503,6 @@ const modelsOf = (value: unknown): ClaudeMemo["facts"]["models"] | undefined => 
   })
 }
 
-/** The parts of an assistant message's content blocks. A thinking block
- *  the program redacted to nothing is not a part. */
 const agentPartsOf = (content: unknown, ended: Readonly<Record<string, ToolPart["state"]>> = {}): ConversationPart[] =>
   (Array.isArray(content) ? content.filter(isRecord) : []).flatMap((block): ConversationPart[] => {
     if (block.type === "text" && typeof block.text === "string") return [{ kind: "text", text: block.text }]
@@ -713,11 +514,8 @@ const agentPartsOf = (content: unknown, ended: Readonly<Record<string, ToolPart[
   })
 
 const INTERRUPTED = "[Request interrupted by user]"
-/** The program's own local-command echoes, never a person's words. */
 const isLocalCommandEcho = (text: string): boolean => /^\s*<(command-name|local-command-stdout|local-command-stderr|local-command-caveat)>/.test(text)
 
-/** A user message as items: the person's words (with their images), or
- *  the tool results the program fed itself, or an interruption's mark. */
 const userPartsOf = (message: Record<string, unknown>): { role: ConversationItem["role"]; parts: ConversationPart[] } | undefined => {
   const content = message.content
   if (typeof content === "string") {
@@ -754,21 +552,15 @@ const toolResultsOf = (message: Record<string, unknown>, names: Readonly<Record<
 const at = (frame: Record<string, unknown>): { at?: string } => (typeof frame.timestamp === "string" ? { at: frame.timestamp } : {})
 const cursorOf = (frame: Record<string, unknown>): { cursor?: string } => (typeof frame.uuid === "string" ? { cursor: frame.uuid } : {})
 
-/** Where Claude Code saves a suggested rule, by the destination it names
- *  (its `PermissionUpdateDestination`); `session` and `cliArg` save
- *  nothing. */
 const SAVED_DESTINATIONS: Readonly<Record<string, string>> = Object.freeze({
   localSettings: ".claude/settings.local.json in the working directory",
   projectSettings: ".claude/settings.json in the working directory",
   userSettings: "your user settings (~/.claude/settings.json)",
 })
 
-/** A suggestion kept to this session: its destination rewritten. */
 const sessionOnly = (suggestion: unknown): unknown =>
   isRecord(suggestion) && typeof suggestion.destination === "string" ? { ...suggestion, destination: "session" } : suggestion
 
-/** One permission rule as Claude Code spells it: `Tool(content)`, or the
- *  bare tool name when the rule covers every use of the tool. */
 const ruleWordsOf = (rule: unknown): string | undefined => {
   if (!isRecord(rule) || typeof rule.toolName !== "string") return undefined
   return typeof rule.ruleContent === "string" && rule.ruleContent !== ""
@@ -776,8 +568,6 @@ const ruleWordsOf = (rule: unknown): string | undefined => {
     : `${rule.toolName} (every use)`
 }
 
-/** What one suggested update does, in words the card can show whole: the
- *  rules it adds, the mode it sets, the directories it opens. */
 const suggestionWordsOf = (suggestion: unknown): string | undefined => {
   if (!isRecord(suggestion) || typeof suggestion.type !== "string") return undefined
   switch (suggestion.type) {
@@ -803,20 +593,11 @@ const suggestionWordsOf = (suggestion: unknown): string | undefined => {
   }
 }
 
-/** The suggested rules as the option names them, so the person sees what
- *  one press keeps or saves. */
 const suggestedWords = (suggestions: readonly unknown[]): string => {
   const words = suggestions.flatMap(suggestion => suggestionWordsOf(suggestion) ?? [])
   return words.length === 0 ? "the rule Claude Code suggests" : `the rule Claude Code suggests (${words.join("; ")})`
 }
 
-/** A verdict as an option: the program's suggestions decide whether
- *  "allow and stop asking" is one of them, and the files they name
- *  whether "allow and save the rule" is — labelled with the rule and where
- *  it goes. When the program marks the ask `suppress_always_allow_rule`
- *  (its suggested rule would allow the whole tool, broader than this one
- *  use) neither is offered: the program's own policy says so, and Tend
- *  keeps it. */
 const permissionOptions = (request: Record<string, unknown>): ConversationAskRequest["options"] => {
   const suggested = request.suppress_always_allow_rule === true || !Array.isArray(request.permission_suggestions)
     ? []
@@ -843,7 +624,6 @@ const permissionOptions = (request: Record<string, unknown>): ConversationAskReq
   ]
 }
 
-/** One line about the tool's input, for the card. */
 const summaryOf = (tool: string, input: unknown): string => {
   if (isRecord(input)) {
     const command = stringOf(input.command)
@@ -865,11 +645,6 @@ const questionOptionOf = (option: Record<string, unknown>): { value: string; lab
   return { value: label, label, ...(typeof option.description === "string" ? { description: option.description } : {}) }
 }
 
-/** One provider question group, validated whole: a malformed, duplicate or
- *  overbound group is not asked (the person declines it), never filtered down to the
- *  questions Tend could read. Each question gets a stable adapter-local id
- *  and keeps its header, words, options, descriptions, freeform and
- *  multi-select. */
 const questionsOf = (input: Record<string, unknown>):
   | { readonly questions: ClaudeQuestion[]; readonly common: ConversationQuestion[] }
   | { readonly refusal: string } => {
@@ -913,9 +688,6 @@ const questionsOf = (input: Record<string, unknown>):
   return { questions, common }
 }
 
-/** An AskUserQuestion is Tend's common ask, or — when the group cannot be
- *  asked whole — the reason, which becomes a decline-only ask for the
- *  person. Everything else is a permission. */
 const askOf = (requestId: string, request: Record<string, unknown>): { readonly ask: ConversationAskRequest } | { readonly refusal: string } => {
   const tool = stringOf(request.tool_name) ?? "tool"
   const detail = { request_id: requestId, ...request }
@@ -969,9 +741,6 @@ const decodeInit = (memo: ClaudeMemo, frame: Record<string, unknown>, launched: 
     ...(memo.facts.commands === undefined && commandsOf(frame.slash_commands) !== undefined ? { commands: commandsOf(frame.slash_commands) } : {}),
   }
   const next = { ...memo, facts }
-  /* A legacy record's private home rides its resume as `configDir`, which
-     the program's init never names: the same session keeps it, so the next
-     revive still points the child at the home its transcript lives under. */
   const keptHome = launched?.configDir !== undefined && launched.sessionId === sessionId ? { configDir: launched.configDir } : {}
   const named = claudeResumeOf({ sessionId, cwd, ...keptHome })
   const moved = named !== undefined && (memo.facts.sessionId !== named.sessionId || memo.facts.cwd !== named.cwd)
@@ -1023,7 +792,6 @@ const decodeSystem = (memo: ClaudeMemo, frame: Record<string, unknown>, launched
   }
 }
 
-/** The context a message carried: every input token, cached or not. */
 const contextOf = (usage: Record<string, unknown>): number =>
   (numberOf(usage.input_tokens) ?? 0) + (numberOf(usage.cache_creation_input_tokens) ?? 0) + (numberOf(usage.cache_read_input_tokens) ?? 0)
 
@@ -1070,8 +838,6 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
       if (index === undefined || key === undefined || delta === undefined) return nothing(memo)
       const kind = memo.parts[key]
       const text = delta.type === "text_delta" ? stringOf(delta.text) : delta.type === "thinking_delta" ? stringOf(delta.thinking) : undefined
-      /* A tool's input streams as JSON fragments and lands whole on the
-         block's own `assistant` frame; a paint on nothing is not an event. */
       if (text === undefined || text === "" || kind === undefined || kind === "tool") return nothing(memo)
       return { events: [{ kind: "delta", delta: { part: index, op: "append", text } }], memo }
     }
@@ -1088,9 +854,6 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
   }
 }
 
-/** One `assistant` frame: one content block, spoken whole. Its streaming
- *  part is forgotten, so the block's `content_block_stop` paints nothing
- *  over an item the transcript already owns. */
 const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
   const message = isRecord(frame.message) ? frame.message : undefined
   if (message === undefined) return nothing(memo)
@@ -1106,8 +869,6 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
   const parts = agentPartsOf(message.content)
   const tools = blocks.reduce<Record<string, string>>((named, block) =>
     block.type === "tool_use" && typeof block.id === "string" ? { ...named, [block.id]: stringOf(block.name) ?? "tool" } : named, { ...next.tools })
-  /* Blocks stream one at a time, and the frame speaks the one streaming
-     now: whatever part is open is the one it made whole. */
   next = { ...next, tools, ...(blocks.length > 0 ? { parts: {} } : {}) }
   if (parts.length > 0) {
     events.push({ kind: "item", item: { role: "agent", parts, ...at(frame), detail: message }, ...cursorOf(frame) })
@@ -1135,8 +896,6 @@ const decodeUser = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
   }
   const words = userPartsOf(message)
   if (words === undefined) return nothing(memo)
-  /* The person's own message comes back as a replay; any other user text
-     is the program's own doing, and prints as a note. */
   const item: ConversationItem = words.role === "user" && frame.isReplay !== true
     ? { role: "note", parts: [{ kind: "note", text: words.parts.map(part => (part.kind === "text" ? part.text : "")).join(""), note: "system" }], ...at(frame), detail: message }
     : { role: words.role, parts: words.parts, ...at(frame), detail: message }
@@ -1170,10 +929,6 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
   return { events, memo: next }
 }
 
-/** Whether each `rate_limit_info.status` Claude Code prints means the
- *  program refuses turns. `allowed_warning` is recorded (claude 2.1.273);
- *  `rejected` is the Agent SDK's published value for an exhausted limit
- *  and is UNVERIFIED against a recording. `allowed` reports nothing. */
 const EXHAUSTED_BY_LIMIT_STATUS = new Map<unknown, boolean>([["allowed_warning", false], ["rejected", true]])
 
 const decodeRateLimit = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
@@ -1188,29 +943,14 @@ const decodeRateLimit = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
   return { events: [{ kind: "limit", limit, ...(exhausted ? { isTurnRefused: true } : {}) }], memo }
 }
 
-/** The program's own error-shaped answer to a control request: what it
- *  prints for a subtype it does not serve, and what it takes from a host
- *  for one the host does not — a `hook_callback` so answered is "no
- *  opinion" (its words). */
 const refusal = (requestId: string, error: string): Record<string, unknown> =>
   ({ type: "control_response", response: { subtype: "error", request_id: requestId, error } })
 
 const refusedNote = (text: string, frame: Record<string, unknown>): ConversationEvent =>
   ({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "system" }], detail: frame } })
 
-/** The control request an MCP server's elicitation rides
- *  (`SDKControlElicitationRequest` in the Agent SDK's published typings,
- *  read 2026-09-23 — not recorded from a binary). */
 const ELICITATION = "elicitation"
 
-/** A control request the program raised. `can_use_tool` is a Tend ask, and
- *  so is an MCP server's `elicitation` (C7: the person answers it, never
- *  Tend); everything else — a hook the host would have registered, an MCP server
- *  it would have served, a subtype a later binary adds — is refused at once
- *  in the program's own error shape and printed, so nothing the program
- *  waits on is ever waited on in silence. Tend registers no hook and no
- *  server (they are named nowhere in `initialize`), so in practice only a
- *  future binary reaches the refusal. */
 const decodeControlRequest = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
   const requestId = stringOf(frame.request_id)
   const request = isRecord(frame.request) ? frame.request : undefined
@@ -1236,8 +976,6 @@ const decodeControlRequest = (memo: ClaudeMemo, frame: Record<string, unknown>):
   if (request?.subtype === "can_use_tool") {
     const parsed = askOf(requestId, request)
     if ("ask" in parsed) return { events: [{ kind: "request", ask: parsed.ask }], memo }
-    /* A group Tend cannot show is still the person's: they decline it,
-       Tend never answers it for them (C7). */
     return { events: [{ kind: "request", ask: {
       requestId,
       kind: "permission",
@@ -1280,10 +1018,6 @@ const decodeControlResponse = (memo: ClaudeMemo, frame: Record<string, unknown>)
     } }
     events.push({ kind: "described", program: descriptionOf(next), commandId })
   } else if (verb === "configure") {
-    /* `set_permission_mode` answers the mode; `set_model` answers nothing,
-       and the next turn's init names what runs — the facts move then. The
-       launch's model is no longer what runs, though: it leaves at once, so
-       the description lists the models and names none until the init. */
     if (typeof answer.mode === "string") {
       next = { ...memo, facts: { ...memo.facts, permissionMode: answer.mode } }
       events.push({ kind: "described", program: descriptionOf(next) })
@@ -1300,10 +1034,6 @@ const decodeControlResponse = (memo: ClaudeMemo, frame: Record<string, unknown>)
 const decodeWith = (memo0: ClaudeMemo): ChildTransport["decode"] => (frame, previous, context) => {
   const memo = memoOf(previous, memo0)
   if (!isRecord(frame) || typeof frame.type !== "string") return nothing(memo)
-  /* A request is a request wherever it was raised: control frames are read
-     before the subagent gate, so an approval a Task's agent needs (recorded
-     with no `parent_tool_use_id` on the frame, but not trusted to stay so)
-     is an ask like any other. */
   switch (frame.type) {
     case "control_request":
       return decodeControlRequest(memo, frame)
@@ -1316,7 +1046,6 @@ const decodeWith = (memo0: ClaudeMemo): ChildTransport["decode"] => (frame, prev
     default:
       break
   }
-  /* A subagent's frames (forwarded under a parent tool use) are its own. */
   if (typeof frame.parent_tool_use_id === "string") return nothing(memo)
   switch (frame.type) {
     case "system":
@@ -1336,17 +1065,9 @@ const decodeWith = (memo0: ClaudeMemo): ChildTransport["decode"] => (frame, prev
   }
 }
 
-// ---------------------------------------------------------------------------
-// The transcript at rest: Claude Code's own session file, walked to its leaf.
-// ---------------------------------------------------------------------------
 
 type Line = Record<string, unknown>
 
-/** The active path: the chain from the leaf back to the root, in order —
- *  the file holds attachments and bookkeeping on the same chain, and they
- *  ride along without printing. A compaction boundary starts a new chain
- *  and names the old one as its logical parent: the turns it summarised
- *  stay on the transcript, the way pi keeps its compacted-away path. */
 const linePathTo = (lines: readonly Line[], leafId: string | undefined): Line[] => {
   if (leafId === undefined) return []
   const byId = new Map<string, Line>()
@@ -1381,9 +1102,6 @@ const itemOfLine = (line: Line, ended: Readonly<Record<string, ToolPart["state"]
   return words === undefined ? undefined : { role: words.role, parts: words.parts, ...stamp, detail: message }
 }
 
-/** The rows of a session file: the active path from its leaf — the last
- *  line carrying an id — or file order when the walk prints nothing. Tool
- *  calls carry how their results ended, wherever on the path those landed. */
 export const claudeTranscriptRowsOf = (lines: readonly unknown[]): { item: ConversationItem; cursor: string }[] => {
   const all = lines.filter(isRecord)
   let leaf: string | undefined
@@ -1413,11 +1131,7 @@ export const claudeTranscriptRowsOf = (lines: readonly unknown[]): { item: Conve
 
 const select = selectOf(claudeTranscriptRowsOf)
 
-// ---------------------------------------------------------------------------
 
-/** What the launch fixed that the wire does not say before a turn: the
- *  model (`claudeCode({ model })`, `--model`) and the effort
- *  (`claudeCode({ effort })`, `--effort`). */
 export type ClaudeLaunchFacts = { readonly model?: string; readonly effort?: string }
 
 /** Claude Code's transport, whole. Pure: the same frame and memo always
@@ -1435,8 +1149,6 @@ export const claudeCodeTransport = (launch: ClaudeLaunchFacts = {}): ChildTransp
 const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  /* No delivery modes: a message sent mid-turn is queued by the program
-     itself and runs when the turn ends. */
   modes: [],
   probe: [{ kind: "describe" as const }] as const,
   memo0,

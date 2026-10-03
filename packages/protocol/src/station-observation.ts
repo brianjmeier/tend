@@ -18,8 +18,6 @@ export type TendObservedStation = Readonly<Pick<TendBoardStation,
   readonly sessions: readonly TendObservedSession[]
 }
 
-/** Last received facts. Only connection="ready" means the stream is connected;
- * neither connection nor a frame is a claim about authored work completion. */
 export type TendObservedStations = {
   readonly connection: TendClientState["status"]
   readonly revision: number
@@ -32,7 +30,6 @@ const freezeFacts = <Value>(value: Value): Value => {
   return Object.freeze(value)
 }
 
-/** A public view receives facts, never opaque draws or the client itself. */
 export const observeStations = (state: TendClientState): TendObservedStations | undefined => {
   const snapshot = state.snapshot
   if (snapshot === undefined) return undefined

@@ -1,13 +1,3 @@
-/**
- * New worker drafts: a Worker started the moment the person asks for one,
- * before a word is typed. Its session is spawned unlisted and interactive —
- * no brief, the program waiting — and its roster entry is `provisional`, off
- * the rows. Otherwise it is an ordinary Worker: archive, restore and delete
- * treat it as they treat any. A draft the person steps away from rests — its
- * program stops, the session keeps its words — and stands again when its
- * screen is back. The person's first message lists it; discarding it, or
- * starting it over on another workspace, deletes it where it stands.
- */
 import { boundedDisplayName } from "./display-name";
 import { validGoal } from "./delegation-admission";
 import { quietly } from "./errors";
@@ -29,7 +19,6 @@ export interface DraftTend {
 }
 
 const isDraftEntry = (entry: RosterEntry): boolean => entry.provisional === true;
-/** A draft no one can come back to: its launch failed. */
 const isSpentDraft = (entry: RosterEntry): boolean => isDraftEntry(entry) && entry.launchFailure !== undefined;
 
 export const createWorkerDrafts = ({
@@ -37,7 +26,6 @@ export const createWorkerDrafts = ({
 	discardPending,
 }: {
 	roster: WorkerRoster;
-	/** The lifecycle's disposal of an entry that never became a session. */
 	discardPending(tend: DraftTend, slot: string): Promise<void>;
 }) => {
 	const draftOf = async (sessionId: string): Promise<RosterEntry | undefined> =>
@@ -46,9 +34,6 @@ export const createWorkerDrafts = ({
 	const sessionOf = (ctx: WorkerStation, entry: RosterEntry): WorkerSession | undefined =>
 		entry.sessionId === undefined ? undefined : ctx.sessions.find((session) => session.id === entry.sessionId);
 
-	/** New worker's way back to the newest draft still standing — its session
-	 *  on the board, or its launch under way: answered at once, its words
-	 *  where they were, while its program stands again behind the answer. */
 	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string } | undefined> => {
 		const drafts = (await roster.entries()).filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry)).reverse();
 		const entry = drafts.find((candidate) => candidate.sessionId === undefined || sessionOf(ctx, candidate) !== undefined);
@@ -63,22 +48,18 @@ export const createWorkerDrafts = ({
 		return entry === undefined || !isDraftEntry(entry) ? undefined : sessionOf(ctx, entry);
 	};
 
-	/** Stepped away from: the program stops, the session and its words stay. */
 	const rest = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
 		const session = await draftSessionOf(ctx, slot);
 		if (session === undefined || !session.alive) return;
 		await tend.sessions.rest(session.id);
 	};
 
-	/** Back on screen: the program stands again behind the words. */
 	const revive = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
 		const session = await draftSessionOf(ctx, slot);
 		if (session === undefined || session.alive) return;
 		await tend.sessions.revive(session.id);
 	};
 
-	/** Session and clone go through the lifecycle hook; the entry leaves whole, so
-	 *  a draft let go leaves nothing behind. */
 	const discard = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined || !isDraftEntry(entry)) return;
@@ -88,15 +69,11 @@ export const createWorkerDrafts = ({
 		await roster.mutate((entries) => ({ entries: entries.filter((candidate) => candidate.slot !== slot), result: undefined }));
 	};
 
-	/** The person's first word: the draft becomes the Worker that word asks
-	 *  for, listed under it. Answers false when the session is no draft. */
 	const lock = async (tend: DraftTend, sessionId: string, words: string): Promise<boolean> => {
 		const entry = await draftOf(sessionId);
 		if (entry === undefined) return false;
 		const goal = validGoal(words.trim() === "" ? DRAFT_GOAL : words.trim());
 		await tend.sessions.rename(sessionId, { displayName: boundedDisplayName(workerIdentity(entry.slot), goalTitle(goal)), subtitle: goal });
-		/* Shown before the entry stops being a draft, so no reap ever sees a
-		   listed-less session without its draft. */
 		await tend.sessions.show(sessionId);
 		await roster.patch(entry.slot, (held) => {
 			const { provisional: _, ...locked } = held;
@@ -105,9 +82,6 @@ export const createWorkerDrafts = ({
 		return true;
 	};
 
-	/** A draft whose launch failed is let go, and so is an unlisted session no
-	 *  draft owns — one a restart left behind mid-spawn; every other draft is
-	 *  the person's to send, archive or delete. */
 	const reap = async (tend: DraftTend, ctx: WorkerStation): Promise<void> => {
 		const unlisted = ctx.sessions.filter((session) => session.unlisted === true);
 		const standing = await roster.entries();

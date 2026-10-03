@@ -24,9 +24,6 @@ fn ndjson_request(path: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// The daemon's shape for a conversation session id, mirrored: opens
-/// alphanumeric, then up to 63 more of [A-Za-z0-9_-]. Anything else never
-/// reaches the socket.
 fn is_conversation_session_id(id: &str) -> bool {
     let mut bytes = id.bytes();
     let Some(first) = bytes.next() else {
@@ -128,8 +125,6 @@ fn response_head<R: Read>(
         }
     };
 
-    /* The stream pump's policy over the shared head: 200 with the NDJSON
-       media type, framed by a length, by chunks, or by the socket's end. */
     let head = http_head::parse_response_head(&received).map_err(|_| StreamFailure::Bridge)?;
     if head.status != 200 {
         return Err(StreamFailure::Bridge);
@@ -295,8 +290,6 @@ fn stream_ndjson(
             },
             &|| shutdown.load(Ordering::Acquire),
         );
-        // Deliberately omit socket paths, session IDs and payloads. A quiet EOF
-        // and a bridge failure used to collapse into the same retry banner.
         if !matches!(&outcome, Err(StreamFailure::Cancelled)) {
             eprintln!(
                 "[tend connection] transport=uds stream={} outcome={} elapsed_ms={} received_bytes={}",
@@ -326,9 +319,6 @@ pub fn stream_board(
     stream_ndjson(socket_path, BOARD_STREAM_PATH, channel, shutdown)
 }
 
-/// One conversation's stream (chat-surface S5): the same NDJSON forwarding
-/// as the board, on the session's route. The id is validated here so the
-/// renderer can never smuggle path bytes into the request line.
 pub fn stream_conversation(
     socket_path: &Path,
     session_id: &str,

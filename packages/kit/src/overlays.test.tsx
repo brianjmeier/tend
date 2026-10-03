@@ -1,10 +1,3 @@
-/**
- * A suggestion stands bottom-right with one press and its glyph, says what
- * it offers, and leaves by itself: the press runs it, the x dismisses it,
- * the clock dismisses it after its ttl — unless the pointer is over it. It
- * slides in and out, and a hairline along its foot drains over the stand,
- * holding still under the pointer.
- */
 
 import "../../renderer/test-support/test-dom"
 import { openMenu, setScreenWidth } from "../../renderer/test-support/test-dom"
@@ -26,8 +19,6 @@ afterEach(() => {
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
-/** A suggestion on a clock the test steps (kit clock.ts): its ttl and its
- *  slide out are the product's numbers on the injected timers. */
 const suggestionOf = (onPress: () => void, onDismiss: () => void) => {
   const { view, advance } = renderOnClock(
     <Suggestion action={{ label: "Draft all", icon: "git", onPress }} onDismiss={onDismiss}>
@@ -417,8 +408,6 @@ describe("a menu button", () => {
       fireEvent.click(trigger)
       await frame()
     })
-    /* A finger: the pointer lands on the row (what the dismiss hears, in
-       the capture phase) and the tap's click follows. */
     await act(async () => {
       fireEvent.pointerDown(view.getByRole("menuitemcheckbox"), { pointerType: "touch", isPrimary: true })
       fireEvent.click(view.getByRole("menuitemcheckbox"))

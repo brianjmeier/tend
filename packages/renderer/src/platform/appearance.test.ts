@@ -22,8 +22,6 @@ test("System follows media changes, explicit choices detach, and unmount dispose
     addEventListener: (_type: string, listener: () => void) => { listeners.add(listener) },
     removeEventListener: (_type: string, listener: () => void) => { listeners.delete(listener) },
   } as unknown as MediaQueryList
-  /* The hook reads this test's own list, handed in; the window is not
-     touched. */
   const systemQuery = () => query
   const change = (dark: boolean) => act(() => {
     matches = dark

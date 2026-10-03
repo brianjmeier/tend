@@ -1,9 +1,3 @@
-/**
- * The rail, peeking (⌘B): the pointer resting on the folded column draws
- * the full column over it, fixed — the rail keeps its place in the row, so
- * the stage never moves for a look at a name. The peek is the shell's own
- * state, forgotten when the window closes.
- */
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"

@@ -1,4 +1,3 @@
-// station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s. DAY-06: the agents in Day's flows note friction by their own judgment, Day's facts attached as evidence; the assistant may propose a retrospective on one station's friction, which Brian takes into a `retrospect` request to the Retrospective — his undo of that Take, confirmed first, asks it to stop the run and archive it; any of them may stage a fix behind Brian's Allow, and what the Retrospective found stands under the station it is about.
 
 import { dirname, join } from "node:path"
 
@@ -90,7 +89,6 @@ import { refinementStation } from "./refinement-station"
 
 export type DayDraw = DayDrawLike
 
-/** A session as a station's props carry it, with its conversation. */
 type StationSessions = ActionProps["sessions"]
 
 const ASSISTANT_AUTHOR: FlowAuthor = { who: "Day's assistant", talk: "Talk to Day's assistant" }
@@ -102,7 +100,6 @@ const PROPOSED = "Proposed to Brian. He agrees it, edits it or dismisses it on D
 const ASSISTANT_PROPOSED = "Proposed to Brian on the Day page; he takes it or drops it. Read the day again to see what he did."
 const GOAL_PROPOSED = "Suggested to Brian on Day. The Goal and its ticket stay suggestions until Brian chooses what to do."
 
-/** What an act left: the day after it, the blocks it cut into the day and the ones it took out. */
 type Done = { state: State; cut: Block[]; dropped: Block[]; moved?: Block[] }
 
 const outOfTheDay = (moved: Moved): Done => ({ ...moved, cut: [] })
@@ -112,19 +109,14 @@ const withinDay = (state: State): Done => ({ state, cut: [], dropped: [] })
 const isBlock = (state: State, id: string): boolean => state.blocks.some((block) => block.id === id)
 const isRow = (state: State, id: string): boolean => state.later.some((row) => row.id === id)
 
-/** A press that reads the same on a block and on a row of Later: the block's act, else the row's. */
 const onEither = (id: string, onBlock: (state: State, at: Instant) => Moved, onRow: (state: State, at: Instant) => State) => (state: State, at: Instant): Done => {
   if (isBlock(state, id)) return outOfTheDay(onBlock(state, at))
   if (isRow(state, id)) return withinDay(onRow(state, at))
   throw new Error(`There is no block or row ${id}.`)
 }
 
-/** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
 export type DayNames = { read: () => Promise<Items> }
-/** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
 export type DayReport = { isWired: boolean; evening: (day: PlanningDay) => Promise<void> }
-/** A real sweep owns the interpretation of transcripts and returns words and
- * proposals. Its `run.key` must resolve to the same sweep session on retry. */
 export type DayReportSweep = { run: (input: { tend: Tend<DayDraw>; run: ReportRun; inputs: ReportInputs; sessions: readonly SessionSummary[]; onSession: (id: string) => Promise<void> }) => Promise<{ sessionId: string; recap: string; changes: readonly ProposedBacklogChange[] }> }
 
 const NO_WORKERS: DayWorkerFeed = { status: "missing", at: null, workers: [] }
@@ -132,12 +124,8 @@ const NO_WORKERS: DayWorkerFeed = { status: "missing", at: null, workers: [] }
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
 
 
-/** Day's authored integrations and replaceable test ports. A station author
- * may pass any DayCalendar here instead of configuring the gog example. */
 export type DaySeams = {
-  /** The instant; the station root binds the wall clock. */
   now: () => Instant
-  /** Where every state root Day keeps or reads stands; the station root binds `process.env`. */
   environment: Readonly<Record<string, string | undefined>>
   newId: () => string
   newGoalId: () => string
@@ -146,26 +134,18 @@ export type DaySeams = {
   seats?: () => Promise<readonly Seat[]>
   workerFeed?: () => Promise<DayWorkerFeed>
   calendarFor?: (tend: Tend<DayDraw>) => DayCalendar
-  /** Defaults to read-only. Only authored station code may opt into writes. */
   calendarMode?: "read-only" | "read-write"
   settingsSchema?: SettingsSchema
   report?: DayReport
   sweep?: DayReportSweep
-  /** A wait Day's timers (a prompt's expiry, the next block, Wrap up, the night's end) are armed on; the station root binds the wall clock's. */
   sleep: (ms: number) => ManagedWork<void>
-  /** Day's standing assistant (Q1). Off unless the station asks for it: it needs an agent on Day's machine. */
   assistant?: boolean
-  /** What PRs published of its pull requests (slice 7). */
   prItems?: () => Promise<PrFeed>
-  /** How long the gate's checker may take before the call is refused; inside the daemon's 120 s review bound. */
   reviewBudgetMs?: number
-  /** What Backlog published of its refinement prep (DAY-03). */
   refinement?: () => Promise<Refinement>
-  /** DAY-06: what the Retrospective published of its runs on friction. */
   retrospects?: () => Promise<Retrospects>
 }
 
-/** The kinds Day asks the publisher; it reads no request of its own. */
 const ASKS: readonly string[] = [RESOLVE_NAME, FILE_TICKET]
 
 export const createDayStation = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams) => {
@@ -201,9 +181,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const retrospectiveId = profile.state.stationId("retrospective")
   const retrospects = seams.retrospects ?? (() => readRetrospects(join(defaultRosterRoot(environment, profile.state.namespace("retrospective")), RETROSPECTS_FILE)))
   const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(environment, profile.state.namespace("prs")), now()))
-  /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
   const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
-  /* The backlog refinement (DAY-03): the meeting by Day's title setting, Backlog's prep as it publishes it, what Day asked of it, and the presenting agent's action points filed as Later proposals. */
   const refinement = refinementStation({
     backlogId, title: settings.refinementMeeting, asksPath: join(dirname(settings.statePath), "day.refinement.json"), now, clock,
     feed: seams.refinement ?? (() => readRefinement(refinementPath(environment, backlogId))),
@@ -235,8 +213,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     noteFriction: async ({ by, ...note }) => { await friction.note(note, by, []) },
   })
   const reportWords: Record<ReportTrigger, string> = { "wrap-up": "Wrap up report", morning: "08:00 report", standup: "Standup report", "on-demand": "On-demand report" }
-  /** A finished report and its Log line live in separate durable files. A
-   * restart repairs the line if it stopped between those two saves. */
   const recordFinishedReportLogs = async (book: ReportBook): Promise<void> => {
     const state = await store.load()
     const missing = book.runs.filter((run) => run.status === "finished" && !state.log.some((line) =>
@@ -313,8 +289,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     }
     await store.save(next)
   }
-  /** Read-only mode retires old intents before any provider call. A separately
-   * reviewed write-mode connector owns idempotent replay. */
   const drainCalendar = async (tend: Tend<DayDraw>): Promise<void> => {
     if (!calendarWritable) {
       const state = await store.load()
@@ -360,10 +334,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await store.save(next)
     await drainCalendar(tend)
   }
-  /** The sessions Day's props last carried: which of its doubles, checkers and assistant stand, for a draw made outside the loop. */
   let lastSessions: StationSessions = []
   const seeSessions = (sessions: StationSessions): void => { lastSessions = sessions }
-  /** Needs you as Day last drew it: what Dismiss and Snooze are checked against. */
   let lastNeeds: DrawnNeedsYou = NO_NEEDS
   const standingNeed = (id: string): DrawnNeed => {
     const need = needIn(lastNeeds, id)
@@ -382,19 +354,16 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const applies = (await quietly(readReportApplyBook(reportRoot))) ?? EMPTY_REPORT_APPLY_BOOK
     return { drafts: book.drafts, runs: book.runs, sent: new Set(applies.applies.map((apply) => `${apply.reportId}:${apply.revision}`)) }
   }
-  /** The assistant while its chat puts a question to Brian. */
   const assistantAsking = (sessions: StationSessions): AssistantAsking => {
     const session = sessions.find((each) => isAssistantSession(each) && each.alive && (each.conversation?.question ?? "") !== "")
     if (session === undefined) return null
     return { sessionId: session.id, question: session.conversation!.question!, at: session.lastActiveAt === undefined ? now() : Date.parse(session.lastActiveAt) }
   }
-  /** Every running station's agent-callable actions, as the loop last read them (DAY-05). */
   let listings: readonly StationActionListing[] = []
   const readListings = async (tend: Tend<DayDraw>): Promise<readonly StationActionListing[]> => {
     listings = await tend.stations.actions()
     return listings
   }
-  /** The asks record as the page draws it: an unreadable one costs the rows this draw, never the page. */
   const openAsksOrNone = (): Ask[] => {
     try {
       return asksRecord({ path: asksPath(environment), now: () => new Date(now()).toISOString() }).openAsks()
@@ -402,19 +371,16 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       return []
     }
   }
-  /** DAY-06: Needs you groups a row under the station it is about — the four Day reads by name, the Retrospective, and any other running station by the title it lists. */
   const needStationOf = (id: string): DrawnNeedStation => {
     const known = [...Object.values(needStations()), { id: retrospectiveId, title: "Retrospective", icon: "clock" as const }].find((station) => station.id === id)
     return known ?? { id, title: listings.find((listing) => listing.station === id)?.stationTitle ?? id, icon: "shapes" }
   }
-  /** Who in Day's flows staged a station change, by session: the assistant, a double, a friction run of the Retrospective's (DAY-06: any agent in a flow may propose a fix). */
   const flowAuthors = async (state: State): Promise<ReadonlyMap<string, FlowAuthor>> => {
     const standing = assistantOn ? standingAssistant(lastSessions, state.assistant, now()) : null
     const doublesNow = lastSessions.filter(isDoubleSession).map((session) => [session.id, DOUBLE_AUTHOR] as const)
     const runs = [...await friction.runSessions()].map((session) => [session, RETROSPECTIVE_AUTHOR] as const)
     return new Map([...runs, ...doublesNow, ...(standing === null ? [] : [[standing.id, ASSISTANT_AUTHOR] as const])])
   }
-  /** The station changes agents in Day's flows staged, still waiting on Brian's Allow, from the asks record Workers keeps — each under the station it changes. */
   const replacementAsks = async (state: State): Promise<ReplacementAsk[]> => {
     const authors = await flowAuthors(state)
     return openAsksOrNone().flatMap((ask) => {
@@ -456,7 +422,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       needsYou,
       knows: knowsOf({ state, items: ports.items, prs, now: at }) })
   }
-  /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
     const workers = await currentWorkers()
     const state = await store.load()
@@ -464,14 +429,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (advanced.state !== state) await store.save(advanced.state)
     return workers
   })
-  /** One change over the store in its turn, saved only when it changed the day. */
   const changing = (change: (state: State) => Promise<State> | State): Promise<void> => inTurn(async () => {
     const state = await store.load()
     const changed = await change(state)
     if (changed !== state) await store.save(changed)
   })
   const migrateGoals = (): Promise<void> => changing(async (state) => migrateLegacyGoals(state, await names.read()))
-  /** Wrap up in its turn: the day after it saved, what it took out of the day told to the calendar, the evening report triggered, the day drawn again. */
   const wrappingUp = async (tend: Tend<DayDraw>, at: Instant): Promise<void> => {
     const state = await store.load()
     noPendingCalendarStep(state)
@@ -508,8 +471,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const at = now()
     const state = await store.load()
     if (action.kind === "take-over-now") noPendingCalendarStep(state)
-    // An elapsed countdown during a pending undo becomes the ordinary
-    // missed-countdown prompt; it must not add an AFK act ahead of the step.
     const heldExpiry = action.kind === "expire" && state.calendarOutbox.step !== null
     const step = stepCalendar(state.calendar, { now: at, afkOn: isAfkOn(state.afk), ...(heldExpiry ? {} : { action }) })
     if (action.kind === "take-over-now" && step.requestAfkOn === undefined) throw new Error("That meeting is no longer available for Take over.")
@@ -564,7 +525,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       () => undefined,
     )
   }
-  /** A reconnect only ticks: it never manufactures a consent timer from an elapsed deadline. */
   type CalendarSnapshot = Awaited<ReturnType<NonNullable<DayCalendar["meetings"]>>>
   let calendarSelectionEpoch = 0
   const sameCalendarSelection = (left: readonly string[], right: readonly string[]): boolean =>
@@ -608,7 +568,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await armNextMeetingStart(tend)
   }
   let armedFor: Instant = 0
-  /** Today's Wrap up time as an instant, waited on as managed work so the activation's end lets it go; armed once, and none once the time has passed. */
   const armWrapUp = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): void => {
     const at = now()
     const due = clock.timerAt(clock.dayOf(at), settings.wrapUp)
@@ -616,11 +575,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     armedFor = due
     void tend.manage(() => sleep(due - at)).then(() => quietly(wrapUpIfDue(tend, sessions)), () => undefined)
   }
-  /** What Day asked the publisher, as this pass's props carry it. */
   const askedOf = (pass: RequestPass): StationRequest[] => pass.ctx.asked.filter((request) => request.to === backlogId && ASKS.includes(request.kind))
-  /* The old queue's carry-over: the same pass never asks again for a block the old queue already asked about. */
   const carryOld = carriedEachPass(dayId, () => legacyQueue(backlogId, legacyRequestsRoot(environment)), ASKS)
-  /** One tick's hearing: the publisher's answers make the state they made, saved, and each answered request is forgotten — but a file-ticket answer its row has not read yet, which the next press on that row reads back. Answers the requests still to open: every resolving block not asked yet. */
   const heard = (pass: RequestPass): Promise<Opening[]> => inTurn(async () => {
     const mine = askedOf(pass)
     const asked: Asked = new Map(mine.map((request) => [request.id, request.outcome]))
@@ -639,9 +595,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     for (const request of answered) if (!kept(request)) await pass.tend.requests.forget({ id: request.id })
     return resolved.open
   })
-  /** The apply journal owns the exact saved revision. An answer is durable in
-   * Day before its daemon request is forgotten; a missing request is reopened
-   * with the same id and bytes after restart. */
   const hearReportApplies = (pass: RequestPass): Promise<void> => inTurn(async () => {
     let journal = await readReportApplyBook(reportRoot)
     for (const apply of pendingReportApplies(journal)) {
@@ -666,14 +619,11 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     for (const request of open) {
       try { await pass.tend.requests.open({ to: backlogId, ...request }) }
       catch (error) {
-        // A source station may be installed after Day. The unresolved name
-        // stays in the store and this same request is retried next tick.
         if (messageOf(error).startsWith(`No station ${backlogId} on this daemon;`)) return
         throw error
       }
     }
   }
-  /** One tick's reading of Workers' answers for each block's worker: the state they made saved, each answered request forgotten, then each request Workers never got asked again — one Workers cannot take refuses its stamp. */
   const hearStarts = (pass: RequestPass) => inTurn(async () => {
     const state = await store.load()
     const items = await names.read()
@@ -689,7 +639,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     }
   })
   const askedOfKind = (pass: RequestPass, to: string, kind: string): StationRequest[] => pass.ctx.asked.filter((request) => request.to === to && request.kind === kind)
-  /** One tick's reading of what Day asked other stations beside names and workers: Backlog's specs, PRs' lands and Workers' tidies — each answer saved in Day, then its request forgotten. */
   const hearOtherAsks = (pass: RequestPass): Promise<void> => inTurn(async () => {
     const at = now()
     const outcomes = (to: string, kind: string) => new Map(askedOfKind(pass, to, kind).map((request) => [request.id, request.outcome]))
@@ -707,29 +656,22 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await store.save({ ...lands.state, log: [...lands.state.log, ...tidied, ...doubleWithdraws.lines.map((words) => lineOf(at, words))] })
     for (const id of heard) await pass.tend.requests.forget({ id })
   })
-  /** Ruling 3: each land Day asked for that PRs now publishes ended is kept with its end and logged; the corner raises it. */
   const observeLands = () => changing(async (state) => endedLands(state, await currentPrs(), now()).state)
-  /** Snoozes that ran out come back to Needs you, logged. */
   const logging = (words: string): Promise<void> => changing((state) => ({ ...state, log: [...state.log, lineOf(now(), words)] }))
-  /* DAY-04: a meeting that ended is a suggestion; on Brian's yes, or by the per-meeting setting, Workers starts a reader Day asked for. */
   const meetings = meetingTranscripts({
     path: join(dirname(settings.statePath), "day.meetings.json"), ids: { day: dayId, backlog: backlogId, workers: workersId }, now, clock, delegated, seats: proposalSeats, log: logging,
   })
-  /* DAY-06: friction the agents in Day's flows notice, and the retrospectives the assistant proposes on it — asked of the Retrospective only on Brian's Take. */
   const friction = dayFriction({
     path: join(dirname(settings.statePath), "day.friction.json"), ids: { day: dayId, retrospective: retrospectiveId }, now, newId: () => `fr-${ids()}`,
     retrospects: async () => (await quietly(retrospects())) ?? NO_RETROSPECTS, stationOf: (id) => needStationOf(id), log: logging,
   })
-  /** The facts Day offers as friction's evidence: its Log of the last day, and what its doubles and assistant did under their grants. */
   const frictionFacts = async (tend: Tend<DayDraw>) => {
     const state = await store.load()
     const record = await doubles.recordFor(tend, state, await currentWorkers())
     return factsOf([...state.log, ...record.log], now())
   }
   const wakeNeeds = () => changing((state) => wakeSnoozes(state, now()))
-  /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
   const listClosures = () => changing((state) => closedState(state, now()))
-  /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers is asked again on the tick. */
   const askWorkers = async (tend: Tend<DayDraw>, ctx: ActionProps, ask: StartAsk, cut: readonly Block[] = []): Promise<Record<string, never>> => {
     if (cut.length > 0) noPendingCalendarStep(await store.load())
     await saveWithCalendar(tend, ask.state, cut.map((block) => ({ kind: "blockCut", block })), now())
@@ -744,7 +686,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       await drawn(tend)
       return {}
     })
-  /** v23: Night ends itself at its hour, read again on every tick and by its timer, so a restart past the hour still ends it — at the hour, not at the restart. */
   const endNightIfDue = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     const ended = await inTurn(async () => {
       const state = await store.load()
@@ -754,7 +695,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     })
     if (ended) await doubles.handOver(tend, sessions)
   }
-  /** Q7: every item on tonight's list not yet started this night, asked of Workers in one pass — each once per night, the stamp saved before its request opens; a request that never reached Workers is asked again by hearStarts under the same id. */
   const startTonight = (pass: RequestPass & { tend: Tend<DayDraw> }): Promise<void> => inTurn(async () => {
     const state = await store.load()
     if (!isNightOn(state.night)) return
@@ -773,7 +713,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     armedNight = until
     void tend.manage(() => sleep(Math.max(0, until - now()))).then(() => quietly(endNightIfDue(tend, sessions).then(() => drawn(tend))), () => undefined)
   }
-  /** The morning's "last night": Night's own record, the doubles' calls verified against the grant ledger for its AFK epoch, and what PRs published; none when there was no night, or when a source will not read. */
   const lastNightLines = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<string[]> => {
     const window = lastNightOf(state.night, now())
     if (window === null) return []
@@ -783,7 +722,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     }
     return (await quietly(read())) ?? []
   }
-  /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
   const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
     const state = await store.load()
     noPendingCalendarStep(state)
@@ -798,14 +736,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await drawn(tend)
     return {}
   })
-  /** A press that asks another station: the request opened first, then the day with it asked saved and drawn again. */
   const asking = async (tend: Tend<DayDraw>, to: string, asked: { state: State; request: Opening | null }): Promise<Record<string, never>> => {
     if (asked.request !== null) await tend.requests.open({ to, ...asked.request })
     await store.save(asked.state)
     await drawn(tend)
     return {}
   }
-  /** Brian's Take: the requests it asks of Backlog opened first — a spec (ruling 11) — then the day after it saved, what it cut told to the calendar, the day drawn again. */
   const taking = (tend: Tend<DayDraw>, take: (state: State, at: Instant) => { state: State; cut: Block[]; asks: Opening[] }): Promise<Record<string, never>> => inTurn(async () => {
     const state = await store.load()
     noPendingCalendarStep(state)
@@ -816,7 +752,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await drawn(tend)
     return {}
   })
-  /** Needs-you rulings: a step over a Take outside the blocks may not land — a spec is not filed again by redo, nor a blocker removed again; a thing on tonight's list whose worker started stays. */
   const outsideRefusalOf = (state: State, walked: Step): string => {
     const { specs, tonight } = walked.entry
     if (walked.direction === "redo" && specs !== undefined && specs.after.length > 0) return "A spec is not filed again by redo: take it again from Needs you."
@@ -825,17 +760,14 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (walked.direction === "undo" && tonight !== undefined && tonight.after.some((item) => isStartedTonight(state.night, keyOf(item.ref)))) return STARTED_TONIGHT
     return ""
   }
-  /** What Day asks Backlog to withdraw, each once: the specs a step took back that name a ticket and are not asked yet. */
   const openWithdraws = async (tend: Tend<DayDraw>, asked: readonly StationRequest[]): Promise<void> => {
     const openings = withdrawOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
-  /** What Day asks Backlog of the blockers it holds, each once: an unblock not answered yet, a reblock a step asked (unblock.ts). */
   const openUnblocks = async (tend: Tend<DayDraw>, asked: readonly StationRequest[]): Promise<void> => {
     const openings = unblockOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
-  /** A step walked, and — Brian, 2026-10-01 — each retrospective whose Take it took back asked to stop once the step landed, outside the store's turn since that ask logs. */
   const step = async (tend: Tend<DayDraw>, direction: Direction, isConfirmed: boolean): Promise<Record<string, never>> => {
     const undone = await walkStep(tend, direction, isConfirmed)
     for (const take of undone) await friction.stop(tend.requests, take.id)
@@ -887,7 +819,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const assistantOn = seams.assistant === true
   const assistantMemory = assistantMemoryAt(reportRoot)
   const inAssistantTurn = inSeries()
-  /** The one assistant, found by its ref or spawned with its brief; a spawn is one at a time, so two presses never make two. */
   const ensureAssistant = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> =>
     inAssistantTurn(() => standingOrSpawned(tend, sessions))
   const standingOrSpawned = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> => {
@@ -897,7 +828,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       if (!standing.alive) await tend.sessions.revive(standing.id)
       return standing.id
     }
-    /* Brian, 2026-10-01: the assistant works in the main checkout, a Day setting. */
     const checkout = settings.assistantCheckout.trim()
     const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { skills: { [ASSISTANT_SKILL]: assistantSkillOf(dayId, workersId, backlogId) }, ...(checkout === "" ? {} : { cwd: checkout }) } })
     await inTurn(async () => {
@@ -907,7 +837,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     })
     return spawned.id
   }
-  /** Ruling 15: the assistant reads every worker in the feed across as many grants as that takes, each chunk's grant following its set — a fresh epoch minted, the old one revoked — the plan saved before anything is minted, so a retry after a crash mints the same ones. */
   const observeAssistant = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
     if (!assistantOn) return
     const plan = await inTurn(async () => {
@@ -927,7 +856,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       })
     }
   }
-  /** DAY-05: what Brian ticked for the assistant, with Workers' replacement verbs, rides one reviewed grant that follows the ticks — the next epoch saved before it is minted, the one it replaces revoked. */
   const observeReach = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     const plan = await inTurn(async () => {
       const state = await store.load()
@@ -948,7 +876,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       await store.save({ ...state, assistant: { ...state.assistant, reach: { ...reach, grant: { ...reach.grant, isMinted: true } } } })
     })
   }
-  /** Q4, plan B8: once the 08:00 report stands, the assistant is asked — once per planning day, the mark and the send's request id both keyed by it — to plan today and file a cut. */
   const planTheMorning = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], draft: ReportDraft | null): Promise<void> => {
     if (draft === null) return
     await askAssistantOnce(tend, sessions, { rule: MORNING_PLAN_RULE, requestId: "day-assistant-plan", said: "Day's assistant asked to plan today" },
@@ -958,10 +885,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         return morningPlanOf(day, draft.id, await lastNightLines(tend, state, workers), heldNightItemsOf(state, now(), workBySlotOf(workers), askBySlotOf(workers)))
       })
   }
-  /** Slice 6: once Wrap up ran, the assistant is asked — once per planning day — to go through what the day leaves open and propose closing it. */
   const tidyAfterWrapUp = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> =>
     askAssistantOnce(tend, sessions, { rule: WRAP_UP_TIDY_RULE, requestId: "day-assistant-tidy", said: "Day's assistant asked to close the day" }, async (day) => wrapUpTidyOf(day))
-  /** A prompt the assistant gets once per planning day: the mark and the send's request id both keyed by the day, the mark saved and logged once it is sent. */
   const askAssistantOnce = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], ask: { rule: string; requestId: string; said: string }, bodyOf: (day: PlanningDay) => Promise<string>): Promise<void> => {
     if (!assistantOn) return
     const day = clock.dayOf(now())
@@ -979,16 +904,13 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const onlyTheAssistant = (ctx: ActionProps): void => {
     if (!isAssistantCaller(ctx.caller, ctx.sessions)) throw new Error(ONLY_THE_ASSISTANT)
   }
-  /** DAY-04: a meeting's reader Day asked Workers for reads the day and proposes as the assistant does; Brian takes each. */
   const isAssistantSide = async (ctx: ActionProps): Promise<boolean> =>
     isAssistantCaller(ctx.caller, ctx.sessions) || (ctx.caller.kind === "agent" && await meetings.isReader(ctx.caller.sessionId))
   const onlyTheAssistantSide = async (ctx: ActionProps): Promise<void> => {
     if (!(await isAssistantSide(ctx))) throw new Error(ONLY_THE_ASSISTANT)
   }
-  /** DAY-06: a double notes friction and reads Day's facts as a session; its fixes ride a grant of their own. */
   const flowScopesOf = (session: { refs?: readonly { kind: string }[] }): { resources: string[]; operations: string[] }[] =>
     isDoubleSession(session) ? [{ operations: [`actions.${dayId}.noteFriction`, `actions.${dayId}.frictionFacts`], resources: ["@action"] }] : []
-  /** DAY-06 (Brian: any agent in a flow may propose a fix): each double holds Workers' replacement verbs under an unreviewed grant of its own — a change it stages lands only on Brian's Allow, so no checker stands between. An exact mint again is the same grant. */
   const grantedFixes = new Set<string>()
   const grantDoublesTheirFixes = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     const fresh = sessions.filter((session) => session.alive && isDoubleSession(session) && !grantedFixes.has(session.id))
@@ -997,7 +919,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       grantedFixes.add(double.id)
     }
   }
-  /** DAY-06: who may note friction here — Brian, and any agent in Day's flows: the assistant, a meeting's reader, a double, a Worker Day started for a block or a night. A checker's note comes through its reviewer, Day's own code. */
   const isDouble = (ctx: ActionProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && isDoubleSession(session))
   const isDayStartedWorker = async (sessionId: string): Promise<boolean> => {
     const seat = (await seats()).find((entry) => entry.sessionId === sessionId)
@@ -1011,7 +932,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   }
   const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${ids()}`, repositories })
   const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at, repositories, rail: railOf(clock, clock.dayOf(at), settings.hours) })
-  /** An assistant's proposal filed in its turn and drawn: what it proposed, and what it answers the assistant. */
   const proposing = async <T>(tend: Tend<DayDraw>, ctx: ActionProps, file: (state: State, ports: FilingPorts) => { state: State } & T): Promise<T & { proposed: string }> => {
     await onlyTheAssistantSide(ctx)
     return inTurn(async () => {
@@ -1028,18 +948,15 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     icon: "sun",
     settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
     machine: profile.execution.machine(sweep !== undefined || assistantOn),
-    /* The gate (Brian, 2026-09-30): every grant Day mints a double carries review "issuer", so each call it makes under one is judged here before it runs. */
     grantReview: {
       review: async (tend, request, ctx) => {
         const state = await store.load()
         const isReach = isWithinReach(reachOf(state.assistant), workersId, { epoch: request.grant.epoch, operation: request.call.operation })
         if (!isReach) return doubles.review(tend, request, ctx.sessions)
-        /* DAY-05 answer 3: an act that reaches outside Tend or deletes still passes the assistant's standing checker; checkers are only for the doubles and the assistant. */
         const known = (await quietly(readListings(tend))) ?? listings
         return isJudgedAct(known, request.call.operation) ? doubles.reviewAct(tend, request, ctx.sessions) : { allow: true }
       },
     },
-    /* The assistant reaches Day's own verbs and, by mail, exactly the workers in the feed; every other session Day owns — doubles, sweeps, checkers — declares nothing here and holds only what Day mints it. */
     sessionCapabilities: {
       forSession: (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, backlogId) : flowScopesOf(session)),
     },
@@ -1049,9 +966,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         seeSessions(ctx.sessions)
         await migrateGoals()
         await inTurn(() => drainCalendar(tend))
-        /* What Day asked on the old on-disk queue is re-opened through the
-           verb, answered ones included (SDK-08 carry-over); the rest of the
-           pass reads it among what Day asked. */
         const pass: RequestPass = { tend, ctx: await carryOld(tend, ctx) }
         const open = await heard(pass)
         await quietly(hearReportApplies(pass))
@@ -1082,7 +996,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await wrapUpIfDue(tend, ctx.sessions)
         armWrapUp(tend, ctx.sessions)
         await drawn(tend, workers)
-        /* Day reads only Backlog's action points: any other request addressed to it is refused, saying so. */
         await quietly(refuseUnread(pass, refinement.reads, "Day"))
         await ask(pass, open)
       },
@@ -1183,7 +1096,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           if (queued.book !== journal) await saveReportApplyBook(reportRoot, queued.book)
           if (queued.apply.state === "pending") {
             try { await tend.requests.open({ to: backlogId, id: queued.apply.applyId, kind: APPLY_REPORT, input: queued.apply.input }) }
-            catch { /* The saved request is retried by Day's next tick with this same id. */ }
+            catch {  }
           }
           return { apply: queued.apply }
         }),

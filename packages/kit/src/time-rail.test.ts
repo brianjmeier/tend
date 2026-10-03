@@ -5,13 +5,9 @@ import { RAIL_HOUR_PX, railHeightOf, railOffsetOf, railSpanOf, type RailBounds }
 const HOUR = 60 * 60 * 1000
 const utc = (iso: string): number => Date.parse(iso)
 
-/** Europe/Madrid, 23 September 2026: an ordinary day, as Day's boundsOf gives it. */
 const ORDINARY: RailBounds = { start: utc("2026-09-22T22:00:00Z"), end: utc("2026-09-23T22:00:00Z"), hours: 24 }
-/** The spring-forward day: 02:00 never happens, the day has 23 hours. */
 const SHORT: RailBounds = { start: utc("2026-03-28T23:00:00Z"), end: utc("2026-03-29T22:00:00Z"), hours: 23 }
-/** The fall-back day: 02:00 happens twice, the day has 25 hours. */
 const LONG: RailBounds = { start: utc("2026-10-24T22:00:00Z"), end: utc("2026-10-25T23:00:00Z"), hours: 25 }
-/** A working-hours rail, 08:00 – 16:00 on the ordinary day. */
 const WORKING: RailBounds = { start: utc("2026-09-23T06:00:00Z"), end: utc("2026-09-23T14:00:00Z"), hours: 8 }
 
 describe("an instant's offset on the rail is its elapsed time from the rail's start", () => {

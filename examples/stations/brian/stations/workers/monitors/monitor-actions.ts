@@ -17,12 +17,6 @@ import {
 } from "../lib/worker-monitors";
 import type { RosterEntry, WorkerRoster } from "../lib/worker-roster";
 
-/**
- * The four monitor actions' decisions (docs/worker-monitors.md), apart from
- * the wire so they are tested without a station: who may add (a rostered
- * Worker, for itself), the gate an add passes (bounds, compile, dry run),
- * and whose monitor a caller may touch (its own; the user, any).
- */
 
 export type AddMonitorInput = {
 	name: string;
@@ -34,7 +28,6 @@ export type AddMonitorInput = {
 
 export type AddMonitorResult = { monitorId: string; name: string; first: MonitorReport };
 
-/** A record as an action answers it: without its source unless asked. */
 export type MonitorView = Omit<MonitorRecord, "source"> & { source?: string };
 
 export const ONLY_ROSTERED = "Only a rostered Worker can add a monitor.";
@@ -45,8 +38,6 @@ export interface MonitorActions {
 	list(input: { workerId?: string; includeSource?: boolean }, caller: Caller): Promise<{ monitors: MonitorView[] }>;
 	set(input: { monitorId: string; enabled: boolean }, caller: Caller): Promise<MonitorView>;
 	remove(input: { monitorId: string }, caller: Caller): Promise<{ removed: string }>;
-	/** A dismissed Worker's monitors go with it: the session's slot, read
-	 *  off the roster before the entry archives, loses every monitor. */
 	dismissed(sessionId: string): Promise<void>;
 }
 
@@ -85,12 +76,10 @@ export const createMonitorActions = ({
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runner: Pick<MonitorRunner, "attempt">;
-	/** The instant as an ISO stamp: when a monitor was added or changed. */
 	now: () => string;
 	createId?: () => string;
 	compile?: (source: string) => MonitorChecker;
 }): MonitorActions => {
-	/** The calling agent's live roster entry, or undefined for the user. */
 	const entryOf = async (caller: Caller, refusal: string): Promise<RosterEntry | undefined> => {
 		if (caller.kind === "user") return undefined;
 		const entry = (await roster.entries()).find(
@@ -100,7 +89,6 @@ export const createMonitorActions = ({
 		return entry;
 	};
 
-	/** One monitor the caller may touch: any for the user, its own for a Worker. */
 	const owned = async (monitorId: string, caller: Caller): Promise<MonitorRecord> => {
 		const entry = await entryOf(caller, "Only a rostered Worker can touch a monitor.");
 		const record = (await store.list()).find((candidate) => candidate.id === monitorId);
@@ -119,7 +107,6 @@ export const createMonitorActions = ({
 			const refusal = refusalToAdd(await store.list(), entry.slot, name);
 			if (refusal !== null) throw new Error(refusal);
 			const checker = compile(input.source);
-			/* The dry run: broken code is refused here, never stored. */
 			const first = await runner.attempt(tend, checker, {
 				timeoutMs: timeoutSeconds * 1_000,
 				previous: undefined,

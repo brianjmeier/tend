@@ -1,9 +1,4 @@
 import { createDaemonRuntime } from "../daemon/src/runtime/daemon-runtime"
-/**
- * Accountless machine enrollment through an already-authenticated legacy
- * home. These are public-boundary tests: real HTTP, WebSockets, relay
- * routing, and the durable fence interface all participate.
- */
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"

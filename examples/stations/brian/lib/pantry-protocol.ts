@@ -1,9 +1,3 @@
-// pantry-protocol.ts — what Workers and the Pantry station say to each other
-// over Tend's durable requests (tend.requests, SDK-08). Workers asks Pantry
-// for a database on a Worker's behalf (`lease`), gives it back (`release`),
-// and says which holders still stand (`renew`); Pantry asks Workers to point
-// the Worker's clone at the database it granted (`configure`). Tend carries
-// these and reads none of them. Both stations import this one file.
 
 import { isRecord } from "./decode";
 
@@ -14,32 +8,24 @@ export const DATABASE_CONFIGURE = "configure";
 
 export type LeaseMode = "shared" | "isolated";
 
-/** Who holds a lease: the session the database is for, and the station that asked for it. */
 export type Holder = { station: string; sessionId: string };
 
-/** A database for one holder, built from the `supabase/` directory at `source`. */
 export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; holder: Holder };
 
-/** How a clone reaches the database Pantry granted. */
 export type DatabaseConnect = { apiUrl: string; dbUrl: string; anonKey: string; serviceRoleKey: string };
 
-/** What the holder's station wrote into its clone. */
 export type Configured = { file: string; keys: string[] };
 
-/** Pantry's answer to a lease: the database, and what Workers wrote for it. */
 export type Leased = { lease: string; instance: string; mode: LeaseMode; connect: DatabaseConnect; configured: Configured };
 
 export type ReleaseAsk = { holder: string } | { lease: string };
 export type Released = { released: string[] };
 
-/** The holders still standing; a lease whose holder is not named is not renewed. */
 export type RenewAsk = { holders: string[] };
-/** The leases a renew kept; any other lease of the holders it named is gone or going. */
 export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; holder: Holder; connect: DatabaseConnect };
 
-/** One lease request per holder and mode: asking again keeps the place in the queue. */
 export const leaseRequestId = (mode: LeaseMode, sessionId: string): string => `lease-${mode}-${sessionId}`;
 
 export const configureRequestId = (lease: string): string => `configure-${lease}`;

@@ -1,8 +1,3 @@
-# Builds a tauri-free copy of native/tend-shell's connection module under
-# <worktree>/.cache/native-harness-ld10a so its unit and interop tests run
-# where GTK development libraries are absent. Sources are symlinked; only
-# mod.rs is transformed (tauri::Url -> url::Url, the #[tauri::command]
-# entry points and tauri imports dropped).
 import os, re, shutil, sys
 wt = sys.argv[1]
 src = os.path.join(wt, "native/tend-shell")

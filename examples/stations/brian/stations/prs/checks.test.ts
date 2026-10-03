@@ -1,10 +1,3 @@
-/**
- * The PR monitor: the station's own tick reads a PR's checks while it keeps a
- * conversation, publishes them into the draw with the merge and the queue
- * the store already read, and takes an older station's `pr-checks` card off
- * each conversation's board once — it draws nothing on a board itself.
- * Phrased over the world and the running station.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 

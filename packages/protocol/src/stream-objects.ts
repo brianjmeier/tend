@@ -71,7 +71,6 @@ const sharedBudget = createStreamObjectBudget()
 const sharedEncodeBudget = createStreamObjectBudget(STREAM_ENCODE_MAX_BYTES)
 const abortCheck = (signal?: AbortSignal) => { if (signal?.aborted) throw aborted(signal) }
 
-/** Consume transformed output incrementally: a gzip bomb is stopped at its first over-budget chunk. */
 const transform = async (bytes: Uint8Array, options: { maxOutputBytes: number; signal?: AbortSignal }, decompress: boolean): Promise<Uint8Array> => {
   abortCheck(options.signal)
   const codec = decompress ? new DecompressionStream("gzip") : new CompressionStream("gzip")
@@ -109,8 +108,6 @@ export const encodeStreamObjectFailure = (error: StreamObjectError): Uint8Array 
   streamObjectVersion: STREAM_OBJECT_VERSION, type: "failure", code: error.code, message: error.message.slice(0, 1024) || "The stream object was refused.",
 })
 export type EncodeStreamObjectOptions = { maxObjectBytes?: number; gzip?: StreamCodec; signal?: AbortSignal; budget?: StreamObjectBudget; whenBudgetFull?: "refuse" | "wait" }
-/** Each block carries the unchanged serialized logical envelope, independent of transport framing. */
-/** Count UTF-8 without first allocating another full-object byte buffer. */
 const utf8Length = (text: string, limit: number): number => {
   let bytes = 0
   for (let index = 0; index < text.length; index++) {
@@ -131,8 +128,6 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
   if (json.length > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
   const size = utf8Length(json, limit)
   if (size < STREAM_COMPRESSION_THRESHOLD) { yield utf8.encode(json + "\n"); return }
-  // A block subarray keeps its entire object alive, including while awaiting
-  // compression admission. Reserve that object until the generator retires.
   const bytes = utf8.encode(json)
   json = undefined
   const budget = options.budget ?? sharedEncodeBudget
@@ -168,19 +163,15 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
 export type StreamObjectConsumerOptions = {
   timers: Timers
   maxObjectBytes?: number
-  /** Live EOF is transport loss; finite RPC bodies must end with a complete answer. */
   allowTruncatedClose?: boolean
   transferTimeoutMs?: number
   gunzip?: StreamCodec
   budget?: StreamObjectBudget
   onObject(value: unknown): void | Promise<void>
   onFailure(error: StreamObjectError): void
-  /** A live stream may end normally, or close transiently because capacity
-   *  refused an object. Keep that reason so a healthy peer is not called lost. */
   onClosed?(reason?: StreamObjectError): void
 }
 export type StreamObjectConsumer = { receive(bytes: Uint8Array): Promise<void> | void; closed(): Promise<void> | void; cancel(): void }
-/** One active assembly, one bounded input queue, and no decoded event queue. */
 export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions): StreamObjectConsumer => {
   const limit = options.maxObjectBytes ?? STREAM_CHAT_MAX_BYTES
   const budget = options.budget ?? sharedBudget
@@ -216,7 +207,6 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
   const process = (value: unknown, recordBytes: number): void | Promise<void> => {
     if (typeof value !== "object" || value === null || !("streamObjectVersion" in value)) {
       if (recordBytes > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
-      // Controls are allowed between transfer blocks, but cannot replace the assembly.
       return options.onObject(value)
     }
     const r = value as Record<string, unknown>
@@ -230,9 +220,6 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
       if (active) refusal("malformed-transfer", "A stream transfer began before the previous transfer finished.")
       if (!integer(r.decodedBytes) || r.decodedBytes === 0 || !integer(r.blocks) || r.blocks !== Math.ceil(r.decodedBytes / STREAM_BLOCK_BYTES)) refusal("malformed-transfer", "Invalid stream transfer totals.")
       if (r.decodedBytes > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
-      /* Decode keeps a bounded refusing admission: waiting here can stall
-         this stream's read loop while other incomplete transfers hold room.
-         Live callers receive resource-busy and retry on a fresh stream. */
       const release = budget.reserve(r.decodedBytes)
       try { active = { id: r.transferId, bytes: new Uint8Array(r.decodedBytes), offset: 0, index: 0, blocks: r.blocks, release } } catch (e) { release(); throw e }
       armTransferTimer()
@@ -329,7 +316,6 @@ export const isStreamObjectContentType = (value: string | null | undefined): boo
   value?.split(";")[0]?.trim().toLowerCase() === STREAM_OBJECT_CONTENT_TYPE
 export const acceptsStreamObjects = (value: string | null): boolean =>
   value?.split(",").some(part => isStreamObjectContentType(part) && !/;\s*q=0(?:\.0*)?\s*(?:;|$)/.test(part)) === true
-/** Finite RPC bodies contain exactly one logical answer, including its semantic wrapper. */
 export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { timers: Timers; maxObjectBytes?: number; signal?: AbortSignal }): Promise<unknown> => {
   let result: unknown, count = 0, failure: StreamObjectError | undefined
   const consumer = createStreamObjectConsumer({

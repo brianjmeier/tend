@@ -15,11 +15,6 @@ import {
 } from "./board-route"
 import { scoreDrawing } from "./drawing-scorecard"
 
-/**
- * Where an auto-routed arrow actually runs: around the shapes between its
- * ends, with few bends, crossing another arrow only when going round costs
- * more than the crossing does.
- */
 
 const rect = (id: string, x: number, y: number, w: number, h: number): BoardShape => ({
   id,
@@ -36,7 +31,6 @@ const auto = (from: string | BoardPoint, to: string | BoardPoint, id = "ab") =>
 const a = rect("a", 0, 0, 60, 60)
 const b = rect("b", 400, 0, 60, 60)
 
-/** How many times the polyline turns, its two ends included. */
 const bends = (points: readonly BoardPoint[]): number => {
   let turns = 0
   for (let index = 1; index + 1 < points.length; index += 1) {
@@ -94,8 +88,6 @@ describe("routeArrow", () => {
     const route = routeArrow(arrow, [a, b, middle, arrow])!
     expect(route.length).toBeGreaterThan(0)
     for (const point of route) expect(insideInflated(point, middle)).toBe(false)
-    /* It leaves a's side square on and meets b's the same way: the first
-       and last waypoints are ports, a margin clear of their strokes. */
     expect(route[0]).toEqual({ x: 60 + BOARD_ROUTE_MARGIN_PX, y: 30 })
     expect([
       { x: 400 - BOARD_ROUTE_MARGIN_PX, y: 30 },
@@ -105,9 +97,6 @@ describe("routeArrow", () => {
   })
 
   test("of the routes that are equally long, the one that turns least wins", () => {
-    /* Two shapes on a diagonal with a box on the line between them: every
-       monotone staircase is the same length, so only the bend cost decides.
-       An L turns once. */
     const far = rect("b", 400, 200, 60, 60)
     const middle = rect("c", 200, 100, 60, 60)
     const arrow = auto("a", "b")
@@ -121,29 +110,21 @@ describe("routeArrow", () => {
   })
 
   test("a crossing is avoided when going round is cheap, and taken when it is not", () => {
-    /* c blocks the middle with an equal corridor above and below. */
     const middle = rect("c", 200, -30, 60, 120)
     const arrow = auto("a", "b")
     const below = routeArrow(arrow, [a, b, middle, arrow])!
     expect(below.some((point) => point.y > 90)).toBe(true)
 
-    /* An arrow lying across the lower corridor prices it out; the upper one
-       is the same length and free, so the route goes over the top. */
     const across = { id: "cut", kind: "line" as const, from: { x: 230, y: 60 }, to: { x: 230, y: 300 } }
     const above = routeArrow(arrow, [a, b, middle, across, arrow])!
     expect(above.every((point) => point.y < 60)).toBe(true)
 
-    /* Make going round dear — a wall reaching far above — and the route
-       crosses the other arrow instead. */
     const wall = rect("c", 200, -400, 60, 490)
     const crossed = routeArrow(arrow, [a, b, wall, across, arrow])!
     expect(crossed.some((point) => point.y > 90)).toBe(true)
   })
 
   test("a route goes 60 px further round rather than cross an arrow", () => {
-    /* c sits a little high: the corridor below is 30 px nearer on each
-       side, but an arrow lies across it. Crossing an arrow reads worse than
-       a slightly longer way round (BD-26: fixture 05's loop back). */
     const high = rect("c", 200, -45, 60, 120)
     const arrow = auto("a", "b")
     const across = { id: "cut", kind: "line" as const, from: { x: 230, y: 60 }, to: { x: 230, y: 300 } }
@@ -175,8 +156,6 @@ describe("routeArrow", () => {
     const dangling = auto("a", "gone")
     expect(routeArrow(dangling, [a, dangling])).toBeUndefined()
 
-    /* Boards are unbounded; past the grid bound the arrow stays straight
-       rather than stalling the patch that drew it. */
     const crowd = Array.from({ length: BOARD_ROUTE_MAX_COORDS, }, (_, index) =>
       rect(`m${index}`, 100 + index * 30, 100 + index * 30, 10, 10),
     )
@@ -192,8 +171,6 @@ describe("routeArrow", () => {
     expect(again).toEqual(once!)
   })
 
-  /* WB-04: an evidence card is a box to the router — an arrow leaves it
-     from a port on its side, and a route goes round one in the way. */
   test("an evidence card anchors an arrow and stands in the way like a box", () => {
     const card: BoardShape = {
       id: "ev",
@@ -232,10 +209,8 @@ describe("the ends on a routed arrow (BD-58)", () => {
     expect(arrow).toMatchObject({ toHead: "triangle", fromHead: "diamond" })
     const route = boardArrowRoute(arrow, new Map(board.shapes.map((shape) => [shape.id, shape])))!
     const drawing = boardLineDrawing(arrow, route)
-    /* The route itself still reaches both boxes' sides. */
     expect(route[0]!.x).toBe(60)
     expect(route.at(-1)!.x).toBe(400)
-    /* The shaft ends 12 short of b's side and starts 16 clear of a's. */
     expect(drawing.shaft.at(-1)!.x).toBe(388)
     expect(drawing.shaft[0]!.x).toBe(76)
     expect(drawing.to?.base).toEqual({ x: 388, y: 30 })
@@ -243,10 +218,6 @@ describe("the ends on a routed arrow (BD-58)", () => {
   })
 
   test("on bent routes every head lies on its last straight leg: the stem the router keeps is room for the longest head, at either end", () => {
-    /* Each head at each end, on arrows forced around a wall: the head's
-       whole outline — its base included — stands on the straight leg into
-       its tip, never across a rounded bend. (The open arrow at `to` is
-       today's drawing and rounds as it always has.) */
     let checked = 0
     for (const head of ["triangle", "diamond", "filled-diamond"] as const) {
       for (const [wallY, wallH] of [[-40, 140], [-100, 150], [-20, 200]] as const) {
@@ -259,7 +230,6 @@ describe("the ends on a routed arrow (BD-58)", () => {
         const drawing = boardLineDrawing(arrow, route)
         for (const [outline, tip, before] of [[drawing.to!, route.at(-1)!, route.at(-2)!], [drawing.from!, route[0]!, route[1]!]] as const) {
           const leg = Math.hypot(tip.x - before.x, tip.y - before.y)
-          /* How far back along the leg the outline reaches from its tip. */
           const reach = Math.max(...outline.points.map((point) => ((tip.x - point.x) * (tip.x - before.x) + (tip.y - point.y) * (tip.y - before.y)) / leg))
           expect({ head, wallY, leg, fits: reach <= leg + 1e-6 }).toEqual({ head, wallY, leg, fits: true })
           checked += 1
@@ -270,8 +240,6 @@ describe("the ends on a routed arrow (BD-58)", () => {
   })
 
   test("ends that wear a diamond on one side of a box stand far enough apart for their heads not to touch; today's heads keep the channel", () => {
-    /* Two arrows routed around a wall and one straight shaft all end on
-       the hub's left side. */
     const shapes = (head?: "diamond"): BoardShape[] => [
       rect("hub", 400, 100, 120, 60), rect("wall", 200, -100, 30, 180), rect("s", 0, 110, 60, 40),
       rect("s0", 0, -60, 60, 40), rect("s1", 0, 0, 60, 40),
@@ -324,9 +292,7 @@ describe("routeBoard", () => {
     expect(routed).not.toBe(board)
     const drawn = routed.shapes.find((shape) => shape.id === "ab")!
     expect(drawn.kind === "arrow" && drawn.points !== undefined).toBe(true)
-    /* The author's points are the author's. */
     expect(routed.shapes.find((shape) => shape.id === "hand")).toEqual(hand)
-    /* Nothing left to settle: the very same object. */
     expect(routeBoard(routed)).toBe(routed)
   })
 
@@ -338,9 +304,6 @@ describe("routeBoard", () => {
   })
 
   test("arrows run in stack order, so a later one sees the route the earlier one took", () => {
-    /* The first arrow is walled in above and detours below; the second runs
-       up past it, and takes a different way once that detour is on the
-       board than it would while the first was still straight. */
     const near = rect("b", 250, 0, 60, 60)
     const blocker = rect("c", 120, -30, 60, 120)
     const wall = rect("w", 60, -220, 220, 160)
@@ -362,7 +325,6 @@ describe("routeBoard", () => {
   })
 })
 
-/* ————— BD-28: ports along a side, and channels of their own ————— */
 
 const segmentsOf = (route: readonly BoardPoint[]) =>
   route.slice(1).map((to, index) => [route[index]!, to] as const)
@@ -373,15 +335,12 @@ const properlyCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoin
   return ((d1 > 1e-6 && d2 < -1e-6) || (d1 < -1e-6 && d2 > 1e-6)) && ((d3 > 1e-6 && d4 < -1e-6) || (d3 < -1e-6 && d4 > 1e-6))
 }
 
-/** Each arrow as the canvas paints it: clipped ends, then its waypoints. */
 const painted = (board: BoardRecord): Map<string, BoardPoint[]> => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
   return new Map(board.shapes.flatMap((shape) =>
     shape.kind === "arrow" ? [[shape.id, [boardArrowRoute(shape, byId)![0]!, ...(shape.points ?? []), boardArrowRoute(shape, byId)!.at(-1)!]] as const] : []))
 }
 
-/** The least distance between two parallel runs of two routes that overlap
- *  along their length, or Infinity when no run of one lies beside the other. */
 const closestParallel = (one: readonly BoardPoint[], other: readonly BoardPoint[]): number => {
   let closest = Number.POSITIVE_INFINITY
   for (const [a, b] of segmentsOf(one)) for (const [c, d] of segmentsOf(other)) {
@@ -395,10 +354,6 @@ const closestParallel = (one: readonly BoardPoint[], other: readonly BoardPoint[
 
 describe("ports and channels (BD-28)", () => {
   test("three arrows into one side land at three distinct points, ordered so they do not cross", () => {
-    /* t is walled in on three sides, so all three arrows come in on its
-       left: the one level with it straight, the ones from far above and
-       below routed round the walls. Before BD-28 all three landed on the
-       side's midpoint. */
     const shapes: BoardShape[] = [
       rect("t", 400, 100, 60, 120),
       rect("top", 380, 70, 120, 20), rect("right", 470, 80, 20, 160), rect("bottom", 380, 230, 120, 20),
@@ -409,7 +364,6 @@ describe("ports and channels (BD-28)", () => {
     const heads = ["a1", "a2", "a3"].map((id) => routes.get(id)!.at(-1)!)
     for (const head of heads) expect(head.x).toBe(400)
     expect(new Set(heads.map((head) => head.y)).size).toBe(3)
-    /* In the order their sources stand, so none crosses another. */
     expect(heads[0]!.y).toBeLessThan(heads[1]!.y)
     expect(heads[1]!.y).toBeLessThan(heads[2]!.y)
     for (const head of heads) expect(head.y > 100 && head.y < 220).toBe(true)
@@ -421,8 +375,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("an end leaving a side where another arrow arrives takes its own point on it", () => {
-    /* Fixture 09's outer children: the fan's head and the join's tail both
-       used the side's midpoint, so one shaft read as two-way. */
     const shapes: BoardShape[] = [
       rect("plan", 300, 0, 120, 44), rect("docs", 0, 100, 96, 44), rect("ship", 300, 200, 120, 44),
       rect("mid", 150, 60, 100, 130),
@@ -435,8 +387,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("two elbows that meet end to end on one line take channels of their own", () => {
-    /* The fan's leg down to docs and the join's leg down from it ran on
-       one vertical, 14 px apart end to end: one trunk with two hooks. */
     const shapes: BoardShape[] = [
       rect("plan", 300, 0, 120, 44), rect("docs", 0, 100, 96, 44), rect("ship", 300, 200, 120, 44),
       rect("mid", 150, 60, 100, 130),
@@ -449,10 +399,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("setting those elbows apart never shortens the leg into a head, on either side", () => {
-    /* The fan came into docs from the inner of the two channels, 12 px
-       out: the corner took half of that and the head was drawn across the
-       bend. Mirrored, into notes, it had the outer one. Either side, the
-       head's leg is at least the stem the router gives every end. */
     const shapes: BoardShape[] = [
       rect("plan", 300, 0, 120, 44), rect("ship", 300, 200, 120, 44),
       rect("docs", 0, 100, 96, 44), rect("mid", 150, 60, 100, 130),
@@ -475,8 +421,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("two arrows through the same corridor run at least 8 px apart", () => {
-    /* The gap between the walls leaves one grid line, so both routes take
-       it; the nudge sets them a channel apart. */
     const shapes: BoardShape[] = [
       rect("top", 200, -300, 40, 300), rect("bottom", 200, 32, 40, 300),
       rect("a", 0, -100, 60, 60), rect("b", 400, -100, 60, 60), rect("c", 0, 100, 60, 60), rect("d", 400, 100, 60, 60),
@@ -493,11 +437,9 @@ describe("ports and channels (BD-28)", () => {
   test("A → B and B → A between the same boxes do not overlap, straight or routed", () => {
     const straight = painted(routeBoard({ revision: 1, shapes: [a, b, auto("a", "b", "ab"), auto("b", "a", "ba")] }))
     const [go, back] = [straight.get("ab")!, straight.get("ba")!]
-    /* Two parallel shafts a channel apart, each still straight. */
     expect(go.every((point) => point.y === go[0]!.y)).toBe(true)
     expect(back.every((point) => point.y === back[0]!.y)).toBe(true)
     expect(Math.abs(go[0]!.y - back[0]!.y)).toBe(BOARD_ROUTE_CHANNEL_PX)
-    /* Each head lands clear of the other's tail. */
     expect(Math.hypot(go.at(-1)!.x - back[0]!.x, go.at(-1)!.y - back[0]!.y)).toBeGreaterThanOrEqual(BOARD_ROUTE_CHANNEL_PX)
 
     const middle = rect("c", 150, -20, 100, 100)
@@ -507,11 +449,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("a straight shaft keeps its side's place, and the routed ends either side of it are spread around it", () => {
-    /* As in the three-arrow test, t is walled in and every arrow comes in
-       on its left, but s2's straight shaft now leaves above the side's
-       middle, at 152. It used to be counted into a slot it never moved to:
-       s1's port took the middle one, 160, eight pixels from it. Now the
-       shaft splits the side, and each routed end is spread over its part. */
     const shapes: BoardShape[] = [
       rect("t", 400, 100, 60, 120),
       rect("top", 380, 70, 120, 20), rect("right", 470, 80, 20, 160), rect("bottom", 380, 230, 120, 20),
@@ -526,7 +463,6 @@ describe("ports and channels (BD-28)", () => {
     const heads = ["a1", "a3"].map((id) => routes.get(id)!.at(-1)!)
     for (const head of heads) expect(head.x).toBe(400)
     const along = [straightAt.y, ...heads.map((head) => head.y)].sort((p, q) => p - q)
-    /* Three points on the side, each a third or so of what is left apart. */
     expect(along[1]! - along[0]!).toBeGreaterThanOrEqual(2 * BOARD_ROUTE_CHANNEL_PX)
     expect(along[2]! - along[1]!).toBeGreaterThanOrEqual(2 * BOARD_ROUTE_CHANNEL_PX)
     const crossings = segmentsOf(routes.get("a1")!).flatMap(([a, b]) => segmentsOf(routes.get("a3")!).filter(([c, d]) => properlyCross(a, b, c, d)))
@@ -534,9 +470,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("a routed end never lands where a straight shaft a hair off level leaves the same side, nor runs along it", () => {
-    /* The review's board: e8 runs straight out of b4's left side, a pixel
-       off level. e9's head used to land on e8's tail, 0.06 px away, and
-       its last leg ran along e8's shaft. */
     const shapes: BoardShape[] = [
       rect("b0", 132, 62, 74, 57), rect("b2", 674, 164, 89, 48), rect("b4", 686, 65, 70, 53),
       { id: "b6", kind: "diamond", x: 531, y: 239, w: 118, h: 53 },
@@ -552,7 +485,6 @@ describe("ports and channels (BD-28)", () => {
       const t = Math.max(0, Math.min(1, ((p.x - p0.x) * dx + (p.y - p0.y) * dy) / (dx * dx + dy * dy)))
       return Math.hypot(p.x - (p0.x + t * dx), p.y - (p0.y + t * dy))
     }
-    /* No stretch of e9 longer than a pixel or two lies within a channel of e8. */
     for (const [p, q] of segmentsOf(routes.get("e9")!)) {
       const steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y))
       let run = 0
@@ -565,8 +497,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("a shaft a pixel off level is run along no more than a level one is", () => {
-    /* The way round below c is taken by a line: level, or a pixel off it.
-       Either way the route goes round above rather than run along it. */
     const c = rect("c", 150, -20, 100, 100)
     const arrow = auto("a", "b")
     for (const tilt of [0, 1, -1]) {
@@ -577,9 +507,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("the nudge sets a run a channel clear of a straight shaft a pixel off level", () => {
-    /* A gap between two walls leaves one corridor. A straight line runs
-       through it a pixel off level, and the routed arrow has to take it
-       too: the nudge moves the route, never the line, a channel apart. */
     const walls: BoardShape[] = [rect("top", 200, -300, 40, 300), rect("bottom", 200, 32, 40, 300)]
     for (const tilt of [0, 1]) {
       const line: BoardShape = { id: "l", kind: "line", from: { x: 120, y: 16 }, to: { x: 320, y: 16 + tilt } }
@@ -593,12 +520,6 @@ describe("ports and channels (BD-28)", () => {
   })
 
   test("an offset pair into an ellipse or a diamond points each head along its own shaft, at its target", () => {
-    /* The pair's points sit on the outlines. Rounded to hundredths, the
-       painted end was clipped again a thousandth of a pixel off that point,
-       and the head followed that sliver instead of the shaft: into an
-       ellipse it pointed backwards. `boardArrowRoute` clips exactly as the
-       canvas does; tooling/visual/src/board-canvas-heads.test.ts asks the
-       canvas itself. */
     const kinds = ["rect", "ellipse", "diamond"] as const
     for (const from of kinds) for (const to of kinds) for (let dy = 0; dy < 200; dy += 37) {
       const shapes: BoardShape[] = [
@@ -628,18 +549,11 @@ describe("ports and channels (BD-28)", () => {
     ]
     const once = routeBoard({ revision: 1, shapes })
     expect(routeBoard(once)).toBe(once)
-    /* A stale route is thrown away, not steered around. */
     const stale = { ...once, shapes: once.shapes.map((shape) => (shape.id === "ab" ? { ...shape, points: [{ x: 76, y: -500 }] } : shape)) }
     expect(routeBoard(stale).shapes).toEqual(once.shapes)
   })
 
   test("routing the 133-shape board stays within the router's cap, and searches no more than it did before", () => {
-    /* The audit's timing board (timing.ts): a 60-node flowchart with a loop
-       back every fourth step, drawn through tend/kit. Before BD-28 the
-       router ran 14 searches and expanded 266 grid states for it. Every
-       loop still routes (none is refused by the grid bound), each arrow
-       searches at most twice (once more when its port moved), and the
-       search expands no more states than before. */
     const big = JSON.parse(readFileSync(join(import.meta.dir, "board-route-133-shapes.json"), "utf8")) as BoardRecord
     expect(big.shapes.length).toBe(133)
     const bare = { ...big, shapes: big.shapes.map((shape) => {

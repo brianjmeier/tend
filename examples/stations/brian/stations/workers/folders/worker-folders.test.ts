@@ -22,7 +22,6 @@ import {
 	type FolderRecord,
 } from "./worker-folders";
 
-/** A record with two folders, built the way every caller builds one. */
 const shelf = (): { record: FolderRecord; deep: string; notes: string } => {
 	let ids = 0;
 	const first = addFolder(NO_FOLDERS, "Deep links", () => `f${++ids}`);
@@ -30,7 +29,6 @@ const shelf = (): { record: FolderRecord; deep: string; notes: string } => {
 	return { record: second.record, deep: first.folder.id, notes: second.folder.id };
 };
 
-/** The instant the page saw the Workers it files, in every test here. */
 const AT = "2026-10-02T12:00:00.000Z";
 
 describe("the shelf", () => {
@@ -114,7 +112,6 @@ describe("filing", () => {
 		const pruned = prune(filed, ["here"], later);
 		expect(pruned.filed.here?.lastSeen).toBe(later.toISOString());
 		expect(pruned.filed.gone).toBeUndefined();
-		/* Archived one afternoon and restored the next: still filed. */
 		const soon = new Date(Date.parse(filed.filed.here!.lastSeen) + 24 * 60 * 60 * 1000);
 		expect(prune(filed, ["here"], soon).filed.gone?.folder).toBe(deep);
 	});
@@ -143,7 +140,6 @@ describe("the record on disk", () => {
 			expect(await store.read()).toEqual(NO_FOLDERS);
 			const made = await store.update((record) => addFolder(record, "Deep links", () => "f1").record);
 			expect(made.folders).toEqual([{ id: "f1", label: "Deep links" }]);
-			/* Three hands at once — the last one still sees the first two. */
 			await Promise.all([
 				store.update((record) => fileWorker(record, "a", "f1", AT)),
 				store.update((record) => fileWorker(record, "b", "f1", AT)),
@@ -152,7 +148,6 @@ describe("the record on disk", () => {
 			expect(slotsIn(await store.read(), "f1")).toEqual(["a", "b", "c"]);
 			const written = JSON.parse(await readFile(join(home, "tend", "workers", "folders.json"), "utf8")) as unknown;
 			expect(slotsIn(folderRecordOf(written), "f1")).toEqual(["a", "b", "c"]);
-			/* A second reader of the same file sees what the first wrote. */
 			const other = createFolderStore({ namespace: "workers", environment: { XDG_STATE_HOME: home } });
 			expect((await other.read()).folders).toEqual([{ id: "f1", label: "Deep links" }]);
 		} finally {

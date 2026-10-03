@@ -15,10 +15,6 @@ import { installScreenMark } from "../../../kit/src/screen"
 
 installScreenMark()
 
-// The live harness: the real daemon through the dev server's unix-socket
-// proxy. No shell — terminals refuse, settings are the browser's guess.
-// Windows of their own are browser popups on this same page, told what to
-// be by their URL, exactly as the shell's windows are.
 applyRememberedAppearance()
 installDetachedWindowPort(createBrowserDetachedWindowPort(browserWindowDependencies()))
 

@@ -1,19 +1,3 @@
-/**
- * The file editor in a browser, beside a board stand-in, with no daemon
- * anywhere near: a fake transport whose answers arrive after a beat, and
- * the kit's own stylesheet. For looking, resizing and screenshots — not a
- * proof of a language server, a machine, or the board's delivery.
- *
- * Serve this directory with Vite (the tailwind and react plugins, the
- * renderer's `public/` for the faces), then open
- * `file-editor-preview.html?appearance=dark&lsp=off&save=conflict&store=refuse`:
- *   appearance  light (default) · dark
- *   lsp         on (default) · off (no service) · fail (the service exits)
- *   save        ok (default) · conflict · fail
- *   store       memory (default) · web (localStorage) · refuse
- *   companion   on (default) · off
- *   eol         lf (default) · crlf
- */
 
 import { StrictMode } from "react"
 import { browserRendererIO, createRendererRoot } from "../../packages/renderer/src/platform/renderer-io"
@@ -58,11 +42,8 @@ const revisionOf = (text: string): string => {
   return hash.toString(16).padStart(8, "0") + "preview"
 }
 
-/** The words the fake service offers, at the identifier before the cursor. */
 const WORDS = ["surface", "scope", "intent", "index", "thread", "resolveWorkspaceRouteId", "NotificationFocusSurface", "NotificationIntent"]
 
-/** `?eol=crlf` serves the same file with Windows line endings, so a save and
- *  a completion can be watched keeping them. */
 const SOURCE_TEXT = params.get("eol") === "crlf" ? SOURCE.replace(/\n/g, "\r\n") : SOURCE
 const savedTexts: string[] = []
 Object.assign(window, { previewSavedTexts: savedTexts })
@@ -118,7 +99,6 @@ const storeOf = () => {
   return memoryDraftStore()
 }
 
-/** A board stand-in: the sheet's dotted paper, its islands, the agent's presence. */
 function BoardStandIn() {
   return (
     <div

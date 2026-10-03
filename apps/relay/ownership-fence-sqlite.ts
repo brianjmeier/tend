@@ -1,4 +1,3 @@
-/** Bun SQLite durability shared by relay ownership-fence kinds. */
 
 import { Database } from "bun:sqlite"
 import { closeSync, constants, lstatSync, openSync } from "node:fs"

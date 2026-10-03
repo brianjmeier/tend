@@ -1,21 +1,3 @@
-/**
- * Routing: where an arrow between two shapes actually runs.
- *
- * A board stays semantically free — a rectangle is a rectangle — but an
- * arrow whose ends are two shapes has one obvious job, and drawing it
- * through whatever happens to sit between them is never what the author
- * meant. So the daemon finds the route: an orthogonal path from a port on
- * one shape to a port on the other, around everything else on the board,
- * preferring few bends and few crossings. The renderer rounds the corners.
- *
- * Pure and node-free: the daemon routes at patch time (one truth for the
- * canvas, the image and the agent's read-back) and the canvas routes the
- * same way optimistically, so a shape the hand just drew does not jump when
- * the snapshot returns.
- *
- * Only arrows carrying `route: "auto"` are routed. Points an author gave are
- * the author's, forever, until they hand them back.
- */
 
 import {
   BOARD_MAX_PATH_POINTS,
@@ -33,38 +15,18 @@ import { BOARD_LABEL_OWN_MARGIN_PX, boardShapeBounds as obstacleRect } from "./b
 import { BOARD_LABEL_CHAR_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, wrapBoardText } from "./board-text"
 import { boardHeadSpan, lineHeadsOf } from "./board-line-ends"
 
-/** How wide the closed head an arrow wears at one end stands across its
- *  shaft; 0 for none or today's open arrow. */
 const closedHeadSpan = (arrow: BoardLineShape, end: "from" | "to"): number => {
   const head = lineHeadsOf(arrow)[end]
   return head === "none" || head === "arrow" ? 0 : boardHeadSpan(head).width
 }
 
-/** How far a route stands off the shapes it passes — and how far a port sits
- *  outside the side it leaves, so the shaft meets the stroke square on. */
 export const BOARD_ROUTE_MARGIN_PX = 16
-/** What a corner costs, in pixels of detour. High enough that a route
- *  prefers a longer straight run to an extra pair of bends. */
 export const BOARD_ROUTE_BEND_COST = 30
-/** What crossing another arrow costs: dearer than two bends, so a route
- *  goes round when it can — a few pixels and a corner more — and over only
- *  when going round is dearer still. At 40, three crossings through the
- *  middle of a drawing undercut a clear way round by 4 px (BD-26). */
 export const BOARD_ROUTE_CROSSING_COST = 80
-/** The grid bound. Boards are unbounded, so the search runs on the sparse
- *  grid of the obstacles' own edges; past this many coordinates on a side
- *  the arrow stays straight rather than stalling a patch. */
 export const BOARD_ROUTE_MAX_COORDS = 160
-/** What running along another arrow costs, per grid step within
- *  `BOARD_ROUTE_SHARED_WITHIN_PX` of it: more than a bend, less than a
- *  crossing, so a route takes its own corridor when one is near (BD-28). */
 export const BOARD_ROUTE_SHARED_COST = 40
 export const BOARD_ROUTE_SHARED_WITHIN_PX = 4
-/** How far apart two arrows run when they share a corridor, and how far
- *  apart two straight arrows between the same boxes are drawn (BD-28). */
 export const BOARD_ROUTE_CHANNEL_PX = 8
-/** The clear space between two closed heads (BD-58) that share a side:
- *  their ports stand a head's width and this far apart. */
 export const BOARD_ROUTE_HEAD_GAP_PX = 4
 
 type Rect = { x0: number; y0: number; x1: number; y1: number }
@@ -112,8 +74,6 @@ const indexOfCoord = (coords: readonly number[], value: number): number => {
   return -1
 }
 
-/** A tiny binary heap; ties break on insertion order so a board routes the
- *  same way twice. */
 class Queue {
   private readonly heap: { priority: number; seq: number; state: number }[] = []
   private seq = 0
@@ -181,17 +141,13 @@ const dropCollinear = (points: readonly BoardPoint[]): BoardPoint[] => {
   return kept
 }
 
-/** Past the path bound the route keeps its two ends — the bends that meet
- *  the shapes are the ones that carry the meaning. */
 const withinBound = (points: BoardPoint[]): BoardPoint[] => {
   if (points.length <= BOARD_MAX_PATH_POINTS) return points
   const head = Math.ceil(BOARD_MAX_PATH_POINTS / 2)
   return [...points.slice(0, head), ...points.slice(points.length - (BOARD_MAX_PATH_POINTS - head))]
 }
 
-/* ————— terminals and ports ————— */
 
-/** A side of a box, clockwise from the top. */
 type Side = 0 | 1 | 2 | 3
 const TOP: Side = 0
 const RIGHT: Side = 1
@@ -199,21 +155,16 @@ const BOTTOM: Side = 2
 const LEFT: Side = 3
 const SIDES: readonly Side[] = [TOP, RIGHT, BOTTOM, LEFT]
 
-/** Which way a side faces, and which way its coordinate runs along it. */
 const normalOf = (side: Side): BoardPoint =>
   side === TOP ? { x: 0, y: -1 } : side === RIGHT ? { x: 1, y: 0 } : side === BOTTOM ? { x: 0, y: 1 } : { x: -1, y: 0 }
 const runsAlongX = (side: Side): boolean => side === TOP || side === BOTTOM
 
 type Outline = "rect" | "ellipse" | "diamond"
 
-/** A box an arrow ends on: its bounds, and the outline the canvas clips to. */
 type Box = { id: string; rect: Rect; outline: Outline; center: BoardPoint }
 
-/** An end of a route: a box's side at a point along it, or a free point. */
 type Terminal = { center: BoardPoint; box: Box | undefined }
 
-/** A way out of a box: the point a margin clear of the side, and where on
- *  the outline the stem to it starts. */
 type Port = { point: BoardPoint; side: Side | undefined; along: number; middle: number; boundary: BoardPoint }
 
 const outlineOf = (shape: BoardShape): Outline =>
@@ -227,9 +178,6 @@ const sideMiddle = (rect: Rect, side: Side): number => {
   return (low + high) / 2
 }
 
-/** Where a straight stem square to `side`, at `along`, meets the box's
- *  outline: the side itself for a rect, the rim for an ellipse, a facet for
- *  a diamond. */
 const outlinePoint = (box: Box, side: Side, along: number): BoardPoint => {
   const { rect, outline, center } = box
   const rx = (rect.x1 - rect.x0) / 2
@@ -254,16 +202,11 @@ const portAt = (box: Box, side: Side, along: number): Port => {
   return { point, side, along, middle: sideMiddle(rect, side), boundary: outlinePoint(box, side, along) }
 }
 
-/** The four ways out of a shape: each side's midpoint, pushed clear by the
- *  margin so the renderer's clip meets that side square on. */
 const midpointPorts = (box: Box): Port[] => SIDES.map((side) => portAt(box, side, sideMiddle(box.rect, side)))
 
-/* ————— the search ————— */
 
 type Segment = { a: BoardPoint; b: BoardPoint }
 
-/** What one search is handed: the arrows it may cross (priced), the runs it
- *  should not share (priced), and optionally the one port to use at an end. */
 type SearchInput = {
   crossings: readonly Segment[]
   rails: readonly Segment[]
@@ -272,11 +215,8 @@ type SearchInput = {
   stats?: BoardRouteStats | undefined
 }
 
-/** What routing a board did: searches run, and grid states expanded. */
 export type BoardRouteStats = { searches: number; expansions: number }
 
-/** A found route: the full polyline, outline to outline (or free point to
- *  free point), and the port it used at each boxed end. */
 type Found = { full: BoardPoint[]; start: Port | undefined; end: Port | undefined }
 
 const axisAligned = (a: BoardPoint, b: BoardPoint): "h" | "v" | undefined =>
@@ -285,25 +225,17 @@ const axisAligned = (a: BoardPoint, b: BoardPoint): "h" | "v" | undefined =>
 const overlapLength = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.min(Math.max(a0, a1), Math.max(b0, b1)) - Math.max(Math.min(a0, a1), Math.min(b0, b1))
 
-/** How steep a shaft may be and still run along an axis: one pixel across
- *  in four along. A straight arrow between two boxes a pixel out of line is
- *  as much a rail as a level one. */
 const NEAR_PARALLEL = 0.25
 
-/** Does the axis-aligned run a–b lie within `within` of c–d — parallel to it
- *  or nearly — for more than a pixel along it? Called for every rail on
- *  every grid step, so it rejects on plain arithmetic first. */
 const runsAlong = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint, within: number): boolean => {
   const horizontal = Math.abs(a.y - b.y) <= EPS
   if (!horizontal && Math.abs(a.x - b.x) > EPS) return false
-  // Along and across the run, for a, b, c and d.
   const a0 = horizontal ? a.x : a.y, b0 = horizontal ? b.x : b.y, c0 = horizontal ? c.x : c.y, d0 = horizontal ? d.x : d.y
   const line = horizontal ? a.y : a.x, c1 = horizontal ? c.y : c.x, d1 = horizontal ? d.y : d.x
   if (Math.min(c1, d1) >= line + within || Math.max(c1, d1) <= line - within) return false
   const run = d0 - c0
   const drift = d1 - c1
   if (Math.abs(run) <= EPS || Math.abs(drift) > Math.abs(run) * NEAR_PARALLEL) return false
-  // The stretch of c–d over a–b's span, and within `within` across of it.
   const low = Math.max(Math.min(a0, b0), Math.min(c0, d0))
   const high = Math.min(Math.max(a0, b0), Math.max(c0, d0))
   if (high - low <= 1) return false
@@ -319,7 +251,6 @@ type Setting = {
   anchorIds: Set<string>
   start: Terminal
   end: Terminal
-  /** Every box and note but the arrow's own ends, inflated by the margin. */
   obstacles: Rect[]
 }
 
@@ -348,14 +279,11 @@ const settingOf = (arrow: BoardLineShape, shapes: readonly BoardShape[], byId: R
   return { byId, anchorIds, start, end, obstacles }
 }
 
-/** Whether the straight shaft between the ends' centres clears everything
- *  worth avoiding. Only the boxes decide it, never another arrow. */
 const runsStraight = (setting: Setting): boolean =>
   !setting.obstacles.some((rect) => segmentEntersRect(setting.start.center, setting.end.center, rect))
 
 const freePort = (point: BoardPoint): Port => ({ point, side: undefined, along: 0, middle: 0, boundary: point })
 
-/** The cheapest orthogonal route between the ends' ports, or nothing. */
 const search = (setting: Setting, input: SearchInput): Found | undefined => {
   const { start, end, byId, anchorIds } = setting
   const obstacles = [...setting.obstacles]
@@ -367,9 +295,6 @@ const search = (setting: Setting, input: SearchInput): Found | undefined => {
   const endPorts = portsOf(end, input.endPort).filter(clearStem)
   if (startPorts.length === 0 || endPorts.length === 0) return undefined
 
-  // Only the terminal stems may touch the endpoint shapes. The search
-  // between ports must go around them too, or a detour can double back
-  // through its own source (or approach its destination through its text).
   for (const id of anchorIds) {
     const shape = byId.get(id)
     const rect = shape === undefined ? undefined : obstacleRect(shape)
@@ -394,8 +319,6 @@ const search = (setting: Setting, input: SearchInput): Found | undefined => {
   const pointAt = (node: number): BoardPoint => ({ x: xs[Math.floor(node / ny)]!, y: ys[node % ny]! })
 
   const edgeCost = new Map<number, number>()
-  /** What it costs to run from one grid node to the next along a line, or
-   *  Infinity when an inflated obstacle is in the way. */
   const stepCost = (from: number, to: number, horizontal: boolean): number => {
     const key = Math.min(from, to) * 2 + (horizontal ? 0 : 1)
     const memo = edgeCost.get(key)
@@ -506,8 +429,6 @@ const search = (setting: Setting, input: SearchInput): Found | undefined => {
   }
 }
 
-/** The polyline an arrow is drawn along before its stems are known: a
- *  routed arrow's waypoints between its ends' centres, or the straight run. */
 const drawnSegments = (line: BoardLineShape, byId: ReadonlyMap<string, BoardShape>): Segment[] => {
   const from = typeof line.from === "string" ? centerOf(byId.get(line.from) ?? line) : line.from
   const to = typeof line.to === "string" ? centerOf(byId.get(line.to) ?? line) : line.to
@@ -525,9 +446,6 @@ const segmentsOf = (points: readonly BoardPoint[]): Segment[] => {
   return out
 }
 
-/** The stored waypoints for a full route: a free point is the arrow's own
- *  end, never a waypoint, and a stem the renderer's clip already draws (one
- *  from a side's midpoint) needs no point on the outline. */
 const waypointsOf = (arrow: BoardLineShape, found: Found): BoardPoint[] => {
   let full = found.full
   const redundant = (port: Port | undefined) =>
@@ -536,23 +454,12 @@ const waypointsOf = (arrow: BoardLineShape, found: Found): BoardPoint[] => {
   const endBoxed = found.end !== undefined
   if (startBoxed && redundant(found.start)) full = full.slice(1)
   if (endBoxed && redundant(found.end)) full = full.slice(0, -1)
-  /* Straightened first, so a point anchor's own end still counts as a
-     corner: a free point is the arrow's end, never a waypoint of its route. */
   let waypoints = dropCollinear(full)
   if (typeof arrow.from !== "string") waypoints = waypoints.slice(1)
   if (typeof arrow.to !== "string") waypoints = waypoints.slice(0, -1)
   return withinBound(waypoints)
 }
 
-/**
- * The interior waypoints of one arrow's route, against the board as it
- * stands: every other arrow as it is drawn now.
- *
- * `[]` when the straight run between its anchors clears everything worth
- * avoiding; `undefined` when there is no route at all (an enclosed shape, a
- * dangling anchor, a board too large to search) — the arrow then stays
- * straight, which is the honest drawing of "nowhere to go".
- */
 export const routeArrow = (
   arrow: BoardLineShape,
   shapes: readonly BoardShape[],
@@ -567,9 +474,7 @@ export const routeArrow = (
   return found === undefined ? undefined : waypointsOf(arrow, found)
 }
 
-/* ————— the board ————— */
 
-/** One arrow's route while the board is being laid out. */
 type Working = {
   index: number
   arrow: Extract<BoardShape, { kind: "arrow" }>
@@ -577,12 +482,8 @@ type Working = {
   found: Found
 }
 
-/** Which way an end turns once it has left its side, along the side
- *  (-1, 0 or 1), and how far out it runs before it turns. */
 type Turn = { turn: number; reach: number }
 
-/** An end that uses a side of a box: a routed arrow's port, or where a
- *  straight arrow's shaft meets the side (fixed). */
 type SideUse = Turn & (
   | { kind: "routed"; working: Working; end: "start" | "end"; along: number; head: number }
   | { kind: "straight"; along: number; head: number })
@@ -595,9 +496,6 @@ const outOf = (side: Side, from: BoardPoint, to: BoardPoint): number => {
   return (to.x - from.x) * normal.x + (to.y - from.y) * normal.y
 }
 
-/** Where a route turns once it has left its port (`full` runs outline,
- *  port, onward): the first point that moves along the side, or the far end
- *  when the route never does. */
 const turnOf = (full: readonly BoardPoint[], side: Side, far: BoardPoint): Turn => {
   const port = full[1] ?? full[0]!
   for (let index = 2; index < full.length; index += 1) {
@@ -607,13 +505,6 @@ const turnOf = (full: readonly BoardPoint[], side: Side, far: BoardPoint): Turn 
   return { turn: Math.sign(Math.round(alongOf(side, far) - alongOf(side, port))), reach: outOf(side, port, far) }
 }
 
-/** The order along a side that keeps the ends on it from crossing: those
- *  that turn toward the low end first; of two that turn the same way, the
- *  one that runs further out before turning wraps the other, so it sits
- *  on the far side of the turn. A straight shaft counts as turning at
- *  once: ranking it by how far out it runs crossed more arrows on 300
- *  random boards, since a routed end's reach is only what its first
- *  search found, and its second search from the new port can turn sooner. */
 const sideOrder = (a: SideUse, b: SideUse): number => {
   if (a.turn !== b.turn) return a.turn - b.turn
   if (a.turn > 0 && a.reach !== b.reach) return b.reach - a.reach
@@ -621,8 +512,6 @@ const sideOrder = (a: SideUse, b: SideUse): number => {
   return a.along - b.along
 }
 
-/** Which side of a box a straight shaft from its centre toward `toward`
- *  leaves by, and where along it. */
 const straightContact = (box: Box, toward: BoardPoint): { side: Side; along: number } | undefined => {
   const { rect, center } = box
   const dx = toward.x - center.x
@@ -638,11 +527,6 @@ const straightContact = (box: Box, toward: BoardPoint): { side: Side; along: num
   return { side: dy > 0 ? BOTTOM : TOP, along: center.x + dx * t }
 }
 
-/** Each side's ports, spread along it in proportion to the arrows that use
- *  it and ordered by the angle to where each goes, so none cross at the box.
- *  A straight shaft keeps its own place and takes its turn in the order: it
- *  cannot move, so the routed ends either side of it are spread between it
- *  and its neighbours, never onto it. */
 const spreadPorts = (
   working: readonly Working[],
   straight: readonly { index: number; setting: Setting; arrow: BoardLineShape }[],
@@ -679,7 +563,6 @@ const spreadPorts = (
       if (terminal.box === undefined) continue
       const contact = straightContact(terminal.box, other.center)
       if (contact === undefined) continue
-      // An offset pair leaves where its own shaft does, not the centres' line.
       const along = at === undefined ? contact.along : alongOf(contact.side, at)
       useOf(terminal.box, contact.side).members.push({
         kind: "straight", along, reach: 0, head: closedHeadSpan(arrow, end),
@@ -695,8 +578,6 @@ const spreadPorts = (
       .map((member, at) => ({ member, at }))
       .sort((a, b) => sideOrder(a.member, b.member) || a.at - b.at)
       .map(({ member }) => member)
-    // The straight ends cut the side into gaps; each routed end is spread
-    // over the gap its place in the order puts it in.
     const fixed = order.flatMap((member) => (member.kind === "straight" ? [Math.max(low, Math.min(high, member.along))] : [])).sort((a, b) => a - b)
     const bounds = [low, ...fixed, high]
     const gaps: Extract<SideUse, { kind: "routed" }>[][] = bounds.slice(1).map(() => [])
@@ -706,12 +587,7 @@ const spreadPorts = (
       else gaps[gap]!.push(member)
     }
     const spacing = (at: number, count: number) => (bounds[at + 1]! - bounds[at]!) / (count + 1)
-    // Ends that wear a triangle or a diamond (BD-58) stand far enough apart
-    // for their heads not to touch; today's open heads keep the channel.
     const apart = Math.max(BOARD_ROUTE_CHANNEL_PX, ...members.map((member) => (member.head === 0 ? 0 : member.head + BOARD_ROUTE_HEAD_GAP_PX)))
-    // A gap too narrow for its ends a channel apart hands the end nearest a
-    // neighbour to it, when the neighbour has room: a crossing at the box
-    // reads better than two ends on one point.
     for (let pass = 0; pass < members.length; pass += 1) {
       const at = gaps.findIndex((ends, index) => ends.length > 0 && spacing(index, ends.length) < apart)
       if (at < 0) break
@@ -732,19 +608,14 @@ const spreadPorts = (
   return moved
 }
 
-/* ————— nudging: parallel channels 8 px apart ————— */
 
-/** One axis-aligned run of a routed arrow, as a nudge sees it. */
 type Run = {
   working: Working | undefined
-  /** Index of the run's first point in its route's full polyline. */
   at: number
   vertical: boolean
-  /** Across the run (x for a vertical run), and its span along it. */
   lateral: number
   low: number
   high: number
-  /** Which way the route turns off each end, across the run: -1, 0 or 1. */
   turnLow: number
   turnHigh: number
   order: number
@@ -774,10 +645,6 @@ const runsOfWorking = (item: Working, order: number): Run[] => {
   return out
 }
 
-/** Fixed runs: arrows the router does not move, which a channel keeps clear
- *  of. A shaft that drifts less than half a channel across its length is a
- *  run too, at its middle: set a channel from that, a route stays more than
- *  half a channel from all of it. */
 const fixedRuns = (segments: readonly Segment[], order: number): Run[] =>
   segments.flatMap(({ a, b }) => {
     const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y)
@@ -791,9 +658,6 @@ const fixedRuns = (segments: readonly Segment[], order: number): Run[] =>
     }]
   })
 
-/** The order of the runs across a shared channel that keeps them from
- *  crossing: runs that turn the lower way sit on the lower side; of two
- *  that turn the same way at both ends, the longer one wraps the shorter. */
 const channelOrder = (a: Run, b: Run): number => {
   const leanA = a.turnLow + a.turnHigh
   const leanB = b.turnLow + b.turnHigh
@@ -805,8 +669,6 @@ const channelOrder = (a: Run, b: Run): number => {
   return a.order - b.order
 }
 
-/** Moves one run across by `to`, or answers false and leaves it when the
- *  move would run into a box, leave its side, or fold an adjacent leg back. */
 const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
   const item = run.working!
   const full = item.found.full
@@ -824,7 +686,6 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
       next[index] = setAcross(full[index]!)
       continue
     }
-    // A stem slides along its side: the port moves, and the outline point with it.
     const port = isStart ? start : end
     const box = isStart ? item.setting.start.box : item.setting.end.box
     if (port === undefined || port.side === undefined || box === undefined) return false
@@ -836,14 +697,10 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
     if (isStart) start = moved
     else end = moved
   }
-  // The leg into the head keeps the stem the router gave it: shorter, the
-  // corner takes half of it and the head is drawn across the bend.
   const intoHead = (points: readonly BoardPoint[]) => Math.hypot(points[last]!.x - points[last - 1]!.x, points[last]!.y - points[last - 1]!.y)
   if (intoHead(next) < Math.min(intoHead(full), BOARD_ROUTE_MARGIN_PX) - EPS) return false
-  // So does the leg out of a head worn at `from` (BD-58).
   const outOfTail = (points: readonly BoardPoint[]) => Math.hypot(points[1]!.x - points[0]!.x, points[1]!.y - points[0]!.y)
   if (lineHeadsOf(item.arrow).from !== "none" && outOfTail(next) < Math.min(outOfTail(full), BOARD_ROUTE_MARGIN_PX) - EPS) return false
-  // The legs either side keep their direction and some length.
   for (const [p, q, was, wasQ] of [
     [next[run.at - 1], next[run.at], full[run.at - 1], a],
     [next[run.at + 1], next[run.at + 2], b, full[run.at + 2]],
@@ -858,7 +715,6 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
     const p = next[index]!
     const q = next[index + 1]!
     if (boxes.some((rect) => segmentEntersRect(p, q, rect))) return false
-    // Past its stems, a route stays clear of its own ends too.
     if (index > 0 && index < last - 1) {
       for (const terminal of [item.setting.start, item.setting.end]) {
         if (terminal.box !== undefined && own.has(terminal.box.id) && segmentEntersRect(p, q, terminal.box.rect)) return false
@@ -869,9 +725,6 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
   return true
 }
 
-/** Parallel runs of different arrows closer than a channel apart, side by
- *  side or end to end within two channels, are set a channel apart, in the
- *  order that keeps them from crossing. */
 const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: readonly (Rect & { id: string })[], channel = BOARD_ROUTE_CHANNEL_PX): void => {
   for (let round = 0; round < 3; round += 1) {
     const runs = [
@@ -891,8 +744,6 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
         if (r.vertical !== s.vertical || (r.working === s.working && r.working !== undefined)) continue
         if (r.working === undefined && s.working === undefined) continue
         if (Math.abs(r.lateral - s.lateral) >= channel - EPS) continue
-        // Runs that overlap, or meet end to end on one line: two legs a
-        // few pixels apart on one line read as one trunk.
         if (Math.min(r.high, s.high) - Math.max(r.low, s.low) <= -2 * channel) continue
         parent[find(i)] = find(j)
         any = true
@@ -911,12 +762,8 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
       const fixedAt = ordered.flatMap((run, index) => (run.working === undefined ? [index] : []))
       if (fixedAt.length > 1) continue
       const mean = ordered.reduce((sum, run) => sum + run.lateral, 0) / ordered.length
-      // Runs that meet end to end, none beside another, cross in no order:
-      // the reverse is tried too, so a leg into a head can take the outer
-      // channel when the inner one would leave it too short.
       const endToEnd = members.every((run, i) => members.every((other, j) => j <= i || Math.min(run.high, other.high) <= Math.max(run.low, other.low) + EPS))
       const orders = endToEnd ? [ordered, [...ordered].reverse()] : [ordered]
-      // Centred on the channel, or around the one run that cannot move.
       const anchorsOf = (order: readonly Run[]) => {
         const fixed = order.findIndex((run) => run.working === undefined)
         return fixed >= 0
@@ -924,8 +771,6 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
           : [{ order, index: (order.length - 1) / 2, at: Math.round(mean) }, ...order.map((run, index) => ({ order, index, at: run.lateral }))]
       }
       const attempts = orders.map(anchorsOf)
-      // Keep ordinary channel choices stable. A labelled return needs to
-      // try anchoring either rail: its inner one may be pinned by a source.
       const anchors = channel === BOARD_ROUTE_CHANNEL_PX
         ? attempts.flatMap((_, rank) => attempts.map((list) => list[rank]).filter((anchor) => anchor !== undefined))
         : attempts.flatMap((list) => list)
@@ -947,9 +792,7 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
   }
 }
 
-/* ————— straight pairs ————— */
 
-/** Where a ray from inside a box leaves its outline. */
 const exitPoint = (box: Box, from: BoardPoint, direction: BoardPoint): BoardPoint | undefined => {
   const { rect, outline, center } = box
   const rx = (rect.x1 - rect.x0) / 2
@@ -983,13 +826,6 @@ const exitPoint = (box: Box, from: BoardPoint, direction: BoardPoint): BoardPoin
   return { x: from.x + dx * t, y: from.y + dy * t }
 }
 
-/** Straight arrows between the same two boxes — a pair either way, or the
- *  same relation twice — are drawn a channel apart instead of on one shaft.
- *  Each keeps straight, on a line parallel to the centres', and its points
- *  are where that line leaves one box and meets the other — exactly, never
- *  rounded: the canvas and the image clip an end again toward its point, and
- *  a point a hundredth off an ellipse's rim leaves a sliver of a segment,
- *  pointing anywhere, for the head to follow. */
 const offsetPairs = (straight: readonly { index: number; setting: Setting; arrow: BoardLineShape }[]): Map<number, BoardPoint[]> => {
   const groups = new Map<string, typeof straight[number][]>()
   for (const item of straight) {
@@ -1001,7 +837,6 @@ const offsetPairs = (straight: readonly { index: number; setting: Setting; arrow
   const out = new Map<number, BoardPoint[]>()
   for (const group of groups.values()) {
     if (group.length < 2) continue
-    // One frame for the pair, from the box whose id sorts first.
     const first = group[0]!.setting
     const [low, high] = first.start.box!.id < first.end.box!.id ? [first.start, first.end] : [first.end, first.start]
     const dx = high.center.x - low.center.x
@@ -1023,8 +858,6 @@ const offsetPairs = (straight: readonly { index: number; setting: Setting; arrow
   return out
 }
 
-/** The runs a route should not share with another: all but the legs into
- *  its ends, which the ports spread and the nudge sets apart anyway. */
 const railsOf = (item: Working): Segment[] => segmentsOf(dropCollinear(item.found.full)).slice(1, -1)
 
 const samePoints = (a: readonly BoardPoint[] | undefined, b: readonly BoardPoint[] | undefined): boolean => {
@@ -1032,22 +865,6 @@ const samePoints = (a: readonly BoardPoint[] | undefined, b: readonly BoardPoint
   return a.length === b.length && a.every((point, index) => point.x === b[index]!.x && point.y === b[index]!.y)
 }
 
-/**
- * Every auto-routed arrow on the board, routed again from the boxes alone,
- * so the result never depends on the routes the board held before (routing
- * a routed board changes nothing).
- *
- *  1. An arrow whose straight shaft clears every box stays straight.
- *  2. The others are routed in stack order, each around the boxes, pricing
- *     a crossing of any arrow drawn so far and a run along one.
- *  3. Each side's ports are spread along it, one per arrow, in the order
- *     that keeps them from crossing, and the arrows that moved are routed
- *     again from their new ports.
- *  4. Parallel runs closer than a channel are nudged a channel apart.
- *  5. Straight arrows between the same two boxes are offset from each other.
- *
- * The board comes back as the very same object when nothing moved.
- */
 export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRecord => {
   const shapes = board.shapes
   const byId = new Map(shapes.map((shape) => [shape.id, shape]))
@@ -1101,9 +918,6 @@ export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRe
     return rect === undefined ? [] : [{ ...rect, id: shape.id }]
   })
   nudge(working, fixed, boxes)
-  // Branches returning from decisions to the same target can climb side by
-  // side. Leave one label's width plus the ownership margin between their
-  // corridors so its text reads as belonging to its own arrow.
   const labelledReturns = new Map<string, Working[]>()
   for (const item of working) {
     const target = item.setting.end.box?.id

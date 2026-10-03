@@ -1,5 +1,3 @@
-/** Pure plan for replacing one pinned Pi model-discovery source in stopped
- * state. The raw launch fallback policy is a separate, explicit gate. */
 
 import { createHash } from "node:crypto"
 
@@ -20,9 +18,6 @@ export type PiCacheSkippedOldId = { readonly stationId: string; readonly id: str
 export type PiCacheFileMigrationIntent = {
   readonly targetSource: string
   readonly expected: readonly PiCacheCount[]
-  /** Exact historical /bin/sh script body identities, from the reviewed
-   * stopped-state inventory. Launches remain unchanged until the fallback
-   * autoload proof decides whether that is safe. */
   readonly rawScripts: readonly PiCacheRawScript[]
   readonly skippedOldIds: readonly PiCacheSkippedOldId[]
 }
@@ -88,7 +83,7 @@ export const planPiCacheFileMigrationAtHash = (
       if (JSON.stringify([session.launch, run.files]).includes(expectedOldHash)) {
         throw new Error(`The new Pi record ${session.id} still names the old source.`)
       }
-      return session // A new session already spawned after source activation.
+      return session
     }
     if (!/^[0-9a-f]{64}$/.test(sourceHash)) throw new Error("The old Pi source digest is invalid.")
     if (sourceHash !== expectedOldHash) throw new Error("The old Pi source differs from its reviewed digest.")
@@ -136,6 +131,5 @@ export const planPiCacheFileMigrationAtHash = (
   return { document, count, targetHash, entries, inventory: actual, rawInventory: rawActual }
 }
 
-/** Production callers cannot choose an unreviewed extension source. */
 export const planPiCacheFileMigration = (before: StateDocument, intent: PiCacheFileMigrationIntent): PiCacheFilePlan =>
   planPiCacheFileMigrationAtHash(before, intent, PINNED_CACHE_ONLY_SOURCE_SHA256, PINNED_CACHE_ONLY_SOURCE_BYTES, PINNED_OLD_SOURCE_SHA256)

@@ -1,4 +1,3 @@
-/** Timers for surface delays and minimum stays, bound by the renderer root. */
 
 import { createContext, useContext } from "react"
 

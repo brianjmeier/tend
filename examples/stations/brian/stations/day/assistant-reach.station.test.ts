@@ -1,13 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * What the assistant may do (DAY-05, ADR 2026-10-01 one action seam): Brian
- * ticks station actions in Day's settings; a ticked one rides the assistant's
- * reviewed reach grant, Day's review letting it through while it stays
- * ticked; an unticked one is a proposal whose Take presses the owning
- * station's own action as Brian. The assistant works in the main checkout and
- * stages station changes behind Brian's Allow.
- */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"

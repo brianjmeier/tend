@@ -1,7 +1,3 @@
-// An executable protocol peer for the symbols test: answers `initialize`
-// and `workspace/symbol` with a fixed list under the root it is told — one
-// symbol in node_modules and one outside the root, to be left out — and
-// writes every `didOpen` it hears to the events file.
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 const [root, events] = process.argv.slice(2)

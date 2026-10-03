@@ -21,9 +21,6 @@ export type SidecarArtifact = {
 
 export type SidecarArtifacts = {
   readonly nativeDaemon: SidecarArtifact
-  /** The `tend` command for the user's own shell, beside the daemon in the
-   *  bundle. The daemon executable answers `--cli` too; this one exists so
-   *  a PATH entry reads as `tend`, not `tend-daemon --cli`. */
   readonly nativeCli: SidecarArtifact
   readonly linuxRuntime: {
     readonly compileTarget: "bun-linux-x64-baseline"
@@ -37,9 +34,6 @@ export type SidecarArtifacts = {
   }
 }
 
-/** Gzip is deliberately the on-host boundary: Bun makes the shipped bytes
- * deterministic, while generic Linux hosts can expand them without first
- * having Bun or a Tend-specific bootstrap installed. */
 export const compressLinuxRuntime = (
   executable: Uint8Array<ArrayBuffer>,
 ): Uint8Array<ArrayBuffer> =>
@@ -102,9 +96,6 @@ export const assertLinuxArtifactSizes = (sizes: {
   }
 }
 
-/** The shell's native daemon remains a Tauri external binary. The Linux home
- * daemon is a named resource whose stable path is passed into that native
- * daemon at launch; no checkout path is needed after packaging. */
 export const sidecarArtifacts = (
   projectRoot: string,
   targetTriple: string,

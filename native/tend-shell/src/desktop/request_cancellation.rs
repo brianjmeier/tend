@@ -1,5 +1,3 @@
-//! Window-owned unary reads. Registration precedes dispatch so stop cannot
-//! overtake startup; shutting down a cloned socket interrupts a blocked read.
 use std::{
     collections::HashMap,
     net::Shutdown,

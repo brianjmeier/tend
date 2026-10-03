@@ -1,4 +1,3 @@
-/** Create the persistent provision gate only through legacy admission. */
 
 export const BOOTSTRAP_PERSISTENT_PROVISION_GATE = `
 set -eu

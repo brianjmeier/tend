@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
   defineStation,
@@ -231,8 +231,8 @@ describe("settingsOf", () => {
   })
 
   test("a station can no longer declare a secret: credentials live in Settings › Credentials", () => {
-    // @ts-expect-error setting.secret is gone; declare defineStation({ credentials }) and read tend.credentials.read
-    expect(setting.secret).toBeUndefined()
+    expectTypeOf<typeof setting>().not.toHaveProperty("secret")
+    expect(setting).not.toHaveProperty("secret")
     expect(isSettingsSchema({ token: { kind: "secret", title: "Provider token" } })).toBe(false)
     expect(() =>
       defineStation({ ...minimalConfig(), settings: { token: { kind: "secret", title: "Provider token" } } as never }),

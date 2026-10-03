@@ -2,18 +2,12 @@ import { writeFileSync } from "node:fs";
 import { sheet as board_sheet,sheet_chrome,view_switch } from "./gen_board";
 import { composer,H,pane,para,sidebar,trace,user } from "./gen_s2";
 import { dot,FOOT,HAND,head,ibtn,icon,MONO,press,S2_DARK,S2_LIGHT,type Palette } from "./lib";
-/** Explorations — files, an editor, a browser inside Tend. The idea that
-resolves the overlap with the board: a session's sheet area holds SHEETS of
-several kinds (board · file · diff · page), all tethered to the session the
-same way the board is, all 'shown' by the agent through one verb, all with a
-selection that rides with the next message. */
 export function sheet_tabs(t: Palette, tabs: readonly (readonly [
     string,
     string,
     boolean?,
     string?
 ])[], active: string) {
-    /** The island that lists what the session is showing: kind icon · name. */
     let ic: Record<string, string> = {
         "board": "shapes", "file": "file", "diff": "git", "page": "external"
     };
@@ -135,7 +129,6 @@ export function explore_diff(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t)}<main style="display:grid; flex:1; min-width:0; background:${t["paper"]};">${one}</main></div>` + FOOT;
 }
 export function page_mock(t: Palette) {
-    /** A mock of the dashboard's case page (a thing the agent is looking at). */
     let card = (title: string, body: string, hot: boolean = false) => `<div style="padding:10px 12px; border-radius:8px; border:1px solid ${hot ? t["accent"] : t["line"]}; background:${t["surface"]}; ${hot ? "box-shadow:0 0 0 3px " + t["accent_wash"] + ";" : ""}"><div style="font-size:12.5px; font-weight:600; color:${t["ink"]};">${title}</div><div style="margin-top:3px; font-size:11.5px; color:${t["muted"]}; line-height:1.4;">${body}</div></div>`;
     return `<div style="display:grid; grid-template-columns:180px 1fr 260px; height:100%; background:${t["paper_deep"]};"><div style="padding:16px 12px; border-right:1px solid ${t["line"]};">` + ["Cases", "Deadlines", "Notifications", "Documents", "Reports"].map((value, index) => [index, value] as const).map(([i, n]) => `<div style="height:24px; margin-bottom:4px; border-radius:5px; background:${i === 2 ? t["hover"] : "transparent"}; font-size:12px; line-height:24px; padding:0 8px; color:${t["muted"]};">${n}</div>`).join("") + `</div><div style="padding:16px 18px;"><div style="font-size:16px; font-weight:600; color:${t["ink"]};">Case 4189 · Meridian v. Halcyon</div><div style="font-size:12px; color:${t["muted"]}; margin-top:2px;">GC · deadline in 6 days</div><div style="display:flex; flex-direction:column; gap:8px; margin-top:16px;">` + card("Thread · filing deadline moved?", "@alanpog: the clerk's note says the 14th — did we capture it?") + card("Thread · exhibit list", "3 replies · last by @luchiniatwork", true) + card("Thread · retention policy", "resolved") + `</div></div><div style="padding:16px 14px; border-left:1px solid ${t["line"]};"><div style="font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:${t["muted"]};">Notifications</div>` + ["You were mentioned in exhibit list", "Deadline moved to the 14th", "New reply · retention policy"].map((n) => `<div style="margin-top:8px; padding:8px 10px; border-radius:7px; background:${t["surface"]}; border:1px solid ${t["line"]}; font-size:11.5px; color:${t["ink"]};">${n}</div>`).join("") + "</div></div>";
 }
@@ -159,7 +152,6 @@ export function explore_browser(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t)}<main style="display:grid; flex:1; min-width:0; background:${t["paper"]};">${one}</main></div>` + FOOT;
 }
 export function explore_board_cards(t: Palette) {
-    /** The board with a file card and a page card pinned beside the diagram. */
     let base = board_sheet(t);
     let file_card = `<div style="position:absolute; left:40px; top:560px; width:250px; border:1.5px solid ${t["ink"]}; border-radius:8px; background:${t["surface"]}; overflow:hidden;"><div style="display:flex; align-items:center; gap:6px; padding:6px 10px; border-bottom:1px solid ${t["line"]}; font-family:${MONO}; font-size:11px; color:${t["muted"]};">${icon("file", 12)}focus.ts <span style="color:${t["faint"]};">127–130</span></div><div style="padding:6px 0;">${code_lines(t, CODE.slice(9, 13), undefined, Array.from({ length: Math.max(0, Math.ceil((131 - 127) / 1)) }, (_, i) => 127 + i * 1))}</div></div>`;
     let page_card = `<div style="position:absolute; left:500px; top:520px; width:200px; border:1.5px solid ${t["ink"]}; border-radius:8px; background:${t["surface"]}; overflow:hidden;"><div style="display:flex; align-items:center; gap:6px; padding:6px 10px; border-bottom:1px solid ${t["line"]}; font-family:${MONO}; font-size:11px; color:${t["muted"]};">${icon("external", 12)}case 4189 <span style="color:${t["faint"]};">after</span></div><div style="height:78px; overflow:hidden;"><div style="transform:scale(.34); transform-origin:0 0; width:585px; height:230px; pointer-events:none;">${page_mock(t)}</div></div></div>`;

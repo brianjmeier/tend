@@ -3,7 +3,6 @@ import type { TendBoardSession } from "./client"
 import type { IconName } from "./wire-vocabulary"
 export type LifeState =
   | "working"
-  /** A stop was asked for and has not landed: quiet, never a refusal. */
   | "stopping"
   | "settled"
   | "queued"
@@ -12,7 +11,6 @@ export type LifeState =
   | "resting"
   | "gone"
   | "broken"
-  /** A shell whose attachment failed (page 5 G8): red, the word 'lost'. */
   | "lost"
 
 /** Every dot: the lifecycle plus `unread`, new activity not yet looked at (h1). */
@@ -111,13 +109,8 @@ export type RelatedSession = {
   readonly model?: string
 }
 
-/** The longest reason a disabled ⋯ entry may give: one line, a tooltip's worth. */
 export const MENU_REASON_MAX = 120
 
-/** Entries sharing a `group` stand together in the ⋯, a rule between one
- *  group and the next; the key is the author's and core never reads it.
- *  A `disabled` entry stays in its place, shut, its reason shown (ruling 8)
- *  rather than disappearing. */
 type ContextMenuGrouping = {
   readonly group?: string
   readonly disabled?: { readonly reason: string }

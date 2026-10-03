@@ -13,7 +13,6 @@ import {
 
 const attempt = (index: number) => ({ requestId: `pending-${index}`, directory: `/tmp/template-${index}`, at: `2026-09-09T12:0${index % 10}:00.000Z` })
 
-/** A storage over a map, with a way to refuse writes the way a full quota does. */
 const memoryStorage = (refuse = false): Storage => {
   const held = new Map<string, string>()
   return {
@@ -31,7 +30,6 @@ const memoryStorage = (refuse = false): Storage => {
 
 describe("the new-station record", () => {
   test("without a browser, a request cannot be recorded", async () => {
-    // UI suites share a window; prove the absent-storage case in a fresh process.
     const source = `import { writeNewStationRecord, EMPTY_NEW_STATION_RECORD } from ${JSON.stringify(new URL("./new-station-request.ts", import.meta.url).pathname)};
       console.log(typeof window, writeNewStationRecord(EMPTY_NEW_STATION_RECORD, undefined));`
     const child = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } })
@@ -41,9 +39,6 @@ describe("the new-station record", () => {
     expect(stdout.trim()).toBe("undefined false")
   })
 
-  /* Review (#78): ten admissions once trimmed the record to eight and the
-     first request was gone — an unresolved request must never be evicted
-     to admit another; the record refuses at capacity instead. */
   test("never evicts an unresolved attempt: at capacity a new one is refused and every earlier id stands", () => {
     let record: NewStationRecord = EMPTY_NEW_STATION_RECORD
     const refused: number[] = []
@@ -67,7 +62,6 @@ describe("the new-station record", () => {
     const record = readNewStationRecord(storage)
     expect(record.earlier).toHaveLength(NEW_STATION_CAPACITY + 3)
     expect(record.pending?.requestId).toBe("pending-99")
-    /* And such a record admits nothing new until one is settled. */
     expect(beginNewStation(record, attempt(100))).toEqual({ kind: "at-capacity", unresolved: NEW_STATION_CAPACITY + 4 })
   })
 
@@ -81,8 +75,6 @@ describe("the new-station record", () => {
     expect(readNewStationRecord(storage)).toEqual(record)
   })
 
-  /* Review (#78): a write the storage refused used to be swallowed, and the
-     request went out with an id only the page held. The write says so. */
   test("a write the storage refuses answers false, and the record it held stays as it was", () => {
     const storage = memoryStorage()
     const first = beginNewStation(EMPTY_NEW_STATION_RECORD, attempt(0))

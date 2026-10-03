@@ -528,12 +528,10 @@ test("a spawn's link must be homed with the spawn's station; across machines it 
       { stationId, displayName: "W", launch: { executable: "sh" }, link: { session, board: "plan", shape: "w" } },
       user,
     )
-  /* workers is held on dev.internal; session-local is the reading daemon's. */
   await expect(spawn("workers", "session-local")).rejects.toThrow(/held on local and the station "workers" on brian@dev.internal/)
   await expect(spawn("planner", "session-remote")).rejects.toThrow(/held on brian@dev.internal and the station "planner" on local/)
   expect(remoteCalls.filter(({ name }) => name === "sessions.spawn")).toEqual([])
   expect(localCalls.filter(({ name }) => name === "sessions.spawn")).toEqual([])
-  /* Same machine either way: the spawn goes where the station is, link and all. */
   await spawn("workers", "session-remote")
   await spawn("planner", "session-local")
   expect(remoteCalls.filter(({ name }) => name === "sessions.spawn").map((call) => call.input)).toMatchObject([
@@ -637,7 +635,6 @@ test("stations.configureDefaults follows the station to the machine holding it",
     stationId: "workers",
     model: { provider: "litellm", modelId: "gpt-5.6" },
   })
-  /* A station nobody pins stays a local write. */
   await routed.procedures["stations.configureDefaults"]!(
     { stationId: "planner", model: null },
     execution,
@@ -653,7 +650,6 @@ test("a remote station's requests are read where the station is held; the rest s
   expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.list", { stationId: "workers" }]])
   await routed.procedures["requests.list"]!({ stationId: "planner" }, execution)
   await routed.procedures["requests.list"]!({ id: "req-1" }, execution)
-  /* A session reads from its own daemon, whatever it names. */
   await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "tok-s-1" } })
   expect(localCalls.map(({ input }) => input)).toEqual([{ stationId: "planner" }, { id: "req-1" }, {}])
   expect(remoteCalls).toHaveLength(1)
@@ -667,7 +663,6 @@ test("the person's Refuse on a remote station's row is answered where the statio
   expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.settle", { id: "file-l-1", stationId: "workers", refusal: "Later." }]])
   await routed.procedures["requests.settle"]!({ id: "file-l-2", stationId: "planner", refusal: "Later." }, execution)
   await routed.procedures["requests.settle"]!({ id: "file-l-3", refusal: "Later." }, execution)
-  /* A session settles on its own daemon, whatever it names. */
   await routed.procedures["requests.settle"]!({ id: "file-l-4", stationId: "workers", result: {} }, { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "tok-s-1" } })
   expect(localCalls.map(({ name, input }) => [name, input])).toEqual([
     ["requests.settle", { id: "file-l-2", stationId: "planner", refusal: "Later." }],
@@ -689,7 +684,6 @@ test("a session started through a station's action on a picked program, and the 
   expect(localCalls).toEqual([])
   expect(remoteCalls.map((call) => call.name)).toEqual(["stations.start", "stations.programs", "stations.models"])
   expect(remoteCalls[0]?.input).toMatchObject({ stationId: "workers", action: "delegate", program: "codex" })
-  /* A station nobody pins stays local. */
   await routed.procedures["stations.start"]!({ stationId: "planner", action: "delegate", program: "pi" }, execution)
   await routed.procedures["stations.programs"]!({ stationId: "planner" }, execution)
   await routed.procedures["stations.models"]!({ stationId: "planner", program: "pi" }, execution)
@@ -742,8 +736,6 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
     {
       name: "actions.workers.run",
       input: { value: 1, invocationId: "invocation-1" },
-      /* An action can revive a conversation, then await one prompt whose
-         extension compacts before acknowledging it. */
       deadlineMs: 12 * 60_000 + 10_000,
     },
   ])
@@ -1107,7 +1099,6 @@ test("a live local session routes local while an archive-owning machine is unrea
     localFacts: () => undefined,
   })
 
-  /* The dead machine's archived claims are unknown, not a veto. */
   await routed.procedures["sessions.archive"]!({ id: "session-local" })
   await expect(
     routed.procedures["board.read"]!({ session: "session-local", board: "plan" }),
@@ -1117,8 +1108,6 @@ test("a live local session routes local while an archive-owning machine is unrea
   ).resolves.toEqual({ accepted: true })
   expect(localCalls).toEqual(["sessions.archive", "board.read", "sessions.prompt"])
 
-  /* The listing answers what it can reach and names the machine it cannot
-     (h8): the local archive never goes dark because a remote is down. */
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
     sessions: [],
     unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
@@ -1212,8 +1201,6 @@ test("a retained remote reload replays its exact remote activation after a lost 
   const socketPath = join(root, "reader.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "reader") })
   let activations = 0
-  /* An older generation stands active on the host, so neither sync below
-     has a receipt to recover: the only activation is the reload's own. */
   let activeFingerprint: string | null = "fp-0"
   const activationInputs: Record<string, unknown>[] = []
   let retainedActivation: Record<string, unknown> | undefined
@@ -1417,7 +1404,6 @@ test("session-id verbs route by the owning machine while local sessions stay loc
     {
       name: "sessions.archive",
       input: { id: "session-remote" },
-      /* An archive may be holding the owner's lifecycle hook over there. */
       deadlineMs: 70_000,
     },
   ])
@@ -1453,8 +1439,6 @@ test("mail follows the session it addresses, and a parked wait names its own dea
     id: "session-local",
     body: "stays home",
   })
-  /* A mail wait names no session: it belongs to whichever daemon holds the
-     credential, so it never routes. */
   await routed.procedures["sessions.await"]!({ message: { afterRevision: 0 } })
 
   expect(
@@ -1468,8 +1452,6 @@ test("mail follows the session it addresses, and a parked wait names its own dea
         session: { id: "session-remote", until: "gone" },
         timeoutMs: 60_000,
       },
-      /* The wait's own bound plus the margin — the flat five-second unary
-         deadline would kill it long before its answer. */
       deadlineMs: 70_000,
     },
   ])
@@ -2197,9 +2179,6 @@ test("a forwarded archive or restore outlives the owner's bounded lifecycle hook
     subtitle: null,
   })
 
-  /* The hook's own sixty-second bound plus the margin: the flat five-second
-     unary deadline would abandon a cleanup the far side is still running,
-     while a rename — which dispatches nothing — keeps the plain deadline. */
   expect(
     remoteCalls
       .filter(({ name }) => name !== "sessions.archived")
@@ -2217,10 +2196,6 @@ test("a forwarded spawn or revive waits for the agent to stand, not five seconds
   await routed.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Stood remotely", conversation: {} })
   await routed.procedures["sessions.revive"]!({ id: "session-remote" })
 
-  /* Standing a conversation on the devbox evaluates a Nix shell, launches
-     pi and probes it — the probe alone is bounded at two minutes. The flat
-     five-second deadline reported that honest slowness as "unreachable"
-     while the far side finished the spawn. */
   expect(
     remoteCalls
       .filter(({ name }) => name === "sessions.spawn" || name === "sessions.revive")
@@ -2243,9 +2218,6 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
     compact: true,
   })
 
-  /* Model/thinking changes are quick. Compaction is model work and can run
-     for minutes; abandoning its answer at the flat five-second deadline
-     reports the hosting machine unreachable while pi keeps compacting. */
   expect(
     remoteCalls
       .filter(({ name }) => name === "sessions.configure")
@@ -2308,7 +2280,6 @@ test("the Worker reply action's outer remote wait outlives revive and prompt", a
   const remoteCatalog = await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
   expect(remoteCatalog).toEqual({ remote: "sessions.agentInfo" })
   await routed.procedures["sessions.programs"]!({ id: "session-remote" })
-  /* A local session's calls stay home. */
   await routed.procedures["machines.upload"]!({
     machine: "local",
     name: "local.txt",

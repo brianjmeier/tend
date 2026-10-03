@@ -1,8 +1,3 @@
-/**
- * The phone's credential: which kind a page gets, what it sends at
- * pairing, how it proves a session, and what the session port makes of the
- * daemon's answers. A fake `subtle` stands in for WebCrypto.
- */
 import { describe, expect, test } from "bun:test"
 
 import {
@@ -15,7 +10,6 @@ import {
 } from "./device-credential"
 import { sessionProofMessage, type LineAudience } from "../../../protocol/src/phone-gateway-wire"
 
-/** What a door names: the route it pinned and that route's seal. */
 const HOME: LineAudience = { route: "home", fingerprint: "abcdefghijklmnopqrstuvwxyz234567" }
 const MACHINE: LineAudience = { route: "cdefghijklmnopqrstuvwxyzab", fingerprint: "bcdefghijklmnopqrstuvwxyz234567a" }
 
@@ -37,8 +31,6 @@ const memoryStorage = (): Storage => {
   }
 }
 
-/** A `subtle` that signs by echoing the message — enough to see what the
- *  port asks it to sign and with which key. */
 const fakeSubtle = () => {
   const signed: string[] = []
   const privateKey = { type: "private" } as CryptoKey
@@ -65,10 +57,8 @@ describe("the device credential", () => {
     const device = await (await port.enrol()).remember("dev-9", "s".repeat(48), { fingerprint })
     expect(device.home).toEqual({ fingerprint })
     expect(port.remembered()).toEqual(device)
-    /* A device remembered before the seal existed has no home to name. */
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "old", credential: { kind: "key" } }))
     expect(port.remembered()).toEqual({ deviceId: "old", credential: { kind: "key" } })
-    /* A mangled fingerprint is no home at all. */
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "odd", credential: { kind: "key" }, home: { fingerprint: "nope" } }))
     expect(port.remembered()).toEqual({ deviceId: "odd", credential: { kind: "key" } })
   })
@@ -98,7 +88,6 @@ describe("the device credential", () => {
     const device = await enrolment.remember("dev-2", undefined)
     expect(device).toEqual({ deviceId: "dev-2", credential: { kind: "key" } })
     expect(await vault.load("dev-2")).not.toBeNull()
-    /* One key, whichever route: each proof names the audience it is for. */
     const proof = await port.prove(device, { nonce: "nonce-1", audience: HOME })
     const forMachine = await port.prove(device, { nonce: "nonce-2", audience: MACHINE })
     expect(signed).toEqual([
@@ -108,12 +97,10 @@ describe("the device credential", () => {
     expect(proof).toMatchObject({ kind: "signature", version: 2, nonce: "nonce-1", ts: 1_700, route: "home", fingerprint: HOME.fingerprint })
     expect(forMachine).toMatchObject({ kind: "signature", version: 2, nonce: "nonce-2", route: MACHINE.route, fingerprint: MACHINE.fingerprint })
     if (proof?.kind === "signature") expect(proof.signature).toMatch(/^[A-Za-z0-9_-]+$/)
-    /* Without a challenge naming its audience a key proves nothing. */
     expect(await port.prove(device)).toBeNull()
     expect(signed).toHaveLength(2)
     await port.forget()
     expect(await vault.load("dev-2")).toBeNull()
-    /* A key device whose vault lost the key cannot prove anything. */
     expect(await port.prove(device, { nonce: "nonce-3", audience: HOME })).toBeNull()
   })
 })
@@ -203,7 +190,6 @@ describe("the session port", () => {
     expect(await answering(401).open()).toEqual({ kind: "unpaired" })
     expect(await answering(403).open()).toEqual({ kind: "refused" })
     expect(await answering(503).open()).toEqual({ kind: "unreachable" })
-    /* The gateway's word for a proof older than it accepts, whatever the status. */
     for (const status of [426, 403, 400]) {
       const outdated = createSessionPort({
         fetch: async () => Response.json({ error: { code: "session-proof-outdated", message: "Update Tend." } }, { status }),

@@ -1,4 +1,3 @@
-/** Compose one or more exact provision-lock admission shells. */
 
 export type ProvisionLockIdentity = Readonly<{
   root: string
@@ -26,7 +25,6 @@ set -eu
 printf '%s\n' "$!"
 `
 
-/** Locks are ordered outer-to-inner and receive distinct inherited gate fds. */
 export const wrapProvisionLockCommands = (input: {
   readonly locks: ProvisionLockSet
   readonly holderScript: string

@@ -1,17 +1,3 @@
-/**
- * The Retrospective's page, drawn from what the station draws: Run in the
- * title's actions; the Runs plate, one line per run, the newest open, a
- * finished run quiet and the run's row a door to its worker; the run's
- * word with a door to its worker; a reported run's Findings plate — one
- * line per finding, the worst first, the severity as a chip, the row a
- * press to the finding's desk — its proposed edits as cards with Copy and
- * Discard, and the Kept card listing the facts the worker wrote to shared
- * memory. The desk is the finding's conversation: its head — the finding
- * in full, its subject a link when the ledger gave one — over a composer
- * whose first words dispatch `discuss` and start the session; the wrapped
- * desk draws a standing discussion's conversation under the same head, and
- * a session key the worker's.
- */
 
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
@@ -67,7 +53,6 @@ const gone: DrawnRun = { ...running, id: "run-2026-09-14T10:00:00.000Z", at: "20
 const window = { from: "2026-09-08T10:00:00.000Z", to: "2026-09-14T10:00:00.000Z" };
 const drawOf = (runs: DrawnRun[]): RetrospectiveDraw => ({ runs, window });
 
-/** The shell's title slot, as StationPage lends it: the header's actions portal in. */
 const slotOf = () => {
 	const slot = document.createElement("span");
 	slot.setAttribute("data-title-slot", "");
@@ -78,8 +63,6 @@ const slotOf = () => {
 const mount = (drawn: RetrospectiveDraw | null) => {
 	const happened: Happened[] = [];
 	const slot = slotOf();
-	/* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
-	   and its default is proven once, in the kit's tip.test.tsx. */
 	const view = render(standKit(
 		<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
 			<RetrospectiveView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stageOf(happened)} />
@@ -89,10 +72,8 @@ const mount = (drawn: RetrospectiveDraw | null) => {
 	return { view, happened, slot };
 };
 
-/** The shell's conversation, as the desk would place it: the session, with the head the desk lends it. */
 const Conversation = ({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode }) => <div data-conversation={sessionId}>{head}</div>;
 
-/** The finding desk as the shell mounts it: the region's own from ./region, or the wrapped one from ./tend.view that also takes a session key. A dispatch answers `answer`, or refuses with it when it is an Error. */
 const mountDesk = (drawn: RetrospectiveDraw, staged: string, { answer = {}, sessions = [], wrapped = false }: { answer?: object; sessions?: Session[]; wrapped?: boolean } = {}) => {
 	const happened: Happened[] = [];
 	const Mounted = wrapped ? Desk : FindingDesk;

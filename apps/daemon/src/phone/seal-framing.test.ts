@@ -1,6 +1,3 @@
-/** The plain-frame and control vocabulary `seal.ts`/`frames.ts` share with
- *  `native/tend-shell/src/connection/{seal,line}.rs`, pinned to one table
- *  both languages read (`packages/protocol/src/seal-framing-cases.json`). */
 import { describe, expect, test } from "bun:test"
 
 import cases from "../../../../packages/protocol/src/seal-framing-cases.json"

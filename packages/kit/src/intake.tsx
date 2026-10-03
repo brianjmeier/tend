@@ -1,12 +1,3 @@
-/**
- * The intake popover (h5; gen_s2.py new_worker): the card every station's +
- * opens before anything spawns — a title, fields (a goal, then choices as
- * quiet presses in a two-column grid), and the foot '⌘↵ start' · Cancel ·
- * the station's verb as the primary press. Every size and colour is the
- * drawing's; the fields are the caller's (their shape comes from the
- * action's input schema). Presentational: opening, closing and the submit
- * belong to the caller.
- */
 
 import { createContext, isValidElement, useCallback, useContext, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
@@ -20,8 +11,6 @@ import { useScreen } from "./screen"
 
 export const INTAKE_WIDTH = 420
 
-/** The fields read whether they stand in the phone's full-screen form
- *  (page 5 G6): the label rides the choice row, the goal is a 120px box. */
 const PhoneForm = createContext(false)
 
 export function Intake({
@@ -39,23 +28,15 @@ export function Intake({
   className,
 }: {
   readonly title: string
-  /** The fields, in the caller's order. */
   readonly children: ReactNode
-  /** The station's verb: Start worker · Open shell · Send · New plan. */
   readonly submitLabel: string
   readonly submitIcon?: IconName
-  /** The word after ⌘↵ in the foot. */
   readonly hint?: string
   readonly canSubmit?: boolean
   readonly busy?: boolean
-  /** A refusal prints under the fields (h8), never as a heading. */
   readonly refusal?: string
   readonly onSubmit: () => void
-  /** Present on a card a person may put down; absent on a surface that
-   *  must stand (the setup a station still needs). */
   readonly onCancel?: () => void
-  /** A press the caller wants beside Cancel/Save in the foot (the
-   *  configure sheet's agent). */
   readonly foot?: ReactNode
   readonly className?: string
 }) {
@@ -72,15 +53,10 @@ export function Intake({
     }
   }
   const phone = useScreen().kind === "phone"
-  /* ONE signal while the verb runs (UX-10, TDA-28): the leaf inside the
-     primary press, the verb's word with its ellipsis, and one announcement
-     — never a second leaf beside the press. */
   const running = busy === true
   const verb = running ? `${submitLabel}…` : submitLabel
   const announcement = running ? <Announce>{verb}</Announce> : null
   if (phone) {
-    /* The intake as a screen (h7, page 5 G6 — g-q6 a): Cancel in the bar,
-       the title centred, the fields as rows, one 48px primary. */
     return (
       <PhoneForm.Provider value>
         <div role="dialog" aria-label={title} data-intake-screen="" className={cx("fixed inset-0 z-20 flex flex-col bg-paper", className)} onKeyDown={onKeyDown}>
@@ -139,9 +115,6 @@ export function Intake({
   )
 }
 
-/** The phone intake's one 48px primary (page 5 G6): the S leaf takes the
- *  icon's slot while the verb runs — the same rule as `Press busy`, at the
- *  touch size. Owns its own wait, so only the phone pays for it. */
 function TouchSubmit({
   icon,
   busy,
@@ -174,7 +147,6 @@ function TouchSubmit({
 export function IntakeField({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   const phone = useContext(PhoneForm)
   const choice = isValidElement(children) && children.type === IntakeChoice
-  /* The phone's choice row (G6): label · value · chevron on one 44px line. */
   if (phone && choice) {
     return (
       <label className="mx-4 flex h-11 items-center gap-[10px] border-b border-line text-[15px] text-ink">
@@ -183,8 +155,6 @@ export function IntakeField({ label, children }: { readonly label: string; reado
       </label>
     )
   }
-  /* A choice's popover is a list of buttons: a label around it would name
-     every option with the field's title. The label rides above it instead. */
   if (choice) {
     return (
       <div className="flex flex-col gap-[5px]">
@@ -219,15 +189,12 @@ export function IntakeText({
   readonly value: string
   readonly placeholder?: string
   readonly autoFocus?: boolean
-  /** Absent: the drawn 72px box. */
   readonly rows?: number
   readonly onInput: (value: string) => void
 }) {
   const phone = useContext(PhoneForm)
   return (
     <textarea
-      /* The drawn box is 72px tall: no rows, the minimum is the height;
-         the phone's 120px, 15px words (G6). */
       className={cx(
         "w-full resize-none rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans leading-[1.5] text-ink outline-none placeholder:text-faint",
         phone ? "min-h-[120px] rounded-[10px] px-3 py-[10px] text-[15px]" : "h-[72px] min-h-[72px] text-prose",
@@ -331,7 +298,6 @@ export function IntakeChoice({
     <div
       ref={root}
       className="relative"
-      /* Esc closes the menu first (h3); the intake hears the next one. */
       onKeyDownCapture={(event) => {
         if (!open || event.key !== "Escape") return
         event.preventDefault()
@@ -346,7 +312,6 @@ export function IntakeChoice({
         size={size}
         describedBy={describedBy}
         {...(icon === undefined ? {} : { icon })}
-        /* Full column width, no chevron, as drawn (ledger 131). */
         className={cx("w-full max-w-full", size === "comfortable" && "min-h-10 justify-start", FOCUS_RING)}
         onClick={() => setOpen((held) => !held)}
       >

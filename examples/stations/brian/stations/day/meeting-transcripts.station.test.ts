@@ -1,14 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * DAY-04 at Day's boundary: a meeting that ended raises "Check the transcript
- * of <meeting>?" in Day's group and starts nothing; Brian's Check transcript
- * asks Workers for a reader briefed with the shared brief; once Workers seats
- * it, that reader reads the day and proposes as the assistant does, and no
- * other worker may; a recurring meeting asks whether to do this for all of
- * them, a yes is listed in Day's settings with Ask first, and the next one is
- * read as it ends, with no suggestion.
- */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"

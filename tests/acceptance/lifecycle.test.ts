@@ -1,12 +1,3 @@
-/**
- * A12–A15 of the case map in `tests/acceptance/README.md`.
- *
- * The cascade, the emergency stop, the refusal that keeps evidence, the
- * restart that preserves the graph while authored policy resumes supervisors,
- * and move/revive. Everything
- * asserted is durable state: the roster file, the cleanup queue, the archive
- * in the state document, and the directories on disk.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { chmodSync } from "node:fs"
@@ -45,7 +36,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 } else {
   afterEach(closeWorlds)
 
-  /** A coordinator → lane → nested-lane tree, three deep, all still running. */
   const threeDeepTree = async (
     world: World,
   ): Promise<{ sessionId: string; slot: string }> => {
@@ -104,8 +94,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         id: coordinator.sessionId,
       })).toEqual({})
 
-      /* Deepest first: the nested lane's record commits before its
-         supervisor's, and the root's commits last. */
       const bySlot = new Map(tree.map((entry) => [entry.sessionId, entry.slot]))
       const archivedOrder = archivedSessions(world).map((session) =>
         bySlot.get(session.id),
@@ -120,8 +108,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(archivedOrder).toHaveLength(3)
       expect(archivedOrder.map((slot) => depthOf(slot!))).toEqual([2, 1, 0])
 
-      /* The daemon relinquished every real child process, and each isolated
-         clone the tree held is off the disk. */
       for (const [slot, pid] of processes) {
         expect(() => process.kill(pid, 0)).toThrow()
         expect(exists(workspacePath(world, slot))).toBe(false)
@@ -131,14 +117,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         if (entry.root === coordinator.slot) expect(entry.archived).toBe(true)
       }
 
-      /* The peer is a peer: ancestry never sweeps one. */
       expect(sessionById(world, peer.sessionId).alive).toBe(true)
       expect(exists(workspacePath(world, peer.slot, "checkout"))).toBe(true)
     }, TEST_TIMEOUT_MS)
 
-    /* REL-14: no snapshot a renderer draws from ever holds a sub-Worker
-       whose parent has already left — the children go first, then the
-       parent, and the board never shows the subtree orphaned. */
     test("a parent with three children archived: every board snapshot holds each child under a parent still standing", async () => {
       const world = await openWorld()
       await installStation(world, "workers")
@@ -165,7 +147,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         const orphans = snapshot.sessions.filter((session) => session.parentId !== undefined && !standing.has(session.parentId))
         expect({ revision: snapshot.revision, orphans }).toEqual({ revision: snapshot.revision, orphans: [] })
       }
-      /* The children only ever leave; none returns mid-archive. */
       const childCounts = seen.map((snapshot) => snapshot.sessions.filter((session) => session.parentId === parent.sessionId).length)
       expect(childCounts).toEqual([...childCounts].sort((left, right) => right - left))
     }, TEST_TIMEOUT_MS)
@@ -190,7 +171,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         liveSessions(world).map((session) => session.id),
       ).toEqual([coordinator.sessionId])
 
-      /* It is user-only: an agent in the tree cannot stop its own tree. */
       const refused = await rpc(
         world,
         "actions.workers.stopTree",
@@ -211,8 +191,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await waitForAgent(world, "stuck", "start")
       const managedRoot = statePath(world, "workers", "workspaces")
 
-      /* The managed root is read-only, so the quarantine rename fails: the
-         clone is still there and the archive must not commit. */
       chmodSync(managedRoot, 0o500)
       const refused = await rpc(world, "sessions.archive", {
         id: worker.sessionId,
@@ -229,7 +207,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         { slot: worker.slot, reason: "archive", sessionId: worker.sessionId },
       ])
 
-      /* The retry is the same verb, and it finishes the job it queued. */
       expect(
         await expectOk(world, "sessions.archive", { id: worker.sessionId }),
       ).toEqual({})
@@ -258,10 +235,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         delivery: "queue", body: "remember me",
       })
 
-      /* The crash a lost delegation leaves behind: an intent written, its
-         clone prepared, and the spawn never reached. It is admitted through
-         the station's own action, exactly as the delegation that died would
-         have left it. */
       const lostSlot = "019ff1f5-1410-72b1-8b46-f7a9b3fe5aaa"
       const lostCheckout = workspacePath(world, lostSlot, "checkout")
       await seedLostIntent(world, lostSlot)
@@ -283,8 +256,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await world.restart()
       await world.sessions.pollOnce()
 
-      // The daemon rests the records. The authored controller then resumes
-      // the two supervisors whose children returned during that shutdown.
       const supervised = before.roster.filter((entry: any) => entry.supervisor !== null)
       const supervisorIds = new Set(supervised.map((entry: any) => entry.supervisor))
       const after = await until("the existing supervisors to resume for their completion mail", async () => {
@@ -312,12 +283,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         }).sort()
       expect(resumedFiles).toEqual(supervisorFiles)
 
-      /* The lost intent is still an intent — never a second process. */
       const lost = after.workers.find((worker: any) => worker.slot === lostSlot)
       expect(lost).toMatchObject({ state: "pending", sessionId: null })
       expect(exists(lostCheckout)).toBe(true)
 
-      /* Mail and the returned lane survived the restart with the graph. */
       expect(
         (await mailbox(world, coordinator.sessionId)).filter((message) => message.from.kind === "user").map((message) => message.body),
       ).toEqual(["remember me"])
@@ -346,13 +315,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const moved = sessionById(world, coordinator.sessionId)
       expect(moved.stationId).toBe("shells")
       expect(moved.alive).toBe(true)
-      /* The clone and the lifecycle owner travel with the session: only the
-         owning station may reclaim what it gave. */
       expect(moved.lifecycleOwner).toMatchObject({ stationId: "workers" })
       expect(exists(workspacePath(world, coordinator.slot, "checkout"))).toBe(true)
 
-      /* Supervision is a live link: the subtree detaches rather than hanging
-         from a session this station can no longer see. */
       const detached = await expectOk(world, "actions.workers.inspect", {})
       const middle = detached.workers.find(
         (worker: any) => worker.slot !== coordinator.slot && worker.depth === 0,
@@ -368,8 +333,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
           stationId: "workers",
         }),
       ).toEqual({})
-      /* Arrival redraws it as the Worker its `worker:<slot>` name says it is,
-         not as a stranger in the ungrouped lane. */
       const home = await until("the arrival to redraw the card", () => {
         const card = sessionById(world, coordinator.sessionId).card as any
         return card.station?.title === "frontline worker" ? card : undefined

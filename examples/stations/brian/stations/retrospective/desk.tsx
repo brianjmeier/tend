@@ -6,18 +6,12 @@ import { DiscussionWord, EYEBROW, SeverityChip } from "./marks";
 import { dateWordOf, QUESTION_WORD } from "./presentation";
 import { stagedFindingOf, type DrawnFinding, type DrawnRun, type RetrospectiveDraw } from "./view";
 
-/* The DESK: one finding's conversation. Its head (the question, the
-   severity, the subject, what, since) over a composer whose first words
-   start the discussion's session; once one stands, tend.view.tsx draws that
-   session's conversation under the same head. */
 
-/** The subject as the desk prints it: a link when the ledger gave the subject a url, mono text otherwise — never a url made up. */
 function Subject({ finding }: { readonly finding: DrawnFinding }) {
 	if (finding.url === undefined) return <span data-subject="" className="font-mono text-fact text-ink">{finding.subject}</span>;
 	return <Link href={finding.url} label={`${finding.subject} on its source`} className="font-mono text-fact"><span data-subject="">{finding.subject}</span></Link>;
 }
 
-/** The finding in full, read before the words: the question as the eyebrow, the severity chip and the subject, what went wrong, what happened since, the run's day. The head of the finding's conversation, standing or not yet started. */
 export function FindingHead({ finding, run }: { readonly finding: DrawnFinding; readonly run: DrawnRun }) {
 	return (
 		<div data-finding-head={finding.id} className="mx-auto flex w-[800px] max-w-full flex-col gap-3 px-5 pb-4 pt-[26px]">
@@ -33,7 +27,6 @@ export function FindingHead({ finding, run }: { readonly finding: DrawnFinding; 
 	);
 }
 
-/** The composer before there is a conversation: the first words start the discussion — `discuss {finding, message}` clones and briefs one session with them as its opening; until the draw carries it, every further send reaches the same session. */
 function FirstWords({ finding, controls }: { readonly finding: DrawnFinding; readonly controls: Controls }) {
 	const [words, setWords] = useState("");
 	const key = controlKey("discuss", finding.id);

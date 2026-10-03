@@ -5,7 +5,6 @@ import { createChatController } from "../chat/chat-session"
 import { testClock } from "../../../protocol/src/test-clock"
 import { paletteOf } from "./use-chat"
 
-/** A port whose stream the test cranks by hand. */
 const port = () => {
   let emit!: (line: TendChatStreamLine) => void
   const chat: TendChatPort = {
@@ -31,7 +30,6 @@ test("a revived process does not claim its predecessor's registered guidance", (
       { name: "skill:old-preferences", source: "skill", sourceInfo: { path: "/state/conversations/sess-1.launch-files/hash-tend-pairing.md" } },
     ]) } })
     expect(paletteOf(controller.getModel().program).guidance?.line).toContain("old-preferences")
-    /* The new child greets: until it describes itself, there is no fact. */
     w.emit({ kind: "hello", epoch: 2 })
     expect(paletteOf(controller.getModel().program).guidance).toBeNull()
     expect(JSON.stringify(controller.getModel().program)).not.toContain("old-preferences")

@@ -7,9 +7,6 @@ const counted = (): (() => string) => {
   return () => `invocation-${++n}`
 }
 
-/* Two prompts that open alike are two messages. A page carries only the head
-   they share, so the head cannot be what claims a pending send (Brian's
-   review of PR #118). */
 const shared = "I think we should list the tickets that I have in progress. ".repeat(40)
 const first = `${shared}FIRST`
 const second = `${shared}SECOND`
@@ -18,7 +15,6 @@ test("a shared opening never claims another message's custody", () => {
   const outgoing = new OutgoingMessages(counted())
   outgoing.add("k1", first, null)
   outgoing.add("k2", second, null)
-  // The whole payload, observed: exact equality names it, and only it.
   expect(outgoing.confirm(second)?.key).toBe("k2")
   expect(outgoing.confirm(first)?.key).toBe("k1")
 })
@@ -28,9 +24,7 @@ test("a head claims its own message only through the daemon's witness", () => {
   outgoing.add("k1", first, null)
   outgoing.add("k2", second, null)
   const head = shared.slice(0, 600)
-  // A head alone is evidence of nothing.
   expect(outgoing.confirm(head)).toBeUndefined()
-  // With the witness for the whole payload it names exactly one.
   expect(outgoing.confirm(head, { whole: textFingerprint(second) })?.key).toBe("k2")
   expect(outgoing.confirm(head, { whole: textFingerprint(first) })?.key).toBe("k1")
   expect(outgoing.entries()).toHaveLength(0)
@@ -47,15 +41,12 @@ test("two identical sends keep one claim each", () => {
   expect(outgoing.entries()).toHaveLength(0)
 })
 
-/* Re-review of 9a58b76a: a head that IS another pending message's whole text,
-   and a prompt the daemon enriched with an attachment manifest. */
 test("a witness stands alone: the words on the page never override it", () => {
   const outgoing = new OutgoingMessages(counted())
   const short = "x".repeat(4096)
   const long = "x".repeat(9000)
   outgoing.add("k-short", short, null)
   outgoing.add("k-long", long, null)
-  // long's head is exactly short's whole text; only the witness tells them apart.
   expect(outgoing.confirm(short, { whole: textFingerprint(long) })?.key).toBe("k-long")
   expect(outgoing.confirm(short, { whole: textFingerprint(short) })?.key).toBe("k-short")
 })
@@ -85,6 +76,5 @@ test("a plain send is never claimed by the words under another send's manifest",
   const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
   const claimed = outgoing.confirm(enriched.slice(0, 4096), { whole: textFingerprint(enriched), submitted: textFingerprint(words) })
   expect(claimed?.key).toBe("attached")
-  // …and the plain send is untouched, still waiting for its own occurrence.
   expect(outgoing.entries().map(entry => entry.key)).toEqual(["plain"])
 })

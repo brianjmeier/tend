@@ -1,7 +1,3 @@
-// supabase.ts — the one kind of instance Pantry keeps: a Supabase stack
-// started from Pantry's own workdir with the Supabase CLI, never from a
-// clone. Its digest is what decides sharing; its workdir is a copy of the
-// clone's `supabase/` with Pantry's project id and port block.
 
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -13,21 +9,16 @@ import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
 import type { DatabaseConnect } from "../lib/pantry-protocol";
 import type { Stray } from "../view";
 
-/** The label the CLI puts on every container of a project. */
 export const PROJECT_LABEL = "com.supabase.cli.project";
-/** Every project Pantry starts is `pantry-<instance>`. */
 export const projectOf = (instance: string): string => `pantry-${instance}`;
 
-/** The containers left out of every instance unless the settings say otherwise. */
 export const DEFAULT_EXCLUDED = ["studio", "meta", "inbucket", "analytics", "vector", "imgproxy"] as const;
 
 const PORT_LINE = /^(\s*[a-z_]*port\s*=\s*)(\d+)(.*)$/;
 const PROJECT_LINE = /^\s*project_id\s*=/;
 
-/** Instance block `n` serves its ports at `55000 + 100·n + (P mod 100)`. */
 export const portBase = (block: number): number => 55_000 + 100 * block;
 
-/** The clone's config.toml as Pantry runs it: its own project id, its own ports. */
 export const rewriteConfig = (text: string, project: string, block: number): string =>
 	text.split("\n").map((line) => {
 		if (PROJECT_LINE.test(line)) return `project_id = "${project}"`;
@@ -36,7 +27,6 @@ export const rewriteConfig = (text: string, project: string, block: number): str
 		return `${port[1]}${portBase(block) + (Number(port[2]) % 100)}${port[3]}`;
 	}).join("\n");
 
-/** The seed files `[db.seed].sql_paths` names, `./seed.sql` when it names none. */
 export const seedPathsOf = (config: string): string[] => {
 	const section = /^\[db\.seed\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(config)?.[1] ?? "";
 	const listed = /sql_paths\s*=\s*\[([\s\S]*?)\]/.exec(section);
@@ -66,9 +56,6 @@ const seedFiles = async (root: string, patterns: readonly string[]): Promise<str
 	return found.flat();
 };
 
-/** sha256 over config.toml (less `project_id` and ports), the migrations,
- *  the seed files and the functions: two clones share a database exactly
- *  when all of these agree. */
 export const supabaseDigest = async (source: string): Promise<string> => {
 	let config: string;
 	try {
@@ -91,13 +78,11 @@ export const supabaseDigest = async (source: string): Promise<string> => {
 	return hash.digest("hex");
 };
 
-/** The CLI's own scratch, never copied into an instance. */
 const isCopied = (source: string) => (path: string): boolean => {
 	const [head] = relative(source, path).split("/");
 	return head !== ".temp" && head !== ".branches";
 };
 
-/** `<workdir>/supabase`: the clone's directory as it stands, with this instance's id and ports. */
 export const prepareWorkdir = async (source: string, workdir: string, project: string, block: number): Promise<void> => {
 	const target = join(workdir, "supabase");
 	await rm(target, { recursive: true, force: true });
@@ -109,7 +94,6 @@ export const prepareWorkdir = async (source: string, workdir: string, project: s
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
-/** `supabase status -o json`, read the way the monorepo's setup script reads it across CLI renames. */
 export const connectOf = (status: unknown): DatabaseConnect => {
 	const fields = isRecord(status) ? status : {};
 	const apiUrl = text(fields.API_URL) ?? text(fields.REST_URL)?.replace(/\/rest\/v1\/?$/, "");
@@ -125,9 +109,7 @@ export const connectOf = (status: unknown): DatabaseConnect => {
 export type { Stray } from "../view";
 
 export type SupabaseDriver = {
-	/** Start the instance if it is down, reset its data when asked, and answer how to reach it. */
 	bringUp(workdir: string, project: string, options: { reset: boolean }): Promise<DatabaseConnect>;
-	/** Stop it; `keepData: false` drops its volumes too. */
 	stop(workdir: string, options: { keepData: boolean }): Promise<void>;
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
@@ -156,7 +138,6 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			if ((await status(workdir)) === null) {
 				await supabase(workdir, ["start", ...(options.exclude.length === 0 ? [] : ["-x", options.exclude.join(",")])], START_MS);
 			}
-			/* Nothing Pantry starts may come back by itself after a reboot. */
 			const ids = await containersOf(project, true);
 			if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
 			if (reset) await supabase(workdir, ["db", "reset"], RESET_MS);
@@ -187,6 +168,5 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 	};
 };
 
-/** The workdir goes with an instance whose data went. */
 export const removeWorkdir = (workdir: string): Promise<void> => rm(workdir, { recursive: true, force: true });
 

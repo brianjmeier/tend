@@ -36,7 +36,6 @@ const hasReceiptShape = (value: unknown): boolean =>
   && (value.note === undefined || (typeof value.note === "string" && value.note.length <= 2048))
   && hasTargetShape(value.target)
 
-/** Only the selected authored convention knows this schema. */
 export const fileCueReceipt = (value: unknown): FileCueReceipt | null => (hasReceiptShape(value) ? value as FileCueReceipt : null)
 
 const fromResult = (result: NonNullable<ConversationToolBodyProps["tool"]["result"]>) => {

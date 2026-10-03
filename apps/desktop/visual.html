@@ -9,11 +9,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- An inline import, as the mobile harness does (BD-01): vite rewrites
-         it to the entry's one /@fs/ URL, so the react-refresh footer's
-         self-import lands on the same module instead of loading a second
-         copy that mounts a second app. A src="/tooling/…" tag through an
-         alias evaluated the entry twice. -->
     <script type="module">
       import "../../tooling/visual/src/visual.tsx"
     </script>

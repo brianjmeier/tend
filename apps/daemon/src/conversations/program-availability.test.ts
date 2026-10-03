@@ -275,10 +275,7 @@ test("only the record's current program receives its resume", async () => {
   expect(seen.other).toBeUndefined()
 })
 
-/* ————— C8: installed, signed out, ready ————— */
 
-/** A hand-written status runner: it records every command it was asked to
- *  run and answers from a script, so a test asserts what ran, not a mock. */
 const statusRunner = (answer: (argv: readonly string[]) => { exitCode: number; stdout?: string; stderr?: string } | Error) => {
   const ran: { argv: readonly string[]; env: Readonly<Record<string, string>>; cwd: string }[] = []
   const run: ProgramStatusRun = async (argv, { env, cwd }) => {
@@ -317,7 +314,6 @@ test("a status command's answer is the row's state: signed in is ready, signed o
     { id: "ready", label: "ready", state: "ready", available: true },
     { id: "out", label: "out", state: "signed-out", available: false, reason: "out is not signed in: run `out login` in a terminal." },
   ])
-  /* Candidates are judged side by side, so the order they ran in is theirs. */
   expect(ran.map(entry => entry.argv).sort()).toEqual([[out, "auth", "status"], [ready, "auth", "status"]])
   for (const entry of ran) {
     expect(entry.env).toEqual({ HOME: "/home/person", PATH: directory, PROGRAM_DERIVED: "1" })

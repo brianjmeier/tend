@@ -4,26 +4,14 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 export type FileReference = { root: string; path: string }
 export const SOURCE_LIMIT = 1024 * 1024
-// A draft rides one RPC body, and the wire bounds a body at 64 KiB
-// (packages/protocol/src/request-limits.ts): 48 KiB of text leaves the
-// envelope and JSON escaping their share. Reads answer up to SOURCE_LIMIT, so
-// a larger file opens, and the save refuses in words rather than the wire's.
 export const DRAFT_LIMIT = 48 * 1024
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-// One verified-platform predicate for every owner that depends on this ABI:
-// each pair below has an executed libc proof (tooling/verification/station-source-dirent.c).
-// Darwin arm64 2026-09-05, Linux x64 2026-09-09 (the executed Linux run and
-// its layout JSON: backlog/research/2026-09-09-linux-x64-enumeration-proof.md).
-// No unverified ABI fallback:
-// Linux arm64 and every other pair are refused with this same message.
 export const VERIFIED_PLATFORMS = [{ platform: 'darwin', arch: 'arm64' }, { platform: 'linux', arch: 'x64' }] as const
 export const UNVERIFIED_PLATFORM = 'Unsupported platform: verified Darwin arm64 and Linux x64 only'
 export const isVerifiedPlatform = (platform: string = process.platform, arch: string = process.arch) =>
   VERIFIED_PLATFORMS.some(target => target.platform === platform && target.arch === arch)
 const darwin = process.platform === 'darwin'
 export const O_CLOEXEC = darwin ? 0x01000000 : 0x00080000
-// Directory record layout pinned per target by the harness above. The record
-// length is a u16 at offset 16 on both; nothing else is shared between them.
 export const DIRENT = darwin
   ? { nameOffset: 21, typeOffset: 20, minimumRecord: 22, maximumRecord: 1048 }
   : { nameOffset: 19, typeOffset: 18, minimumRecord: 20, maximumRecord: 280 }
@@ -31,17 +19,13 @@ export function loadPlatformLibrary<S extends Parameters<typeof dlopen>[1]>(symb
   if (!isVerifiedPlatform()) throw new Error(UNVERIFIED_PLATFORM)
   return dlopen(darwin ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6', symbols)
 }
-// One traversal rule for configured roots, read paths and persisted references.
 export const badComponent = (part: string) => !part || part === '.' || part === '..' || part.includes('\0')
-// Reads size bytes plus one so growth during the read is visible as a length mismatch.
 export function readFully(fd: number, size: number): Buffer {
   const bytes = Buffer.alloc(size + 1); let length = 0
   while (length < bytes.length) { const count = readSync(fd, bytes, length, bytes.length - length, length); if (!count) break; length += count }
   return bytes.subarray(0, length)
 }
-// Configured root names are local to this owner; no session or machine inference.
 export function openRoots(configured: Readonly<Record<string, string>>, io: { readDirectoryEntry?: (read: () => number) => number } = {}) {
-  // Current station-source-filesystem uses this ABI for read-only opens; mode is unused.
   const shared = {
     openat: { args: ['i32', 'ptr', 'i32', 'u32'], returns: 'i32' },
     renameat: { args: ['i32', 'ptr', 'i32', 'ptr'], returns: 'i32' },
@@ -59,8 +43,6 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
       __error: { args: [], returns: 'ptr' },
     })
     // glibc's openat is variadic in the header, but the fixed-arity declaration
-    // with a 4-byte mode_t carries the mode on x86-64; the harness proves an
-    // exclusive close-on-exec 0600 creation through exactly that cast.
     : loadPlatformLibrary({ ...shared, __errno_location: { args: [], returns: 'ptr' } })
   const createAt = '__openat' in native.symbols ? native.symbols.__openat : native.symbols.openat
   const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | O_CLOEXEC
@@ -73,8 +55,6 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
   const release = (fd: number) => { owned.delete(fd); closeSync(fd) }
   const child = (parent: number, name: string, flags: number) => take(native.symbols.openat(parent, ptr(Buffer.from(name + '\0')), flags | O_CLOEXEC, 0))
   const identity = (fd: number) => { const s = fstatSync(fd, { bigint: true }); return `${s.dev}:${s.ino}` }
-  // Reopens each name from its held parent and compares against the held child.
-  // Any probe failure, including a vanished entry, counts as a binding change.
   const checkChain = (fds: number[], names: string[]) => {
     for (let i = 1; i < fds.length; i++) {
       let fd: number | undefined; let matches = false
@@ -134,14 +114,12 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
         const copy = child(fd, '.', directoryFlags)
         const stream = native.symbols.fdopendir(copy)
         if (!stream) { release(copy); throw new Error('Cannot enumerate directory') }
-        owned.delete(copy) // closedir owns this descriptor after fdopendir succeeds.
+        owned.delete(copy)
         const entries: { name: string; kind: 'file' | 'directory' | 'link' | 'other' }[] = []
         let encodedBytes = 2
         let truncated = false
-        // Direct native status avoids the JS errno race. readdir_r is
         // deprecated for unknown NAME_MAX; on these verified ABIs libc's copy
         // fits the complete struct (Darwin d_name[1024], glibc NAME_MAX+1=256).
-        // Allocate before calling, then retain our stricter 255-byte name bound.
         const record = Buffer.alloc(DIRENT.maximumRecord), result = Buffer.alloc(8)
         const nextEntry = () => native.symbols.readdir_r(stream, ptr(record), ptr(result))
         try {
@@ -152,7 +130,6 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
             if (status !== 0) throw new Error('Cannot enumerate directory')
             if (read.ptr(ptr(result)) === 0) break
             const entry = ptr(record)
-            // Each target's layout is pinned by station-source-dirent.c.
             const length = read.u16(entry, 16)
             if (length < DIRENT.minimumRecord || length > DIRENT.maximumRecord) throw new Error('Invalid directory record')
             const bytes = Buffer.from(toArrayBuffer(entry, DIRENT.nameOffset, Math.min(length - DIRENT.nameOffset, 256)))
@@ -176,7 +153,6 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
         } finally { if (native.symbols.closedir(stream) !== 0) throw new Error('Directory cleanup failed') }
       }, true)
     },
-    // Synchronous observers are deterministic real-filesystem race seams.
     read: (reference: FileReference, duringRead?: () => void): Buffer => withFile(reference, (fds, names) => readHeld(fds, names, duringRead)),
     save(reference: FileReference, expectedRevision: string, text: string, beforePublish?: () => void) {
       const bytes = Buffer.from(text, 'utf8')
@@ -196,8 +172,6 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
           writeFileSync(fd, bytes); fchmodSync(fd, mode); fsyncSync(fd)
           beforePublish?.()
           if (digest(readHeld(fds, names)) !== expectedRevision) throw new Error('Source revision is stale')
-          // Optimistic replacement under the participating owner's directory lock.
-          // This is not a content-CAS guarantee against noncooperating writers.
           if (native.symbols.renameat(parent, ptr(Buffer.from(temporary + '\0')), parent, ptr(Buffer.from(name + '\0'))) !== 0) throw new Error('Source replacement failed')
           temporary = undefined
           checkChain([...fds.slice(0, -1), fd], names)

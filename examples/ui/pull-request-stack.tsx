@@ -1,11 +1,3 @@
-/**
- * The shared pull request stack (`@ui/pull-request-stack`): source you own,
- * imported by the PR templates. Every pull request is a kit `PrRow` — number
- * · title · CI · the call to action — stacked under its base when one PR is
- * built on another; a pull request a session is already working wears that
- * session's state instead of the call to action. On the kit (slice 6): the
- * template keeps only the station's words.
- */
 
 import { useState } from "react"
 
@@ -27,8 +19,6 @@ export type PullRequest = {
 
 type WireSession = ReturnType<typeof useStationView>["sessions"][number]
 
-/* The session working a pull request: the card's own `key` names the number
-   once the loop drew it; before that, the number in the display name. */
 const numberOf = (session: WireSession): number | undefined => {
   const key = (session.card.station as { readonly key?: unknown } | null)?.key
   if (typeof key === "string" && /^[1-9][0-9]*$/.test(key)) return Number(key)
@@ -68,13 +58,9 @@ const factsOf = (pullRequest: PullRequest, session: WireSession | undefined): Pr
   return session === undefined ? [ci] : [ci, { text: stateOf(session), tone: stateOf(session) === "working" ? "green" : "muted" }]
 }
 
-/* The filter reads what a row already says — number, title, and the two
-   branch names — because those are the words someone hunting a pull request
-   would type. Case and the number sign are the user's business. */
 const matches = (pullRequest: PullRequest, query: string): boolean =>
   [`#${pullRequest.number}`, pullRequest.title, pullRequest.headRefName, pullRequest.baseRefName].join("\n").toLowerCase().includes(query)
 
-/** The stacks: a pull request built on another's head sits under it. */
 export const stacksOf = (pullRequests: readonly PullRequest[]): ReadonlyArray<{ readonly pullRequest: PullRequest; readonly depth: number }> => {
   const byHead = new Map(pullRequests.filter((pullRequest) => !pullRequest.isCrossRepository).map((pullRequest) => [pullRequest.headRefName, pullRequest]))
   const children = new Map<number, PullRequest[]>()
@@ -90,8 +76,6 @@ export const stacksOf = (pullRequests: readonly PullRequest[]): ReadonlyArray<{ 
     for (const child of children.get(pullRequest.number) ?? []) walk(child, depth + 1)
   }
   for (const root of roots) walk(root, 0)
-  /* A cycle (a fork whose branch name collides with a base) never reaches a
-     root: its members print flat at the end rather than vanish. */
   for (const pullRequest of pullRequests) if (!out.some((entry) => entry.pullRequest.number === pullRequest.number)) out.push({ pullRequest, depth: 0 })
   return out
 }
@@ -105,20 +89,16 @@ export function PullRequestStack({
   stage,
 }: {
   readonly pullRequests: readonly PullRequest[]
-  /** The station's action the call to action dispatches, with `{ number }`. */
   readonly act: string
   readonly cta: string
   readonly empty: string
   readonly dispatch: (action: string, input: object) => Promise<object>
-  /** The shell's hands on a session row (open / beside / the ⋯). */
   readonly stage?: RegionStage
 }) {
   const [query, setQuery] = useState("")
   const controls = useControls(dispatch)
   const { sessions } = useStationView()
   const sessionFor = (number: number) => sessions.find((session) => numberOf(session) === number)
-  /* Sessions whose pull request the draw does not carry (gone, or never
-     drawn) wash up as rows under the stack — never hidden. */
   const drawn = new Set(pullRequests.map((pullRequest) => pullRequest.number))
   const loose = sessions.filter((session) => { const number = numberOf(session); return number === undefined || !drawn.has(number) })
   if (pullRequests.length === 0 && loose.length === 0) return <EmptyState icon="git">{empty}</EmptyState>

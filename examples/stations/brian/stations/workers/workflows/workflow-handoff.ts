@@ -1,8 +1,3 @@
-// workflow-handoff.ts — the artefact that flows along an arrow, stored under
-// `workflows/<owner>/handoffs/<id>/`: `handoff.json` says what it is and whom
-// it reached, `body.txt` holds a text, `files/` the copies. Bounded: a text
-// is at most HANDOFF_TEXT_CHARS, files at most 32 paths and 1 MiB; eight
-// stand per arrow, the oldest dropped with their files.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -18,7 +13,6 @@ const HANDOFF_FILE = "handoff.json";
 const HANDOFF_BODY = "body.txt";
 const HANDOFF_FILES_DIRECTORY = "files";
 
-/** What a carrying verb is given. */
 export type GivenHandoff = { readonly name: string; readonly text?: string; readonly paths?: readonly string[] };
 
 export type StoredHandoff = {
@@ -27,18 +21,15 @@ export type StoredHandoff = {
 	readonly name: string;
 	readonly kind: ArtefactKind;
 	readonly description: string;
-	/** Where files land in the receiver's own checkout, when the arrow says. */
 	readonly path?: string;
 	readonly producedBy: string;
 	readonly at: string;
 	readonly body?: string;
-	/** The stored copies' names under `files/`. */
 	readonly paths?: readonly string[];
 	readonly deliveredTo?: { readonly session: string; readonly at: string };
 };
 
 let sequence = 0;
-/** `hd-<ms>-<n>-<random>`: sorts in the order written, even within one millisecond. */
 export const handoffId = (now: () => string): string =>
 	`hd-${Date.parse(now()).toString(36)}-${(sequence += 1).toString(36).padStart(4, "0")}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -91,7 +82,6 @@ type WriteHandoff = {
 	readonly given: GivenHandoff;
 };
 
-/** The handoffs directory of one orchestrator. */
 export const handoffStore = (root: string) => {
 	const directory = (id: string): string => join(root, id);
 	const file = (id: string): string => join(directory(id), HANDOFF_FILE);
@@ -121,7 +111,6 @@ export const handoffStore = (root: string) => {
 		root,
 		directory,
 		read,
-		/** Checked against the artefact, written whole, the arrow pruned to eight. */
 		write: (input: WriteHandoff): StoredHandoff => {
 			const checked = checkGiven(input.given, input.artefact);
 			mkdirSync(directory(input.id), { recursive: true });
@@ -145,15 +134,12 @@ export const handoffStore = (root: string) => {
 			prune(input.edge);
 			return stored;
 		},
-		/** Gone, files and all: a launch that would have carried it was refused. */
 		remove: (id: string): void => rmSync(directory(id), { recursive: true, force: true }),
-		/** Whom it reached; a delivery already recorded stands. */
 		deliver: (id: string, deliveredTo: { readonly session: string; readonly at: string }): StoredHandoff | null => {
 			const stored = read(id);
 			if (stored === null || stored.deliveredTo !== undefined) return stored;
 			return save({ ...stored, deliveredTo });
 		},
-		/** Copy the stored files into a checkout at `path`: one file lands at the path, files under it. */
 		copyInto: (id: string, checkout: string, path: string): string[] => {
 			const stored = read(id);
 			if (stored === null || stored.paths === undefined) return [];
@@ -169,7 +155,6 @@ export const handoffStore = (root: string) => {
 	};
 };
 
-/** The mail a receiver reads: what the artefact is, its text or where its files stand. */
 export const handoffMail = (stored: StoredHandoff, filesAt: string): string => {
 	const head = `Handoff "${stored.name}" from ${stored.edge.from} — ${stored.description}`;
 	if (stored.body !== undefined) return `${head}\n\n${stored.body}`;

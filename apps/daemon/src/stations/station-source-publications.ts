@@ -1,4 +1,3 @@
-/** DevBox request custody, never a canonical station-source registry. */
 import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -21,7 +20,6 @@ export class SourcePublicationPendingError extends Error {}
 export const openStationSourcePublications = async (options: {
   runtime: DaemonRuntime
   directory: string
-  /** These authenticate daemon-owned capabilities, not decoded public claims. */
   authorizeOrigin(credential: unknown): Promise<{ grant: unknown; lease: Pick<MutationLease, "assertLive"> }>
   authorizeOwner(credential: unknown): Promise<{ ownerId: string; peerMachineId: string }>
   capture?: (grant: PublicationGrant, input: PublicationInput) => Promise<unknown>

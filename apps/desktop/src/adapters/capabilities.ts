@@ -19,9 +19,6 @@ type TauriAppearanceDependencies = {
   readonly setTheme: (theme: TendAppearance | null) => Promise<void>
 }
 
-/* `setTheme` is app-wide on macOS: a concrete theme overrides the OS for
-   every window and the webview's colour-scheme query alike, and only `null`
-   hands the choice back to the OS. */
 export const createTauriNativeAppearancePort = (
   dependencies: TauriAppearanceDependencies = {
     setTheme: (theme) => getCurrentWindow().setTheme(theme),

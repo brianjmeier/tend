@@ -1,9 +1,5 @@
 import { execSync } from "node:child_process"
 import { helpers } from "./lib.mjs"
-/* 11 (after 8c9040a0, 1eabace4, ae9b7392) Claude Code on the line. PART=line: a Claude desk conversation
-   (claudeCode({ model: "sonnet", effort: "high" })) reads [✳] [Sonnet] [high], the effort a fact of the launch (no
-   press, and /effort says so). PART=revive: Tend restarts, the conversation is revived at boot, and the line is read
-   from the moment the control first paints — every distinct line in the first 6 s is logged — then it answers. */
 const SP = "/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad"
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
@@ -18,7 +14,6 @@ export default async ({ page, shot, log, phone }) => {
     await h.line(shot, "11-claude-code-line-zoom")
     await h.send("/effort")
     const toast = page.getByText(/is not picked here: it is a fact of the launch/).first()
-    /* The slash menu takes the first Enter (it completes the command); the second runs it. */
     if (!(await toast.isVisible().catch(() => false))) { await page.waitForTimeout(500); if (!(await toast.isVisible().catch(() => false))) await page.keyboard.press("Enter") }
     await toast.waitFor({ timeout: 10_000 })
     await shot("11-claude-code-effort-slash", { wait: 150 })
@@ -32,8 +27,6 @@ export default async ({ page, shot, log, phone }) => {
   log("restart:", execSync(`${process.env.TEND_KIT ?? `${SP}/k8`}/restart.sh`).toString().trim())
   await page.waitForTimeout(1500)
   await shot("11-revive-restarting", { wait: 0 })
-  /* An open conversation does not paint replies after a daemon restart until the page reloads (CH-10, the same on
-     main c81663e3), so the page is reopened here, as the person would. */
   const started = Date.now()
   if (phone) {
     await page.goto(page.url().replace(/#.*$/, ""), { waitUntil: "load" })

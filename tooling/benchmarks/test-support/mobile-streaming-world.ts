@@ -1,7 +1,5 @@
 import { testIds } from "../../../apps/daemon/src/test-support/ids"
 const TEST_IDS = testIds(0)
-/** Test composition only. Assertions use the ordinary page client and traffic
- * at its fetch boundary; transport framing and paging strategy stay opaque. */
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -27,9 +25,6 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
   await writer.write(document => ({ ...document, stations: [{ id: "station", title: "Synthetic", updatedRevision: 1,
     draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }] }))
-  /* The program's own message objects ride each row's `detail`; the wire
-     projects them as `messages` (SDK-03 `legacy-wire.ts`). The rows carry no
-     cursor — live paint, no branch points — as this fixture always had. */
   const messages = Array.from({ length: turns * 2 }, (_, n) => ({ role: n % 2 ? "assistant" : "user", content: `${n}: ${"Synthetic conversation output. ".repeat(n % 2 ? 450 : 15)}` }))
   if (lastOutputBytes) messages.at(-1)!.content = "Large synthetic result. ".repeat(Math.ceil(lastOutputBytes / 24))
   const rows: ConversationRow[] = messages.map((message) => ({

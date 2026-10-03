@@ -1,8 +1,3 @@
-/**
- * The archive, read whole (h6): archived sessions and closed boards, and
- * the archive actions in flight. A hook so the Archive page and the phone's
- * drawer read the same list the same way.
- */
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -24,18 +19,12 @@ export type ArchiveSurface =
       readonly restoring: string | null
       readonly deleting: string | null
       readonly clearing: boolean
-      /** The machines whose archives could not be read: the rows are the
-       *  reachable ones; each prints as a banner with Retry (h8). */
       readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
     }
 
 const speakable = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message.length > 0 ? error.message : fallback
 
-/** What a refused verb leaves behind. The stamp moves with it (ledger 300,
- *  5): a listing that was already in the air when the verb refused belongs
- *  to the page before the refusal, and must not land on top of its sentence
- *  with a clean "ready". */
 const failedBy = (error: unknown, fallback: string): ArchiveSurface => ({
   phase: "failed",
   message: speakable(error, fallback),
@@ -61,8 +50,6 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       const [listing, boardGroups] = await Promise.all([
         client.sessions.archiveListing?.() ??
           client.sessions.archived().then((sessions) => ({ sessions, unreachable: [] })),
-        /* One owner's refusal (a machine out of reach) never empties the
-           page: the reachable groups stand. */
         Promise.allSettled(owners.map((owner) => client.boardArchive.archived(owner.id))).then((settled) =>
           settled.flatMap((outcome) => (outcome.status === "fulfilled" ? [outcome.value] : [])),
         ),
@@ -102,7 +89,6 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       if (request.current !== stamp) return
       setSurface({ phase: "failed", message: speakable(error, "Tend could not read the archive.") })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, ownersKey])
   useEffect(() => {
     void read()
@@ -139,8 +125,6 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       setSurface(failedBy(error, "Tend could not delete this."))
     })
   }
-  /* Clear all is everything the page lists: the archived sessions in one
-     daemon sweep, then each closed board of a session still standing. */
   const clear = () => {
     if (
       surface.phase !== "ready" ||

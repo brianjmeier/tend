@@ -1,101 +1,3 @@
-/**
- * Codex's transport (AG-02, the third program through SDK-03): every word
- * of the `codex app-server` protocol Tend speaks or hears, written down
- * once, here, as a pure `ChildTransport`. The app server is JSON-RPC over
- * stdio, one object per line and no `"jsonrpc"` field (its own words:
- * "we do not do true JSON-RPC 2.0"), so the child arm's `ndjson` framing
- * carries it unchanged. `encode` turns Tend's verbs into the requests the
- * server reads — `thread/start`, `turn/start`, `turn/interrupt`, the
- * replies to the approvals it raises — and `decode` folds its responses,
- * notifications and server-to-client requests into Tend's events.
- *
- * Codex's shapes are typed locally, on purpose, as Claude Code's are: the
- * app-server protocol ships TypeScript, and importing it would let a vendor
- * upgrade reach into Tend's type graph. This adapter types what it sends
- * exactly and reads what arrives tolerantly; a notification it does not
- * know (`thread/status/changed`, `turn/diff/updated`, `hook/started`, the
- * `rawResponse*` family, anything a later build adds) yields no events.
- * Usage limits are read from `account/rateLimits/updated` and from a turn
- * whose error's `codexErrorInfo` is `usageLimitExceeded` (both shapes as
- * `codex app-server generate-ts` of codex-cli 0.157.1 states them).
- *
- * The lines here are pinned to the protocol as its sources state it
- * (`codex-rs/app-server-protocol`, `codex-rs/history`, `codex-rs/rollout`
- * on `openai/codex` main, read 2026-09-16) — **not to a recording**: no
- * `codex` binary was on the path of the machine this was written on. The
- * fixtures (`codex-transport.fixtures.ts`) say so, and the tape is played
- * by the deterministic Codex (`tests/acceptance/agents/fake-codex.ts`)
- * against the same reading. Recording the installed binary is the first
- * thing AG-02 owes; the conventions this adapter settles are:
- *
- * - **Ids in two directions.** Every request Tend sends carries
- *   `<commandId>#<step>` as its JSON-RPC id, so `decode` files the answer
- *   under the verb that asked; a server request (an approval, a question)
- *   carries the server's own id, which becomes the ask's `requestId` and
- *   rides in its `detail` so the reply names it exactly. A `configure`
- *   carries its setting and value in its id too — the per-turn model,
- *   effort, service tier and approval policy are `turn/start` parameters,
- *   so the proof read that acknowledges the change is what tells `decode`
- *   which value the next turn wears.
- * - **`encode` reads the fold.** A thread id in every `turn/start`, a turn
- *   id in every interrupt, the models the program listed for a `configure`
- *   to be refused against: `encode` is handed the memo `decode` last left
- *   (and the record's `resume`) as read-only context, and writes nothing.
- * - **A describe is the handshake.** `initialize` (once), `initialized`,
- *   then `thread/start` — or `thread/resume` on the thread the record's
- *   `resume` names — and `model/list`; at every later settle only the
- *   `model/list`. The describe is described and acknowledged once both the
- *   thread and the models have answered, in whichever order the server
- *   answers, and not before: a step Codex refuses after the handshake with
- *   a reason of its own (a thread it cannot find) follows the handshake's
- *   description, so it reads as Codex's own refusal — a resume as a revive
- *   refused with the thread kept — while one refused as a method or
- *   parameters the build lacks follows none, and reads as a build that
- *   does not speak the transport.
- * - **Tend's guidance adds to the person's developer instructions.** A
- *   thread's `developerInstructions` replaces the configured
- *   `developer_instructions` outright, so with guidance to hand the thread
- *   waits for a `config/read` of the server's own working directory: its
- *   answer's `developer_instructions` (user, project and command-line
- *   layers) go first and Tend's guidance after, in the one thread request
- *   the decode of that answer sends. A configuration Tend cannot read
- *   refuses the describe rather than replace the person's instructions.
- * - **Approvals ride the same pipe as Tend asks.** A command or a file
- *   change behind `item/commandExecution/requestApproval` or
- *   `item/fileChange/requestApproval` is a `permission` ask whose verdicts
- *   are the program's own decisions (accept, accept for the session,
- *   decline); a tool's `item/tool/requestUserInput` is a `select`, `text`
- *   or `secret` ask for one question, or one `questions` ask for several —
- *   every question answered on its own provider id, never one answer copied
- *   across the group; the reply is the JSON-RPC result on the server's id.
- *   Anything the program offers is offered and relayed; a group that cannot
- *   be asked whole is not filtered: it is a decline-only ask the person
- *   answers, never a refusal of Tend's. A request for more
- *   permissions (`item/permissions/requestApproval`) is a `permission` ask
- *   — allow for this turn, allow for this session, deny — whose allow
- *   grants exactly the profile the program asked for, in the scope the
- *   person chose; an MCP server's `mcpServer/elicitation/request` is the
- *   shared elicitation ask (`transport-helpers.ts`), answered with the MCP
- *   result. Tend never answers either on the person's behalf. The provider
- *   owns its own permissions: Tend states an approval policy or a sandbox
- *   only when the configuration explicitly names one, and a policy the
- *   program reports — `never` included — stands. A server request the
- *   adapter does not serve (`item/tool/call`,
- *   `account/chatgptAuthTokens/refresh`, anything later) is answered at
- *   once with a JSON-RPC error and printed on the transcript, never left
- *   blocking.
- *   `serverRequest/resolved` is the program withdrawing its own question.
- * - **Identity is a thread id and a rollout file.** `thread/started` (and
- *   the `thread/start` answer) name the thread and, when the thread is
- *   persisted, its rollout path under the program's own home (`CODEX_HOME`,
- *   else `$HOME/.codex` — Tend forces neither). The rollout is kept
- *   relative to that home and rides `resume`; the conversation declares the
- *   home's `sessions` and `archived_sessions` subtrees as its read roots,
- *   and a resting session is read from there. A standing child is re-read
- *   through `thread/read` at every settle.
- * - **The memo weighs a turn.** The streaming parts by item id, the file
- *   changes an approval will need to show, the facts `describe` folds.
- */
 
 import { isAbsolute, join, resolve } from "node:path"
 import { skillsFolderOf } from "./skills"
@@ -119,30 +21,15 @@ import type {
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
 import { elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
-// ---------------------------------------------------------------------------
-// Where the program keeps its state — inside the directory Tend owns.
-// ---------------------------------------------------------------------------
 
-/** The private home inside a conversation's state directory that records
- *  written before the common transcript roots kept — `CODEX_HOME=<stateDir>/
- *  codex`. New sessions use the program's own home; this name only serves
- *  their two-argument locator. */
 export const CODEX_HOME = "codex"
 
-/** The subtrees under the program's own home a resting read is granted:
- *  where Codex keeps a live rollout and an archived one. The whole home is
- *  never granted — `auth.json`, `config.toml` and the rest of it are the
- *  program's. */
 const ROLLOUT_ROOTS = ["sessions", "archived_sessions"] as const
 
-/** What the program names as its identity, spoken through `resume`: the
- *  thread, and its rollout file relative to the program's home (absent for
- *  a thread the program did not persist). */
 export type CodexResume = { readonly threadId: string; readonly rollout?: string }
 
 const THREAD_ID = /^[A-Za-z0-9_-]{8,}$/
 
-/** A rollout name inside the home: relative, no empty or `..` segment. */
 const isInsideHome = (rollout: string): boolean =>
   rollout !== "" && !rollout.startsWith("/") && rollout.split("/").every(segment => segment !== "" && segment !== "." && segment !== "..")
 
@@ -152,13 +39,6 @@ export const codexResumeOf = (resume: unknown): CodexResume | undefined => {
   return rollout !== undefined && isInsideHome(rollout) ? { threadId: resume.threadId, rollout } : { threadId: resume.threadId }
 }
 
-/** The program's home from the launch's captured environment: an explicit
- *  non-empty `CODEX_HOME` (a relative one resolved against the captured
- *  canonical child `cwd`), else a non-empty `HOME` under `.codex`. An
- *  explicit empty `CODEX_HOME`, or neither variable, refuses visibly: the
- *  resting read must know where the program's rollout lives and Tend
- *  guesses no home. Nothing here reads the ambient `process.env` — the
- *  snapshot handed in is the only environment. */
 const capturedCwdOf = (variable: string, cwd: string | undefined): string => {
   if (cwd !== undefined) return cwd
   return speakably(`Codex's ${variable} is relative but the launch has no captured working directory; Tend cannot resolve the home its rollout lives under.`)
@@ -175,10 +55,6 @@ const codexHomeOf = (environment: Readonly<Record<string, string>>, cwd: string 
   return isAbsolute(home) ? join(home, ".codex") : join(resolve(capturedCwdOf("HOME", cwd), home), ".codex")
 }
 
-/** The directories a conversation's resting read may look inside for
- *  Codex's rollout: the program's own `sessions` and `archived_sessions`
- *  subtrees, never its whole home. Pure over the environment it is handed,
- *  so a `process.env` change after the launch capture cannot move it. */
 export const codexTranscriptRootsOf = (environment: Readonly<Record<string, string>>, cwd?: string): readonly string[] => {
   const home = codexHomeOf(environment, cwd)
   return ROLLOUT_ROOTS.map(segment => join(home, segment))
@@ -202,9 +78,6 @@ export const codexRolloutFileOf = (stateDir: string, resume?: unknown, roots?: r
   return root === undefined ? `${stateDir}/${CODEX_HOME}/rollout.jsonl` : join(root, rollout.slice(head.length + 1))
 }
 
-// ---------------------------------------------------------------------------
-// What Tend says to Codex — exact.
-// ---------------------------------------------------------------------------
 
 const MAX_ATTACHMENTS_PER_PROMPT = 8
 
@@ -223,8 +96,6 @@ export const REASONING_EFFORTS: readonly string[] = Object.freeze(["minimal", "l
 
 const RESERVED = Object.freeze({ model: "model", effort: "effort", serviceTier: "serviceTier", permissionMode: "permissionMode", compact: "compact", fork: "fork" })
 
-/** The step a request serves, carried in its id: `<commandId>#<step>`. A
- *  configure's id also carries what it set: `<commandId>#configure#<setting>=<value>`. */
 type Step = "initialize" | "skills" | "config" | "thread" | "describe" | "history" | "prompt" | "steer" | "abort" | "compact" | "respond" | "configure"
 const STEPS: readonly Step[] = ["initialize", "skills", "config", "thread", "describe", "history", "prompt", "steer", "abort", "compact", "respond", "configure"]
 
@@ -247,12 +118,7 @@ const call = (id: string, method: string, params?: Record<string, unknown>): Rec
 const notify = (method: string, params?: Record<string, unknown>): Record<string, unknown> =>
   ({ method, ...(params === undefined ? {} : { params }) })
 
-/** What the adapter is built with: the launch facts a thread is started
- *  on, which `encode` needs and `command` cannot carry. Every one is an
- *  explicit choice: omitted, it is not sent, and the provider's own
- *  configuration decides. */
 export type CodexTransportOptions = {
-  /** Appended to the thread's developer instructions: how Tend is reached. */
   readonly guidance?: string
   readonly model?: string
   readonly effort?: string
@@ -260,17 +126,12 @@ export type CodexTransportOptions = {
   readonly sandbox?: string
 }
 
-/** The cheap read that proves every line before it was consumed: the
- *  thread's own record, without its turns. */
 const proof = (memo: CodexMemo, commandId: string, step: Step, setting?: { readonly id: string; readonly value: string }): Record<string, unknown> =>
   call(idOf(commandId, step, setting), "thread/read", { threadId: needThread(memo), includeTurns: false })
 
 const needThread = (memo: CodexMemo): string =>
   memo.threadId ?? speakably("Codex has no thread yet: the describe probe starts one before anything else is asked.")
 
-/** A prompt as the turn's input: the words, images as local files the
- *  program reads itself, other files named in the manifest the person's
- *  words end with. */
 const inputOf = (request: Extract<ConversationRequest, { kind: "prompt" }>): Record<string, unknown>[] => {
   const attachments = request.attachments ?? []
   if (attachments.length > MAX_ATTACHMENTS_PER_PROMPT) {
@@ -292,10 +153,6 @@ const inputOf = (request: Extract<ConversationRequest, { kind: "prompt" }>): Rec
   return [...(text === "" ? [] : [{ type: "text", text, textElements: [] }]), ...images]
 }
 
-/** One `requestUserInput` question as the adapter remembered it: the
- *  provider's own stable id an answer names, its common kind, the exact
- *  option values a select takes, and whether the person's own words are
- *  allowed. */
 type CodexQuestion = {
   readonly id: string
   readonly kind: ConversationQuestion["kind"]
@@ -316,8 +173,6 @@ const rememberedQuestion = (value: unknown): CodexQuestion | undefined => {
   return { id: value.id, kind: value.kind, ...(options.length === 0 ? {} : { options }), allowFreeform: value.allowFreeform === true }
 }
 
-/** The questions a stored ask remembers, whole: one unreadable question
- *  leaves the answer's mapping unknown, so the ask cannot be answered. */
 const rememberedQuestions = (value: unknown): CodexQuestion[] | undefined => {
   if (!Array.isArray(value) || value.length === 0) return undefined
   const questions = value.flatMap(entry => {
@@ -327,14 +182,11 @@ const rememberedQuestions = (value: unknown): CodexQuestion[] | undefined => {
   return questions.length === value.length ? questions : undefined
 }
 
-/** What the ask's `detail` remembered of the program's request. */
 type AskDetail = {
   readonly id: unknown
   readonly method: string
   readonly questions?: readonly CodexQuestion[]
   readonly decisions?: readonly string[]
-  /** Why Tend could not show the program's `requestUserInput` group: the
-   *  ask is the person's to decline, never Tend's (C7). */
   readonly unrenderable?: string
 }
 
@@ -358,17 +210,12 @@ const reply = (id: unknown, result: Record<string, unknown>): Record<string, unk
 const PERMISSIONS_METHOD = "item/permissions/requestApproval"
 const ELICITATION_METHOD = "mcpServer/elicitation/request"
 
-/** The verdicts a permissions request takes, in Tend's words for the
- *  protocol's two grant scopes (`PermissionGrantScope`) and its refusal. */
 const PERMISSION_GRANTS: NonNullable<ConversationAskRequest["options"]> = Object.freeze([
   { value: "turn", label: "Allow for this turn" },
   { value: "session", label: "Allow for this session", description: "Codex keeps these permissions for the rest of the session." },
   { value: "deny", label: "Deny" },
 ])
 
-/** The profile the program asked for, as the protocol's granted profile: a
- *  `null` part (not asked for) is left out, every asked-for part is granted
- *  exactly as asked — Tend neither widens nor narrows it. */
 const grantedProfileOf = (requested: unknown): Record<string, unknown> => {
   const profile = isRecord(requested) ? requested : {}
   return {
@@ -377,10 +224,6 @@ const grantedProfileOf = (requested: unknown): Record<string, unknown> => {
   }
 }
 
-/** The person's verdict as `PermissionsRequestApprovalResponse`: allow
- *  grants the requested profile for the turn or the session; a deny, a
- *  dismissal or words grant nothing. `strictAutoReview` is never set —
- *  that is the program's policy, not Tend's. */
 const grantOf = (answer: ConversationAnswer, detail: unknown): Record<string, unknown> => {
   if (answer.kind === "cancelled" || answer.kind === "text") return { permissions: {}, scope: "turn" }
   if (answer.kind !== "choice") return speakably("Codex's permissions request takes one verdict.")
@@ -395,7 +238,6 @@ const grantOf = (answer: ConversationAnswer, detail: unknown): Record<string, un
   }
 }
 
-/** One file-system sandbox entry as the line it prints. */
 const entryLineOf = (entry: unknown): string | undefined => {
   if (!isRecord(entry) || !isRecord(entry.path)) return undefined
   const access = stringOf(entry.access) ?? "access"
@@ -407,8 +249,6 @@ const entryLineOf = (entry: unknown): string | undefined => {
   return where === undefined ? undefined : `${access} ${where}`
 }
 
-/** What a permissions request asks for, one line each: the network, the
- *  paths to read and write, the sandbox entries. */
 const permissionLinesOf = (requested: unknown): string[] => {
   const profile = isRecord(requested) ? requested : {}
   const lines: string[] = []
@@ -426,8 +266,6 @@ const permissionLinesOf = (requested: unknown): string[] => {
   return lines
 }
 
-/** One leaf answer as the program spells it: the exact option value a
- *  select names, or the person's own words where the question takes them. */
 const nativeQuestionAnswer = (question: CodexQuestion, answer: ConversationQuestionAnswer): string => {
   if (question.kind !== "select") {
     if (answer.kind !== "text") speakably(`Codex's question "${question.id}" takes words.`)
@@ -443,7 +281,6 @@ const nativeQuestionAnswer = (question: CodexQuestion, answer: ConversationQuest
   return answer.text
 }
 
-/** The desk's closed answer as the program's own reply. */
 const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>): Record<string, unknown> => {
   const detail = askDetailOf(request.detail)
   const answer = request.answer
@@ -453,7 +290,6 @@ const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>
     return reply(detail.id, { action: result.action, content: result.content ?? null, _meta: null })
   }
   if (detail.unrenderable !== undefined) {
-    /* A group Tend could not show: the person's decline, on its id. */
     if (answer.kind === "cancelled" || (answer.kind === "choice" && answer.value === "decline")) {
       return refusal(detail.id, `The person declined questions Tend could not show them (${detail.unrenderable}).`)
     }
@@ -484,10 +320,6 @@ const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>
     if (seen.size !== questions.length) speakably("Codex's ask needs an answer for every one of its questions.")
     return reply(detail.id, { answers: Object.fromEntries(answers) })
   }
-  /* An approval: the verdict is one of the program's decisions. A
-     dismissal, or words where a verdict was asked for (the program's
-     decline carries none), declines — `cancel` would abort the whole
-     turn, which is the abort verb's to do. */
   if (answer.kind === "cancelled" || answer.kind === "text") return reply(detail.id, { decision: "decline" })
   if (answer.kind !== "choice") speakably("Codex's approval takes one of its decisions.")
   const decisions = detail.decisions ?? DEFAULT_DECISIONS
@@ -509,17 +341,10 @@ const modelOf = (memo: CodexMemo, value: unknown): string => {
   return id
 }
 
-/** The explicit selections the lane accepted through `configure`, bounded
- *  to its few known setting ids. Provider-reported facts never move here. */
 const configuredOf = (memo: CodexMemo): CodexConfigured => memo.configured ?? {}
 
 const effectiveModelOf = (memo: CodexMemo): string | undefined => configuredOf(memo).model ?? memo.facts.model
 
-/** The turn-level settings a `turn/start` carries: the launch's own
- *  explicit options, and the explicit selections a `configure` accepted.
- *  Nothing the program reported about itself rides here — a policy or
- *  sandbox the provider chose stands, `never` included, and an omitted
- *  approval policy or sandbox stays omitted. */
 const turnFactsOf = (memo: CodexMemo, options: CodexTransportOptions): Record<string, unknown> => {
   const { model, effort, serviceTier, approvalPolicy } = configuredOf(memo)
   const wantedModel = model ?? options.model
@@ -533,29 +358,17 @@ const turnFactsOf = (memo: CodexMemo, options: CodexTransportOptions): Record<st
   }
 }
 
-/** The developer instructions a thread starts with: the person's own —
- *  what the program's configuration would give the thread — followed by
- *  Tend's guidance. Codex takes a thread's `developerInstructions` in place
- *  of the configured `developer_instructions`, never beside it, so Tend
- *  hands both, the person's first. */
 export const codexDeveloperInstructionsOf = (configured: string | undefined, guidance: string): string =>
   configured === undefined || configured.trim() === "" ? guidance : `${configured}\n\n${guidance}`
 
-/** What a thread is started or resumed with, Tend's guidance aside. */
 const threadFactsOf = (options: CodexTransportOptions): Record<string, unknown> => ({
   ...(options.model === undefined ? {} : { model: options.model }),
   ...(options.approvalPolicy === undefined ? {} : { approvalPolicy: options.approvalPolicy }),
   ...(options.sandbox === undefined ? {} : { sandbox: options.sandbox }),
 })
 
-/** The step that reads the configuration a thread would wear, and the
- *  thread request itself, carry the thread the record names (if any): the
- *  configuration's answer resumes it, and a resume Codex declines is
- *  refused as a revive, from what Tend wrote. */
 const RESUME_SETTING = "resume"
 
-/** The thread request itself: a resume on the thread the record names, or a
- *  fresh start. */
 const threadCall = (commandId: string, threadId: string | undefined, facts: Record<string, unknown>): Record<string, unknown> =>
   threadId === undefined
     ? call(idOf(commandId, "thread"), "thread/start", facts)
@@ -568,10 +381,6 @@ const describeStartup = (commandId: string, threadId: string | undefined, option
   call(idOf(commandId, "describe"), "model/list", {}),
 ]
 
-/** JSON-RPC's answers for a request the server did not take in at all: a
- *  line it could not parse, a method it lacks, parameters it cannot read.
- *  A step refused with one of these was not understood — the build does
- *  not speak what Tend asked. Any other error is Codex's own reason. */
 const NOT_UNDERSTOOD = Object.freeze([-32700, -32601, -32602])
 
 const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] => {
@@ -600,7 +409,6 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
         return [call(idOf(commandId, "prompt"), "turn/start", { threadId, input: inputOf(request), ...turnFactsOf(memo, options) })]
       }
       case "abort":
-        /* Nothing running is nothing to interrupt: accepted as done. */
         return memo.turnId === undefined ? [] : [call(idOf(commandId, "abort"), "turn/interrupt", { threadId: needThread(memo), turnId: memo.turnId })]
       case "respond":
         return [encodeAnswer(request), proof(memo, commandId, "respond")]
@@ -646,14 +454,9 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
   return encode
 }
 
-// ---------------------------------------------------------------------------
-// What Codex says back — read tolerantly, folded through the memo.
-// ---------------------------------------------------------------------------
 
 type PartKind = "text" | "thinking" | "tool"
 
-/** The explicit selections a `configure` accepted, bounded to the settings
- *  Tend sends per turn. A `null` service tier is an explicit reset. */
 export type CodexConfigured = {
   readonly model?: string
   readonly effort?: string
@@ -671,23 +474,12 @@ export type CodexMemo = {
   readonly hasTurns: boolean
   readonly status: "idle" | "running"
   readonly busy?: string
-  /** A compaction was asked for; the turn that starts next is it. */
   readonly compacting: boolean
-  /** The streaming parts of the open turn, by item id. */
   readonly parts: Readonly<Record<string, { readonly part: number; readonly kind: PartKind }>>
   readonly nextPart: number
-  /** The file changes of a `fileChange` item that started this turn —
-   *  each change's kind and path, never its diff, so the memo weighs a
-   *  turn and not a patch — for the approval that will name only the item. */
   readonly changes: Readonly<Record<string, readonly ChangeName[]>>
-  /** A describe whose models answered before its thread did. */
   readonly describeWaiting?: string
-  /** The requests this child raised that Tend refused, by turn: printed
-   *  again from every `thread/read`, because the thread does not hold
-   *  Tend's line and the settle re-read would otherwise drop it. Bounded. */
   readonly refusals: readonly { readonly turnId?: string; readonly text: string }[]
-  /** The explicit settings Tend accepted; separate from what the program
-   *  reported about itself, which stays in `facts` read-only. */
   readonly configured: CodexConfigured
   readonly facts: {
     readonly codexHome?: string
@@ -703,7 +495,6 @@ export type CodexMemo = {
     readonly models?: readonly { readonly value: string; readonly model: string; readonly label: string; readonly description?: string; readonly efforts?: readonly string[]; readonly defaultEffort?: string; readonly legacy?: boolean }[]
     readonly contextTokens?: number
     readonly contextWindow?: number
-    /** The usage limit the program last reported. */
     readonly limit?: UsageLimit
   }
 }
@@ -721,7 +512,6 @@ export const CODEX_MEMO0: CodexMemo = Object.freeze({
   facts: {},
 })
 
-/** How many refusals the memo keeps; past it, the oldest is forgotten. */
 const MAX_REFUSALS = 32
 
 const memoOf = (memo: unknown): CodexMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) ? (memo as CodexMemo) : CODEX_MEMO0)
@@ -761,9 +551,6 @@ const descriptionOf = (memo: CodexMemo): Partial<ProgramDescription> => {
   settings.push({ id: RESERVED.effort, label: "Reasoning (next turn)", kind: "choice", ...(wantedEffort === undefined ? {} : { value: wantedEffort }), worn: true, options: efforts.map(level => ({ value: level, label: level })) })
   const wantedTier = configured.serviceTier === undefined ? facts.serviceTier : configured.serviceTier ?? undefined
   settings.push({ id: RESERVED.serviceTier, label: "Service tier (next turn)", kind: "text", ...(wantedTier === undefined ? {} : { value: wantedTier }), worn: true })
-  /* The program's reported policy is the value; every known policy is an
-     option, `never` included, and one Tend does not label leads under its
-     own name. Tend neither grants nor limits what the provider allows. */
   const policy = configured.approvalPolicy ?? facts.approvalPolicy
   const policies = APPROVAL_POLICIES.map(({ value, label, description }) => ({ value, label, description }))
   const leading = policy !== undefined && !policies.some(option => option.value === policy) ? [{ value: policy, label: policy }] : []
@@ -806,22 +593,17 @@ const modelsOf = (value: unknown): CodexMemo["facts"]["models"] | undefined => {
 
 type ChangeName = { readonly kind?: string; readonly path?: string }
 
-/** A `fileChange` item's changes as their kind and path alone — what the
- *  approval's message and the tool part name; the diff stays with the
- *  program (an approval carries no diff, and the memo is bounded). */
 const changeNamesOf = (changes: readonly unknown[]): ChangeName[] =>
   changes.filter(isRecord).map(change => ({
     ...(typeof change.kind === "string" ? { kind: change.kind } : {}),
     ...(typeof change.path === "string" ? { path: change.path } : {}),
   }))
 
-/** 'update /work/app/a.ts' — one change as the line it prints. */
 const changeLineOf = (change: ChangeName): string => `${change.kind ?? "update"} ${change.path ?? "?"}`
 
 const stateOf = (status: unknown): ToolPart["state"] =>
   status === "completed" ? "done" : status === "failed" || status === "declined" ? "failed" : "running"
 
-/** A user input list as parts: the words, and one image part per image. */
 const userPartsOf = (content: unknown): ConversationPart[] =>
   (Array.isArray(content) ? content.filter(isRecord) : []).flatMap((input): ConversationPart[] => {
     if (input.type === "text" && typeof input.text === "string" && input.text !== "") return [{ kind: "text", text: input.text }]
@@ -829,8 +611,6 @@ const userPartsOf = (content: unknown): ConversationPart[] =>
     return []
   })
 
-/** The tool part a thread item is, if it is one: its name, its input, how
- *  it ended, and its output. */
 const toolOf = (item: Record<string, unknown>): ToolPart | undefined => {
   const id = stringOf(item.id)
   if (id === undefined) return undefined
@@ -861,9 +641,6 @@ const toolOf = (item: Record<string, unknown>): ToolPart | undefined => {
   }
 }
 
-/** A thread item as the rows it prints, whole: the person's words, the
- *  agent's words, its reasoning, a tool as the call and its result, a
- *  compaction as its note. */
 const rowsOfItem = (item: Record<string, unknown>, turnId: string | undefined): { item: ConversationItem; cursor: string }[] => {
   const id = stringOf(item.id)
   if (id === undefined) return []
@@ -890,8 +667,6 @@ const rowsOfItem = (item: Record<string, unknown>, turnId: string | undefined): 
     default: {
       const tool = toolOf(item)
       if (tool === undefined) return []
-      /* The call as the agent's row, its result as the tool's — the two
-         rows a call and its output are on every transcript Tend prints. */
       const call: ConversationItem = { role: "agent", parts: [toolBody(tool.callId, tool.name, tool.input, tool.state)], detail }
       const result: ConversationItem = { role: "tool", parts: [toolBody(tool.callId, tool.name, undefined, tool.state, { output: tool.output, detail: item })], detail }
       return [{ item: call, cursor: `${cursor}/call` }, ...(tool.state === "running" ? [] : [{ item: result, cursor }])]
@@ -899,7 +674,6 @@ const rowsOfItem = (item: Record<string, unknown>, turnId: string | undefined): 
   }
 }
 
-/** One JSON-RPC id as the ask's request id: the server's own, as text. */
 const requestIdOf = (id: unknown): string | undefined =>
   typeof id === "string" ? id : typeof id === "number" && Number.isFinite(id) ? String(id) : undefined
 
@@ -910,9 +684,6 @@ const DECISION_LABELS: Readonly<Record<string, { label: string; description?: st
   decline: { label: "Deny" },
 }
 
-/** A decision as an option, in the program's own order. Decisions that
- *  carry an amendment the program proposed, and `cancel` (the turn's
- *  abort, which is the abort verb's), are not offered. */
 const decisionOptions = (available: unknown): { options: ConversationAskRequest["options"]; decisions: string[] } => {
   const named = Array.isArray(available)
     ? available.flatMap((decision: unknown) => (typeof decision === "string" ? [decision] : []))
@@ -935,11 +706,6 @@ type ParsedCodexQuestions = {
   readonly remembered: readonly CodexQuestion[]
 }
 
-/** One `requestUserInput` group, validated whole: an empty, overbound,
- *  duplicate-id or malformed group is refused outright, never filtered
- *  down to the questions Tend could read. Each question keeps the
- *  provider's own stable id, its words, its exact option labels and
- *  whether the person's own words are allowed. */
 const codexQuestionsOf = (raw: unknown): ParsedCodexQuestions | { readonly refusal: string } => {
   if (!Array.isArray(raw) || raw.length === 0) return { refusal: "requestUserInput carried no questions Tend can ask." }
   if (raw.length > QUESTIONS_MAX) return { refusal: `requestUserInput asked ${String(raw.length)} questions; Tend asks at most ${String(QUESTIONS_MAX)}.` }
@@ -981,9 +747,6 @@ const codexQuestionsOf = (raw: unknown): ParsedCodexQuestions | { readonly refus
   return { questions, remembered }
 }
 
-/** A request Tend serves, as the ask it became — a `requestUserInput`
- *  group Tend cannot ask whole is a decline-only ask, the person's;
- *  `undefined` is a method Tend does not serve at all. */
 type AskAnswer = { readonly ask: ConversationAskRequest }
 
 const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, method: string, params: Record<string, unknown>): AskAnswer | undefined => {
@@ -1036,7 +799,6 @@ const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, met
     case "item/tool/requestUserInput": {
       const parsed = codexQuestionsOf(params.questions)
       if ("refusal" in parsed) {
-        /* A group Tend cannot show is still the person's to decline. */
         return { ask: {
           requestId,
           kind: "permission",
@@ -1067,8 +829,6 @@ const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, met
   }
 }
 
-/** The program's own error shape for a request Tend does not serve:
- *  JSON-RPC's method-not-found, on the request's id. */
 const refusal = (id: unknown, message: string): Record<string, unknown> => ({ id, error: { code: -32601, message } })
 
 const refusedNote = (text: string, frame: Record<string, unknown>): ConversationEvent =>
@@ -1092,8 +852,6 @@ const decodeServerRequest = (memo: CodexMemo, frame: Record<string, unknown>): F
   }
 }
 
-/** The thread facts a `thread/start`, `thread/resume` or `thread/started`
- *  carries, folded into the memo. */
 const threadFactsFromAnswer = (memo: CodexMemo, thread: Record<string, unknown>, answer: Record<string, unknown>): CodexMemo => {
   const threadId = stringOf(thread.id)
   const path = stringOf(thread.path)
@@ -1122,9 +880,6 @@ const threadFactsFromAnswer = (memo: CodexMemo, thread: Record<string, unknown>,
 const resumeOf = (memo: CodexMemo): CodexResume | undefined =>
   memo.threadId === undefined ? undefined : { threadId: memo.threadId, ...(memo.facts.rollout === undefined ? {} : { rollout: memo.facts.rollout }) }
 
-/** The events a moved thread identity earns: `resume` when the id or the
- *  rollout changed, and the description that now wears the thread's facts. */
-/** The resume, when the thread or its rollout moved. */
 const resumeMoved = (before: CodexMemo, after: CodexMemo): ConversationEvent[] => {
   const was = resumeOf(before)
   const now = resumeOf(after)
@@ -1141,8 +896,6 @@ const effortsOfModel = (memo: CodexMemo, model: string | undefined): readonly st
   return listed?.efforts
 }
 
-/** The efforts the effective model offers — the configured one when the
- *  lane has an explicit selection, else the provider's reported model. */
 const effortsOf = (memo: CodexMemo): readonly string[] | undefined => effortsOfModel(memo, effectiveModelOf(memo))
 
 const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options: CodexTransportOptions): Fold => {
@@ -1151,21 +904,8 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
   const { commandId, step } = parsed
   if (isRecord(frame.error)) {
     const refused = stringOf(frame.error.message) ?? `Codex refused the ${step}.`
-    /* Told apart by what Codex answered, never by the order its answers
-       came in: a step of the describe after the handshake, refused with an
-       error of Codex's own (a thread it cannot find, a configuration it
-       cannot read), was understood and declined — so the refusal follows
-       the description the handshake gave, and is the refusal's own
-       sentence alone. A refused handshake, or a step refused as a method
-       or parameters the build does not take, speaks no description: the
-       build does not speak what Tend asked. */
     const understood = step !== "initialize" && memo.initialized && typeof frame.error.code === "number" && !NOT_UNDERSTOOD.includes(frame.error.code)
     const resumed = step === "thread" && parsed.setting?.id === RESUME_SETTING ? parsed.setting.value : undefined
-    /* A configuration Tend could not read is one it could not keep: no
-       thread is started that would replace the person's own developer
-       instructions with Tend's alone. A thread Codex could not resume is
-       not replaced by a new one behind the person's back: the record keeps
-       naming it for the next try. */
     const message = step === "config"
       ? `Codex could not read its configuration, so Tend did not start a thread that would replace your developer instructions: ${refused}`
       : understood && resumed !== undefined
@@ -1175,8 +915,6 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       ...(understood ? [{ kind: "described" as const, program: descriptionOf(memo), commandId }] : []),
       { kind: "refused", commandId, message },
     ]
-    /* A step of a describe refuses the whole describe; a describe waiting
-       on this thread is answered too. */
     if (step === "initialize" || step === "skills" || step === "config" || step === "thread") {
       const waiting = memo.describeWaiting
       return { events: [...said, ...(waiting !== undefined && waiting !== commandId ? [{ kind: "refused" as const, commandId: waiting, message }] : [])], memo: { ...memo, describeWaiting: undefined } }
@@ -1192,9 +930,6 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       return nothing({ ...memo, initialized: true, facts: { ...memo.facts, ...(typeof result.codexHome === "string" ? { codexHome: result.codexHome } : {}), ...(agent === undefined ? {} : { version: agent }) } })
     }
     case "config": {
-      /* The configuration the thread would wear: its own developer
-         instructions go first, Tend's after, and the thread starts — or
-         resumes the one the step named — with both. */
       const config = isRecord(result.config) ? result.config : {}
       const configured = stringOf(config.developer_instructions)
       const guidance = options.guidance ?? ""
@@ -1206,10 +941,6 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       }
     }
     case "thread": {
-      /* The describe speaks its description once, when it is whole: with
-         the models in, now, on the describe's own id; without them, the
-         models' answer will. A description spoken before a step is in
-         would read as Codex having understood a step it may yet refuse. */
       const thread = isRecord(result.thread) ? result.thread : {}
       const next = threadFactsFromAnswer(memo, thread, result)
       const waiting = memo.describeWaiting
@@ -1224,8 +955,6 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       const efforts = effortsOfModel(withModels, withModels.facts.model)
       const next: CodexMemo = { ...withModels, facts: { ...withModels.facts, ...(efforts === undefined ? {} : { efforts }) } }
       if (next.threadId === undefined) {
-        /* The models answered before the thread: the describe is described
-           and acknowledged when the thread is, and says nothing until then. */
         return { events: [], memo: { ...next, describeWaiting: commandId } }
       }
       return { events: [{ kind: "described", program: descriptionOf(next), commandId }, { kind: "accepted", commandId }], memo: next }
@@ -1233,14 +962,10 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
     case "history": {
       const thread = isRecord(result.thread) ? result.thread : {}
       const turns = Array.isArray(thread.turns) ? thread.turns.filter(isRecord) : []
-      /* Every turn's items as rows; a turn that was interrupted or failed
-         ends on the note the live fold printed for it. */
       const items = turns.flatMap(turn => {
         const turnId = stringOf(turn.id)
         const rows = (Array.isArray(turn.items) ? turn.items.filter(isRecord) : []).flatMap(item => rowsOfItem(item, turnId))
         const ending = turnEndingOf(turn)
-        /* Tend's own lines on this turn — the requests it refused — which
-           the thread does not hold. */
         const refused = (memo.refusals ?? []).filter(refusal => refusal.turnId !== undefined && refusal.turnId === turnId)
           .map((refusal, index) => ({ item: { role: "note" as const, parts: [{ kind: "note" as const, text: refusal.text, note: "system" as const }] }, cursor: `${turnId ?? "turn"}/refused/${String(index)}` }))
         return [...rows, ...refused, ...(ending === undefined ? [] : [{ item: ending, cursor: `${turnId ?? "turn"}/${String(turn.status)}` }])]
@@ -1250,9 +975,6 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
     case "configure": {
       const setting = parsed.setting
       if (setting === undefined) return { events: [{ kind: "accepted", commandId }], memo }
-      /* The accepted value lives in `configured`, never in the
-         provider-reported `facts`: the program still reports what it
-         reports, and a blank service tier is an explicit reset to `null`. */
       const configured: CodexConfigured = {
         ...configuredOf(memo),
         ...(setting.id === RESERVED.model ? { model: setting.value } : {}),
@@ -1275,8 +997,6 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
 
 const turnOf = (params: Record<string, unknown>): Record<string, unknown> => (isRecord(params.turn) ? params.turn : {})
 
-/** The note a turn ends on when it did not complete: an interruption's
- *  mark, or the program's own error. A completed turn ends on nothing. */
 const turnEndingOf = (turn: Record<string, unknown>): ConversationItem | undefined => {
   const error = isRecord(turn.error) ? stringOf(turn.error.message) : undefined
   if (turn.status === "interrupted") return { role: "note", parts: [{ kind: "note", text: "Turn interrupted.", note: "aborted" }], detail: turn }
@@ -1295,8 +1015,6 @@ const windowNameOf = (minutes: number | undefined, slot: string): string => {
   return `${minutes}_minute`
 }
 
-/** A rate-limit snapshot's fullest window, as Tend's usage limit: used up
- *  at 100 percent. A sparse update naming no window reports nothing. */
 const rateLimitOf = (snapshot: unknown): UsageLimit | undefined => {
   const record = isRecord(snapshot) ? snapshot : {}
   const windows = RATE_LIMIT_SLOTS.flatMap((slot) => {
@@ -1313,8 +1031,6 @@ const rateLimitOf = (snapshot: unknown): UsageLimit | undefined => {
   })
 }
 
-/** A turn that failed on the usage limit, as that limit exhausted: the
- *  window and reset the program last reported, in the error's own words. */
 const exhaustionOf = (memo: CodexMemo, turn: Record<string, unknown>): UsageLimit | undefined => {
   const error = isRecord(turn.error) ? turn.error : {}
   if (error.codexErrorInfo !== USAGE_LIMIT_EXCEEDED) return undefined
@@ -1330,10 +1046,6 @@ const exhaustionOf = (memo: CodexMemo, turn: Record<string, unknown>): UsageLimi
 const decodeNotification = (memo: CodexMemo, method: string, params: Record<string, unknown>): Fold => {
   switch (method) {
     case "thread/started": {
-      /* The first thread is the one the describe asked for, and its answer
-         carries the same thread: the describe folds it from there, whole,
-         so a thread in before its answer never lets the models' answer
-         describe the program ahead of it. */
       if (memo.threadId === undefined) return nothing(memo)
       const thread = isRecord(params.thread) ? params.thread : {}
       const next = threadFactsFromAnswer(memo, thread, {})
@@ -1467,8 +1179,6 @@ const decodeWith = (options: CodexTransportOptions): ChildTransport["decode"] =>
   if (!isRecord(frame)) return nothing(memo)
   const method = stringOf(frame.method)
   if (method !== undefined) {
-    /* A method with an id is the server asking (even an id it left null,
-       which is a question Tend cannot answer); without one, telling. */
     if ("id" in frame) return decodeServerRequest(memo, frame)
     return decodeNotification(memo, method, isRecord(frame.params) ? frame.params : {})
   }
@@ -1476,17 +1186,9 @@ const decodeWith = (options: CodexTransportOptions): ChildTransport["decode"] =>
   return nothing(memo)
 }
 
-// ---------------------------------------------------------------------------
-// The transcript at rest: Codex's own rollout file, in file order.
-// ---------------------------------------------------------------------------
 
 type Line = Record<string, unknown>
 
-/** The user messages the program writes for itself, by the tag each is
- *  wrapped in (`codex-rs/core`: `environment_context.rs`,
- *  `user_instructions.rs`): a closed list, so a person's own message that
- *  happens to be one XML element still prints. A tag a later build adds is
- *  on the unrecorded list (`docs/agents/codex.md`). */
 const PROGRAM_CONTEXT_TAGS = ["environment_context", "user_instructions"].map(tag => ({ opens: new RegExp(`^\\s*<${tag}[\\s>]`), close: `</${tag}>` }))
 const isProgramContext = (text: string): boolean =>
   PROGRAM_CONTEXT_TAGS.some(tag => tag.opens.test(text) && text.trimEnd().endsWith(tag.close))
@@ -1505,8 +1207,6 @@ const argumentsOf = (value: unknown): unknown => {
   try { return JSON.parse(value) as unknown } catch { return value }
 }
 
-/** One rollout line as the rows it prints. Tool calls print running until
- *  their output line names them done, which `select` resolves. */
 const rowsOfLine = (line: Line, index: number): { item: ConversationItem; cursor: string; callId?: string; outputOf?: string }[] => {
   const cursor = typeof line.ordinal === "number" ? `ordinal:${String(line.ordinal)}` : `line:${String(index)}`
   const at = typeof line.timestamp === "string" ? { at: line.timestamp } : {}
@@ -1564,12 +1264,8 @@ const rowsOfLine = (line: Line, index: number): { item: ConversationItem; cursor
   }
 }
 
-/** The rows of a rollout file, in file order; a call whose output landed
- *  prints done (or failed) rather than running. */
 export const codexTranscriptRowsOf = (lines: readonly unknown[]): { item: ConversationItem; cursor: string }[] => {
   const rows = lines.filter(isRecord).flatMap((line, index) => rowsOfLine(line, index))
-  /* A call names its tool and its output names how it ended; each row
-     learns the other's fact. */
   const ended = new Map<string, ToolPart["state"]>()
   const names = new Map<string, string>()
   for (const row of rows) {
@@ -1589,16 +1285,12 @@ export const codexTranscriptRowsOf = (lines: readonly unknown[]): { item: Conver
   })
 }
 
-// ---------------------------------------------------------------------------
 
 /** Codex's transport, whole. Pure: the same frame and memo always answer the
  *  same events, memo and reply; no clock is read. */
 export const codexTransport = (options: CodexTransportOptions = {}): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  /* `steer` speaks into the running turn (`turn/steer`); a plain prompt
-     mid-turn is the program's to refuse or queue, so mail waits for the
-     settle. */
   modes: [{ id: "steer", label: "Steer" }],
   probe: [{ kind: "describe" as const }] as const,
   memo0: CODEX_MEMO0,

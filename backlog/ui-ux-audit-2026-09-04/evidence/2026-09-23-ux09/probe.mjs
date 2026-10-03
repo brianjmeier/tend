@@ -1,6 +1,3 @@
-// UX-09 real-browser probe: measures the failed-view header slot at each
-// viewport and drives each recovery, reporting what jsdom cannot — boxes,
-// the popover's gutter, computed ink, and where the focus lands.
 import { chromium } from "playwright"
 
 const BASE = process.env.TEND_HARNESS ?? "http://127.0.0.1:5199/visual.html"

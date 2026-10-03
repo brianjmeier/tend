@@ -1,11 +1,6 @@
 import { createSerialWorker } from "../runtime/serial-worker"
 import { createPeriodicSweep } from "../runtime/liveness"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-/**
- * Machine-owned file snapshots. Upload is deliberately independent of any
- * session: a renderer may start it as soon as a temporary file is selected,
- * keep the returned handle in a draft, and attach it to a later prompt.
- */
 
 import {
   mkdir,
@@ -64,7 +59,6 @@ const validateMetadata = (file: {
   }
 }
 
-/** A failed file cannot let sibling filesystem work escape the mutation. */
 const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise<T[]> => {
   let failed = false
   let failure: unknown
@@ -80,7 +74,6 @@ const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise
   return values
 }
 
-/** A file a session has claimed, and where the store keeps it. */
 export type ClaimedFile = { readonly file: UploadedFile; readonly path: string }
 
 export type MachineFileStore = {
@@ -89,8 +82,6 @@ export type MachineFileStore = {
   resolve(file: UploadedFile): Promise<string>
   discard(file: UploadedFile): Promise<void>
   claim(sessionId: string, file: UploadedFile): Promise<string>
-  /** The files a session has claimed and the store still holds, oldest
-   *  upload first: what a program switch can hand the next program again. */
   claimedBy(sessionId: string): Promise<ClaimedFile[]>
   releaseSession(sessionId: string): Promise<void>
   collect(): Promise<void>

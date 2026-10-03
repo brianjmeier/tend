@@ -6,7 +6,6 @@ import type { Scenario } from "./scenario-program"
 type Delegate = {
   role: "frontline" | "background"; goal: string; model?: string
   workspace?: { mode: "isolated" | "shared"; branch?: string }; scenario?: string
-  /** The whiteboard shape the new Worker's card stands on (WB-01): the intake's Delegate… prefill. */
   link?: SpawnLink
 }
 const delegateInput: ActionInputSchema = {
@@ -19,9 +18,6 @@ const delegateInput: ActionInputSchema = {
     session: { type: "string", optional: true }, board: "string", shape: "string",
   } },
 }
-/** A link is judged before a slot is admitted: the delegate answers "accepted" and launches later, so a
- *  shape that cannot take the card refuses here, speakably, and nothing is recorded or spawned. The daemon
- *  judges the same link again in the spawn's one accept — this is the intake's honesty, not the authority. */
 const assertLinkable = async (tend: Tend, link: SpawnLink): Promise<void> => {
   if (link.session === undefined) throw new Error("A spawn link needs the session whose board holds the shape.")
   const answer = await tend.board.read({ session: link.session, board: link.board })
@@ -39,7 +35,6 @@ const modelRoute = (route?: string) => {
   return { provider, modelId: parts.join("/") }
 }
 const workerIn = (state: LifecycleState, slot: string) => state.entries.find((entry) => entry.slot === slot)!
-/** Walk supervisors through the given session index; a missing parent still counts as one level. */
 const ancestry = (bySession: Map<string, Worker>, entry: Worker) => {
   let root = entry, depth = 0
   const seen = new Set<string>()
@@ -52,7 +47,6 @@ const ancestry = (bySession: Map<string, Worker>, entry: Worker) => {
   return { root, depth }
 }
 
-/** An authored workload: core sees sessions, lifecycle hooks, draws, and mail. */
 export const lifecycleStation = (ports: {
   store: LifecycleStore; workspaces(tend: Tend): LifecycleWorkspaces; terminal: Terminal; program: AgentProgram
   scenarioEnvironment(scenario: Scenario, goal: string, supervisor: string | null): Record<string, string>
@@ -212,7 +206,6 @@ export const lifecycleStation = (ports: {
                     prompt: `${input.goal}${supervisor ? `\n\nSupervisor session: ${supervisor}.` : ""}`,
                     ...(model ? { model } : {}),
                     env: ports.scenarioEnvironment(input.scenario ? JSON.parse(input.scenario) as Scenario : { kind: "idle", tag: slot }, input.goal, supervisor) } })
-                // Record only what the launch learned; reconcile owns supervisor and root meanwhile.
                 await ports.store.update((state) => { workerIn(state, slot).sessionId = spawned.id; (state.observedAlive ??= {})[slot] = true })
                 await draw(tend, { ...worker, sessionId: spawned.id })
               } catch (error) {

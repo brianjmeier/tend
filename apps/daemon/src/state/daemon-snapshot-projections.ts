@@ -1,9 +1,3 @@
-/** Snapshot projections at one daemon boundary.
- *
- * The configuration daemon may federate remote snapshots, but its relay arm
- * speaks only for stations it owns. A remote daemon has one local projection
- * on both arms.
- */
 
 import {
   projectSnapshot,
@@ -26,8 +20,6 @@ type RevisionedSource<T extends { revision: number }> = {
   subscribe(subscriber: (value: T) => void): () => void
 }
 
-/** A snapshot source derived from another, re-projected once per upstream
- *  revision so `current()` readers and subscribers share one object. */
 const deriveSnapshotSource = <Upstream extends { revision: number }>(
   upstream: RevisionedSource<Upstream>,
   project: (value: Upstream) => WireSnapshot,
@@ -72,12 +64,6 @@ export const createDaemonSnapshotProjections = (options: {
       ? createInstallationView({ local })
       : undefined
 
-  /* Phone routes serve this daemon's local views, pinned only where this
-     machine is the one owner. A configuration host asks its installation
-     ledger — a remote or ambiguous claim takes no pin — and carries the
-     ledger's declaration once it has published one. Before that first
-     publication, and on a daemon without a ledger, an owned station is pinned
-     to this machine's own id with nothing declared. */
   const ownsStation = (stationId: string): boolean => {
     if (mergedSnapshots === undefined) return true
     const owner = mergedSnapshots.stationOwner(stationId)

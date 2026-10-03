@@ -1,13 +1,3 @@
-/**
- * Claude Code's transport, pinned to recorded reality: every frame folded
- * here is one the installed binary (claude 2.1.273) printed in
- * `claude-code-transport.fixtures.ts`, driven by the requests this adapter
- * encodes, so the decoder is proven against what the program says before
- * the daemon listens to it — and every verdict the adapter encodes is held
- * to the line the recording sent and the result the model then read. The
- * fake claude (`tests/acceptance/agents/fake-claude.ts`) is then held to
- * the same tapes at truth.
- */
 
 import { describe, expect, test } from "bun:test"
 import { writeFileSync } from "node:fs"
@@ -44,8 +34,6 @@ const transport = claudeCodeTransport()
 const context = { commandId: "tend-cmd-1" }
 const refuse = (message: string): never => { throw new Error(message) }
 
-/** Folds a tape through `decode`, answering every event in order and the
- *  memo it left behind. */
 const fold = (frames: readonly unknown[], memo: unknown = transport.memo0): { events: ConversationEvent[]; memo: unknown } =>
   frames.reduce<{ events: ConversationEvent[]; memo: unknown }>((folded, frame) => {
     const { events, memo: next } = transport.decode(frame, folded.memo)
@@ -53,14 +41,11 @@ const fold = (frames: readonly unknown[], memo: unknown = transport.memo0): { ev
   }, { events: [], memo })
 
 const kinds = (events: readonly ConversationEvent[]): string[] => events.map(event => event.kind)
-/** A row as one line: its role, then its text parts' words and the other parts' kinds. */
 const lineOf = (row: { item: { role: string; parts: readonly { kind: string; text?: string }[] } }): string =>
   `${row.item.role}:${row.item.parts.map(part => (part.kind === "text" ? part.text : part.kind)).join("")}`
 const of = <Kind extends ConversationEvent["kind"]>(events: readonly ConversationEvent[], kind: Kind): Extract<ConversationEvent, { kind: Kind }>[] =>
   events.filter((event): event is Extract<ConversationEvent, { kind: Kind }> => event.kind === kind)
 
-/** A group Tend cannot show: one decline-only ask naming why, and no reply
- *  written for the person (C7). */
 const expectDeclineOnly = (decoded: { events: readonly ConversationEvent[]; reply?: readonly unknown[] }, why: string): void => {
   expect(decoded.reply).toBeUndefined()
   const asks = of(decoded.events, "request")
@@ -69,8 +54,6 @@ const expectDeclineOnly = (decoded: { events: readonly ConversationEvent[]; repl
   expect(asks[0]!.ask.message).toContain(why)
 }
 
-/** The tape's frames from one line to another (inclusive of the first,
- *  exclusive of the second), found by a predicate on the frame. */
 const slice = (from: (frame: Record<string, unknown>) => boolean, to?: (frame: Record<string, unknown>) => boolean): Record<string, unknown>[] => {
   const start = CLAUDE_TAPE.findIndex(from)
   if (start === -1) throw new Error("the tape has no such start")
@@ -82,7 +65,6 @@ const isInit = (frame: Record<string, unknown>) => frame.type === "system" && fr
 const answers = (id: string) => (frame: Record<string, unknown>) =>
   frame.type === "control_response" && (frame.response as Record<string, unknown>).request_id === id
 
-/* ————— the recorded tape ————— */
 
 describe("decode folds the recording into Tend's events", () => {
   test("the probe's initialize answers the description and is accepted under its command id", () => {
@@ -91,10 +73,6 @@ describe("decode folds the recording into Tend's events", () => {
     const described = of(events, "described")[0]!
     expect(described.commandId).toBe("tend-cmd-1")
     expect(described.program.label).toBe("Claude Code")
-    /* The models are the program's own list, valued by alias — Claude
-       Code's own pick leaves it, the sonnet alias already offering what it
-       resolves to; the permission modes are the three Tend offers;
-       compaction is an action. */
     const model = described.program.settings!.find(setting => setting.id === "model")
     expect(model).toMatchObject({ kind: "choice", worn: true })
     expect(model?.kind === "choice" ? model.options.map(option => option.value) : []).toEqual(["sonnet", "opus", "haiku"])
@@ -116,12 +94,12 @@ describe("decode folds the recording into Tend's events", () => {
   test("a turn: init names the session, the replay is the person's item, the paint runs by block, the item is whole, the result settles with chips", () => {
     const turn = fold(slice(isInit, isResult).concat(slice(isResult).slice(0, 1)))
     expect(kinds(turn.events)).toEqual([
-      "resume", "described",        // init: the identity, and the facts
-      "item",                       // the replayed user message
-      "status",                     // message_start → running
-      "delta", "delta", "delta",    // text opened, two appends
-      "item",                       // the assistant frame, whole — the block's stop paints nothing over it
-      "status", "settled", "chips", // the result
+      "resume", "described",
+      "item",
+      "status",
+      "delta", "delta", "delta",
+      "item",
+      "status", "settled", "chips",
     ])
     expect(turn.events[0]).toEqual({ kind: "resume", resume: { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/work/app" } })
     const user = of(turn.events, "item")[0]!
@@ -138,8 +116,6 @@ describe("decode folds the recording into Tend's events", () => {
     expect(agent.item.parts).toEqual([{ kind: "text", text: "marmalade" }])
     expect(typeof agent.cursor).toBe("string")
     expect(of(turn.events, "status").map(event => event.status)).toEqual(["running", "idle"])
-    /* The context chip is the message's own reading against the model's
-       window the result named; the cost is the session's running total. */
     const chips = of(turn.events, "chips")[0]!.chips
     expect(chips.find(chip => chip.id === "context")).toEqual({ id: "context", label: "context", value: "29.1k / 1m (3%)" })
     expect(chips.find(chip => chip.label === "cost")).toEqual({ label: "cost", value: "$0.04" })
@@ -149,7 +125,6 @@ describe("decode folds the recording into Tend's events", () => {
   test("a tool behind a permission request: the tool paints on its own block, the request is a permission ask, the allow is proven, the result is a tool item", () => {
     const frames = slice(answers("tend-cmd-3#describe"), (frame) => frame.type === "control_response" && (frame.response as Record<string, unknown>).request_id === "tend-cmd-6#configure")
     const { events, memo } = fold(frames)
-    /* The redacted thinking block opens and closes but is not a part of the item. */
     const items = of(events, "item")
     expect(items.map(event => event.item.role)).toEqual(["user", "agent", "tool", "agent"])
     expect(items[1]!.item.parts).toEqual([{ kind: "tool", callId: "toolu_01GWBnvyA5C8vYENvacd6iRY", name: "Write", input: { file_path: "/work/app/note.txt", content: "hello from tend\n" }, state: "running" }])
@@ -167,15 +142,11 @@ describe("decode folds the recording into Tend's events", () => {
       message: "note.txt",
       options: [
         { value: "allow", label: "Allow" },
-        /* The program suggested a session-only rule: nothing to save, so
-           no "save the rule" verdict. */
         { value: "allow-session", label: "Allow, and stop asking this session", description: "Keeps the rule Claude Code suggests (the acceptEdits mode) until this program exits; nothing is saved." },
         { value: "deny", label: "Deny" },
       ],
     })
     expect(ask.detail).toMatchObject({ request_id: ask.requestId, tool_name: "Write", tool_use_id: "toolu_01GWBnvyA5C8vYENvacd6iRY", permission_suggestions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }] })
-    /* The proof read behind the answer is the acknowledgement, and its
-       payload is not spoken as a description. */
     expect(of(events, "accepted").map(event => event.commandId)).toEqual(["tend-cmd-3", "tend-cmd-5"])
     expect(of(events, "described").filter(event => event.commandId !== undefined).map(event => event.commandId)).toEqual(["tend-cmd-3"])
     expect(items[2]!.item.parts).toEqual([{ kind: "tool", callId: "toolu_01GWBnvyA5C8vYENvacd6iRY", name: "Write", state: "done", output: "File created successfully at: /work/app/note.txt (file state is current in your context — no need to Read it back)" }])
@@ -226,13 +197,11 @@ describe("decode folds the recording into Tend's events", () => {
     expect(of(events, "accepted").map(event => event.commandId)).toEqual(["tend-cmd-1", "tend-cmd-3", "tend-cmd-5", "tend-cmd-6", "tend-cmd-8", "tend-cmd-10"])
     expect(of(events, "settled")).toHaveLength(5)
     expect(of(events, "request")).toHaveLength(1)
-    /* This run narrated nothing; the hand line stays quiet. */
     expect(of(events, "statusLine")).toEqual([])
     expect(Buffer.byteLength(JSON.stringify(memo))).toBeLessThan(8 * 1024)
   })
 
   test("the program's own narration is the hand line, and the next message clears it", () => {
-    /* Two lines the same binary printed in an earlier, unscrubbed run. */
     const { events } = fold([
       { type: "system", subtype: "task_summary", detail: "Writing note.txt", uuid: "a", session_id: "s" },
       { type: "system", subtype: "post_turn_summary", summarizes_uuid: "b", status_category: "completed", status_detail: "replied with 'pong'", needs_action: "", uuid: "c", session_id: "s" },
@@ -292,7 +261,6 @@ describe("a rate_limit_event is a usage limit", () => {
   })
 })
 
-/* ————— asks and answers, on the recorded shapes ————— */
 
 const permissionRequest = {
   type: "control_request",
@@ -326,7 +294,6 @@ describe("an approval is a Tend ask, and the desk's answer is the program's verd
     expect(ask.title).toBe("Bash")
     expect(ask.message).toBe("Create note.txt with required content")
     expect(ask.options!.map(option => option.value)).toEqual(["allow", "allow-session", "allow-always", "deny"])
-    /* What each verdict does to the person's setup is in its own words. */
     expect(ask.options!.find(option => option.value === "allow-always")!.description).toBe("Saves the rule Claude Code suggests (allow Bash(printf 'hello from tend\\n' > note.txt && cat note.txt); access to /work/app) to .claude/settings.local.json in the working directory.")
     expect(ask.options!.find(option => option.value === "allow-session")!.description).toContain("nothing is saved")
     const answer = (kind: "choice" | "text" | "cancelled", value: string) => transport.encode({
@@ -340,8 +307,6 @@ describe("an approval is a Tend ask, and the desk's answer is the program's verd
     expect(answer("choice", "allow-always")[0]).toEqual({ type: "control_response", response: { subtype: "success", request_id: ask.requestId, response: {
       behavior: "allow", updatedPermissions: permissionRequest.request.permission_suggestions,
     } } })
-    /* The session verdict sends the same rules with every destination kept
-       to this session: no settings file is written. */
     expect(answer("choice", "allow-session")[0]).toEqual({ type: "control_response", response: { subtype: "success", request_id: ask.requestId, response: {
       behavior: "allow", updatedPermissions: permissionRequest.request.permission_suggestions.map((suggestion: Record<string, unknown>) => ({ ...suggestion, destination: "session" })),
     } } })
@@ -352,9 +317,6 @@ describe("an approval is a Tend ask, and the desk's answer is the program's verd
   })
 
   test("an ask the program marks suppress_always_allow_rule offers only allow and deny, and a rule verdict for it is refused", () => {
-    /* Claude Code sets the flag when its suggested rule would allow the
-       whole tool — broader than this one use — and asks hosts to offer no
-       persistent rule. */
     const wholeTool = { ...permissionRequest, request_id: "suppressed-1", request: {
       ...permissionRequest.request,
       permission_suggestions: [{ type: "addRules", rules: [{ toolName: "Bash" }], behavior: "allow", destination: "localSettings" }],
@@ -546,7 +508,6 @@ describe("an approval is a Tend ask, and the desk's answer is the program's verd
   })
 })
 
-/* ————— the second and third recordings: verdicts, a subagent, a resume ————— */
 
 describe("the approvals tape: every verdict the adapter encodes is the line the recording sent", () => {
   const { events } = fold(CLAUDE_APPROVALS_TAPE)
@@ -566,8 +527,6 @@ describe("the approvals tape: every verdict the adapter encodes is the line the 
     expect(verdict(asks[1]!, { kind: "choice", value: "allow" })).toEqual(CLAUDE_APPROVALS_VERDICTS[1])
     expect(verdict(asks[2]!, { kind: "choice", value: "deny" })).toEqual(CLAUDE_APPROVALS_VERDICTS[2])
     expect(verdict(asks[3]!, { kind: "choice", value: "allow" })).toEqual(CLAUDE_APPROVALS_VERDICTS[3])
-    /* The rule the program suggested, and wrote to the working directory's
-       .claude/settings.local.json once it was sent back. */
     expect(asks[0]!.detail).toMatchObject({ permission_suggestions: [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "printf hello *" }], destination: "localSettings" }, expect.anything()] })
   })
 
@@ -577,8 +536,6 @@ describe("the approvals tape: every verdict the adapter encodes is the line the 
       "Bash/done:hello",
       "Bash/done:hello",
       "Bash/failed:The person declined this request.",
-      /* The Task's own result (the block names the tool "Agent"), the
-         subagent's report inside it. */
       expect.stringMatching(/^Agent\/done:.*`sub`/),
     ])
     expect(of(events, "item").filter(event => event.item.role === "agent").map(event => event.item.parts.map(part => (part.kind === "text" ? part.text : part.kind === "tool" ? `${part.name}()` : part.kind)).join(""))).toEqual([
@@ -594,8 +551,6 @@ describe("the approvals tape: every verdict the adapter encodes is the line the 
     const subagentFrames = CLAUDE_APPROVALS_TAPE.filter(frame => typeof frame.parent_tool_use_id === "string")
     expect(subagentFrames.length).toBeGreaterThan(0)
     for (const frame of subagentFrames) expect(transport.decode(frame, CLAUDE_MEMO0)).toEqual({ events: [], memo: CLAUDE_MEMO0 })
-    /* Nothing on the tape was refused, and nothing was replied to: every
-       control request the binary raised was an approval. */
     expect(of(events, "refused")).toEqual([])
     expect(CLAUDE_APPROVALS_TAPE.every(frame => transport.decode(frame, CLAUDE_MEMO0).reply === undefined)).toBe(true)
   })
@@ -605,7 +560,6 @@ describe("the approvals tape: every verdict the adapter encodes is the line the 
     const outputs = of(answered, "item").map(event => event.item.parts[0]!).map(part => (part.kind === "tool" ? part.output : undefined))
     expect(outputs[0]).toContain('"Which fruit do you prefer?"="Bananas"')
     expect(outputs[1]).toContain('"What should the note say?"="a reply", "And its title?"="its title"')
-    /* The answers the recording sent for them, as this adapter encodes them. */
     const one = transport.decode(questionRequest, CLAUDE_MEMO0)
     const chosen = transport.encode({ kind: "respond", requestId: questionRequest.request_id, detail: of(one.events, "request")[0]!.ask.detail, answer: { kind: "choice", value: "Bananas" } }, context)[0]
     expect(chosen).toMatchObject({ response: { response: { behavior: "allow", updatedInput: { answers: { "Which fruit do you prefer?": "Bananas" } } } } })
@@ -620,8 +574,6 @@ describe("the resume tape: --resume keeps the session", () => {
       "user:Which fruit did I choose earlier in this conversation? Reply with the word only.",
       "agent:Bananas",
     ])
-    /* The file: the earlier process's last line is the leaf the resumed
-       user line chains on, so the walk from the new leaf crosses the resume. */
     const rows = claudeTranscriptRowsOf(CLAUDE_RESUME_SESSION_TAIL)
     expect(rows.map(lineOf)).toEqual([
       "agent:denied",
@@ -634,10 +586,6 @@ describe("the resume tape: --resume keeps the session", () => {
   })
 })
 
-/* The elicitation control request, written from the Agent SDK's published
-   typings (`SDKControlElicitationRequest`, @anthropic-ai/claude-agent-sdk
-   0.3.280, read 2026-09-23) — not recorded from a binary: no MCP server on
-   the recording machine elicited. */
 describe("an MCP server's elicitation is the person's ask, and the answer is the MCP result (C7)", () => {
   const elicit = (request: Record<string, unknown>) =>
     transport.decode({ type: "control_request", request_id: "el-1", request: { subtype: "elicitation", mcp_server_name: "tracker", ...request } }, CLAUDE_MEMO0)
@@ -756,7 +704,6 @@ describe("the Permissions menu offers the provider's own modes, the current one 
   })
 })
 
-/* ————— encode ————— */
 
 describe("encode turns every verb into Claude Code's lines", () => {
   test("a prompt is a user message followed by its proof; images inline as base64 blocks, files are named in the manifest", () => {
@@ -815,13 +762,10 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
     const launched = claudeCodeTransport({ effort: "high" })
     const described = effortOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isInit)))
     expect(described).toEqual([{ id: "effort", label: "Effort", kind: "text", value: "high" }])
-    /* The init names the model; the effort it cannot name stays. */
     const afterInit = effortOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isResult)))
     expect(afterInit.length).toBeGreaterThan(1)
     expect(afterInit.every(setting => setting?.kind === "text" && setting.value === "high")).toBe(true)
-    /* No guess: a launch without an effort shows nothing for one. */
     expect(effortOf(fold(slice(answers("tend-cmd-1#describe"), isInit)).events)).toEqual([undefined])
-    /* Still a launch fact: a mid-conversation change is refused in words. */
     expect(() => launched.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/at launch/)
   })
 
@@ -836,20 +780,16 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
       const model = described.program.settings!.find(setting => setting.id === "model")
       return model?.kind === "choice" ? { value: model.value, listed: model.options.length } : undefined
     })
-  /* One frame each: the describe's answer, the model set's. */
   const describeOnly = slice(answers("tend-cmd-1#describe"), () => true)
   const modelSet = slice(answers("tend-cmd-8#configure"), () => true)
 
   test("a transport launched on a model names it from the first describe as a fact of the argv, and the init's word wins over it", () => {
     const launched = claudeCodeTransport({ model: "opus" })
-    /* Before any turn: the launch's alias, valued against the list. */
     expect(modelOf(foldWith(launched, describeOnly))).toEqual([{ value: "opus", listed: 3 }])
-    /* The init names what runs; the launch's model is no longer read. */
     const afterInit = modelOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isResult)))
     const plain = modelOf(fold(slice(answers("tend-cmd-1#describe"), isResult)).events)
     expect(afterInit.at(-1)?.value).toBeDefined()
     expect(afterInit.at(-1)).toEqual(plain.at(-1))
-    /* No guess: a launch without a model lists the models and names none. */
     expect(modelOf(fold(describeOnly).events)).toEqual([{ value: undefined, listed: 3 }])
     expect(modelOf(foldWith(claudeCode({ model: "sonnet" }).transport as ChildTransport, describeOnly))).toEqual([{ value: "sonnet", listed: 3 }])
   })
@@ -865,16 +805,12 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
     expect(modelOf(described)).toEqual([{ value: "sonnet", listed: 3 }])
     expect(kinds(folded.events)).toEqual(["described", "accepted"])
     expect(modelOf(folded.events)).toEqual([{ value: undefined, listed: 3 }])
-    /* The plain transport hears the same acceptance as an acceptance alone. */
     expect(kinds(fold(modelSet, fold(describeOnly).memo).events)).toEqual(["accepted"])
   })
 })
 
-/* ————— the model menu in words (Brian, 2026-10-02: "what is default??") ————— */
 
 describe("the model menu names every model in words", () => {
-  /** Claude Code 2.1.288's initialize models as it answered on 2026-10-02,
-   *  with one pinned id whose display name is only the id again. */
   const OFFERED = [
     { value: "default", displayName: "Default (recommended)", description: "Opus 5.5 · Best for everyday, complex tasks", resolvedModel: "claude-opus-5-5" },
     { value: "opus", displayName: "Opus 5.5", description: "For complex work and everyday tasks", resolvedModel: "claude-opus-5-5" },
@@ -941,7 +877,6 @@ describe("the model menu names every model in words", () => {
   })
 })
 
-/* ————— the transcript at rest ————— */
 
 describe("the resting transcript is the program's own session file, walked to its leaf", () => {
   test("every turn prints once, across the compaction boundary, cursors being the file's uuids", () => {
@@ -979,26 +914,18 @@ describe("the resting transcript is the program's own session file, walked to it
   test("the file is named by the session id under the captured root, or inside the state directory for a legacy conversation", () => {
     expect(claudeProjectSlug("/tmp/a.b_c d/x")).toBe("-tmp-a-b-c-d-x")
     expect(claudeProjectSlug("/tmp/a-b")).toBe("-tmp-a-b")
-    /* A conversation whose roots were never captured keeps the locator it
-       always had, inside the state directory; nothing yet stands on the
-       pre-session name, so a resting read answers empty. */
     expect(claudeSessionFileOf("/s")).toBe("/s/claude/session.jsonl")
     expect(claudeSessionFileOf("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/work/app" })).toBe("/s/claude/projects/-work-app/88888888-8888-4888-8888-888888888888.jsonl")
     expect(claudeSessionFileOf("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "../.." })).toBe("/s/claude/projects/-----/88888888-8888-4888-8888-888888888888.jsonl")
     expect(claudeSessionFileOf("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/work/app" }, [])).toBe("/s/claude/projects/-work-app/88888888-8888-4888-8888-888888888888.jsonl")
-    /* A captured grant names the file under its first root — the validated
-       session id alone is appended, never the resume's own cwd or a path
-       the resume carries. */
     const roots = ["/home/me/.claude/projects/-work-app"]
     expect(claudeSessionFileOf("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/work/app" }, roots)).toBe("/home/me/.claude/projects/-work-app/88888888-8888-4888-8888-888888888888.jsonl")
     expect(claudeSessionFileOf("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/elsewhere" }, roots)).toBe("/home/me/.claude/projects/-work-app/88888888-8888-4888-8888-888888888888.jsonl")
     expect(claudeSessionFileOf("/s", undefined, roots)).toBe("/s/claude/session.jsonl")
-    /* A resume that is not a session id names nothing, roots or not. */
     expect(claudeSessionFileOf("/s", { sessionId: "../../etc", cwd: "/work" }, roots)).toBe("/s/claude/session.jsonl")
   })
 })
 
-/* ————— the program ————— */
 
 describe("claudeCode() is a whole program with its transport", () => {
   const home = Object.freeze({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" })
@@ -1011,7 +938,6 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(program.transport.liveHistory).toBe("transcript")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" })).toBe("/s/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" }, ["/auth/claude/projects/-w"])).toBe("/auth/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
-    /* The presence is appended to its system prompt; what to do lives in skills. */
     expect(program.files).toEqual({ "tend-claude-code.md": TEND_CLI_PRESENCE })
   })
 
@@ -1019,16 +945,12 @@ describe("claudeCode() is a whole program with its transport", () => {
     const program = claudeCode({ model: "opus", permissionMode: "acceptEdits", effort: "high", args: ["--add-dir", "/src"] })
     const first = program.command({ stateDir: "/s", files: { "tend-claude-code.md": "/launch/tend-claude-code.md" }, environment: home })
     expect(first.executable).toBe("claude")
-    /* The captured environment names the home; the launch never overrides
-       it, and nothing private lands inside the state directory. */
     expect(first.env).toBeUndefined()
     const args = first.args.join(" ")
     expect(args).toStartWith("-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --replay-user-messages --permission-prompts host --permission-prompt-tool stdio --append-system-prompt-file /launch/tend-claude-code.md --model opus --permission-mode acceptEdits --effort high --session-id ")
     expect(args).toEndWith(" --add-dir /src")
     expect(first.args[first.args.indexOf("--session-id") + 1]).toMatch(/^[0-9a-f-]{36}$/)
     expect(first.args).not.toContain("--bare")
-    /* No implicit permission mode: the default launch carries none; an
-       explicit provider mode is passed as given. */
     const defaulted = claudeCode().command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
     expect(defaulted).not.toContain("--permission-mode")
     const unknown = claudeCode({ permissionMode: "delegate" }).command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
@@ -1044,26 +966,17 @@ describe("claudeCode() is a whole program with its transport", () => {
   test("the home is the captured environment's: an explicit config wins, a missing one refuses clearly, a recorded private home is honored", () => {
     const program = claudeCode()
     const files = { "tend-claude-code.md": "/g" }
-    /* An explicit CLAUDE_CONFIG_DIR is the authority and is not echoed back. */
     expect(program.command({ stateDir: "/s", files, environment: { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" } }).env).toBeUndefined()
-    /* No HOME and no explicit config refuses before any child, never guessing
-       the process's own home. */
     expect(() => program.command({ stateDir: "/s", files, environment: {} })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
     expect(() => program.command({ stateDir: "/s", files, environment: { HOME: "" } })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
     expect(() => program.command({ stateDir: "/s", files })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
-    /* A record written while the home was private carries it in `resume`; the
-       revive points the child back there — unless the caller authored one. */
     const recorded = { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w", configDir: "/legacy/home" }
     expect(program.command({ stateDir: "/s", files, resume: recorded, environment: { HOME: "/home/me" } }).env).toEqual({ CLAUDE_CONFIG_DIR: "/legacy/home" })
     expect(program.command({ stateDir: "/s", files, resume: recorded, environment: { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" } }).env).toBeUndefined()
-    /* The tag outlives the revive: the program's init names the session but
-       not its home, and the resume it speaks keeps the home the child was
-       launched with — so the second revive points there too. */
     const init = { type: "system", subtype: "init", session_id: recorded.sessionId, cwd: "/w", model: "claude-sonnet-5" }
     const spoken = program.transport.decode(init, program.transport.memo0, { resume: recorded }).events.find(event => event.kind === "resume")
     expect(spoken).toEqual({ kind: "resume", resume: recorded })
     expect(program.command({ stateDir: "/s", files, resume: (spoken as { resume: unknown }).resume, environment: { HOME: "/home/me" } }).env).toEqual({ CLAUDE_CONFIG_DIR: "/legacy/home" })
-    /* A different session (a fork, a new one) is not the tagged record's. */
     const other = program.transport.decode({ ...init, session_id: "99999999-9999-4999-8999-999999999999" }, program.transport.memo0, { resume: recorded }).events.find(event => event.kind === "resume")
     expect(other).toEqual({ kind: "resume", resume: { sessionId: "99999999-9999-4999-8999-999999999999", cwd: "/w" } })
   })
@@ -1072,18 +985,12 @@ describe("claudeCode() is a whole program with its transport", () => {
     const program = claudeCode()
     const roots = (environment: Readonly<Record<string, string>>, cwd: string): readonly string[] =>
       program.transcriptRoots!({ stateDir: "/s", cwd, environment })
-    /* HOME/.claude by default: the project directory alone, never the home. */
     expect(roots({ HOME: "/home/me" }, "/work/app")).toEqual(["/home/me/.claude/projects/-work-app"])
-    /* An absolute explicit config wins. */
     expect(roots({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" }, "/work/app")).toEqual(["/auth/claude/projects/-work-app"])
-    /* A relative config resolves against the canonical cwd, as the child does. */
     expect(roots({ CLAUDE_CONFIG_DIR: "claude-auth" }, "/work/app")).toEqual(["/work/app/claude-auth/projects/-work-app"])
     expect(roots({ HOME: "home/me" }, "/work/app")).toEqual(["/work/app/home/me/.claude/projects/-work-app"])
-    /* No home refuses clearly; the canonical directory is required. */
     expect(() => roots({}, "/work/app")).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
     expect(() => program.transcriptRoots!({ stateDir: "/s", environment: { HOME: "/home/me" } })).toThrow(/canonical working directory/)
-    /* The captured environment is the authority: a later process.env change
-       never reaches the callback. */
     const environment = Object.freeze({ HOME: "/home/me" })
     const before = roots(environment, "/work/app")
     const saved = process.env.CLAUDE_CONFIG_DIR
@@ -1101,22 +1008,14 @@ describe("claudeCode() is a whole program with its transport", () => {
     const program = claudeCode()
     const roots = (environment: Readonly<Record<string, string>>, cwd: string): readonly string[] =>
       program.transcriptRoots!({ stateDir: "/s", cwd, environment })
-    /* Claude Code 2.1.280 keeps a sanitised name of at most 200 characters
-       whole; a longer one keeps its first 200 and gains "-" and the base-36
-       absolute value of the working directory's 32-bit string hash. The
-       expected name is pinned from that algorithm, not from Tend's code. */
     const cwd = `/work/${"a-very-long-directory-name/".repeat(8)}app`
     const sanitised = cwd.replace(/[^A-Za-z0-9]/g, "-")
     expect(sanitised.length).toBe(225)
     const expected = `${sanitised.slice(0, 200)}-w59z6a`
     expect(claudeProjectSlug(cwd)).toBe(expected)
     expect(roots({ HOME: "/home/me" }, cwd)).toEqual([`/home/me/.claude/projects/${expected}`])
-    /* Exactly 200 stays whole. */
     const edge = `/${"b".repeat(199)}`
     expect(claudeProjectSlug(edge)).toBe(`-${"b".repeat(199)}`)
-    /* With CLAUDE_CONFIG_DIR set, a valid CLAUDE_CODE_PROJECT_DIR_NAME names
-       the directory instead; without it, or when the name is not a plain
-       one or a reserved device name, the derived name stands. */
     expect(roots({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude", CLAUDE_CODE_PROJECT_DIR_NAME: "my_project-1" }, "/work/app")).toEqual(["/auth/claude/projects/my_project-1"])
     expect(roots({ HOME: "/home/me", CLAUDE_CODE_PROJECT_DIR_NAME: "my_project-1" }, "/work/app")).toEqual(["/home/me/.claude/projects/-work-app"])
     expect(roots({ CLAUDE_CONFIG_DIR: "/auth/claude", CLAUDE_CODE_PROJECT_DIR_NAME: "../escape" }, "/work/app")).toEqual(["/auth/claude/projects/-work-app"])
@@ -1132,7 +1031,6 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(() => claudeCode({ permissionMode: "" })).toThrow(/permissionMode must be a non-empty string/)
     expect(() => claudeCode({ permissionMode: 7 } as never)).toThrow(/permissionMode must be a non-empty string/)
     expect(() => claudeCode({ effort: "extreme" })).toThrow(/effort takes/)
-    /* Explicit args pass byte-for-byte, provider-owned permission and sandbox flags included. */
     const supplied = ["--permission-mode", "bypassPermissions", "--permission-prompt-tool", "mcp__x", "--dangerously-skip-permissions", "--permission-mode=dontAsk"]
     const carried = claudeCode({ args: supplied }).command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
     expect(carried.join(" ")).toEndWith(supplied.join(" "))
@@ -1143,13 +1041,9 @@ describe("claudeCode() is a whole program with its transport", () => {
   })
 })
 
-/* ————— the tape at truth: fake-claude itself, through the decoder ————— */
 
 const FAKE_CLAUDE = new URL("../../../tests/acceptance/agents/fake-claude.ts", import.meta.url).pathname
 
-/** Drives fake-claude over its real stdin/stdout, launched exactly as
- *  `claudeCode()` launches it, and folds every line it prints through the
- *  transport, answering the events it produced. */
 const playFakeClaude = async (script: (
   write: (frame: unknown) => void,
   until: (predicate: (seen: readonly ConversationEvent[]) => boolean) => Promise<void>,
@@ -1205,11 +1099,8 @@ describe("fake-claude at truth", () => {
       expect(question.kind).toBe("select")
       send(write, { kind: "respond", requestId: question.requestId, answer: { kind: "choice", value: "Bananas" }, detail: question.detail })
       await until(seen => count(seen, "settled") >= 3)
-      /* A hook the fake raises through the host: refused by the adapter's
-         reply, printed as a note, and the turn goes on. */
       send(write, { kind: "prompt", message: "hook me" })
       await until(seen => count(seen, "settled") >= 4)
-      /* A subagent's approval: its frames are its own, its ask is ours. */
       send(write, { kind: "prompt", message: "delegate it" })
       await until(seen => count(seen, "request") >= 3)
       const delegated = of(seen, "request")[2]!.ask
@@ -1238,8 +1129,6 @@ describe("fake-claude at truth", () => {
       "user:sleep", "note:[Request interrupted by user]",
       "note:This session is being continued from a previous conversation that ran out of context. The summary: the person and the fake claude exchanged words.",
     ])
-    /* The file the program kept reads the same rows, whichever way — less
-       the note Tend printed for the refused hook, which is Tend's line. */
     expect(fileRows.map(said)).toEqual(live.filter(line => !line.startsWith("note:Claude Code raised")).map(line => line.replace(/agent:(Bash|AskUserQuestion|Task)\/running/, "agent:$1/done")))
     expect(of(events, "refused")).toEqual([])
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/), cwd: expect.any(String) })

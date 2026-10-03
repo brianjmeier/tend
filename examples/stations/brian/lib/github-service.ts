@@ -7,16 +7,6 @@ import type {
 	ManagedCommandRunner,
 } from "./managed-command";
 
-/**
- * The one process boundary for GitHub CLI traffic in Tend.
- *
- * GitHub's API budget and the machine's connection/process budget are
- * different things. `github-budget.ts` governs the former; this service
- * governs the latter. Every `gh` command is serialized through one queue, and
- * identical reads that overlap share the same child process. Mutations are
- * serialized too, but are never coalesced. What a `gh` argv is — a read or a
- * write, and its label — is `github-argv.ts`'s.
- */
 
 export { githubOperation, isGitHubRead } from "./github-argv";
 
@@ -53,7 +43,6 @@ export type GitHubCommandEvent = {
 	phase: "queued" | "coalesced" | "started" | "finished";
 	source: string;
 	operation: string;
-	/** Commands running or waiting after this event was recorded. */
 	queueDepth: number;
 	waitMs?: number;
 	durationMs?: number;
@@ -76,11 +65,9 @@ const commandKey = (
 const requestFingerprint = (key: string): string =>
 	createHash("sha256").update(key).digest("hex").slice(0, 12);
 
-/* A frame of the runner's own — this file, the budget, the managed command — or of the runtime's: not the caller's. */
 const isOwnFrame = (frame: string) =>
 	/\/(?:github-service|github-budget|managed-command)\.[cm]?[jt]s:\d+/.test(frame) ||
 	/node:internal|\(native\)/.test(frame);
-/** `stations/…/file.ts:line` where the frame names a file, else nothing. */
 const callsiteOf = (frame: string): string | undefined => {
 	const match = frame.match(/(?:\(|\s)(?:file:\/\/)?([^()\s]+):(\d+):\d+\)?$/);
 	if (match === null) return undefined;
@@ -130,7 +117,6 @@ export const createGitHubCommandService = (
 				...extra,
 			});
 		} catch {
-			/* Telemetry must never become the reason a GitHub command failed. */
 		}
 	};
 
@@ -212,8 +198,6 @@ export const createGitHubCommandService = (
 const SERVICE_RUNNER = Symbol.for("tend.github-command-runner");
 type ServiceRunner = ManagedCommandRunner & { [SERVICE_RUNNER]?: true };
 
-/** Wrap any runner at a subsystem seam. Managed runners are already wrapped;
- * the brand makes additional wrapping idempotent. */
 export const cautiousGitHubRunner = (
 	 runner: ManagedCommandRunner,
 	service: GitHubCommandService,

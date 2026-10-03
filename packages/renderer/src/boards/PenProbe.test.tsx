@@ -1,11 +1,3 @@
-/**
- * The Pencil probe's face (BD-42) on its own seams: the visual viewport it
- * is handed (the keyboard's fall is measured from the height at its mount,
- * and a pinch is not a keyboard), a scroll of an element that never reaches
- * the window's bubble, and — through the sample seam — that once unmounted
- * it hears nothing at all. What it prints on the board, and that the board
- * beneath sees every event, is BoardCanvas.test.tsx's.
- */
 
 import "../../test-support/test-dom"
 
@@ -17,10 +9,8 @@ import type { ProbeSample } from "./pen-probe"
 
 afterEach(cleanup)
 
-/** A visual viewport as the probe reads it: a target with a scale and a size a test moves by hand. */
 type HandViewport = ProbeViewport & { scale: number; width: number; height: number; dispatchEvent: (event: Event) => boolean }
 const viewportOf = (height: number, width = 1194): HandViewport => Object.assign(new window.EventTarget(), { scale: 1, width, height }) as unknown as HandViewport
-/** The viewport reports a change, as it does on a keyboard or a pinch. */
 const resized = (viewport: HandViewport): void => {
   act(() => {
     viewport.dispatchEvent(new window.Event("resize"))
@@ -49,11 +39,9 @@ describe("the Pencil probe's face", () => {
     const { container } = render(<PenProbe frames={framesByHand().frames} viewport={viewport} onSample={(sample) => heard.push(sample)} />)
     expect(heard).toEqual([{ kind: "viewport", t: expect.any(Number), scale: 1, width: 1194, height: 760 }])
     expect(line(container, "viewport")).toBe("0 px")
-    /* The keyboard opens: the viewport's only event so far is the shrunken height. */
     viewport.height = 440
     resized(viewport)
     expect(line(container, "viewport")).toBe("320 px")
-    /* It closes, then the chrome is pinched: the pinch's smaller height is not a keyboard. */
     viewport.height = 760
     resized(viewport)
     viewport.scale = 2.5
@@ -61,13 +49,11 @@ describe("the Pencil probe's face", () => {
     resized(viewport)
     expect(line(container, "viewport")).toBe("320 px")
     expect(line(container, "pinched")).toBe("yes · scale 2.50")
-    /* Unpinched and rotated to portrait: a viewport taller than at the mount is no keyboard, and the fall stands as it was. */
     viewport.scale = 1
     viewport.width = 834
     viewport.height = 1194
     resized(viewport)
     expect(line(container, "viewport")).toBe("320 px")
-    /* A WebKit gesture the page cancelled: the fingers pinched, the chrome did not zoom. */
     const gestured = render(<PenProbe frames={framesByHand().frames} viewport={viewportOf(760)} />)
     act(() => {
       fireEvent(window, Object.assign(new window.Event("gesturechange"), { scale: 1.8 }))

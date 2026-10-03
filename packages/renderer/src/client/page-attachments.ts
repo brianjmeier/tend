@@ -12,12 +12,9 @@ const failure = (): TendAttachmentEvent => ({ kind: "failed", issue: {
   code: "attachment-unavailable", message: "The remote terminal connection ended. Try attaching again.",
 } })
 
-/** A fresh lease id: 32 hex characters. `getRandomValues` is there on the
- *  plain-HTTP LAN path too, where `randomUUID` is not. */
 export const randomLeaseId = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")
 
-/** The viewing surface owns a random lease, never another surface's attachment. */
 export const createPageAttachments = (request: (
   path: string, body: object, signal?: AbortSignal,
 ) => Promise<Response>, leaseId: () => string): TendAttachmentPort & { stop(): void } => {
@@ -32,7 +29,7 @@ export const createPageAttachments = (request: (
     if (!response.ok) {
       const text = await response.text()
       let message = "The remote terminal request failed."
-      try { message = JSON.parse(text).error?.message ?? message } catch { /* Keep the transport sentence. */ }
+      try { message = JSON.parse(text).error?.message ?? message } catch {  }
       throw new Error(message)
     }
     return response

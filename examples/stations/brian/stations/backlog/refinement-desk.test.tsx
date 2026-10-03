@@ -1,10 +1,3 @@
-/**
- * The refinement desk (DAY-03): the backlog by project. With a prep, a plate
- * per project Brian put in it — its summary as facts, a glyph to its agent —
- * each ticket with spec state, blockers, open questions and the proposal
- * waiting; the presenter's glyph opens its board. With none, the listed
- * tickets by project.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "../../../../../packages/renderer/test-support/render";

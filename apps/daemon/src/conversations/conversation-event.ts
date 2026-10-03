@@ -1,18 +1,3 @@
-/**
- * The seam between an adapter and the daemon: every event a transport's
- * `decode` produces is checked here before it reaches the fold, the wire
- * or the record. An adapter is user-owned droppable code reached through a
- * TypeScript interface, which stops nothing at runtime — an excess key, a
- * role the reading vocabulary has no word for, a delta on no part. The
- * renderer decodes `progress{event}` exactly and a refusal there tears the
- * stream down, so the daemon must be at least as strict here, where the
- * consequence is one dropped event and a diagnostic rather than a dead
- * conversation. Shapes shared with the wire are checked by the wire's own
- * decoders, so the two cannot disagree; the kinds that never cross the
- * wire (`widget`, `described`, `history`, `resume`, `accepted`, `refused`,
- * `limit`) are checked to the SDK's published shape. `detail`, `resume` and a
- * description's `detail` are the program's own and are not read.
- */
 
 import type { Refuse } from "../../../../packages/protocol/src/decode"
 import {
@@ -84,8 +69,6 @@ const decodeCommand = (value: unknown, where: string, refuse: Refuse): ProgramDe
   }
 }
 
-/** A program's description, in part: every key it names is checked whole;
- *  a key it omits stays what the standing description says. */
 export const decodeProgramDescription = (value: unknown, where: string, refuse: Refuse): Partial<ProgramDescription> => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, [], ["label", "settings", "commands", "chips", "detail"], where, refuse)
@@ -102,8 +85,6 @@ export const decodeProgramDescription = (value: unknown, where: string, refuse: 
   }
 }
 
-/** One event as the SDK publishes it, or the refusal that names what is
- *  wrong with it. Unknown keys are refused, as the wire refuses them. */
 export const decodeConversationEvent = (value: unknown, where: string, refuse: Refuse): ConversationEvent => {
   const record = expectRecord(value, where, refuse)
   const kind = expectOneOf(record.kind, CONVERSATION_EVENT_KINDS, `${where}.kind`, refuse)
@@ -115,8 +96,6 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
         item: decodeConversationItem(record.item, `${where}.item`, refuse),
         ...spread("cursor", optionalString(record, "cursor", where, refuse)),
       }
-    // The kinds the wire also carries are the wire's own decoder's, so the
-    // two cannot disagree.
     case "status":
     case "settled":
     case "delta":

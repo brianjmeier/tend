@@ -1,7 +1,3 @@
-/** node drv7.mjs <outDir> <steps.mjs> — the live driver ($SP/live/bin/drv.mjs) with frames:
- *  env FRAME=desktop|phone, SCHEME=light|dark, VIDEO=1 records <outDir>/video, PREFIX names shots.
- *  desktop: the live harness (TEND_URL). phone: the daemon's phone gateway (PHONE_URL), paired once
- *  with PAIR_CODE and kept in $STATE (storageState). */
 import { existsSync, mkdirSync, renameSync, readdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 const [outDir, stepsFile] = process.argv.slice(2).map((p) => resolve(p))
@@ -22,7 +18,6 @@ const options = {
   ...(process.env.VIDEO ? { recordVideo: { dir: join(outDir, "video"), size: viewport } } : {}),
 }
 const launch = { executablePath: "/opt/pw-browsers/chromium", args: ["--no-sandbox"] }
-/* The phone keeps its pairing in a persistent profile: its device key does not survive a storage-state copy. */
 const browser = phone ? null : await chromium.launch(launch)
 const context = phone ? await chromium.launchPersistentContext(profile, { ...launch, ...options }) : await browser.newContext(options)
 const page = context.pages()[0] ?? await context.newPage()
@@ -33,9 +28,6 @@ page.on("console", (m) => { if (m.type() === "error") log(`console.error: ${m.te
 const shot = async (name, opts = {}) => { const f = join(outDir, `${prefix}-${name}.png`); await page.waitForTimeout(opts.wait ?? 700); await page.screenshot({ path: f, scale: opts.clip || phone ? "device" : "css", ...(opts.clip ? { clip: opts.clip } : {}) }); log(`shot ${f}`); return f }
 const rpc = async (name, input = {}) => { const r = await fetch(`${process.env.RPC_URL ?? "http://127.0.0.1:5207"}/v1/rpc/${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return { status: r.status, body: await r.json().catch(() => null) } }
 const until = async (what, read, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await read().catch(() => undefined); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await page.waitForTimeout(400) } }
-/* hold(ms): the next answers the page sends wait ms before they leave it, so the card's "Sending…" state can be photographed.
-   Desktop: the POST /v1/rpc/sessions.respond is held. Phone: the gateway pipe is a sealed WebSocket, so every frame the page
-   sends is queued, in order, until the hold ends. Nothing is changed; only delivery is delayed. */
 let holdUntil = 0
 const hold = (ms) => { holdUntil = Date.now() + ms }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))

@@ -1,13 +1,3 @@
-/** What the page saw of a pointer, and where it was: a witness that records
- *  every pointer event the window receives (its type, what kind of pointer,
- *  the pressure, the tilt, the contact's size) and every dblclick the
- *  browser makes of two of them, so a scenario can state as a fact that a
- *  pen with pressure and tilt reached the board rather than a mouse that
- *  happened to draw, and that a double-tap did fire the dblclick it says
- *  nothing answered; and a marker the video can show, since Playwright's
- *  recording draws no cursor and a CDP touch or pen leaves no trace of its
- *  own. Both run in the page through `page.addInitScript`, so they name
- *  only what a browser has and nothing from this module. */
 
 export type PointerEventSeen = {
   readonly type: string
@@ -20,17 +10,11 @@ export type PointerEventSeen = {
 }
 
 export type PointerSummary = {
-  /** The pointer events seen; a dblclick is counted apart. */
   readonly events: number
-  /** The dblclicks the browser fired from the presses seen. */
   readonly doubleClicks: number
-  /** Every kind seen, sorted: ["pen"], ["touch"], ["mouse", "touch"]… */
   readonly pointerTypes: readonly string[]
-  /** Over the events with a button down (pressure above 0): the lightest and the firmest. */
   readonly pressure: { readonly min: number; readonly max: number } | null
-  /** Every tilt pair seen, as "x/y", sorted. */
   readonly tilts: readonly string[]
-  /** The widest contact seen, in CSS pixels. */
   readonly widestContact: number
 }
 
@@ -40,9 +24,6 @@ declare global {
   }
 }
 
-/** Records every pointerdown, pointermove, pointerup and dblclick the
- *  window receives. A dblclick is a MouseEvent, so it carries no pointer
- *  type of its own: it is kept by its type alone. */
 export const installPointerWitnessInPage = (): (() => void) => {
   const seen: PointerEventSeen[] = []
   window.__boardProofPointers = seen
@@ -66,7 +47,6 @@ export const installPointerWitnessInPage = (): (() => void) => {
   }
 }
 
-/** Also runs in the page: hands over what was seen and starts afresh. */
 export const takePointersFromPage = (): readonly PointerEventSeen[] => window.__boardProofPointers?.splice(0) ?? []
 
 const hundredths = (n: number): number => Math.round(n * 100) / 100
@@ -84,17 +64,9 @@ export const summarizePointers = (seen: readonly PointerEventSeen[]): PointerSum
   }
 }
 
-/** A dot that follows each pointer the page receives, drawn above everything
- *  and taking no input: a small dot for a mouse, a wide translucent disc
- *  the size of the contact for a finger (one per touch), a dot that grows
- *  with pressure for a pen. It hides while `<html data-board-proof-marker="hidden">`
- *  so a step screenshot shows the board alone. */
 export const installPointerMarkerInPage = (): (() => void) => {
   const marks = new Map<number, HTMLElement>()
   const colours: Record<string, string> = { mouse: "rgba(30, 90, 220, 0.85)", touch: "rgba(220, 90, 30, 0.45)", pen: "rgba(120, 30, 200, 0.85)" }
-  /* The hiding is a rule the flag matches, so it holds the moment the flag
-     is set, with nothing to run. Added with the first mark, since an init
-     script runs before the document has an element to add it to. */
   const hiding = document.createElement("style")
   hiding.textContent = 'html[data-board-proof-marker="hidden"] [data-board-proof-mark] { visibility: hidden !important; }'
   const markOf = (id: number): HTMLElement => {

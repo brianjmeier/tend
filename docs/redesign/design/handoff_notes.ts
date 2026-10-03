@@ -1,6 +1,3 @@
-/** Page 0 — the handoff. Everything a fresh session needs to build Stage 2:
-decisions, principles, interaction specs per surface, states, the build plan,
-open decisions, known gaps. These are canvas notes (plain text). */
 export const COL = 520;
 export const X = [0, 600, 1200, 1800, 2400];
 export const HANDOFF = [

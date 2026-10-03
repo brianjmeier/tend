@@ -1,10 +1,3 @@
-/**
- * One decided render's fixed face. Jev may change every word a station
- * draws — its plates, its states, its words, its reasons, its one press —
- * and never the shape: plates in the order the render names them, rows in
- * the order the render names them, each row a `Row`. The kit draws; the
- * decider decides.
- */
 
 import type { LifeState } from "../../protocol/src/presentation"
 import { Icon, type IconName } from "./icons"
@@ -46,7 +39,6 @@ const iconFor = (verb: string): IconName => LEAD_ICON[verb] ?? "dots"
 
 const isDrawn = (id: string, rows: StationRender["rows"]): boolean => rows[id] !== undefined
 
-/** Stable: rows of one attention keep the order the plate named them in. */
 const byAttention = (ids: readonly string[], rows: StationRender["rows"]): readonly string[] =>
   [...ids].sort((left, right) => rows[right]!.attention - rows[left]!.attention)
 

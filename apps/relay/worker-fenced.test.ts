@@ -1,4 +1,3 @@
-/** The explicitly gated Cloudflare Worker, isolated from the default A suite. */
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { runRelaySuite, WALL_CLOCK_SUITE_AUTH_GRACE_MS } from "./relay-suite"
 import { LocalWorkerRuntime, withLocalWorker } from "./worker-test-runtime"

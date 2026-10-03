@@ -3,8 +3,6 @@ import type { PairingScanner } from "../../../../packages/renderer/src/platform/
 const nativeInvoke = () =>
   (globalThis as { __TAURI__?: { core?: { invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown> } } }).__TAURI__?.core?.invoke
 
-/** A code selects its pairing authority through the bundled launcher. It does
- * not enrol the device against whichever machine page happens to be open. */
 export const nativePairingCode = (): ((code: string) => Promise<void>) | undefined => {
   const invoke = nativeInvoke()
   return typeof invoke === "function" ? async initialCode => {

@@ -1,7 +1,3 @@
-/**
- * The seal, both halves in one process: a home and a phone agree, a relay in
- * between reads nothing, and every way the bytes can be wrong is refused.
- */
 import { describe, expect, test } from "bun:test"
 
 import {
@@ -65,7 +61,6 @@ describe("the handshake", () => {
     expect(read(await home.open(up))).toBe("hello from the phone")
     const down = await home.seal(text("hello from home"))
     expect(read(await phoneSeal.open(down))).toBe("hello from home")
-    /* Many frames, in order, each direction on its own count. */
     for (let i = 0; i < 5; i += 1) {
       expect(read(await home.open(await phoneSeal.seal(text(`up ${i}`))))).toBe(`up ${i}`)
       expect(read(await phoneSeal.open(await home.seal(text(`down ${i}`))))).toBe(`down ${i}`)
@@ -92,8 +87,6 @@ describe("the handshake", () => {
     const impostor = await mintSealKey(subtle)
     const fingerprint = await sealFingerprint(subtle, key.publicJwk)
     const phone = await phoneHello(subtle, fingerprint)
-    /* The impostor answers a hello addressed to it — it can build one — but
-       the phone holds the real home's fingerprint. */
     const forged = await phoneHello(subtle, await sealFingerprint(subtle, impostor.publicJwk))
     const answer = await homeSeal(subtle, impostor, forged.hello)
     if (answer.kind !== "opened") throw new Error("the impostor could not even open its own line")
@@ -107,7 +100,6 @@ describe("the handshake", () => {
     const home = await homeSeal(subtle, key, phone.hello)
     if (home.kind !== "opened") throw new Error("refused")
     const tampered = new Uint8Array(home.welcome)
-    /* The ephemeral point's x coordinate starts at 1 + 65 + 1. */
     tampered[70] ^= 1
     await expect(phone.finish(tampered)).rejects.toThrow(SealBroken)
   })
@@ -145,15 +137,11 @@ describe("a line under attack", () => {
     const second = await phoneSeal.seal(text("two"))
     const flipped = new Uint8Array(second)
     flipped[0] ^= 1
-    /* Reordered: the second arrives first. */
     await expect(home.open(second)).rejects.toThrow(SealBroken)
-    /* The count did not move on a refusal: the right frame still opens. */
     expect(read(await home.open(first))).toBe("one")
     await expect(home.open(flipped)).rejects.toThrow(SealBroken)
     expect(read(await home.open(second))).toBe("two")
-    /* Replayed: a frame already opened. */
     await expect(home.open(second)).rejects.toThrow(SealBroken)
-    /* A frame from the wrong direction — the phone's own — never opens on the phone. */
     await expect(phoneSeal.open(first)).rejects.toThrow(SealBroken)
   })
 

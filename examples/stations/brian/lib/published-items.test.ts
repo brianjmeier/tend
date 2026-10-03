@@ -1,12 +1,3 @@
-/**
- * What a station publishes of its items for another to name things by: one
- * durable file its own tick writes — tickets and projects, each with an
- * opaque id, the key it prints, a title and done or not, a project's
- * tickets inside it, the source's label, and when it was read — bounded,
- * so a reader never holds more than a page's worth, and stamped, so a
- * reader tells a stale file from an empty one. What `resolve-name` answers
- * rides the same item shape.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

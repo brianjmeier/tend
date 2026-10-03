@@ -1,8 +1,3 @@
-/**
- * lib/asks, spoken as the world: a worker asks, the record keeps it, Brian's
- * row answers it, the worker hears the answer as mail. What the record says
- * decides what the row reads.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -43,7 +38,6 @@ const ask = (overrides: Partial<Ask> = {}): Omit<Ask, "askedAt" | "answer"> => (
 	...overrides,
 });
 
-/** The daemon's mail, as a fake: every body sent, in order; a session that cannot be reached refuses. */
 const mailbox = (unreachable: readonly string[] = []) => {
 	const sent: { id: string; body: string }[] = [];
 	return {
@@ -79,7 +73,6 @@ describe("what the record says → what the row reads", () => {
 		expect(shapeOf(ask())).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] });
 		expect(shapeOf(ask({ kind: "select", options: ["Squash", "Rebase"] }))).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Squash", label: "Squash" }, { value: "Rebase", label: "Rebase" }] });
 		expect(shapeOf(ask({ kind: "text" }))).toEqual({ requestId: "ask:1", kind: "text" });
-		/* The row's Yes press records `confirmed`, a select's press must be one of its options, and words answer a text ask. */
 		expect(responseOf(ask(), { value: "Yes" })).toEqual({ value: null, confirmed: true });
 		expect(responseOf(ask(), { confirmed: false })).toEqual({ value: null, confirmed: false });
 		expect(() => responseOf(ask(), { value: "Maybe" })).toThrow("Yes or No");
@@ -130,7 +123,6 @@ describe("the record", () => {
 		expect(workers.all().map((each) => [each.id, answerText(each.answer!)])).toEqual([["ask:1", "Yes"], ["ask:2", "Yes, two PRs."]]);
 		expect(backlog.asksAbout({ kind: "ticket", id: "THE-1" }).map((each) => each.id)).toEqual(["ask:1", "ask:2"]);
 		expect(backlog.asksOn("sess-spec").map((each) => each.id)).toEqual(["ask:2"]);
-		/* The same id opened twice stands once. */
 		expect(workers.open(ask()).answer?.confirmed).toBe(true);
 		expect(workers.all()).toHaveLength(2);
 	});
@@ -141,7 +133,6 @@ describe("the record", () => {
 		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow("An ask's kind does not read as one.");
 		writeFileSync(path, JSON.stringify({ version: 2, asks: [] }));
 		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow(`The asks at ${path} do not read as a record.`);
-		/* What the record writes reads back whole. */
 		const record1 = asksRecord({ path: join(temp(), "asks.json"), now: clock });
 		record1.open(ask({ to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "select", options: ["A", "B"] }));
 		const written = JSON.parse(readFileSync(record1.path, "utf8")) as { asks: unknown[] };
@@ -187,7 +178,6 @@ describe("the verbs", () => {
 		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes`, delivery: "queue", tags: ["ask-answer"] }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
 		expect(w.record.openAsks()).toEqual([]);
-		/* Nothing went to pi's dialog. */
 		expect(w.responded).toEqual([]);
 	});
 
@@ -205,15 +195,10 @@ describe("the verbs", () => {
 
 	test("one answer verb: a request the record knows is answered on the record; any other is the program's dialog, answered through the common answer object", async () => {
 		const w = world();
-		/* A program's verdicts are its own options, as the row printed them:
-		   nothing is Tend's yes or no, so `confirmed` names nothing there. */
 		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-7", confirmed: false })).rejects.toThrow("has no confirmed");
 		expect(w.responded).toEqual([]);
 		await w.answer({ sessionId: "sess-builder", requestId: "req-7", answer: { kind: "choice", value: "Deny" } });
 		expect(w.responded).toEqual([{ id: "sess-builder", requestId: "req-7", answer: { kind: "choice", value: "Deny" } }]);
-		/* A reply is text, a multiple select's picks are values, a group is one
-		   leaf per question, and a cancel is the dialog's own — never coerced
-		   into a choice, and never echoed into the record's mail. */
 		await w.answer({ sessionId: "sess-builder", requestId: "req-8", answer: { kind: "text", text: "words of my own" } });
 		await w.answer({ sessionId: "sess-builder", requestId: "req-9", answer: { kind: "choices", values: ["a", "b"] } });
 		await w.answer({ sessionId: "sess-builder", requestId: "req-10", answer: { kind: "answers", answers: [
@@ -231,14 +216,12 @@ describe("the verbs", () => {
 			{ id: "sess-builder", requestId: "req-11", answer: { kind: "cancelled" } },
 		]);
 		expect(w.mail.sent).toEqual([]);
-		/* A leaf names exactly one shape and only its own field. */
 		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-12", answer: { kind: "answers", answers: [{ questionId: "scope", answer: { kind: "choice", value: "shared", text: "both" } }] } })).rejects.toThrow("exactly one of");
 		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-13" })).rejects.toThrow("Answer with");
 		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Squash or rebase?", kind: "select", options: ["Squash", "Rebase"] });
 		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Merge" } })).rejects.toThrow("Squash, Rebase");
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Rebase" } });
 		expect(w.mail.sent.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: Rebase"]);
-		/* The same answer pressed again returns quietly; a different one is refused with the accepted. */
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Rebase" } });
 		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Squash" } })).rejects.toThrow("already answered: Rebase");
 		expect(w.mail.sent).toHaveLength(1);
@@ -295,7 +278,6 @@ describe("the verbs", () => {
 		await expect(w.askAs(builder, { to: { kind: "slack", channel: "#product" }, question: "?" })).rejects.toThrow("Name the thread");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "?", kind: "select", options: ["Only one"] })).rejects.toThrow("at least two options");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "   " })).rejects.toThrow("between 1 and");
-		/* Brian's paste on the row is the fallback: the same answer path. */
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "CSV, they said." } });
 		expect(w.mail.sent.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: CSV, they said."]);
 	});
@@ -306,7 +288,6 @@ describe("the verbs", () => {
 		expect(answerIn({ answer: { kind: "text", text: "words" } })).toEqual({ kind: "text", text: "words" });
 		expect(answerIn({ answer: { kind: "cancelled" } })).toEqual({ kind: "cancelled" });
 		expect(answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "choice", value: "a" } }] } })).toEqual({ kind: "answers", answers: [{ questionId: "q", answer: { kind: "choice", value: "a" } }] });
-		/* The required field missing, a second shape's field riding along, an empty value or list. */
 		expect(() => answerIn({ answer: { kind: "choice" } })).toThrow("exactly one of");
 		expect(() => answerIn({ answer: { kind: "choice", value: "a", text: "b" } })).toThrow("exactly one of");
 		expect(() => answerIn({ answer: { kind: "choices", values: ["a"], value: "a" } })).toThrow("exactly one of");
@@ -314,13 +295,10 @@ describe("the verbs", () => {
 		expect(() => answerIn({ answer: { kind: "choice", value: "" } })).toThrow("exactly one of");
 		expect(() => answerIn({ answer: { kind: "choices", values: [] } })).toThrow("exactly one of");
 		expect(() => answerIn({ answer: { kind: "cancelled", value: "a" } })).toThrow("exactly one of");
-		/* A leaf is never a group and never a cancel; a group never doubles a question. */
 		expect(() => answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "cancelled" } }] } } as never)).toThrow("exactly one of");
 		expect(() => answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "answers", answers: [] } }] } } as never)).toThrow("exactly one of");
 		expect(() => answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "choice", value: "a" } }, { questionId: "q", answer: { kind: "choice", value: "b" } }] } })).toThrow("more than once");
-		/* The program's dialog takes no confirmed of this station's. */
 		expect(() => answerIn({ confirmed: true })).toThrow("has no confirmed");
-		/* The record's own shape is unchanged: a choice or a reply, or its own confirmed. */
 		expect(responseIn({ answer: { kind: "choice", value: "Yes" } })).toEqual({ value: "Yes" });
 		expect(responseIn({ answer: { kind: "text", text: "words" } })).toEqual({ value: "words" });
 		expect(responseIn({ confirmed: false })).toEqual({ confirmed: false });

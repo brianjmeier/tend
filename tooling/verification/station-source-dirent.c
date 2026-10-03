@@ -50,8 +50,6 @@
 #define TEND_ERRNO "__error"
 #endif
 
-/* The adapter decodes only the record length and the bounded name; d_ino,
- * d_off/d_seekoff and d_type are printed so the layout is fully attested. */
 static int decode(const void *entry, size_t nameOffset, size_t recordLengthOffset, char *out) {
   unsigned short length;
   memcpy(&length, (const char *)entry + recordLengthOffset, sizeof(length));
@@ -86,8 +84,6 @@ int main(void) {
   int valid = child >= 0 && fstat(child, &stat) == 0 && (stat.st_mode & 0777) == 0600 && (fcntl(child, F_GETFD) & FD_CLOEXEC);
   if (child >= 0) close(child);
 
-  /* Round trip: names at both extremes of the component bound, decoded from
-   * the raw record at the offsets printed below and compared to d_name. */
   char longest[NAME_MAX + 1];
   memset(longest, 'n', NAME_MAX);
   longest[NAME_MAX] = 0;
@@ -108,7 +104,7 @@ int main(void) {
     char decoded[512];
     int status;
     for (;;) {
-      errno = EIO; /* A foreign error must not contaminate successful EOF. */
+      errno = EIO;
       status = read_entry(stream, &storage.entry, &entry);
       if (status || !entry) break;
       if (entry != &storage.entry) { valid = 0; break; }
@@ -129,25 +125,19 @@ int main(void) {
   }
   if (!seenOne || !seenMany || !seenDot || records != 5) valid = 0;
 
-  /* A valid DIR with an invalid owned fd must return EBADF directly.
-   * No allocation/open happens between close and closedir, so the fd cannot
-   * be reused by this single-threaded fixture. */
   copy = fixed_openat(parent, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
   stream = copy >= 0 ? fdopendir(copy) : NULL;
   int badDescriptor = 0;
   if (stream) {
     struct dirent storage, *entry = NULL;
     close(copy);
-    rewinddir(stream); /* Darwin fdopendir may have preloaded entries. */
+    rewinddir(stream);
     badDescriptor = read_entry(stream, &storage, &entry) == EBADF;
     closedir(stream);
   }
   if (!badDescriptor) valid = 0;
 
 #ifdef __linux__
-  /* Process-local fault injection, never a filesystem/device/host mutation.
-   * After libc supplies a real prefix, fail the next getdents64 with EIO.
-   * The child dies with its seccomp filter; the parent can clean up normally. */
   pid_t childPid = fork();
   if (childPid == 0) {
     int fd = fixed_openat(parent, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);

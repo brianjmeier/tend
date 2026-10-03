@@ -53,12 +53,10 @@ describe("board comments ride the board record", () => {
     expect(copy).toEqual(decoded)
     expect(copy.comments![1]!.replies).not.toBe(decoded.comments![1]!.replies)
     expect(copy.comments![0]!.target.at).not.toBe(decoded.comments![0]!.target.at)
-    /* The element's box at the press is its own copy too, and optional. */
     expect(copy.comments![0]!.target.element!.box).not.toBe(decoded.comments![0]!.target.element!.box)
     const bare = { ...draft, target: { ...draft.target, element: { selector: "#title", text: "Hi" } } }
     expect(decode(board([bare])).comments![0]!.target.element).toEqual({ selector: "#title", text: "Hi" })
     expect(() => decode(board([{ ...draft, target: { ...draft.target, element: { selector: "#title", text: "Hi", box: { x: 1, y: 2 } } } }]))).toThrow("box")
-    /* A board without comments keeps the one spelling of none. */
     expect("comments" in cloneBoard(decode({ revision: 1, shapes: [shape] }))).toBe(false)
   })
 
@@ -92,7 +90,6 @@ describe("board comments ride the board record", () => {
     expect(() => decode(board([{ ...draft, body: "x".repeat(BOARD_COMMENT_MAX_CHARS + 1) }]))).toThrow(`${BOARD_COMMENT_MAX_CHARS}`)
     const element = (selector: string, text: string) => ({ ...draft, target: { ...draft.target, element: { selector, text } } })
     expect(() => decode(board([element("x".repeat(BOARD_COMMENT_MAX_SELECTOR_CHARS + 1), "")]))).toThrow("selector")
-    /* A selector ending in a combinator names nothing: refused, and said. */
     expect(() => decode(board([element("html > ", "")]))).toThrow("must not end in a combinator")
     expect(() => decode(board([element("html >", "")]))).toThrow("combinator")
     expect(decode(board([element("html", "")])).comments![0]!.target.element?.selector).toBe("html")
@@ -109,7 +106,6 @@ describe("what every hand but the person's sees", () => {
     const onlyDrafts = decode(board([draft]))
     expect("comments" in withoutDraftComments(onlyDrafts)).toBe(false)
     expect(withoutDraftComments(onlyDrafts).shapes).toEqual([shape])
-    /* Nothing to hide costs nothing: the same board comes back. */
     const noDrafts = decode(board([sent]))
     expect(withoutDraftComments(noDrafts)).toBe(noDrafts)
   })

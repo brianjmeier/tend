@@ -1,11 +1,9 @@
-// mailbox.ts — the reports workers filed, on disk beside the state until the tick settles them.
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 type FiledReport<R> = { id?: string; session: string; report: R };
-/** The reports workers filed, kept beside state until taken or acknowledged after settlement. */
 export type Mailbox<R> = ReturnType<typeof mailboxOf<R>>;
 export const mailboxOf = <R>(path: string) => {
 	let chain: Promise<unknown> = Promise.resolve();

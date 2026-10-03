@@ -23,8 +23,6 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
-/** The fake agent launched the way the daemon would: its program file on
- *  disk, its command derived from the session file. */
 const launchOf = (...args: string[]) => {
   const directory = mkdtempSync(join(tmpdir(), "tend-transport-"))
   directories.push(directory)
@@ -82,7 +80,6 @@ describe("the transport driver against the fake agent", () => {
       { kind: "settled", cursor: "2" },
       { kind: "status", status: "idle" },
     ])
-    /* The fold dropped the paint on the part that was never opened. */
     expect(events.seen.some(event => event.kind === "delta" && event.delta.part === 7)).toBe(false)
   })
 
@@ -92,7 +89,6 @@ describe("the transport driver against the fake agent", () => {
     await client.send({ kind: "prompt", message: "ask me please" })
     const request = await events.next(event => event.kind === "request") as Extract<ConversationEvent, { kind: "request" }>
     expect(request.ask).toMatchObject({ requestId: "q1", kind: "permission", title: "May I?", message: "ask me please", lean: "permit", detail: { text: "ask me please" } })
-    /* The verdicts are the program's, refusal first — nothing about them is pi's. */
     expect(request.ask.options?.map(option => option.value)).toEqual(["refuse", "permit", "permit-always"])
     expect(await client.send({ kind: "respond", requestId: "nope", answer: { kind: "choice", value: "permit" } }))
       .toEqual({ kind: "refused", message: 'No question "nope" is pending.', untaken: true })
@@ -155,7 +151,6 @@ describe("the transport driver against the fake agent", () => {
     await client.send({ kind: "abort" })
     await events.next(event => event.kind === "item" && event.item.parts.some(part => part.kind === "text" && part.text === "You said: later on"))
     expect(events.seen.slice(from).map(event => event.kind)).toContain("settled")
-    /* The transcript the resting reader would page is the program's own file. */
     expect((await Bun.file(join(directory, "fake-agent.jsonl")).text()).split("\n").filter(line => line !== "")).toHaveLength(4)
   })
 
@@ -202,7 +197,6 @@ describe("the transport driver against the fake agent", () => {
     const second = await events.next(event => event.kind === "history" && event.commandId === "tend-cmd-5") as Extract<ConversationEvent, { kind: "history" }>
     expect(second.items.map(entry => entry.cursor)).toEqual(["3", "4"])
     expect(second.next).toBeUndefined()
-    /* And the resting reader's shaping agrees with the live one. */
     const transport = fakeAgentTransport()
     expect(transport.transcript!.select(second.items.map(entry => ({ n: Number(entry.cursor), who: entry.item.role, parts: entry.item.parts })), { limit: 10 }).items)
       .toEqual(second.items)
@@ -257,9 +251,6 @@ describe("the transport driver against the fake agent", () => {
     expect(owner.activeChildren).toBe(0)
   })
 
-  /** A program, as a script, that announces itself the way the fake agent
-   *  that predates `who` does — a resume, the run pill — so only what it
-   *  says to the probe tells the two apart. */
   const announcing = (...onWho: string[]) => [
     "const out = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')",
     "out({ remember: { session: 'gone.jsonl' } })",
@@ -294,9 +285,6 @@ describe("the transport driver against the fake agent", () => {
 
   test("a description that arrives after the program declined the probe, in the same chunk, does not make the refusal its own", async () => {
     const owner = runtime.scope("services")
-    /* One write, so both lines are read in one chunk before the awaiting
-       probe resumes: what counts is what the program had said when it said
-       no, not what it has said by the time anyone looks. */
     await expect(spawnTransport({ executable: process.execPath, args: ["-e", announcing(
       "  process.stdout.write(JSON.stringify({ no: frame.id, why: 'This agent has no who.' }) + '\\n' +",
       "    JSON.stringify({ me: { label: 'late agent', settings: [], commands: [], chips: [] }, id: frame.id }) + '\\n')",
@@ -305,8 +293,6 @@ describe("the transport driver against the fake agent", () => {
     expect(owner.activeChildren).toBe(0)
   })
 
-  /** A program that describes itself to `who` and acknowledges it, and
-   *  answers `log` as `onLog` says. */
   const describedThenLog = (...onLog: string[]) => [
     "const out = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')",
     "require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
@@ -343,10 +329,6 @@ describe("the transport driver against the fake agent", () => {
     expect(owner.activeChildren).toBe(0)
   })
 
-  /* Codex's one describe probe is several requests: the handshake, the
-     configuration read (with guidance), the thread, the models. Whichever
-     order the answers come in, what decides the framing is what Codex
-     answered the refused step with. */
   const FAKE_CODEX = new URL("../../../../tests/acceptance/agents/fake-codex", import.meta.url).pathname
   const codexSpawn = (...args: string[]) => {
     const home = mkdtempSync(join(tmpdir(), "tend-codex-home-"))
@@ -385,9 +367,6 @@ describe("the transport driver against the fake agent", () => {
   test("a program that describes itself but never acknowledges the probe is still refused as one that does not speak the transport, on injected time", async () => {
     const clock = manualTimers()
     const owner = runtime.scope("services")
-    /* The description must have been read before the deadline falls: the
-       stream hands out a chunk only when the reader asks, and the reader
-       asks again only once it has taken in the chunk before. */
     const described = Promise.withResolvers<void>()
     const attempt = spawnTransport({ executable: process.execPath, args: ["-e", announcing(describesItself)] }, {
       scope: owner, transport: fakeAgentTransport(), timers: clock.timers, now: clock.now, probeTimeoutMs: 120_000,
@@ -527,7 +506,6 @@ input.on("close", () => process.exit(0))`
     } })
     clients.push(client)
     const pending = client.send({ kind: "abort" })
-    /* The overflow is heard when it is reported, never waited out. */
     await overflowed.promise
     let caught: unknown
     try { client.decoded(() => {}) } catch (error) { caught = error }
@@ -576,11 +554,8 @@ describe("the transport driver's own laws", () => {
         const folded = base.decode(frame, memo)
         if (typeof frame === "object" && frame !== null && (frame as { is?: string }).is === "busy") {
           return { ...folded, events: [
-            /* An excess key the wire's exact decoder would refuse. */
             { kind: "status", status: "running", extra: true } as unknown as ConversationEvent,
-            /* A role the reading vocabulary has no word for. */
             { kind: "item", item: { role: "system", parts: [] } } as unknown as ConversationEvent,
-            /* A kind that is nobody's. */
             { kind: "weather", fine: true } as unknown as ConversationEvent,
             ...folded.events,
           ] }
@@ -593,8 +568,6 @@ describe("the transport driver's own laws", () => {
     const from = events.seen.length
     expect(await client.send({ kind: "prompt", message: "hello" })).toEqual({ kind: "accepted" })
     await settledAfter(events, from)
-    /* The well-formed status on the same frame arrived; the three malformed
-       events did not; nothing was retired. */
     expect(events.seen.slice(from).filter(event => event.kind === "status" && event.status === "running")).toHaveLength(1)
     expect(events.seen.some(event => "extra" in event || (event as { kind: string }).kind === "weather")).toBe(false)
     expect(events.seen.some(event => event.kind === "item" && (event.item.role as string) === "system")).toBe(false)
@@ -612,8 +585,6 @@ describe("the transport driver's own laws", () => {
     const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), transport: wrapped({
       decode: (frame, memo) => {
         const folded = base.decode(frame, memo)
-        /* The boot's weather line is a line no verb answers: the adapter
-           answers it itself, with a request the program does not do. */
         return typeof frame === "object" && frame !== null && "weather" in frame
           ? { ...folded, reply: [{ id: "reply-1", do: "hum" }] }
           : folded
@@ -621,8 +592,6 @@ describe("the transport driver's own laws", () => {
     }) })
     clients.push(client)
     const events = eventCollector(client)
-    /* The program's answer to the adapter's own line comes back as the
-       uncorrelated outcome it is — proof the line reached the program. */
     const refused = await events.next(event => event.kind === "refused" && event.commandId === "reply-1")
     expect(refused).toMatchObject({ kind: "refused", message: expect.stringContaining('does not do "hum"') })
     expect(events.seen.some(event => event.kind === "exited")).toBe(false)
@@ -634,7 +603,6 @@ describe("the transport driver's own laws", () => {
     const base = fakeAgentTransport()
     const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, memoBoundBytes: 1_500, transport: wrapped({
       memo0: { open: [], seen: "" },
-      /* A memo that grows by a hundred bytes per frame: five frames to stand, a turn to trip. */
       decode: (frame, memo) => {
         const folded = base.decode(frame, memo)
         return { events: folded.events, memo: { ...(folded.memo as object), seen: `${(memo as { seen: string }).seen}${"x".repeat(100)}` } }
@@ -648,8 +616,6 @@ describe("the transport driver's own laws", () => {
     expect(exited).toMatchObject({ kind: "exited", reason: expect.stringContaining("past the 1500-byte bound") })
     expect(reports.some(message => message.includes("past the 1500-byte bound"))).toBe(true)
     expect(events.kinds()).toContain("delta")
-    /* Caught at the turn's settle: the whole turn painted first, and the
-       settle itself was the frame that weighed the memo and retired it. */
     expect(events.kinds()).toContain("statusLine")
     expect(events.kinds()).not.toContain("settled")
   })
@@ -661,8 +627,6 @@ describe("the transport driver's own laws", () => {
     let decoded = 0
     const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, memoBoundBytes: 1_500, transport: wrapped({
       memo0: { open: [], seen: "" },
-      /* A memo that grows by a kilobyte per frame: within the bound on the
-         first frame, past it on the second, caught only when next weighed. */
       decode: (frame, memo) => {
         decoded += 1
         const folded = base.decode(frame, memo)
@@ -671,8 +635,6 @@ describe("the transport driver's own laws", () => {
     }) })
     clients.push(client)
     const events = eventCollector(client)
-    /* Each configure is three frames and no settle; the turn boundary never
-       comes, so only the frame cadence can catch the memo. */
     let accepted = 0
     for (let turn = 0; !events.seen.some(event => event.kind === "exited"); turn += 1) {
       const outcome = await client.send({ kind: "configure", setting: "model", value: turn % 2 === 0 ? "fake-2" : "fake-1" })
@@ -683,7 +645,6 @@ describe("the transport driver's own laws", () => {
     expect(exited).toMatchObject({ kind: "exited", reason: expect.stringContaining("past the 1500-byte bound") })
     expect(reports.some(message => message.includes("past the 1500-byte bound"))).toBe(true)
     expect(events.kinds()).not.toContain("settled")
-    /* The first frame weighed, then exactly one cadence of frames went unweighed. */
     expect(decoded).toBe(MEMO_WEIGH_EVERY_FRAMES + 1)
     expect(accepted).toBeGreaterThan(1)
   })
@@ -730,14 +691,11 @@ describe("the transport driver's own laws", () => {
       },
     }) })
     clients.push(client)
-    /* The probe encodes on the fresh memo; a later request on the memo the
-       frames since have folded, and both carry the same resume. */
     expect(stations[0]).toEqual({ commandId: "tend-cmd-1", memo: { frames: 0 }, resume: { session: "kept" } })
     await client.send({ kind: "describe" })
     const later = stations.at(-1)!
     expect(later.resume).toEqual({ session: "kept" })
     expect((later.memo as { frames: number }).frames).toBeGreaterThan(0)
-    /* Without a resume on the record, none is handed over. */
     const bare = launchOf()
     const bareStations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
     const bareClient = await spawnTransport(bare.spawn, { scope: runtime.scope("services"), transport: wrapped({
@@ -761,8 +719,6 @@ describe("the transport driver's own laws", () => {
       encode: (request, station) => { stations.push({ ...station }); return base.encode(request, { commandId: station.commandId }) },
     }) })
     clients.push(client)
-    /* The program named a new session on the frames since launch, yet every
-       encode still carries the record's resume exactly as launched. */
     expect(stations[0]).toEqual({ commandId: "tend-cmd-1", memo: { frames: 0 }, resume: { session: "launched" } })
     await client.send({ kind: "describe" })
     const later = stations.at(-1)!
@@ -808,15 +764,13 @@ describe("the transport driver's own cancellation", () => {
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value)
 
-  /** A hand-driven child: it answers the probe itself and records every
-   *  frame the driver wrote out. */
   const handAgent = () => {
     const encoder = new TextEncoder()
     let emit = (_bytes: Uint8Array): void => {}
     let finish = (): void => {}
     const stdout = new ReadableStream<Uint8Array>({ start(controller) {
       emit = (bytes) => { controller.enqueue(bytes) }
-      finish = () => { try { controller.close() } catch { /* already closed */ } }
+      finish = () => { try { controller.close() } catch {  } }
     } })
     const stderr = new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
     const exit = Promise.withResolvers<number>()
@@ -947,16 +901,13 @@ describe("the transport driver's own cancellation", () => {
     expect(clock.pending()).toEqual([])
   })
 
-  /** A hand-driven child whose stdin write aborts a signal the instant it
-   *  sees any frame carrying a `step` — the synchronous reentry a real
-   *  child's stdin cannot produce. */
   const abortingChild = (controller: AbortController) => {
     const encoder = new TextEncoder()
     let emit = (_bytes: Uint8Array): void => {}
     let finish = (): void => {}
     const stdout = new ReadableStream<Uint8Array>({ start(stream) {
       emit = (bytes) => { stream.enqueue(bytes) }
-      finish = () => { try { stream.close() } catch { /* already closed */ } }
+      finish = () => { try { stream.close() } catch {  } }
     } })
     const stderr = new ReadableStream<Uint8Array>({ start(stream) { stream.close() } })
     const exit = Promise.withResolvers<number>()

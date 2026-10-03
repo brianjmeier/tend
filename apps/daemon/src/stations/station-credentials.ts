@@ -1,8 +1,3 @@
-/**
- * Provider credentials (CFG-05): the host's own store and the station's hand
- * on it. Each daemon holds the credentials of the stations it hosts; a value
- * never rides the machine link, the board, the ledger or the log.
- */
 
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -11,8 +6,6 @@ import type { DeclaredCredential, Tend } from "../../../../packages/tend/src/ind
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { writeOwnerFile } from "../state/owner-file"
 
-/** Where values are kept. The file backend is today's; a keychain backend
- *  fills the same two calls. */
 export type CredentialBackend = {
   read(name: string): Promise<string | undefined>
   write(name: string, value: string): Promise<void>
@@ -75,11 +68,9 @@ const writersOf = (hosted: readonly StationCredentialDeclarations[], name: strin
     .map((station) => station.stationId)
     .sort()
 
-/** One station's `tend.credentials`, reading and writing its host's store. */
 export const stationCredentials = (options: {
   readonly station: StationCredentialDeclarations
   readonly backend: CredentialBackend
-  /** Every station this host runs, read at the moment of a write. */
   readonly hosted: () => readonly StationCredentialDeclarations[]
 }): Tend["credentials"] => {
   const { station, backend } = options
@@ -114,7 +105,6 @@ export const stationCredentials = (options: {
   }
 }
 
-/** Settings › Credentials on this host: one row per declared name. */
 export const listCredentials = async (
   backend: CredentialBackend,
   hosted: readonly StationCredentialDeclarations[],
@@ -131,7 +121,6 @@ export const listCredentials = async (
   })))
 }
 
-/** The person enters a value for a credential a station on this host declares. */
 export const enterCredential = async (
   backend: CredentialBackend,
   hosted: readonly StationCredentialDeclarations[],

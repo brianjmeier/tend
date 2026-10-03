@@ -1,9 +1,3 @@
-//! The named states of a connection, mirrored from
-//! `packages/protocol/src/connection-state.ts`: the sealed line reports one
-//! of these to the launcher, and the desk reads the same union off the
-//! daemon. Both sides are pinned to `connection-state-cases.json` — the JSON
-//! shape and every sentence — so the phone never narrates a state the desk
-//! cannot decode. With it, the heartbeat policy the line's pinger follows.
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};

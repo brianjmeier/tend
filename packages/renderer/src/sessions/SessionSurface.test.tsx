@@ -1,13 +1,5 @@
 import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
-/**
- * The session surface, driven the way a hand drives it (h12 flow 4): Enter
- * sends, ⇧Enter breaks the line, Tab queues only while a run is live, an
- * ask is answered by pressing its card (or ↓ ↵), the placeholder follows
- * the rule, a resting session shows Revive where the composer was, the
- * fork pencil hands the words back, and a delegated child prints where it
- * happened.
- */
 
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
@@ -59,19 +51,13 @@ type Snapshot = Record<string, unknown>
 type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
 type ProgressEvent = Extract<Parameters<StreamHandlers["onLine"]>[0], { kind: "progress" }>["event"]
 
-/* ————— Tend's reading vocabulary, as fixtures ————— */
 
-/** A fixture's mark for "and the person's own words": the ask takes free
- *  text too. Never an option of its own. */
 const OWN_WORDS = "<own words>"
 const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const say = (text: string): ConversationItem => ({ role: "agent", parts: [{ kind: "text", text }] })
-/** An agent turn that made a tool call, still running. */
 const callItem = (callId: string, name: string, input: unknown): ConversationItem => ({ role: "agent", parts: [{ kind: "tool", callId, name, input, state: "running" }] })
 const resultItem = (callId: string, name: string, output: string, failed = false): ConversationItem => ({ role: "tool", parts: [{ kind: "tool", callId, name, state: failed ? "failed" : "done", output }] })
 const compactionItem = (summary: string): ConversationItem => ({ role: "note", parts: [{ kind: "note", text: summary, note: "compaction" }] })
-/** A select's options from their labels: the value is the label, and the
- *  own-words mark becomes the ask's `allowFreeform`. */
 const opts = (labels: readonly string[]): Pick<ConversationAskRequest, "options" | "allowFreeform"> => ({
   options: labels.filter((label) => label !== OWN_WORDS).map((label) => ({ value: label, label })),
   ...(labels.includes(OWN_WORDS) ? { allowFreeform: true } : {}),
@@ -86,15 +72,11 @@ const KIMI: ProgramDescription = {
   ],
   commands: [],
   chips: [],
-  /* pi keeps its raw palette in `detail`; the guidance line reads it. */
   detail: { commands: { commands: [] } },
 }
-/** The wire carries rows; a fixture may say a bare item. */
 const rows = (items: unknown): unknown[] =>
   Array.isArray(items) ? items.map((entry) => (typeof entry === "object" && entry !== null && "item" in entry ? entry : { item: entry })) : []
 
-/** A stream that says hello and snapshots once; the verbs are recorded. */
-/** The stream's subscribers, so a test can push a later snapshot. */
 let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
 let pushProgress: (id: string, revision: number, event: ProgressEvent) => void = () => {}
 let pushLine: (id: string, line: Parameters<StreamHandlers["onLine"]>[0]) => void = () => {}
@@ -155,7 +137,6 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
         }
       }
     },
-    /* The words as spoken; the invocation id is the transport's own key. */
     prompt: async (_id, { invocationId: _invocationId, ...input }) => {
       spoken.prompts.push(input)
     },
@@ -185,8 +166,6 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
-  /* A pinned stamp by default; a test that watches the ages move hands the
-     shell's clock instead and lets the surface read its tick. */
   const surface = (
     <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
@@ -212,9 +191,6 @@ const neverVerbs = {
 
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
 const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: /Provider and model: pi, Kimi K3/i })).toBeDefined())
-/** One turn of the event loop: every continuation of a promise that has
- *  already settled has run, and nothing still waiting has. What a
- *  "nothing more happens" assertion stands on. */
 const turn = () => act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)) })
 
 const largeBoard = (id: string): Readonly<Record<string, BoardRecord>> => ({
@@ -518,8 +494,6 @@ describe("the composer", () => {
     const { view, spoken } = mount({ status: "idle", items: [] })
     await ready(view)
     const box = field(view)
-    /* The '/' rows list them; the first Enter completes the row, the
-       second runs it. */
     fireEvent.input(box, { target: { value: "/model" } })
     expect(view.getByRole("option", { name: /^\/model/ })).toBeDefined()
     fireEvent.keyDown(box, { key: "Enter" })
@@ -529,7 +503,6 @@ describe("the composer", () => {
     fireEvent.input(box, { target: { value: "/effort" } })
     fireEvent.keyDown(box, { key: "Enter" })
     fireEvent.keyDown(box, { key: "Enter" })
-    /* The popover wears the program's own label for the setting. */
     await waitFor(() => expect(view.getByRole("dialog", { name: "Thinking" })).toBeDefined())
     expect(spoken.prompts).toEqual([])
   })
@@ -549,7 +522,6 @@ describe("the composer", () => {
     fireEvent.input(field(live.view), { target: { value: "later" } })
     fireEvent.keyDown(field(live.view), { key: "Tab" })
     await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", mode: "followUp", recall: "later" }]))
-    /* The queued row prints under the live work with its caption (no chip). */
     await waitFor(() => expect(live.view.getByText("Queued…")).toBeDefined())
     cleanup()
 
@@ -642,8 +614,6 @@ describe("an ask as option cards", () => {
     fireEvent.click(view.getAllByRole("radio")[0]!)
     await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
     expect(view.getByRole("radiogroup").getAttribute("aria-busy")).toBe("true")
-    /* A second press and a keyboard jump while the answer is in flight never
-       speak to the daemon twice. */
     fireEvent.click(view.getAllByRole("radio")[1]!)
     fireEvent.keyDown(view.getByRole("radiogroup"), { key: "ArrowDown" })
     expect(responses).toHaveLength(1)
@@ -700,7 +670,6 @@ describe("a questions ask answers each question separately", () => {
     expect(view.getByRole("group", { name: "Why?" })).toBeDefined()
     const submit = view.getByRole("button", { name: "Submit" }) as HTMLButtonElement
     expect(submit.disabled).toBe(true)
-    /* Default no selections. */
     expect((view.getByRole("radio", { name: "Dashboard" }) as HTMLInputElement).checked).toBe(false)
     expect((view.getByRole("radio", { name: "Shared" }) as HTMLInputElement).checked).toBe(false)
     fireEvent.click(view.getByRole("radio", { name: "Shared" }))
@@ -711,7 +680,6 @@ describe("a questions ask answers each question separately", () => {
       { questionId: "scope", answer: { kind: "choice", value: "shared" } },
       { questionId: "why", answer: { kind: "text", text: "because the ticket says so" } },
     ] } }]))
-    /* The words never ride a composer prompt. */
     expect(spoken.prompts).toEqual([])
   })
 
@@ -879,7 +847,6 @@ describe("a questions ask answers each question separately", () => {
       ] }
       const { view, spoken } = mount({ status: "idle", items: [], pendingRequests: [secret] })
       await waitFor(() => expect(view.getByRole("group", { name: "Paste the code" })).toBeDefined())
-      /* A group never launches a page on its own. */
       expect(opened).toEqual([])
       const field = view.getByLabelText("Paste the code") as HTMLInputElement
       expect(field.type).toBe("password")
@@ -1058,9 +1025,6 @@ describe("a questions ask answers each question separately", () => {
 })
 
 describe("the transcript", () => {
-  /* prs audit B4.b: a returned lane's desk showed Revive where the composer
-     was; Brian's words waited on a click he did not connect to sending. The
-     composer stays; a send wakes the session and delivers once it is up. */
   test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session, then delivers the words as an ordinary prompt", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
@@ -1108,7 +1072,6 @@ describe("the transcript", () => {
     fireEvent.input(field(view), { target: { value: "first" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts.length).toBe(1))
-    /* The first prompt moved the whole board: the delta is remembered. */
     expect(String((spoken.prompts[0] as { message: string }).message)).toContain("[tend board]")
     fireEvent.input(field(view), { target: { value: "my draft" } })
     fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
@@ -1118,7 +1081,6 @@ describe("the transcript", () => {
     expect(view.getByText("ok")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     await waitFor(() => expect(spoken.prompts.length).toBe(2))
-    /* The remembered board is intact: an unchanged board rides no block. */
     expect(String((spoken.prompts[1] as { message: string }).message)).toBe("my draft")
   })
 
@@ -1179,42 +1141,31 @@ describe("the transcript", () => {
         draw,
         also: [
           { ...session("c1"), displayName: "rank the boxes", subtitle: "Ranked separately", conversation: { ...session("c1").conversation!, programLabel: "Pi", status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
-          /* A needs-you child: the hand narrates something else, the card
-             prints the QUESTION (ledger 127). */
           { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "idle", pendingRequests: 1, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
         ],
         onOpenSession: (id, how) => opened.push(`${id}:${how}`),
       },
     )
     const card = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
-    /* At rest: the dot alone says working (the word is on its desk, v4 §4),
-       the goal, the model chip, the age, the last line in sans — no steer
-       line, no small view (G22b). */
     expect(card.querySelector("[data-state-chip]")).toBeNull()
     expect(card.querySelector("[data-state='working']")).not.toBeNull()
     expect(within(card).getByText("rank the boxes")).toBeDefined()
     expect(within(card).getByText("Ranked separately")).toBeDefined()
     expect(within(card).getByText("Kimi K3")).toBeDefined()
-    /* The effort chip, beside the model (ledger 223), after the program's
-       mark — [mark] [model] [effort] (Brian, 2026-09-23). */
     expect(within(card).getByText("xhigh")).toBeDefined()
     expect(within(card).getByRole("img", { name: "Pi" })).toBeDefined()
     expect(card.querySelector("[data-subagent-metadata] svg[data-program-mark='pi']")).not.toBeNull()
     expect(within(card).getByText("14m")).toBeDefined()
     expect(card.querySelector("[data-last]")?.textContent).toBe("ranking by project now")
     expect(card.querySelector("[data-last]")?.className).not.toContain("font-hand")
-    /* The needs-you card's last line is the question itself, never the
-       hand narrating an extension's fact (ledger 127). */
     const asking = view.container.querySelector("[data-subagent='scope THE-4335']") as HTMLElement
     expect(asking.querySelector("[data-state-chip='needs']")?.textContent).toBe("needs you")
     expect(asking.querySelector("[data-last]")?.textContent).toBe("two scopes for THE-4335 — which one?")
     expect(within(card).queryByRole("textbox")).toBeNull()
-    /* The click is the sidebar row's click: here, or a tab with ⌘. */
     fireEvent.click(card)
     fireEvent.click(card, { metaKey: true })
     fireEvent.click(within(card).getByRole("button", { name: "Open beside" }))
     expect(opened).toEqual(["c1:replace", "c1:tab", "c1:beside"])
-    /* The card stands after 'Delegated.', at the transcript's end. */
     const delegated = await view.findByText("Delegated.")
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -1264,17 +1215,12 @@ describe("the transcript", () => {
       },
     )
     const deck = await waitFor(() => view.container.querySelector("[data-subagent-deck]") as HTMLElement)
-    /* Out of the transcript's scroll entirely: a live trace, a queued turn
-       or a long answer can never push the cards away. */
     const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
     expect(transcript.contains(deck)).toBe(false)
-    /* And directly over the composer: after the transcript, before the words. */
     const composer = view.container.querySelector("[data-composer]") as HTMLElement
     expect(transcript.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(deck.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    /* The live leaf shares the deck's header row rather than taking a strip
-       of its own over the composer. */
     const leaf = await waitFor(() => {
       const found = view.container.querySelector("[data-tail-loader]")
       expect(found).not.toBeNull()
@@ -1285,7 +1231,6 @@ describe("the transcript", () => {
     expect(leaf.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
 
-    /* A turn queued behind the run still prints in the transcript, above. */
     fireEvent.input(field(view), { target: { value: "then rank them" } })
     fireEvent.keyDown(field(view), { key: "Tab" })
     const queued = await waitFor(() => {
@@ -1296,7 +1241,6 @@ describe("the transcript", () => {
     expect(transcript.contains(queued)).toBe(true)
     expect(queued.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    /* The fold: the cards go, the count, the states and the leaf stay. */
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
     fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).toBeNull()
@@ -1315,14 +1259,12 @@ describe("the transcript", () => {
     }
     const options = { draw, also: [{ ...session("c1"), displayName: "rank the boxes" }] }
     const first = mount({ status: "idle", items: [] }, options)
-    /* A second surface of the same session — the shape 'Open beside' makes. */
     const second = mount({ status: "idle", items: [] }, options)
     await waitFor(() => expect(first.view.container.querySelectorAll("[data-subagent-deck]").length).toBe(1))
     const deckOf = (view: typeof first.view) => view.container.querySelector("[data-subagent-deck]") as HTMLElement
     expect(second.view.container.querySelector("[data-subagent]")).not.toBeNull()
 
     fireEvent.click(within(deckOf(first.view)).getByRole("button", { name: "Workers" }))
-    /* Both panes, at once — not the second one at its next mount. */
     expect(first.view.container.querySelector("[data-subagent]")).toBeNull()
     expect(second.view.container.querySelector("[data-subagent]")).toBeNull()
     fireEvent.click(within(deckOf(second.view)).getByRole("button", { name: "Workers" }))
@@ -1336,7 +1278,6 @@ describe("the transcript", () => {
     expect(view.container.querySelector("[data-subagent-deck]")).toBeNull()
   })
 
-  /* Ledger 210 #11: a pane left open on an idle board kept saying '14m'. */
   test("a child card's age moves with the shell's minute clock", async () => {
     const timers = manualTimers()
     let stamp = Date.parse("2026-09-03T12:00:00Z")
@@ -1383,7 +1324,6 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
   test("closed, it counts what arrived since — never the transcript it opened on; open, it counts nothing", async () => {
     const { view } = mount({ status: "idle", revision: 1, items: [user("first")] }, { drawer: { open: false, onToggle: () => {} } })
     await waitFor(() => expect(view.getByRole("button", { name: "Open the transcript" })).toBeDefined())
-    /* The transcript is hidden while the drawer is closed, but it is in the tree. */
     await waitFor(() => expect(view.getByText("first")).toBeDefined())
     expect(view.queryByText(/new$/)).toBeNull()
     pushSnapshot("s1", { status: "idle", revision: 2, items: [user("first"), say("second")] })
@@ -1421,7 +1361,6 @@ describe("a resting session (h8, ledger 255)", () => {
   test("an empty durable record resolves the skeleton to the empty transcript with Revive; the composer stands under it (B4.b)", async () => {
     const { view } = mount({ status: "idle", items: [] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: "Revive" })).toBeDefined())
-    /* The skeleton stands until the (async) pull answers, then leaves. */
     await waitFor(() => expect(view.container.querySelector("[aria-label='Loading']")).toBeNull())
     expect(view.container.querySelector("textarea")).not.toBeNull()
   })
@@ -1444,7 +1383,6 @@ describe("option cards, live (ledger 269)", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", answer: { kind: "text", text: "neither — split it" } }]))
     expect(field(view).value).toBe("neither — split it")
-    /* A new input is shown for review; its arrival never sends the draft. */
     pushSnapshot("s1", { status: "running", revision: 4, items: asking("r1", "Which scope?", []).items, pendingRequests: [{ requestId: "r1-text", kind: "text", message: "Which scope?" }] })
     await waitFor(() => expect(view.getByText(/Answering: Which scope/)).toBeDefined())
     expect(spoken.responses).toHaveLength(1)
@@ -1499,8 +1437,6 @@ describe("option cards, live (ledger 269)", () => {
     try {
       const address = "https://accounts.google.com/o/oauth2/auth?client_id=x"
       const secret = { requestId: "gcloud-code", kind: "secret", title: "Paste the Google authorization code", open: address }
-      /* Which device follows — answered here or elsewhere — is the
-         follow-through's own test; this is the desk's part of the dance. */
       const confirm = { requestId: "gcloud-allow", kind: "permission", options: yesNo, title: "Sign in to gcloud?", message: "Reason: read the staging bucket" }
       const { view, spoken } = mount({ status: "idle", revision: 2, items: [], pendingRequests: [confirm] })
       await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
@@ -1510,13 +1446,11 @@ describe("option cards, live (ledger 269)", () => {
       await waitFor(() => expect(opened).toEqual([address]))
       const code = view.container.querySelector("input[type=password]") as HTMLInputElement
       expect(code.getAttribute("aria-label")).toBe("Paste the Google authorization code")
-      /* The composer is a prompt, not the answer: no "Answering:" lead. */
       expect(view.queryByText(/Answering:/)).toBeNull()
       fireEvent.input(code, { target: { value: "4/0AX-secret" } })
       fireEvent.keyDown(code, { key: "Enter" })
       await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "gcloud-code-2", answer: { kind: "text", text: "4/0AX-secret" } }))
       await waitFor(() => expect(view.container.querySelector("input[type=password]")).toBeNull())
-      /* The same ask re-drawn opens nothing twice. */
       act(() => pushSnapshot("s1", { status: "idle", revision: 4, items: [], pendingRequests: [{ ...secret, requestId: "gcloud-code-2" }] }))
       expect(opened).toEqual([address])
     } finally {
@@ -1551,7 +1485,6 @@ describe("option cards, live (ledger 269)", () => {
     expect(field(view).value).toBe("neither — split it")
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(2))
-    /* The daemon drops the answered input; the select's cards keep their place. */
     pushSnapshot("s1", { status: "running", revision: 5, items: asking("r1", "Which scope?", []).items, pendingRequests: [] })
     await waitFor(() => expect(view.container.querySelector("[data-ask='r1-text']")).toBeNull())
     expect(view.getAllByRole("radiogroup")).toHaveLength(1)
@@ -1560,7 +1493,6 @@ describe("option cards, live (ledger 269)", () => {
     expect(cards).toHaveLength(2)
     expect(cards.every((card) => !card.className.includes("opacity-60"))).toBe(true)
     expect(cards.every((card) => card.getAttribute("aria-checked") === "false")).toBe(true)
-    /* Answered: a press does nothing. */
     fireEvent.click(cards[0]!)
     expect(spoken.responses).toHaveLength(2)
   })
@@ -1574,13 +1506,11 @@ describe("option cards, live (ledger 269)", () => {
     fireEvent.keyDown(transcript, { key: "ArrowDown" })
     await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[0]))
     transcript.focus()
-    /* A bare letter is the cards' — never the shell's verb (B opens the board). */
     expect(fireEvent.keyDown(transcript, { key: "b" })).toBe(false)
     await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[1]))
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" })
     fireEvent.click(document.activeElement as HTMLElement)
     await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", answer: { kind: "choice", value: "Emit + deliver" } }]))
-    /* Answered, the transcript's keys are its own again. */
     transcript.focus()
     expect(fireEvent.keyDown(transcript, { key: "a" })).toBe(true)
   })
@@ -1590,10 +1520,8 @@ describe("option cards, live (ledger 269)", () => {
     await waitFor(() => expect(view.getAllByRole("radiogroup")).toHaveLength(1))
     const ask = view.container.querySelector("[data-ask='r1']") as HTMLElement
     expect(ask.previousElementSibling?.getAttribute("data-turn")).toBe("agent")
-    /* The question prints once: the cards say it, the asking tool's arg line stays quiet. */
     expect(view.getAllByText("Which scope?")).toHaveLength(1)
 
-    /* Esc: pi aborts the tool and re-asks in the same turn with a new id. */
     pushSnapshot("s1", {
       status: "running",
       revision: 5,
@@ -1609,7 +1537,6 @@ describe("option cards, live (ledger 269)", () => {
     expect(view.getAllByRole("radiogroup")).toHaveLength(1)
     fireEvent.click(view.getAllByRole("radio")[1]!)
     await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r2", answer: { kind: "choice", value: "B second" } }]))
-    /* Answered, the cards keep their place under their turn with the ring. */
     expect((view.container.querySelector("[data-ask='r2']") as HTMLElement).previousElementSibling?.getAttribute("data-turn")).toBe("agent")
   })
 
@@ -1676,7 +1603,6 @@ describe("the composer's one live-work indicator", () => {
     const bare = mount({ status: "idle", revision: 1, items: [] })
     expect(bare.view.container.querySelector("[data-conversation-head]")).toBeNull()
     cleanup()
-    /* Folded with the words into a closed phone drawer; standing when it opens. */
     const closed = mount({ status: "idle", revision: 1, items: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: false, onToggle: () => {} } })
     await waitFor(() => expect(closed.view.getByRole("button", { name: "Open the transcript" })).toBeDefined())
     expect(closed.view.container.querySelector("[data-conversation-head]")!.className).toContain("hidden")
@@ -1694,11 +1620,8 @@ describe("the composer's one live-work indicator", () => {
     expect(column.contains(lead)).toBe(true)
     expect(view.container.querySelector("[data-transcript]")!.contains(lead)).toBe(false)
     expect(lead.compareDocumentPosition(field(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    /* Nothing is drawn for a surface lent no lead. */
     const bare = mount({ status: "idle", revision: 1, items: [] })
     expect(bare.view.container.querySelector("[data-composer-lead]")).toBeNull()
-    /* On the phone the column has no gutter of its own, so the lead keeps
-       the composer's — a card is never flush with the viewport's edge. */
     expect(view.container.querySelector("[data-composer-lead]")!.className).not.toContain("px-3")
     setScreenWidth(390)
     try {
@@ -1754,8 +1677,6 @@ describe("links from the conversation's machine", () => {
     expect(opened).toEqual([{ machine: "brian@10.0.0.7", sshHost: "dev-brian", path: "/home/brian/tend/src/worker.ts", line: 42 }])
   })
 
-  /* Ledger 297/299: the shell's refusal was a console line. The surface
-     toasts it, the way every other refusal on the surface prints (h8). */
   test("a refused open prints on the surface instead of the console", async () => {
     const errors = console.error
     console.error = () => {}
@@ -2176,14 +2097,11 @@ describe("a provider's own requests are the person's to answer (C7)", () => {
       const { view, spoken } = mount({ status: "running", revision: 2, items: [], pendingRequests: [request] })
       await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
       expect(view.getByText("auth-server asks")).toBeDefined()
-      /* Nothing opens on arrival: a permission's address is never a secret's
-         follow-through. */
       expect(opened).toEqual([])
       fireEvent.click(view.getByRole("button", { name: "Open link" }))
       expect(opened).toEqual([address])
       fireEvent.click(view.getByRole("radio", { name: /I've completed it/ }))
       await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "elicit-url", answer: { kind: "choice", value: "accept" } }]))
-      /* The same request re-drawn opened nothing more. */
       expect(opened).toEqual([address])
     } finally {
       installExternalLinkPort()
@@ -2515,21 +2433,15 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     const root = session("s1")
     return { ...root, conversation: { ...root.conversation!, ...also } } as TendBoardSession
   }
-  /* The composer's line, from the glance alone: [mark + model] [effort],
-     before the program described itself and before the menu ever opened. */
   const line = async (view: ReturnType<typeof render>) => {
     const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
     const toolbar = trigger.closest("[data-composer]") as HTMLElement
     expect(trigger.querySelector("svg[data-program-mark='claude-code'][data-mark='path']")).not.toBeNull()
     expect(trigger.getAttribute("title")).toBe("Claude Code · Opus 5")
     expect(trigger.textContent).toContain("Opus 5")
-    /* The effort is read from the glance: a fact until the program lists
-       something to pick, a press once it does. */
     expect(within(toolbar).getByText("high")).toBeDefined()
-    /* The name is never visible text: only the mark, the model, the effort. */
     expect(toolbar.textContent).not.toContain("Claude Code")
     expect(toolbar.textContent).not.toContain("claude-code")
-    /* In that order, the mark first. */
     const marks = [...toolbar.querySelectorAll("button, [data-level-fact]")].map((each) => each.getAttribute("aria-label") ?? each.textContent)
     const at = (name: string) => marks.findIndex((entry) => entry === name)
     expect(at("Provider and model: Claude Code, Opus 5")).toBeLessThan(at("high"))
@@ -2588,8 +2500,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
     await line(view)
-    /* The stream's description arrived (the picker lists the program's
-       models) and the line still reads the glance's facts. */
     await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ }))
     expect(await view.findByText("Sonnet")).toBeDefined()
@@ -2598,7 +2508,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
   test.each([1440, 390])("an effort the program names as a fact — Claude Code's launch effort — is on the line and opens no picker, on a %dpx screen", async (width) => {
     setScreenWidth(width)
     const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "low" })
-    /* The transport's own shape: the reserved effort as a text value. */
     const listing: ProgramDescription = {
       settings: [
         { id: "model", label: "Model", kind: "choice", value: "opus", worn: true, options: [{ value: "sonnet", label: "Sonnet" }, { value: "opus", label: "Opus" }] },
@@ -2612,8 +2521,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
-    /* The stream's description arrived: the program's effort, over the
-       glance's, beside the model — read, not pressed. */
     const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
     const toolbar = trigger.closest("[data-composer]") as HTMLElement
     await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: Claude Code, Opus/ })).toBeDefined())
@@ -2623,8 +2530,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     expect(within(toolbar).queryByText("low")).toBeNull()
     fireEvent.click(effort)
     expect(view.queryByRole("dialog")).toBeNull()
-    /* Neither the slash command (one Enter completes the row, the next
-       runs it) nor the keys reach a picker; the command says why. */
     fireEvent.input(field(view), { target: { value: "/effort" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -2638,9 +2543,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
   test.each([1440, 390])("a choice effort — pi's — is a press from first paint, before the program has described itself, and the same press once it has, on a %dpx screen", async (width) => {
     setScreenWidth(width)
     try {
-      /* The stream's snapshot is held back until the test lets it go: the
-         line is drawn from the glance alone, as it is on every open before
-         the description lands. */
       let release: () => void = () => {}
       const home = glance({ model: "moonshot/Kimi K2", thinkingLevel: "high" })
       const port = chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 })
@@ -2664,15 +2566,8 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: pi/ }))
       const toolbar = trigger.closest("[data-composer]") as HTMLElement
       expect(within(toolbar).getByRole("button", { name: /Provider and model: .*Kimi K2/ })).toBeDefined()
-      /* The effort is a press, not a fact: this program picks its effort,
-         and the line does not claim otherwise before it has said so. */
       const press = within(toolbar).getByRole("button", { name: "high" })
       expect(toolbar.querySelector("[data-level-fact]")).toBeNull()
-      /* Pressed before the description: no empty picker, and no claim
-         that the effort is a fact of the launch — neither by the press
-         nor by the command. */
-      /* (The transcript's own loading placeholder is a status region too
-         while the snapshot is held back; the toasts are read across all.) */
       const spoken = () => view.getAllByRole("status").map((region) => region.textContent).join("\n")
       fireEvent.click(press)
       expect(view.queryByRole("dialog")).toBeNull()
@@ -2682,8 +2577,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       fireEvent.keyDown(field(view), { key: "Enter" })
       expect(view.queryByRole("dialog")).toBeNull()
       expect(spoken()).not.toContain("fact of the launch")
-      /* The description lands: the same element — nothing swapped under
-         the pointer — now opens the picker with the program's levels. */
       act(() => release())
       await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: .*Kimi K3/ })).toBeDefined())
       expect(within(toolbar).getByRole("button", { name: "high" })).toBe(press)
@@ -2696,8 +2589,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     }
   })
 
-  /* The control reaches the screen in every state it did before it moved
-     into the composer's line: once, never twice. */
   const oneTrigger = (view: ReturnType<typeof render>) => {
     expect(view.getAllByRole("button", { name: /Provider and model: pi/ })).toHaveLength(1)
     expect(view.container.querySelectorAll("[data-provider-control]")).toHaveLength(1)
@@ -2724,8 +2615,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       expect(silent.view.container.querySelector("[data-provider-line] [data-provider-control]")).not.toBeNull()
       oneTrigger(silent.view)
       cleanup()
-      /* One that redraws the default line from its facts keeps the
-         combined control and gets no second one above the composer. */
       const redrawn = mount({ status: "idle", items: [] }, { presentation: { Footer: (facts) => <div data-authored=""><DefaultConversationFooter {...facts} /></div> } })
       await waitFor(() => expect(redrawn.view.container.querySelector("[data-authored] [data-print-line] [data-provider-control]")).not.toBeNull())
       expect(redrawn.view.container.querySelector("[data-provider-line]")).toBeNull()
@@ -2750,14 +2639,8 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
   })
 })
 
-/* UX-20's general case on this surface: on the phone every kit Menu is a
-   sheet portaled to the body, past the surface's own `floating` ref — so a
-   finger on one of its rows must not read as a press outside the menu
-   (use-dismiss's sheet rule), or the row leaves before its click lands. */
 describe("the phone's sheets (UX-20)", () => {
   afterEach(() => setScreenWidth(1440))
-  /* A finger on a row: the pointer lands (what use-dismiss hears, in the
-     capture phase) and then the tap's click follows. */
   const tap = (element: Element) => {
     fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })
     fireEvent.click(element)

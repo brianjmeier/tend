@@ -1,4 +1,3 @@
-/** Byte-exact product copy shared by every producer and comparison site. */
 
 export const sshHostResolutionMessage =
   "The SSH host could not be resolved."

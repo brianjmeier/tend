@@ -52,11 +52,6 @@ const processIsAlive = (pid: number): boolean => {
   }
 }
 
-/**
- * Publish the daemon's existing PID lock before any slow reconciliation.
- * Creation is exclusive, so direct launches cannot overwrite a live starter;
- * only a strict, private lock whose named process is gone can be reclaimed.
- */
 export const claimDaemonLock = async (options: {
   readonly path: string
   readonly document: DaemonLockDocument
@@ -99,9 +94,6 @@ export const claimDaemonLock = async (options: {
       ) {
         throw lockIssue()
       }
-      /* Verify once more through a fresh descriptor immediately before the
-         removal: a lock swapped in between the check and the unlink would
-         otherwise delete a stranger's file. */
       const verified = await open(options.path, "r").catch(() => undefined)
       if (verified === undefined) throw lockIssue()
       try {

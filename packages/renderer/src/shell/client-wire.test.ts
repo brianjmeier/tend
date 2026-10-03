@@ -1,10 +1,4 @@
 import { testClock } from "../../../protocol/src/test-clock"
-/**
- * The wire contract, pinned: a procedure targeting one session names it
- * `id`, never `sessionId`, while collection procedures carry an empty body.
- * Both renderers' clients are exercised procedure by procedure so the two
- * doors cannot drift apart on request shape.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -16,7 +10,6 @@ import type { FetchLike } from "./pairing"
 import { manualTimers } from "./manual-timers.test-support"
 import { createTauriTendClient } from "../../../../apps/desktop/src/tauri-client"
 
-/* The calls every session procedure must make, with each body's exact keys. */
 const verbCalls: readonly {
   readonly name: string
   readonly path: string
@@ -248,7 +241,6 @@ describe("the wire bodies both clients send", () => {
           new TextDecoder().decode(new Uint8Array(request.body ?? [])),
         ) as unknown,
       })
-      /* The bridge reads bytes back. */
       return {
         status: 200,
         contentType: "application/json",

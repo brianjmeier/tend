@@ -12,7 +12,6 @@ import { ProviderMenu } from "./provider-menu"
 
 afterEach(cleanup)
 
-/** The glance's program, as the trigger draws from it before any read. */
 const PI = { program: "pi", label: "pi" } as const
 
 const answer = (
@@ -28,7 +27,6 @@ const row = (id: string, available: boolean, reason?: string): ConversationProgr
   ...(reason === undefined ? {} : { reason }),
 })
 
-/** A row in one of the daemon's five states, with the sentence it wrote. */
 const stated = (id: string, state: ConversationProgram["state"], reason?: string): ConversationProgram => ({
   id,
   label: id,
@@ -37,7 +35,6 @@ const stated = (id: string, state: ConversationProgram["state"], reason?: string
   ...(reason === undefined ? {} : { reason }),
 })
 
-/* ————— the read loop ————— */
 
 test("the menu reads immediately while open, refreshes after each settlement, and stops on close", async () => {
   const clock = manualTimers()
@@ -51,12 +48,10 @@ test("the menu reads immediately while open, refreshes after each settlement, an
     { initialProps: { open: true, active: true, key: "s1" } },
   )
   await waitFor(() => expect(calls).toBe(1))
-  /* The next read waits one interval after the first settles, never overlapping. */
   await waitFor(() => expect(clock.pending()).toEqual([40]))
   await act(async () => { await clock.fire() })
   await waitFor(() => expect(calls).toBe(2))
   await waitFor(() => expect(clock.pending()).toEqual([40]))
-  /* Closing clears the wait: nothing is left to read again. */
   rerender({ open: false, active: true, key: "s1" })
   expect(clock.pending()).toEqual([])
   expect(calls).toBe(2)
@@ -175,7 +170,6 @@ test("a read already in flight when a switch is accepted never overwrites the ac
   expect(result.current.currentProgram).toBe("claude")
 })
 
-/* ————— the selector ————— */
 
 const controllerFor = (options: {
   programs: () => Promise<ConversationProgramsAnswer>
@@ -236,8 +230,6 @@ test("the dropdown lists every peer, checks the current one, and blocks the miss
   expect(current.getAttribute("aria-checked")).toBe("true")
   const missing = view.getByRole("menuitemradio", { name: "claude" })
   expect(missing.getAttribute("aria-disabled")).toBe("true")
-  /* Blocked, never `disabled`: the row stays in the Tab order, so a
-     keyboard or a touch reaches the reason (A6, T3). */
   expect((missing as HTMLButtonElement).disabled).toBe(false)
   expect(missing.getAttribute("title")).toBeNull()
   const reason = document.getElementById(missing.getAttribute("aria-describedby")!)!
@@ -262,7 +254,6 @@ test("on the phone every row, blocked or not, is a 44px touch target", async () 
   for (const row of view.getAllByRole("menuitemradio")) expect(row.className).toContain("phone:min-h-11")
 })
 
-/* ————— each state says what it is (C8, A6) ————— */
 
 const states = answer("pi", [
   stated("pi", "ready"),
@@ -516,7 +507,6 @@ test("every submission is blocked while one configure is in flight", async () =>
   fireEvent.click(await view.findByRole("menuitemradio", { name: "custom" }))
   await waitFor(() => expect(view.getByRole("menuitemradio", { name: "pi" }).getAttribute("aria-disabled")).toBe("true"))
   expect(view.getByRole("menuitemradio", { name: "custom" }).getAttribute("aria-disabled")).toBe("true")
-  /* A second press while the first is in flight sends nothing. */
   fireEvent.click(view.getByRole("menuitemradio", { name: "pi" }))
   expect(configures).toBe(1)
   await act(async () => {
@@ -642,7 +632,6 @@ test("a StrictMode effect replay still closes on an accepted selection", async (
   expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
 })
 
-/* ————— the trigger is the program's mark (Brian, 2026-09-23) ————— */
 
 const visibleText = (element: HTMLElement): string =>
   [...element.querySelectorAll("*")]
@@ -720,10 +709,8 @@ test("an accepted switch paints the chosen row's mark until the glance catches u
   fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
   const trigger = await view.findByRole("button", { name: "Provider: Claude Code" })
   expect(trigger.querySelector("svg[data-program-mark='claude-code']")).not.toBeNull()
-  /* The glance names the chosen program: the two agree. */
   view.rerender(<ProviderMenu face={{ program: "claude-code", label: "Claude Code" }} controller={controller} sessionId="sess-1" active busy={false} />)
   expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
-  /* The glance moves on (a switch made elsewhere): the glance wins. */
   view.rerender(<ProviderMenu face={{ program: "opencode", label: "OpenCode" }} controller={controller} sessionId="sess-1" active busy={false} />)
   expect(view.getByRole("button", { name: "Provider: OpenCode" }).querySelector("svg[data-program-mark='opencode']")).not.toBeNull()
 })

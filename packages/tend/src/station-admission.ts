@@ -1,12 +1,3 @@
-/**
- * How a station config is admitted (§6): the refusals `defineStation` runs
- * once before a config may activate, and the two readings the daemon takes
- * off an admitted one. A config refused here fails the file's activation,
- * and the error — a plain `Error` whose speakable message names the field —
- * lands on the frame. Every key is documented once, in `station-config.ts`;
- * the key lists below are checked against those types, so a key added
- * there without its admission here fails to compile.
- */
 
 import { isIconName } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema } from "./action-schema"
@@ -254,21 +245,15 @@ const expectHandoffs = (handoffs: unknown): void => {
   }
 }
 
-/** Every refusal a station config can meet, in the order its author meets
- *  them. `defineStation` calls this once, then freezes what passed. */
 export const admitStation = (config: unknown): void => {
   if (!isNonNullObject(config)) {
     speakably("defineStation needs a configuration object.")
   }
-  /* The rename is named where the author meets it: a pre-rename config
-     hears what its section became, not the generic unknown-key refusal. */
   if (Object.hasOwn(config, "commands")) {
     speakably(
       'defineStation does not know the key "commands" anymore — station commands became actions; rename the section to "actions".',
     )
   }
-  /* The Inbox is gone, and its projector with it: a station that still
-     declares one hears where its rows belong rather than a bare unknown key. */
   if (Object.hasOwn(config, "inbox")) {
     speakably(
       'defineStation does not know the key "inbox" anymore — Tend has no Inbox; draw what needs the person on the station\'s own board and remove the inbox section.',
@@ -335,7 +320,6 @@ export const stationActionFacts = (
 const isCallableAcrossStations = (action: ActionSection<unknown, unknown>): boolean =>
   action.access === "all" || action.delegable === true
 
-/** `"station"` and absent are `"station"` by another name. */
 const listedAccessOf = (access: ActionAccess | undefined): StationActionListing["access"] =>
   access === "all" || access === "user" ? access : "station"
 

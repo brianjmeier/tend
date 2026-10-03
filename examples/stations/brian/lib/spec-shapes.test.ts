@@ -1,8 +1,3 @@
-/**
- * What a station publishes of its specced tickets' spec text, beside its
- * items: one bounded durable file, keyed by ticket id, read only when a
- * reader asks for one ticket's spec.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

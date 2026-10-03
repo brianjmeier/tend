@@ -1,17 +1,9 @@
-/**
- * The stylesheet, read as text.
- *
- * A string gate cannot see a rendered pixel, but it can hold a rule that a
- * browser pass already proved and a future edit could silently undo. The
- * appearance gate reads through here, so there is one parser.
- */
 
 export const stylesheet = await Bun.file(new URL("./design-system.css", import.meta.url)).text()
 
 const escaped = (selector: string) =>
   selector.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-/** The declarations of the first rule with this exact selector. */
 export const rule = (selector: string): string => {
   const block = stylesheet.match(
     new RegExp(`(^|\\})\\s*${escaped(selector)}\\s*\\{([^}]*)\\}`, "m"),
@@ -20,9 +12,7 @@ export const rule = (selector: string): string => {
   return block
 }
 
-/** One declared value from that rule. */
 export const declaration = (selector: string, property: string): string => {
-  /* A rule's own comments are prose about the rule, not declarations. */
   const declarations = rule(selector).replaceAll(/\/\*[\s\S]*?\*\//g, "")
   const value = declarations.match(
     new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "m"),

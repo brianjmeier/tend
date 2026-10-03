@@ -8,25 +8,21 @@ import { renderOnClock, standKit } from "../test-support/render-on-clock"
 
 afterEach(cleanup)
 
-/** The pointer comes to rest on the trigger, as a hand's does. */
 const rest = (element: Element) =>
   act(() => {
     fireEvent.pointerEnter(element, { pointerType: "mouse" })
     fireEvent.mouseEnter(element)
     fireEvent.mouseMove(element)
   })
-/** The pointer moves on the trigger, by `px` along its width. */
 const move = (element: Element, px: number) =>
   act(() => {
     fireEvent.mouseMove(element, { movementX: px, movementY: 0 })
   })
-/** The pointer moves off the trigger. */
 const leave = (element: Element) =>
   act(() => {
     fireEvent.mouseLeave(element)
     fireEvent.pointerLeave(element, { pointerType: "mouse" })
   })
-/** The pointer presses the trigger where it rests: down, up, click. */
 const press = (element: Element) =>
   act(() => {
     fireEvent.pointerDown(element, { pointerType: "mouse" })
@@ -36,7 +32,6 @@ const press = (element: Element) =>
     fireEvent.click(element)
   })
 const tooltip = () => document.body.querySelector('[role="tooltip"]')
-/** A tip over a "go" button, on a manual clock of its own. */
 const tipOnClock = (onClick?: () => void) => {
   const clocked = renderOnClock(
     <Tip text="Open on GitHub">
@@ -47,8 +42,6 @@ const tipOnClock = (onClick?: () => void) => {
 }
 
 describe("a tip", () => {
-  /* The delay is the Tip's own timer on the kit's clock, so the test steps
-     it: nothing until the delay has passed, the words at it. */
   test("waits its delay on the kit's clock, then stands with its role and its words", async () => {
     const { button, clock, advance, advanceSettled } = tipOnClock()
     expect(TIP_DELAY_MS).toBe(400)
@@ -57,15 +50,10 @@ describe("a tip", () => {
     expect(clock.pending()).toEqual([TIP_DELAY_MS])
     advance(TIP_DELAY_MS - 1)
     expect(tooltip()).toBeNull()
-    /* Settled: the popup that stands at the delay positions itself after
-       it mounts. */
     await advanceSettled(1)
     expect(tooltip()?.textContent).toBe("Open on GitHub")
   })
 
-  /* The delay is a rest: it runs from the pointer's last real movement,
-     not from its entry, so a hand still crossing the control never has a
-     tip stand under it. */
   test("a pointer that moves before the delay starts it over: the tip stands its delay after the last move", async () => {
     const { button, clock, advance, advanceSettled } = tipOnClock()
     await rest(button)
@@ -97,8 +85,6 @@ describe("a tip", () => {
     expect(tooltip()).toBeNull()
   })
 
-  /* The press is what the tip's button is for; the tip must not pop over
-     what the press opened. The button's own click still runs. */
   test("a press before the delay disarms it: the button's click runs and no tip stands after it", async () => {
     const clicks: string[] = []
     const { button, clock, advance } = tipOnClock(() => clicks.push("go"))
@@ -121,8 +107,6 @@ describe("a tip", () => {
     expect(clock.pending()).toEqual([])
   })
 
-  /* A keyboard's focus is not a rest: the tip stands at once, with no
-     timer, so a keyboard user never waits the pointer's delay. */
   test("focus stands the tip at once, on no timer", async () => {
     const { button, clock } = tipOnClock()
     await act(() => {

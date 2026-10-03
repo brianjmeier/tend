@@ -9,14 +9,7 @@ import type { Box, Destination, Point, Shape } from "./mermaid-flowchart"
 import { nodeIdentifier, readFlowchart, spellEdge, spellLabel, type Direction, type Graph } from "./mermaid-reader"
 import { occupiedBy, type Obstacle } from "./occupied-space"
 
-/* The drawing is the only truth. Mermaid is a lens on it: `flowchartSource`
-   spells a namespace's shapes back as source, and `reviseFlowchart` turns
-   changed source into the smallest patch that makes the drawing say the same —
-   keyed on node ID and directed pair, so a node that stays keeps the position,
-   size, colour and link someone gave it by hand, and an arrow that stays keeps
-   its route. Nothing is stored beside the board. */
 
-/** An edge as drawn: an arrow, or a line for `---`. */
 type Arrow = Extract<Shape, { kind: "arrow" | "line" }>
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
 type Drawn = { nodes: Map<string, Box>; arrows: Map<string, Arrow> }
@@ -24,9 +17,7 @@ type Drawing = Map<number, Drawn>
 
 export type RevisionInput = {
   destination: Destination
-  /** Full current destination read. */
   board: BoardReadBoard
-  /** The namespace the drawing was inserted under. */
   namespace: string
 }
 
@@ -38,8 +29,6 @@ const median = (values: number[]): number => {
   return sorted[Math.floor(sorted.length / 2)]!
 }
 
-/** Every shape under the namespace, read as diagrams; a shape the helper never
- *  wrote refuses, because a lens that guesses is worse than no lens. */
 function drawingOf(board: FullBoard, namespace: string): Drawing {
   const drawing: Drawing = new Map()
   const diagramAt = (index: number): Drawn => {
@@ -78,9 +67,6 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
 
 const centre = (box: Box): Point => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
 
-/** Which way the drawing runs now: the way most of its edges go — a vote,
- *  not a sum, so one node dragged far aside does not turn the diagram — or,
- *  with no edges, the way its boxes spread (then down or right). */
 function directionOf(drawn: Drawn): Direction {
   let right = 0, left = 0, down = 0, up = 0
   for (const arrow of drawn.arrows.values()) {
@@ -114,8 +100,6 @@ const spell = (text: string | undefined, id: string): string => {
   return spelled
 }
 
-/** The namespace's drawing as flowchart source, nodes before edges, one
- *  diagram per header — and, beside it, what the source has no words for. */
 export function flowchartSource(board: BoardReadBoard, namespace: string): { source: string; unsaid: string[] } {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
@@ -139,8 +123,6 @@ export function flowchartSource(board: BoardReadBoard, namespace: string): { sou
       lines.push(`  ${from} ${link}${text} ${to}`)
       if (arrow.color !== undefined) unsaid.push(`${from} ${link} ${to} is ${arrow.color}`)
       if (arrow.kind === "arrow" && arrow.route === "hand" && from !== to) unsaid.push(`${from} --> ${to} is routed by hand`)
-      /* The ends (BD-58) have no flowchart spelling: named beside the
-         source, and kept on the arrow through a revision. */
       if (arrow.fromHead !== undefined || arrow.toHead !== undefined) {
         const heads = lineHeadsOf(arrow)
         unsaid.push(`${from} ${link} ${to} has ends ${heads.from} → ${heads.to}`)
@@ -152,8 +134,6 @@ export function flowchartSource(board: BoardReadBoard, namespace: string): { sou
   return { source: blocks.join("\n\n"), unsaid }
 }
 
-/** Where the drawing's boxes start on the left, and how far down it reaches,
- *  hand bends included. */
 function reachOf(drawing: Drawing): { x: number; bottom: number } {
   const xs: number[] = []
   const ys: number[] = []
@@ -166,10 +146,6 @@ function reachOf(drawing: Drawing): { x: number; bottom: number } {
 
 const NOTHING_DRAWN: Drawn = { nodes: new Map(), arrows: new Map() }
 
-/** How far a fresh layout at (0,0) must move to sit where the drawing is: the
- *  median offset of the nodes that stay, so a hand-moved outlier does not drag
- *  every new node with it; with none staying, the block keeps its top-left;
- *  with no block, the place the caller chose. */
 function shiftOf(fresh: Map<string, Box>, old: Drawn, below: Point): Point {
   const staying = [...fresh].filter(([id]) => old.nodes.has(id))
   const boxes = [...old.nodes.values()]
@@ -189,8 +165,6 @@ const isSameText = (a: string | undefined, b: string | undefined): boolean => (a
 const withText = <T extends object>(shape: T, text: string | undefined): T & { text?: string } =>
   text === undefined ? shape : { ...shape, text }
 
-/** One diagram's difference: what the source no longer says goes, what it
- *  says differently is replaced in place, what is new lands beside what stays. */
 function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummary, place: {
   namespace: string; index: number; reserve: (id: string) => string; below: Point; occupied: Obstacle[]
 }): { bottom: number } {
@@ -242,12 +216,8 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
   return { bottom: Math.max(...[...placed.values()].map(box => box.y + box.h)) }
 }
 
-/** The daemon applies at most this many ops in one call. A revision that
- *  exceeds it is refused whole, never split — the write is atomic. */
 const REVISION_OPERATION_LIMIT = BOARD_MAX_OPS_PER_PATCH
 
-/** The smallest patch that makes the drawing under the namespace say what the
- *  source says. Empty ops mean the drawing already does. */
 export function reviseFlowchart(source: string, input: RevisionInput): {
   basedOnRevision: number; patch: BoardPatchInput; summary: RevisionSummary; unsaid: string[]
 } {
@@ -262,19 +232,12 @@ export function reviseFlowchart(source: string, input: RevisionInput): {
   const foreign = board.shapes.filter(shape => !shape.id.startsWith(`${namespace}:`)).map(shape => shape.id)
   const ops: Ops = { removals: [], replacements: [], nodes: [], arrows: [] }
   const summary: RevisionSummary = { added: 0, removed: 0, changed: 0, kept: 0 }
-  /* Source blocks pair with the drawing's diagrams by sorted index, so a
-     drawing missing a middle diagram still lines up in source order: the
-     n-th block takes the n-th existing index, a block the source gains lands
-     above the highest drawn, and trailing blocks the source drops remove the
-     original indices they paired with. */
   const existing = [...drawing.keys()].sort((a, b) => a - b)
   const highest = existing[existing.length - 1]!
   const indices = graphs.map((_, position) =>
     position < existing.length ? existing[position]! : highest + position - existing.length + 1)
   const surviving = new Set(graphs.flatMap((graph, position) =>
     graph.nodes.map(node => `${namespace}:${indices[position]}:node:${node.id}`)))
-  /* Everything outside the namespace takes space, notes, ink and arrows
-     included (BD-31); inside it, only the boxes that stay. */
   const occupied = occupiedBy(board.shapes.filter(shape => !shape.id.startsWith(`${namespace}:`) || surviving.has(shape.id)), board.shapes)
   let floor = reach.bottom
   for (const [position, graph] of graphs.entries()) {

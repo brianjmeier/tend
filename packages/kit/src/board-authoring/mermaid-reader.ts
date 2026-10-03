@@ -1,41 +1,24 @@
-/* The flowchart reader (WB-03, BD-30): the Mermaid agents actually write,
-   read into plain graphs — nodes, edges and a direction per diagram — and
-   the canonical spelling `flowchartSource` writes back. Lenient where
-   Mermaid is: `graph` and `flowchart` with any direction, chains and `&`,
-   plain links, round, stadium, circle and cylinder nodes, quoted labels,
-   bare-id targets and `%%` comments. Strict where the board cannot follow:
-   styling, links, directives and alternate strokes refuse by name; each
-   refusal names the construct it refused and the
-   spelling that is accepted. Nothing here draws. */
 
-/** Which way ranks run: down, across, and their reverses. */
 export type Direction = "TD" | "LR" | "RL" | "BT"
 export type Node = { id: string; text: string; kind: "rect" | "ellipse" | "diamond" }
-/** A `---` link draws a line; every other link an arrow. */
 export type Edge = { from: string; to: string; text?: string; line?: true }
 export type Graph = { direction: Direction; nodes: Node[]; edges: Edge[] }
 
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
 
-/** A node ID: letters, digits and underscores, with single hyphens between
- *  them, up to 64 characters. */
 export const nodeIdentifier = /^(?=.{1,64}$)[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*$/
 const NODE_ID = /[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*/y
 const MAX_LABEL = 120
 const CONTROL = /[\x00-\x1f\x7f]/
 
-/** Nonvisual source comments the drawing cannot show. */
 export type Unsaid = string[]
 
 const DIRECTIONS: Record<string, Direction> = { TD: "TD", TB: "TD", LR: "LR", RL: "RL", BT: "BT" }
 const DIRECTION_SPELLING = "flowchart TD, TB, BT, LR or RL (graph works too)"
-/** Semantic lines with no lossless native Board representation. The guard
- *  keeps a node literally named `class` legal in `class --> B`. */
 const UNSUPPORTED_LINE = /^(?:(?:style|classDef|class|click|linkStyle)\s+(?![\s\-=&<~])|(?:accTitle|accDescr)\s*[:{])/
 
 type Section = { direction: Direction; statements: string[] }
 
-/** Split one line on `;` outside quotes. */
 export function statementsOf(line: string): string[] {
   const parts: string[] = []
   let start = 0
@@ -48,7 +31,6 @@ export function statementsOf(line: string): string[] {
   return parts.map(part => part.trim()).filter(Boolean)
 }
 
-/** One source may hold several diagrams: every header starts a new one. */
 function sections(source: string, unsaid: Unsaid): Section[] {
   if (source.length > 32_768) refuse("source exceeds 32,768 characters.")
   const found: Section[] = []
@@ -75,8 +57,6 @@ function sections(source: string, unsaid: Unsaid): Section[] {
   return found
 }
 
-/** Node shapes, longest opening first so `((` is not read as `(`. A cylinder
- *  draws as a rectangle, a circle and a stadium as an ellipse. */
 const SHAPES = [
   { open: "(((", close: ")))", kind: "ellipse" },
   { open: "((", close: "))", kind: "ellipse" },
@@ -90,7 +70,6 @@ const SHAPES = [
 ] as const
 const SHAPE_SPELLING = "A[box], A(round), A([stadium]), A((circle)), A[(cylinder)], A{decision} or A{{hexagon}}"
 
-/** A cursor over one statement. */
 class Reader {
   at = 0
   constructor(readonly statement: string) {}
@@ -98,9 +77,6 @@ class Reader {
   skipSpace(): void { while (this.at < this.statement.length && /\s/.test(this.statement[this.at]!)) this.at++ }
   done(): boolean { this.skipSpace(); return this.at >= this.statement.length }
 
-  /** A label as written, up to `close`: a quoted one holds any characters
-   *  but a quote; an unquoted one plain text with balanced parentheses.
-   *  `what` names the construct in a refusal. */
   label(close: string, what: string): string {
     this.skipSpace()
     if (this.statement[this.at] === '"') {
@@ -143,8 +119,6 @@ const checked = (text: string, statement: string): string => {
 
 type Link = { line: boolean; text?: string; style?: "dotted" | "thick" }
 
-/** Links with their text inside, `-- text -->`; the text may not hold a
- *  quote unless all of it is quoted, and quoted text may hold a link. */
 const TEXT_LINKS = [
   { pattern: /--(?![->])\s*("[^"]*"|.*?)\s*(-{2,}>|-{3,})/y, style: undefined },
   { pattern: /-\.(?![-.])\s*("[^"]*"|.*?)\s*(\.-+>|\.-+)/y, style: "dotted" },
@@ -159,7 +133,6 @@ const PLAIN_LINKS = [
   { pattern: /={3,}/y, line: true, style: "thick" },
 ] as const
 
-/** The link at the reader, or a refusal naming what was written instead. */
 function readLink(reader: Reader, after: string): Link {
   reader.skipSpace()
   const { at, statement } = reader
@@ -204,14 +177,11 @@ function readLink(reader: Reader, after: string): Link {
 
 type Parsed = {
   nodes: Map<string, Node>
-  /** Every ID in the order the source first names it, declared or bare —
-   *  the order Mermaid gives its nodes, and so the order they are ranked in. */
   order: Set<string>
   edges: Edge[]
   pairs: Set<string>
 }
 
-/** One node reference: an ID, maybe a shape with its label, maybe a class. */
 function readNode(reader: Reader, parsed: Parsed, budget: Budget): string {
   reader.skipSpace()
   NODE_ID.lastIndex = reader.at
@@ -252,7 +222,6 @@ function readNode(reader: Reader, parsed: Parsed, budget: Budget): string {
   return id
 }
 
-/** Nodes joined by `&`. */
 function readGroup(reader: Reader, parsed: Parsed, budget: Budget): string[] {
   const group = [readNode(reader, parsed, budget)]
   for (reader.skipSpace(); reader.statement[reader.at] === "&"; reader.skipSpace()) {
@@ -264,10 +233,8 @@ function readGroup(reader: Reader, parsed: Parsed, budget: Budget): string[] {
 
 type Budget = { nodes: number; edges: number }
 
-/** An edge as the source spells it, ends and link; also its key, so a line and an arrow between the same nodes are two edges. */
 export const spellEdge = (edge: Edge): string => `${edge.from} ${edge.line ? "---" : "-->"} ${edge.to}`
 
-/** One diagram's statements; the budget spans the whole source, so the totals are its totals. */
 function parseSection(section: Section, budget: Budget): Graph {
   const parsed: Parsed = { nodes: new Map(), order: new Set(), edges: [], pairs: new Set() }
   for (const statement of section.statements) {
@@ -293,13 +260,10 @@ function parseSection(section: Section, budget: Budget): Graph {
     }
   }
   if (parsed.order.size === 0) refuse("declare at least one labeled node.")
-  /* A node named only by its ID is labelled with its ID. */
   const nodes = [...parsed.order].map((id): Node => parsed.nodes.get(id) ?? { id, text: id, kind: "rect" })
   return { direction: section.direction, nodes, edges: parsed.edges }
 }
 
-/** Every diagram in the source, or a refusal, with what the source said
- *  that the drawing will not show; the budget is the source's total. */
 export function readFlowchart(source: string): { graphs: Graph[]; unsaid: Unsaid } {
   const budget: Budget = { nodes: 0, edges: 0 }
   const unsaid: Unsaid = []
@@ -307,11 +271,8 @@ export function readFlowchart(source: string): { graphs: Graph[]; unsaid: Unsaid
   return { graphs, unsaid }
 }
 
-/** A label as the reader takes it back: bare when it is plain, quoted when
- *  it holds syntax or edge space, nothing when it holds a quote. */
 export function spellLabel(text: string): string | undefined {
   if (text.trim().length === 0 || text.length > MAX_LABEL || CONTROL.test(text) || text.includes('"')) return undefined
-  /* A bare leading slash would open Mermaid's lean or trapezoid (`A[/…`), which the reader refuses. */
   const isBare = text === text.trim() && !text.startsWith("/") && !/[[\]{}()<>|;"\\]/.test(text)
   return isBare ? text : `"${text}"`
 }

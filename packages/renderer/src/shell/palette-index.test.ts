@@ -101,7 +101,6 @@ describe("⌘K's index", () => {
 
   test("sessions, PRs, plans and stations each answer in their own section", () => {
     expect(labels(paletteSections("assess", world()))).toEqual({ Sessions: ["Assess Deadline"] })
-    /* The PR is Brian's call: it answers from Needs you, and from there alone (L1). */
     expect(labels(paletteSections("3075", world()))).toEqual({ "Needs you": ["#3075 workspace document registry"] })
     expect(labels(paletteSections("notification", world()))).toEqual({ Plans: ["THE-4816 Notification architecture"] })
     expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Stations", "Actions", "Sessions"])
@@ -115,22 +114,13 @@ describe("⌘K's index", () => {
       actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
     })
     const here = world({ stations: [world().stations[0]!, prs, ...world().stations.slice(2)] })
-    /* 'workers': the Workers station, not last behind its verb and its sessions. */
     expect(paletteSections("workers", here).map((section) => section.label)).toEqual(["Stations", "Actions", "Sessions"])
-    /* 'pull requests': the station (its title IS the query), then Actions
-       (Refresh pull requests names it), then the PR list that only answers
-       by its station's name. */
     const pulls = paletteSections("pull requests", here)
-    /* Needs you stands ahead of the ranking (L1): the one PR the list
-       held is Brian's call, so it answers from there and the list is empty. */
     expect(pulls.map((section) => section.label)).toEqual(["Needs you", "Stations", "Actions"])
     expect(pulls[1]?.rows[0]?.label).toBe("Pull requests")
     expect(pulls[2]?.rows[0]?.label).toBe("Refresh pull requests")
-    /* A prefix of the title ranks the same way. */
     expect(paletteSections("pull req", here).map((section) => section.label)).toEqual(["Needs you", "Stations", "Actions"])
-    /* Nothing typed keeps the fixed order, Actions first after Needs you (the Home tab at rest). */
     expect(paletteSections("", here).map((section) => section.label).slice(0, 2)).toEqual(["Needs you", "Actions"])
-    /* A word only sessions answer to is still Sessions, alone. */
     expect(paletteSections("assess", here).map((section) => section.label)).toEqual(["Sessions"])
   })
 
@@ -143,12 +133,8 @@ describe("⌘K's index", () => {
     expect(actions).toEqual(
       expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a station…", "Reload stations", "Restore from archive", "Settings"]),
     )
-    /* Twelve rows a section (page 1): in this four-station world the
-       untyped list is full and Documentation, last, waits for its word. */
     expect(actions).toHaveLength(12)
     expect(paletteSections("documentation", world({ pending: 2 }))[0]?.rows.map((row) => row.label)).toEqual(["Documentation"])
-    /* Printed on its row with ⌘⇧R at all times (ledger 213, 249): dimmed
-       with the reason while nothing is pending. */
     const [reload] = paletteSections("reload", world({ pending: 0 }))[0]!.rows
     expect(reload).toMatchObject({ label: "Reload stations", kbd: "⌘⇧R", disabled: true, sub: "Every station is current" })
     expect(addVerbOf({ id: "toolwrights", title: "Toolwrights" })).toBe("New session…")
@@ -157,7 +143,6 @@ describe("⌘K's index", () => {
   test("rows that reach outside the panes say where they go (TDA-04): Add a station… names Settings › Stations, Documentation opens the docs", () => {
     const [add] = paletteSections("add a station", world())[0]!.rows
     expect(add).toMatchObject({ label: "Add a station…", sub: "Settings › Stations", run: { kind: "add-station" } })
-    /* 'create', 'new station' and 'builder' find it too. */
     expect(paletteSections("create", world())[0]?.rows.map((row) => row.label)).toContain("Add a station…")
     expect(paletteSections("builder", world())[0]?.rows.map((row) => row.label)).toContain("Add a station…")
     const [docs] = paletteSections("docs", world())[0]!.rows
@@ -187,9 +172,7 @@ describe("⌘K's index", () => {
     const row = (homeSaved: boolean) => paletteSections("home layout", world({ homeSaved }))[0]!.rows[0]
     expect(row(true)).toMatchObject({ label: "Home layout", sub: "the saved panes", run: { kind: "home-layout" } })
     expect(row(false)?.sub).toBe("nothing saved yet · one empty pane")
-    /* Either way the row runs: the ruling keeps the empty pane as Home's fallback. */
     expect(row(false)?.disabled).toBeUndefined()
-    /* A world that does not say reads as none saved. */
     expect(paletteSections("home layout", world())[0]!.rows[0]?.sub).toBe(homeLayoutSub(false))
   })
 
@@ -217,10 +200,8 @@ describe("⌘K's index", () => {
       ["Workers", "1 session", { kind: "open", tab: "workers" }],
       ["Extract › Review", "1 session", { kind: "open", tab: "review" }],
     ])
-    /* Typed, the owner's name finds it. */
     const typed = paletteSections("Extract", world({ stations })).find((section) => section.label === "Stations")!.rows
     expect(typed.map((row) => row.label)).toEqual(["Extract › Review"])
-    /* Its sessions name the same source; a stray's keep the bare title. */
     const sessions = paletteSections("", world({ stations })).find((section) => section.label === "Sessions")!.rows
     expect(sessions.map((row) => row.sub)).toEqual(["Workers · settled", "Extract › Review · settled", "Stray · settled"])
   })
@@ -258,8 +239,6 @@ describe("station actions off the declaration (ledger 177)", () => {
   })
 })
 
-/* CK-03: an authored row's sub says its state and age the way a session
-   row's does — `source · word · age` — off what the row carries. */
 describe("an authored row's sub (CK-03)", () => {
   const catalog = (rows: readonly Record<string, unknown>[]) => station("reviews", "Reviews", [], {
     presentation: { search: [{ label: "Pull requests", rows: rows as never }] },
@@ -271,8 +250,6 @@ describe("an authored row's sub (CK-03)", () => {
       { id: "pr:3469", title: "#3469 the third", target: { desk: "3469" } },
       { id: "pr:3470", title: "#3470 the fourth", word: "working", age: "", target: { desk: "3470" } },
     ])] })).flatMap((section) => section.rows)
-    /* The row that needs Brian answers from Needs you, first (L1); the rest
-       keep their authored order under Pull requests. */
     expect(rows.map((row) => row.sub)).toEqual([
       "@alan · needs you",
       "@brianjmeier · needs volunteers · 3h",
@@ -284,8 +261,6 @@ describe("an authored row's sub (CK-03)", () => {
   })
 })
 
-/* CK-04: the verbs of the focused thing, first when a typed word matches
-   one, off the same list its ⋯ menu draws (menus.ts). */
 describe("Verbs (CK-04)", () => {
   const focused = { id: "w2", menu: { resting: false, hasSheet: false, detached: false } }
   test("'arch' with a focused worker: Archive first, naming the worker, running the session verb the menu runs", () => {
@@ -293,7 +268,6 @@ describe("Verbs (CK-04)", () => {
     expect(sections[0]?.label).toBe("Verbs")
     const [archive] = sections[0]!.rows
     expect(archive).toMatchObject({ label: "Archive", sub: "Assess Deadline", kbd: "⌘E", state: "settled", run: { kind: "session-verb", sessionId: "w2", verb: "archive" } })
-    /* Restore from archive still answers, under Actions, after. */
     expect(sections[1]?.label).toBe("Actions")
     expect(sections[1]?.rows.map((row) => row.label)).toEqual(["Restore from archive"])
   })
@@ -311,7 +285,6 @@ describe("Verbs (CK-04)", () => {
   })
 
   test("'close': the focused tab's close block as its menu lists it — Close tab (⌘W) · Close others · Close to the right · Close all — each row running the item of its name", () => {
-    /* The pane holds this one tab: the verbs that need a second wait. */
     const one = paletteSections("close", world({ tabClose: { held: false, alone: true, last: true } }))[0]!
     expect(one.label).toBe("Verbs")
     expect(one.rows.map((row) => [row.label, row.sub, row.disabled ?? false])).toEqual([
@@ -322,7 +295,6 @@ describe("Verbs (CK-04)", () => {
     ])
     expect(one.rows[0]).toMatchObject({ kbd: "⌘W", run: { kind: "tab-verb", verb: "close-tab" } })
     expect(one.rows[3]?.run).toEqual({ kind: "tab-verb", verb: "close-all" })
-    /* A world without a tab's block (no pane in front) offers none. */
     expect(paletteSections("close", world())).toEqual([])
   })
 
@@ -337,9 +309,7 @@ describe("Verbs (CK-04)", () => {
     const here = world({ stations: [world().stations[0]!, prs], tab: "d:reviews/3467" })
     const [stop] = paletteSections("stop", here)[0]!.rows
     expect(stop).toMatchObject({ label: "Stop fixing", sub: "#3467 test(dashboard,gru)", state: "resting", run: { kind: "action", stationId: "reviews", action: "stop-fixing", bare: true, input: { pr: 3467 } } })
-    /* The other PR's presses are not this pane's. */
     expect(paletteSections("review", here).find((section) => section.label === "Verbs")).toBeUndefined()
-    /* A pane on a page has no row, so no row verbs. */
     expect(paletteSections("stop", world({ stations: [world().stations[0]!, prs], tab: "reviews" }))).toEqual([])
   })
 
@@ -348,7 +318,6 @@ describe("Verbs (CK-04)", () => {
   })
 })
 
-/* L1: what needs Brian, across stations, first — and nowhere else. */
 describe("Needs you (L1)", () => {
   const needs = (id: string, displayName: string): TendBoardSession => ({
     ...session(id, displayName),
@@ -368,11 +337,9 @@ describe("Needs you (L1)", () => {
     const rest = paletteSections("", world({ stations: [backlog, workers, plain] }))
     expect(rest[0]?.label).toBe("Needs you")
     expect(rest[0]?.rows.map((row) => row.label)).toEqual(["Plain ask", "TEN-12 · Deadline notifications"])
-    /* The asked builder is Workers' to word: no attention while its row says working. */
     expect(labels(rest)["Workers"]).toEqual(["Asked builder", "Building"])
     expect(labels(rest)["Backlog"]).toEqual(["TEN-13 · Quiet one"])
     expect(labels(rest)["Sessions"]).toEqual(["Plain work"])
-    /* Its rows open the desks their sidebar entries open. */
     expect(rest[0]?.rows.map((row) => row.run)).toEqual([
       { kind: "open", tab: "d:plain/session:p1" },
       { kind: "open", tab: "d:backlog/TEN-12" },

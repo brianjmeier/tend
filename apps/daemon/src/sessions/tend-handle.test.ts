@@ -35,7 +35,6 @@ const managedScope = () => {
   return createManagedWorkScope({ scope: runtime.scope("hosting") })
 }
 
-/** Every verb refuses; the mail tests replace only what they exercise. */
 const sessionVerbsRefusing = (): SessionVerbs => {
   const refuse = () => Promise.reject(new Error("not exercised"))
   return {
@@ -128,7 +127,6 @@ describe("tend.draw", () => {
     await tend.draw(mine)
     mine.count = 2
     expect(writer.current().stations[0].draw).toEqual({ count: 1 })
-    // And the author's own object was not frozen by the writer.
     expect(Object.isFrozen(mine)).toBe(false)
     await writer.close()
   })
@@ -642,7 +640,6 @@ describe("session verbs before sessions land", () => {
 })
 
 describe("the mail reads on the handle", () => {
-  /** A wait that never answers on its own — only cancellation can end it. */
   const parkingVerbs = () => {
     const cancellations: AbortSignal[] = []
     return {
@@ -856,7 +853,6 @@ test("stations.host and stations.release reach their daemon owner with the handl
     await expect(bare.stations.host(input)).rejects.toThrow("Station hosting is unavailable on this daemon.")
     await expect(bare.stations.release({ stationId: "wf-review" })).rejects.toThrow("Station release is unavailable on this daemon.")
     await expect(bare.stations.actions()).rejects.toThrow("Station action listing is unavailable on this daemon.")
-    /* An owned handle refuses every stations.* verb with its reach, whatever it was wired with. */
     for (const verb of [owned.stations.host(input), owned.stations.release({ stationId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.models({} as never), owned.stations.history({} as never), owned.stations.actions()]) {
       await expect(verb).rejects.toThrow("A session-owned station has no stations.* verbs; its owner hosts, loads and releases for it.")
     }

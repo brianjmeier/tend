@@ -267,7 +267,6 @@ test("a machine joined on a newer build names both versions while it reconnects"
     revision: 3,
     stations: [station("workers", "Workers", "brian@dev.internal")],
   })
-  /* A healthy newer daemon serves the board; nothing to frame. */
   expect(merger.current().stations[0]?.frame).toBeNull()
 
   machine.setState("reconnecting")
@@ -277,8 +276,6 @@ test("a machine joined on a newer build names both versions while it reconnects"
       'The machine "brian@dev.internal" is unreachable. dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.',
   })
 
-  /* When the reading daemon offers a place for the choice, the frame says
-     where, so the person can choose from the board's sentence alone. */
   machine.setSkew({
     remoteBuildId: "0.0.1-alpha.17",
     localBuildId: "0.0.1-alpha.16",
@@ -426,8 +423,6 @@ test("a suspended remote station cannot replace a local profile after stale stre
     }],
   })
   remote.suspendStation("workers")
-  /* A local source can still fail to build after suspension. The retained
-     remote record stays visible as history but never resumes ownership. */
   expect(merger.machineForStation("workers")).toBeUndefined()
   expect(merger.current().stations[0]).toMatchObject({
     id: "workers",
@@ -716,7 +711,6 @@ test("a machine pin names the holder and what the definition declares beside it"
     { stationId: "away", pinned: "dev-brian", declared: "dev-brian" },
   ])
 
-  /* The definition moved home; the ledger has not. Both names stand. */
   merger.declareMachines(
     new Map([
       ["here", "local"],
@@ -727,8 +721,6 @@ test("a machine pin names the holder and what the definition declares beside it"
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
   ).toEqual({ stationId: "away", pinned: "dev-brian", declared: "local" })
 
-  /* A directory that stopped declaring anything leaves the pin half-blank
-     rather than claiming the definition agrees. */
   merger.declareMachines(new Map([["here", "local"]]))
   expect(
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
@@ -736,9 +728,6 @@ test("a machine pin names the holder and what the definition declares beside it"
 })
 
 test("the first human spelling renames a machine the boot knew only by id", () => {
-  /* Boot restores the machine by its canonical id; the declaration's host
-     arrives later through the same door. The friendlier name takes the
-     label — and the pins — while the id itself never overwrites it back. */
   const local = mutableSource({ revision: 1, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   merger
@@ -751,7 +740,6 @@ test("the first human spelling renames a machine the boot knew only by id", () =
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
   ).toEqual({ stationId: "away", pinned: "dev-brian", declared: "dev-brian" })
 
-  /* A later boot-path registration speaks the id again; the name stands. */
   merger.machine("brian@dev.internal", "brian@dev.internal")
   expect(
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
@@ -759,11 +747,6 @@ test("the first human spelling renames a machine the boot knew only by id", () =
 })
 
 test("one machine under two spellings is agreement, not drift", () => {
-  /* The ledger knows the holder by its canonical `user@hostname` id — the
-     resolve that would teach the merger its label has not happened yet —
-     while the definition says the bare host. The board once drew that as
-     `brian@dev.internal → dev.internal` with a control offering to "move"
-     a station to the machine it is already on. */
   const local = mutableSource({ revision: 1, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine(
@@ -792,7 +775,6 @@ test("a pin change alone publishes, and a station two machines claim takes none"
 
   merger.declareMachines(new Map([["shared", "local"]]))
   expect(seen).toHaveLength(1)
-  /* The same world twice is not news. */
   merger.declareMachines(new Map([["shared", "local"]]))
   expect(seen).toHaveLength(1)
 
@@ -850,7 +832,6 @@ test("ordinary removed remote custody conflicts with a distinct remote declarati
   expect(merger.machineForSession("workers-session")).toBe("brian@old.internal")
 })
 
-/* CS-03: the frame carries the typed connection state as its detail. */
 test("a typed connection state names the attempt, the failure and exhaustion in the reconnecting frame", () => {
   const local = mutableSource({ revision: 0, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
@@ -864,7 +845,6 @@ test("a typed connection state names the attempt, the failure and exhaustion in 
 
   machine.setState({ kind: "connected" })
   expect(frame()).toBeNull()
-  /* A tolerated miss is not a disconnection: the desk shows no frame. */
   machine.setState({ kind: "heartbeat-missed", missed: 1, of: 4 })
   expect(frame()).toBeNull()
   expect(machine.connectionState()).toEqual({ kind: "heartbeat-missed", missed: 1, of: 4 })
@@ -879,8 +859,6 @@ test("a typed connection state names the attempt, the failure and exhaustion in 
   expect(frame()?.detail).toBe('The machine "brian@dev.internal" is still unreachable after 9 reconnect attempts; Tend keeps trying.')
   machine.setState({ kind: "daemon-not-running" })
   expect(frame()?.detail).toBe('The machine "brian@dev.internal" answers, but no Tend daemon is running there.')
-  /* The legacy word keeps a disconnected machine where it stands and
-     starts a first attempt on a connected one. */
   machine.setState("reconnecting")
   expect(machine.connectionState()).toEqual({ kind: "daemon-not-running" })
   machine.setState("ready")
@@ -907,18 +885,13 @@ test("a remote station nobody declared speaks for itself when a session on the s
     stations: [station("workers", "Workers", "brian@dev.internal"), owned, stranger],
   })
 
-  /* stationsFor admits the owned station and drops the one whose owner is
-     not on this snapshot; the fact rides the merged snapshot. */
   expect(merger.current().stations.map(({ id }) => id).sort()).toEqual(["wf-review", "workers"])
   expect(merger.current().stations.find(({ id }) => id === "wf-review")?.ownerSessionId).toBe("workers-session")
-  /* stationMachines routes to the machine holding an empty owned station. */
   expect(merger.machineForStation("wf-review")).toBe("brian@dev.internal")
   expect(merger.machineForStation("wf-stranger")).toBeUndefined()
-  /* referencedViewFingerprints keeps its view fetchable. */
   expect(machine.referencedViewFingerprints("wf-review")).toEqual(["fp-owned"])
   expect(machine.referencedViewFingerprints("wf-stranger")).toEqual([])
 
-  /* The owner leaving the snapshot ends all three at once. */
   stream.publish({ revision: 2, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }, owned] })
   expect(merger.current().stations.map(({ id }) => id)).toEqual(["workers"])
   expect(merger.machineForStation("wf-review")).toBeUndefined()

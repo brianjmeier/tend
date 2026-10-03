@@ -2,11 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import { EMPTY_SELECTION, pickKey, pruneSelection, selectAll } from "./selection"
 
-/**
- * One gesture vocabulary for every pickable list: plain replaces, ⌘
- * toggles, ⇧ spans from the anchor, and what leaves the order leaves the
- * selection.
- */
 
 const ORDER = ["f0", "f1", "f2", "f3", "f4"]
 const keysOf = (state: { keys: ReadonlySet<string> }) => [...state.keys].sort()
@@ -38,7 +33,6 @@ describe("pickKey", () => {
     expect(down.anchor).toBe("f3")
     const up = pickKey(down, ORDER, "f4", { range: true })
     expect(keysOf(up)).toEqual(["f3", "f4"])
-    /* Range with extend adds the run instead of replacing. */
     const both = pickKey(up, ORDER, "f0", { range: true, extend: true })
     expect(keysOf(both)).toEqual(["f0", "f1", "f2", "f3", "f4"])
   })
@@ -68,7 +62,6 @@ describe("selectAll and pruneSelection", () => {
     const pruned = pruneSelection(state, ["f0", "f1", "f2"])
     expect(keysOf(pruned)).toEqual(["f1"])
     expect(pruned.anchor).toBeNull()
-    /* Nothing left → the same state object, so React sees no change. */
     expect(pruneSelection(state, ORDER)).toBe(state)
   })
 })

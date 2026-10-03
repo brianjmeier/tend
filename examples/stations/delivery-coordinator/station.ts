@@ -23,7 +23,6 @@ const strings = {type:"array" as const,items:"string" as const}
 const unitInput = {unitId:"string" as const}
 const submissionInput = {...unitInput,submissionId:"string" as const}
 
-/** Copy the whole directory; these policy records belong only to this example. */
 export const coordinatorStation = (options:CoordinatorOptions,files:DeliveryFiles=deliveryFiles) => {
   const definitions=new Map<string,UnitDefinition>()
   for (const unit of options.units) {

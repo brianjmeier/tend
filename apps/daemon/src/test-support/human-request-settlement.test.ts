@@ -1,5 +1,3 @@
-/** HR-01.2: authored revision settlement over admitted RPC.
- * Deterministic clock and terminal; runtime reopening is not a process/crash proof. */
 import { afterEach, describe, expect, test } from "bun:test"
 import { bootTestHosting, serveTestDaemon, type TestHostingWorld } from "./test-daemon"
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, writeFile } from "node:fs/promises"
@@ -10,8 +8,6 @@ import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boa
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
-/** The pending revisions on the station's own draw, as the board stream
- *  carries it — where the person sees an open request. */
 const pendingOn = (board: TendBoardSnapshot): unknown[] => {
   const draw = board.stations.find((station) => station.id === "human-request-settlement")?.draw as
     { requests?: Array<{ status: string }> } | undefined
@@ -131,7 +127,6 @@ async function openProof(withDestination = false) {
   }
   return { spawn, snapshot, store, releaseCommit,
     armCommit: async (phase = "before-commit") => { await writeFile(`${barrier}.armed`, phase) },
-    /** Forget a marker an earlier overlap left, so the next wait sees a fresh one. */
     forgetCommit: async (marker: string) => { await rm(`${barrier}.${marker}`, { force: true }) },
     waitForCommit: async (marker = "entered") => {
       for (;;) {
@@ -271,7 +266,6 @@ describe("authored human request settlement", () => {
       expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ status: "answered", response: "committed" })])
       await world.reload()
       expect(await queued).toEqual({ status: 400, body: { error: { message: expect.stringContaining("retired activation") } } })
-      // Cancelling the waiting invocation cannot release the still-draining owner.
       expect(await readdir(`${world.store}.lock`)).toEqual([])
       await world.releaseCommit()
       const refused = await old
@@ -295,13 +289,9 @@ describe("authored human request settlement", () => {
     await mkdir(lock)
     const marker = join(lock, "owner")
     await writeFile(marker, "held")
-    /* Its own deadline lies past the two seconds the busy wait moves the clock. */
     const input = { ...request, requestId: "after-busy", expiresAt: 10_000, invocationId: "busy" }
     let refused: Awaited<ReturnType<typeof world.act>>
     try {
-      /* The holder is waited out for two seconds of the fixture's clock.
-         (The activation's first loop turn may already have waited on the
-         first request; its marker is not this call's.) */
       await world.forgetCommit("waiting")
       const refusing = world.act("request", input, owner.token)
       await world.waitForCommit("waiting")
@@ -329,7 +319,6 @@ describe("authored human request settlement", () => {
     expect(names).toContain("actions.human-request-settlement.result")
     for (const name of ["request", "withdraw", "reply"]) expect(names).not.toContain(`actions.human-request-settlement.${name}`)
 
-    // Visibility permits reaching the action; stamped identity still owns its result.
     expect(await world.act("result", key, stranger.token)).toEqual({
       status: 400, body: { error: { message: "Only the requesting agent owns this request." } },
     })
@@ -362,11 +351,9 @@ describe("authored human request settlement", () => {
     expect(world.alive(owner.id)).toBe(false)
     expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ ...accepted, requesterId: owner.id })])
 
-    // Reopen only the in-process runtime; terminal death is adapter-simulated.
     await world.restart()
     expect(world.alive(owner.id)).toBe(false)
     const token = await world.revive(owner.id)
-    // A failed comparison must not print either credential.
     expect(token !== owner.token).toBe(true)
     expect(world.alive(owner.id)).toBe(true)
     expect(await world.act("result", key, owner.token)).toEqual({

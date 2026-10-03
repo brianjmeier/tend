@@ -4,8 +4,6 @@ import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } 
 import { isRecord } from "./decode"
 import { isConfirmedKind, type ConfirmedKind } from "./tidy-requests"
 
-/** Workers publishes this narrow readout for Day. It owns the meanings of a
- * Worker's state; Day only places the row beside its own blocks. */
 export type DayWorkerFact = {
   readonly slot: string
   readonly sessionId: string | null
@@ -18,14 +16,10 @@ export type DayWorkerFact = {
   readonly children: readonly DayWorkerFact[]
 }
 
-/** V2 adds roster lifecycle truth. `unknown` covers an unrostered session,
- * legacy V1 data, and a roster entry whose session is temporarily absent. */
 export type DayWorkerLifecycle = "pending" | "running" | "resting" | "dialog-waiting" | "failed" | "returned" | "retired" | "unknown"
 export type DayWorkerLifecycleFact = Omit<DayWorkerFact, "children"> & {
   readonly lifecycle: DayWorkerLifecycle
-  /** Session activity time supplied only from the session, never the row fallback. */
   readonly signalAt?: string
-  /** Durable admission of a person-facing input, for a conditional double reply. */
   readonly inputRevision?: number
   readonly role?: "frontline" | "background"
   readonly supervisor?: string | null
@@ -36,16 +30,12 @@ export type DayWorkerLifecycleFact = Omit<DayWorkerFact, "children"> & {
   readonly failure?: { readonly at: string; readonly message: string }
   readonly outcome?: { readonly at: string; readonly summary: string }
   readonly done?: { readonly at: string; readonly summary: string; readonly pr: number | null }
-  /** Present only for an explicit roster archive or departure. */
   readonly retirement?: { readonly kind: "archived" | "departed" }
-  /** Day's tidy proposals Workers holds for this Worker: pending on its page, or dismissed by Brian. A confirmed one shows as the act itself. */
   readonly tidy?: readonly DayWorkerTidy[]
-  /** The name of the Workers folder this Worker is filed in; absent when unfiled. */
   readonly folder?: string
   readonly children: readonly DayWorkerLifecycleFact[]
 }
 
-/** One of Workers' folders as Day reads it: the name Brian sees, and the slots filed in it in their order. */
 export type DayWorkerFolder = {
   readonly id: string
   readonly name: string
@@ -61,9 +51,7 @@ export type DayWorkerTidy = {
 export type DayWorkerFeed = {
   readonly status: "missing" | "fresh" | "stale"
   readonly at: number | null
-  /** Stale rows are evidence for an unknown state, never proof of liveness. */
   readonly workers: readonly DayWorkerLifecycleFact[]
-  /** Absent when the feed predates published folders: unknown, not none. */
   readonly folders?: readonly DayWorkerFolder[]
 }
 
@@ -73,7 +61,6 @@ const ERROR = "Workers' Day readout is not private owned state."
 const SHAPE = "Workers' Day readout is malformed."
 const MAX_AGE = 90_000
 
-/** Every Worker in the readout, each before the Workers under it. */
 export const everyWorkerOf = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...everyWorkerOf(fact.children)])
 
 export const dayWorkerFeedRoot = (environment: Readonly<Record<string, string | undefined>>, namespace = "workers"): string => stateRoot(environment, namespace)
@@ -207,7 +194,6 @@ export const publishDayWorkers = async (root: string, facts: readonly DayWorkerF
   await writePrivateJson(directory, LEGACY_FILE, { version: 1, at, workers: facts })
 }
 
-/** Two atomic files let old and new Day activations read the same Workers tick. */
 export const publishDayWorkerFeed = async (root: string, facts: readonly DayWorkerLifecycleFact[], at: number, folders?: readonly DayWorkerFolder[]): Promise<void> => {
   const directory = await ensurePrivateDirectory(root, ERROR)
   await writePrivateJson(directory, LEGACY_FILE, { version: 1, at, workers: facts.map(legacyFactOf) })
@@ -237,7 +223,6 @@ export const readDayWorkerFeed = async (root: string, at: number): Promise<DayWo
   return { status: selected.at > at + 5_000 || at - selected.at > MAX_AGE ? "stale" : "fresh", ...selected }
 }
 
-/** Compatibility reader for the original Day draw contract. */
 export const readDayWorkers = async (root: string, at: number): Promise<DayWorkerFact[]> => {
   const feed = await readDayWorkerFeed(root, at)
   return feed.status === "fresh" ? feed.workers.map(legacyFactOf) : []

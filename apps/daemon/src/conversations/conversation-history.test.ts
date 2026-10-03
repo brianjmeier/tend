@@ -7,7 +7,6 @@ import { piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgentTransport } from "../../../../packages/tend/src/testing"
 import { readRestingTranscript } from "./conversation-host"
 
-/** Every scratch directory a test makes, removed after it. */
 const scratches: string[] = []
 const scratch = (prefix: string): string => {
   const directory = mkdtempSync(join(tmpdir(), prefix))
@@ -62,7 +61,6 @@ test("a resting transcript keeps earlier turns around its written compaction bou
   expect(rows.map((row) => row.item.role)).toEqual(["user", "agent", "note", "user"])
   expect(rows.map((row) => row.cursor)).toEqual(["before-user", "before-agent", "compact-1", "after-user"])
   expect(JSON.stringify(rows)).toContain("The user chose the direct board controls.")
-  /* The program's own object rides the row, for the wire that still reads it. */
   expect(rows[0]!.item.detail).toEqual(entries[0]!.message)
 })
 
@@ -87,16 +85,11 @@ test("a missing transcript is empty, but a link out or an escaping name is a ref
   await writeLines(secret, [{ type: "message", id: "s", parentId: null, message: { role: "user", content: "not this conversation's" } }])
   const stateDir = join(store, "sess-a")
   mkdirSync(stateDir)
-  /* A resume naming a file elsewhere is read by name inside the directory
-     alone — and that name is not here. */
   expect(await readRestingTranscript({ stateDir, resume: { sessionFile: secret } }, transport)).toEqual([])
-  /* The directory's own name standing on a link out of it refuses. */
   symlinkSync(secret, join(stateDir, "session.jsonl"))
   await expect(readRestingTranscript({ stateDir }, transport)).rejects.toMatchObject({ code: "resource-limit" })
-  /* A transport naming a file outside the directory refuses. */
   const escaping = { ...transport, transcript: { file: () => secret, select: transport.transcript!.select } }
   await expect(readRestingTranscript({ stateDir }, escaping)).rejects.toMatchObject({ code: "resource-limit" })
-  /* A program with no local transcript reads empty until revived. */
   const { transcript: _none, ...silent } = transport
   expect(await readRestingTranscript({ stateDir }, silent)).toEqual([])
 })

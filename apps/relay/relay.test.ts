@@ -1,4 +1,3 @@
-/** The Bun relay, in process, through the shared suite. */
 import { afterEach, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -43,16 +42,7 @@ import {
   runRelaySuite,
 } from "./relay-suite"
 
-/** What every core and relay under test is stamped as: a literal, so a
- *  hello is checked against what was configured, not against the constant
- *  it was derived from. */
 const BUILD = "0.0.1-test+bun-core"
-/** Every relay started through this wrapper is stamped as `BUILD` and runs
- *  on a clock of its own — its `now`, its grace and its pinger, and the
- *  bound on its stop — so a test moves one relay's time without touching
- *  another's, and nothing waits on the wall clock. The clock starts at the wall clock's instant
- *  so a stamp a home sends (a pairing code's expiry) compares sensibly,
- *  and it moves only when the test says so. */
 const clocks = new WeakMap<Relay, TestClock>()
 const startRelay = (options: RelayOptions = {}, clock = testClock({ now: Date.now() })): Relay => {
   const relay = startBunRelay({ build: BUILD, now: clock.now, timers: clock.timers, wait: clock.wait, ...options })
@@ -64,12 +54,10 @@ const clockOf = (relay: Relay): TestClock => {
   if (clock === undefined) throw new Error("This relay was not started on a test clock.")
   return clock
 }
-/** How a socket was closed, once it is. */
 const closeOf = (socket: WebSocket): Promise<{ code: number; reason: string }> =>
   new Promise((resolve) => {
     socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason }))
   })
-/** A relay's stop waits out its goodbye and its bound on its clock. */
 const stopRelay = async (relay: Relay): Promise<void> => {
   const stopping = relay.stop()
   const clock = clocks.get(relay)
@@ -140,8 +128,6 @@ const openCorePipe = (core: RelayCore) => {
 
 
 
-/** A machine endpoint, authenticated straight into the core: no socket,
- *  no runtime — the pipe routing a phone reaches it by. */
 const machineCoreWorld = async () => {
   const registry = createMemoryMachineFenceRegistry()
   await registry.enroll({
@@ -189,15 +175,12 @@ describe("relay core pipes", () => {
     expect(opened.key).toBe(`machine:${INSTALLATION_A}:${MACHINE_A}`)
     expect(world.sent.at(-1)).toEqual({ t: "pipe-open", id: opened.id })
 
-    /* The phone's bytes ride down the machine's socket, unread. */
     const sealed = new Uint8Array([0x9f, 0x00, 0x7b])
     opened.frame(sealed)
     const carried = world.sent.at(-1)
     expect(carried).toBeInstanceOf(Uint8Array)
     expect(decodeChunk(carried as Uint8Array)).toEqual({ id: opened.id, data: sealed })
 
-    /* A machine carries no seal key, so its door refuses the pipe — and the
-       relay hands the phone that refusal, not a plain close. */
     await world.session.control(JSON.stringify({
       t: "pipe-close",
       id: opened.id,
@@ -230,9 +213,6 @@ describe("relay liveness", () => {
     })
     expect(response.status).toBe(200)
     expect(await response.text()).toContain("Install the Tend app")
-    /* A round trip on the home's own socket, not a wait: anything the relay
-       had sent the home for that request (a close, a pipe) is ordered
-       ahead of this pong. */
     const pong = nextControl(home.socket, ["pong"])
     home.socket.send(JSON.stringify({ t: "ping", nonce: 23 } satisfies RelayControl))
     expect(await pong).toEqual({ t: "pong", nonce: 23 })
@@ -269,9 +249,7 @@ describe("what the relay says it is", () => {
       return greeted.doors
     }
     expect(await doorsOf({})).toEqual(["hosts", "pipe"])
-    /* Fences alone: machine-auth would pass, enrollment answers 503. */
     expect(await doorsOf({ machineFences: registry })).toEqual(["hosts", "pipe"])
-    /* Enrollment alone: a machine enrolls, then is refused at the door. */
     expect(await doorsOf({ machineEnrollment: registry })).toEqual(["hosts", "pipe"])
     expect(await doorsOf({ machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe", "machine"])
   })
@@ -1496,11 +1474,9 @@ describe("relay keepalive on its clock", () => {
     const silent = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
     const closed = closeOf(silent)
     await new Promise<void>((resolve) => silent.addEventListener("open", () => resolve()))
-    /* The relay armed the grace for this socket the moment it opened. */
     expect(clock.pending()).toEqual([RELAY_AUTH_GRACE_MS, RELAY_PING_INTERVAL_MS])
 
     const home = await dialHome(relay, "a-secret-long-enough")
-    /* The authenticated socket's grace is gone; the silent one's stands. */
     expect(clock.pending()).toEqual([RELAY_AUTH_GRACE_MS, RELAY_PING_INTERVAL_MS])
 
     await clock.advance(RELAY_AUTH_GRACE_MS)
@@ -1512,9 +1488,6 @@ describe("relay keepalive on its clock", () => {
 
   test("the sweep drops a home that fell silent, and a sweep that throws does not end the sweeps", async () => {
     const clock = testClock({ now: Date.now() })
-    /* How far the relay's clock has run ahead of the clock the sweeps fire
-       on: the test's way of making a home silent, since a Bun WebSocket
-       answers every ping the relay sends. */
     let ahead = 0
     const reports: string[] = []
     const relay = startRelay({
@@ -1532,8 +1505,6 @@ describe("relay keepalive on its clock", () => {
     const home = await dialHome(relay, "a-secret-long-enough")
     const closed = closeOf(home.socket)
 
-    /* The home falls silent after its hello; the sweep that notices throws
-       on its report — and the next sweep is armed all the same. */
     ahead = RELAY_PONG_GRACE_MS + 1
     await expect(clock.advance(RELAY_PING_INTERVAL_MS)).rejects.toThrow("the log is gone")
     expect(reports).toHaveLength(1)
@@ -1580,8 +1551,6 @@ describe("machine relay authentication deadline", () => {
       port: 0,
       publicUrl: "https://relay.test", build: BUILD,
       machineFences: delayedAuthority,
-      /* The admitted operation's budget, not the silent grace: the frame
-         arrived, so only the authority can be slow. */
       authOperationMs: 10,
       report: (message) => reports.push(message),
     })
@@ -1606,17 +1575,12 @@ describe("machine relay authentication deadline", () => {
       secret: "machine-a-secret-long-enough",
     } satisfies RelayControl))
 
-    /* The admitted operation's budget runs out on the clock while the
-       authority is still deciding. */
     await entered.promise
     await clockOf(relay).advance(10)
     expect(await closed).toEqual({ code: 4409, reason: "machine authentication timed out" })
     expect(reports).toContain("[tend relay] machine authentication timed out")
     release.resolve()
     await decided.promise
-    /* The client socket closed before the authority decided, so it can
-       deliver nothing more: no hello ever reached it. That the late
-       decision never made the machine routable is the relay's own fact. */
     expect(controls.some((control) => control.t === "hello")).toBe(false)
     await expectSealedPipeAway(
       relay,
@@ -1712,7 +1676,6 @@ describe("machine relay authentication deadline", () => {
       origin: `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}`,
       base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
       version: BUILD,
-      /* Fences alone authenticate a machine but enroll none: no machine door. */
       doors: ["hosts", "pipe"],
     }])
     core.stop()
@@ -2809,8 +2772,6 @@ describe("machine relay durable fence", () => {
   })
 })
 
-/** The Bun relay's grace under the shared suite: it runs on the relay's
- *  test clock, so its length costs no real time. */
 const BUN_SUITE_AUTH_GRACE_MS = 100
 
 runRelaySuite("bun", async () => {
@@ -2833,9 +2794,6 @@ runRelaySuite("bun", async () => {
     generation: 0,
     secretDigest: await sha256Hex("machine-c-secret-long-enough"),
   })
-  /* On a clock of its own, like every relay in this file: the suite's
-     authenticating clients never race the grace, and the one test that
-     watches a silent socket be closed advances the clock to it. */
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,

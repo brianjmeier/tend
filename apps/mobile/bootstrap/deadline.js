@@ -1,11 +1,3 @@
-/**
- * The plain-JS twin of `apps/daemon/src/runtime/deadline.ts` for the phone
- * launcher, which ships as static files and cannot import TypeScript. Same
- * contract: the work raced against a timer that is always cleared; `expired`
- * returns the deadline's answer (a value, or the aborted work itself) or
- * throws its refusal. The twin test under
- * `tooling/verification/` runs both against one behaviour table.
- */
 
 export class DeadlineExceeded extends Error {
   constructor(deadlineMs) {

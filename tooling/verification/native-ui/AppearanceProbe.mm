@@ -1,4 +1,3 @@
-// QA target only. Public UIKit/WebKit observation; no product behavior changes.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
@@ -70,7 +69,6 @@ static WKWebView *FindWebView(UIView *view) {
         if ([scene isKindOfClass:UIWindowScene.class])
             [windows addObjectsFromArray:((UIWindowScene *)scene).windows];
     }
-    // The current Tao host can use UIApplication windows without a scene delegate.
     [windows addObjectsFromArray:UIApplication.sharedApplication.windows];
     WKWebView *web = nil;
     UIWindow *window = nil;

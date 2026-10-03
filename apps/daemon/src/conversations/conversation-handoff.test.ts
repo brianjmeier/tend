@@ -29,8 +29,6 @@ const HISTORY = "/state/conversations/sess-x-0123456789ab/tend-history.md"
 const envelope = (nonce = NONCE): HandoffEnvelope => ({ nonce, history: HISTORY })
 const carried = (prefix: readonly ConversationPrefixRow[], nonce = NONCE) => ({ prefix, envelope: envelope(nonce) })
 
-/** Rows whose rendered text passes the inline budget: `count` rows of
- *  `size` characters each. */
 const longHistory = (count: number, size: number): ConversationPrefixRow[] =>
   Array.from({ length: count }, (_, index) => user(`row ${String(index).padStart(5, "0")} ${"x".repeat(size)}`))
 
@@ -64,17 +62,12 @@ describe("the portable handoff envelope", () => {
       { name: "later.png", mimeType: "image/png", sizeBytes: 9, path: "/files/b.png" },
     ]
     const message = handoffMessageOf(prefix, "and now?", envelope(), { held, attached: [1] })
-    /* The row keeps the image where it stood; the program's own bytes in
-       `detail` are never read. */
     expect(message).toContain("look\n[image image/png]")
     expect(message).toContain("[image image/jpeg, produced by the program; its bytes are not carried]")
     expect(message).not.toContain("iVBORw0KGgo")
-    /* Every kept file is named, path, name, type and size; the one riding
-       the message says so, and the envelope counts it for the echo. */
     expect(message).toContain("- shot.png (image/png, 12,345 bytes): /files/a.png\n")
     expect(message).toContain("- later.png (image/png, 9 bytes): /files/b.png (attached to this message)")
     expect(message).toContain(`Attached to this message ahead of the person's own attachments: 1 of these images [${NONCE}].`)
-    /* Without kept images the envelope names none. */
     expect(handoffMessageOf(prefix, "x", envelope(), { held: [], attached: [] })).toBe(handoffMessageOf(prefix, "x", envelope()))
   })
 
@@ -95,10 +88,8 @@ describe("the portable handoff envelope", () => {
       { kind: "text", text: "what changed?" },
       { kind: "image", mimeType: "image/jpeg" },
     ])
-    /* A message that re-attached nothing keeps every image it carries. */
     const plain = { role: "user" as const, parts: [{ kind: "text" as const, text: handoffMessageOf(prefix, "hi", envelope(), { held, attached: [] }) }, { kind: "image" as const, mimeType: "image/png" }] }
     expect(stripHandoffEnvelope(plain, carried(prefix)).parts).toEqual([{ kind: "text", text: "hi" }, { kind: "image", mimeType: "image/png" }])
-    /* Another handoff's count strips nothing. */
     expect(stripHandoffEnvelope(echo, carried(prefix, OTHER_NONCE))).toBe(echo)
   })
 
@@ -181,9 +172,6 @@ describe("a long carried history", () => {
     expect(message).toContain(HISTORY)
     expect(message).toContain("row 00399")
     expect(message).not.toContain("row 00000")
-    /* The echo is recognised by its nonce-stamped markers, not by the
-       regenerated text: a moved state directory changes the path the text
-       names, and the strip still finds the envelope. */
     expect(stripHandoffEnvelope({ role: "user", parts: [{ kind: "text", text: handoffMessageOf(prefix, "next", { nonce: NONCE, history: "/moved/tend-history.md" }) }] }, carried(prefix)).parts)
       .toEqual([{ kind: "text", text: "next" }])
     const envelopeBytes = Buffer.byteLength(message) - Buffer.byteLength("next")
@@ -266,10 +254,8 @@ describe("the note a carry ends with", () => {
     const caveat = "The 1 image you attached goes with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open."
     expect(rows[1]!.item.parts).toEqual([{ kind: "note", text: `${said} ${caveat}`, note: "system", switched: { from, to, caveats: caveat } }])
     expect(whole.at(-1)).toEqual(rows[1])
-    /* A note that says nothing past naming them carries empty caveats. */
     const plain = carriedRowsOf([user("hi")], { switched: { from: "Pi", faces: { from, to } }, to: "Claude Code" }, HISTORY).rows[1]!.item.parts[0]
     expect(plain).toEqual({ kind: "note", text: said, note: "system", switched: { from, to, caveats: "" } })
-    /* A fork's note, and a switch that named no faces, carry none. */
     expect(carriedRowsOf([user("hi")], { to: "B", held: 1 }, HISTORY).rows[1]!.item.parts[0]).not.toHaveProperty("switched")
     expect(carriedRowsOf([user("hi")], { switched: { from: "A" }, to: "B" }, HISTORY).rows[1]!.item.parts[0]).not.toHaveProperty("switched")
   })

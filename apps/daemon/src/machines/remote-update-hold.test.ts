@@ -40,8 +40,6 @@ test("a remote hold remains socket-owned through commit and releases on close", 
     })
     expect(hold.alive()).toBe(true)
     expect(readyDeadlineCleared).toBe(true)
-    /* The readiness deadline has passed, but the held body must still own the
-       fence. No wall-clock delay or numeric race is involved. */
     expireReady()
     expect(hold.alive()).toBe(true)
     expect(released).toBe(false)

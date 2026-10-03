@@ -1,10 +1,3 @@
-/**
- * Settings › Credentials (CFG-05b): one row per credential a hosted station
- * declared, grouped by host, entered or not — never shown. Only this host
- * takes a value, through the masked secret field; a remote host's rows say
- * where theirs is entered. Rendered against a fake daemon, read as a hand
- * would read it.
- */
 
 import "../../test-support/test-dom"
 

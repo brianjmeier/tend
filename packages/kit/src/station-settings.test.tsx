@@ -1,8 +1,3 @@
-/**
- * The station settings sheet (S3 lifted into the kit) and the refusal
- * banner beside it: behaviour, not pixels — a field per declared setting,
- * Save answers the daemon's shape, and the agent's press is the caller's.
- */
 
 import "../../renderer/test-support/test-dom"
 

@@ -1,5 +1,3 @@
-// asks-record.ts — the one durable file every station's asks stand in. Imports asks,
-// durable-file, private-state. Node only: never import it from a view.
 
 import { isRecord } from "./decode";
 import { loadDurableFileSync, saveDurableFileSync } from "./durable-file";
@@ -12,7 +10,6 @@ type File = { version: number; asks: Ask[] };
 
 const EMPTY: File = { version: VERSION, asks: [] };
 
-/** `$XDG_STATE_HOME/tend/asks.json` — one record, shared by every station that mounts asks. */
 export const asksPath = (environment: Readonly<Record<string, string | undefined>>): string => stateRoot(environment, "asks.json");
 
 const decode = (path: string) => (raw: unknown): File => {
@@ -24,7 +21,6 @@ const isSameAnswer = (standing: AskAnswer, offered: Pick<AskAnswer, "value" | "c
 
 export type AsksRecord = ReturnType<typeof asksRecord>;
 
-/** Every read is the file as it stands; every write re-reads first and changes one ask by id, so two stations saving cannot un-settle an answer. Synchronous: a check and its write never interleave. */
 export const asksRecord = ({ path, now }: { path: string; now: () => string }) => {
 	const decoder = { decode: decode(path), missing: () => EMPTY };
 	const read = (): File => {
@@ -54,7 +50,6 @@ export const asksRecord = ({ path, now }: { path: string; now: () => string }) =
 	};
 	return {
 		path,
-		/** Open an ask; the same id opened again answers the one that stands, unchanged. */
 		open: (ask: Omit<Ask, "askedAt" | "answer"> & Partial<Pick<Ask, "askedAt" | "answer">>): Ask => {
 			const found = standing(ask.id);
 			if (found !== null) return found;
@@ -62,29 +57,22 @@ export const asksRecord = ({ path, now }: { path: string; now: () => string }) =
 			write((asks) => [...asks, opened]);
 			return opened;
 		},
-		/** Answer an open ask, once. The same answer again is the standing one; a different one is refused with what was accepted. */
 		settle: (id: string, answer: { by: Party } & Pick<AskAnswer, "value" | "confirmed">): Ask => {
 			const standing = held(id);
 			if (standing.answer !== null && isSameAnswer(standing.answer, answer)) return standing;
 			if (standing.answer !== null) throw new Error(`Ask "${id}" was already answered: ${answerText(standing.answer)}.`);
 			return replace(id, (ask) => ({ ...ask, answer: { by: answer.by, at: now(), value: answer.value, confirmed: answer.confirmed, deliveredAt: null, deliveryError: null } }));
 		},
-		/** The asker heard the answer — or could not, and the record says why until the next try. */
 		delivered: (id: string, outcome: { at: string } | { error: string }): Ask =>
 			replace(id, (ask) => {
 				if (ask.answer === null) throw new Error(`Ask "${id}" has no answer to deliver.`);
 				return { ...ask, answer: "at" in outcome ? { ...ask.answer, deliveredAt: outcome.at, deliveryError: null } : { ...ask.answer, deliveredAt: null, deliveryError: outcome.error } };
 			}),
-		/** The ask as it stands, or null when none does. */
 		find: (id: string): Ask | null => (isAskId(id) ? standing(id) : null),
 		all: (): Ask[] => [...read().asks].sort(byAsking),
-		/** Every ask still waiting for an answer, oldest first. */
 		openAsks: (): Ask[] => read().asks.filter(isOpen).sort(byAsking),
-		/** Every ask about a subject, open or answered, oldest first. */
 		asksAbout: (ref: Pick<Ref, "kind" | "id">): Ask[] => read().asks.filter(isAbout(ref)).sort(byAsking),
-		/** Every ask a session raised, open or answered, oldest first. */
 		asksOn: (sessionId: string): Ask[] => read().asks.filter(isFromSession(sessionId)).sort(byAsking),
-		/** Every ask addressed one way — `openAsks().filter(isTo("ticket"))` said once. */
 		openTo: (kind: Party["kind"]): Ask[] => read().asks.filter(isOpen).filter(isTo(kind)).sort(byAsking),
 	};
 };

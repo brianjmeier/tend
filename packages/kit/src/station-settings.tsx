@@ -1,16 +1,3 @@
-/**
- * A station's own settings, as the surface every station draws them (S3):
- * one field per declared key — text an input, a list one entry per line, a
- * machine a choice of local and the machines this Tend knows, a switch the
- * kit's `Switch` — the settings file as a fact line for hands and agents,
- * Save, and the agent one press away when a refusal stands. The desktop
- * surface gives settings room; the phone keeps its full-screen intake.
- * Presentational: the caller owns the verbs (`onSave`, `onFix`).
- *
- * `StationRefusal` is the same sentence a station's row, page or frame
- * raises, with the hands that can answer it: an agent, or the Machines
- * section where another machine holds the station.
- */
 
 import { Fragment, useId, useState, type KeyboardEvent, type ReactNode } from "react"
 
@@ -33,7 +20,6 @@ type FieldProps<K extends SettingField["kind"]> = {
   readonly choices: readonly { readonly label: string; readonly value: string }[]
 }
 
-/** A kind drafts the value the sheet opens on, reads the value Save answers, and draws its control. */
 type FieldBehaviour<K extends SettingField["kind"]> = {
   readonly draft: (field: Extract<SettingField, { kind: K }>, value: unknown) => FieldValue
   readonly read: (field: Extract<SettingField, { kind: K }>, value: FieldValue) => unknown
@@ -103,7 +89,6 @@ const settingsDraft = (
 ): Readonly<Record<string, FieldValue>> =>
   Object.fromEntries(Object.entries(schema).map(([key, field]) => [key, draftOf(field, values[key])]))
 
-/** The answers the daemon validates: a list is its non-empty trimmed lines; a text and a machine are as typed; a switch is true or false. */
 const configuredValues = (
   schema: Readonly<Record<string, SettingField>>,
   draft: Readonly<Record<string, FieldValue>>,
@@ -132,12 +117,10 @@ export function StationSettings({
   onCancel,
   onFix,
 }: {
-  /** The station's own title; the sheet heads it "Configure …". */
   readonly title: string
   readonly schema: Readonly<Record<string, SettingField>>
   readonly values: Readonly<Record<string, unknown>>
   readonly file: string
-  /** The machines this Tend knows, as the machine field's choices. */
   readonly machines: readonly string[]
   readonly refusal?: string
   readonly saving?: boolean

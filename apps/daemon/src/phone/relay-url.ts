@@ -3,7 +3,6 @@ import { join } from "node:path"
 
 import { DEFAULT_RELAY_URL } from "./home-link"
 
-/** One relay choice for every local and remote process. */
 export const relayUrlForStateDirectory = async (
   stateDirectory: string,
   environment: Readonly<Record<string, string | undefined>> = process.env,
@@ -18,7 +17,6 @@ export const relayUrlForStateDirectory = async (
     ).trim()
     if (fromFile.length > 0) return fromFile
   } catch {
-    /* No file: use Tend's relay. */
   }
   return DEFAULT_RELAY_URL
 }

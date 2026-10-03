@@ -42,10 +42,6 @@ const ledgerPath = async (directory: string): Promise<string> => {
   return join(directory, name)
 }
 
-/** Node's own open, handed to the ledger that opens through it. `failNext`
- *  makes the directory's next syncs reject with the given errors, in order.
- *  Only that ledger sees the failure — nothing else in the process opens
- *  through it. */
 const interposedDirectorySyncs = (directory: string) => {
   let armed: readonly Error[] = []
   let failures = 0
@@ -281,8 +277,6 @@ test("remote ownership refuses a pathname replacement after validation", async (
     )
     const original = path + ".original"
     let swapped = false
-    /* The ledger's own open of its file is where the swap lands: the
-       standing file becomes a symlink to another private ledger. */
     const swapping: OwnershipFilesystem = {
       open: (async (candidate: Parameters<typeof open>[0], flags?: Parameters<typeof open>[1], mode?: Parameters<typeof open>[2]) => {
         if (String(candidate) === path && !swapped) {

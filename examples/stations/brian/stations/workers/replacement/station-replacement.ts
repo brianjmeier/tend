@@ -1,9 +1,3 @@
-// station-replacement.ts — a Worker changes the station that runs it: the
-// owner's source is copied into a draft the Worker edits, and a replacement is
-// staged behind one press of the person's (ADR 2026-09-16, agent station
-// replacement). The record of staged replacements is one durable file; the
-// press is an ordinary confirm ask to the person, so the answer reaches the Worker
-// as mail and the landing verb trusts the asks record, never the agent.
 import { dirname, join } from "node:path";
 import type { ActionProps, ActionSection, StationChangeMessage, StationLoadManifest, StationLoadReceipt, Tend } from "tend";
 
@@ -16,8 +10,6 @@ import { stateRoot } from "../lib/private-state";
 
 export { digestTree, draftDirectory, draftOf, draftsRoot, readDraft, writeDraft, type StationDraft, type StationDraftFile } from "./station-draft";
 
-/** One staged replacement: what was read, what the Worker drafted, the ask
- *  that guards it, and the receipt once it landed. */
 export type StagedReplacement = {
 	readonly askId: string;
 	readonly sessionId: string;
@@ -27,7 +19,6 @@ export type StagedReplacement = {
 	readonly expectedSourceDigest: string;
 	readonly sourceDigest: string;
 	readonly manifest: StationLoadManifest;
-	/** The commit message the Worker wrote for it; the daemon records it beside the landing (WC-08). */
 	readonly message: StationChangeMessage;
 	readonly stagedAt: string;
 	readonly landed: StationLoadReceipt | null;
@@ -43,8 +34,6 @@ const BODY_BYTES = 4096;
 export const replacementsPath = (environment: Readonly<Record<string, string | undefined>>): string =>
 	stateRoot(environment, "station-replacements.json");
 
-/* A record written before the station rename: its file name and its
-   replacements' `contextId`; read as the same record, written anew. */
 const preRenamePath = (path: string): string => join(dirname(path), "context-replacements.json");
 
 const fileOf = (path: string, value: unknown): File => {
@@ -104,15 +93,11 @@ export type StationSourceInput = { stationId: string };
 export type ReplaceStationInput = { stationId: string; directory?: string; message: StationChangeMessage };
 export type LandReplacementInput = { askId: string };
 
-/** The ask the person presses: the subject is the question, the body and the
- *  tree's numbers follow it. */
 export const replacementQuestion = (stationId: string, message: StationChangeMessage, tree: { files: number; from: string; to: string }): string => {
 	const body = message.body === undefined ? "" : `\n\n${message.body}`;
 	return `Replace station ${stationId}: ${message.subject}?${body}\n\n${tree.files} files, ${shortDigest(tree.from)} → ${shortDigest(tree.to)}; Tend builds it first and refuses a tree that does not compile.`;
 };
 
-/** The message as the daemon will accept it: a one-line subject of at most
- *  72 characters, a body of at most 4 KB, both trimmed. */
 export const commitMessageOf = (message: StationChangeMessage): StationChangeMessage => {
 	const subject = message.subject.trim();
 	if (subject.length === 0 || subject.length > SUBJECT_CHARACTERS || /[\r\n]/.test(subject)) {
@@ -125,7 +110,6 @@ export const commitMessageOf = (message: StationChangeMessage): StationChangeMes
 
 export type ReplacementActionsOptions = {
 	record: ReturnType<typeof replacementsRecord>;
-	/** The asks record and the verb that opens one to the person, as Workers mounts them. */
 	asks: {
 		find(id: string): Ask | null;
 		open(ask: Omit<Ask, "askedAt" | "answer">): Ask;
@@ -145,7 +129,6 @@ const stationIdOf = (input: { stationId: string }): string => {
 	return input.stationId;
 };
 
-/** The three verbs, for a station to mount. */
 export const replacementActions = <Region, Card>(options: ReplacementActionsOptions) => {
 	const { record } = options;
 	const askIdFor = options.askIdFor ?? (() => `ask:${crypto.randomUUID()}`);
@@ -161,7 +144,6 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const read = await tend.stations.source({ stationId, files: true });
 			const directory = draftDirectory(sessionId, stationId, options.environment);
 			await writeDraft(directory, read.files ?? []);
-			/* What last changed the station rides beside the digest (WC-08): a drafting Worker reads the change it builds on. */
 			const latest = read.latestChange === undefined ? {} : { latestChange: read.latestChange };
 			return { stationId: read.stationId, destinationName: read.destinationName, sourceDigest: read.sourceDigest, directory, files: read.manifest.files.length, ...latest };
 		},
@@ -201,7 +183,6 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const staged = await record.find(input.askId);
 			if (staged === null || staged.sessionId !== sessionId) throw new Error(`No staged replacement of yours for ask "${input.askId}".`);
 			if (staged.landed !== null) return staged.landed;
-			/* A record written before WC-08 carries no message; the daemon's refusal would blame the Worker's input. */
 			if (staged.message === undefined) throw new Error("This replacement was staged before commit messages were required; stage it again with replaceStation.");
 			confirmedAsk(options.asks, staged.askId, { again: "stage the replacement", refused: `the replacement of ${staged.stationId}`, fresh: "draft" });
 			const draft = await readDraft(staged.directory);

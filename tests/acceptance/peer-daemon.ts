@@ -1,5 +1,3 @@
-/** One owned sidecar daemon process — the second machine of a two-daemon
- *  acceptance world, reached over its Unix socket as `machineId`. */
 import { expect } from "bun:test"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
@@ -7,7 +5,6 @@ import { join, resolve } from "node:path"
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
 
 export type Owned = { stop(): Promise<void> }
-/** One owned sidecar daemon process, ready on its socket; stop asserts a clean exit. */
 export const startPeerDaemon = async (root: string, socket: string, machineId: string): Promise<Owned> => {
   const state = join(root, "state"), stations = join(root, "stations"), manifest = join(root, "artifact-manifest")
   for (const path of [state, stations]) await mkdir(path, { mode: 0o700 })

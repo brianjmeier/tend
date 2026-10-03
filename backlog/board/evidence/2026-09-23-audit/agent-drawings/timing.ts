@@ -15,7 +15,6 @@ for (const n of ["03-flowchart-decision-loop", "05-architecture-td", "13-worker-
   const b = JSON.parse(readFileSync(`${S}/${n}.json`, "utf8"))
   time(n, b, b.shapes.find((s: any) => s.kind !== "arrow").id)
 }
-// 60-node generated graph
 let src = "flowchart TD\n"
 for (let i = 1; i < 60; i++) src += `  n${i}[step ${i}] --> n${i + 1}[step ${i + 1}]\n` + (i % 4 === 0 ? `  n${i} --> n${Math.max(1, i - 3)}[step ${Math.max(1, i - 3)}]\n` : "")
 const plan = mermaidFlowchart(src, { destination: { session: "a", board: "b" }, board: { revision: 0, shapes: [] }, namespace: "big", origin: { x: 0, y: 0 } })

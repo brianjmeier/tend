@@ -1,13 +1,3 @@
-/**
- * A1–A3 of the case map in `tests/acceptance/README.md`.
- *
- * The shipped Planner and PR Reviewers sources run for real, with
- * `fixtures/services.ts` answering their `gh` and `linear` commands through
- * the examples' own command-runner dependency. What is being proved is the
- * negative: objects appear on the board and nothing else does — no session,
- * no clone, no process — until a user action asks for one, and even then only
- * after the point-read agrees.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
@@ -79,8 +69,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         return reads.gh > firstTurn.gh && reads.linear > firstTurn.linear ? true : undefined
       })
 
-      /* The objects are there, with their CI state, and the closed one is
-         not — the search only ever asked for what is open. */
       expect(region(world, "pr-reviewers").pullRequests).toEqual([
         {
           number: 101,
@@ -104,7 +92,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         }],
       }])
 
-      /* And nothing else happened at all. */
       expect(liveSessions(world)).toEqual([])
       expect(exists(statePath(world, "pr-reviewers", "github.com", "brianjmeier", "michiadas"))).toBe(false)
       expect(exists(statePath(world, "planner", "workspaces"))).toBe(false)
@@ -132,8 +119,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       })
       expect(started.id).toEqual(expect.any(String))
 
-      /* The order is the contract: read the object, prepare the workspace,
-         and only then put a session on the board. */
       const order = events(world)
         .slice(before)
         .map((event) => event.kind)
@@ -155,7 +140,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         exists(join(workspaceRoot, slots[0]!, ".git")),
       ).toBe(true)
 
-      /* Pressing Review again reuses the session instead of cloning twice. */
       const again = await expectOk(world, "actions.pr-reviewers.review", {
         number: 101,
       })

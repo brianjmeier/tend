@@ -3,9 +3,6 @@ import { cp, mkdtemp, readFile, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-// One untimed cycle of each worker against a manifest-bound copy of the current
-// tree. This is the Linux/Bun evidence that the workloads start, retire and
-// report honestly; it is not the matched macOS comparison and not a soak.
 const harness = join(import.meta.dir, "runtime-resources.ts")
 const repository = resolve(import.meta.dir, "../..")
 let scratch: string
@@ -23,7 +20,6 @@ beforeAll(async () => {
   for (const path of ["apps/daemon/src", "packages", "bun.lock", "package.json", "tsconfig.json"]) {
     await cp(join(repository, path), join(frozen, path), { recursive: true })
   }
-  // Only the already installed dependencies are shared; the source is the copy.
   await symlink(join(repository, "node_modules"), join(frozen, "node_modules"))
   manifest = join(scratch, "manifest.json")
   const head = (await run("manifest", frozen, manifest, "behavior-test")).exit

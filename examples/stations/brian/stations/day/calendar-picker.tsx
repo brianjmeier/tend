@@ -18,7 +18,6 @@ type CalendarPickerProps = {
   }
 }
 
-/** Day's calendars, a section of Day's settings (DAY-09): the connection, then every calendar it reads with a box each — a box takes effect as it is ticked. */
 export function CalendarPicker({ selected, choices, busy, error, onToggle, onRefresh, connection }: CalendarPickerProps) {
   const [authorizationUrl, setAuthorizationUrl] = useState("")
   const [redirect, setRedirect] = useState("")

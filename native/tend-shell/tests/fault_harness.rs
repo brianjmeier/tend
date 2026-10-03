@@ -1,10 +1,3 @@
-//! The fault harness for the native line (CS-07): the real `SealedLine`
-//! and `LineKeeper` against an in-process mock door that drops, stalls,
-//! keeps quiet and moves. Each case pins the typed state the launcher
-//! shows (`ConnectionState`), the error a request hears, and that no wait
-//! is unbounded. `tooling/verification/fault-harness.md` says what each
-//! case proves; the loopback Bun home in `interop.rs` is the real-socket
-//! counterpart.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::let_underscore_must_use, reason = "an integration test reports by panicking")]
 
@@ -18,8 +11,6 @@ use mock_door::{Behaviour, MockDoor};
 use tend_native::connection::line::{LineDeadlines, LineError, LineKeeper};
 use tend_native::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
 
-/// Every wait shortened so a case runs in well under a second; the
-/// ratios between them are the production ones' shape, not their size.
 fn short() -> LineDeadlines {
     LineDeadlines {
         head: Duration::from_millis(300),
@@ -33,7 +24,6 @@ fn keeper(door: &MockDoor, lines: Vec<String>) -> Arc<LineKeeper> {
     Arc::new(LineKeeper::with_policy(lines, door.fingerprint(), HeartbeatPolicy::DEFAULT, short()))
 }
 
-/// One request through the keeper's line, the body read to its end.
 async fn request(keeper: &LineKeeper, path: &str) -> Result<(u16, Vec<u8>), LineError> {
     let line = keeper.line().await?;
     let mut response = line.request("GET", path, &[], None).await?;
@@ -59,8 +49,6 @@ async fn a_dropped_socket_fails_the_request_in_flight_names_the_drop_and_the_nex
     assert_eq!(request(&keeper, "/v1/health").await.unwrap(), (200, b"/v1/health".to_vec()));
     assert_eq!(keeper.state(), ConnectionState::Connected);
 
-    /* A request whose head is pending when the socket goes is failed,
-       not parked: the pending request does not survive, and says so. */
     door.behave(Behaviour::StallHead);
     let line = keeper.line().await.unwrap();
     let pending = tokio::spawn(async move { line.request("GET", "/v1/slow", &[], None).await.map(|_| ()) });
@@ -73,8 +61,6 @@ async fn a_dropped_socket_fails_the_request_in_flight_names_the_drop_and_the_nex
     until("the line to read dead", || !futures_now(keeper.alive())).await;
     assert_eq!(keeper.state(), ConnectionState::ReconnectFailed { attempt: 1, reason: FailureReason::Transport });
 
-    /* While the door refuses, every request dials, fails, and counts:
-       the attempt is the number of dials since the line was last up. */
     for attempt in 1..=2 {
         match request(&keeper, "/v1/health").await {
             Err(LineError::Dial(_)) => {}
@@ -153,7 +139,6 @@ async fn a_door_that_never_says_welcome_is_a_deadline_failure_the_state_names_wh
     }
     assert!(started.elapsed() < Duration::from_secs(3), "the handshake deadline answered");
     assert_eq!(keeper.state(), ConnectionState::ReconnectFailed { attempt: 1, reason: FailureReason::Deadline });
-    /* The second dial says what the first found. */
     door.behave(Behaviour::Answer);
     let dialing = {
         let keeper = keeper.clone();
@@ -175,7 +160,6 @@ async fn a_door_that_moved_is_found_at_its_next_address_on_the_next_request() {
     assert_ne!(door.url(), first);
     until("the line to read dead", || !futures_now(keeper.alive())).await;
     assert_eq!(keeper.state(), ConnectionState::ReconnectFailed { attempt: 1, reason: FailureReason::Transport });
-    /* The nearest door refuses; the next one answers, on the one dial. */
     assert_eq!(request(&keeper, "/v1/health").await.unwrap().0, 200);
     assert_eq!(keeper.state(), ConnectionState::Connected);
     assert_eq!(door.hellos(), 2);
@@ -189,12 +173,7 @@ async fn a_home_that_stops_answering_pings_reads_missed_heartbeats_then_dead_at_
     let keeper = Arc::new(LineKeeper::with_policy(vec![door.url()], door.fingerprint(), policy, short()));
     assert_eq!(request(&keeper, "/v1/health").await.unwrap().0, 200);
     tokio::time::sleep(policy.dead_after() * 2).await;
-    /* The mock answers pings, but a busy scheduler can observe one tolerated
-       miss at this instant. The liveness contract is that the line remains
-       usable until the policy's third consecutive miss. */
     assert!(keeper.alive().await, "a pinged door that answers is alive despite a transient tolerated miss");
-    /* The door stops answering everything, the socket still open: every
-       ping is queued behind a stalled reader. */
     door.behave(Behaviour::StallHead);
     door.pause();
     let mut missed_seen = false;
@@ -215,7 +194,6 @@ async fn a_home_that_stops_answering_pings_reads_missed_heartbeats_then_dead_at_
     keeper.close().await;
 }
 
-/// A synchronous read of `keeper.alive()`, which takes no real await.
 fn futures_now(alive: impl std::future::Future<Output = bool>) -> bool {
     let mut alive = Box::pin(alive);
     let waker = std::task::Waker::noop();

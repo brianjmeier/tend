@@ -1,9 +1,3 @@
-/**
- * The station ⋯'s History (WC-08): the station's change log as `git log
- * --stat` reads — one row per in-place change, `date · author · subject ·
- * +a ~c −r`; a row opens to the body and the files. Presentational, in the
- * model menu's clothes; the page owns the read and the refusal.
- */
 
 import { useState } from "react"
 
@@ -11,14 +5,12 @@ import { cx, FOCUS_RING } from "../../../kit/src/index"
 import type { TendStationChange } from "../../../protocol/src/client"
 import { shortMachine } from "../sessions/names"
 
-/** Who made the change, as the row says it. */
 export const authorLabel = (author: TendStationChange["author"]): string => {
   if (author.kind === "user") return "you"
   if (author.kind === "session") return `${author.id} · ${shortMachine(author.machine)}`
   return `station ${author.id}`
 }
 
-/** `+a ~c −r`, as `git log --stat` totals a commit; `+n more` when a list was cut. */
 export const statLabel = (files: TendStationChange["files"]): string => {
   const counts = [`+${files.added.length}`, `~${files.changed.length}`, `−${files.removed.length}`]
   return files.omitted === 0 ? counts.join(" ") : `${counts.join(" ")} +${files.omitted} more`
@@ -34,7 +26,6 @@ const FILE_MARK = { added: "+", changed: "~", removed: "−" } as const
 export function StationHistoryMenu({
   changes,
 }: {
-  /** Null until the daemon has answered. */
   readonly changes: readonly TendStationChange[] | null
 }) {
   const [open, setOpen] = useState<string | null>(null)

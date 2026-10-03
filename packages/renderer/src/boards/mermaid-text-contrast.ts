@@ -1,10 +1,3 @@
-/**
- * Mermaid sometimes paints a label or an outline over a backing that hides
- * it even though the theme's variables pass contrast checks. Inspect the
- * drawing Mermaid actually laid out and adjust only paint that does not
- * read on its backing. The rules apply to every diagram without knowing
- * its type.
- */
 
 import { AA_CONTRAST, compositeOver, contrastRatio, parseCssColor, type DiagramTheme } from "../../../kit/src/board-diagram-theme"
 
@@ -13,7 +6,6 @@ const opacityOf = (value: string): number => {
   return trimmed.endsWith("%") ? Number.parseFloat(trimmed) / 100 : Number(trimmed)
 }
 
-/** Return the fill of `element`, including its fill and group opacity. */
 const fillOf = (element: Element, root: SVGSVGElement): ReturnType<typeof parseCssColor> => {
   const style = getComputedStyle(element)
   const fill = parseCssColor(style.fill)
@@ -25,9 +17,6 @@ const fillOf = (element: Element, root: SVGSVGElement): ReturnType<typeof parseC
   return { ...fill, a: Math.max(0, Math.min(1, opacity)) }
 }
 
-/** The last composited fill at a point in screen coordinates, starting at the
- * diagram paper. SVG geometry supplies its own transforms and painted shape;
- * a transparent path contributes nothing. */
 const backingAt = (
   target: Element,
   point: DOMPoint,
@@ -50,9 +39,6 @@ const backingAt = (
   return backing
 }
 
-/** Improve contrast only where Mermaid's own rendered fills make a label
- * unreadable. The result remains SVG; the normal cleaner still strips links,
- * scripts and unsafe CSS after this pass. */
 export const keepMermaidTextReadable = (svg: SVGSVGElement, theme: DiagramTheme): void => {
   const paper = theme.themeVariables.mainBkg ?? theme.themeVariables.primaryColor ?? "#ffffff"
   const shapes = [...svg.querySelectorAll<SVGGeometryElement>("rect,path,circle,ellipse,polygon")]
@@ -68,8 +54,6 @@ export const keepMermaidTextReadable = (svg: SVGSVGElement, theme: DiagramTheme)
   }
 }
 
-/** Keep painted outlines distinct from the colour directly beneath them.
- *  This applies to every SVG geometry, whatever diagram produced it. */
 export const keepMermaidStrokesReadable = (svg: SVGSVGElement, theme: DiagramTheme): void => {
   const paper = theme.themeVariables.mainBkg ?? theme.themeVariables.primaryColor ?? "#ffffff"
   const shapes = [...svg.querySelectorAll<SVGGeometryElement>("rect,path,circle,ellipse,polygon,line,polyline")]

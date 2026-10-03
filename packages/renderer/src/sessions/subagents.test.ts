@@ -67,7 +67,6 @@ describe("a session's background workers off the roster", () => {
       ["first reviewer", "gone", "gone", "c9"],
       ["the SIGTERM spike", "returned", "returned", "c3"],
     ])
-    /* Nothing of the join key reaches the printed facts. */
     expect(rows[0]?.name).not.toContain("c9")
   })
 

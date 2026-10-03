@@ -2,8 +2,6 @@ import { expect, test } from "bun:test"
 import { createHash, generateKeyPairSync, sign } from "node:crypto"
 import { admitManifest, buildManifest, compareVersions, minisignPublicKey, updaterAsset, UPDATER_KEYS, verifyMinisign, type Manifest, type UpdaterKey } from "./updater"
 
-/* Vectors from minisign-verify's documentation (MIT, © 2019-2025 Frank
-   Denis): the same key signing "test" in legacy and prehashed mode. */
 const PUBLIC_KEY_LINE = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
 const LEGACY = `untrusted comment: signature from minisign secret key
 RWQf6LRCGA9i59SLOFxz6NxvASXDJeRtuZykwQepbDEGt87ig1BNpWaVWuNrm73YiIiJbq71Wi+dP9eKL8OC351vwIasSSbXxwA=
@@ -34,8 +32,6 @@ test("version precedence: prereleases order numerically and a release outranks i
   expect(compareVersions("0.0.1-alpha.36", "0.0.1-alpha.36")).toBe(0)
 })
 
-/* A throwaway key signing the way tauri does, so the manifest builder can be
-   proven end to end without a release. */
 function signer() {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519")
   const raw = Buffer.from(publicKey.export({ format: "jwk" }).x!, "base64url")

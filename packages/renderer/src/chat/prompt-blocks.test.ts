@@ -2,10 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import { splitPromptBlocks, withPromptBlock } from "./prompt-blocks"
 
-/**
- * Blocks ride after the words, each under a `[tend …]` header after a blank
- * line; the renderer takes them back apart in order.
- */
 
 describe("splitPromptBlocks", () => {
   test("plain words carry no block", () => {

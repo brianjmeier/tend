@@ -1,6 +1,3 @@
-// A pure meeting-start decision. The caller persists the returned state with
-// Day's store and applies requestAfkOn through Day's AFK action. No timer here
-// can close AFK: only Back can do that.
 
 import type { Instant } from "../time"
 import { calendarFreshness, eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./occurrence"
@@ -18,7 +15,6 @@ export type MeetingPromptAction =
   | { kind: "skip"; key: string }
   | { kind: "back" }
   | { kind: "take-over-now"; key?: string }
-  /** Only a live timer may send this; an ordinary tick after reconnect may not. */
   | { kind: "expire"; key: string; expiresAt: Instant }
 
 export type MeetingPromptInput = {
@@ -48,8 +44,6 @@ export const stepMeetingPrompt = (previous: MeetingPromptState, input: MeetingPr
   let refused = previous.refused
   let pending = previous.pending
   const standing = eligibleMeetings(input.occurrences, input.selectedCalendarIds, refused)
-  // Presses are observed before the live timer. A cached countdown found after
-  // reconnect cannot count as consent merely because its wall time has passed.
   if (action.kind === "skip") {
     if (!standing.some((meeting) => occurrenceKeyOf(meeting) === action.key)) throw new Error("That meeting is no longer on a selected calendar.")
     refused = withKey(refused, action.key)
@@ -68,8 +62,6 @@ export const stepMeetingPrompt = (previous: MeetingPromptState, input: MeetingPr
 
   if (input.afkOn || action.kind === "back") return { state: { consumed, refused }, prompt: null }
 
-  // A cancellation, changed eligibility, or move while the prompt is open
-  // withdraws its cached consent. The identity stays consumed for this start.
   const cached = pending
   const current = cached === undefined ? undefined : meetings.find((meeting) => occurrenceKeyOf(meeting) === cached.key && meeting.start === cached.meetingStart && now < meeting.end)
   if (pending !== undefined && current === undefined) pending = undefined

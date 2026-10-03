@@ -1,13 +1,6 @@
-# The Tend relay on Cloudflare Workers — the free home for it: one Durable
-# Object (SQLite-backed, as the Free plan requires) holds every home's socket
-# through the Hibernation API. `bunx wrangler deploy` once; the hostname is
-# the account's unfriendly `tend-relay.<account>.workers.dev`.
 name = "tend-relay"
 main = "worker.ts"
 compatibility_date = "2026-08-01"
-# A phone that hangs up must reach the home as an abort: the client's
-# disconnect becomes `request.signal`, and that signal follows the request
-# into the Durable Object.
 compatibility_flags = ["enable_request_signal", "request_signal_passthrough"]
 
 [[durable_objects.bindings]]

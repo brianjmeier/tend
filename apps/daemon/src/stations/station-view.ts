@@ -1,24 +1,3 @@
-/**
- * How a station's own React view becomes something the renderer can import.
- *
- * A station may ship `tend.view.tsx` beside `tend.station.ts` and own its
- * region's interior. It is bundled here — browser-target, one module — and
- * served over the daemon socket per fingerprint; the renderer imports it inside
- * an error boundary and falls back to the default view when it throws.
- *
- * React, `tend/ui`, and the lucide icons that design system uses are
- * **external**, in the same idiom `station-module.ts` externalises `effect`
- * and `tend`: the plugin synthesizes each specifier as a module that reads the
- * renderer's own namespace off a global symbol. That is what makes the
- * renderer's React THE React — a second copy would have its own hooks
- * dispatcher and every hook in the view would throw — and it is why there is
- * no import map: a blob module cannot resolve a bare specifier, and an inline
- * import map would cost the webview `script-src 'unsafe-inline'`.
- *
- * The names each specifier provides live in `station-view-surface.ts`, read
- * from there rather than restated, with `packages/renderer/src/stations/tend-view-runtime.test.ts`
- * refusing drift between the table and every real renderer namespace.
- */
 
 import { builtinModules } from "node:module"
 import { basename, dirname, relative, resolve, sep } from "node:path"
@@ -64,8 +43,6 @@ const stationViewModules = new Map(
   ]),
 )
 
-/** What `describeViewBuildFailure` prepends — the fence's chain budget
- *  subtracts it so the whole recorded line survives `clampDetail`. */
 const VIEW_BUILD_FAILURE_PREFIX = "station view build failed: "
 
 const escapePattern = (value: string): string =>
@@ -78,27 +55,9 @@ const externalSpecifierPattern = specifierAlternation(
   Object.keys(STATION_VIEW_MODULES),
 )
 
-/**
- * The view-world fence. A station directory is one tree compiled for two
- * worlds, and nothing marks which files belong to which — so the fence is
- * inferred from what the code does: a view may import local modules and the
- * served vocabulary, but the graph it reaches may not touch `node:` (Bun's
- * browser target would silently stub it — `homedir()` compiles to a function
- * returning "/") or the daemon SDK. The refusal names the import chain,
- * because the offending import is usually hops away from the view and
- * invisible from it.
- *
- * The sentence is built for where it lands: a recorded view failure keeps
- * its first line, `MAXIMUM_DETAIL_LENGTH` characters (`clampDetail`,
- * `loop-host.ts`), so the chain is shortened from the middle to fit one
- * line under that bound less this module's own failure prefix. Separators
- * are plain ASCII — Bun re-encodes non-ASCII in resolver errors.
- */
 const modulePathKey = (path: string): string =>
   path.replace(/\.(?:ts|tsx|js|jsx)$/, "")
 
-/* The served table claims its members before the fence sees them, so the
-   builtin list needs no carve-outs. */
 const bareBuiltinSpecifierPattern = specifierAlternation(
   builtinModules.filter((specifier) => !specifier.startsWith("node:")),
 )
@@ -118,8 +77,6 @@ const viewImportChain = (
   while (modules[0] !== entry) {
     const parent = parents.get(modules[0] ?? "")
     if (parent === undefined) {
-      /* No recorded parent and not the entry file itself: a hop the
-         recorder never saw (an aliased import, say) — show the gap. */
       if (basename(paths.get(modules[0] ?? "") ?? "") !== basename(viewPath)) {
         missingParent = true
         modules.unshift(entry)
@@ -162,9 +119,6 @@ const viewWorldFencePlugin = (viewPath: string): Bun.BunPlugin => ({
   setup(build) {
     const parents = new Map<string, string>()
     const paths = new Map([[modulePathKey(viewPath), viewPath]])
-    /* `onResolve` hands over one hop; the chain needs them all. This
-       recorder claims nothing (always defers) and remembers parent edges
-       so a refusal can walk back to the entry. */
     build.onResolve({ filter: /.*/ }, ({ path, importer }) => {
       if (importer !== "") {
         paths.set(modulePathKey(importer), importer)
@@ -221,8 +175,6 @@ export const stationViewBuildPlugin: Bun.BunPlugin = {
   },
 }
 
-/** The user's component layer: `@ui/…` resolves into the shared ui roots —
- *  real files, bundled into the view like its own local modules. */
 export const sharedUiResolvePlugin = (
   probeRoots: readonly string[],
 ): Bun.BunPlugin => ({
@@ -237,12 +189,6 @@ export const sharedUiResolvePlugin = (
   },
 })
 
-/**
- * Bundles one station view into browser JavaScript, or rejects with what the
- * bundler actually said. Bun names the file, the line and the symbol — a view
- * importing a name `tend/ui` does not export reads that off the failure rather
- * than off a blank region.
- */
 export const buildStationViewModule = async (
   viewPath: string,
   captured?: { readonly plugin: Bun.BunPlugin; readonly tsconfig: string; readonly styleCandidates: readonly StyleCandidateFile[] },

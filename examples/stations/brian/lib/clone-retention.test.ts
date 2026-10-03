@@ -1,8 +1,3 @@
-/**
- * The reason a clone is kept, as the row prints it (R7): a fragment beside
- * the controller's sentence, and the way back from a sentence alone — the
- * roster recorded sentences before there were fragments.
- */
 
 import { describe, expect, test } from "bun:test";
 

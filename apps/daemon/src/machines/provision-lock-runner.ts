@@ -1,11 +1,7 @@
-/** Module-owned command admission through one exact provision holder. */
 
 import type { ProvisionGateFileDescriptor } from "./provision-lock-command"
 import { ASSERT_EXACT_EMPTY_PROVISION_GATE } from "./provision-gate-seal"
 
-/* Commands hold the stable gate shared through payload exit. The holder's
- * exclusive cleanup therefore cannot remove ownership before admitted work
- * drains, and queued work re-proves the complete holder after locking. */
 export const runTransactionCommand = (
   gateFileDescriptor: ProvisionGateFileDescriptor,
 ): string => `

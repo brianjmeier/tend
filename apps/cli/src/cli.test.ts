@@ -35,7 +35,6 @@ import { testClock } from "../../../packages/protocol/src/test-clock"
 
 type Call = { path: string; method: string; body: unknown }
 
-/* Entries as the daemon gives them: name, description, input — no kind. */
 const CATALOGUE = {
   tools: [
     { name: "draw", description: "Draw to a station's region.", input: { type: "object" } },
@@ -106,8 +105,6 @@ const SNAPSHOT = {
   ],
 }
 
-/** The shell's patience, run out by hand: a timer is due only when a test
- *  says so. */
 const manualTimers = () => {
   const pending = new Set<() => void>()
   let armed = Promise.withResolvers<void>()
@@ -126,7 +123,6 @@ const manualTimers = () => {
   }
 }
 
-/** The instant every shell in this suite reads. */
 const CLI_NOW = 1_000_000_000_000
 
 const world = (answers: Record<string, unknown> = {}) => {
@@ -301,7 +297,6 @@ describe("the commands", () => {
       { id: "sess-1" },
       { role: "frontline", goal: "Fix it", invocationId: "inv-2" },
     ])
-    /* Verb-or-read is the catalogue's own source: no round trip to ask. */
     expect(it.rpcCalls().filter((call) => call.path.endsWith("/tools"))).toHaveLength(0)
   })
 
@@ -369,7 +364,6 @@ describe("the commands", () => {
     expect(await runTendCli(["board"], board.io)).toBe(EXIT_OK)
     const printed = JSON.parse(board.stdout())
     expect(printed.revision).toBe(3)
-    /* The whiteboards ride the raw snapshot, geometry whole. */
     expect(printed.stations[0].sessions[0].conversation.boards.plan.shapes[0].text).toBe("parser")
 
     const sessions = world()
@@ -468,7 +462,6 @@ describe("the board snapshot off a live stream", () => {
     envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
     envelope(1, { type: "status", status: "ready" }),
   ].map((line) => utf8.encode(`${line}\n`))
-  /** A board as large as a real one: far past one 64 KiB block. */
   const LARGE = {
     ...SNAPSHOT,
     stations: [
@@ -482,8 +475,6 @@ describe("the board snapshot off a live stream", () => {
       },
     ],
   }
-  /** The daemon's stream: greeting, then `frames`, then — unlike a test
-   *  body — it stays open, as the live one does. */
   const liveStream = (frames: Uint8Array[]) => {
     const queued = [...greeting, ...frames]
     const drained = Promise.withResolvers<void>()
@@ -578,7 +569,6 @@ describe("diagnose", () => {
     return root
   }
   const TRACES = { records: [{ v: 1, kind: "rpc" }, { v: 1, kind: "rpc" }], bytes: 40, capacity: 2048, byteLimit: 1, dropped: {} }
-  /** The world's fetch, reached through a socket that lives in a temp dir. */
   const withSocket = (it: ReturnType<typeof world>, socketPath: string, reachable = true): CliIo => ({
     ...it.io,
     env: { TEND_SOCKET: socketPath },
@@ -696,9 +686,7 @@ describe("the person's drafts, from a session's shell", () => {
     const drafted = await call("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "note", at: { x: 9, y: 9 } }, body: "UNSENT WORDS" })
     const draftId = (JSON.parse(drafted.out) as { comment: string }).comment
 
-    /* The person's own shell sees the draft on the board. */
     expect((await shell(["board"])).out).toContain("UNSENT WORDS")
-    /* A session's shell never does — on any read it has. */
     for (const argv of [["board"], ["sessions"], ["comments", "--state", "all"], ["comments", "review"]]) {
       const answer = await shell(argv, TOKEN)
       expect(answer.status).toBe(EXIT_OK)
@@ -706,7 +694,6 @@ describe("the person's drafts, from a session's shell", () => {
       expect(answer.out).not.toContain(draftId)
     }
     expect((await shell(["board"], TOKEN)).out).toContain("sent words")
-    /* Nor can it reach one by id: the draft answers as nothing. */
     const reached = await shell(["reply", "review", draftId, "hello"], TOKEN)
     expect(reached.status).toBe(EXIT_REFUSED)
     expect(reached.err).toBe(`tend: The board "review" holds no comment "${draftId}".\n`)
@@ -715,10 +702,6 @@ describe("the person's drafts, from a session's shell", () => {
   })
 })
 
-/* Every agent tool call is one cold `tend` process, so what its module graph
-   loads is paid per call. The `effect` barrel alone costs ~150 ms of that
-   (it evaluates every module Effect ships, fast-check included); the CLI's
-   graph reaches Effect only through named subpaths. */
 test("the tend command's module graph never loads the effect barrel", async () => {
   const importers: string[] = [], reached = new Set<string>()
   const built = await Bun.build({

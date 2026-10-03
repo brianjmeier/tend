@@ -4,7 +4,6 @@ import { Database } from "bun:sqlite"
 import { deliveryFiles, type DeliveryFiles } from "./lib/delivery/state"
 import type { CoordinatorState } from "./types"
 
-/** One author's JSON state; SQLite holds exclusion but no workflow records. */
 export const coordinatorState = (path: string, files: DeliveryFiles = deliveryFiles) => {
   let tail: Promise<unknown> = Promise.resolve()
   const read = async (): Promise<CoordinatorState> => {

@@ -1,4 +1,3 @@
-/** Exact crash-visible filesystem operations for active artifact generations. */
 
 import type { SshCommandResult } from "./machine-ssh"
 import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
@@ -46,7 +45,6 @@ export const decodeActiveGenerationIdentity = (
   }
 }
 
-/** Shared read-only validator for one exact generation directory. */
 export const EXACT_GENERATION_IDENTITY = `
 generation_identity() {
 generation=$1
@@ -87,7 +85,6 @@ printf '%s %s %s %s\n' "$runtime_digest" "$runtime_bytes" "$bundle_digest" "$bun
 }
 `
 
-/** Read and hash one exact active generation without normalizing or mutating it. */
 export const READ_ACTIVE_GENERATION_IDENTITY = `
 set -eu
 set -f
@@ -268,11 +265,6 @@ rmdir -- "$previous"
 sync -f "$(dirname "$previous")"
 `
 
-/**
- * Restore one exact predecessor after its candidate service has been stopped.
- * Arguments bind both generations so a lost response can adopt only a known
- * fresh, parked, restored, partially cleaned, or already-clean topology.
- */
 export const RESTORE_PREVIOUS_ACTIVE_GENERATION = `
 set -eu
 set -f

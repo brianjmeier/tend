@@ -1,39 +1,3 @@
-/**
- * A deterministic pi: speaks `--mode rpc` JSONL on stdin/stdout exactly far
- * enough for Tend's conversation machinery to be tested without a model or
- * a network. It mirrors the M0 fixture tape — a thinking fold, a scripted
- * edit whose result carries `details.diff`, one confirm dialog — and keeps
- * a real session file so kill-and-revive tests can prove resume.
- *
- * Argv (mirrors pi's): `--mode rpc --session <path>` — the session file is
- * open-or-create, entries append on every message. `--old` makes it play a
- * pi from before `get_entries`/`agent_settled` existed, for probe tests.
- *
- * Scripted prompts (each cue is read from the message's last line, so
- * history a message carries ahead of the person's words scripts nothing;
- * an answer that echoes echoes the whole message):
- *   - a message containing "ask me"  → an extension_ui_request confirm
- *     blocks the turn until extension_ui_response arrives, then settles
- *     saying which verdict it heard.
- *   - "choose"  → a select whose options end in pi's own freeform sentinel;
- *     the sentinel back means an input follows, as pi-ask-user does it.
- *   - "write"   → an input; "whisper" → an input wearing Tend's secret
- *     envelope as its placeholder. Each settles quoting the words.
- *   - a message containing "edit"    → the scripted edit tool runs first.
- *   - a message containing "codemode" → a codemode script runs two nested
- *     tool calls (`parentToolCallId`), as pi 1.0 runs MCP tools.
- *   - anything else                  → thinking + a streamed text answer.
- *   - a message containing "sleep"   → the turn never settles (abort tests).
- *   - a message containing "retool"  → a system message changes the tools
- *     and a prompt section before the person's words, as pi 1.0 records
- *     a loadout change; the session's first request declares the whole
- *     prompt as its own system message, as pi 1.0 always does.
- *
- * A taken prompt, steer or follow-up answers how it was taken, as pi 0.99+
- * does: `started`, `queued` behind the running turn, or `handled` by an
- * extension. `--old` answers a bare success.
- */
-
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
 
@@ -47,17 +11,13 @@ const readFlag = (name: string): string | undefined => {
 const initialSessionFile = readFlag("--session")
 const oldPi = argv.includes("--old")
 const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
-/* A compaction that finishes when the test says so: once this file exists. */
 const compactRelease = readFlag("--compact-release")
-/* A start held until the test says so: stdin is not read before this file exists. */
 const startRelease = readFlag("--start-release")
 if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
 }
 let sessionFile = initialSessionFile
-
-/* ————— the session file: JSONL entries, id/parentId like pi's ————— */
 
 let entryCounter = 0
 const entryId = (): string =>
@@ -74,9 +34,6 @@ type Entry =
       tokensBefore: number
       timestamp: string
     }
-  /* pi's other lines — the id-less `session` header, `model_change`,
-     `thinking_level_change`, `session_info` — ride along so an imported
-     real session file loads whole; only messages and compactions speak. */
   | {
       id?: string
       parentId?: string | null
@@ -102,8 +59,6 @@ const appendMessage = (message: Json): void => {
     message,
   }
   entries.push(entry)
-  /* Synchronous, append-only: the record must be durable BEFORE any event
-     that announces it — a test may kill this child on agent_settled. */
   appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
 }
 const appendCompaction = (): void => {
@@ -126,8 +81,6 @@ const appendCompaction = (): void => {
 }
 await loadSession()
 
-/* ————— output ————— */
-
 const emit = (payload: Json): void => {
   process.stdout.write(`${JSON.stringify(payload)}\n`)
 }
@@ -140,8 +93,6 @@ const respond = (command: Json, body: Json): void => {
   })
 }
 
-/* ————— the tape ————— */
-
 const EDIT_ARGS = {
   path: "apps/daemon/src/sessions/session-host.ts",
   edits: [{ oldText: "const token = mintToken()", newText: "const token = mintToken()\nrecordSpawn(token)" }],
@@ -152,10 +103,8 @@ const EDIT_DETAILS = {
 }
 
 let streaming = false
-/** The dialog standing, and the assistant blocks it settles in front of. */
 let pendingDialog: { id: string; method: "confirm" | "select" | "input"; blocks: Json[] } | null = null
 let confirmCounter = 0
-/** pi-ask-user's own sentinel option: choosing it asks for words next. */
 const FREEFORM = "\u270f\ufe0f Type custom response..."
 const SECRET_PLACEHOLDER = JSON.stringify({ tend: { kind: "secret", open: "https://example.test/sign-in" } })
 const settleSaying = (blocks: Json[], text: string): void => {
@@ -199,8 +148,6 @@ const appendSystem = (message: Json): void => {
   emit({ type: "message_start", message: stamped })
   emit({ type: "message_end", message: stamped })
 }
-/** What pi records ahead of a request's words: the prompt's declaration
- *  once per session, then whatever changed it. */
 const declarePrompt = (message: string): void => {
   if (oldPi) return
   if (!entries.some(entry => entry.type === "message" && entry.message.role === "system")) appendSystem(LEADING_SYSTEM)
@@ -224,8 +171,6 @@ const settle = (assistant: Json): void => {
 }
 
 const playTurn = (message: string): void => {
-  /* Cues are read from the message's last line: history a message carries
-     ahead of the person's words scripts nothing. The echo is the whole message. */
   const cue = message.split("\n").at(-1) ?? ""
   streaming = true
   emit({ type: "agent_start" })
@@ -241,7 +186,6 @@ const playTurn = (message: string): void => {
   if (cue.includes("edit")) {
     blocks.push({ type: "toolCall", id: "call_fake_1", name: "edit", arguments: EDIT_ARGS })
     emit({ type: "tool_execution_start", toolCallId: "call_fake_1", toolName: "edit", args: EDIT_ARGS })
-    /* partialResult is CUMULATIVE — the client must replace, never append. */
     emit({
       type: "tool_execution_update",
       toolCallId: "call_fake_1",
@@ -299,8 +243,6 @@ const playTurn = (message: string): void => {
   }
 
   if (cue.includes("narrate")) {
-    /* The agent's own hand on its card: a setStatus line on the `hand` key
-       (any other key is an extension's fact and never reaches the glance). */
     emit({
       type: "extension_ui_request",
       id: `fake-status-${(confirmCounter += 1)}`,
@@ -310,10 +252,9 @@ const playTurn = (message: string): void => {
     })
   }
 
-  if (cue.includes("sleep")) return /* never settles; abort or kill ends it */
+  if (cue.includes("sleep")) return
 
   if (cue.includes("die")) {
-    /* A crash mid-turn: no settle, no goodbye, exit 3. */
     process.stderr.write("fake-pi: dying on request\n")
     process.exit(3)
   }
@@ -329,7 +270,7 @@ const playTurn = (message: string): void => {
       message: "fake-pi asks exactly once.",
       timeout: 30000,
     })
-    return /* the turn finishes when extension_ui_response arrives */
+    return
   }
   if (cue.includes("choose")) {
     const id = `fake-select-${(confirmCounter += 1)}`
@@ -362,13 +303,10 @@ const playTurn = (message: string): void => {
   })
 }
 
-/* ————— commands ————— */
-
 const handle = (command: Json): void => {
   const type = String(command.type ?? "")
   switch (type) {
     case "prompt": {
-      // An extension can compact while handling input, outside the compact RPC.
       if (String(command.message).startsWith("extension compact:")) {
         taken(command, "handled")
         emit({ type: "compaction_start", reason: "manual" })
@@ -409,14 +347,12 @@ const handle = (command: Json): void => {
       return
     }
     case "extension_ui_response": {
-      /* fire-and-forget from the client; resolves the blocked dialog */
       if (pendingDialog === null || command.id !== pendingDialog.id) return
       const { method, blocks } = pendingDialog
       pendingDialog = null
       if (command.cancelled === true) return settleSaying(blocks, "(cancelled)")
       if (method === "confirm") return settleSaying(blocks, `You said ${command.confirmed === true ? "yes" : "no"}.`)
       if (method === "select" && command.value === FREEFORM) {
-        /* pi-ask-user's freeform: the sentinel chosen, an input follows for the words. */
         const id = `fake-input-${(confirmCounter += 1)}`
         pendingDialog = { id, method: "input", blocks }
         emit({ type: "extension_ui_request", id, method: "input", title: "Your own words", placeholder: "Type here" })
@@ -520,9 +456,6 @@ const handle = (command: Json): void => {
       return
     }
     case "get_session_stats":
-      /* The station grows with the session, as pi's does: one percent per
-         entry on file, so a reading taken after a turn differs from the
-         one taken at spawn. */
       respond(command, {
         success: true,
         data: {
@@ -556,8 +489,6 @@ const handle = (command: Json): void => {
       })
       return
     case "set_model": {
-      /* Stateful, so a reapply is observable — and a scripted refusal, so a
-         spawn wearing a model the agent does not have is testable. */
       const modelId = String(command.modelId ?? "")
       if (modelId === "refused") {
         respond(command, { success: false, error: "no such model: refused" })
@@ -581,8 +512,6 @@ const handle = (command: Json): void => {
       respond(command, { success: true })
       return
     case "compact": {
-      /* As pi does: the compaction announces itself, rewrites the context,
-         announces its end, and only then answers the command. */
       emit({ type: "compaction_start", reason: "manual" })
       const finish = (): void => {
         appendCompaction()
@@ -606,8 +535,6 @@ const handle = (command: Json): void => {
       respond(command, { success: false, error: `unknown command: ${type}` })
   }
 }
-
-/* ————— stdin: the same LF-only discipline pi keeps ————— */
 
 const decoder = new TextDecoder()
 let buffered = ""

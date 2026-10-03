@@ -1,29 +1,3 @@
-/**
- * The board as this person left it.
- *
- * Three facts belong to whoever is looking, not to the state document: which
- * stations they closed into their title bar, what order they dragged a
- * region's cards into, and the width their hand pinned a column to. None of
- * it is anything the daemon should know — a closed station still receives
- * every snapshot, and an order or a width is a preference about drawing,
- * not about the work — so all of it lives in the renderer's own storage,
- * and nothing about it ever rides the wire.
- *
- * One document, read once and written back whole. Where it is kept is a
- * PORT: the shell installs a file on disk (`board-store.ts`, the app's own
- * data directory — a document WebKit cannot evict), and with nothing
- * installed — the browser harness, a test — the document sits in
- * localStorage under one key. The cached snapshot is what the board obeys:
- * a change lands on it first and always, and only then is the document
- * offered to storage — so a store that refuses costs this person the next
- * launch and never the click they just made.
- *
- * Nothing here listens to another window. `subscribeBoardPreferences` hears
- * this window's own writes, which is what `useSyncExternalStore` needs;
- * a second window would learn of the first's writes at its next launch.
- * `reloadBoardPreferences` re-reads the document, which is how the tests
- * start from a known one.
- */
 
 import type { BoardRef, DetachedSubject, WindowFrame } from "./own-window"
 import { sameDetachedSubject } from "./own-window"
@@ -37,94 +11,40 @@ import {
 
 const BOARD_KEY = "tend.board"
 
-/* The document's key from the canvas era. Read once when the board key holds
-   nothing, so a rename does not cost anyone their collapsed stations or card
-   orders; the next write lands under the board key and the old document is
-   left behind. */
 const LEGACY_CANVAS_KEY = "tend.canvas"
 
 export type BoardPreferences = {
-  /** Stations closed into their title bar. */
   readonly collapsedStationIds: ReadonlySet<string>
-  /** Per station: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
-  /** The appearance this board last stood in. The settings document is the
-   *  source of truth; this is the renderer's memory of what it last showed,
-   *  so the first paint of the next launch is already the right ramp instead
-   *  of a dark flash waiting for the shell to answer. */
   readonly appearance?: "light" | "dark"
-  /** The scale this person's hand set the whole canvas to (⌘+/⌘−) —
-   *  absent at 1. A drawing preference like a column width, so it lives
-   *  here and never rides the wire. */
   readonly zoom?: number
-  /** The rail — the folded collection beside a staged session — put away,
-   *  so the stage takes the whole width. Absent is shown. A drawing
-   *  preference like the zoom: the daemon never hears about it. */
   readonly railFolded?: true
-  /** The workers deck over the composer — the children folded to their one
-   *  counted line. Absent is open. A standing drawing preference like the
-   *  rail's: it holds across conversations, and the daemon never hears it. */
   readonly workersFolded?: true
-  /** The chat's column width, in px, beside a whiteboard — where the hand
-   *  left the separator (the phone's split). Absent is the default split. */
   readonly chatColumn?: number
-  /** The width the hand pinned the sidebar to, in px — absent at the
-   *  drawn 244. A drawing preference like a column's width, so it lives
-   *  here and never rides the wire. */
   readonly sidebarWidth?: number
-  /** The order this person dragged their stations into — the station
-   *  ids, the ones it names first. Absent is the daemon's listing
-   *  order. A drawing preference like a column's width, so it lives
-   *  here and never rides the wire. */
   readonly stationOrder?: readonly string[]
-  /** The sheet's share of its pane along the divider's axis (h4) — where
-   *  the hand left the divider, 0–1. Absent is the drawn split. */
   readonly sheetShare?: number
-  /** How the collection is drawn: one split tree of tiles and tabs. A fresh
-   *  workspace is one derived tab group; everything persisted here is a
-   *  shape the hand built by moving tabs. A drawing preference like the
-   *  rest: the daemon never hears about views (docs/views.md). */
   readonly workspace?: WorkspacePreferences
-  /** The one thing on the stage when the board was left: a session, or a
-   *  station's own desk. Absent is the Board whole. Restored only once a
-   *  snapshot says the place still exists. */
   readonly focus?: BoardFocus
-  /** The windows carried out of the main one — a station tab, a worker's
-   *  board — with where each stood. Reopened at boot once a snapshot says
-   *  the subject still exists. Absent is none. */
   readonly detached?: readonly DetachedWindowMemory[]
-  /** Sessions whose board workspace is put away in the main window. The
-   *  drawings and any detached renderer stand untouched; the app-bar pen
-   *  opens the same workspace again. */
   readonly closedBoardSessionIds: ReadonlySet<string>
 }
 
-/** One detached window as the board remembers it. */
 export type DetachedWindowMemory = {
   readonly subject: DetachedSubject
   readonly frame: WindowFrame
 }
 
-/** What stood on the stage: a session opened from a station, or a desk key
- *  a region opened on its own. Both name the station; only one a session. */
 export type BoardFocus =
   | { readonly stationId: string; readonly sessionId: string; readonly desk?: undefined }
   | { readonly stationId: string; readonly desk: string; readonly sessionId?: undefined }
 
-/** The workspace slice: the split tree, and which station stands current. */
 export type WorkspacePreferences = {
-  /** The split tree (`workspace-layout`). Absent is the empty workspace:
-   *  no tiles yet, every station waiting in the picker. */
   readonly tree?: WorkspaceTree
-  /** The saved Home (ledger 51 b): the tree the Home item restores, set by
-   *  ⌘K 'Save layout as Home'. Absent is none — Home is one empty pane. */
   readonly home?: WorkspaceTree
-  /** The station that stands current across the whole workspace — the
-   *  active tile is whichever tile holds it. Null until a choice lands. */
   readonly active: string | null
 }
 
-/** A workspace that was never touched: no tiles, nothing current. */
 export const DEFAULT_WORKSPACE: WorkspacePreferences = {
   active: null,
 }
@@ -135,8 +55,6 @@ const EMPTY: BoardPreferences = {
   closedBoardSessionIds: new Set(),
 }
 
-/* Resolved per call: the test DOM installs `window` after this module loads,
-   and a webview may refuse storage entirely. */
 const storage = (): Storage | null => {
   try {
     const own = (globalThis as { localStorage?: Storage }).localStorage
@@ -150,16 +68,11 @@ const storage = (): Storage | null => {
   }
 }
 
-/** Where the document is kept. `read` answers what storage holds — null for
- *  nothing — and `write` offers the whole document; a store that cannot keep
- *  it swallows the refusal, the snapshot already stands. */
 export interface BoardStorePort {
   readonly read: () => string | null
   readonly write: (document: string) => void
 }
 
-/* The document as the browser keeps it: one key, with the canvas-era key
-   read once when the board key holds nothing. */
 const localStorageStore = (): BoardStorePort | null => {
   const store = storage()
   if (store === null) return null
@@ -169,8 +82,6 @@ const localStorageStore = (): BoardStorePort | null => {
   }
 }
 
-/** The document the browser's storage holds, for a shell that is about to
- *  keep it elsewhere: null when it holds none. */
 export const legacyStoredDocument = (): string | null => {
   try {
     return localStorageStore()?.read() ?? null
@@ -181,8 +92,6 @@ export const legacyStoredDocument = (): string | null => {
 
 let installedStore: BoardStorePort | undefined
 
-/** Installs the shell's store, or clears it back to the browser's when
- *  called with nothing. Either way the document is read again. */
 export const installBoardStorePort = (port?: BoardStorePort): void => {
   installedStore = port
   reloadBoardPreferences()
@@ -191,21 +100,11 @@ export const installBoardStorePort = (port?: BoardStorePort): void => {
 const currentStore = (): BoardStorePort | null =>
   installedStore ?? localStorageStore()
 
-/* Whatever was written, read the way a draw is read: take what matches the
-   shape, ignore the rest, never crash on it. */
 const stringsIn = (value: unknown): readonly string[] =>
   Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === "string")
     : []
 
-/* The v1 workspace slice (the modes prototype): a mode, a strip order, an
-   active tab, and a pinned grid. Read once, written back as a tree with
-   the next write — and the old keys are gone from the document from then
-   on. What v1 never persisted (tabs mode's full tab list, a grid's
-   unpinned stations) cannot be rebuilt here — the renderer's coverage law
-   admits whatever the tree lacks, which lands the same shapes: tabs mode
-   gathers everything into its one tile, a migrated grid's row of pinned
-   tiles takes the rest as tabs of the first. */
 const migrateWorkspaceV1 = (value: {
   readonly mode?: unknown
   readonly tabOrder?: unknown
@@ -249,12 +148,9 @@ const migrateWorkspaceV1 = (value: {
         : pinned[0]!,
     }
   }
-  /* Board mode carried no tree at all. */
   return activeTab === null ? undefined : { active: activeTab }
 }
 
-/* The workspace slice, read the same way: a tree only when it parses, and
-   a slice at all only when the document holds one. */
 const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { mode, tree, active, home } = value as {
@@ -273,22 +169,15 @@ const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
   return { ...(parsed === undefined ? {} : { tree: parsed }), ...(saved === undefined ? {} : { home: saved }), active: current }
 }
 
-/* A slice back at every default is no preference at all — it writes as
-   nothing, the way an empty order does. */
 const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
   workspace.tree === undefined && workspace.active === null && workspace.home === undefined
 
-/* A browser that stored its board before the station rename wrote
-   `contextId` and the window kind "context"; both still read as the station
-   they name, and the next write stores the station spellings. */
 const stationIdIn = (value: object): string | undefined => {
   const { stationId, contextId } = value as { readonly stationId?: unknown; readonly contextId?: unknown }
   const id = stationId ?? contextId
   return typeof id === "string" && id !== "" ? id : undefined
 }
 
-/* The stage as it was left, read the same way: a session or a desk, on a
-   named station, or nothing at all. */
 const focusIn = (value: unknown): BoardFocus | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { sessionId, desk } = value as {
@@ -351,8 +240,6 @@ const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
     const refs = boardRefsIn(boards)
     return refs.length === 0 ? undefined : { kind: "boards", id, boards: refs }
   }
-  /* The shape before a window held several boards: one board, its window
-     named after it. One that named no board cannot be placed — dropped. */
   if (kind === "board" && typeof sessionId === "string" && sessionId !== "") {
     return typeof boardId === "string" && boardId !== ""
       ? { kind: "boards", id: `${sessionId}.${boardId}`, boards: [{ sessionId, boardId }] }
@@ -361,8 +248,6 @@ const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
   return undefined
 }
 
-/* Each remembered window must carry a subject and a frame; a malformed
-   entry is dropped alone, never the list. */
 const detachedIn = (value: unknown): readonly DetachedWindowMemory[] => {
   if (!Array.isArray(value)) return []
   const memories: DetachedWindowMemory[] = []
@@ -418,7 +303,6 @@ const load = (): BoardPreferences => {
       readonly focus?: unknown
       readonly detached?: unknown
       readonly closedBoardSessions?: unknown
-      /** The short-lived per-board shape before the app-bar toggle. */
       readonly hiddenBoards?: unknown
     }
   const detachedWindows = detachedIn(detached)
@@ -504,11 +388,9 @@ const serialize = (preferences: BoardPreferences): string =>
 let snapshot: BoardPreferences | null = null
 const listeners = new Set<() => void>()
 
-/** The board preferences as they stand. Stable between writes. */
 export const readBoardPreferences = (): BoardPreferences =>
   (snapshot ??= load())
 
-/** Re-reads the document — how a test starts from a known one. */
 export const reloadBoardPreferences = (): void => {
   snapshot = load()
   for (const listener of listeners) listener()
@@ -523,9 +405,6 @@ export const subscribeBoardPreferences = (
   }
 }
 
-/* The one write path. The change reaches the snapshot before storage is even
-   asked, so a refusal to remember is never a refusal to act; a change that
-   changes nothing touches neither. */
 const commit = (
   change: (current: BoardPreferences) => BoardPreferences,
 ): void => {
@@ -538,16 +417,11 @@ const commit = (
     try {
       store.write(serialize(next))
     } catch {
-      /* Remembered for this run, forgotten by the next one. */
     }
   }
   for (const listener of listeners) listener()
 }
 
-/* Whether a remembered order already stands the way this one asks for, key
-   for key. An empty order means "no order at all", so it matches only a
-   document that remembered none — the same rule for a region's cards and for
-   the stations themselves. */
 const orderStands = (
   standing: readonly string[] | undefined,
   keys: readonly string[],
@@ -582,7 +456,6 @@ export const setStationCardOrder = (
     return { ...current, cardOrders }
   })
 
-/** The order the hand put the stations in; an empty list forgets it. */
 export const setStationOrder = (ids: readonly string[]): void =>
   commit((current) => {
     if (orderStands(current.stationOrder, ids)) return current
@@ -593,13 +466,11 @@ export const setStationOrder = (ids: readonly string[]): void =>
     return { ...current, stationOrder: [...ids] }
   })
 
-/** Remembers the appearance the board is standing in. */
 export const rememberAppearance = (appearance: "light" | "dark"): void =>
   commit((current) =>
     current.appearance === appearance ? current : { ...current, appearance },
   )
 
-/** The bounds a canvas scale must stand inside to be remembered. */
 export const BOARD_ZOOM_BOUNDS = { minimum: 0.5, maximum: 2 } as const
 
 const zoomStands = (zoom: number): boolean =>
@@ -607,7 +478,6 @@ const zoomStands = (zoom: number): boolean =>
   zoom >= BOARD_ZOOM_BOUNDS.minimum &&
   zoom <= BOARD_ZOOM_BOUNDS.maximum
 
-/** The scale the person set the canvas to; 1 forgets it. */
 export const setBoardZoom = (zoom: number): void =>
   commit((current) => {
     if (!zoomStands(zoom)) return current
@@ -619,12 +489,10 @@ export const setBoardZoom = (zoom: number): void =>
     return current.zoom === zoom ? current : { ...current, zoom }
   })
 
-/** The chat column's bounds beside a whiteboard, in px. */
 export const CHAT_COLUMN_BOUNDS = { minimum: 360, maximum: 1600 } as const
 const chatColumnStands = (width: number): boolean =>
   Number.isFinite(width) && width >= CHAT_COLUMN_BOUNDS.minimum && width <= CHAT_COLUMN_BOUNDS.maximum
 
-/** Where the hand left the separator; `null` returns to the default split. */
 export const setChatColumn = (width: number | null): void =>
   commit((current) => {
     if (width === null) {
@@ -637,13 +505,10 @@ export const setChatColumn = (width: number | null): void =>
     return current.chatColumn === rounded ? current : { ...current, chatColumn: rounded }
   })
 
-/** The sidebar's bounds, in px: narrower than this is the rail's job (the
- *  divider snaps to it), wider is a column nobody asked for. */
 export const SIDEBAR_BOUNDS = { minimum: 180, maximum: 420 } as const
 const sidebarWidthStands = (width: number): boolean =>
   Number.isFinite(width) && width >= SIDEBAR_BOUNDS.minimum && width <= SIDEBAR_BOUNDS.maximum
 
-/** Where the hand left the sidebar's edge; `null` returns to the drawn 244. */
 export const setSidebarWidth = (width: number | null): void =>
   commit((current) => {
     if (width === null) {
@@ -658,8 +523,6 @@ export const setSidebarWidth = (width: number | null): void =>
 
 const sheetShareStands = (share: number): boolean => Number.isFinite(share) && share > 0 && share <= 1
 
-/** Where the hand left the sheet's divider, as the sheet's share of the
- *  pane; `null` returns to the drawn split. */
 export const setSheetShare = (share: number | null): void =>
   commit((current) => {
     if (share === null) {
@@ -672,7 +535,6 @@ export const setSheetShare = (share: number | null): void =>
     return current.sheetShare === rounded ? current : { ...current, sheetShare: rounded }
   })
 
-/** Fold the rail away or bring it back. Shown is absence, never `false`. */
 export const setRailFolded = (folded: boolean): void =>
   commit((current) => {
     if (folded) {
@@ -683,9 +545,6 @@ export const setRailFolded = (folded: boolean): void =>
     return rest
   })
 
-/** Fold the workers deck away or bring it back. Shown is absence, never
- *  `false` — the rail's rule, and every open pane hears the change through
- *  `subscribeBoardPreferences` rather than waiting for its next mount. */
 export const setWorkersFolded = (folded: boolean): void =>
   commit((current) => {
     if (folded) {
@@ -696,10 +555,6 @@ export const setWorkersFolded = (folded: boolean): void =>
     return rest
   })
 
-/* The workspace writers all speak through one change to the slice, so the
-   slice's own no-op rule — nothing changed, nothing written — lives once.
-   The tree's laws return their input reference when an edit changes
-   nothing, so reference identity is the whole no-op check. */
 const commitWorkspace = (
   change: (current: WorkspacePreferences) => WorkspacePreferences,
 ): void =>
@@ -715,8 +570,6 @@ const commitWorkspace = (
     return { ...current, workspace: next }
   })
 
-/** The saved Home: the tree ⌘K 'Save layout as Home' keeps for the Home
- *  item; null forgets it. */
 export const setHomeLayout = (home: WorkspaceTree | null): void =>
   commitWorkspace((current) => {
     if (home === null) {
@@ -727,8 +580,6 @@ export const setHomeLayout = (home: WorkspaceTree | null): void =>
     return { ...current, home }
   })
 
-/** The split tree the workspace stands in; null hands it back to the
- *  derived tab group. */
 export const setWorkspaceTree = (tree: WorkspaceTree | null): void =>
   commitWorkspace((current) => {
     if (tree === null) {
@@ -739,8 +590,6 @@ export const setWorkspaceTree = (tree: WorkspaceTree | null): void =>
     return current.tree === tree ? current : { ...current, tree }
   })
 
-/** The station that stands current across the workspace; null forgets the
- *  choice. */
 export const setWorkspaceActiveStation = (stationId: string | null): void =>
   commitWorkspace((current) =>
     current.active === stationId ? current : { ...current, active: stationId },
@@ -757,7 +606,6 @@ const focusStands = (
       standing.sessionId === next.sessionId &&
       standing.desk === next.desk
 
-/** What stands on the stage; null is the Board whole. */
 export const setBoardFocus = (focus: BoardFocus | null): void =>
   commit((current) => {
     if (focusStands(current.focus, focus)) return current
@@ -774,7 +622,6 @@ export const setBoardFocus = (focus: BoardFocus | null): void =>
     }
   })
 
-/** A window carried out: remembered with its frame, one entry per subject. */
 export const rememberDetachedWindow = (memory: DetachedWindowMemory): void =>
   commit((current) => ({
     ...current,
@@ -786,7 +633,6 @@ export const rememberDetachedWindow = (memory: DetachedWindowMemory): void =>
     ],
   }))
 
-/** A window of boards told what it holds now — its frame stays. */
 export const updateDetachedBoards = (id: string, boards: readonly BoardRef[]): void =>
   commit((current) => ({
     ...current,
@@ -797,7 +643,6 @@ export const updateDetachedBoards = (id: string, boards: readonly BoardRef[]): v
     ),
   }))
 
-/** Puts one session's board workspace away in the main window. */
 export const closeBoardWorkspace = (sessionId: string): void =>
   commit((current) => {
     if (current.closedBoardSessionIds.has(sessionId)) return current
@@ -806,7 +651,6 @@ export const closeBoardWorkspace = (sessionId: string): void =>
     return { ...current, closedBoardSessionIds }
   })
 
-/** Opens one session's board workspace in the main window. */
 export const openBoardWorkspace = (sessionId: string): void =>
   commit((current) => {
     if (!current.closedBoardSessionIds.has(sessionId)) return current
@@ -815,8 +659,6 @@ export const openBoardWorkspace = (sessionId: string): void =>
     return { ...current, closedBoardSessionIds }
   })
 
-/** A window closed, or its subject gone: forgotten. A window of boards is
- *  named by its handle alone. */
 export const forgetDetachedWindow = (subject: DetachedSubject): void =>
   commit((current) => {
     const kept = (current.detached ?? []).filter(
@@ -827,17 +669,11 @@ export const forgetDetachedWindow = (subject: DetachedSubject): void =>
     return kept.length === 0 ? rest : { ...rest, detached: kept }
   })
 
-/* Without a session list, every session tab the tree holds counts as live. */
 const sessionIdsIn = (tree: WorkspaceTree | undefined, id: string): readonly string[] =>
   [...(tree === undefined ? [] : treeTabs(tree)), id].flatMap((tab) =>
     tab.startsWith("s:") || tab.startsWith("t:") ? [tab.slice(2)] : [],
   )
 
-/**
- * Forgets the stations that are no longer on the board. A preference is
- * about something the person is looking at; a station they deleted last
- * month should not keep a slot in the document forever.
- */
 export const pruneBoardPreferences = (
   liveStationIds: readonly string[],
   liveSessionIds?: readonly string[],
@@ -865,9 +701,6 @@ export const pruneBoardPreferences = (
               liveSessions.has(id),
             ),
           )
-    /* A tab stays while the board holds what it names (shell/tab-id):
-       a session or a station; the fixed pages always. Sessions are pruned
-       only once the caller has named the live ones. */
     const tabLive = (id: string): boolean =>
       tabIsLive(id, {
         stationIds: live,
@@ -920,11 +753,6 @@ export const pruneBoardPreferences = (
     }
   })
 
-/**
- * Paints the remembered appearance onto the document before anything else
- * renders. The settings the shell serves still decide — this only stops the
- * first frame of a launch from being the wrong ramp while the shell is asked.
- */
 export const applyRememberedAppearance = (): void => {
   const remembered = readBoardPreferences().appearance
   if (remembered !== undefined) {

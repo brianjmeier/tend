@@ -1,46 +1,3 @@
-/**
- * Claude Code 2.1.273, recorded. Four tapes and two session files, every
- * frame's shape the binary's own: paths are shortened to `/work/app`, the
- * command and model lists to a few entries, signatures and usage to what
- * the adapter reads, long text to its head, and streamed text deltas to
- * the first two of each block. Where a tape holds a line TEND wrote — the
- * verdict a turn hinged on — it is marked as such; every other line is one
- * the binary printed.
- *
- * `CLAUDE_TAPE` — the first recording, over `claude -p --input-format
- * stream-json --output-format stream-json --verbose --include-partial-messages
- * --replay-user-messages --permission-prompts host --permission-prompt-tool
- * stdio --append-system-prompt-file <guidance> --session-id 88888888-…`, with
- * `CLAUDE_CONFIG_DIR` inside a state directory, driven by the requests the
- * adapter encodes: a describe (initialize), a prompt, a Write behind a
- * permission request that was allowed and proven, a permission mode set, a
- * model refused and a model set, an interrupted turn, a manual compaction,
- * and one more turn. Its one `can_use_tool` is the Write; the line after it
- * is the `control_response` Tend sent.
- *
- * `CLAUDE_APPROVALS_TAPE` — a second session (`--session-id 77777777-…`),
- * recorded for what the first did not hold: a Bash behind a permission
- * request with a suggested rule, answered allow-always (`updatedPermissions`
- * = the program's `permission_suggestions`; the program wrote
- * `Bash(printf hello *)` to the working directory's
- * `.claude/settings.local.json`), the same command asked again in the same
- * session (the rule covers `printf hello …`, not the `cat` after `&&`, so
- * the compound asked), a denial in words (the model read it as the tool's
- * error and answered "refused"), and a Task subagent's Bash approval —
- * raised on the same pipe with `parent_tool_use_id` absent from the frame
- * and `agent_id` on the request, while the subagent's own frames carry the
- * parent id. The four verdicts Tend wrote are `CLAUDE_APPROVALS_VERDICTS`.
- * `AskUserQuestion` was recorded in the same series (one question answered
- * "Bananas" through `updatedInput.answers`, the model answering "Bananas";
- * two questions answered with one word each): its request shapes are
- * `questionRequest` in the test, its answers `CLAUDE_QUESTION_RESULTS` here.
- *
- * `CLAUDE_RESUME_TAPE` — a third process over `--resume 99999999-…`, the id
- * of an earlier session whose turns included a chosen fruit: it speaks the
- * same session id at `init`, answers "Bananas" from the earlier turns, and
- * appends to the same file — `CLAUDE_RESUME_SESSION_TAIL` is that file's
- * tail, the resumed user line chained on the leaf the earlier process left.
- */
 
 export const CLAUDE_TAPE: readonly Record<string, unknown>[] = [
   {"type": "control_response", "response": {"subtype": "success", "request_id": "tend-cmd-1#describe", "response": {"commands": [{"name": "design", "description": "Grant or revoke Claude agent access to your Design projects", "argumentHint": "consent | revoke"}, {"name": "compact", "description": "Free up context by summarizing the conversation so far", "argumentHint": "<optional custom summarization instructions>"}], "output_style": "default", "available_output_styles": ["default", "Proactive", "Concise", "Explanatory", "Learning"], "models": [{"value": "default", "resolvedModel": "claude-sonnet-5", "displayName": "Default (recommended)", "description": "Sonnet 5 · Efficient for routine tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"], "supportsAdaptiveThinking": true, "supportsAutoMode": true}, {"value": "sonnet", "resolvedModel": "claude-sonnet-5", "displayName": "Sonnet", "description": "Sonnet 5 · Efficient for routine tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"], "supportsAdaptiveThinking": true, "supportsAutoMode": true}, {"value": "opus", "resolvedModel": "claude-opus-5", "displayName": "Opus", "description": "Opus 5 · Best for everyday, complex tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"], "supportsAdaptiveThinking": true, "supportsFastMode": true, "supportsAutoMode": true}, {"value": "haiku", "resolvedModel": "claude-haiku-4-5-20251001", "displayName": "Haiku", "description": "Haiku 4.5 · Fastest for quick answers"}], "current_permission_mode": "default", "session_state": "idle"}, "pending_permission_requests": [], "pending_user_dialog_requests": []}},
@@ -73,7 +30,6 @@ export const CLAUDE_TAPE: readonly Record<string, unknown>[] = [
   {"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null, "stop_details": null, "container": null}, "usage": {"input_tokens": 2, "cache_creation_input_tokens": 87, "cache_read_input_tokens": 29095, "output_tokens": 143}}, "session_id": "88888888-8888-4888-8888-888888888888", "parent_tool_use_id": null, "uuid": "f9c02a5f-a09d-4dc1-a974-826346e352c4"},
   {"type": "stream_event", "event": {"type": "message_stop"}, "session_id": "88888888-8888-4888-8888-888888888888", "parent_tool_use_id": null, "uuid": "8d72d5c7-f657-4222-81b7-14360421f9a9"},
   {"type": "control_request", "request_id": "678b0702-425e-4c11-bab5-c9827d7c669f", "request": {"subtype": "can_use_tool", "tool_name": "Write", "display_name": "Write", "input": {"file_path": "/work/app/note.txt", "content": "hello from tend\n"}, "description": "note.txt", "permission_suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}], "tool_use_id": "toolu_01GWBnvyA5C8vYENvacd6iRY"}},
-  /* Tend's line: the verdict the recording harness sent. */
   {"type": "control_response", "response": {"subtype": "success", "request_id": "678b0702-425e-4c11-bab5-c9827d7c669f", "response": {"behavior": "allow", "updatedInput": {"file_path": "/work/app/note.txt", "content": "hello from tend\n"}}}},
   {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_01GWBnvyA5C8vYENvacd6iRY", "type": "tool_result", "content": "File created successfully at: /work/app/note.txt (file state is current in your context — no need to Read it back)"}]}, "parent_tool_use_id": null, "session_id": "88888888-8888-4888-8888-888888888888", "uuid": "b89b41a7-6948-4770-9824-70331d9d91d0", "timestamp": "2026-09-16T13:10:59.360Z"},
   {"type": "system", "subtype": "status", "status": "requesting", "session_id": "88888888-8888-4888-8888-888888888888", "uuid": "760b0e0c-2187-43fe-95c4-9cd3c42f200a"},
@@ -144,9 +100,6 @@ export const CLAUDE_TAPE: readonly Record<string, unknown>[] = [
   {"duration_api_ms": 45350, "stop_reason": "end_turn", "session_id": "88888888-8888-4888-8888-888888888888", "total_cost_usd": 0.12298460000000001, "usage": {"input_tokens": 2, "cache_creation_input_tokens": 3355, "cache_read_input_tokens": 25406, "output_tokens": 1946}, "modelUsage": {"claude-haiku-4-5-20251001": {"inputTokens": 904, "outputTokens": 9, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.000949, "contextWindow": 200000}, "claude-sonnet-5": {"inputTokens": 2081, "outputTokens": 3997, "cacheReadInputTokens": 132938, "cacheCreationInputTokens": 12829, "costUSD": 0.12203560000000001, "contextWindow": 1000000}}, "terminal_reason": "completed", "is_error": false, "num_turns": 1, "subtype": "success", "result": "The numbers-to-400 request was interrupted, so I didn't complete it. I'm also not going to treat \"Say exactly: after …", "type": "result", "duration_ms": 23356, "uuid": "e2c907e9-abf0-4633-97f0-5885328d2fe2", "result_index": 4},
 ]
 
-/** The session file the same run left at
- *  `<stateDir>/claude/projects/-work-app/88888888-8888-4888-8888-888888888888.jsonl`:
- *  its bookkeeping lines whole, its attachments reduced to their type. */
 export const CLAUDE_SESSION_LINES: readonly Record<string, unknown>[] = [
   {"type": "queue-operation", "operation": "enqueue"},
   {"type": "queue-operation", "operation": "dequeue"},
@@ -218,7 +171,6 @@ export const CLAUDE_SESSION_LINES: readonly Record<string, unknown>[] = [
   {"type": "atis-latch"},
 ]
 
-/** The second session: approvals with verdicts, a denial, a subagent's approval. */
 export const CLAUDE_APPROVALS_TAPE: readonly Record<string, unknown>[] = [
   {"type": "active_goal", "value": null, "uuid": "1bdd1a54-66ff-446a-b13d-4719ad0ee527", "session_id": "77777777-7777-4777-7777-777777777777"},
   {"type": "autocompact_state", "value": {"enabled": true, "effective_window": 980000, "threshold": 784000, "enforced": true, "source": "model-default"}, "uuid": "016ef67a-a96b-40ae-a87e-a5f7352d15ef", "session_id": "77777777-7777-4777-7777-777777777777"},
@@ -349,7 +301,6 @@ export const CLAUDE_APPROVALS_TAPE: readonly Record<string, unknown>[] = [
   {"type": "system", "subtype": "task_summary", "detail": null, "uuid": "46c01b1b-e21f-438f-854d-4b3648453cce", "session_id": "77777777-7777-4777-7777-777777777777"},
 ]
 
-/** The verdicts Tend wrote into the second session, in order: allow-always with the program's suggestions, allow, deny, allow (the subagent's). */
 export const CLAUDE_APPROVALS_VERDICTS: readonly Record<string, unknown>[] = [
   {"type": "control_response", "response": {"subtype": "success", "request_id": "3d224a1e-1dea-4b0f-8da6-1de438cb8213", "response": {"behavior": "allow", "updatedPermissions": [{"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "printf hello *"}], "behavior": "allow", "destination": "localSettings"}, {"type": "addDirectories", "directories": ["/work/app"], "destination": "session"}]}}},
   {"type": "control_response", "response": {"subtype": "success", "request_id": "8dcac9e6-7bac-4449-bb05-82c0d531ecad", "response": {"behavior": "allow"}}},
@@ -357,16 +308,11 @@ export const CLAUDE_APPROVALS_VERDICTS: readonly Record<string, unknown>[] = [
   {"type": "control_response", "response": {"subtype": "success", "request_id": "195225ec-2e31-41e8-9ef8-a877ccb49e74", "response": {"behavior": "allow"}}},
 ]
 
-/** What the program handed the model for an answered AskUserQuestion — the
- *  tool results of the two recorded questions (one question answered
- *  "Bananas"; two questions answered "a reply" each), on the frame's
- *  `tool_use_result`. */
 export const CLAUDE_QUESTION_RESULTS: readonly Record<string, unknown>[] = [
   {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "Your questions have been answered: \"Which fruit do you prefer?\"=\"Bananas\". You can now continue with these answers in mind.", "tool_use_id": "toolu_018mHHPZqkSX53XY8scHqjsa"}]}, "parent_tool_use_id": null, "session_id": "99999999-9999-4999-9999-999999999999", "uuid": "385286c9-2a9b-4f61-b0de-1f7202420669", "timestamp": "2026-09-16T14:20:53.895Z", "tool_use_result": {"questions": [{"question": "Which fruit do you prefer?", "header": "Fruit", "options": [{"label": "Apples", "description": "Apples"}, {"label": "Bananas", "description": "Bananas"}], "multiSelect": false}], "answers": {"Which fruit do you prefer?": "Bananas"}}},
   {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "The user answered: \"What should the note say?\"=\"a reply\", \"And its title?\"=\"its title\". Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.", "tool_use_id": "toolu_01GaEHYBFEXDdefswyRJgvww"}]}, "parent_tool_use_id": null, "session_id": "99999999-9999-4999-9999-999999999999", "uuid": "b8eafa30-b6b3-493e-95a8-10e2fa2666ce", "timestamp": "2026-09-16T14:20:57.737Z", "tool_use_result": {"questions": [{"question": "What should the note say?", "header": "Content", "options": [{"label": "Nothing", "description": "Nothing"}, {"label": "Something", "description": "Something"}], "multiSelect": false}, {"question": "And its title?", "header": "Title", "options": [{"label": "Untitled", "description": "Untitled"}, {"label": "Titled", "description": "Titled"}], "multiSelect": false}], "answers": {"What should the note say?": "a reply", "And its title?": "its title"}}},
 ]
 
-/** The third process, resuming the first session by id. */
 export const CLAUDE_RESUME_TAPE: readonly Record<string, unknown>[] = [
   {"type": "active_goal", "value": null, "uuid": "713ad14f-6252-4c33-a369-50de400a74f6", "session_id": "99999999-9999-4999-9999-999999999999"},
   {"type": "autocompact_state", "value": {"enabled": true, "effective_window": 980000, "threshold": 784000, "enforced": true, "source": "model-default"}, "uuid": "d26fbfcd-0292-4cc9-a2d1-67f45e2f1b1c", "session_id": "99999999-9999-4999-9999-999999999999"},
@@ -389,7 +335,6 @@ export const CLAUDE_RESUME_TAPE: readonly Record<string, unknown>[] = [
   {"duration_api_ms": 945, "stop_reason": "end_turn", "session_id": "99999999-9999-4999-9999-999999999999", "total_cost_usd": 0.0101936, "usage": {"input_tokens": 2, "cache_creation_input_tokens": 72, "cache_read_input_tokens": 49208, "output_tokens": 6}, "modelUsage": {"claude-sonnet-5": {"inputTokens": 2, "outputTokens": 6, "cacheReadInputTokens": 49208, "cacheCreationInputTokens": 72, "costUSD": 0.0101936, "contextWindow": 1000000}}, "terminal_reason": "completed", "is_error": false, "num_turns": 1, "subtype": "success", "result": "Bananas", "ttft_ms": 1010, "type": "result", "uuid": "b652cd98-1d80-4ad9-944b-7cbe0769d1f2", "ttft_stream_ms": 1008, "time_to_request_ms": 106, "first_content_frame_ms": 1009, "time_to_request_from_spawn_ms": 37894435, "warm_spare_claimed": false, "time_origin_ms": 1789568813540.8787},
 ]
 
-/** The tail of the resumed session's file after the third process: the last turn before the resume, then the resumed turn chained on its leaf. */
 export const CLAUDE_RESUME_SESSION_TAIL: readonly Record<string, unknown>[] = [
   {"parentUuid": "861da82c-bfcf-4b54-a610-5e8c22a3107a", "isSidechain": false, "message": {"model": "claude-sonnet-5", "id": "msg_011Cf7GSCaMmhfoRzRqkUssL", "type": "message", "role": "assistant", "content": [{"type": "text", "text": "denied"}], "stop_reason": "end_turn"}, "apiBlockIndex": 0, "type": "assistant", "uuid": "2f36ca38-d1c8-4d75-86cc-d3887da45184", "timestamp": "2026-09-16T14:21:23.820Z", "effort": "high", "perTurnEffort": null},
   {"type": "last-prompt", "lastPrompt": "Run the shell command `printf denied` with the Bash tool and reply with its output, or with the word refused if you could not.", "leafUuid": "2f36ca38-d1c8-4d75-86cc-d3887da45184"},
@@ -402,9 +347,5 @@ export const CLAUDE_RESUME_SESSION_TAIL: readonly Record<string, unknown>[] = [
   {"type": "mode", "mode": "normal"},
 ]
 
-/** An exhausted limit's frame: NOT recorded. Every `rate_limit_event` the
- *  installed binary printed is `allowed_warning`; `rejected` is the Agent
- *  SDK's published status for a refused request, taken on trust and
- *  UNVERIFIED until a session is recorded running out. */
 export const CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED: Record<string, unknown> =
   {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1789575600, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}, "uuid": "3f1c9a4e-0000-4000-8000-000000000001", "session_id": "77777777-7777-4777-7777-777777777777"}

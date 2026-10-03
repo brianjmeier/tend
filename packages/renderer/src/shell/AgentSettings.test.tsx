@@ -1,10 +1,3 @@
-/**
- * Settings › Agents: the daemon's policy view drawn whole and every verb on
- * it — the Tend-wide default and fallback ladder (written to every machine
- * at once), the handoff strategy, a station's override, and each host's
- * accounts with their sign-in. Rendered against a fake daemon that answers
- * each write by changing what the next read says, read as a hand would.
- */
 
 import "../../test-support/test-dom"
 

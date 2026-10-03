@@ -9,18 +9,12 @@ import type { DaySuggestion } from "./tidy-proposals";
 
 type Dispatch = RegionProps<WorkerRegion, WorkerCard>["dispatch"];
 
-/** Each kind's press and what it costs, said plainly on the row. */
 const KIND: Record<ConfirmedKind, { headline: string; icon: IconName; tone: "danger" | "muted"; consequence: string }> = {
 	fresh: { headline: "Fresh session", icon: "refresh", tone: "muted", consequence: "A new session with a blank conversation in the same checkout and folder; it reads the goal itself. This one is archived, its clone kept." },
 	archive: { headline: "Archive", icon: "archive", tone: "muted", consequence: "Archives it; a clone with local work is kept." },
 	delete: { headline: "Delete", icon: "trash", tone: "danger", consequence: "Deletes its archived record and its clone, local edits and unpushed commits included." },
 };
 
-/**
- * Day's confirmed tidy proposals (rulings 9, 10 — 2026-09-30): one row each — the Worker, what Day
- * proposes and why, and what it costs — with the press that does it and the
- * one that lets it go. Nothing here acts until Brian presses on its row.
- */
 export function DaySuggestions({ suggestions, workers, sessions, dispatch, onRefusal }: {
 	readonly suggestions: readonly DaySuggestion[];
 	readonly workers: readonly WorkerSummary[];

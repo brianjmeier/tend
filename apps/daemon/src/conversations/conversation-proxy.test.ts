@@ -10,11 +10,6 @@ const mkdtempSync = (prefix: string): string => {
   return directory
 }
 
-/**
- * The S10 stream relay: a conversation hosted by one daemon, read through
- * another. The reading daemon resolves the owner and pipes bytes whole —
- * the hello, epoch, and revisions inside are the HOSTING daemon's.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync as createTemporaryDirectory } from "node:fs"
@@ -143,8 +138,6 @@ describe("the conversation stream relay (S10)", () => {
       socketPath: readingSocket,
       writer: readingWriter,
       procedures: {},
-      /* The sidecar resolves the owner from the merged snapshot; the relay
-         itself is what this test owns. */
       conversationStreamProxy: (sessionId, scope) =>
         channel.openConversationStream(sessionId, scope),
     })
@@ -154,7 +147,6 @@ describe("the conversation stream relay (S10)", () => {
       "http://tend.local/v1/sessions/sess-nobody/conversation/stream",
       { unix: readingSocket },
     )
-    /* The relay reaches the hosting daemon, which owns the refusal. */
     expect(missing.status).toBe(404)
     await missing.arrayBuffer()
 
@@ -173,8 +165,6 @@ describe("the conversation stream relay (S10)", () => {
     }
     await reader.cancel()
 
-    /* The greeting is the HOSTING daemon's — epoch and all — and the settle
-       reconcile's authoritative snapshot crossed both sockets intact. */
     expect(received).toContain('"type":"hello"')
     expect(received).toContain('"epoch":1')
     expect(received).toContain("You said: hello from the other machine")

@@ -1,16 +1,3 @@
-// database.ts — a Worker's database, asked of the Pantry station
-// (backlog/pantry/design.md). The Worker calls `database`; Workers opens a
-// `lease` request to Pantry on its behalf and waits for the answer. Pantry
-// asks back with a `configure` request once the database is up, and Workers —
-// the clone's owner — points the clone at it through the clone's repository
-// adapter. The `database` call itself answers its own `configure` while it
-// waits, so a ready database costs one Pantry tick; the loop answers the
-// rest, renews the leases of every holder still standing, and tells a holder
-// whose answer came after its call stopped waiting. Each clone a configure
-// touches keeps its baseline in Workers' private state (lib/database-writes);
-// when its lease ends — released, archived, left, not renewed — every loop
-// pass puts the clone back until it holds, and a clone that will not go back
-// three passes running says so on its holder's card.
 
 import { join } from "node:path";
 import type { StationRequest, Tend } from "tend";
@@ -36,7 +23,6 @@ import {
 } from "./lib/pantry-protocol";
 import { settleOnce } from "./lib/request-pass";
 
-/** A session that may hold a database: where its checkout is and what it is a clone of. */
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
@@ -74,20 +60,14 @@ const holderSessionOf = (request: StationRequest): string | undefined => {
 };
 
 export const createDatabases = (deps: {
-	/** The Pantry station's id and this station's. */
 	pantry: string;
 	workers: string;
 	holderOf(sessionId: string): Promise<DatabaseHolder | null>;
-	/** Every session still standing in a checkout: their leases are renewed. */
 	liveHolders(): Promise<string[]>;
-	/** What each configure changed in a clone, kept outside it. */
 	writes: DatabaseWritesStore;
 	adapters?: readonly DatabaseAdapter[];
-	/** Where a failure nobody is waiting on is said. */
 	report?: (line: string) => void;
-	/** The pause between looks at a lease's answer. */
 	sleep: (ms: number) => Promise<void>;
-	/** The instant, in epoch milliseconds. */
 	now: () => number;
 	newId: () => string;
 	waitMs?: number;
@@ -96,7 +76,6 @@ export const createDatabases = (deps: {
 	const { sleep, now } = deps;
 	const waitMs = deps.waitMs ?? WAIT_MS;
 	const report = deps.report ?? ((line: string) => console.error(`[${deps.workers}] ${line}`));
-	/** Lease requests a `database` call is waiting on: the sweep leaves their answers to it. */
 	const active = new Set<string>();
 	let renewedAt = Number.NEGATIVE_INFINITY;
 
@@ -110,7 +89,6 @@ export const createDatabases = (deps: {
 		return adapter;
 	};
 
-	/** Point the holder's clone at the database Pantry granted, or say why not. */
 	const configureOne = async (requests: Requests, request: StationRequest): Promise<void> => {
 		if (request.from.kind !== "station" || request.from.stationId !== deps.pantry) {
 			await settleOnce(requests, request.id, { refusal: "Only the Pantry station configures a Worker's database." });
@@ -128,14 +106,12 @@ export const createDatabases = (deps: {
 		await settleOnce(requests, request.id, answer);
 	};
 
-	/** Answer the `configure` requests waiting for this station — one holder's, or all. */
 	const configure = async (requests: Requests, pending: readonly StationRequest[], only?: string): Promise<void> => {
 		const isServed = (request: StationRequest): boolean =>
 			request.kind === DATABASE_CONFIGURE && request.to === deps.workers && request.outcome.state === "pending" && (only === undefined || holderSessionOf(request) === only);
 		for (const request of pending.filter(isServed)) await configureOne(requests, request);
 	};
 
-	/** The `database` action: ask, then wait for Pantry's answer, configuring the clone meanwhile. */
 	const ask = async (requests: Requests, sessionId: string, mode: LeaseMode): Promise<DatabaseAnswer> => {
 		const holder = await deps.holderOf(sessionId);
 		if (holder === null) throw new Error("Only a Worker standing in its own checkout asks for a database.");
@@ -170,13 +146,11 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	/** The leases on these records are over: their clones go back now, or on a later pass. */
 	const ended = async (records: readonly CloneRecord[]): Promise<void> => {
 		for (const record of records.filter((candidate) => candidate.isLeased)) await deps.writes.put({ ...record, isLeased: false });
 		for (const record of records) await putBack({ ...record, isLeased: false });
 	};
 
-	/** One clone whose lease is over: back to its baseline and forgotten, or one more failure counted. */
 	const putBack = async (record: CloneRecord): Promise<void> => {
 		try {
 			if ((await cloneStateOf(record)) === "marked") await restoreDatabaseConfig(record);
@@ -191,10 +165,8 @@ export const createDatabases = (deps: {
 
 	const recordsOf = async (holder: string): Promise<CloneRecord[]> => (await deps.writes.list()).filter((record) => record.holder === holder);
 
-	/** The holder's clones put back without asking Pantry anything — Pantry's switch is off. */
 	const restore = (sessionId: string): Promise<void> => deps.writes.serial(async () => ended(await recordsOf(sessionId)));
 
-	/** Every lease this holder has, and every ask it still waits on, let go, and its clones put back. */
 	const release = (requests: Requests, sessionId: string): Promise<{ requested: true }> => deps.writes.serial(async () => {
 		try {
 			await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: sessionId } });
@@ -204,7 +176,6 @@ export const createDatabases = (deps: {
 		return { requested: true };
 	});
 
-	/** A clone configured before `renew` was asked whose lease it did not keep: that lease is over. */
 	const endUnrenewed = async (renew: StationRequest): Promise<void> => {
 		if (renew.outcome.state !== "settled") return;
 		const kept = new Set(renewedOf(renew.outcome.result).renewed);
@@ -213,7 +184,6 @@ export const createDatabases = (deps: {
 		await deps.writes.serial(async () => ended((await deps.writes.list()).filter(isLapsed)));
 	};
 
-	/** Every recorded clone, each pass: a holder that left gives its leases back; a clone gone is forgotten; one whose lease is over goes back. */
 	const sweep = async (requests: Requests): Promise<void> => {
 		const observed = new Map((await deps.writes.list()).map((record) => [record.clone, record]));
 		if (observed.size === 0) return;
@@ -234,7 +204,6 @@ export const createDatabases = (deps: {
 		});
 	};
 
-	/** The loop's part: configure what waits, give back who left, renew who stands, sweep answers nobody waits for. */
 	const tick = async (tend: { requests: Requests; sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
 		await configure(tend.requests, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
@@ -261,7 +230,6 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	/** The chip a holder's card wears: a clone that will not go back, else its place among Workers' open asks. */
 	const chips = async (asked: readonly StationRequest[]): Promise<ReadonlyMap<string, string>> => {
 		const waiting = asked.filter((request) => request.to === deps.pantry && request.kind === PANTRY_LEASE && request.outcome.state === "pending");
 		const worn = new Map<string, string>();
@@ -278,7 +246,6 @@ export const createDatabases = (deps: {
 
 export type Databases = ReturnType<typeof createDatabases>;
 
-/** `done`'s gate: the Worker's diff may not carry a local database pointing. */
 export const refuseDatabaseDrift = async (runner: ManagedCommandRunner, holder: DatabaseHolder | null, adapters: readonly DatabaseAdapter[] = DATABASE_ADAPTERS): Promise<void> => {
 	if (holder === null) return;
 	const adapter = holder.repository === undefined ? undefined : adapterFor(holder.repository, adapters);

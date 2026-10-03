@@ -1,8 +1,4 @@
 import type { KitTimers } from "tend/kit";
-/** Brian's one devbox LiteLLM metadata observer. Workers owns the managed
- * refresh; every station's Pi adapter reads the same public cache at rest.
- * The key and configured endpoint stay on the devbox and never enter the
- * cache, a Tend draw, a wire answer or a diagnostic. */
 
 import { createHash } from "node:crypto";
 import { constants, type Stats } from "node:fs";
@@ -17,8 +13,6 @@ import { assertPrivateDirectory, ensurePrivateDirectory, readPrivateJson, stateR
 export const LITELLM_CATALOG_REFRESH_MS = 60 * 60_000;
 export const LITELLM_CATALOG_ORIGIN = "https://litellm-proxy-veovcvckyq-uw.a.run.app";
 export const LITELLM_CATALOG_PATHS = ["/v1/models", "/v1/model/info"] as const;
-/** SHA-256 of the reviewed literal `apiKey: "!…"` source in Pi's config;
- * no changed command can execute even though the current file is group-writable. */
 export const LITELLM_KEY_COMMAND_SHA256 = "97edafd5ae6d573db73b3d71d482761355acbfc0ac1af78143f647f6beaa021d";
 export type CatalogFetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -38,8 +32,6 @@ const tokenRate = (value: unknown): number | undefined => {
   return Number((value * 1_000_000).toFixed(6));
 };
 
-/** Enough public Pi facts to register a route; the live extension supplies
- * the trusted provider's base URL, API and compatibility from Pi's baseline. */
 export type PublicPiCatalogModel = {
   readonly id: string;
   readonly name: string;
@@ -65,9 +57,6 @@ const templateFor = (id: string, baseline: readonly Record<string, unknown>[]): 
 const privateDirectory = (environment: NodeJS.ProcessEnv): string => stateRoot(environment, "workers", "model-catalog");
 const piDirectory = (environment: NodeJS.ProcessEnv): string => environment.PI_CODING_AGENT_DIR ?? join(environment.HOME || homedir(), ".pi", "agent");
 
-/** The credential command is only read from the owner's private Pi file.
- * The pre-open identity and the opened descriptor must agree, so replacing
- * the name between checks cannot make this watcher execute a new command. */
 export const privatePiSource = (info: Pick<Stats, "uid" | "mode" | "nlink" | "size" | "isFile" | "isDirectory" | "isSymbolicLink">, kind: "file" | "directory", uid = process.getuid?.()): boolean =>
   (uid === undefined || info.uid === uid) && (info.mode & 0o002) === 0 && !info.isSymbolicLink() &&
   (kind === "directory" ? info.isDirectory() : info.isFile() && info.nlink === 1 && info.size <= MAX_BYTES);
@@ -76,9 +65,6 @@ export const readPrivatePiModelsConfig = async (directory: string, beforeOpen?: 
   const requested = resolve(directory);
   const namedParent = await lstat(requested);
   if (!privatePiSource(namedParent, "directory")) throw unavailable();
-  /* An ancestor may be an alias (the current devbox is); use the one
-     resolved directory for all file I/O and prove the alias still points to
-     it afterwards. The direct Pi directory itself may never be a symlink. */
   const canonical = await realpath(requested);
   const parent = await lstat(canonical);
   if (!privatePiSource(parent, "directory") || parent.dev !== namedParent.dev || parent.ino !== namedParent.ino) throw unavailable();
@@ -148,7 +134,6 @@ const fetchCatalog = async (path: typeof LITELLM_CATALOG_PATHS[number], key: str
   return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
 };
 
-/** A partial metadata response never replaces a previously complete list. */
 export const publicLiteLLMModels = (configured: readonly unknown[], inventory: unknown, details: unknown): readonly PublicPiCatalogModel[] => {
   const ids = record(inventory).data;
   const metadata = record(details).data;
@@ -180,8 +165,6 @@ export const publicLiteLLMModels = (configured: readonly unknown[], inventory: u
     const known = baseline.get(id) ?? {};
     const template = templateFor(id, configuredModels);
     if (template === undefined) throw unavailable();
-    /* A new successful timestamp must prove today's input AND output price
-       for every route; static Pi rates are not evidence of current prices. */
     const input = tokenRate(own.input_cost_per_token);
     const output = tokenRate(own.output_cost_per_token);
     if (input === undefined || output === undefined) throw unavailable();
@@ -221,9 +204,6 @@ const decodeCache = (value: unknown, now: number): AgentModelCatalog => {
     selectable: now - observed <= 2 * LITELLM_CATALOG_REFRESH_MS };
 };
 
-/** A failed or interrupted refresh still spends this machine's hourly
- * credential/metadata allowance. The marker is private and contains only a
- * timestamp; it is committed before the credential command can run. */
 const decodeAttempt = (value: unknown, now: number): number | undefined => {
   if (value === undefined) return undefined;
   const attempt = record(value);
@@ -240,9 +220,7 @@ export const createLiteLLMCatalogCache = (options: {
   readonly timers: Pick<KitTimers, "setTimeout" | "clearTimeout">;
   readonly runnerFor: (tend: ManagedCommandHost) => ManagedCommandRunner;
   readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
-  /** Test seam for the directory fsync that commits the hourly attempt. */
   readonly syncAttemptDirectory?: typeof syncPrivateDirectory;
-  /** Test seam; production always pins the reviewed command above. */
   readonly commandSha256?: string;
 }) => {
   const { environment, now, fetcher } = options;
@@ -271,8 +249,6 @@ export const createLiteLLMCatalogCache = (options: {
       if (bounded.aborted || ["1", "true", "yes"].includes(String(environment.PI_OFFLINE).toLowerCase())) return;
       const previous = await lastAttempt();
       if (previous !== undefined && now() - previous < LITELLM_CATALOG_REFRESH_MS) return;
-      /* If a refresh fails or the daemon stops after this write, a new
-         activation still waits the remaining hour. Never fetch first. */
       const owned = await assertPrivateDirectory(directory, unavailable().message);
       await writePrivateJson(owned, ATTEMPT_FILE, { version: 1, attemptedAt: new Date(now()).toISOString() });
       await (options.syncAttemptDirectory ?? syncPrivateDirectory)(owned, unavailable().message);
@@ -287,7 +263,7 @@ export const createLiteLLMCatalogCache = (options: {
       if (bounded.aborted) return;
       if (bounded.aborted) return;
       await writePrivateJson(owned, CACHE_FILE, { version: LITELLM_CACHE_VERSION, updatedAt: new Date(now()).toISOString(), models });
-    } catch { /* Keep the last complete public cache. No endpoint, command or key enters diagnostics. */ }
+    } catch {  }
     finally { options.timers.clearTimeout(timeout); controller.abort(); }
   };
 
@@ -310,7 +286,7 @@ export const createLiteLLMCatalogCache = (options: {
         }
       })();
       return { result, teardown: () => controller.abort() };
-    }).catch(() => { /* A retired activation has no catalog watcher. */ });
+    }).catch(() => {  });
   };
   return { read, refresh, watch };
 };

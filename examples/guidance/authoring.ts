@@ -1,4 +1,3 @@
-/** Copy this source into a station directory and edit it as your own. */
 export default `---
 name: my-authoring
 description: My preferences when a station, view or example is written or changed in Tend.

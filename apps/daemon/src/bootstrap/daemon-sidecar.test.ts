@@ -310,19 +310,12 @@ test("a remote daemon captures its private active generation before serving", as
 })
 
 test("remote manifest startup failures happen before server publication", async () => {
-  /* The two refusals the daemon's own argument parsing makes, and one the
-     manifest capture makes. Every unsafe or malformed manifest takes that
-     one capture path — each form is refused by
-     artifact-generation-capture.test ("active manifest capture fails closed
-     on malformed or unsafe custody") — so one real daemon proves the path
-     refuses before the server is published. */
   const scenarios = [
     "missing flag",
     "relative path",
     "malformed file",
   ] as const
 
-  /* Three independent daemons, each in its own root: started together. */
   await Promise.all(scenarios.map(async (scenario) => {
     const root = await temporary.create("tend-remote-generation-refusal-")
     const stateDirectory = join(root, "state")
@@ -361,8 +354,6 @@ test("remote manifest startup failures happen before server publication", async 
     )
 
     try {
-      /* The refusal is the daemon's own exit; the test's bound is the only
-         clock on it. */
       const exitCode = await child.exited
       expect(exitCode, scenario).not.toBe(0)
       expect(await readFile(diagnosticPath, "utf8"), scenario).toContain(
@@ -487,7 +478,6 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   const clock = testClock()
   const shutdown = createDaemonShutdown({
     timers: clock.timers,
-    /* Admitted station code blocking forever: the drain never resolves. */
     stopOwners: () => new Promise<never>(() => {}),
     removeLock: async () => {
       lockCalls += 1
@@ -1055,8 +1045,6 @@ test("a fatal before bootstrap built the shutdown logs and exits 1 on its own", 
   expect(exits).toEqual([1])
 })
 
-/** Spawn the real sidecar the way the shell does: stdout and stderr on an
- *  append descriptor to `<state>/daemon.log`. */
 const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
   const stateDirectory = join(root, "state")
   const stationsDirectory = join(root, "stations")
@@ -1117,8 +1105,6 @@ export default defineStation({
 })
 `,
   )
-  /* A second station that cannot build: the discovery worker's own stderr
-     has to reach the same log. */
   const brokenDirectory = join(root, "stations", "broken")
   await mkdir(brokenDirectory, { recursive: true })
   await writeFile(join(brokenDirectory, "tend.station.ts"), "export default defineStation({ this is not a module")
@@ -1131,7 +1117,6 @@ export default defineStation({
     expect(log).toContain("Fatal unhandled rejection; draining the daemon and exiting 1.")
     expect(log).toContain("injected fatal rejection")
     expect(log).toContain("Tend daemon exiting 1.")
-    /* The drain ran: both endpoints are gone and the writer settled the draw. */
     expect(await Bun.file(daemon.socketPath).exists()).toBe(false)
     expect(await Bun.file(daemon.lockPath).exists()).toBe(false)
     const document = JSON.parse(await readFile(join(daemon.stateDirectory, STATE_DOCUMENT_FILENAME), "utf8")) as {
@@ -1168,7 +1153,6 @@ test("a corrupt state document is set aside and the daemon boots empty, with the
     expect(log).toContain(`error The state document at ${statePath} was refused and set aside as ${join(root, "state", rejected[0]!)}.`)
     expect(log).toContain(`The state document at ${statePath} is not valid JSON.`)
     expect(log).toContain("starting empty")
-    /* The empty document was committed at once, versioned by this build. */
     expect(JSON.parse(await readFile(statePath, "utf8"))).toMatchObject({ buildId: TEND_BUILD_ID, stations: [] })
   } finally {
     daemon.child.kill("SIGTERM")
@@ -1207,12 +1191,9 @@ test("a startup the daemon lock refuses leaves the state document untouched: no 
   await mkdir(join(root, "state"), { mode: 0o700 })
   await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
-  /* The unversioned document a live daemon owns: revision 42, one rung to
-     climb. Opening it would commit the migration as revision 43. */
   const legacy = `${JSON.stringify({ revision: 42, stations: [], archived: [], invocations: {}, retainedInvocations: [] }, null, 2)}\n`
   await writeFile(statePath, legacy, { mode: 0o600 })
   const lockPath = join(root, "state", "tend.sock.lock")
-  /* This test process is the live owner. */
   const lock = JSON.stringify({ version: 1, pid: process.pid, uid: process.getuid?.() ?? 0 })
   await writeFile(lockPath, lock, { mode: 0o600 })
   const daemon = spawnLoggedDaemon(root)

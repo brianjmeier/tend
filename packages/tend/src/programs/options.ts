@@ -1,7 +1,5 @@
 import { speakably } from "../refusals"
 
-/** The checks every shipped program's options get: an object with only
- *  the keys it knows, a non-empty executable, args as strings. */
 export const expectOptions = (name: string, options: unknown, keys: readonly string[]): void => {
   if (options !== undefined && (typeof options !== "object" || options === null)) speakably(`${name}(...) takes an options object.`)
   for (const key of Object.keys(options ?? {})) {

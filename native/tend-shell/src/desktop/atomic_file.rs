@@ -1,9 +1,3 @@
-//! One private atomic replacement: the bytes go whole into a temporary
-//! beside the target, created exclusively at mode 0600 (never through a
-//! symlink), synced, then renamed over the target — so a reader finds the
-//! old document or the new one and never half of either. Settings, the
-//! board preferences and the LaunchAgent plist each rolled this; a failed
-//! attempt leaves no temporary behind.
 use std::{
     fs::{self, OpenOptions},
     io::{self, Write},
@@ -26,7 +20,6 @@ fn open_exclusive(path: &Path) -> io::Result<fs::File> {
     options.mode(0o600);
     match options.open(path) {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            /* A temporary this process id left behind once; take it back. */
             fs::remove_file(path)?;
             options.open(path)
         }
@@ -34,7 +27,6 @@ fn open_exclusive(path: &Path) -> io::Result<fs::File> {
     }
 }
 
-/// Replace `path` with `bytes`, creating its parent directory as needed.
 pub fn replace_private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()

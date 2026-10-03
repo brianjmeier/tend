@@ -18,7 +18,6 @@ afterEach(async () => {
     try {
       closeSync(fd)
     } catch {
-      /* closed by the test */
     }
   }
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
@@ -52,9 +51,6 @@ test("a line carries its time, level, message and an indented stack", () => {
 })
 
 test("an error whose stack omits its message still says the message", () => {
-  /* Seen under load: Bun handed the fatal path a stack reading `Error` with
-     the frames but no sentence, and the log lost the one line a person
-     needed. The message is the point; the frames are the extra. */
   const error = new Error("The state document is not valid JSON.")
   error.stack = "Error\n    at <anonymous> (state-writer.ts:135:19)"
   expect(formatDaemonLogLine(at, "error", "startup", error)).toBe(
@@ -114,7 +110,6 @@ test("lines land in the file and are echoed to a stderr that is somewhere else",
 test("when stderr already is the log file, a line is written once", async () => {
   const root = await temporaryRoot()
   const path = daemonLogPathFor(root)
-  /* The shell's hand-off: an append descriptor on the same file as stderr. */
   const shellFd = captureFd(path)
   const log = createDaemonLog({ path, stderrFd: shellFd, now: () => at })
 
@@ -132,12 +127,9 @@ test("the file rotates in place past the size, keeps its generations, and every 
 
   log.info("a".repeat(60))
   log.info("b".repeat(60))
-  /* The second line pushed the file past 120 bytes: rotation copies and truncates. */
   expect(await readFile(`${path}.1`, "utf8")).toContain("bbbb")
   expect(await readFile(path, "utf8")).toBe("")
 
-  /* A worker that inherited the shell's descriptor writes into the live
-     file, not the retired copy — O_APPEND after truncate starts at zero. */
   writeSync(shellFd, "worker line\n")
   log.info("c".repeat(60))
   expect(await readFile(path, "utf8")).toStartWith("worker line\n2026-09-10T08:00:00.000Z info  ccc")
@@ -150,7 +142,6 @@ test("the file rotates in place past the size, keeps its generations, and every 
   expect(first).toContain("worker line")
   expect(first).toContain("dddd")
   expect(await readFile(path, "utf8")).toContain("eeee")
-  /* Two generations only: nothing is kept as `.3`. */
   await expect(readFile(`${path}.3`, "utf8")).rejects.toThrow()
   log.close()
 })
@@ -182,8 +173,6 @@ test("the process-wide handle forwards to whatever bootstrap bound, and closes w
   expect(daemonLog.path).toBe(first)
   daemonLog.bind(createDaemonLog({ path: second, stderrFd: null, now: () => at }))
   daemonLog.info("to the second")
-  /* The first sink was closed by the rebind: a late line through it goes
-     nowhere it can throw, and the file keeps only what it heard before. */
   initial.error("late")
   expect(await readFile(first, "utf8")).toBe("2026-09-10T08:00:00.000Z error to the first\n")
   expect(await readFile(second, "utf8")).toBe("2026-09-10T08:00:00.000Z info  to the second\n")

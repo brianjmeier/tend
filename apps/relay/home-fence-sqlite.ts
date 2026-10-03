@@ -1,4 +1,3 @@
-/** Bun's durable legacy-home fence authority. */
 
 import type { Database } from "bun:sqlite"
 

@@ -99,7 +99,6 @@ describe("the conversation test kit", () => {
       alive: false,
       conversation: { status: "exited" },
     })
-    /* A resting lane refuses a prompt the way the daemon does. */
     await expect(
       kit.sessions.prompt({ id, message: "anyone home?", recall: null }),
     ).rejects.toThrow(/resting/)
@@ -206,11 +205,7 @@ describe("the fake agent (SDK-03's second program)", () => {
     expect(program.transport?.kind).toBe("child")
     const launch = program.command({ stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/private/abc-fake-agent.mjs" } })
     expect(launch).toEqual({ executable: "bun", args: ["/private/abc-fake-agent.mjs", "--session", "/private/sess-1/fake-agent.jsonl", "--old"] })
-    /* The child writes where the transport's resting read looks. */
     expect(program.transport.transcript?.file("/private/sess-1")).toBe(launch.args[2])
-    /* A fork moved it to a file beside the first: the resume names it, and
-       the file of that name inside the state directory is opened wherever
-       the directory now is; a name that is no file name falls back. */
     const forked = { session: "/private/sess-1/fake-agent-fork-7-1.jsonl" }
     expect(program.command({ stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/p.mjs" }, resume: forked }).args[2]).toBe("/private/sess-1/fake-agent-fork-7-1.jsonl")
     expect(program.transport.transcript?.file("/moved/sess-1", forked)).toBe("/moved/sess-1/fake-agent-fork-7-1.jsonl")
@@ -235,7 +230,6 @@ describe("the fake agent (SDK-03's second program)", () => {
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, text: "own words" }])
     expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choices", values: ["a", "b"] } }, station))
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, choices: ["a", "b"] }])
-    /* Two questions' answers keep their own association, unchanged. */
     expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "answers", answers: [
       { questionId: "scope", answer: { kind: "choice", value: "shared" } },
       { questionId: "why", answer: { kind: "text", text: "because" } },
@@ -265,14 +259,12 @@ describe("the fake agent (SDK-03's second program)", () => {
     expect(transport.decode({ me: { label: "x" }, id: "c2" }, memo0).events).toEqual([{ kind: "described", program: { label: "x" }, commandId: "c2" }])
     expect(transport.decode({ log: [{ line: { who: "user", parts: [] }, at: "1" }, { bad: true }], more: "1", id: "c3" }, memo0).events)
       .toEqual([{ kind: "history", items: [{ item: { role: "user", parts: [] }, cursor: "1" }], next: "1", commandId: "c3" }])
-    /* The fold: a paint on a part that was never opened is not an event. */
     expect(transport.decode({ paint: { part: 1, add: "x" } }, memo0)).toEqual({ events: [], memo: { open: [] } })
     const opened = transport.decode({ paint: { part: 1, open: { kind: "text", text: "" } } }, memo0)
     expect(opened).toEqual({ events: [{ kind: "delta", delta: { part: 1, op: "open", body: { kind: "text", text: "" } } }], memo: { open: [1] } })
     expect(transport.decode({ paint: { part: 1, add: "x" } }, opened.memo).events).toEqual([{ kind: "delta", delta: { part: 1, op: "append", text: "x" } }])
     const closed = transport.decode({ paint: { part: 1, close: true } }, opened.memo)
     expect(closed).toEqual({ events: [{ kind: "delta", delta: { part: 1, op: "close" } }], memo: { open: [] } })
-    /* Pure: the same inputs answer the same outputs, and the memo handed in is not touched. */
     expect(transport.decode({ paint: { part: 1, add: "x" } }, opened.memo)).toEqual(transport.decode({ paint: { part: 1, add: "x" } }, opened.memo))
     expect(opened.memo).toEqual({ open: [1] })
   })
@@ -350,7 +342,6 @@ describe("the request test kit", () => {
     await kit.handle("day").open({ to: "backlog", kind: "file-ticket", input: {}, id: "file-l-1" })
     await expect(kit.person().settle({ id: "file-l-1", stationId: "workers", refusal: "Later." })).rejects.toThrow('Request "file-l-1" is neither addressed to nor opened by workers.')
     expect(kit.props("day").asked[0]!.outcome).toEqual({ state: "pending" })
-    /* Read among the sender's rows or the receiver's, it is the one answered. */
     await kit.person().settle({ id: "file-l-1", stationId: "day", refusal: "Later." })
     expect(kit.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Later.", by: { kind: "user" } })
     await kit.handle("day").open({ to: "backlog", kind: "file-ticket", input: {}, id: "file-l-2" })

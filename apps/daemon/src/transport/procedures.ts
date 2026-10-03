@@ -1,14 +1,3 @@
-/**
- * The §7 procedure namespace, as data: one table the daemon server
- * dispatches and later callers' tool surfaces are derived from. A call's
- * body is the SDK signature's parameters by name, plus the target the
- * caller's identity doesn't imply — the app names the station it spawns
- * into; a session id names its session everywhere.
- *
- * A call without a token is the user (§5): these arms are the user's reach.
- * Agent-scoped dispatch (the token stamping authorship and walling the
- * direct reach) joins the same table when agents hold the SDK.
- */
 
 import { callerOf, type Caller } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
@@ -88,8 +77,6 @@ const localAgentToken = (
   return caller.token
 }
 
-/** A request is a fact of the daemon that holds its sender: an agent's
- *  identity forwarded from another daemon reaches only action routes. */
 const requestCallerOf = (execution: Parameters<Procedure>[1]): Caller => {
   const caller = callerOf(execution)
   if (caller.kind === "agent" && "forwarded" in caller) {
@@ -120,7 +107,6 @@ const expectSafeInteger = (value: unknown, what: string): number => {
   return value as number
 }
 
-/** An arm's whole envelope: a JSON object carrying exactly these keys. */
 const expectOnly = (
   input: unknown,
   procedure: string,
@@ -162,10 +148,6 @@ const expectUploadedFile = (input: unknown, procedure: string): UploadedFile => 
   }
 }
 
-/** Resolve the live action namespace without teaching wire callers how
- * action authority is forwarded into hosting. Station and action names are
- * dot-free by the declaration grammar, so exactly three segments is the
- * complete route grammar. */
 export const makeActionProcedureResolver = (
   invokeAction: (
     stationId: string,
@@ -194,21 +176,11 @@ export const makeActionProcedureResolver = (
   }
 }
 
-/** A station whose load is still pending is the daemon's own state, not
- *  the caller's: the action route and `stations.start` (which runs the
- *  same action) both answer it as an infrastructure failure, a 500 that is
- *  never retained, so a retry with the same invocation id runs the action
- *  rather than replaying the pending refusal. */
 const infrastructureIfPending = (error: unknown): never => {
   if (error instanceof StationLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
   throw error
 }
 
-/** `gateway.status`, `gateway.configure`, `devices.pair`, `devices.revoke`
- *  — every one answers the whole status, so the desktop redraws from any
- *  of them. Not in the catalogue: they are a person's, not an agent's —
- *  and the desktop's, not a phone's: the gateway's custody never passes
- *  through the door it guards. */
 const gatewayProcedures = (
   gateway: PhoneGateway,
   requireDesktop: (execution: Parameters<Procedure>[1]) => void,
@@ -265,12 +237,7 @@ export const buildProcedures = (options: {
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
-  /** What a reading daemon reads across the link for `tend.stations.actions`
-   *  (DAY-07): this daemon's own stations' agent-callable actions. */
   stationActions?: () => StationActionListing[]
-  /** `stations.start` (AG-03): a station's action run as the user's way to
-   *  start a session, with the program they picked — a conversation the
-   *  action spawns without naming one starts on it. */
   startAction?(stationId: string, action: string, input: unknown, program: string): Promise<unknown>
   reloadStation(
     stationId: string,
@@ -279,34 +246,23 @@ export const buildProcedures = (options: {
   ): Promise<StationReloadReceipt>
   releaseMachinePin(stationId: string): Promise<void>
   stations?: {
-    /** Where this host reads written stations — the directory Settings names. */
     readonly directory: string
     list(): Promise<readonly StationRow[]>
     customize(name: string): Promise<void>
     configure(name: string, values: Readonly<Record<string, unknown>>): Promise<void>
     repair(name: string): Promise<{ readonly sessionId: string }>
   }
-  /** This host's provider credentials (CFG-05): the rows Settings ›
-   *  Credentials draws and the one way a value is entered. A value is taken
-   *  in and never answered back. */
   credentials?: {
     readonly machine: string
     list(): Promise<readonly CredentialRow[]>
     enter(input: { readonly name: string; readonly value: unknown }): Promise<void>
   }
-  /** Settings › Agents on this host: the policy view, its writer, and the
-   *  account registry. The user's alone, outside the agent catalogue. */
   agents?: AgentSettings
   remoteHosting?: RemoteHostingController
-  /** Every redial this daemon keeps — machines and the home link — started
-   *  over on the shell's word (a wake from sleep, a network-path change). */
   connections?: { rearm(reason: RearmReason): void }
   updates?: { commit(lease: string): void }
-  /** The reading daemon's phone gateway; absent on hosting daemons. */
   gateway?: PhoneGateway
-  /** The composer's recents (ledger 59): the reading daemon's own. */
   composer?: { note(model: AgentModel): Promise<void> }
-  /** What `tend diagnose` exports: where the log is and the trace ring (TEL-01). */
   diagnostics?: {
     readonly logPath: string | undefined
     traces(): TraceCaptureView
@@ -332,8 +288,6 @@ export const buildProcedures = (options: {
       speakably("The Tend session credential cannot reach that procedure.")
     }
   }
-  /* A paired phone acts as the user except at desktop custody boundaries:
-     gateway governance and executable remote-station deployment. */
   const requireDesktop = (
     execution: Parameters<Procedure>[1],
     subject = "The phone gateway",
@@ -347,8 +301,6 @@ export const buildProcedures = (options: {
     if (!options.agents) throw new Error("Agent settings are unavailable on this daemon.")
     return options.agents
   }
-  /* An account lives on the machine that runs its program: the body names
-     it, and a daemon answers only for its own. */
   const accountsOn = (body: Record<string, unknown>): AgentSettings["accounts"] => {
     const machine = expectString(body.machine, "machine")
     const agents = requireAgents()
@@ -376,8 +328,6 @@ export const buildProcedures = (options: {
     },
     "sessions.spawn": async (input, execution) => {
       requireUser(execution)
-      /* The union rides whole: launch or conversation, exactly one —
-         the host's validation is the arbiter. */
       const { stationId, ...spawn } = input as { stationId: string } & (
         | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink }
         | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink }
@@ -452,9 +402,6 @@ export const buildProcedures = (options: {
       requireUser(execution)
       await user.show((input as Record<string, unknown>).id as string)
     },
-    /* The conversation verbs (chat-surface §5): user + owning-station only —
-       and station calls arrive through the tend handle, not this wire, so
-       here every one refuses the agent credential outright. */
     "sessions.prompt": async (input, execution) => {
       requireUser(execution)
       await user.prompt(input as ConversationPromptInput)
@@ -479,9 +426,6 @@ export const buildProcedures = (options: {
       requireUser(execution)
       await user.configure(input as ConversationConfigureInput)
     },
-    /* Mail widens where the other verbs wall (§5): an agent may speak to
-       any session on its daemon. What it may never do is speak as someone
-       else — the author is stamped here, from the verified credential. */
     "sessions.send": async (input, execution) => {
       const body = input as Record<string, unknown>
       return options.sessions.mail.send(
@@ -500,13 +444,8 @@ export const buildProcedures = (options: {
           : { kind: "user" },
       )
     },
-    /* Boards: the scope rule (owner, linked sessions, the user) lives with
-       the write, so the wire only stamps who is asking. */
     "board.patch": async (input, execution) =>
       options.sessions.boards.patch(input, callerOf(execution)),
-    /* Requests: the sender is stamped from the verified caller and every
-       rule (routing, the receiver's settle, the sender's forget) lives with
-       the write. */
     "requests.open": async (input, execution) =>
       options.sessions.requests.open(input, requestCallerOf(execution)),
     "requests.settle": async (input, execution) => {
@@ -515,9 +454,6 @@ export const buildProcedures = (options: {
     "requests.forget": async (input, execution) => {
       await options.sessions.requests.forget(input, requestCallerOf(execution))
     },
-    /* Comments: the person's drafts and sends, every hand's replies and
-       resolutions — who may do which lives with the write, beside the
-       patch's scope rule. */
     "board.comments.draft": async (input, execution) =>
       options.sessions.boardComments.draft(input, callerOf(execution)),
     "board.comments.send": async (input, execution) =>
@@ -582,10 +518,6 @@ export const buildProcedures = (options: {
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }
 
-  /* A reviewed grant over a session shadows base mail to it: the grantee's
-     sends to that session go through the grant's review, and a reviewed
-     grant that does not carry sessions.send withholds them. Every other
-     agent's mail still needs no grant. */
   const reviewedGrantOver = async (sessionId: string, issuer: string, target: string): Promise<ReviewedReach> => {
     const covering = (await options.sessions.agentGrants(sessionId, issuer))
       .filter((grant) => grant.review !== undefined && grant.resources.includes(target))
@@ -595,9 +527,6 @@ export const buildProcedures = (options: {
   }
 
   const procedures = Object.create(null) as Record<string, Procedure>
-  /* The verb and read namespaces are read from the same public list as
-     `tools`; the implementations are compile-time exhaustive over that
-     list's interface-derived names, kind by kind. */
   for (const definition of TEND_TOOL_DEFINITIONS) {
     const implementation = calls[definition.name]
     procedures[definition.name] = async (input, execution) => {
@@ -632,10 +561,6 @@ export const buildProcedures = (options: {
     }
     if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }
-  /* File transfer is machine infrastructure, not a Tend station tool and
-     not a session action. The returned machine-bound handle may later ride
-     a prompt, survive in a draft, or be discarded without a session ever
-     knowing about the upload. */
   procedures["machines.upload"] = async (input, execution) => {
     requireUser(execution)
     const body = expectOnly(input, "machines.upload", [
@@ -665,8 +590,6 @@ export const buildProcedures = (options: {
       expectUploadedFile(input, "machines.discard"),
     )
   }
-  /* A person's read, desktop-only like the gateway's: paths and trace
-     records describe this machine and leave through the socket alone. */
   procedures["diagnostics.read"] = async (input, execution) => {
     requireDesktop(execution, "Diagnostics")
     if (Object.keys(expectRecord(input, "diagnostics.read")).length > 0) {
@@ -682,8 +605,6 @@ export const buildProcedures = (options: {
       traces: options.diagnostics.traces(),
     }
   }
-  /* The shell's word that the world moved: a wake from sleep, a network
-     path that changed. Every redial starts over from its first rung. */
   procedures["connections.rearm"] = async (input, execution) => {
     requireDesktop(execution, "Connections")
     const body = expectOnly(input, "connections.rearm", ["reason"])
@@ -758,24 +679,14 @@ export const buildProcedures = (options: {
         execution?.retainedInvocationId,
       )
     },
-    /* The phone gateway (mobile-app-plan.md §3.2): the desktop's alone —
-       a phone cannot pair another phone or switch the gateway off. */
     ...(options.gateway === undefined
       ? {}
       : gatewayProcedures(options.gateway, requireDesktop)),
-    /* Presence on a board (board-presence.ts): a person's heartbeat and
-       goodbye. Not in the catalogue — an agent is on a board by drawing.
-       The heartbeat answers the face the daemon recorded. */
     "boards.present": async (input, execution) =>
       options.sessions.presence.present(input, callerOf(execution)),
     "boards.absent": async (input, execution) => {
       await options.sessions.presence.absent(input, callerOf(execution))
     },
-    /* The desk a session was left on (DK-08). The user's verb and only the
-       user's — an agent does not arrange a person's desk, which is why it
-       is not in the SDK's catalogue at all. The value is carried, never
-       parsed: a string of bounded length, or null to forget it. The daemon
-       asks nothing else of it, because the shape belongs to the desk. */
     "sessions.desk": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "sessions.desk", ["id", "desk"])
@@ -788,8 +699,6 @@ export const buildProcedures = (options: {
       )
       return {}
     },
-    /* The composer's model recents (ledger 59): a person's verb, kept on
-       the reading daemon. */
     "composer.recent": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "composer.recent", ["model"])
@@ -819,16 +728,11 @@ export const buildProcedures = (options: {
       const model = body.model === null ? null : decodeAgentModel(body.model, "stations.configureDefaults model", refuseProcedure)
       await user.configureStationDefaults(stationId, { model })
     },
-    /* The start picker's read (AG-03): what a station's machine offers a
-       session that does not exist yet, the declared agent as the current
-       program. */
     "stations.programs": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "stations.programs", ["stationId"])
       return user.stationPrograms({ stationId: expectString(body.stationId, "stationId") })
     },
-    /* The start itself (AG-03): the station's own action, dispatched as
-       `actions.<station>.<action>` would be, bound to the picked program. */
     "stations.start": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "stations.start", ["stationId", "action", "input", "program"])
@@ -1013,8 +917,6 @@ export const buildProcedures = (options: {
           ),
         }
       })
-      /* The owner's reading of the source rides whole; the hosting daemon
-         decodes it against the shape a replacement will name. */
       const decoded: HostSyncInput = {
         ...identity,
         ...(files === undefined ? {} : { files }),

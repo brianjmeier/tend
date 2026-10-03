@@ -25,8 +25,6 @@ const topOf = (shape: NodeShape): { x: number; y: number } => {
 }
 const owns = (id: string, namespace: string) => id.startsWith(`${namespace}:`)
 
-/** Read exactly the shape vocabulary the converter writes. Any foreign
- * anchor, extra stroke, broken tree or unspellable hand edit refuses. */
 function drawingOf(board: FullBoard, namespace: string): Drawing {
   const nodes = new Map<string, NodeShape>(), lines = new Map<string, Line>(), parent = new Map<string, string>()
   const nodePrefix = `${namespace}:node:`, edgePrefix = `${namespace}:edge:`
@@ -82,8 +80,6 @@ const lane = (shape: NodeShape): number => {
   return (bounds.y0 + bounds.y1) / 2
 }
 
-/** Canonical source follows the drawing's parent lines and visible vertical
- * sibling order. It never reads a hidden source copy. */
 export function mindmapSource(board: BoardReadBoard, namespace: string): { source: string; unsaid: string[] } {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
@@ -118,8 +114,6 @@ export function mindmapSource(board: BoardReadBoard, namespace: string): { sourc
   return { source, unsaid }
 }
 
-/** Diff a new whole source against the native drawing, retaining surviving
- * shapes' hand positions, colours, links and line identities. */
 export function reviseMindmap(source: string, input: MindmapRevisionInput): {
   basedOnRevision: number; patch: BoardPatchInput; summary: MindmapRevisionSummary; unchanged: boolean; unsaid: string[]
 } {

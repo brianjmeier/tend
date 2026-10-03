@@ -1,4 +1,3 @@
-// memory-board.ts — conversations' boards held in memory, answering `board.read` and `board.patch` the way the daemon does for the ops the monitor sends: a test's board. Imports tend, checks.
 
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "tend";
 
@@ -53,11 +52,9 @@ export const memoryBoard = () => {
 
 	return {
 		board,
-		/** Every patch the board took, in order; a refused one changes nothing and is not among them. */
 		patches,
 		shapesOn: (session: string, id: string): Shape[] => sessions.get(session)?.get(id)?.shapes ?? [],
 		nameOf: (session: string, id: string): string | undefined => sessions.get(session)?.get(id)?.name,
-		/** A hand that is not the monitor's draws on the board. */
 		draw: (session: string, id: string, shapes: Shape[]) => { boardsOf(session).set(id, { revision: 1, shapes }); },
 	};
 };

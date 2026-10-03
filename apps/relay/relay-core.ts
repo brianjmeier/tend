@@ -1,10 +1,3 @@
-/**
- * The relay's mind, without a runtime: authenticating endpoints and carrying
- * sealed pipe frames between an app and its endpoint.
- * `relay.ts` runs it under Bun, `worker.ts` inside a Cloudflare Durable
- * Object; the frames, the refusals, and the bounds are the same on both, so
- * neither a phone nor a home can tell which one answered.
- */
 
 import {
   decodeChunk,
@@ -45,17 +38,7 @@ export {
   RELAY_PIPE_PATH,
   type RelayDoor,
 } from "../../packages/protocol/src/relay-routes"
-/** A deploy's stamp, as `TEND_RELAY_BUILD` carries it: SemVer build
- *  metadata (`git rev-parse --short HEAD`, a date, a tag), short. */
 const RELAY_BUILD_STAMP = /^[0-9A-Za-z.-]{1,32}$/
-/** The build a relay says in its hello. A deploy stamps itself through
- *  `TEND_RELAY_BUILD` (the Dockerfile's build argument, wrangler's `--var`)
- *  and the hello says `<version>+<stamp>`, so the deploy just pushed is
- *  told from one three weeks old on the same version — which
- *  `TEND_BUILD_ID` alone cannot do (wire-vocabulary.ts). Unstamped, a relay
- *  says the version alone, which tells a version bump apart and nothing
- *  finer. A stamp that is not build metadata is refused where the host
- *  starts, never silently dropped. */
 export const relayBuildOf = (stamp: string | undefined): string => {
   const trimmed = stamp?.trim() ?? ""
   if (trimmed.length === 0) return TEND_BUILD_ID
@@ -66,73 +49,37 @@ export const relayBuildOf = (stamp: string | undefined): string => {
 }
 export const RELAY_MACHINE_ENROLL_BODY_BOUND = 4 * 1024
 export const RELAY_MACHINE_ENROLLMENTS_PER_MINUTE = 10
-/** Under an endpoint's prefix: a phone's PIPE — a WebSocket the relay
- *  carries to the endpoint frame for frame and never reads (the seal is
- *  inside). */
-/** Pipes one endpoint holds open at once; the rest are refused at the door. */
 export const RELAY_PIPES_PER_HOME = 32
-/** The close code a phone's pipe hears when its home is not there. */
 export const RELAY_PIPE_HOME_AWAY = 4502
 export const RELAY_PIPE_TOO_MANY = 4429
-/** Bytes a slow app may leave unread on one sealed pipe before it is dropped. */
 export const RELAY_ANSWER_BUFFER_BOUND = 4 * 1024 * 1024
 export const RELAY_PING_INTERVAL_MS = 30_000
 export const RELAY_PONG_GRACE_MS = 60_000
-/** How long a socket on the hosts door may stay silent before the relay
- *  closes it `4401 auth first` — armed by the core itself, so the Bun
- *  relay and the Worker's Durable Object expire one alike. The first
- *  complete, structurally valid auth frame cancels it; only silence pays. */
 export const RELAY_AUTH_GRACE_MS = 5_000
-/** How long one admitted authentication operation may run after the first
- *  valid auth frame replaced the silent budget — the active budget. A slow
- *  authority is told apart from a silent socket, and the two never add up
- *  to more than fifteen seconds. */
 export const RELAY_AUTH_OPERATION_MS = 10_000
-/** Admitted authentication operations one relay holds at once. A stuck
- *  authority holds its slot until the operation actually settles, so a
- *  storm of replacements cannot mint unbounded work. */
 export const RELAY_AUTH_OPERATIONS_MAX = 64
-/** The close code an admitted operation's deadline leaves on the socket:
- *  a timed-out authentication, never the silent `auth first`. */
 export const RELAY_AUTH_TIMEOUT_CODE = 4409
-/** The close code a socket over the concurrent-operation cap hears; the
- *  daemon reads it as a transient failure and redials on its ladder. */
 export const RELAY_AUTH_BUSY_CODE = 4430
-/** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
-/** Where a launcher asks "whose code is this?" — the one relay route a
- *  phone reaches from another origin, so it answers CORS. */
 export const RELAY_LOOKUP_PATH = "/pair-lookup"
-/** Code lookups one address may make per ten minutes — a code is one-use
- *  and ten-minute, so five honest tries always suffice. */
 export const RELAY_LOOKUPS_PER_10_MIN = 5
 
-/** What the relay needs from a home's socket, whichever runtime holds it. */
 export type HomeSocket = {
   send(data: string | Uint8Array): unknown
   close(code?: number, reason?: string): void
-  /** A protocol-level ping, where the runtime has one (Bun). */
   ping?(): void
 }
 
-/** A phone's end of a pipe, whichever runtime holds it. */
 export type PipeSocket = {
   send(data: Uint8Array): unknown
-  /** Bytes the phone has not read yet, where the runtime knows (Bun). A
-   *  phone that stops reading is cut off before the socket's own limit
-   *  can drop or mangle frames. */
   getBufferedAmount?(): number
   close(code?: number, reason?: string): void
 }
 
-/** One pipe as the relay hears the phone's side of it. */
 export type PipeSession = {
   readonly id: number
-  /** The endpoint the pipe is on, as the relay keys it — what a runtime
-   *  remembers across a nap to find the same endpoint again. */
   readonly key: string
   readonly hostId: string
-  /** Bytes from the phone: down the home's socket, unread. */
   frame(bytes: Uint8Array): void
   closed(): void
 }
@@ -150,11 +97,9 @@ export type Home = {
   readonly generation: number
   readonly secretDigest: string
   readonly socket: HomeSocket
-  /** The phones piped to this home, by the id the relay gave each. */
   readonly pipes: Map<number, PipeSocket>
   nextRequest: number
   lastHeard: number
-  /** The home's live pairing code, as the digest it told — never the code. */
   codeDigest?: string
   codeExpiresAt?: number
 }
@@ -176,25 +121,15 @@ export type Route =
       readonly base: string
     }
 
-/** The generic, secret-free facts of a socket that has not authenticated:
- *  whether it is still silent, or an admitted auth frame is running, and
- *  the absolute time that phase ends. */
 export type PendingAuthentication = {
   readonly phase: "silent" | "authenticating"
   readonly deadline: number
 }
 
-/** One home's socket as the relay hears it: frames in, the home out. */
 export type HomeSession = {
-  /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
   readonly authenticated: boolean
-  /** The current pending-auth facts, absent once authenticated or ended.
-   *  A runtime that hibernates persists these; they carry no secret. */
   readonly pendingAuthentication: PendingAuthentication | undefined
-  /** End this socket when its current pending deadline has passed. A stale
-   *  call checks the live phase, ended state and authentication first, so
-   *  it can never touch an active, authenticated or adopted session. */
   expireAuthentication(now: number): void
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
@@ -203,71 +138,33 @@ export type HomeSession = {
 }
 
 export type RelayCoreOptions = {
-  /** The relay as phones reach it (`https://tend-relay.fly.dev`). Derived
-   *  from the request when absent — fine behind one hostname. */
   publicUrl?: string
-  /** Subdomain mode: phones reach `https://<hostId>.<domain>`. */
   domain?: string
-  /** Home ids this relay accepts. Empty or absent accepts any home. */
   allowedHomes?: readonly string[]
-  /** Explicit atomic ownership authority. Absent preserves the current
-   *  live-socket-only relay until durable, bounded admission ships. */
   homeFences?: HomeFenceStore
-  /** Pre-enrolled machine ownership. Unlike legacy home auth, this authority
-   *  never creates a missing route during socket authentication. */
   machineFences?: MachineFenceAuthority
-  /** The least additional authority needed by confirmed activation. Socket
-   *  authentication receives only `machineFences`, never this enrollment port. */
   machineEnrollment?: Pick<MachineFenceRegistry, "enroll">
-  /** Runtime-owned attempt authority. Workers persist it across hibernation;
-   *  the Bun process uses the default in-memory window. */
   machineEnrollmentRateLimit?: AsyncRateWindow
   now?: () => number
-  /** The clock the head deadline and the authentication grace run on; the
-   *  runtime's own by default. */
   timers?: Timers
-  /** Internal/runtime override; production keeps RELAY_AUTH_GRACE_MS. */
   authGraceMs?: number
-  /** Internal/runtime override; production keeps RELAY_AUTH_OPERATION_MS. */
   authOperationMs?: number
-  /** What the hello says this relay's build is — `relayBuildOf` the
-   *  deploy's stamp; a core given none says this tree's version. */
   build?: string
   report?: (message: string) => void
-  /** Told when an unauthenticated socket's phase or deadline changes, so a
-   *  hibernating runtime can persist it on the socket. Never told for an
-   *  adopted socket and never carries a secret. */
   onAuthenticationPending?: (socket: HomeSocket, pending: PendingAuthentication) => void
-  /** Told once a socket's first frame named a home — the Durable Object
-   *  remembers it on the socket so a nap forgets nothing. */
   onHome?: (home: Home) => void
-  /** Machine equivalent of onHome, kept separate so legacy attachments and
-   *  installation-scoped machine attachments cannot be confused. */
   onMachine?: (machine: Home) => void
-  /** Told when a home's live-code digest changed — remembered the same way. */
   onCode?: (home: Home) => void
 }
 
 export type RelayCore = {
   routeOf(request: Request): Route | undefined
-  /** Whether a route is a phone asking for a pipe rather than a page. */
   isPipeRoute(route: Route): boolean
-  /** A phone's socket just opened on a home's pipe door: the home hears
-   *  `pipe-open`, and from then on the two exchange frames through the
-   *  relay unread. Refused — with the close code to say so — when the
-   *  home is away or full. */
   pipeOpened(socket: PipeSocket, route: Route): PipeSession | { refused: number; reason: string }
-  /** A phone's socket the runtime kept across a nap, already piped;
-   *  undefined when its home did not survive the nap. */
   adoptPipe(socket: PipeSocket, known: { key: string; id: number }): PipeSession | undefined
-  /** A launcher's "whose code is this?" — `{home}` or a refusal; the one
-   *  route answered with CORS (the launcher is another origin). */
   lookup(request: Request, address: string): Promise<Response>
-  /** Enroll one machine through the exact currently connected legacy home. */
   enrollMachine(request: Request, address: string): Promise<Response>
-  /** A socket that just opened on the hosts door. */
   homeOpened(socket: HomeSocket, request?: Request): HomeSession
-  /** A socket the runtime kept across a nap, already authenticated. */
   adoptHome(
     socket: HomeSocket,
     home: {
@@ -279,8 +176,6 @@ export type RelayCore = {
     },
     replaceExisting?: boolean,
   ): HomeSession
-  /** A hibernating machine socket already revalidated against its exact
-   *  durable tuple fence. */
   adoptMachine(
     socket: HomeSocket,
     machine: {
@@ -291,11 +186,8 @@ export type RelayCore = {
     },
     replaceExisting?: boolean,
   ): HomeSession
-  /** A hibernating socket that never authenticated: its phase and absolute
-   *  deadline survive the nap and are retained, never restarted. */
   adoptPending(socket: HomeSocket, pending: PendingAuthentication): HomeSession
   connectedHomes(): readonly string[]
-  /** Drop homes that fell silent; ping the rest. */
   sweep(): void
   stop(): void
 }
@@ -436,7 +328,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         phone.close(RELAY_PIPE_HOME_AWAY, "home-away")
       } catch {
-        /* already gone */
       }
     }
     home.pipes.clear()
@@ -453,7 +344,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         home.socket.send(encodeChunk(id, bytes))
       } catch {
-        /* the home's socket is closing; its close drops the pipe */
       }
     },
     closed: () => {
@@ -462,7 +352,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         home.socket.send(JSON.stringify({ t: "pipe-close", id } satisfies RelayControl))
       } catch {
-        /* closing */
       }
     },
   })
@@ -492,8 +381,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     now,
   })
 
-  /** The launcher lives on another origin (the shell's own page); the one
-   *  lookup route says so out loud. Nothing rides it but a code. */
   const corsHeaders = {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "POST, OPTIONS",
@@ -746,11 +633,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     )
   }
 
-  /* What this relay is, said on every hello: its build and the doors it
-     offers, so a daemon can verify a pasted relay and show what answered.
-     The machine door is usable only when a machine can both enroll
-     (`machineEnrollment`, else 503 above) and authenticate (`machineFences`,
-     else 4403 below); it is named only when both are configured. */
   const doors: readonly RelayDoor[] = RELAY_DOORS.filter(
     (door) => door !== "machine" || (machineFences !== undefined && machineEnrollment !== undefined),
   )
@@ -802,21 +684,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   ): HomeSession => {
     let home: Home | undefined = adopted
     let ended = false
-    /* The one live phase: silent until a valid auth frame is admitted, then
-       authenticating until it settles. `handle` is the armed timer; the
-       callback compares token identity so an old silent timer can never
-       end a session that has since admitted, authenticated or been
-       adopted. */
     let pending: { phase: PendingAuthentication["phase"]; deadline: number; handle: unknown } | undefined
-    /* Which authority an admitted operation is running, for the timeout's
-       reason. Absent on a reconstructed active attachment: that work is
-       gone, and its original deadline simply fails. */
     let attempt: "home" | "machine" | undefined
-    /* A reconstructed active attachment has no recoverable operation: its
-       original deadline is retained, and no second frame may start the
-       authority again. */
     let restoredAuthenticationIsLost = false
-    /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
 
     const clearPending = () => {
@@ -830,9 +700,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       options.onAuthenticationPending(socket, { phase, deadline })
     }
 
-    /* A runtime that cannot persist the pending deadline is refused now: a
-       transport close alone would let authority work or a hello publish
-       before the close event arrives. */
     const endUnpersisted = (error: unknown) => {
       ended = true
       clearPending()
@@ -843,12 +710,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           }`,
         )
       } catch {
-        /* reporting cannot revive a refused socket */
       }
       try {
         socket.close(1011, "pending authentication attachment unavailable")
       } catch {
-        /* already gone */
       }
     }
 
@@ -879,7 +744,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         report(`[tend relay] ${what} timed out`)
       } catch {
-        /* reporting cannot revive a refused socket */
       }
       return `${what} timed out`
     }
@@ -895,7 +759,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         try {
           socket.close(4401, "auth first")
         } catch {
-          /* already gone */
         }
         return
       }
@@ -903,7 +766,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         socket.close(RELAY_AUTH_TIMEOUT_CODE, reason)
       } catch {
-        /* already gone */
       }
     }
 
@@ -934,12 +796,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         report("[tend relay] too many pending authentications")
       } catch {
-        /* reporting cannot revive a closed socket */
       }
       try {
         socket.close(RELAY_AUTH_BUSY_CODE, "too many pending authentications")
       } catch {
-        /* already gone */
       }
     }
 
@@ -959,12 +819,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         socket.send(JSON.stringify(control))
       } catch {
-        /* the durable result, not delivery of its receipt, is authoritative */
       }
       try {
         socket.close(code, reason)
       } catch {
-        /* already gone */
       }
     }
 
@@ -983,7 +841,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         report("[tend relay] home authentication authority unavailable")
       } catch {
-        /* reporting cannot turn a refusal into a live socket */
       }
       refuse("home authentication unavailable", 1011)
     }
@@ -993,7 +850,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       try {
         report("[tend relay] machine authentication authority unavailable")
       } catch {
-        /* reporting cannot turn a refusal into a live socket */
       }
       refuse("machine authentication unavailable", 1011)
     }
@@ -1120,7 +976,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       if (standing !== undefined) {
-        /* The same home, dialing again: the older socket is the stale one. */
         dropHome(standing, "the home reconnected")
         standing.socket.close(4000, "replaced")
       }
@@ -1465,7 +1320,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           try {
             home.socket.send(JSON.stringify({ t: "pong", nonce: control.nonce } satisfies RelayControl))
           } catch {
-            /* The socket's close callback owns removal and request cleanup. */
           }
           return
         }
@@ -1519,7 +1373,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           try {
             phone.close(code, reason)
           } catch {
-            /* already gone */
           }
           return
         }
@@ -1591,26 +1444,20 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         const phone = home.pipes.get(chunk.id)
         if (phone !== undefined) {
           if ((phone.getBufferedAmount?.() ?? 0) > RELAY_ANSWER_BUFFER_BOUND) {
-            /* The phone is not reading: this pipe is dropped, the home's
-               socket stays free for its other phones. */
             home.pipes.delete(chunk.id)
             try {
               phone.close(4413, "the phone stopped reading")
             } catch {
-              /* already gone */
             }
             try {
               home.socket.send(JSON.stringify({ t: "pipe-close", id: chunk.id } satisfies RelayControl))
             } catch {
-              /* closing */
             }
             return
           }
-          /* A pipe's frame: to the phone, unread. */
           try {
             phone.send(chunk.data)
           } catch {
-            /* the phone's close drops the pipe */
           }
           return
         }
@@ -1693,7 +1540,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         try {
           home.socket.ping?.()
         } catch {
-          /* closing */
         }
       }
     },
@@ -1703,7 +1549,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         try {
           home.socket.close(1001, "relay stopping")
         } catch {
-          /* already gone */
         }
       }
     },

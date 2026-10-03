@@ -42,9 +42,8 @@ test("a reused request ID retires its old stream and owns the replacement throug
     expect(answerer.inFlight).toBe(0)
   } finally {
     answerer.abortAll()
-    // Drain any orphan revealed by a failing assertion.
     for (const controller of controllers) {
-      try { controller.close() } catch { /* Cancellation already closed it. */ }
+      try { controller.close() } catch {  }
     }
     await Promise.all([first, duplicate])
   }

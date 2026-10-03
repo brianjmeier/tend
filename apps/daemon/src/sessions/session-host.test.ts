@@ -46,28 +46,19 @@ import { SHIPPED_TERMINAL_PROGRAMS } from "../../../../packages/tend/src/termina
 const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
 
 type ReportLine = readonly [message: string, detail: unknown]
-/** A reporter of the case's own: what the owners it is handed to say, as
- *  `[message, detail]` pairs, in order. Made per host (or per world), so no
- *  line outlives its case or lands in another's. */
 const recorder = () => {
   const lines: ReportLine[] = []
   const report: Report = (message, detail) => { lines.push([message, detail]) }
   return { lines, report }
 }
-/** What `reports` records from now on. */
 const fromHere = (reports: { readonly lines: readonly ReportLine[] }) => {
   const start = reports.lines.length
   return { get lines() { return reports.lines.slice(start) } }
 }
-/** The one way this suite builds a session host: a reporter of its own,
- *  the runtime's services scope and the test socket unless a case says
- *  otherwise; everything else is the case's own. */
 const sessionHost = (
   options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId">
     & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId">>,
 ) => createSessionHost({randomId: TEST_IDS,  report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", clock: testClock(), ...options })
-/** These fixtures archive terminal sessions; the coupled union needs the raw
- *  launch arm named before a conversation run is put on one. */
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   if (isConfiguredAgentSession(session)) {
     throw new Error("the fixture expects a raw launch record")
@@ -86,7 +77,6 @@ const bareStation = (id: string): StationRecord => ({
   sessions: [],
 })
 
-/** A scriptable Terminal that records calls and controls liveness. */
 const fakeTerminal = (id = "fake") => {
   const spawns: Launch[] = []
   const kills: string[] = []
@@ -145,8 +135,6 @@ const openWorld = async (
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
-  /* One reporter for the world's writer and host, so a case reads every
-     line either owner speaks. */
   const reports = recorder()
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, report: reports.report })
   await writer.write((document) => ({
@@ -612,8 +600,6 @@ test("Back closes the double's grant epoch even if the mint result was lost", as
   await expect(day.grants.mint({ ...scope, epoch: "afk-two" })).rejects.toThrow("revoked")
 })
 
-/** The hosting port, with the parts a test does not speak about answering
- *  the quiet truth: no arrival, no station declaring a session lifecycle. */
 const hostingPort = (
   port: Partial<HostingPort> & Pick<HostingPort, "declaredFacts">,
 ): HostingPort => ({
@@ -657,7 +643,6 @@ describe("spawn", () => {
     expect(sessionsOf(writer, "planner")).toEqual([])
     expect(zellij.spawns).toEqual([])
     expect(conditionsOf(writer, "planner")).toEqual([])
-    /* A terminal Tend does not ship speaks for itself when it spawns. */
     const custom = await host.verbsFor("workers").spawn({
       displayName: "Custom",
       launch: { executable: "/bin/sh", args: ["-c", "true"], cwd: "/tmp" },
@@ -680,8 +665,6 @@ describe("spawn", () => {
     expect(session.terminal).toBe("fake")
     expect(session.terminalSessionId).toBe("fake-1")
     expect(session.token.length).toBeGreaterThanOrEqual(16)
-    /* The recorded launch is the author's, verbatim — the credential is
-       injected at the terminal, never recorded. */
     expect(session.launch).toEqual({
       executable: "/bin/zsh",
       args: ["-lc", "work"],
@@ -1225,7 +1208,6 @@ describe("revive", () => {
       launch: { executable: "/bin/zsh", args: ["-lc", "work"] },
     })
     const before = sessionsOf(writer, "workers")[0]
-    /* The process dies on its own; the poll notices. */
     fake.living.clear()
     await host.pollOnce()
     expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
@@ -1659,7 +1641,6 @@ describe("move", () => {
     expect(moved.id).toBe(id)
     expect(moved.card.station).toBeNull()
     expect(moved.card.agent).toEqual({ hand: "mine" })
-    /* Only a move triggers arrival — and this one did. */
     expect(arrivals).toEqual([{ stationId: "planner", sessionId: id }])
     await runtime.dispose(); await writer.close()
   })
@@ -1698,7 +1679,6 @@ describe("move", () => {
     )
     await host.userVerbs().move(id, "planner")
     expect(sessionsOf(writer, "planner").length).toBe(1)
-    /* The new owner moves it back. */
     await host.verbsFor("planner").move(id, "workers")
     expect(sessionsOf(writer, "workers").length).toBe(1)
     await runtime.dispose(); await writer.close()
@@ -1741,8 +1721,6 @@ describe("move", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  /** A station owned by one of the acting station's sessions: `planner`
-   *  becomes `workers`' node, owned by a worker session. */
   const ownedWorld = async () => {
     const world = await wireWorld()
     const { id: owner } = await world.host.verbsFor("workers").spawn({
@@ -1777,8 +1755,6 @@ describe("move", () => {
 
   test("a stale owner refuses at commit: the owner moved out between the precheck and the write", async () => {
     const { writer, host, owner, inside } = await ownedWorld()
-    /* Owner transitions serialize with grant minting. The second move sees
-       the first owner's committed departure before it may write. */
     const departed = host.userVerbs().move(owner, "planner")
     await expect(host.verbsFor("workers").move(inside, "workers")).rejects.toThrow(/planner/)
     await departed
@@ -1933,7 +1909,6 @@ describe("attach", () => {
       launch: { executable: "sh" },
     })
     host.unregisterAdapter("workers")
-    /* Still reachable: the instance is remembered by Terminal.id. */
     expect(host.attachCommandFor(id).argv[0]).toBe("fake")
     await runtime.dispose(); await writer.close()
   })
@@ -2106,9 +2081,6 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  /* The desk a session was left on (DK-08). The daemon's whole relationship
-     with this value is *carry it*: written whole, read never, and asked only
-     a type and a length. */
   test("the desk a session was left on is written whole, handed back whole, and forgotten by null", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
@@ -2117,8 +2089,6 @@ describe("archive, restore, rename — amendment 01", () => {
     })
     expect(sessionsOf(writer, "workers")[0].desk).toBeUndefined()
 
-    /* Not JSON, not a shape the daemon knows, not a shape it could name:
-       whatever the desk wrote comes back byte for byte. */
     const bytes = 'not json { "opened": \u27e8desk\u27e9 \u2400'
     await host.userVerbs().desk(id, bytes)
     expect(sessionsOf(writer, "workers")[0].desk).toBe(bytes)
@@ -2279,10 +2249,6 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  /* Ledger 300 (4): the record is already gone when the files are swept, so
-     a sweep that failed used to be a line in the log and nothing else. One
-     bounded retry stands between a busy moment and a transcript left behind;
-     a second failure is recorded, because there is no one left to ask. */
   test("a failed archive cleanup is retried once and then recorded", async () => {
     const world = async () => {
       const clock = testClock()
@@ -2352,7 +2318,6 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(tries).toBe(2)
     expect(errors.lines).toHaveLength(1)
     expect(String(errors.lines[0]?.[0])).toContain(twice.id)
-    /* The record is gone either way — the commit was durable first. */
     expect(twice.writer.current().archived).toEqual([])
     await runtime.dispose(); await twice.writer.close()
   })
@@ -2478,10 +2443,8 @@ describe("the arc-B review pins", () => {
       displayName: "Old universe",
       launch: { executable: "sh" },
     })
-    /* The reload declares a DIFFERENT terminal for the station. */
     const other = fakeTerminal("other")
     host.registerAdapter("workers", other.terminal)
-    /* The old session's verbs still resolve its recorded universe. */
     expect(host.attachCommandFor(id).argv[0]).toBe("fake")
     await host.pollOnce()
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
@@ -2517,7 +2480,6 @@ describe("the arc-B review pins", () => {
       displayName: "Contested",
       launch: { executable: "sh" },
     })
-    /* Hold the archive's adapter kill open while a user archive commits. */
     let release: (() => void) | undefined
     const gated = new Promise<void>((resolve) => {
       release = resolve
@@ -2700,9 +2662,6 @@ describe("the arc-B review pins", () => {
     const revived = sessionsOf(writer, "workers")[0]
     release()
 
-    /* The genuine trigger of the mid-archive sentence: a revive
-       mid-verb changed the terminalSessionId, a world this commit never
-       judged — the sentence is honest here, and only here. */
     await expect(losing).rejects.toThrow(`left the board mid-archive`)
     expect(sessionsOf(writer, "workers")).toEqual([revived])
     expect(revived.alive).toBe(true)
@@ -2760,7 +2719,6 @@ describe("the arc-B review pins", () => {
     })
     fake.living.clear()
     await host.pollOnce()
-    /* Hold the revive's spawn open while an archive commits. */
     let release: (() => void) | undefined
     const gated = new Promise<void>((resolve) => {
       release = resolve
@@ -2775,7 +2733,6 @@ describe("the arc-B review pins", () => {
     await host.userVerbs().archive(id)
     release?.()
     await expect(revive).rejects.toThrow(/mid-revive/)
-    /* The freshly spawned terminal session did not leak. */
     expect(fake.kills).toContain("fake-2")
     expect(sessionsOf(writer, "workers")).toEqual([])
     await runtime.dispose(); await writer.close()
@@ -2795,8 +2752,6 @@ describe("the arc-B review pins", () => {
 })
 
 describe("the arc-C review pins — CAS width", () => {
-  /** The poll's death-write, queued but uncommitted when a verb prechecks —
-   *  the F2 window, deterministically: the writer applies in arrival order. */
   const queueDeathOf = (writer: StateWriter, id: string) =>
     writer.write((document) => ({
       ...document,
@@ -2814,10 +2769,6 @@ describe("the arc-C review pins — CAS width", () => {
       displayName: "Converged",
       launch: { executable: "sh" },
     })
-    /* The review's repro: the poll's alive() is in flight when the verb's
-       own adapter.kill lands, and the poll's death-write commits before
-       the verb's commit. The record then wears the SAME terminalSessionId,
-       freshly dead — the verb's own fact converged, never a refusal. */
     let releaseAlive!: () => void
     const aliveGate = new Promise<void>((resolve) => {
       releaseAlive = resolve
@@ -2915,8 +2866,6 @@ describe("the arc-C review pins — CAS width", () => {
     ;(fake.terminal as {
       spawn: (launch: Launch) => RetirableTerminalSpawn
     }).spawn = () => {
-        /* The reload lands while the spawn is failing: the lease dies with
-           the adapter's complaint in flight. */
         revoked = true
         return fakeTerminalSpawn(
           Promise.reject(new Error("zellij 0.39 is too old for this layout")),
@@ -4306,7 +4255,6 @@ describe("the user's procedures", () => {
       displayName: "Named",
       conversation: { model: { provider: "google-vertex", modelId: "gemini-3.5-flash" } },
     })
-    /* Another station's spawn is untouched by planner's default. */
     await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
     expect(spawns.map((spawn) => spawn.model)).toEqual([
       { provider: "litellm", modelId: "gpt-5.6-luna" },
@@ -4390,8 +4338,6 @@ describe("the user's procedures", () => {
       },
     } as never)
     const user = host.userVerbs()
-    /* The default was set with pi's sessions in view: a provider and a
-       model pi offers, with no word about the program. */
     await user.configureStationDefaults("planner", { model: { provider: "litellm", modelId: "everyday" } })
     await user.spawnInto("planner", { displayName: "Default", conversation: {} })
     await user.spawnInto("planner", { displayName: "Picked pi", conversation: { program: "pi" } })
@@ -4461,7 +4407,6 @@ describe("the user's procedures", () => {
     await spawn({ program: "codex", thinkingLevel: "xhigh" })
     await user.configureStationDefaults("planner", { agent: null })
     await spawn({ program: "claude-code", model: gpt })
-    /* Another station's spawn stands on the daemon's default alone. */
     await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
 
     expect(spawns).toEqual([
@@ -4493,7 +4438,6 @@ describe("the user's procedures", () => {
     const pi = programOf("pi")
     const claude = programOf("claude-code")
     const codex = programOf("codex")
-    /* "planner" stands for a workflow node "workers" owns: it runs its owner's programs. */
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
@@ -4679,7 +4623,6 @@ describe("the user's procedures", () => {
     expect(planner.boards?.plan?.shapes[0]?.link).toEqual({ session: id })
     expect(planner.boards?.plan?.revision).toBe(2)
 
-    /* A link that cannot be honored refuses before any process starts. */
     const living = fake.living.size
     for (const [link, refusal] of [
       [{ session: "sess-plan", board: "plan", shape: "taken" }, /already stands for "sess-plan"/],
@@ -4799,7 +4742,6 @@ describe("session lifecycle hooks (§6)", () => {
     stationId: string
     reason: "archive" | "delete"
     session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
-    /** What the board still held while the hook was running. */
     onBoard: string[]
     killedTerminals: string[]
   }
@@ -4815,9 +4757,7 @@ describe("session lifecycle hooks (§6)", () => {
     const hooks = {
       removals,
       restores,
-      /** Stations whose config declares the section. */
       declaring: new Set<string>(["workers"]),
-      /** Stations with a running activation. */
       running: new Set<string>(["workers", "planner"]),
       onRemove: undefined as
         | undefined
@@ -4994,8 +4934,6 @@ describe("session lifecycle hooks (§6)", () => {
       displayName: "Clone holder",
       alive: true,
     })
-    /* Custody first: the terminal session was already killed when the hook
-       ran, and nothing had been committed yet. */
     expect(call.killedTerminals).toEqual(["fake-1"])
     expect(call.onBoard).toEqual([id])
     expect(sessionsOf(world.writer, "workers")).toEqual([])
@@ -5016,7 +4954,6 @@ describe("session lifecycle hooks (§6)", () => {
       `The station "workers" could not release "${id}" before the archive: the clone is still checked out`,
     )
 
-    /* The process is gone but the record is not: it rests on the board. */
     const [resting] = sessionsOf(world.writer, "workers")
     expect(resting.id).toBe(id)
     expect(resting.alive).toBe(false)
@@ -5074,7 +5011,6 @@ describe("session lifecycle hooks (§6)", () => {
     await expect(world.host.userVerbs().archive(id)).rejects.toThrow(
       `The session "${id}" is owned by "workers", which is not running; it can be archived once that station returns.`,
     )
-    /* Nothing ran and nothing left: the refusal is the whole event. */
     expect(world.hooks.removals).toEqual([])
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([
       id,
@@ -5097,7 +5033,6 @@ describe("session lifecycle hooks (§6)", () => {
     const [call] = world.hooks.restores
     expect(call.stationId).toBe("workers")
     expect(call.session).toEqual({ id, displayName: "Returning", subtitle: "Restore detail", refs: [{ kind: "ticket", id: "TEN-1" }] })
-    /* Still archived while the owner reprovisions. */
     expect(call.archived).toEqual([id])
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([
       id,
@@ -5105,10 +5040,6 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  /* Ledger 300 (6): the owner reprovisions outside the writer, so a delete
-     that arrived mid-hook used to take the record the restore was preparing
-     — and the restore then refused with the archive already swept. The
-     restore holds the record for the width of its hook. */
   test("a restore holds the record it is provisioning: a delete and a clear wait", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Returning")
@@ -5130,17 +5061,11 @@ describe("session lifecycle hooks (§6)", () => {
     ])
     expect(clear).toEqual({ deleted: 0, skipped: 1 })
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
-    /* The hold lifts with the restore: the record is on the board now, and
-       a delete takes it from there. */
     await world.host.userVerbs().delete(id)
     expect(sessionsOf(world.writer, "workers")).toEqual([])
     await runtime.dispose(); await world.writer.close()
   })
 
-  /* Ledger 300 (6), review: the hold must survive a second restore that
-     refuses. Keyed by id alone, the refused caller's own release cleared the
-     hold the first restore was still standing on, and a delete took the
-     record mid-provision. */
   test("a second restore refused mid-hook leaves the first restore's hold standing", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Returning")
@@ -5201,8 +5126,6 @@ describe("session lifecycle hooks (§6)", () => {
 
     await world.host.userVerbs().archive(id)
 
-    /* The session sits in "planner" now; the code that made its resources
-       is still "workers", and that is who is asked to release them. */
     expect(world.hooks.removals.map((call) => call.stationId)).toEqual([
       "workers",
     ])
@@ -5265,8 +5188,6 @@ describe("session lifecycle hooks (§6)", () => {
 
     const archive = world.host.verbsFor("workers").archive(id)
     await running
-    /* The hook may already have deleted the session's workspace, so the move
-       must not be able to leave it living somewhere else. */
     const moved = await world.host
       .userVerbs()
       .move(id, "planner")
@@ -5287,8 +5208,6 @@ describe("session lifecycle hooks (§6)", () => {
   test("a move already queued when the archive begins refuses at its commit", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Overtaken")
-    /* The move passes its own precheck first and only then reaches the
-       writer's queue; the archive claims the session before it gets there. */
     const moved = world.host
       .userVerbs()
       .move(id, "planner")
@@ -5323,8 +5242,6 @@ describe("session lifecycle hooks (§6)", () => {
       `The station "workers" is not on the board; restore after it returns.`,
     )
 
-    /* Reprovisioning is expensive; a restore that could never commit must
-       not have asked for it. */
     expect(world.hooks.restores).toEqual([])
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
@@ -5370,7 +5287,6 @@ describe("session lifecycle hooks (§6)", () => {
     expect((nested as Error).message).toBe(
       `The session "${id}" is already inside "workers"'s lifecycle hook; that hook must finish first.`,
     )
-    /* One dispatch, one disposition — the outer verb still committed. */
     expect(world.hooks.removals).toHaveLength(1)
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,

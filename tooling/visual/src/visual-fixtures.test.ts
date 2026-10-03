@@ -1,8 +1,3 @@
-/**
- * The visual harness is only useful while every state it advertises is a
- * state it can actually put on screen, and while those states speak the wire
- * the app decodes. This holds both lines.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -145,7 +140,6 @@ describe("the states themselves", () => {
     expect(drawnStationSlots.length).toBeGreaterThan(0)
     expect(drawnAgentSlots.length).toBeGreaterThan(0)
 
-    /* One slot must carry a shape the default card does not speak. */
     expect(
       sessions.some((session) => {
         const slot = session.card.station as Record<string, unknown> | null
@@ -153,7 +147,6 @@ describe("the states themselves", () => {
       }),
     ).toBe(true)
 
-    /* And one card must be dead, so the revive affordance shows. */
     expect(sessions.some((session) => !session.alive)).toBe(true)
   })
 
@@ -162,19 +155,15 @@ describe("the states themselves", () => {
     const pins = getVisualState("machines").snapshot?.machinePins ?? []
     const byId = new Map(stations.map((entry) => [entry.id, entry]))
 
-    /* Every station on the board wears a pin, so no state is unlabelled. */
     expect(new Set(pins.map((pin) => pin.stationId))).toEqual(
       new Set(stations.map((entry) => entry.id)),
     )
     expect(pins.some((pin) => pin.declared !== pin.pinned)).toBe(true)
 
-    /* Out of reach with work still running: keeps its column. */
     const builders = byId.get("builders")
     expect(builders?.frame?.kind).toBe("reconnecting")
     expect(builders?.sessions.some((entry) => entry.alive)).toBe(true)
 
-    /* Out of reach with nothing running: the stubs. More than one, because
-       the finding was five columns printing one sentence. */
     const stubs = stations.filter(
       (entry) =>
         entry.frame?.kind === "reconnecting" &&
@@ -193,8 +182,6 @@ describe("the states themselves", () => {
       entry.sessions.some((session) => session.alive)
 
     expect(stations.some(alive)).toBe(true)
-    /* And every station still holds cards — the difference is liveness,
-       not emptiness, which is the whole point of the comparison. */
     expect(stations.filter((entry) => !alive(entry)).length).toBeGreaterThan(0)
     expect(stations.every((entry) => entry.sessions.length > 0)).toBe(true)
   })
@@ -216,10 +203,6 @@ describe("the states themselves", () => {
     const stations = state.snapshot?.stations ?? []
     const workers = stations.find((entry) => entry.id === "workers")
 
-    /* The Stage 2 world, the Workers station wearing Brian's own view and
-       pinned to the devbox. The view scopes by the example's profile
-       selection — Work since the live sync — which hides every `local`
-       session; the desk only stands while no session is on `local`. */
     expect(stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
     expect(state.snapshot?.machinePins?.find((pin) => pin.stationId === "workers")).toEqual({ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" })
     expect(workers?.view?.href).toBe("/fixture-views/brian-workers.js")
@@ -235,7 +218,6 @@ describe("the states themselves", () => {
       files: Record<string, { root: string; label: string; lsp: { kind: string } }>
       reveal: Record<string, { root: string; path: string; note?: string; by: string }>
     }
-    /* The roster's projection stands under the pairing facts. */
     expect(draw.workers.find((worker) => worker.sessionId === "w-extract")?.workspace).toMatchObject({ mode: "isolated", cwd: "/home/brian/tend/s-extract" })
     expect(draw.files).toEqual({ "w-extract": { root: "worker:s-extract", label: "monorepo · main", lsp: { kind: "on" } } })
     expect(draw.reveal["w-extract"]).toMatchObject({ root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts", note: "this is the race", by: "agent" })
@@ -246,7 +228,6 @@ describe("the states themselves", () => {
     type Row = { pr: number; plate?: string; laterGroup?: string | null; next?: string | null; nextThen?: string[]; landing?: { kind: string }; glance: { word: string; verb?: { label: string } | null; verbVisible?: boolean }; steps: { id: string; state: string; tone?: string; facts: { text: string; tone?: string }[]; hand: string | null }[]; fixReport?: { verdict: string; fold: string; questions: string[]; verified: boolean; sha: string } | null; size?: unknown }
     const board = state.snapshot?.stations.find((entry) => entry.id === "prs")?.draw as { yours: Row[]; fixing: Row[]; market: Row[]; draftPrs: Row[] }
     const desk = board.yours.find((row) => row.pr === 3075)!
-    /* Rulings 2, 7, 18: Needs you, the Next as the word, the rest as the then clause, Fix at rest. */
     expect(desk.plate).toBe("needsYou")
     expect(desk.next).toBe("rebase onto main — conflict")
     expect(desk.nextThen).toEqual(["answer @alanpog's change request", "fix CI — ADR Approval Gate"])
@@ -259,25 +240,19 @@ describe("the states themselves", () => {
     ])
     expect(desk.steps.find((step) => step.id === "ci")?.facts.slice(0, 2)).toEqual([{ text: "✕ ADR Approval Gate", tone: "error" }, { text: "12 of 13 green" }])
     expect(desk.landing).toEqual({ kind: "plain" })
-    /* PR-06: the kept report, verified at its head, with the worker's question. */
     expect(desk.fixReport).toMatchObject({ verdict: "needs-brian", fold: "conflict fold · attempt 1", verified: true })
     expect(desk.fixReport?.questions).toHaveLength(1)
     expect(desk.fixReport?.sha).toHaveLength(40)
-    /* The stack child (ruling 13): Yours, ready, lands after its root; no report leaks onto it. */
     const sibling = board.yours.find((row) => row.pr === 3131)!
     expect(sibling).toMatchObject({ plate: "yours", next: "ready to merge", glance: { word: "ready · lands after #3075", verbVisible: false } })
     expect(sibling.steps.map((step) => step.tone)).toEqual(["ok", "none", "ok", "warn"])
     expect(sibling.fixReport).toBeUndefined()
-    /* A green PR of his arms from the row (rulings 9, 17). */
     expect(board.yours.find((row) => row.pr === 3080)?.glance).toMatchObject({ word: "ready to merge", verb: { label: "Auto merge" }, verbVisible: true })
-    /* The lane's word and the worker's line in the hand on the moving step (ruling 26). */
     const lane = board.fixing.find((row) => row.pr === 3268)!
     expect(lane.glance.word).toBe("fixing · conflict fold 2 of 3")
     expect(lane.steps.find((step) => step.id === "rebase")?.hand).toBe("rebasing onto main, one conflict left in registry.sql")
-    /* No obligation word under Volunteers (review 1.2); drafts under Later's fold (ruling 4). */
     expect(board.market.find((row) => row.pr === 3303)?.glance.word).toBe("CI + CodeRabbit at head")
     expect(board.draftPrs.map((row) => [row.pr, row.plate, row.laterGroup])).toEqual([[3312, "later", "drafts"], [3311, "later", "drafts"], [3310, "later", "drafts"]])
-    /* The world around the desk is the Stage 2 shell's, its Workers on their devbox. */
     expect(state.snapshot?.stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
     expect(getVisualClientOptions("prs-desk")?.fetchViewBundle).toBeDefined()
   })
@@ -554,7 +529,6 @@ describe("the client options", () => {
       expect(root.entries.map((entry) => entry.name)).toEqual(["apps", "test", "pred-eng", "src"])
       const read = (await dispatch("workers", "filesRead", { sessionId: "w-extract", machine: "local", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts" })) as { text: string }
       expect(read.text.split("\n")[129]).toBe("  if (surface.isFetching(scope)) return false")
-      /* A root that is not this Worker's, and another station, are both refused. */
       await expect(dispatch("workers", "filesList", { sessionId: "w-extract", root: "project", path: "" })).rejects.toThrow('The file root "project" is not configured.')
       await expect(dispatch("files", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })).rejects.toThrow("workers station's actions only")
     }
@@ -566,25 +540,17 @@ describe("the client options", () => {
     const cards = extract.conversation!.boards!.proof!.shapes.filter((shape) => shape.kind === "file").map((shape) => `${shape.id}:${shape.source.machine}`)
     expect(cards).toEqual(["here1:dev-brian", "here2:dev-brian", "gone1:dev-brian"])
     expect(extract.machine).toBe("dev-brian")
-    /* The shipped options carry the moving tree; the clock is the box's. */
     const shipped = getVisualClientOptions("desk-cards-arrival")!.dispatchAction!
     const file = { sessionId: "w-extract", machine: "dev-brian", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/gc-case.ts" }
     await expect(shipped("workers", "filesRead", file)).rejects.toThrow("ENOENT: no such file or directory")
 
-    /* The same dispatcher on a clock the test holds. */
     let at = 1_000
     const dispatch = arrivingFilesDispatcher({ stationId: "workers", root: { name: "worker:s-extract", label: "monorepo · main" } }, () => at)
     const status = () => dispatch("workers", "filesStatus", { sessionId: "w-extract", root: "worker:s-extract" }) as Promise<{ branch: string; fingerprint: string }>
-    /* As first listed, and however long the desk polls: the card names
-       something that is not there. */
     expect((await status()).fingerprint).toBe("harness-desk-1")
     at += 60_000
     expect((await status()).fingerprint).toBe("harness-desk-1")
     await expect(dispatch("workers", "filesRead", file)).rejects.toThrow("ENOENT: no such file or directory")
-    /* The press missed; git's answers within the beat still show the tree
-       as it was — the written-off card stands for the frame — and the
-       first one after it is the checkout: a new fingerprint, and the file
-       reads. */
     at += ARRIVAL_AFTER_MS - 1
     expect((await status()).fingerprint).toBe("harness-desk-1")
     await expect(dispatch("workers", "filesRead", file)).rejects.toThrow("ENOENT")
@@ -598,17 +564,11 @@ describe("the client options", () => {
     expect(index.paths).toContain(file.path)
   })
 
-  /* The save, the conflict, the completion shape and the refused verb: the
-     desk-pairing states used to be where these were exercised, and DK-07
-     deleted them. The harness's one dispatcher answers for the Worker now,
-     so the coverage moves here rather than leaving with the states. */
   test("the Worker desk's dispatcher saves at the expected revision, reports a conflict without overwriting, answers completion and refuses a verb it does not serve", async () => {
     const dispatch = getVisualClientOptions("desk-workers")!.dispatchAction!
     const file = { sessionId: "w-extract", machine: "local", root: "worker:s-extract", path: "test/focus.test.ts" }
     const before = (await dispatch("workers", "filesRead", file)) as { revision: string; text: string }
 
-    /* A save at a revision the file no longer stands at is a conflict that
-       hands back the saved copy and writes nothing. */
     const conflict = (await dispatch("workers", "filesSave", { ...file, expectedRevision: "not-the-revision", text: "clobbered\n" })) as {
       kind: string
       saved: { text: string }
@@ -616,7 +576,6 @@ describe("the client options", () => {
     expect(conflict.kind).toBe("conflict")
     expect(conflict.saved.text).toBe(before.text)
 
-    /* At the revision it was read at, the save lands and the revision moves. */
     const saved = (await dispatch("workers", "filesSave", { ...file, expectedRevision: before.revision, text: `${before.text}// touched\n` })) as {
       kind: string
       revision: string
@@ -625,11 +584,8 @@ describe("the client options", () => {
     expect(saved.revision).not.toBe(before.revision)
     expect(((await dispatch("workers", "filesRead", file)) as { text: string }).text.endsWith("// touched\n")).toBe(true)
 
-    /* Completion answers the version it was asked at, with no items — the
-       harness serves no language server. */
     expect(await dispatch("workers", "filesComplete", { ...file, version: 7, position: { line: 1, column: 0 } })).toEqual({ version: 7, items: [] })
 
-    /* The cue is the station's own action, not the harness's. */
     await expect(dispatch("workers", "filesReveal", { sessionId: "w-extract", root: "worker:s-extract", path: "test/focus.test.ts" })).rejects.toThrow(
       'not "filesReveal"',
     )
@@ -658,7 +614,6 @@ describe("the client options", () => {
       expect(whole.messages.map((message) => message.revision)).toEqual([
         1, 2, 3, 4,
       ])
-      /* All three author kinds, so both themes can be eyeballed at once. */
       expect(
         new Set(whole.messages.map((message) => message.from.kind)),
       ).toEqual(new Set(["user", "agent", "station"]))
@@ -674,9 +629,6 @@ describe("the client options", () => {
     expect(getVisualClientOptions("populated")).toBeUndefined()
   })
 
-  /* UX-09: each failed-view state carries a Workers view the fake daemon
-     answers with exactly that failure, and serves every other page's
-     built bundle the usual way. */
   test("the failed-view states answer the Workers bundle with the failure they name", async () => {
     const workersView = (name: string) =>
       getVisualState(name).snapshot?.stations.find((station) => station.id === "workers")?.view
@@ -689,24 +641,18 @@ describe("the client options", () => {
     }
     for (const name of ["view-invalid", "view-invalid-dark"]) {
       await expect(bundle(name)(workersView(name)!.href)).resolves.toBe("export default 42")
-      /* A reload the person can watch: held, never answered. */
       expect(getVisualClientOptions(name)?.reloadStation).toBeDefined()
     }
     for (const name of ["view-crashed", "view-crashed-dark"]) {
       await expect(bundle(name)(workersView(name)!.href)).resolves.toContain("props.draw.stacks.length")
     }
-    /* Three different hrefs: the loader caches one import per href for the
-       app's lifetime, so one href must never mean two failures. */
     expect(new Set(["view-fetch-failed", "view-invalid", "view-crashed"].map((name) => workersView(name)!.href)).size).toBe(3)
   })
 
-  /* UX-09-4: the recovery states stage the five cases the header slot
-     promises, each pressed through by the harness (`ui=press:<verb>`). */
   test("the recovery states stage a failure the person's verb really recovers from", async () => {
     const workersOf = (name: string) => getVisualState(name).snapshot?.stations.find((station) => station.id === "workers")
     const bundle = (name: string) => getVisualClientOptions(name)!.fetchViewBundle!
 
-    /* (1) The fetch refuses once; the Retry's fetch is answered another way. */
     for (const name of ["view-fetch-retried", "view-fetch-retried-dark"]) {
       const href = workersOf(name)!.view!.href
       const first = await bundle(name)(href).then(() => null, (error: Error) => error.message)
@@ -714,39 +660,28 @@ describe("the client options", () => {
       const second = await bundle(name)(href).then(() => null, (error: Error) => error.message)
       expect(second).not.toBe(first)
     }
-    /* (3) Every draw crashes, and says which draw it was. */
     for (const name of ["view-crashed-again", "view-crashed-again-dark"]) {
       const source = await bundle(name)(workersOf(name)!.view!.href)
       expect(source).toContain("props.draw.stacks.length")
       expect(source).toContain("draw ${draws.count}")
     }
-    /* (4) Not a component, with the authored fix waiting as the pending
-       version and a daemon whose reload lands it. */
     for (const name of ["view-reload-fixed", "view-reload-fixed-dark"]) {
       await expect(bundle(name)(workersOf(name)!.view!.href)).resolves.toBe("export default 42")
       expect(workersOf(name)!.pendingVersion).toEqual({ fingerprint: "fixture-workers" })
       expect(getVisualClientOptions(name)?.reloadStation).toBeDefined()
     }
-    /* (5) The daemon went away behind the crashed view: the same board,
-       the same failing bundle, the outage the shell says once. */
     for (const name of ["view-crashed-daemon-lost", "view-crashed-daemon-lost-dark"]) {
       const state = getVisualState(name)
       expect(state.status).toBe("unavailable")
       expect(workersOf(name)!.view).toEqual(workersOf(name.replace("-daemon-lost", ""))!.view)
       await expect(bundle(name)(workersOf(name)!.view!.href)).resolves.toContain("props.draw.stacks.length")
     }
-    /* Each recovery is its own href: one href never means two bundles. */
     const hrefs = ["view-fetch-failed", "view-invalid", "view-crashed", "view-fetch-retried", "view-crashed-again", "view-reload-fixed"].map(
       (name) => workersOf(name)!.view!.href,
     )
     expect(new Set(hrefs).size).toBe(hrefs.length)
   })
 
-  /* UX-09-5: the retained last-good case — the built Workers view stands
-     with a newer version waiting; the reload the person asks for publishes
-     that version as the view, and its bundle is never served, so the
-     region keeps the last-good view whole for as long as the replacement
-     is crossing. */
   test("the last-good state reloads into a version whose bundle never crosses, over a built view", async () => {
     const workersOf = (name: string) => getVisualState(name).snapshot?.stations.find((station) => station.id === "workers")
     for (const name of ["view-last-good", "view-last-good-dark"]) {
@@ -764,8 +699,6 @@ describe("the client options", () => {
       expect(workers?.pendingVersion).toBeNull()
       expect(receipt.fingerprint).toBe(HELD_WORKERS_VIEW.fingerprint)
 
-      /* The held bundle has no immediate success or failure. The browser
-         probe checks that the previous view stays visible during reload. */
       let settled = false
       void options.fetchViewBundle!(HELD_WORKERS_VIEW.href).then(
         () => { settled = true },

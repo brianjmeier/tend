@@ -1,9 +1,3 @@
-/**
- * What Brian sees on the Pull requests page, given what GitHub says and what
- * Tend remembers: which plate a PR files under, the headline on its row, the
- * press standing on it, what to do next and where it lands. Phrased over the
- * world (`testing/world.ts`), never over the code that draws it.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -14,7 +8,6 @@ const OLDER = "a".repeat(40);
 const world = (...prs: WorldPull[]): World => ({ prs });
 const mine = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "green", ...over });
 
-/* One PR per obligation, in the order the plates read. */
 const asked3473: Pull = { number: 3473, requestedReviewers: [ME], waitingHours: 3473 };
 const stale3394: Pull = { number: 3394, myReviewAt: OLDER, myVerdictAt: OLDER, head: "b".repeat(40), isApprovalShort: true, waitingHours: 3394 };
 const volunteers3303: Pull = { number: 3303, isApprovalShort: true, waitingHours: 3303 };
@@ -23,7 +16,6 @@ const author3467: Pull = { number: 3467, ci: "green", isApproved: true, waitingH
 const approvedWithoutMe3380: Pull = { number: 3380, myReviewAt: OLDER, head: "d".repeat(40), isApproved: true, waitingHours: 3380 };
 const market = world(asked3473, stale3394, volunteers3303, waiting3220, author3467, approvedWithoutMe3380);
 
-/* The daemon refuses a draw that carries `undefined` anywhere; a cleared slot is `null`. */
 const undefinedPaths = (value: unknown, path: string): string[] => {
 	if (value === null || typeof value !== "object") return [];
 	return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) =>
@@ -183,7 +175,6 @@ describe("a PR a worker failed repeatedly on at its head", () => {
 	});
 });
 
-// A worker's report filed in a shape the station cannot read — `needsBrian` for `land`, no `why` — used to leave one trace: a `failed` row in the daemon's Inbox feed, which nothing drew. The worker then wrote its word in chat and quit, and the quit read as a failure.
 describe("a report the station could not read", () => {
 	const refusedOn = (over: Partial<WorldPull>) => seenPr(world({ number: 3475, ci: "failing", ...over, remembered: { refusal: "needs `land`", ...over.remembered } }), 3475);
 
@@ -234,7 +225,6 @@ describe("a review Tend drafted", () => {
 	});
 });
 
-// The worker's word on landing is the row's, never a setting: `held:` lowercase after the state word, the reason after a landing until the head moves.
 describe("the worker's word on landing", () => {
 	test("a fix held for Brian needs him with Push, the reason on the row; pushed, it stands under Landed with its reason and no press", () => {
 		const held = seenPr(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } })), 3260);
@@ -455,7 +445,6 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(seenPr(stacked, 3402)).toMatchObject({ headline: "conflict with #3394", next: "Rebase · conflict with #3394", landsAfter: 3394 });
 		expect(seenPr(stacked, 3407)).toMatchObject({ headline: "conflict with #3402", landsAfter: 3402 });
 		expect(seenPr(stacked, 3439)).toMatchObject({ headline: "conflict with main", landsAfter: null });
-		/* The branch pair stays the Rebase gate's, on the desk. */
 		expect(seenPr(stacked, 3402).gates?.rebase).toBe("bad");
 	});
 

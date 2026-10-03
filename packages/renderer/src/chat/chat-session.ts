@@ -1,29 +1,3 @@
-/**
- * The chat controller: no React. It reduces one conversation stream into a
- * render model, on the daemon's own discipline — **snapshots are
- * authoritative, progress events are transient paint**.
- *
- * What it reduces is Tend's reading vocabulary (SDK-03): items with roles
- * and parts, deltas keyed on a part, asks whole, the run pill with the
- * program's own busy word, chips, a hand line, the program's description.
- * No program's frame reaches this file; the transport adapter folded it
- * before the daemon ever saw it.
- *
- * Confirmed entries come only from snapshots (and `item` folds, which the
- * next snapshot replaces whole). The live tail is the one mutable thing,
- * rebuilt delta by delta and discarded when its item completes.
- *
- * Three hardenings over the M0 prototype this was promoted from:
- *   - **Identity-stable confirmed entries.** A snapshot re-reduces the whole
- *     row list, but an entry whose source row did not change keeps its
- *     previous object identity, so a memoized row never re-renders for a
- *     snapshot that did not touch it.
- *   - **Epoch changes reset.** A revive re-greets with a new epoch; caches
- *     from the previous child are dropped whole.
- *   - **Gap reconcile.** A progress revision beyond the last seen +1 means
- *     lines were lost (a reconnect raced a coalesce): the controller pulls
- *     `sessions.transcript` once and applies it as the snapshot it is.
- */
 
 import type {
   TendUploadedFile,
@@ -42,25 +16,18 @@ import { ladderDelay } from "../../../protocol/src/backoff"
 import type { Timers } from "../../../protocol/src/timers"
 import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-output-rate"
 
-/* ————— the render model ————— */
 
 export type ToolCallView = {
   toolCallId: string
   toolName: string
   args: unknown
-  /* running while result is absent; partial output replaces (never appends) */
   partial: string | null
   resultText: string | null
-  /* the tool's structured detail — a program's edit tool puts its display diff here */
   details: unknown
   isError: boolean
   done: boolean
-  /** A result too large for its page reads head-first: what it left behind,
-   *  and the reference the row expands it by. */
   omitted: { bytes: number; lines: number } | null
   content: ConversationContentRef | null
-  /** Raw bounded facts for authored bodies. Optional means the older source
-   *  did not observe the fact; an observed literal null remains null. */
   hasCall?: boolean
   callCompleteness?: "complete" | "preview"
   callContent?: ConversationContentRef | null
@@ -81,9 +48,6 @@ export type ChatEntry =
       entryId: string | null
       delivery?: Delivery
       deliveryError?: string
-      /** Set when the page carried this turn head-first: Tend's own count of
-       *  what waits behind it, never part of the author's words, and the
-       *  daemon's witness for the whole payload it was cut from. */
       omitted?: { bytes: number; lines: number } | null
       fingerprint?: string
       submittedFingerprint?: string
@@ -94,19 +58,12 @@ export type ChatEntry =
       textParts: string[]
       thinkingParts: string[]
       tools: ToolCallView[]
-      /** The turn was stopped by the person: one muted row, never an error. */
       aborted: boolean
       errorMessage: string | null
       omitted?: { bytes: number; lines: number } | null
     }
-  /** Mail the daemon delivered into this lane. It rides the transcript as
-   *  a user item because words are how an agent hears anything — but it is
-   *  not the person speaking, and it never prints as their turn. */
   | { kind: "mail"; key: string; text: string; entryId: string | null; omitted?: { bytes: number; lines: number } | null }
   | { kind: "compaction"; key: string; summary: string }
-  /** A line that is Tend's own — the daemon's `note: "system"` row, such as
-   *  what a program switch did — printed whole and muted, never as the
-   *  program's words. */
   | { kind: "note"; key: string; text: string; switched?: ConversationSwitch }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
   | { kind: "tool-result"; key: string; entryId: string | null; tool: ToolCallView }
@@ -120,17 +77,10 @@ export type LiveTail = {
 
 export type ChatStatus = "idle" | "running" | "exited" | "starting"
 
-/** A message the agent has NOT read yet: waiting locally while the program
- *  is busy, or in the program's own queue in one of its declared modes —
- *  a steer (lands in the running turn) or a queued mode (lands after it).
- *  It leaves this list when the program folds it into the transcript as a
- *  user item. */
 export type QueuedMessage = {
   key: string
   text: string
-  /** The declared mode's id. */
   mode: string
-  /** Whether that mode lands after the running turn. */
   queued: boolean
   delivery?: Delivery
   deliveryError?: string
@@ -144,48 +94,24 @@ export type ChatModel = {
   interrupted?: boolean
   connection: "connecting" | "live" | "lost" | "over"
   status: ChatStatus
-  /** The program's own word for an operation that refuses new words
-   *  ("compacting"); printed on the run pill, never matched on. */
   busy: string | null
-  /** A snapshot has landed for this epoch: `status` is the daemon's fact,
-   *  not the client's opening 'starting' (ledger 278). */
   synced: boolean
-  /** Some epoch has synced: an epoch reset (a revive, a program switch)
-   *  refreshes what is on the page without blanking it. */
   hasSynced: boolean
   epoch: number | null
-  /** The visible draft; local edits stay protected until their saved echo. */
   draft: string
   draftVersion: number
-  /** The person's sent words, oldest first, as the daemon keeps them: the
-   *  composer's ↑ / ↓. */
   sent: readonly string[]
-  /** The model the conversation is on, as the program labels it: the
-   *  reserved `model` setting's current option, else the program's `model`
-   *  chip. Never manufactured. */
   modelName: string | null
-  /** The reserved `model` setting's current value (`provider/id`), the
-   *  picker's identity for it. */
   modelValue: string | null
-  /** The reserved `effort` setting's current value, else the `effort` chip. */
   effort: string | null
-  /** The program's chips, replace-whole — the print line's facts. */
   chips: readonly ConversationChip[]
-  /** The agent's own hand line. */
   statusLine: string | null
-  /** What the program says about itself: settings, commands, chips. */
   program: ProgramDescription
-  /** The delivery modes the program's transport declared. */
   modes: readonly ConversationMode[]
-  /** Output tokens per second of the last finished reply long enough to
-   *  rate, clocked by the agent program at the provider's edge. */
   outputRate: number | null
   entries: ChatEntry[]
-  /** User items the program can branch before, in transcript order. */
   forkMessages: { entryId: string; text: string }[]
   live: LiveTail | null
-  /** Submitted but unread — the snapshot's queue, copies still in flight,
-   *  and busy-held messages; steers before queued ones. */
   queued: QueuedMessage[]
   pendingRequests: ConversationAskRequest[]
   widgets?: readonly ConversationWidget[]
@@ -194,7 +120,6 @@ export type ChatModel = {
   notices: { key: string; tone: string; message: string }[]
 }
 
-/* ————— the program's facts ————— */
 
 export { settingOf }
 
@@ -205,10 +130,6 @@ const choiceOf = (program: ProgramDescription, id: string): { value: string | nu
   return { value: setting.value, label: setting.options.find(option => option.value === setting.value)?.label ?? setting.value }
 }
 
-/** The declared mode that steers the running turn, and the one that lands
- *  after it — by the transport's `queued` mark, never by a mode's id. */
-/** The command id a program declares for reloading its extensions and
- *  resources; `controller.reload()` sends it only when declared. */
 export const RELOAD_COMMAND = "reload"
 
 export const steerModeOf = (modes: readonly ConversationMode[]): string | undefined => modes.find(mode => mode.queued !== true)?.id
@@ -216,7 +137,6 @@ export const queuedModeOf = (modes: readonly ConversationMode[]): string | undef
 
 const EMPTY_PROGRAM: ProgramDescription = { settings: [], commands: [], chips: [] }
 
-/* ————— reduction helpers ————— */
 
 let keyCounter = 0
 const nextKey = (prefix: string): string => `${prefix}-${(keyCounter += 1)}`
@@ -287,9 +207,6 @@ const applyResult = (
   owner.resultCompleteness = completenessOf(preview, content)
 }
 
-/** Preserve the difference between an unobserved result and an observed
- * result whose raw field is literally undefined. Public projection uses own
- * properties as the result-presence witness. */
 const adoptOptionalResultFacts = (target: ToolCallView, source: ToolCallView): void => {
   if (Object.hasOwn(source, "resultContent")) target.resultContent = source.resultContent
   else delete target.resultContent
@@ -310,7 +227,6 @@ const adoptLive = (target: ToolCallView, live: ToolCallView): void => {
   adoptOptionalResultFacts(target, live)
 }
 
-/** The tool result part of a tool item, if it is one. */
 const resultPartOf = (item: ConversationItem): ToolPart | undefined =>
   item.role === "tool" ? item.parts.find((part): part is ToolPart => part.kind === "tool") : undefined
 
@@ -355,7 +271,6 @@ const entryFromItem = (
       }
     }
     case "tool":
-      /* folded into the owning agent entry by reduceRows */
       return null
     case "note": {
       const compaction = item.parts.find(part => part.kind === "note" && part.note === "compaction")
@@ -365,8 +280,6 @@ const entryFromItem = (
       const body = item.parts.flatMap(part => ("text" in part ? [part.text] : [])).join("\n")
       const system = item.parts.find((part): part is Extract<ConversationPart, { kind: "note" }> => part.kind === "note" && (part.note === "system" || part.note === "error"))
       if (system !== undefined) {
-        /* Tend's switch note carries the two programs beside its words:
-           the renderer draws them as marks, and the words stay whole. */
         return body === "" ? null : { kind: "note", key, text: body, ...(system.switched === undefined ? {} : { switched: system.switched }) }
       }
       return { kind: "receipt", key, label: "Note", body, omitted: omittedOf(preview) }
@@ -386,13 +299,8 @@ const reduceRows = (
     if (result !== undefined) {
       const owner = toolOwners.get(result.callId)
       if (owner !== undefined) {
-        /* A deferred result folds under its call like any other: it reads by
-           its own head, and says what is still waiting behind it. */
         applyResult(owner, result, row.preview, refAt(index) ?? null)
       } else {
-        // Paging and previews can omit a tool call while its result is
-        // loaded. Keep that independent item readable by its stable key;
-        // reducing again folds it once if the complete owner later arrives.
         entries.push({
           kind: "tool-result",
           key: keyAt(index),
@@ -416,10 +324,6 @@ const reduceRows = (
   return entries
 }
 
-/* The provider's pace on the last finished reply rides the snapshot's own
-   `lastReply` (the neutral fact the daemon folds); the generic
-   `ConversationSnapshot` type carries only Tend's reading vocabulary, so it
-   is read through a local cast and never widens the wire type. */
 const outputRateOfSnapshot = (raw: unknown): number | null => {
   const reply = providerReplyOf(raw)
   return reply === null ? null : outputRateOf(reply)
@@ -467,100 +371,58 @@ const modesOf = (value: unknown): ConversationMode[] =>
     ? value.flatMap((mode) => (typeof mode === "object" && mode !== null && typeof (mode as ConversationMode).id === "string" ? [mode as ConversationMode] : []))
     : []
 
-/* ————— the controller ————— */
 
 export type ChatController = {
   getModel: () => ChatModel
   loadHistory: (direction: "older" | "newer", cursor?: string) => Promise<void>
   pinHistory: (keys: readonly string[]) => void
   readContent: (reference: ConversationContentRef, offset?: number, signal?: AbortSignal) => Promise<{ text: string; offset: number; nextOffset: number | null; byteLength: number }>
-  /** An entry the page carried head-first, made whole in place: read back
-   *  and re-reduced, so its row renders as if the page had carried it — a
-   *  turn as the turn, a tool result folded under its call with its details.
-   *  `complete: false` says the entry is past the renderer's budget and
-   *  belongs to the bounded viewer instead, never a piece of it. */
   completeEntry: (reference: ConversationContentRef) => Promise<{ complete: boolean }>
   subscribe: (listener: () => void) => () => void
-  /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
   draft: (draft: string) => void
-  /** Consume exactly this edit and publish its outgoing row in one update.
-   * A repeated click from an old render is ignored. Validation throws before
-   * consuming anything; transport outcomes belong to the outgoing row. */
   submit: (input: {
     draftVersion: number
     message: string
     attachments?: readonly TendUploadedFile[]
-    /** One of the program's declared modes. */
     mode?: string
-    /** The words as typed, apart from what Tend attached; null keeps none. */
     recall: string | null
   }) => Promise<void> | null
-  /** The person's Retry on a failed send: the same words under the same
-   *  invocation id walk the ladder again. Resolves on acceptance; rejects
-   *  when the ladder is spent again. */
   retryDelivery: (key: string) => Promise<void>
   prompt: (
     message: string,
-    /** The words as typed, for the sent history; null keeps none. */
     recall: string | null,
     attachments?: TendUploadedFile[],
-    /** steer: hold the words for the agent's next step even while it
-     *  waits on a dialog (the status reads idle then). */
     options?: { readonly steer?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<{ cancelled: boolean; text: string; id?: string }>
-  /** Queue the words for after the running turn, in the program's queued mode. */
   followUp: (message: string, recall: string | null) => Promise<void>
   abort: () => Promise<void>
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
   configure: (change: TendChatConfigure) => Promise<boolean>
-  /** The machine's programs and the record's current one — a pull-read the
-   *  provider menu makes while it is open. */
   programs: (signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
-  /** A resting session's transcript, pulled once off the durable record —
-   *  the stream cannot snapshot what no child holds (S11/D5). Applied only
-   *  while nothing live has arrived. */
   seed: () => Promise<void>
-  /** A panel-side refusal joining the same notice channel the stream feeds. */
   notify: (tone: string, message: string) => void
   stop: () => void
 }
 
 export type ChatControllerOptions = {
-  /** The reconnect ladder, the delivery retries and the draft's quiet
-   *  window wait on these. */
   timers: Timers
-  /** Each sent message's invocation id, drawn once and carried by every
-   *  attempt. */
   mintId: () => string
-  /** Render-coalescing seam: production uses requestAnimationFrame; tests
-   *  pass their own so a 10k-delta storm is measurably one publish. */
   schedule?: (run: () => void) => void
-  /** How long a lost stream waits before knocking again. */
   reconnectDelayMs?: number
-  /** Quiet-window before composer words cross the wire. */
   draftDebounceMs?: number
-  /** How long a failed send waits before its next attempt. */
   deliveryRetryDelayMs?: number
 }
 
-/** Fast transient failures stay invisible; a sustained outage backs off to
- *  one reconnect every fifteen seconds while the visible transcript stays. */
 const CHAT_RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000] as const
 const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
 
-/** A failed send walks this ladder on its own — half a minute for a machine
- *  to come back — then stands failed until the person's Retry walks it
- *  again. Every attempt carries the message's one invocation id, so the
- *  daemon prompts at most once however many times the words cross. */
 const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
 const CHAT_DELIVERY_FAILED_AFTER = CHAT_DELIVERY_RETRY_DELAYS_MS.length
 
-/** The reserved setting id for the program's station rewrite. */
 export const COMPACT_SETTING = "compact"
 
-/** One live tail part, as the deltas build it. */
 type LivePart = { kind: "text" | "thinking"; text: string; open: boolean } | { kind: "tool"; callId: string }
 
 export const createChatController = (
@@ -603,18 +465,12 @@ export const createChatController = (
     limit: null,
     notices: [],
   }
-  /* Entries appended from `item` folds since the last snapshot; the next
-     snapshot replaces confirmed + folded together. */
   const history = createConversationHistory()
   const utf8 = new TextEncoder()
   let historyRows: HistoryRow[] = []
   let sourceKeys = new Map<string, string>()
-  /* Entries read back whole, by the content they replaced: a content id is
-     scoped to its revision, so a rewritten row never wears a stale body. */
   const completed = new Map<string, { item: ConversationItem; bytes: number }>()
   let completedBytes = 0
-  /* One at a time: rows ask together when a page lands, and the read pool
-     is four wide. */
   let completing: Promise<unknown> = Promise.resolve()
   const forgetHistory = (): void => {
     history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
@@ -631,22 +487,14 @@ export const createChatController = (
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
   const outgoing = new OutgoingMessages(options.mintId)
-  /** Snapshot confirmations whose `item` events have not arrived yet. */
   const confirmedAhead = new Map<string, number>()
-  /* A busy program is a client-side admission boundary: words remain
-     visible here until the daemon can accept them as its ordinary queue. */
   let whileBusy: OutgoingMessage[] = []
   let drainingBusy = false
-  /** Changes still in flight: words wait for them, so they never reach a
-   *  program that is being replaced (a switch) or reconfigured. */
   let configuring = 0
-  /* The live tail's parts, keyed on the part index the deltas name. */
   let liveParts: (LivePart | undefined)[] | null = null
   let liveBytes = 0
   let foldedBytes = 0
   const liveTools = new Map<string, ToolCallView>()
-  /* Identity stability: the previous snapshot's entries by index, with the
-     serialized source that produced each. */
   let entryCache: { sourceKey: string; source: string; entry: ChatEntry }[] = []
   let lastRevision = -1
   let reconcilePending = false
@@ -663,9 +511,6 @@ export const createChatController = (
     for (const resolve of waiting) resolve()
   }
   let scheduled = false
-  /* A ladder between rungs. Every publication wakes the sleepers whose
-     wait is over, so a transcript echo, a restart or stop() ends the wait
-     at once instead of when its timer fires. */
   const sleepers = new Set<{ readonly isOver: () => boolean; readonly wake: () => void }>()
   const sleep = (ms: number, isOver: () => boolean): Promise<void> =>
     new Promise(resolve => {
@@ -709,7 +554,6 @@ export const createChatController = (
     try { for (const listener of listeners) listener() } finally { finishPublication() }
   }
   const publish = (): void => {
-    /* Coalesce delta storms: one render per scheduled frame. */
     if (scheduled) return
     scheduled = true
     schedule(() => {
@@ -722,26 +566,17 @@ export const createChatController = (
     publish()
   })
 
-  /** What the daemon said about a payload it carried head-first, if anything:
-   *  absent means the words on the page ARE the words that were sent. */
   const witnessIn = (held: { fingerprint?: string; submittedFingerprint?: string } | undefined): Witness | undefined =>
     held === undefined || (held.fingerprint === undefined && held.submittedFingerprint === undefined) ? undefined : {
       ...(held.fingerprint === undefined ? {} : { whole: held.fingerprint }),
       ...(held.submittedFingerprint === undefined ? {} : { submitted: held.submittedFingerprint }),
     }
 
-  /** What names a user's turn across projections: ONE namespace, whichever
-   *  way the turn arrived. The same item can be carried whole by a
-   *  snapshot and shaped in its progress envelope — the witness the daemon
-   *  sends and the witness of the words it sent whole are the same value, so
-   *  bookkeeping must never hold one of each. */
   const nameOf = (entry: ChatEntry): string =>
     entry.kind === "user" ? entry.fingerprint ?? witnessOf(entry.text) : entry.key
   const countUser = (entries: readonly ChatEntry[], name: string): number =>
     entries.filter((entry) => entry.kind === "user" && nameOf(entry) === name).length
 
-  /** Re-reduce the whole list, reusing the previous entry object wherever
-   *  the source row is byte-identical — frozen rows keep identity. */
   const reduceConfirmed = (
     rows: readonly ConversationTranscriptRow[],
     keys?: string[],
@@ -750,14 +585,10 @@ export const createChatController = (
     const nextCache: { sourceKey: string; source: string; entry: ChatEntry }[] = []
     const reduced = reduceRows(
       rows,
-      // User rows can acquire a durable cursor after outgoing confirmation.
-      // Keep their source slot so that enrichment does not remount the row.
       (index) => keys?.[index] ?? (rows[index]!.item.role !== "user" && rows[index]!.cursor !== undefined
         ? `entry-${rows[index]!.cursor}` : `m${index}`),
       (index) => refs?.[index],
     )
-    /* reduceRows folds tool results, so entry indices do not line up with
-       row indices — cache on the reduced list instead. */
     const previous = new Map(entryCache.map(cached => [cached.sourceKey, cached]))
     const stable = reduced.map((entry) => {
       const sourceKey = entry.key
@@ -805,9 +636,6 @@ export const createChatController = (
     updateHistoryModel()
   }
 
-  /* The model and the effort the composer wears come from the reserved
-     settings alone; a chip's label is the program's own words and is
-     matched on by nothing here. */
   const applyProgramFacts = (program: ProgramDescription, chips: readonly ConversationChip[]): void => {
     const chosenModel = choiceOf(program, "model")
     const chosenEffort = choiceOf(program, "effort")
@@ -833,8 +661,6 @@ export const createChatController = (
       } else {
         if (typeof state.revision === "number" && state.revision < lastRevision) return
         if (held && !sameConversationTimeline(held, next)) {
-          // Compaction/reconciliation replaces history, not the running session
-          // or its custody of messages awaiting delivery confirmation.
           invalidateReads()
           forgetHistory()
           entryCache = []
@@ -846,8 +672,6 @@ export const createChatController = (
     const draftDeferred = state.page?.details?.some(detail => detail.field === "draft") === true
     const snapshotDraft = draftDeferred ? model.draft : typeof state.draft === "string" ? state.draft : ""
     if (!draftDeferred) draft.observe(snapshotDraft)
-    /* Snapshot authority is total: an absent row list is an empty one (the
-       M0 lesson — a partial snapshot must wipe, not linger). */
     const previousConfirmed = confirmed
     const previousFolded = folded
     const rows = rowsOf(state.items)
@@ -866,18 +690,11 @@ export const createChatController = (
     foldedBytes = 0
     const status = statusOf(state.status)
     const busy = typeof state.busy === "string" ? state.busy : null
-    // Idle and reconnect snapshots recover events that may never arrive.
-    // They cannot leave debt to consume a later identical user's message.
     if (status !== "running" || streamBaseline) confirmedAhead.clear()
     if (typeof state.revision === "number") lastRevision = state.revision
     reconcilePending = false
 
     {
-      /* Only newly confirmed rows release outgoing custody, regardless of
-         agent status. A draft save or a repeated historical message is not
-         evidence that a pending prompt disappeared or was delivered. */
-      /* Counted by what names the turn, so a page that carried it head-first
-         still points at the same item. */
       const countTexts = (entries: ChatEntry[]): Map<string, number> => {
         const counts = new Map<string, number>()
         for (const entry of entries) {
@@ -908,17 +725,11 @@ export const createChatController = (
         if (key !== undefined) entry.key = key
       }
       for (const [text, count] of newlyConfirmed) {
-        /* A copy the snapshot confirmed whose `item` had NOT folded it yet
-           is the program's own coming event: remembered so that event does
-           not fold it a second time (and nothing else is mistaken for it). */
         const ahead = count - countUser(previousFolded, text)
-        // Initial history is a baseline, not a set of events still to arrive.
         if (model.synced && status === "running" && !streamBaseline && ahead > 0) {
           confirmedAhead.set(text, (confirmedAhead.get(text) ?? 0) + ahead)
         }
       }
-      /* And the tools the daemon folded mid-run are still IN FLIGHT: hand
-         their live state back so partials keep painting behind a dialog. */
       if (status === "running") reconnectRunningTools()
     }
     const modes = modesOf(state.modes)
@@ -963,8 +774,6 @@ export const createChatController = (
     if (sentDetail !== undefined) void readSentWhole(sentDetail.content)
   }
 
-  /** A history past the snapshot's control budget arrives as a reference:
-   *  read it whole, so ↑ / ↓ never walk a stale list. */
   const readSentWhole = async (reference: ConversationContentRef): Promise<void> => {
     try {
       const segments: string[] = []
@@ -998,8 +807,6 @@ export const createChatController = (
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    /* The previous child's facts are history too: a revived program says
-       its own description and chips before it wears any. */
     model = { ...model, epoch, synced: false, modelName: null, modelValue: null, effort: null, chips: [], program: EMPTY_PROGRAM, outputRate: null, widgets: [], exit: null, limit: null, forkMessages: [], pendingRequests: [] }
     publish()
   }
@@ -1023,10 +830,6 @@ export const createChatController = (
     return view
   }
 
-  /** One delta on the open item: `open` places a part at its index (an
-   *  open on a standing tool part replaces its output — a cumulative
-   *  partial), `append` grows a text or thinking part, `close` ends one — a
-   *  tool with its result. */
   const applyDelta = (delta: ConversationDelta): void => {
     const index = delta.part
     const growth = delta.op === "append" ? utf8.encode(delta.text).byteLength : delta.op === "open" ? utf8.encode(JSON.stringify(delta.body)).byteLength : 0
@@ -1037,8 +840,6 @@ export const createChatController = (
     }
     liveBytes += growth
     const toolPart = delta.op !== "append" && delta.body?.kind === "tool" ? delta.body : undefined
-    /* A tool the transcript already owns (its call folded under an agent
-       turn) keeps painting there: its execution never opens a second tail. */
     const inTail = liveParts !== null && liveParts.some(part => part !== undefined && part.kind === "tool" && part.callId === toolPart?.callId)
     if (toolPart !== undefined && liveTools.has(toolPart.callId) && !inTail) {
       const tool = liveTools.get(toolPart.callId)!
@@ -1099,8 +900,6 @@ export const createChatController = (
     publish()
   }
 
-  /** A tool event landed on a tool a completed entry owns: that entry gets
-   *  a new identity so the memoized row repaints with the mutated tool. */
   const refreshFoldedOwning = (toolCallId: string): void => {
     const rekey = (entries: ChatEntry[]): ChatEntry[] =>
       entries.map((entry) =>
@@ -1113,10 +912,6 @@ export const createChatController = (
     confirmed = rekey(confirmed)
   }
 
-  /** A mid-run snapshot rebuilt the transcript, but a tool without a result
-   *  is not done — it is running behind whatever blocked the settle. Adopt
-   *  the live execution state into the rebuilt objects and keep the live
-   *  registry pointing at what the panel now shows. */
   const reconnectRunningTools = (): void => {
     for (const entry of confirmed) {
       if (entry.kind !== "assistant") continue
@@ -1127,8 +922,6 @@ export const createChatController = (
           adoptLive(tool, live)
           liveTools.set(tool.toolCallId, tool)
         } else if (live === undefined) {
-          /* No execution record yet: the call streamed but has not ended —
-             running, not done. */
           tool.done = false
           liveTools.set(tool.toolCallId, tool)
         }
@@ -1171,11 +964,6 @@ export const createChatController = (
   const rungDelay = (rung: number): number =>
     options.deliveryRetryDelayMs ?? ladderDelay(CHAT_DELIVERY_RETRY_DELAYS_MS, rung)
 
-  /* Stream confirmation wins over a lost or failed RPC answer: a message the
-     transcript has echoed is delivered whatever the wire said, so the ladder
-     stops the moment it is observed. Until then a failed attempt proves
-     nothing about delivery — which is exactly why every attempt carries the
-     same invocation id. */
   const isSettled = (message: OutgoingMessage): boolean =>
     stopped || message.observed || message.delivery === "failed"
   const deliver = async (message: OutgoingMessage): Promise<void> => {
@@ -1214,9 +1002,6 @@ export const createChatController = (
     if (stopped) refuse("This conversation is no longer open.")
     if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
     const busy = model.busy !== null
-    /* Held words land after the busy operation in the program's queued mode,
-       or as a plain prompt when it declares none. Words typed before the
-       conversation syncs, or while a change is in flight, wait as sent. */
     const isHeld = busy || configuring > 0 || (consumeDraft !== undefined && !model.synced)
     const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? queuedModeOf(model.modes) : mode, busy)
     if (isHeld) whileBusy.push(receipt)
@@ -1227,8 +1012,6 @@ export const createChatController = (
 
   const isHolding = (): boolean => model.busy !== null || configuring > 0 || !model.synced
 
-  /** A conversation lost before it ever synced cannot take what waited for
-   *  it: those words stand as not delivered, with Retry, never held unseen. */
   const failUnsyncedHolds = (): void => {
     if (model.synced || whileBusy.length === 0) return
     for (const held of whileBusy) outgoing.failed(held, new Error("The conversation did not connect."))
@@ -1245,8 +1028,6 @@ export const createChatController = (
         if (queued === undefined) break
         queued.delivery = "sending"
         publishNow()
-        // A queued prompt starts an idle agent too. The daemon, not a stale
-        // local status, decides whether to start or queue it.
         await deliver(queued).catch(() => {})
       }
     })().finally(() => {
@@ -1271,8 +1052,6 @@ export const createChatController = (
   const applyItem = (item: ConversationItem, preview: ConversationPreview | undefined): void => {
     let confirmedKey: string | undefined
     if (item.role === "user") {
-      /* Consume snapshot-ahead evidence first: a delayed event for an
-         earlier message must not claim a newer identical submission. */
       const text = textOfItem(item)
       const identity = preview?.fingerprint ?? witnessOf(text)
       const ahead = confirmedAhead.get(identity) ?? 0
@@ -1285,7 +1064,6 @@ export const createChatController = (
     }
     if (item.role === "agent") {
       liveParts = null
-      /* keep running tools painting until their execution ends */
     }
     const result = resultPartOf(item)
     if (result !== undefined) {
@@ -1321,11 +1099,6 @@ export const createChatController = (
       reconcile()
       return
     }
-    /* An interruption is a lost footing, not a lost turn: the paint stays
-       dark only until an item is whole again — the interrupted one ending
-       (its `item` carries it entire, and folds it), or the next one
-       starting, because from its first delta the live tail has no hole in
-       it. */
     if (model.interrupted) {
       const whole = event.kind === "item" || (event.kind === "delta" && event.delta.op === "open" && liveParts === null)
       if (!whole) {
@@ -1345,7 +1118,6 @@ export const createChatController = (
         break
       }
       case "settled":
-        /* The snapshot that follows is authoritative; keep painting until then. */
         break
       case "item":
         applyItem(event.item, event.preview)
@@ -1370,7 +1142,6 @@ export const createChatController = (
         publish()
         break
       case "draft":
-        // An explicit return to the editor releases the matching outgoing copy.
         outgoing.confirm(event.text)
         publish()
         break
@@ -1387,9 +1158,6 @@ export const createChatController = (
     }
   }
 
-  /** The gap reconcile: lines were lost, the pull-read is the snapshot —
-   *  but only if it still describes THIS epoch and is not older than what
-   *  the stream has shown since. */
   const boundedRead = async (query: ConversationRead, signal?: AbortSignal): Promise<unknown> => {
     if (stopped) throw new Error("The conversation is closed")
     if (activeReads >= CONVERSATION_MAX_PARALLEL_READS) throw new Error("Too many conversation reads are in progress")
@@ -1442,8 +1210,6 @@ export const createChatController = (
         if (typeof record.revision === "number" && record.revision < lastRevision) {
           return
         }
-        /* Only a live tail this snapshot supersedes costs the paint its
-           footing; a resync with nothing in flight is not an interruption. */
         applySnapshot({ ...record, progressInterrupted: record.status === "running" && liveParts !== null })
       })
       .catch((error: unknown) => {
@@ -1466,7 +1232,6 @@ export const createChatController = (
         case "hello":
           awaitingStreamBaseline = true
           if (model.epoch !== null && line.epoch !== model.epoch) {
-            /* A revive: the previous child's caches are history. */
             resetForEpoch(line.epoch)
           } else {
             model = {
@@ -1487,13 +1252,10 @@ export const createChatController = (
           return
         case "progress": {
           if (lastRevision !== -1 && line.revision > lastRevision + 1) {
-            /* Lines went missing between what we hold and this paint. */
             lastRevision = line.revision
             reconcile()
             return
           }
-          /* At or below the last seen revision = paint already superseded
-             by a snapshot; re-reducing it would double it. */
           if (line.revision <= lastRevision) return
           lastRevision = line.revision
           applyEvent(line.event)
@@ -1525,9 +1287,6 @@ export const createChatController = (
         failUnsyncedHolds()
         publish()
       }
-      /* A brief network or daemon hand-off is ordinary: retry immediately,
-         then back off. The transcript remains usable, and only a sustained
-         outage earns the visible lost state. */
       retryTimer = timers.setTimeout(() => {
         retryTimer = null
         if (!stopped && model.connection !== "over") connect()
@@ -1552,8 +1311,6 @@ export const createChatController = (
     if (answer.data.length > Math.ceil(CONVERSATION_CONTENT_SEGMENT_BYTES / 3) * 4) throw new Error("Content segment exceeded its byte budget")
     const bytes = Uint8Array.from(atob(answer.data), character => character.charCodeAt(0))
     if (bytes.length > CONVERSATION_CONTENT_SEGMENT_BYTES || offset + bytes.length > reference.byteLength || (answer.nextOffset !== null && answer.nextOffset !== offset + bytes.length) || (answer.nextOffset === null && offset + bytes.length !== reference.byteLength)) throw new Error("Invalid content segment boundary")
-    // End at a UTF-8 boundary. The next read repeats at most three bytes,
-    // allowing each viewer page to decode independently without data loss.
     let end = bytes.length
     if (answer.nextOffset !== null && end > 0) {
       let lead = end - 1
@@ -1566,10 +1323,6 @@ export const createChatController = (
     return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)), offset, nextOffset: offset + end < reference.byteLength ? offset + end : null, byteLength: reference.byteLength }
   }
 
-  /** Never a piece of one: an entry past the renderer's own budget is
-   *  REFUSED here, whole, and the row routes the reader to the bounded
-   *  viewer — half a JSON document standing in for the entry would read
-   *  like the entry while silently dropping its tail. */
   const completeEntry: ChatController["completeEntry"] = (reference) => {
     if (reference.byteLength > CONVERSATION_RENDERER_DETAIL_BYTES) return Promise.resolve({ complete: false })
     const read = completing.catch(() => undefined).then(() => completed.has(reference.id) ? { complete: true } : readEntryWhole(reference))
@@ -1588,8 +1341,6 @@ export const createChatController = (
     if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as ConversationItem).parts)) throw new Error("The entry could not be read as an item")
     completed.set(reference.id, { item: parsed as ConversationItem, bytes: reference.byteLength })
     completedBytes += reference.byteLength
-    /* Bounded like the history it overlays — but a body a loaded row still
-       wears is never dropped, or the row would only ask for it again. */
     const worn = new Set(history.rows().flatMap(row => row.metadata.content === undefined ? [] : [row.metadata.content.id]))
     for (const [id, held] of completed) {
       if (completedBytes <= CONVERSATION_RENDERER_HISTORY_BYTES) break
@@ -1650,11 +1401,6 @@ export const createChatController = (
       await sendPrompt(message, recall, attachments, model.status === "running" || options?.steer === true ? steerModeOf(model.modes) : undefined)
     },
     reload: async () => {
-      /* A program's commands are its own slash words, sent as a prompt of
-         `/<id>` the way the palette sends every one of them; a reload is
-         the command the program declares as `reload`, and a program that
-         declares none is not sent a sentence it would read as the
-         person's words. */
       const declared = model.program.commands.find(command => command.id === RELOAD_COMMAND)
       if (declared === undefined) {
         const error = new Error("The program declares no reload command.")
@@ -1715,10 +1461,6 @@ export const createChatController = (
         )
         throw error
       }
-      /* A successful response is the daemon's acknowledgement that this
-         request is no longer pending. Clear the card immediately so a
-         missed or delayed snapshot cannot leave it standing. A revive that
-         raced the answer starts clean and must not inherit the old dialog. */
       if (model.epoch !== askedEpoch) return
       model = {
         ...model,
@@ -1733,7 +1475,6 @@ export const createChatController = (
       configuring += 1
       const previousBusy = model.busy
       if (compaction && previousBusy === null && model.status === "idle") {
-        /* The optimistic run pill, until the program speaks its own word. */
         model = { ...model, busy: settingOf(model.program, COMPACT_SETTING)?.label ?? "compacting" }
         publish()
       }
@@ -1747,9 +1488,6 @@ export const createChatController = (
           error instanceof Error ? error.message : "the change was refused",
         )
       } finally {
-        /* The daemon's snapshots normally take this from busy to idle. If
-           the command never reached it, do not strand the optimistic loader
-           locally. */
         if (compaction && model.busy !== null && previousBusy === null) {
           model = { ...model, busy: previousBusy }
           publish()
@@ -1767,16 +1505,12 @@ export const createChatController = (
         return undefined
       })
       if (stopped || fence !== readFence) return
-      /* A live snapshot outranks a seed that resolved late. */
       if (confirmed.length > 0 || lastRevision !== -1) return
       const record = (answer ?? {}) as Partial<ConversationSnapshot>
       if (record.page || (Array.isArray(record.items) && record.items.length > 0)) {
         applySnapshot(record)
         return
       }
-      /* Nothing on the record (or none readable): the pull has answered,
-         so the skeleton resolves to the empty read-only transcript (h8,
-         ledger 255) instead of standing for ever on 'connecting'. */
       if (model.connection === "connecting") {
         model = { ...model, connection: "live" }
         publish()

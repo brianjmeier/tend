@@ -1,6 +1,3 @@
-/** Durable Day → calendar intentions. A provider must address the event by
- * `blockId` and treat a repeated `id` as the same write: a crash after a
- * successful call but before Day's save necessarily replays that call. */
 import { decodeName, encodeName, type Block } from "../block"
 import { boundedLine, isRecord, isTimestamp } from "../lib/decode"
 import type { Direction, Outbound } from "../undo"
@@ -18,7 +15,6 @@ export type CalendarOutbox = {
   next: number
   writes: CalendarWrite[]
   step: CalendarStep | null
-  /** Intents present when Day entered read-only mode. They are evidence, never replay input. */
   retired?: CalendarWrite[]
   retiredSteps?: CalendarStep[]
 }
@@ -27,7 +23,6 @@ export const EMPTY_CALENDAR_OUTBOX: CalendarOutbox = { next: 1, writes: [], step
 const MAX_WRITES = 1_000
 const ID_MAX = 300
 
-/** Queue a complete block snapshot before any external call. */
 export const enqueueCalendarWrites = (outbox: CalendarOutbox, calls: readonly Outbound[], at: Instant): CalendarOutbox => {
   if (calls.length === 0) return outbox
   if (outbox.writes.length + calls.length > MAX_WRITES) throw new Error("Day's calendar write queue is full.")
@@ -39,7 +34,6 @@ export const enqueueCalendarWrites = (outbox: CalendarOutbox, calls: readonly Ou
   return { ...outbox, next: outbox.next + calls.length, writes: [...outbox.writes, ...writes] }
 }
 
-/** The outbound half of undo/redo is durable before the local step moves. */
 export const beginCalendarStep = (outbox: CalendarOutbox, calls: readonly Outbound[], direction: Direction, position: number, at: Instant): CalendarOutbox => {
   if (outbox.step !== null) throw new Error("A calendar-backed undo or redo is already pending.")
   const queued = enqueueCalendarWrites(outbox, calls, at)
@@ -59,8 +53,6 @@ export const calendarStepReady = (outbox: CalendarOutbox): boolean =>
 
 export const clearCalendarStep = (outbox: CalendarOutbox): CalendarOutbox => ({ ...outbox, step: null })
 
-/** Make old pending work permanently ineligible for replay, including an
- * unfinished undo/redo whose provider result may already be uncertain. */
 export const retireCalendarWrites = (outbox: CalendarOutbox): CalendarOutbox => {
   if (outbox.writes.length === 0 && outbox.step === null) return outbox
   return {

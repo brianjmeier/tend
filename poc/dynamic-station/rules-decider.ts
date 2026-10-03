@@ -1,8 +1,3 @@
-/**
- * The floor: the same brief answered by hand-written rules, the way a
- * station is written today. The eval reads it as the line a model has to
- * beat, and the page as the thing a model is replacing.
- */
 
 import { NO_USAGE, type Brief, type Decider, type Decision } from "./decider"
 import type { PrFact } from "./fixtures"

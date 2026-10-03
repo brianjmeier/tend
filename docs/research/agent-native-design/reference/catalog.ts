@@ -1,4 +1,3 @@
-/** Proposed usage metadata; specimens must import production components, never duplicate them. */
 export const catalog = [
   { name: "Press / IconButton / Segmented", source: "primitives.tsx", use: "Actions; named icon actions; one choice among a few.", states: "primary, quiet, ghost, danger, accent; 24/28/36px; busy independent of disabled; selected; keyboard focus", check: "Label icon buttons; preserve focus; explain disabled state in visible copy. Review white on dark accent." },
   { name: "StateDot / StateWord / Chip / Kbd / CiMark", source: "primitives.tsx", use: "State + explicit word; quiet facts; shortcuts. Mono for IDs, branches, machines, counts.", states: "working, settled, queued, needs, returned, resting, gone, broken, lost, unread; five chip tones", check: "A dot is aria-hidden: its companion text must carry meaning. These are author-selected presentation states, never inferred workflow." },

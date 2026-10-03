@@ -1,12 +1,3 @@
-/**
- * What the station does on its own as time passes, and what a worker's
- * report leads to: which worker starts, whether a resting one is woken or
- * replaced, when a fix gives up, what the worker's own word on landing
- * leads to — a push or a held commit, a posted review or a draft — when
- * the review bot is nudged, what is cleaned up after a merge — and what Brian
- * sees at each step. Phrased over the world and the running station, never
- * over the code behind them.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 
@@ -161,7 +152,6 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		/* Giving up is a failure, so the reason line is red (R15). */
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · quit without reporting", tone: "bad" });
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -255,7 +245,6 @@ describe("a pressed Fix", () => {
 		expect(started(stalled)).toHaveLength(1);
 		expect((await stalled.remembered(3260)).session).toBe("sess-1");
 		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · stalled without a word" });
-		/* An abort that never lands leaves the turn running: once the lane has given up, the stuck conversation goes to the archive rather than hold the PR busy. */
 		stalled.worker("sess-1", "running");
 		stalled.wait(21);
 		await stalled.tick();
@@ -481,7 +470,6 @@ describe("a fix worker's report", () => {
 	});
 });
 
-// Twelve reports on the daemon were refused for their shape — `needsBrian` for `land`, no `why` — and the only trace was a `failed` row in the daemon's Inbox feed, which nothing drew; the worker wrote its word in chat and quit, the quit read as a failure, and Brian never learned why.
 describe("a report the station could not read", () => {
 	test("is said on the row at once under Needs you and stays through what follows — the quit, the wakes, the give-up — until the worker files a report that reads", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
@@ -1193,12 +1181,10 @@ describe("Reviewing on", () => {
 			expect(closes()[0]!.body).toContain("failed:");
 			expect(closes()[0]!.body).toContain("retrying cannot fix that");
 			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: expect.stringContaining("failed once at this head · retrying cannot fix it · 429: Budget has been exceeded!"), tone: "bad" });
-			/* A fresh ask while the wall stands is not claimed into it — one cap must not lock PR after PR. */
 			tend.github(9, { requestedReviewers: [ME] });
 			await tend.tick();
 			expect(started(tend)).toHaveLength(1);
 			expect(commented(tend).filter((event) => event.pr === 9)).toEqual([]);
-			/* Brian's press stands behind the wall until time lifts it. */
 			await tend.press.review(9);
 			await tend.tick();
 			expect(started(tend)).toHaveLength(1);
@@ -1658,7 +1644,6 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 	});
 });
 
-// The loop ticks every 30 seconds; GitHub is read every minute at best, and rests for the hour once the budget is spent. What Tend did between two reads is not in the snapshot yet.
 describe("between two reads of GitHub", () => {
 	const asked = (number: number): WorldPull => ({ number, ci: "green", requestedReviewers: [ME] });
 	const claimedByUs: Partial<WorldPull> = { reviewClaim: { by: ME, agent: "tend" } };

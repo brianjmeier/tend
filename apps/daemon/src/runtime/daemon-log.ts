@@ -1,27 +1,3 @@
-/**
- * The daemon's one diagnostic sink: timestamped lines into
- * `<state>/daemon.log`, rotated in place, and echoed to stderr whenever
- * stderr is somewhere else (a terminal, a test's pipe, a journal).
- *
- * The shell already points the daemon child's stderr at this same file
- * (`daemon_log.rs`), so a bare `console.error` lands there too — this module
- * is what gives a line a time, a level and a stack, and what keeps the file
- * from growing without bound. Rotation is copy-then-truncate rather than
- * rename: the shell, this sink and any worker that inherited stderr all hold
- * an `O_APPEND` descriptor on the *same* file, and truncating it moves every
- * one of them back to offset zero together. A rename would leave them writing
- * into the retired generation. Lines a worker writes between the copy and the
- * truncate can be lost; that window is one `copyFile` long and is accepted.
- *
- * A log write never throws into its caller and never awaits: this is the sink
- * the fatal path speaks through, on the way to `process.exit`, so it has to
- * be synchronous and total. Every failure mode of the sink itself degrades to
- * "write less", never to "throw more".
- *
- * `daemonLog` is the process-wide handle every module may call. It writes to
- * stderr alone until bootstrap binds it to the state directory, so a line
- * logged before the arguments are parsed still reaches whoever spawned us.
- */
 
 import {
   closeSync,
@@ -44,17 +20,14 @@ import {
 export type DaemonLogLevel = "info" | "warn" | "error"
 
 export type DaemonLog = {
-  /** The live log's path, when this sink was given one. */
   readonly path: string | undefined
   line(level: DaemonLogLevel, message: string, detail?: unknown): void
   info(message: string, detail?: unknown): void
   warn(message: string, detail?: unknown): void
   error(message: string, detail?: unknown): void
-  /** Release the file descriptor; later lines fall back to stderr. */
   close(): void
 }
 
-/** Detail longer than this is cut: a log line is a pointer, not a dump. */
 const DETAIL_BYTE_LIMIT = 8 * 1024
 
 export const daemonLogPathFor = (stateDirectory: string): string =>
@@ -66,10 +39,6 @@ const indent = (text: string): string =>
     .map((part) => `    ${part}`)
     .join("\n")
 
-/** One error, its cause chain and (for an AggregateError) its members. */
-/** `Name: message` and the frames. A stack normally opens with exactly that
- *  line, but a stack has been seen (under load, in Bun) that opened with the
- *  bare name and no message — and the message is the part a person needs. */
 const errorHead = (error: Error): string => {
   const label = error.message.length > 0 ? `${error.name}: ${error.message}` : error.name
   const stack = typeof error.stack === "string" ? error.stack : ""
@@ -111,8 +80,6 @@ const bounded = (text: string): string =>
     ? text
     : `${text.slice(0, DETAIL_BYTE_LIMIT)}\n    … (${text.length - DETAIL_BYTE_LIMIT} more characters cut)`
 
-/** `2026-09-10T12:00:00.000Z error message` and, indented under it, the
- *  detail — a stack, a cause chain, or a JSON value. Always newline-terminated. */
 export const formatDaemonLogLine = (
   at: Date,
   level: DaemonLogLevel,
@@ -144,13 +111,10 @@ const errorCode = (error: unknown): string | undefined =>
     : undefined
 
 export const createDaemonLog = (options: {
-  /** The live log. Omitted: stderr only. */
   readonly path?: string
-  /** Where lines are echoed when the file is elsewhere. `null` echoes nowhere. */
   readonly stderrFd?: number | null
   readonly rotateBytes?: number
   readonly generations?: number
-  /** The instant each line is stamped with. */
   readonly now: () => Date
 }): DaemonLog => {
   const path = options.path
@@ -160,8 +124,6 @@ export const createDaemonLog = (options: {
   const { now } = options
 
   let fileFd: number | undefined
-  /** Once the file is refused for a reason other than "not yet there", the
-   *  sink stops asking and says so once. */
   let fileGivenUp = false
   let fileIsStderr = false
   let rotationFailed = false
@@ -171,7 +133,6 @@ export const createDaemonLog = (options: {
     try {
       writeSync(fd, text)
     } catch {
-      /* A closed pipe or a full disk cannot become the producer's problem. */
     }
   }
 
@@ -180,8 +141,6 @@ export const createDaemonLog = (options: {
     try {
       fileFd = openSync(path, "a", 0o600)
     } catch (error) {
-      /* The state directory is the writer's to create, privately; until it
-         exists the file simply is not there yet. */
       if (errorCode(error) === "ENOENT") return
       fileGivenUp = true
       if (stderrFd !== null) {
@@ -202,8 +161,6 @@ export const createDaemonLog = (options: {
     }
     if (size < rotateBytes) return
     try {
-      /* The live file must still be the one we hold, or the copy would
-         retire a stranger's file and the truncate would empty it. */
       const onDisk = statSync(path)
       if (!sameIdentity({ device: onDisk.dev, inode: onDisk.ino }, identityOf(fileFd))) return
       for (let generation = generations - 1; generation >= 1; generation -= 1) {
@@ -252,7 +209,6 @@ export const createDaemonLog = (options: {
         try {
           closeSync(fileFd)
         } catch {
-          /* Already gone; there is nothing to release twice. */
         }
         fileFd = undefined
       }
@@ -262,12 +218,8 @@ export const createDaemonLog = (options: {
 
 let bound: DaemonLog = createDaemonLog({ now: () => new Date() })
 
-/** The process-wide sink. Bootstrap binds it to the state directory once the
- *  arguments are parsed; before that it speaks to stderr. Any module may call
- *  it from anywhere, synchronously, including on the way out. */
 export const daemonLog: Pick<DaemonLog, "line" | "info" | "warn" | "error"> & {
   readonly path: string | undefined
-  /** Replace the target; the previous one is closed. Returns the new sink. */
   bind(log: DaemonLog): DaemonLog
 } = {
   get path() {

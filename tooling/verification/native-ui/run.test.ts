@@ -1,4 +1,3 @@
-/** Behavior at the command boundary. No Xcode build or simulator is started. */
 import { afterEach, expect, test } from "bun:test"
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { join, basename } from "node:path"

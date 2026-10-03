@@ -1,22 +1,8 @@
-//! Whether the shell brings a daemon back after it exited on its own.
-//!
-//! The rule is short so a person can predict it. A daemon that goes away
-//! unexpectedly is respawned, after a delay that grows with how often that
-//! has happened lately and never exceeds two seconds. A daemon that exits
-//! twice inside one minute is not respawned: something is wrong every time
-//! it starts, and a third start would only write the same failure into the
-//! log again. It stays down with a reason on screen until a person retries
-//! (which forgives everything) or the minute has passed with nothing new.
-//!
-//! Sessions survive all of this: they live in the terminal, not the daemon.
 
 use std::time::{Duration, Instant};
 
-/// Two exits inside this window and the daemon stays down.
 pub(crate) const RESTART_WINDOW: Duration = Duration::from_secs(60);
-/// How long an exit counts toward the backoff ladder.
 const RESTART_MEMORY: Duration = Duration::from_secs(10 * 60);
-/// The delay before the n-th respawn within the memory; the last entry bounds it.
 const RESTART_DELAYS: [Duration; 3] = [
     Duration::ZERO,
     Duration::from_secs(1),
@@ -25,9 +11,7 @@ const RESTART_DELAYS: [Duration; 3] = [
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RestartDecision {
-    /// Spawn again after `delay`; `attempt` counts respawns within the memory.
     Restart { delay: Duration, attempt: usize },
-    /// Do not spawn; the daemon exited `exits` times within the window.
     StayDown { exits: usize },
 }
 
@@ -38,7 +22,6 @@ pub(crate) struct RestartPolicy {
 }
 
 impl RestartPolicy {
-    /// The daemon went away without being asked. Answers what to do now.
     pub(crate) fn record_exit(&mut self, now: Instant) -> RestartDecision {
         self.exits.push(now);
         self.exits
@@ -57,8 +40,6 @@ impl RestartPolicy {
         RestartDecision::Restart { delay, attempt }
     }
 
-    /// Whether a stay-down verdict still stands: until a person forgives it
-    /// or a quiet window has passed since the last exit.
     pub(crate) fn is_down(&mut self, now: Instant) -> bool {
         match self.down_since {
             Some(since) if now.saturating_duration_since(since) <= RESTART_WINDOW => true,
@@ -70,7 +51,6 @@ impl RestartPolicy {
         }
     }
 
-    /// A person asked for a retry: the past is forgiven, the next exit is a first.
     pub(crate) fn forgive(&mut self) {
         self.exits.clear();
         self.down_since = None;
@@ -97,7 +77,6 @@ mod tests {
             RestartDecision::StayDown { exits: 2 }
         );
         assert!(policy.is_down(start + Duration::from_secs(31)));
-        // A third exit inside the window changes nothing.
         assert_eq!(
             policy.record_exit(start + Duration::from_secs(40)),
             RestartDecision::StayDown { exits: 3 }
@@ -127,7 +106,6 @@ mod tests {
                 Duration::from_secs(2),
             ]
         );
-        // Beyond the memory, an exit is a first again.
         assert_eq!(
             policy.record_exit(at + Duration::from_secs(20 * 60)),
             RestartDecision::Restart { delay: Duration::ZERO, attempt: 1 }

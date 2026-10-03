@@ -85,14 +85,12 @@ test("a deferred tool result folds under its call and its remainder reads in pla
     { item: { role: "tool", parts: [{ kind: "tool", callId: "c1", name: "bash", state: "done", output: "line 0" }] }, cursor: "e1", preview: { omitted: { bytes: 4096, lines: 120 } } },
   ], page: { ...state.page, entries: [state.page.entries[0]!, { ...state.page.entries[1]!, content: { id: "k1", byteLength: Buffer.byteLength(whole) } }] } })
   const entries = w.controller.getModel().entries
-  // One row, not two: the result reads under the call that made it.
   expect(entries).toHaveLength(1)
   const tool = entries[0]!.kind === "assistant" ? entries[0]!.tools[0]! : undefined
   expect(tool?.resultText).toBe("line 0")
   expect(tool?.done).toBe(true)
   expect(tool?.omitted).toEqual({ bytes: 4096, lines: 120 })
   expect(tool?.content?.id).toBe("k1")
-  // And what the page left behind comes back as the result itself, whole.
   expect(await w.controller.completeEntry(tool!.content!)).toEqual({ complete: true })
   const wholeTool = w.controller.getModel().entries[0]!.kind === "assistant" ? (w.controller.getModel().entries[0] as { tools: ToolCallView[] }).tools[0]! : undefined
   expect(wholeTool?.resultText).toBe("line 0\nline 1\nline 2")
@@ -139,7 +137,6 @@ test("an interrupted paint resumes at the next whole item", () => {
   const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
   for (let revision = 2; revision < 100; revision++) w.progress(revision, append("x".repeat(8192)))
   expect(w.controller.getModel().interrupted).toBe(true)
-  // An item that starts whole has no hole in it: the tail paints again.
   w.progress(100, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "text", text: "" } } })
   expect(w.controller.getModel().interrupted).toBe(false)
   w.progress(101, append("after"))
@@ -152,16 +149,13 @@ test("an interrupted paint ends with the interrupted item: its `item` folds it w
   for (let revision = 2; revision < 100; revision++) w.progress(revision, append("x".repeat(8192)))
   expect(w.controller.getModel().interrupted).toBe(true)
   const before = w.controller.getModel().entries.length
-  // Paint for the interrupted item stays dark…
   w.progress(100, append("lost"))
   expect(w.controller.getModel().live).toBeNull(); expect(w.controller.getModel().interrupted).toBe(true)
-  // …until the item ends whole: it folds, and nothing is waited for any more.
   w.progress(101, { kind: "item", item: agent("the whole answer") })
   expect(w.controller.getModel().interrupted).toBe(false)
   expect(w.controller.getModel().entries).toHaveLength(before + 1)
   expect(JSON.stringify(w.controller.getModel().entries.at(-1))).toContain("the whole answer")
   expect(w.controller.getModel().live).toBeNull()
-  // The next item paints live from its first delta.
   w.progress(102, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "text", text: "" } } })
   w.progress(103, append("next"))
   expect(w.controller.getModel().live?.textParts[0]).toBe("next")

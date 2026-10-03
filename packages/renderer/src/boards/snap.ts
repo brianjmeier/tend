@@ -1,5 +1,3 @@
-/** The board's alignment ruler. Candidate geometry is captured once per board
- * revision; each pointer frame compares only six numbers per other shape. */
 import type { BoardPoint, BoardShape } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { screenToBoard } from "./screen-pixels"
@@ -20,8 +18,6 @@ const boxOf = (points: readonly BoardPoint[]): SnapBox | undefined => {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
-/** Shapes with geometric bounds are rulers. Connected arrows without authored
- * points take their geometry from their boxes, so they add no separate ruler. */
 export const snapTargets = (shapes: readonly BoardShape[]): SnapTarget[] =>
   shapes.flatMap((shape) => {
     const bounds = boardShapeBounds(shape)
@@ -71,7 +67,6 @@ const result = (moving: SnapBox, x: Match | undefined, y: Match | undefined): Sn
   }
 }
 
-/** Move a whole selection to the nearest edge/centre line on each axis. */
 export const snapBounds = (
   moving: SnapBox,
   targets: readonly SnapTarget[],
@@ -82,8 +77,6 @@ export const snapBounds = (
   ? { delta: { x: 0, y: 0 }, guides: [] }
   : result(moving, nearest(lines(moving.x, moving.w), targets, scale, excluded, "x"), nearest(lines(moving.y, moving.h), targets, scale, excluded, "y"))
 
-/** A new or resized box holds its opposite corner; only the moving corner
- * shifts to a nearby line. The caller owns aspect constraints. */
 export const snapPoint = (
   point: BoardPoint,
   moving: SnapBox,

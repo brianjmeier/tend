@@ -1,14 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Later: what is on Brian's radar but not today, and never running. A
- * block leaves today for it (`Later`), a block he is in is set aside into it
- * stamped with the time (`Park`), a row goes back into today at the first
- * empty time from now (`Plan`), and a row or a block is dropped. Each act is
- * one entry in the edit history, and one undo puts the day and Later back
- * together. Filing a parked idea as a ticket is a request to the publisher,
- * opened on Brian's press and answered on a later tick.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -206,7 +197,6 @@ describe("filing a parked idea as a ticket", () => {
   test("an answer no filing row read is kept only for a row that stands in Later without filing — the press opened it and Day stopped before it saved the row — so the next press reads it back", () => {
     const standing: State = { ...day, later: [IDEA, { ...IDEA, id: "l-two", isFiling: true }] }
     expect(isKeptForRow(standing, "file-l-idea")).toBe(true)
-    /* A filing row reads its own answer; a row gone from Later reads none. */
     expect(isKeptForRow(standing, "file-l-two")).toBe(false)
     expect(isKeptForRow(standing, "file-l-gone")).toBe(false)
   })

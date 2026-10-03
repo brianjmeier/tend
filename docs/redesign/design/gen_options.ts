@@ -1,9 +1,6 @@
 import { existsSync,readFileSync,readdirSync,writeFileSync } from "node:fs";
 import { FACES,FOOT,MONO,S2_DARK,S2_LIGHT,SANS,chip,dot,head,icon,press,type Palette } from "./lib";
-// A licensed optional font can still be dropped beside the design sources.
 const _soehne = existsSync("fonts") ? ["soehne", "Soehne", "Sohne"].flatMap(prefix => readdirSync("fonts").filter(name => name.startsWith(prefix)).sort().map(name => "fonts/" + name))[0] : undefined;
-/** Two comparison sheets for Brian's open rulings: every ACCENT option and every
-FONT option, each on one screen, the same UI fragment repeated per option. */
 export const BRASS_DARK = "#d8ab66";
 export const BLUE_LIGHT = "#2653c5";
 export function hex_rgb(h: string) {
@@ -18,7 +15,6 @@ export function with_accent(t: Palette, accent: string, text: string | null = nu
     return u;
 }
 export function fragment(t: Palette, font: string | null = null) {
-    /** Where the accent shows: inbox count · link · keyboard focus ring · lean chip · selected shape · linked card ring. */
     let ff = font ? `font-family:${font};` : "";
     let focus = `box-shadow:0 0 0 2px ${t["paper"]}, 0 0 0 4px ${t["accent"]};`;
     let row = (ic: string, label: string, tail = "") => `<div style="display:flex; align-items:center; gap:8px; height:26px; padding:0 8px; border-radius:6px; font-size:12.5px; color:${t["ink"]};"><span style="color:${t["muted"]};">${icon(ic, 14)}</span><span style="flex:1;">${label}</span>${tail}</div>`;

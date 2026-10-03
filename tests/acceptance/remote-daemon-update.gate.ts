@@ -1,6 +1,3 @@
-/** AL-07 local Linux gate: the production provisioner drives a disposable
- * filesystem and service-shaped transport. A signed release and real SSH,
- * systemd, conversation, and client reconnection remain separate gates. */
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
@@ -60,8 +57,6 @@ const exercise = async (candidateHealth: "exact" | "wrong" | "hold-refused") => 
       const tag = command[3]
       if (command[0] === "uname") return answer(0, command[1] === "-s" ? "Linux\n" : "x86_64\n")
       if (command[0] === "id" && command[1] === "-u") return answer(0, `${uid}\n`)
-      /* Emulated amd64 containers may omit host CPU flags from /proc; the
-       * preflight's own focused tests cover that admission check. */
       if (tag === "tend-preflight") return answer(0)
       if (tag === "tend-user-home-probe") return answer(0, `gate:x:${uid}:${uid}:Gate:${home}:/bin/sh\n`)
       if (tag === "tend-remote-state-authority") return answer(0, "persistent-v1\n")

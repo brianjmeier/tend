@@ -52,7 +52,6 @@ describe("a pane's history", () => {
     expect(parseHistory({ entries: ["a"], at: 3 })).toBeUndefined()
     expect(parseHistory({ entries: ["a", 2], at: 0 })).toBeUndefined()
     expect(parseHistory({ entries: [], at: -1 })).toEqual(EMPTY_HISTORY)
-    /* An oversized trail keeps its newest entries and the cursor moves with them. */
     const long = Array.from({ length: HISTORY_CAP + 5 }, (_, index) => `t${index}`)
     expect(parseHistory({ entries: long, at: HISTORY_CAP + 4 })).toEqual({ entries: long.slice(5), at: HISTORY_CAP - 1 })
     expect(parseHistory({ entries: long, at: 2 })).toEqual({ entries: long.slice(5), at: -1 })

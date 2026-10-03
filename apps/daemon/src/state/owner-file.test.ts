@@ -74,8 +74,6 @@ test("beforeReplace runs once the replacement is durable and before the target c
   await writeFile(path, "old")
   const seen: string[] = []
   await writeOwnerFile(path, "next", 0o600, undefined, async () => {
-    /* The standing file is untouched and the replacement is already on
-       disk beside it, in its private temp. */
     expect(await readFile(path, "utf8")).toBe("old")
     const temps = (await readdir(directory)).filter((name) => name.endsWith(".tmp"))
     expect(temps).toHaveLength(1)
@@ -87,7 +85,6 @@ test("beforeReplace runs once the replacement is durable and before the target c
   expect(await readFile(path, "utf8")).toBe("next")
   expect(await readFile(`${path}.1`, "utf8")).toBe("old")
   expect((await readdir(directory)).sort()).toEqual(["document", "document.1"])
-  /* Two names, two inodes: never a link. */
   expect((await lstat(path)).ino).not.toBe((await lstat(`${path}.1`)).ino)
   expect((await lstat(path)).nlink).toBe(1)
 })

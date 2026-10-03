@@ -1,5 +1,3 @@
-/** One conversation control for program and model. Browsing is read-only;
- * a target model is chosen through one atomic program/model configure. */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, type ProgramIdentity, type ProgramMenuTimers } from "../../../kit/src/index"
@@ -14,7 +12,6 @@ export type CombinedModelPickerProps = {
   readonly face: ProgramIdentity
   readonly active: boolean
   readonly busy: boolean
-  /** A pending answer must be resolved before opening this control. */
   readonly blocked: boolean
   readonly busyReason?: string
   readonly open: boolean
@@ -24,14 +21,11 @@ export type CombinedModelPickerProps = {
   readonly rows: readonly ModelChoice[]
   readonly defaultKey: string | null
   readonly onModel: (choice: ModelChoice) => void
-  /** Present only when this session may edit its station's declared default. */
   readonly onDefault?: (choice: ModelChoice | null) => void
   readonly loadPrograms: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly loadCatalog: (program: string) => Promise<unknown>
   readonly retryTimers: ProgramMenuTimers
-  /** One catalogued configure with `setting: "program"` and `targetModel`. */
   readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
-  /** The controller records a refusal notice before a configure returns false. */
   readonly failureReason?: () => string | null
   readonly note?: string
   readonly emptyMessage?: string
@@ -66,8 +60,6 @@ type AcceptedChoice = {
 const authorityCaughtUp = (choice: AcceptedChoice, facts: VisibleFacts): boolean => {
   if (facts.program !== choice.face.program) return facts.program !== choice.before.program
   if (facts.modelName !== choice.before.modelName) return true
-  /* A target can use the same printed name as the source. Its setting
-     value still identifies the new model once that name is present. */
   return facts.modelName !== null &&
     (facts.modelValue !== choice.before.modelValue || (choice.targetValue !== undefined && facts.modelValue === choice.targetValue))
 }
@@ -81,9 +73,6 @@ const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
   return { program, status: "ok", rows: modelsFromInfo(answer), selectable: catalog?.selectable !== false, retry: catalog?.stale === true || catalog?.selectable === false, ...(note === undefined ? {} : { note }) }
 }
 
-/* A cold cache may finish its 15 s discovery after the earlier reads.
-   A tab visit gets one finite budget (0, 1, 3, 7, 11, 15, 19 s with
-   immediate answers); leaving the tab cancels it, returning starts anew. */
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 4_000, 4_000, 4_000] as const
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {

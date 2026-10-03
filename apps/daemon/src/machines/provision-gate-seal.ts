@@ -1,4 +1,3 @@
-/** Byte-exact compatibility contracts for remote provision gates. */
 
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 
@@ -8,7 +7,6 @@ export const PROVISION_GATE_SEAL_V1 =
 export const PROVISION_LOCK_SEAL_V1 =
   "tend-provision-lock-sealed-v1\n"
 
-/** Expects `root`, `gate`, and `expected_uid` in the calling shell. */
 export const ASSERT_EXACT_EMPTY_PROVISION_GATE = `[ "$gate" = "$root/provision.gate" ]
 [ -f "$gate" ]
 [ ! -L "$gate" ]
@@ -63,11 +61,6 @@ persistent_gate_is_exact() {
   if [ "/proc/$$/fd/8" -ef "/proc/$$/fd/9" ]; then return 1; fi
 }`
 
-/**
- * Read-only classifier for one token's crash-visible legacy fence topology.
- * Only `sealed-v1` is a committed compatibility fence; every earlier answer
- * is informational and must not be adopted as a successful seal.
- */
 export const OBSERVE_LEGACY_PROVISION_FENCE = `
 set -eu
 set -f
@@ -278,7 +271,6 @@ printf 'anchored-v1\n'
 const shellSingleQuoted = (value: string): string =>
   `'${value.replaceAll("'", `'\\''`)}'`
 
-/** Forward-complete an already one-way legacy provision fence. */
 export const FORWARD_COMPLETE_LEGACY_PROVISION_FENCE = `
 set -eu
 set -f
@@ -340,7 +332,6 @@ persistent_gate_is_exact
 printf 'sealed-v1\n'
 `
 
-/** Recreate the runtime-only retired pair after durable authority is proved. */
 export const RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE = `
 set -eu
 set -f
@@ -459,11 +450,6 @@ sync -f "$root"
 printf 'reconstructed-v1\n'
 `
 
-/**
- * Publishes the retired legacy fence beneath inherited exclusive descriptor 9
- * and persistent descriptor 8. Crash-visible transitional topology is left
- * intact for the separate recovery protocol; foreign paths are never removed.
- */
 export const SEAL_LEGACY_PROVISION_GATE = `
 set -eu
 set -f
@@ -624,7 +610,6 @@ sync -f "$root"
 printf 'sealed-v1\n'
 `
 
-/** Converge exact drained-holder residue to the permanent retired fence. */
 export const CLEAN_RETIRED_LEGACY_PROVISION_FENCE = `
 set -eu
 set -f

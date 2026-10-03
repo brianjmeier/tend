@@ -31,7 +31,6 @@ describe("backoff-schedules", () => {
     expect(held(startPollBackoff()).at(-1)).toBe(500)
     expect(held(schedulerRetryBackoff()).at(-1)).toBe(30_000)
     expect(held(loopFailureBackoff(1_000)).at(-1)).toBe(300_000)
-    /* A fast loop's ceiling is its own cadence, not the five-minute cap. */
     expect(held(loopFailureBackoff(600_000)).at(-1)).toBe(600_000)
   })
 })

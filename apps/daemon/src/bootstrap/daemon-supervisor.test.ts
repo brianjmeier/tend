@@ -101,14 +101,9 @@ test("EPERM and a changed parent mean the supervisor is gone; other probe failur
   const base = { directChild: true, supervisingPid: 4242, parentPid: 4242 }
   expect(supervisorHasExited({ ...base, probeError: undefined })).toBe(false)
   expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("gone"), { code: "ESRCH" }) })).toBe(true)
-  /* The shell is this user's: a number we may no longer signal was reused by
-     someone else's process after the shell exited. */
   expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("not ours"), { code: "EPERM" }) })).toBe(true)
   expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("odd"), { code: "EINVAL" }) })).toBe(false)
-  /* PID reuse by a same-user process answers signal 0 as if nothing happened;
-     the reparenting the kernel did when the shell died gives it away. */
   expect(supervisorHasExited({ ...base, parentPid: 1, probeError: undefined })).toBe(true)
-  /* A daemon that was never the shell's direct child cannot read reparenting. */
   expect(supervisorHasExited({ directChild: false, supervisingPid: 4242, parentPid: 1, probeError: undefined })).toBe(false)
 })
 
@@ -133,16 +128,10 @@ test("the watch drains on EPERM and on a reused pid whose parent link is broken"
 })
 
 test("the parent pid is the kernel's, not a startup cache: a daemon whose parent died sees it change", async () => {
-  /* Bun's `process.ppid` is read once at startup; a watcher built on it
-     would never see the reparenting that gives a reused pid away. */
   const root = await mkdtemp(join(tmpdir(), "tend-supervisor-ppid-"))
   try {
     const script = join(root, "probe.ts")
     const firstRead = join(root, "first-read")
-    /* The probe marks its first read on disk and then waits for the parent
-       to change; the shell exits only once that mark exists. Sleeps alone
-       raced Bun's startup on a loaded machine: a parent gone before the
-       first read made both reads the kernel's 1. */
     await writeFile(
       script,
       `import { liveParentPid } from ${JSON.stringify(join(import.meta.dir, "daemon-supervisor.ts"))}
@@ -157,7 +146,6 @@ for (let waited = 0; later === first && waited < 5000; waited += 10) {
 console.log(JSON.stringify({ first, startup, later, cached: process.ppid }))
 `,
     )
-    /* The parent is a shell that exits once the probe has read it. */
     const child = Bun.spawn(
       ["sh", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(script)} & while [ ! -e ${JSON.stringify(firstRead)} ]; do sleep 0.01; done; exit 0`],
       { stdin: "ignore", stdout: "pipe", stderr: "inherit" },

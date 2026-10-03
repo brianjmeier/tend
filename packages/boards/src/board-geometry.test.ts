@@ -25,12 +25,6 @@ import {
   routeMidpoint,
 } from "./board-geometry"
 
-/**
- * The geometry decoder, from the outside: every kind round-trips exactly,
- * every stray key is named, and every bound refuses rather than truncates.
- * The refusal is the caller's — here it is a plain Error carrying the
- * detail, which is all three readers need to agree on.
- */
 
 const refuse = (detail: string): never => {
   throw new Error(detail)
@@ -134,7 +128,6 @@ describe("decodeBoardShape", () => {
     expect(() =>
       decodeBoardShape({ id: "t", kind: "text", x: 0, y: 0, text: "x", bold: "yes" }, "s", refuse),
     ).toThrow(/s\.bold must be true or false/)
-    /* Size and bold are a text's alone: a box with a size is a stray key. */
     expect(() =>
       decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, size: "m" }, "s", refuse),
     ).toThrow(/unknown key "size"/)
@@ -171,7 +164,6 @@ describe("decodeBoardShape", () => {
     const line: BoardShape = { id: "l", kind: "line", from: "a", to: "b", toHead: "arrow" }
     expect(mergeShapeFields(line, { toHead: "none", dash: true })).toEqual({ id: "l", kind: "line", from: "a", to: "b", dash: true })
     expect(mergeShapeFields(line, { toHead: "arrow", text: "x" })).toEqual({ ...line, text: "x" })
-    /* Not a line: the fields merge untouched, and the decoder refuses them by name. */
     const box: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }
     expect(mergeShapeFields(box, { x: 5, dash: false })).toEqual({ ...box, x: 5, dash: false })
   })
@@ -287,9 +279,6 @@ describe("decodeBoardShape", () => {
   })
 })
 
-/* DK-04: ONE card for both directions of pointing — a file, and with a
-   range some lines of it. Not two kinds: an agent that means "this file"
-   and one that means "these lines" reach for the same shape. */
 describe("file cards", () => {
   const card: BoardShape = {
     id: "fc",
@@ -325,7 +314,6 @@ describe("file cards", () => {
 
   test("a revision needs a range: it says whether THOSE LINES still read as they did, so it means nothing on a card naming a whole file", () => {
     expect(() => decodeBoardShape({ ...raw(card), revision: "a".repeat(64) }, "s", refuse)).toThrow(/revision needs a range/)
-    /* And beside a range it is kept as written. */
     expect(decodeBoardShape(raw(ranged), "s", refuse)).toEqual(ranged)
   })
 
@@ -408,7 +396,6 @@ describe("decodeBoard and decodeBoards", () => {
       expect(decoded).toEqual(record)
       expect(cloneBoards({ b: decoded }).b).toEqual(record)
     }
-    /* A copy is never the document's own hand object. */
     const cloned = cloneBoards({ b: decodeBoard(JSON.parse(JSON.stringify(bySession)), "b", refuse) }).b
     expect(cloned?.selectedBy).toEqual({ session: "sess-w1" })
     expect(cloned?.selectedBy).not.toBe(bySession.selectedBy)
@@ -450,7 +437,6 @@ describe("decodeBoard and decodeBoards", () => {
   })
 })
 
-/* Who routes an arrow, and the polyline that comes out of the answer. */
 describe("arrow routes", () => {
   const refuse = (detail: string): never => {
     throw new Error(detail)
@@ -469,8 +455,6 @@ describe("arrow routes", () => {
       expect(decoded).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b", route })
       expect(cloneBoardShape(decoded)).toEqual(decoded)
     }
-    /* Absent is what every board drawn before routing existed means: the
-       points, if any, are the author's own. */
     expect(decodeBoardShape(arrow(), "s", refuse)).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b" })
     expect(() => decodeBoardShape(arrow({ route: "wobbly" }), "s", refuse)).toThrow(
       /s\.route must be one of auto, hand/,
@@ -493,8 +477,6 @@ describe("arrow routes", () => {
       expect(point.y).toBeGreaterThanOrEqual(-1e-9)
       expect(point.y).toBeLessThanOrEqual(100 + 1e-9)
     }
-    /* Two short legs: the arc is clamped to half of the shorter one, so a
-       route rounded this way stays inside the corridor it was found in. */
     const tight = roundCorners([
       { x: 0, y: 0 },
       { x: 10, y: 0 },
@@ -516,11 +498,8 @@ describe("arrow routes", () => {
     const from = { x: 0, y: 0 }
     const to = { x: 200, y: 0 }
     const points = [{ x: 60, y: 80 }, { x: 140, y: 80 }]
-    /* A line, and an arrow that named no route points, run straight. */
     expect(renderedArrowRoute({ id: "l", kind: "line", from: "a", to: "b" }, from, to)).toEqual([from, to])
     expect(renderedArrowRoute({ id: "a", kind: "arrow", from: "a", to: "b" }, from, to)).toEqual([from, to])
-    /* The daemon's route is rounded at the corners; the author's own is the
-       smooth curve boards have always drawn. */
     const auto = renderedArrowRoute(
       { id: "a", kind: "arrow", from: "a", to: "b", points, route: "auto" },
       from,
@@ -543,9 +522,7 @@ describe("arrow routes", () => {
 describe("routeMidpoint", () => {
   test("sits half-way along the polyline by length, never on an endpoint", () => {
     expect(routeMidpoint([{ x: 0, y: 0 }, { x: 100, y: 0 }])).toEqual({ x: 50, y: 0 })
-    /* An L: 100 right then 100 down — the middle is the corner. */
     expect(routeMidpoint([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }])).toEqual({ x: 100, y: 0 })
-    /* Uneven legs: 20 across, 200 down — the label lands on the long leg. */
     expect(routeMidpoint([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 200 }])).toEqual({ x: 20, y: 90 })
     expect(routeMidpoint([{ x: 3, y: 4 }])).toEqual({ x: 3, y: 4 })
     expect(routeMidpoint([])).toEqual({ x: 0, y: 0 })
@@ -558,7 +535,6 @@ test("open arrow tips follow the final segment in every direction, ignoring dupl
     expect(head).toHaveLength(3)
     expect(head[1]).toEqual(tip)
     for (const wing of [head[0]!, head[2]!]) {
-      // Both wings lie behind the tip along the direction of travel.
       expect((tip.x - wing.x) * tip.x + (tip.y - wing.y) * tip.y).toBeGreaterThan(0)
     }
   }

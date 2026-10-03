@@ -1,6 +1,3 @@
-/**
- * ⌘P: the file door, which browses as well as finds (DK-02).
- */
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
@@ -11,59 +8,24 @@ import { folderOf, labelOnBranch, type Standing, type TreeStatus, type useFileIn
 import { fuzzyRank } from "../lib/fuzzy"
 import { baseName, type DeskLsp, type DeskRange, type FileChange, type FileSymbol, type FilesGrepAnswer, type FilesGrepHit, type FilesListEntry, type FilesSymbolsAnswer } from "../lib/desk-types"
 
-/** What the door's peek shows of a file: enough to recognise it, never a
- *  reading surface — the file region is that. */
 const PEEK_LINES = 40
 
 
-/**
- * The desk's way into a file (DK-02). It is one field over the Worker's
- * own machine, and it does two things because a person arriving knows one
- * of two things — a few letters of a file's name, or where they want to
- * look:
- *
- * - **Finding.** What is typed is matched against every file and folder
- *   under the root (`filesIndex`), a few letters at a time the way fzf reads them —
- *   `wdtest` finds `lib/worker-desk.test.tsx` from anywhere. The best
- *   readings stand first; the file's folder is printed beside its name.
- * - **Browsing.** An empty field lists the root — with what git says has
- *   changed above it — and a path ending in `/` lists that folder. `→` on
- *   a folder walks into it, `←` walks back up, and the crumb over the list
- *   says where you are. A folder is listed once and kept, so walking back
- *   is instant and asks the daemon nothing.
- * - **Symbols and content.** Under the files, what the language server
- *   knows by that name (`filesSymbols`, where completion is on) and the
- *   lines holding those words (`filesGrep`), each its own section and each
- *   asked a beat after the typing stops. `#name` asks for symbols alone,
- *   `>words` for lines alone. Choosing one opens the file at that line.
- *
- * Beside the list, a **peek**: the highlighted file's first lines, read
- * through the same `filesRead` the editor uses, so choosing is a look
- * rather than a guess. The peek is what the highlighted row is; moving the
- * highlight cancels a read that has not landed.
- */
 type DoorRow = {
   readonly kind: FilesListEntry["kind"]
   readonly name: string
   readonly path: string
-  /** The folder, printed beside a found file's name — or a hit's words. */
   readonly sub?: string
   readonly change?: FileChange
   readonly icon?: "type" | "search"
-  /** Where in the file the row points: a symbol's name, a hit's words. */
   readonly range?: DeskRange
 }
 
-/** One search's standing: asked for a query, answered for it, or refused. */
 type Asked<A> = { readonly query: string } & Standing<A>
 
-/** A section's words when it has no rows to show, or fewer than asked. */
 type Note = { readonly label: string; readonly sub?: string; readonly onSelect?: () => void }
 type DoorSection = { readonly label: string; readonly rows: readonly DoorRow[]; readonly note?: Note }
 
-/** One section over something asked of the daemon: a word while it is on
- *  its way, its refusal with a retry when it has one, the rows once it has
- *  answered — and a note when the rows are none or cut short. */
 const sectionOf = <A,>(
   label: string,
   standing: Standing<A> | null,
@@ -81,21 +43,14 @@ const sectionOf = <A,>(
   return note === undefined ? { label, rows } : { label, rows, note }
 }
 
-/** How many found files, changed ones, symbols and lines the door lists. */
 const FOUND_ROWS = 12
 const CHANGED_ROWS = 8
 const SYMBOL_ROWS = 8
 const CONTENT_ROWS = 12
-/** The beat after typing stops before the daemon is asked to search. */
 const SEARCH_DEBOUNCE_MS = 150
-/** Fewer letters than this ask nothing of grep or the server. */
 const SYMBOL_MIN = 2
 const CONTENT_MIN = 3
 
-/**
- * One search, asked a beat after the query settles and kept only for the
- * query it answered: a slower answer for an older query lands nowhere.
- */
 function useSearch<A>(query: string, ask: (query: string) => Promise<A>): Asked<A> | null {
   const [standing, setStanding] = useState<Asked<A> | null>(null)
   const latest = useRef(query)
@@ -122,9 +77,6 @@ function useSearch<A>(query: string, ask: (query: string) => Promise<A>): Asked<
   return standing !== null && standing.query === query ? standing : null
 }
 
-/** What the field means: `#` asks for symbols alone, `>` for lines alone;
- *  otherwise nothing typed or a path ending in `/` browses, and anything
- *  else finds files — with symbols and lines under them. */
 type DoorMode = "symbols" | "content" | "browse" | "find"
 const modeOf = (query: string): DoorMode => {
   if (query.startsWith("#")) return "symbols"
@@ -151,18 +103,10 @@ export function FileDoor({
   readonly machine: string
   readonly root: string
   readonly rootLabel: string
-  /** The desk's one listing of this tree — the same the file region's tree
-     reads, so the two never disagree and no folder is asked for twice. */
   readonly listings: ReturnType<typeof useListings>
-  /** Every path under the root, for finding; null until asked for. */
   readonly index: ReturnType<typeof useFileIndex>
-  /** What git says about the tree, for the Changed section. */
   readonly status: TreeStatus | null
-  /** Whether a language server serves this root: symbols are asked only
-   *  where it does, and the section says why otherwise. */
   readonly lsp: DeskLsp
-  /** The editor's own read, for the peek: one loader, one cancellation
-   *  story, and the signal a moved highlight aborts with. */
   readonly peekAt: (resource: FileEditorResource, signal: AbortSignal) => Promise<{ readonly text: string }>
   readonly grep: (query: string) => Promise<FilesGrepAnswer>
   readonly symbols: (query: string) => Promise<FilesSymbolsAnswer>
@@ -186,9 +130,6 @@ export function FileDoor({
   const foundSymbols = useSearch(symbolQuery, symbols)
   const foundContent = useSearch(contentQuery, grep)
 
-  /* Each folder is asked for once, the first time anything looks at it —
-     the tree's folds and this door's walk share both the asking and the
-     answer. */
   useEffect(() => {
     if (browsing) reach(folder)
   }, [browsing, folder, reach])
@@ -214,15 +155,8 @@ export function FileDoor({
     range: { start: { line: hit.line, column: hit.column }, end: { line: hit.line, column: hit.column + words.length } },
   })
 
-  /* The files whose letters read best, ranked once per word and index —
-     not once per hover. */
   const found = useMemo(() => (mode === "find" && index.index?.kind === "loaded" ? fuzzyRank(words, index.index.answer.rows, (row) => row.path, FOUND_ROWS).map((hit) => hit.item) : []), [mode, words, index.index])
 
-  /* What the door lists, in sections: what git changed (at the root, with
-     nothing typed), then the folder in view — or, finding, the files whose
-     letters read best, the symbols by that name, the lines with those
-     words. A section with no rows is not drawn; a note under a section
-     says what it could not show. */
   const sections: DoorSection[] = []
   if (browsing) {
     if (folder === "" && status !== null && status.answer.kind === "git") {
@@ -290,10 +224,6 @@ export function FileDoor({
   const here = Math.min(at, Math.max(0, rows.length - 1))
   const highlighted = rows[here]
 
-  /* The peek: the highlighted file, read through the editor's own loader
-     and cancelled the moment the highlight moves on — a read that lands
-     late for a row nobody is on any more says nothing, and a held ↓ does
-     not leave a hundred reads running behind it. */
   const peekPath = highlighted?.kind === "file" ? highlighted.path : null
   useEffect(() => {
     if (peekPath === null) {
@@ -304,8 +234,6 @@ export function FileDoor({
     void peekAt({ machine, root, path: peekPath }, stop.signal).then(
       (answer) => setPeek({ path: peekPath, text: answer.text.split("\n").slice(0, PEEK_LINES).join("\n") }),
       () => {
-        /* Cancelled, refused, or gone: the peek says nothing rather than
-           guessing, and the row itself already names the file. */
         if (!stop.signal.aborted) setPeek(null)
       },
     )
@@ -322,20 +250,12 @@ export function FileDoor({
     setAt(0)
   }
 
-  /** What a row DOES — the one answer a press and a keypress both take
-   *  (review, #109). A link is listed and not followed, so it carries no
-   *  action and is drawn refused; Enter has to refuse it for the same
-   *  reason, rather than opening what the list says it will not. */
   const runFor = (row: DoorRow): (() => void) | undefined => {
     if (row.kind === "directory") return () => walkInto(row.path)
     if (row.kind === "file") return () => onOpen(row.path, row.range)
     return undefined
   }
 
-  /** And the highlighted row's, whatever the palette is showing. A refused
-   *  folder draws one enabled row — *↵ to ask again* — which is an action
-   *  like any other; Enter used to look for it among the entries, find none,
-   *  and do nothing at all. */
   const activate: (() => void) | undefined = highlighted !== undefined ? runFor(highlighted) : sections.find((section) => section.note?.onSelect !== undefined)?.note?.onSelect
 
   let offset = 0
@@ -348,9 +268,6 @@ export function FileDoor({
       rows: [
         ...section.rows.map((row, step) => {
           const position = start + step
-          /* A link is listed and not followed, exactly as the tree lists
-             it: the door and the tree say the same thing about the same
-             folder. */
           const refused = row.kind !== "file" && row.kind !== "directory"
           const sub = refused ? row.kind : [row.change === undefined ? undefined : CHANGE_MARK[row.change.kind].word, row.sub].filter((word) => word !== undefined).join(" · ")
           return {
@@ -365,8 +282,6 @@ export function FileDoor({
             onSelect: runFor(row),
           }
         }),
-        /* The note is one more row under the section — or the only row
-           there is. */
         ...(note === undefined ? [] : [{ icon: "file" as const, label: note.label, ...(note.sub === undefined ? {} : { sub: note.sub }), ...(note.onSelect === undefined ? { disabled: true } : { onSelect: note.onSelect }) }]),
       ],
     }
@@ -382,9 +297,6 @@ export function FileDoor({
             setQuery(next)
             setAt(0)
           }}
-          /* `shell` is the ⌘K geometry — and the only size whose field
-             takes focus as it opens, which is the whole point of a door
-             you reach by pressing a key. */
           size={phone ? "phone" : "shell"}
           onCancel={onClose}
           onKeyDown={(event) => {
@@ -415,8 +327,8 @@ export function FileDoor({
             </span>
           }
         />
-        {/* The peek stands beside the list on the desk; the phone has no
-            room beside anything, so it goes under. */}
+        {
+}
         {peek === null ? null : (
           <div className="max-h-[46vh] w-[420px] overflow-hidden rounded-card border border-line bg-surface phone:w-full" data-desk-door-peek={peek.path}>
             <div className="truncate border-b border-line bg-paper px-3 py-[6px] font-mono text-fact text-muted">{peek.path}</div>

@@ -1,16 +1,3 @@
-/**
- * Linking a box to a session, from the selection's island (h4 Link… /
- * Relink): a panel of every session on the snapshot, grouped by station,
- * each row the session's name and its state word — except the conversation
- * whose board this is (a board does not link to itself) and anything
- * archived (not on the snapshot to begin with). A choice is one `link` op;
- * the canvas sends it and the snapshot answers. Unlink is the island's own
- * verb now, never a row here.
- *
- * On the kit's utilities (a menu's rows, an eyebrow per station, the
- * palette's filter past FILTER_FROM rows); the arrows walk the rows, Enter
- * chooses, Escape closes, a click away closes (the canvas's dismiss).
- */
 
 import { useCallback, useRef, useState } from "react"
 
@@ -19,7 +6,6 @@ import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
 
-/** Past this many rows the panel grows a filter field (the composer's rule). */
 export const FILTER_FROM = 12
 
 export type LinkChoice = {
@@ -34,7 +20,6 @@ export type LinkGroup = {
   readonly items: readonly LinkChoice[]
 }
 
-/** The rows the picker offers: every session but the owner, by station. */
 export const linkChoices = (
   stations: readonly TendBoardStation[],
   owner: string,
@@ -61,17 +46,13 @@ export function LinkPicker({
   onClose,
 }: {
   readonly stations: readonly TendBoardStation[]
-  /** The conversation whose board this is — never a row. */
   readonly owner: string
-  /** The session the shape is linked to now, if any — the checked row. */
   readonly current?: string
   readonly onChoose: (sessionId: string) => void
   readonly onClose: () => void
 }) {
   const panel = useRef<HTMLDivElement | null>(null)
   const [filter, setFilter] = useState("")
-  /* Focus lands in the panel as it mounts: the filter when there is one,
-     else the checked row, else the first. */
   const mount = useCallback((root: HTMLDivElement | null) => {
     panel.current = root
     if (root === null) return

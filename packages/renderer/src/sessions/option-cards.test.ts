@@ -20,11 +20,9 @@ describe("an ask as option cards", () => {
       ["B", "Emit + deliver", "~3 days, touches RLS", false],
       ["C", "Neither", null, false],
     ])
-    /* The card answers by the option's VALUE, whatever its label says. */
     expect(ask.cards[1]!.answer).toEqual({ kind: "choice", value: "deliver" })
     expect(ask.composerAnswers).toBe(false)
     expect(ask.freeform).toBe(false)
-    /* An option with a description of its own keeps it as the body. */
     expect(askOf({ requestId: "r1b", kind: "select", options: [{ value: "a", label: "A: not a body", description: "the body" }] }).cards[0])
       .toMatchObject({ title: "A: not a body", body: "the body" })
   })
@@ -120,7 +118,6 @@ describe("a questions ask is a group of independent answers", () => {
       { questionId: "why", answer: { kind: "text", text: "because" } },
       { questionId: "code", answer: { kind: "text", text: "s3cret" } },
     ] })
-    /* A single multiple select submits its one leaf, not a group. */
     const single = questionsOf({ requestId: "m1", kind: "select", multiple: true, options: [{ value: "a", label: "A" }] })
     expect(answerOfQuestions(single, { m1: { choices: ["a"] } }, true)).toEqual({ kind: "choices", values: ["a"] })
   })

@@ -1,6 +1,3 @@
-// store.ts — Pantry's one record, `$XDG_STATE_HOME/tend/pantry/pool.json`:
-// private, written whole, decoded strictly so a damaged file refuses the
-// pass instead of forgetting databases that still run.
 
 import { join } from "node:path";
 

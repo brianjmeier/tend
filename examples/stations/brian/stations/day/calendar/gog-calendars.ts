@@ -25,7 +25,6 @@ const pageOf = (stdout: string): { choices: CalendarChoice[]; next?: string } =>
   return { choices, ...(page.nextPageToken === undefined ? {} : { next: page.nextPageToken }) }
 }
 
-/** gog holds OAuth. Day reads only calendar names and ids for its picker. */
 export const listGogCalendars = async (options: {
   runner: ManagedCommandRunner
   account: string

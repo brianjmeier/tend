@@ -1,17 +1,3 @@
-/**
- * The view runtime a station's `tend.view.tsx` composes against — the half
- * of the old `tend/ui` that was never a component library: the §8 props
- * (`RegionProps`, `DeskProps`), the provider the shell wraps a region in,
- * the hooks that read it (`useStationView`, `useSessionAffordances`,
- * `useDispatch`), the controls a view runs its verbs through
- * (`useControls`), a selection over its rows (`useSelection`), and the
- * three pieces that land in the shell's title slot (`RegionIntake`,
- * `RegionActions`) or beside a verb (`Switch`, `Refusal`).
- *
- * Utilities only (h1 kit-first). Slice 6 moved these here from
- * `tend-ui.tsx` and deleted the rest of that file with `styles.css`
- * (ledger 116: tend/ui was legacy; stations import `tend/kit`).
- */
 
 import {
   createContext,
@@ -54,7 +40,6 @@ import { ProgramPicker, PROVIDER_FIELD_LABEL, PROVIDER_REFRESH_MS } from "./prog
 import { useDismiss } from "./use-dismiss"
 import { useScreen } from "./screen"
 
-/* The wire's own shapes a view reads (the same names `tend/ui` served). */
 export type {
   BoardAddress,
   TendBoardStation,
@@ -66,7 +51,6 @@ export type {
 } from "../../protocol/src/client"
 export type { FrameKind } from "../../protocol/src/wire-vocabulary"
 
-/* ————— the §8 props ————— */
 
 export type RegionProps<Region = unknown, Card = unknown> = {
   draw: Region | null
@@ -395,7 +379,6 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
   boardRequest?: { readonly id: number }
 }
 
-/* ————— the selection ————— */
 
 export { EMPTY_SELECTION, pickKey, pruneSelection, selectAll } from "./selection"
 export type { SelectionGesture, SelectionState } from "./selection"
@@ -445,7 +428,6 @@ export function useSelection(order: readonly string[]): Selection {
   )
 }
 
-/* ————— the runtime ————— */
 
 /**
  * The user's hand on a session (§5): the shipped affordances, wired to the
@@ -527,7 +509,6 @@ export const useDispatch = (): ((action: string, input: object) => Promise<objec
 
 export const titleOf = (session: TendBoardSession) => (session.displayName.length > 0 ? session.displayName : session.id)
 
-/* ————— controls: a view's verbs, keyed (intents.ts) ————— */
 
 export { REFUSED_SILENTLY, refusalOf, useControls, type ControlState, type Controls } from "./intents"
 
@@ -541,7 +522,6 @@ export function Refusal({ text }: { readonly text?: string | undefined }) {
   )
 }
 
-/* ————— the title slot: the intake and the actions ————— */
 
 /**
  * The region's + as the page-3 intake card (h5 / g-q6): a primary press in
@@ -566,9 +546,7 @@ export function RegionIntake({
   readonly submitIcon?: IconName
   readonly canSubmit?: boolean
   readonly onSubmit: () => Promise<unknown>
-  /** The shell asked for the intake with a prefill (⌘K, Delegate…). */
   readonly onRequest?: (prefill: IntakePrefill | undefined) => void
-  /** A counter the view bumps to open the intake itself. */
   readonly openRequest?: number
   readonly children: ReactNode
 }) {
@@ -577,9 +555,6 @@ export function RegionIntake({
   const [pending, setPending] = useState(false)
   const [queued, setQueued] = useState(false)
   const [refusal, setRefusal] = useState<string | undefined>()
-  /* The picked program (AG-03): null wears the station's agent. It stands
-     while the card is open and is forgotten with the card, so every new
-     intake starts on the station's agent again. */
   const [program, setProgram] = useState<string | null>(null)
   const phone = useScreen().kind === "phone"
   const card = useRef<HTMLDivElement | null>(null)
@@ -593,8 +568,6 @@ export function RegionIntake({
       submitted.current?.abort()
     }
   }, [])
-  /* A standing request opens the intake and is consumed — present at
-     mount or arriving later alike (ledger 142). */
   const onRequestRef = useRef(onRequest)
   onRequestRef.current = onRequest
   const consumeRef = useRef(consumeIntake)
@@ -612,16 +585,7 @@ export function RegionIntake({
       setOpen(true)
     }
   }, [openRequest])
-  /* ledger 124 (a): the card closes as soon as a session of this station
-     appears on the snapshot. A station answers its own action when the seat
-     is ready (a minute on some), and the session stands on the board long
-     before that — the arrival is the daemon's fact, so the card waits on it
-     and not on the answer. The ids standing at the submit; null while
-     nothing is in flight. */
   const awaited = useRef<ReadonlySet<string> | null>(null)
-  /* A queued submit can see an earlier submit's session arrive after it
-     begins. Without an authored identity for that arrival, its own answer
-     is the safe close signal; immediate starts still close early on arrival. */
   const queuedSubmit = useRef(false)
   const sessions = useRef(station.sessions)
   sessions.current = station.sessions
@@ -645,8 +609,6 @@ export function RegionIntake({
       target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
     [],
   )
-  /* A queued submit still belongs to this visible intake; an outside press
-     cannot hide work that has not begun. */
   useDismiss(open && !queued, insideIntake, close)
   const submit = () => {
     if (pending || !canSubmit) return
@@ -657,10 +619,6 @@ export function RegionIntake({
     awaited.current = new Set(station.sessions.map((session) => session.id))
     const controller = new AbortController()
     submitted.current = controller
-    /* The pick rides the dispatches this submit makes (AG-03): the view's
-       submit runs inside the start's own run, which holds the pick until
-       the answer settles — across the submit's awaits. A submit that
-       throws instead of answering is a refusal like any other. */
     const answer = new Promise<unknown>((resolve) => {
       resolve(start === undefined ? onSubmit() : start.run(program, onSubmit, (phase) => {
         const waiting = phase === "queued"
@@ -671,9 +629,6 @@ export function RegionIntake({
     })
     void answer.then(
       () => {
-        /* Arrival can close this card before its answer; a new submit may
-           already be queued on the same intake. Only the current submit may
-           update that card when the older answer finally settles. */
         if (submitted.current !== controller) return
         submitted.current = null
         if (!mounted.current) return
@@ -688,18 +643,11 @@ export function RegionIntake({
         setPending(false)
         setQueued(false)
         awaited.current = null
-        /* A refusal is always printed (h8), even where the card already
-           closed on an arrival: it opens again to say why. */
         setOpen(true)
         setRefusal(refusalOf(failure))
       },
     )
   }
-  /* The provider picker (AG-03), first among the fields: the same trigger
-     and rows as a conversation's, over the station's catalog, under the
-     word its accessible name and menu open with. On the phone it is one of
-     the form's rows, whole: the row is the press, and the rows open as a
-     bottom sheet, as every other choice row of the screen opens. */
   const programPicker =
     start === undefined ? null : (
       <ProgramPicker stationId={station.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} intervalMs={PROVIDER_REFRESH_MS} row={phone} blocked={pending} />
@@ -837,9 +785,6 @@ export function Switch({
   title,
 }: {
   readonly label: string
-  /** The voice the visible word wears — the mono fact unless a caller sets
-   *  the whole class list (a settings label in ui sans, TDA-19). The spoken
-   *  name, the flip and the busy leaf are untouched by it. */
   readonly labelClassName?: string
   readonly on: boolean | "mixed"
   readonly busy?: boolean
@@ -873,7 +818,6 @@ export function Switch({
             <Loader size="xs" quiet />
           </span>
         ) : (
-          /* Both switch compositions share the same thumb role. */
           <BaseSwitch.Thumb
             aria-hidden="true"
             className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-thumb bg-control-thumb transition-transform motion-reduce:transition-none data-checked:translate-x-3.5 ${isMixed ? "translate-x-[7px]" : "translate-x-0"}`}

@@ -1,9 +1,6 @@
 import { constants, type Stats } from "node:fs"
 import { lstat, open } from "node:fs/promises"
 
-/** Read exact bytes while proving that the opened regular file and the name
- * standing at the requested path remain the same stable object. Callers own
- * the policy for acceptable metadata; this seam owns all file custody. */
 export const readStableRegularFile = async (options: {
   readonly path: string
   readonly maximumSize: number

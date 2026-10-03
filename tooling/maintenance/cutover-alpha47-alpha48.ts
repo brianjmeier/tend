@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-/** A one-shot, explicitly addressed alpha.47 -> alpha.48 devbox cutover. */
 import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { readFile } from "node:fs/promises"
@@ -95,8 +94,6 @@ export const loadCutoverArtifact = async (directory: string) => {
   return { descriptor: actual, runtime, bundle, generation: deriveArtifactGeneration(actual.runtime.sha256, actual.daemonBundle.sha256) }
 }
 
-// The inner gate is held for every inert stage write and for the entire
-// stop/backup/rename/start transaction. No normal provisioner can interleave.
 export const gatedRemote = (root: string, uid: string, argv: readonly string[]) => {
   const script = "set -eu; root=$1; uid=$2; shift 2; gate=$root/provision.gate; " +
     "[ -d \"$root\" ] && [ ! -L \"$root\" ] && [ \"$(stat -c %u \"$root\")\" = \"$uid\" ] && [ \"$(stat -c %a \"$root\")\" = 700 ] || exit 1; " +
@@ -125,8 +122,6 @@ export const STAGE_FINISH = "set -eu; stage=$1; uid=$2; rd=$3; rb=$4; bd=$5; bb=
   "[ ! -e \"$stage/manifest\" ] && [ ! -L \"$stage/manifest\" ] || exit 1; umask 077; printf 'runtime %s\\ndaemon %s\\n' \"$rd\" \"$bd\" > \"$stage/manifest\"; " +
   "sync -f \"$stage/manifest\"; sync -f \"$stage\"; sync -f \"$(dirname \"$stage\")\""
 
-/** The shipped Linux runtime is a fixed daemon launcher, not a general Bun
- * interpreter. Use the devbox's already-proven Python parser for state proof. */
 export const cutoverContinuityCommand = (currentPath: string, oldPath: string): readonly string[] => [
   "python3", "-c", `import json, sys
 with open(sys.argv[1], encoding="utf-8") as source:

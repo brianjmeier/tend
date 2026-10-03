@@ -1,10 +1,3 @@
-/**
- * Settings › Agents, as this daemon holds it: the one view model the UI
- * renders whole (`agents.policy`) and the one writer of the Tend-wide
- * policy (`agents.configure`). The policy lives in this daemon's document
- * (docs/adr/2026-09-30-agent-policy.md); a station's override is
- * `stations.configureDefaults`'s, read here only to show what a spawn resolves to.
- */
 
 import {
   compactOnTarget,
@@ -27,8 +20,6 @@ import { NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./a
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
 export type AgentStationsPort = {
-  /** What a spawn on the station resolves against: its authored agent and
-   *  what its machine offers. */
   stationAgents(input: { stationId: string }): StationAgents
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
@@ -100,8 +91,6 @@ export const createAgentSettings = (options: {
     }
   }
 
-  /* A station that runs no agent — or is not running — offers no programs
-     and has no row here. */
   const stationRowsOf = async (document: StateDocument, record: StationRecord): Promise<readonly AgentStationRow[]> => {
     const station = options.stations.stationAgents({ stationId: record.id })
     const offered = await options.stations.stationPrograms({ stationId: record.id }).catch(() => undefined)

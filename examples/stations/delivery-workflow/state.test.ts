@@ -82,7 +82,6 @@ await deliveryState(${JSON.stringify(path)}).exclusive(async (state, save) => {
   }
 }, 10_000)
 
-// Admission has its own short-lived transaction; an in-flight claim never holds Pause.
 import { deliveryControl } from "./state"
 test("pause closes admission while a claim is busy and resume never revives an old permit", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-control-")); roots.push(root)

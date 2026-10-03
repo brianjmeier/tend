@@ -1,4 +1,3 @@
-/** Line notes are collected for explicit review in the ordinary chat composer. */
 
 import { createContext, useContext, useRef, useState, type ReactNode } from "react"
 
@@ -11,7 +10,6 @@ export type DiffNote = {
   readonly note: string
 }
 
-/** Renderer-local collection only; this port never sends a message. */
 export type AnnotationPort = {
   readonly collect: (note: DiffNote) => void
 }
@@ -23,8 +21,6 @@ export type DiffLineTone = "added" | "removed" | "hunk" | "context"
 export type NumberedDiffLine = {
   readonly text: string
   readonly tone: DiffLineTone
-  /** The anchor the note will carry: `42` (new side), `-42` (old side), or
-   *  null when the line is a hunk header or the diff carries no numbering. */
   readonly anchor: string | null
 }
 
@@ -37,7 +33,6 @@ const toneOf = (line: string): DiffLineTone =>
         ? "hunk"
         : "context"
 
-/** Walk a unified diff and give every line the number its side would show. */
 export const numberDiffLines = (diff: string): NumberedDiffLine[] => {
   let oldLine: number | null = null
   let newLine: number | null = null
@@ -68,7 +63,6 @@ export const numberDiffLines = (diff: string): NumberedDiffLine[] => {
   })
 }
 
-/** Complete text appended to the ordinary draft. */
 export const annotationText = ({
   file,
   anchor,
@@ -95,11 +89,6 @@ const LINE_TONE: Readonly<Record<DiffLineTone, string>> = {
   context: "text-muted",
 }
 
-/**
- * A diff whose lines take notes. Without a port in scope it is the plain
- * diff — the same markup, nothing clickable — so a transcript shown where
- * notes cannot be collected draws exactly as before.
- */
 export function AnnotatableDiff({
   file,
   lines,
@@ -166,8 +155,6 @@ function AnnotationNote({
   readonly onCollect: (note: string) => void
   readonly onCancel: () => void
 }) {
-  /* Uncontrolled on purpose: the words are read when collected (the field uses onInput); only
-     the readiness of the button is state. */
   const noteRef = useRef<HTMLTextAreaElement | null>(null)
   const [hasText, setHasText] = useState(false)
   const [state, setState] = useState<"idle" | "collecting" | "failed">("idle")
@@ -204,7 +191,6 @@ function AnnotationNote({
         onInput={(event) => setHasText(event.currentTarget.value.trim().length > 0)}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
-            /* Esc follows focus: the note closes, the run above it stays. */
             event.preventDefault()
             event.stopPropagation()
             onCancel()
@@ -230,7 +216,6 @@ function AnnotationNote({
   )
 }
 
-/** For the surfaces that only have a diff and a file: number it and draw it. */
 export function AnnotatableUnifiedDiff({
   file,
   diff,

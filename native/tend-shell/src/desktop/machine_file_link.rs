@@ -23,7 +23,10 @@ const fn machine_file_link_refused() -> MachineFileLinkIssue {
 }
 
 const fn machine_file_link_unavailable() -> MachineFileLinkIssue {
-    Issue::new("machine-file-link-unavailable", "Tend could not open this file link.")
+    Issue::new(
+        "machine-file-link-unavailable",
+        "Tend could not open this file link.",
+    )
 }
 
 fn valid_file_link_path(path: &str) -> bool {
@@ -50,7 +53,10 @@ fn encode_url_component(value: &str) -> String {
             encoded.push(char::from(byte));
         } else {
             use std::fmt::Write;
-            #[allow(clippy::let_underscore_must_use, reason = "writing into a String cannot fail")]
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "writing into a String cannot fail"
+            )]
             let _ = write!(encoded, "%{byte:02X}");
         }
     }
@@ -85,11 +91,6 @@ fn position_suffix(line: u32, column: Option<u32>) -> String {
     column.map_or_else(|| format!(":{line}"), |column| format!(":{line}:{column}"))
 }
 
-/** A local file with a position is an editor's to open, never the OS
- * opener's: `open`/`xdg-open` take a path alone, so a link that named
- * `:42:7` landed at the top of the file (ledger 299). VS Code and its kin
- * take `<scheme>://file<path>:line[:column]` — the form macOS reaches
- * through the application bundle itself. */
 fn local_file_url(scheme: &str, path: &str, line: u32, column: Option<u32>) -> String {
     let encoded_path = path
         .split('/')
@@ -107,14 +108,6 @@ fn local_file_url(scheme: &str, path: &str, line: u32, column: Option<u32>) -> S
     )
 }
 
-/** The editor Tend found, and how much of it Tend proved. On macOS the
- * application bundle itself is in hand, so `open -a <App>` carries a
- * `<scheme>://…` deep link straight to it. Everywhere else only an
- * executable on PATH was found, which is no evidence that
- * `x-scheme-handler/<scheme>` is registered with anyone — a tarball, Nix, or
- * asdf install registers nothing — so that executable is run itself. The
- * scheme rides along for the remote link, which has no plain-path form to
- * fall back to. */
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum InstalledEditor {
     Application {
@@ -135,10 +128,6 @@ impl InstalledEditor {
     }
 }
 
-/** Select an editor that understands VS Code deep links — `://file` here,
- * `://vscode-remote/ssh-remote+` across an SSH alias, where the alias
- * remains the route so ProxyJump, IdentityFile, and other local SSH
- * configuration still apply. */
 fn installed_editor() -> Option<InstalledEditor> {
     if cfg!(target_os = "macos") {
         for (scheme, application, path) in [
@@ -180,10 +169,6 @@ fn installed_editor() -> Option<InstalledEditor> {
     None
 }
 
-/** The OS opener, which honours the default application the person chose for
- * this file type. It is the route for every local file Tend cannot open at a
- * position, and it is never dropped for a scheme nobody proved is
- * registered. */
 fn os_opener_command(argument: String) -> Vec<String> {
     let opener = if cfg!(target_os = "macos") {
         "/usr/bin/open"
@@ -193,7 +178,6 @@ fn os_opener_command(argument: String) -> Vec<String> {
     vec![opener.to_owned(), argument]
 }
 
-/** macOS only: the application bundle takes the deep link by name. */
 fn application_command(application: &str, url: String) -> Vec<String> {
     vec![
         "/usr/bin/open".to_owned(),
@@ -203,8 +187,6 @@ fn application_command(application: &str, url: String) -> Vec<String> {
     ]
 }
 
-/** The whole decision a link asks of the OS, as words, so it can be read
- * without spawning anything. */
 fn machine_file_command(
     target: &NativeMachineFileTarget,
     editor: Option<InstalledEditor>,
@@ -217,9 +199,6 @@ fn machine_file_command(
         return Err(machine_file_link_refused());
     }
     if target.machine == "local" {
-        /* The position the words carried is the point of the link, and only
-        an editor honours it. With no position, or no editor, the file goes
-        to the OS opener exactly as it always did. */
         return Ok(match (target.line, editor) {
             (
                 Some(line),
@@ -255,44 +234,40 @@ fn machine_file_command(
     );
     Ok(match editor {
         InstalledEditor::Application { application, .. } => application_command(application, url),
-        /* A file on another machine has no plain-path form, so the scheme is
-        all there is off macOS. */
         InstalledEditor::Executable { .. } => os_opener_command(url),
     })
 }
 
-/* Spawning succeeds before the opener runs, so an `xdg-open` that fails at
-   once still answers Ok — the renderer can only toast what this command
-   REFUSES (ledger 299(2), still open: awaiting the opener's first exit is
-   the fix, and it is the feature owner's call, not this slice's). Running
-   an editor directly at least fails here when the binary has gone. */
-fn spawn_reaped(argv: &[String]) -> Result<(), MachineFileLinkIssue> {
+fn run_file_opener(argv: &[String]) -> Result<(), MachineFileLinkIssue> {
     let (program, arguments) = argv
         .split_first()
         .ok_or_else(machine_file_link_unavailable)?;
-    let mut child = std::process::Command::new(program)
+    let status = std::process::Command::new(program)
         .args(arguments)
-        .spawn()
+        .status()
         .map_err(|_| machine_file_link_unavailable())?;
-    std::thread::spawn(move || {
-        #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit status is nobody's business")]
-        let _ = child.wait();
-    });
-    Ok(())
+    if status.success() {
+        Ok(())
+    } else {
+        Err(machine_file_link_unavailable())
+    }
 }
 
 #[tauri::command]
-pub(crate) fn native_open_machine_file(
+pub(crate) async fn native_open_machine_file(
     target: NativeMachineFileTarget,
 ) -> Result<(), MachineFileLinkIssue> {
-    spawn_reaped(&machine_file_command(&target, installed_editor())?)
+    let command = machine_file_command(&target, installed_editor())?;
+    tauri::async_runtime::spawn_blocking(move || run_file_opener(&command))
+        .await
+        .map_err(|_| machine_file_link_unavailable())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        local_file_url, machine_file_command, remote_file_url, valid_file_link_path,
-        valid_ssh_host, InstalledEditor, NativeMachineFileTarget,
+        local_file_url, machine_file_command, remote_file_url, run_file_opener,
+        valid_file_link_path, valid_ssh_host, InstalledEditor, NativeMachineFileTarget,
     };
 
     const CURSOR_APPLICATION: InstalledEditor = InstalledEditor::Application {
@@ -303,6 +278,30 @@ mod tests {
         scheme: "vscode",
         executable: "code",
     };
+
+    #[test]
+    fn a_failed_file_opener_is_refused() {
+        assert_eq!(
+            run_file_opener(&["/bin/sh".to_owned(), "-c".to_owned(), "exit 17".to_owned()]),
+            Err(super::machine_file_link_unavailable()),
+        );
+    }
+
+    #[test]
+    fn a_successful_file_opener_is_accepted() {
+        assert_eq!(
+            run_file_opener(&["/bin/sh".to_owned(), "-c".to_owned(), "exit 0".to_owned()]),
+            Ok(()),
+        );
+    }
+
+    #[test]
+    fn a_missing_file_opener_is_refused() {
+        assert_eq!(
+            run_file_opener(&["/private/tmp/tend-no-such-file-opener".to_owned()]),
+            Err(super::machine_file_link_unavailable()),
+        );
+    }
 
     fn os_opener() -> &'static str {
         if cfg!(target_os = "macos") {
@@ -328,9 +327,6 @@ mod tests {
         }
     }
 
-    /* Review of ledger 299: an executable on PATH is no evidence that
-    `x-scheme-handler/<scheme>` is registered, so a PATH-only install opened
-    NOTHING. The editor Tend proved is on PATH is the editor it runs. */
     #[test]
     fn a_positioned_local_file_runs_the_editor_proven_on_path() {
         assert_eq!(
@@ -363,8 +359,6 @@ mod tests {
         );
     }
 
-    /* macOS holds the application bundle itself, so the deep link reaches it
-    without asking anyone what handles the scheme. */
     #[test]
     fn a_positioned_local_file_on_macos_takes_the_application_deep_link() {
         assert_eq!(
@@ -387,8 +381,6 @@ mod tests {
         );
     }
 
-    /* No position to honour, or no editor to honour it: the OS opener, which
-    honours the default application the person chose for the file type. */
     #[test]
     fn a_local_file_without_a_position_or_an_editor_keeps_the_os_opener() {
         for editor in [Some(CODE_EXECUTABLE), Some(CURSOR_APPLICATION), None] {
@@ -491,7 +483,6 @@ mod tests {
         );
     }
 
-    /* Ledger 299: `open <path>` dropped the position the words carried. */
     #[test]
     fn a_local_machine_file_keeps_the_position_the_words_carried() {
         assert_eq!(

@@ -105,7 +105,6 @@ const startTestDaemon = async (
   return { server, socketPath, writer }
 }
 
-/** The test's clock, plus the moment the server arms its request-body bound on it. */
 const boundArmed = (clock: TestClock): { readonly clock: TestClock; readonly armed: Promise<void> } => {
   const armed = Promise.withResolvers<void>()
   return {
@@ -329,10 +328,6 @@ const startSessionDaemon = async (
 const userInvocationKey = (invocationId: string): string =>
   JSON.stringify(["user", invocationId])
 
-/** A store that already holds `count` ordinary user answers, oldest first,
- *  each the answer an echo gives — committed in one write instead of one
- *  RPC each, so the invocation bound is crossed by the few calls a test
- *  makes over the wire. */
 const holdingAnswers = async (writer: StateWriter, prefix: string, count: number) => {
   await writer.writeIfChanged((document) => ({
     ...document,
@@ -358,7 +353,6 @@ const agentInvocationKey = (
     invocationId,
   ])
 
-/** Read NDJSON lines off the board stream until `count` arrived. */
 const readStreamLines = async (
   response: Response,
   count: number,
@@ -605,14 +599,6 @@ describe("/v1/board/stream", () => {
       )
       await waitFor('"revision":1')
 
-      /* What keeps a quiet line up is the daemon's: a quiet stream says
-         "still here" on its own envelope, on the production period, which
-         sits below the away link's 100 s edge. The one armed deadline is
-         that period; two of them pass on the clock, the bare newlines
-         arrive, and the next snapshot still lands. That Bun keeps a quiet
-         Unix-socket stream past its own 10 s idle default is Bun's, and
-         only real seconds can show it: `daemon-server.gate.ts` waits them,
-         under `bun run test:gate`, not on every `bun test`. */
       expect(STREAM_KEEPALIVE_MS).toBeLessThan(100_000)
       expect(clock.pending()).toEqual([STREAM_KEEPALIVE_MS])
       await clock.advance(2 * STREAM_KEEPALIVE_MS)
@@ -758,7 +744,6 @@ describe("proxied conversation streams", () => {
     )
     const reader = response.body!.getReader()
     expect(new TextDecoder().decode((await reader.read()).value)).toBe(first)
-    /* Nothing else is enqueued, so the next chunk can only be the keepalive. */
     const keepalive = reader.read()
     await clock.advance(20)
     expect(new TextDecoder().decode((await keepalive).value)).toBe("\n")
@@ -788,7 +773,6 @@ describe("proxied conversation streams", () => {
   })
 })
 
-/** Like readStreamLines but keeps the reader for later lines. */
 const readStreamLinesKeepOpen = async (response: Response, count: number) => {
   const reader = response.body!.getReader()
   const decoder = new TextDecoder()
@@ -953,7 +937,6 @@ describe("POST /v1/rpc/<name>", () => {
     expect((await response.json()).error).toEqual({
       message: "The action could not complete.",
     })
-    /* No invocationId: the desktop's dispatch has nothing to replay. */
     expect(writer.current().invocations).toEqual({})
     await rpc(socketPath, "actions.c.explode", { invocationId: "inv-explode" })
     expect(writer.current().invocations).toEqual({
@@ -1640,7 +1623,6 @@ describe("invocation ids", () => {
       },
     })
     const first = rpc(socketPath, "slow", { invocationId: "inv-3" })
-    // Give the first call time to enter the handler before duplicating it.
     await new Promise((resolve) => setTimeout(resolve, 50))
     const second = rpc(socketPath, "slow", { invocationId: "inv-3" })
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1879,9 +1861,6 @@ describe("invocation ids", () => {
 
     await rpc(socketPath, "observe", { url: "u" })
 
-    /* The user's identity is the socket, so nothing identifies this call —
-       only the caller's own cancellation rides, and a bounded wait (§5) is
-       what needs it. */
     expect(execution?.invocationId).toBeUndefined()
     expect(execution?.retainedInvocationId).toBeUndefined()
     expect(execution?.caller).toBeUndefined()
@@ -1953,7 +1932,6 @@ describe("when the answer cannot be stored", () => {
   })
 
   test("a retained reload commits its exact receipt with the activated pair across replacement and pruning", async () => {
-    // Bun must resolve successive generated modules through one canonical path.
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "tend-daemon-reload-atomic-")),
     )
@@ -2106,17 +2084,12 @@ describe("when the answer cannot be stored", () => {
       )
       const replacementWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
       const replacement = await openWorld(replacementWriter)
-      /* The replacement daemon restores the reload's own pin: "Workers two"
-         keeps running, and the newer files on disk stand pending — the
-         pin-until-reload law, observed across a daemon replacement. */
       expect(replacementWriter.current().stations[0]?.title).toBe(
         "Workers two",
       )
       expect(
         replacementWriter.current().stations[0]?.pendingVersion,
       ).not.toBeNull()
-      /* A full window of ordinary answers behind the retained receipt,
-         then one more over the wire: ordinary pruning runs past it. */
       await holdingAnswers(replacementWriter, "reload-noise", 512)
       const noise = await rpc(socketPath, "noise", {
         invocationId: "reload-noise-512",
@@ -2176,7 +2149,6 @@ describe("the invocation store's bound", () => {
     const { socketPath, writer } = await startTestDaemon({
       echo: async (input) => input,
     })
-    /* One short of the bound, then nine answers over the wire cross it. */
     await holdingAnswers(writer, "inv", 511)
     expect(Object.keys(writer.current().invocations)).toHaveLength(511)
     for (let index = 511; index < 520; index += 1) {
@@ -2187,7 +2159,6 @@ describe("the invocation store's bound", () => {
     expect(stored).toEqual(Array.from({ length: 512 }, (_, index) => userInvocationKey(`inv-${index + 8}`)))
     expect(stored).not.toContain(userInvocationKey("inv-0"))
     expect(stored).toContain(userInvocationKey("inv-519"))
-    /* Within the window, the stored answer still replays. */
     const replay = await rpc(socketPath, "echo", {
       invocationId: "inv-519",
       index: -1,
@@ -2209,8 +2180,6 @@ describe("the invocation store's bound", () => {
       fingerprint: "ready-v1",
     })
     expect(await retained.json()).toEqual({ fingerprint: "ready-v1" })
-    /* Ordinary answers fill the whole window behind it, then more arrive
-       over the wire and push the oldest ordinary ones out. */
     await holdingAnswers(writer, "noise", 511)
     for (let index = 511; index < 520; index += 1) {
       await rpc(socketPath, "echo", { invocationId: `noise-${index}`, index })
@@ -2240,7 +2209,6 @@ describe("the invocation store's bound", () => {
     })
     expect(await acknowledged.json()).toEqual({ fingerprint: "ready-v1" })
     expect(writer.current().retainedInvocations).toEqual([])
-    /* The retained call and the nine over the wire ran; neither replay did. */
     expect(runs).toBe(10)
   }, 30_000)
 
@@ -2324,11 +2292,6 @@ describe("everything else", () => {
 })
 
 
-/** The daemon's heartbeats on a clock the test holds: every armed timer
- *  is a keepalive (nothing else on this server arms one), so the clock's
- *  `armed()` is how many streams are kept alive right now, and nothing
- *  can be left holding Bun when a test goes red. `fireHeartbeat` steps one
- *  deadline by hand. */
 const fireHeartbeat = async (clock: TestClock) => {
   if (!(await clock.next())) throw new Error("No heartbeat is armed.")
 }
@@ -2627,7 +2590,6 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
   } finally {
     release.resolve()
     await Promise.allSettled([first.cancel(), second.cancel(), server.stop(), failingRuntime.dispose()])
-    // This test has observed the expected shutdown rejection itself.
     running.splice(running.findIndex((entry) => entry.server === server), 1)
     await writer.close()
   }
@@ -2640,7 +2602,6 @@ test("a slow board reader receives its opening frames before any heartbeat seque
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path,
     { deviceId: "phone", name: "Test" })
   try {
-    // Let the real stream fill its output queue before the heartbeat expires.
     await Bun.sleep(0)
     await fireHeartbeat(clock)
     const reader = response.body!.getReader()
@@ -2881,7 +2842,6 @@ for (const retirement of ["disconnect", "stop", "root"] as const) {
       listen: (options) => Bun.serve({ ...options, fetch(request: Request) {
         const body = request.body!
         const getReader = body.getReader.bind(body)
-        // Observe this request's native reader without substituting transport results.
         Object.defineProperty(body, "getReader", { value() {
           const reader = getReader()
           const read = reader.read.bind(reader)
@@ -2889,7 +2849,6 @@ for (const retirement of ["disconnect", "stop", "root"] as const) {
           let received = ""
           Object.defineProperty(reader, "read", { value() {
             const pending = read()
-            // The next pending read proves the handler consumed the preceding chunk.
             if (received === prefix) consumed.resolve()
             return pending.then(result => {
               if (!result.done) received += new TextDecoder().decode(result.value)
@@ -2918,7 +2877,6 @@ for (const retirement of ["disconnect", "stop", "root"] as const) {
       if (retirement === "disconnect") socket.destroy()
       else await (retirement === "stop" ? server.stop() : runtime.dispose())
       await released.promise
-      // Joining the server also waits for any incorrectly admitted publication.
       await server.stop()
       expect(calls).toBe(0)
     } finally {
@@ -3131,12 +3089,6 @@ test("diagnostic carrier uses actual Bun UDS delimiter-whitespace normalization 
     socket.once("connect", () => socket.write(`POST /v1/rpc/diagnosticProbe HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n${headers}\r\n{}`))
   })
   const parent = { schemaVersion: 1, traceparent: diagnosticParent }
-  /* Only what every runtime carries the same way: the parser's case folding
-     and OWS trimming, and Tend's exact values — a delimiter-joined value on
-     one line is not a version or a parent. A header line repeated on the
-     wire is decided by Tend's rule on the raw list the runtime hands over
-     (the protocol suite), because runtimes differ before Tend sees it: Bun
-     1.3.5 comma-joined a repeat, Bun 1.3.11 keeps its last value alone. */
   const cases: Array<[string, unknown]> = [
     [`TeNd-Diagnostic-Version: 1\r\nTraceParent: ${diagnosticParent}\r\n`, parent],
     [`tend-diagnostic-version:\t1 \t\r\ntraceparent: \t${diagnosticParent}\t \r\n`, parent],
@@ -3176,8 +3128,6 @@ test("the ingress traces a carried request from arrival through authorization to
     expect(record).toMatchObject({ schemaVersion: 1, traceId: "0123456789abcdef0123456789abcdef", parentSpanId: "0123456789abcdef", spanId, name: "daemon.rpc" })
     expect(record.start).toBeLessThanOrEqual(record.end)
   }
-  /* Stages are contiguous on the daemon's own clock: each begins where the
-     previous ended, so the timeline has no gap to misread as work. */
   expect(success[1]!.start).toBe(success[0]!.end)
   expect(success[2]!.start).toBe(success[1]!.end)
   expect(success.map(record => record.attributes)).toEqual([
@@ -3186,14 +3136,11 @@ test("the ingress traces a carried request from arrival through authorization to
     { arm: "socket", procedure: "diagnosticProbe", status: 200, replay: false },
   ])
 
-  /* No carrier, or a dropped one, produces nothing: the drop counts already
-     say so, and an uncarried request costs no buffer. */
   expect((await diagnosticRpc(socketPath, { value: 1 })).status).toBe(200)
   expect((await diagnosticRpc(socketPath, { value: 1 }, { traceparent: "bad" })).status).toBe(200)
   expect(traces.read().records).toEqual([])
   expect(server.diagnosticDrops().invalid).toBe(1)
 
-  /* A procedure's spoken failure sits at the outcome; its words stay out. */
   const failing = await call(socketPath, "/v1/rpc/failing", { method: "POST", body: "{}", headers: { "content-type": "application/json", ...carriedHeaders } })
   expect(failing.status).toBe(400)
   const failed = traces.drain()
@@ -3201,7 +3148,6 @@ test("the ingress traces a carried request from arrival through authorization to
   expect(failed.records[2]!.attributes).toEqual({ arm: "socket", procedure: "failing", status: 400, replay: false })
   expect(JSON.stringify(failed)).not.toContain("Quarterly")
 
-  /* A refused credential is located at authorization, before any procedure. */
   const refused = await diagnosticRpc(socketPath, { value: 1 }, { authorization: "Bearer " + "a".repeat(32), ...carriedHeaders })
   expect(refused.status).toBe(400)
   expect(tracedStages(traces.drain().records)).toEqual([["arrival", "ok"], ["authorization", "refused"], ["outcome", "refused"]])
@@ -3214,8 +3160,6 @@ test("the ingress traces a carried request from arrival through authorization to
   expect(tracedStages(unknown)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "refused"]])
   expect(unknown.map(record => record.attributes.procedure)).toEqual([undefined, undefined, undefined])
 
-  /* A replay answers from the invocation store without resolving a caller:
-     the authorization stage is honestly absent and the outcome says replay. */
   expect((await diagnosticRpc(socketPath, { invocationId: "traced-once" }, carriedHeaders)).status).toBe(200)
   expect(tracedStages(traces.drain().records)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "ok"]])
   expect((await diagnosticRpc(socketPath, { invocationId: "traced-once" }, carriedHeaders)).status).toBe(200)
@@ -3223,7 +3167,6 @@ test("the ingress traces a carried request from arrival through authorization to
   expect(tracedStages(replayed)).toEqual([["arrival", "ok"], ["outcome", "ok"]])
   expect(replayed[1]!.attributes).toEqual({ arm: "socket", procedure: "diagnosticProbe", status: 200, replay: true })
 
-  /* The phone arm names itself and its device caller, never the device. */
   const phoned = await server.arm.wire(new Request("http://tend/v1/rpc/diagnosticProbe", {
     method: "POST", headers: { "content-type": "application/json", ...carriedHeaders }, body: "{}",
   }), "/v1/rpc/diagnosticProbe", { deviceId: "phone-7", name: "Brian's phone" })
@@ -3445,7 +3388,6 @@ describe("board comments over the wire", () => {
       operations: ["board.comments.list", "board.comments.reply", "board.comments.resolve"],
       epoch: "review-comments",
     })
-    /* The lane a delivered message is spoken into: what the agent hears. */
     const heard: Array<{ id: string; message: string }> = []
     sessions.wireConversations({
       deliverMail: async (id: string, message: string) => {
@@ -3516,7 +3458,6 @@ describe("board comments over the wire", () => {
     })
     expect(await asAgent("board.comments.list", {})).toEqual({ owner: { session: "sess-plan" }, boards: {} })
     await asPerson("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })
-    /* Two comments, one message, spoken once into the recipient's lane. */
     await sessions.mailDelivery.settled()
     expect(heard).toHaveLength(1)
     expect(heard[0]!.id).toBe("sess-plan")

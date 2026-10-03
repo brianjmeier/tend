@@ -20,7 +20,6 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
   frame: null,
 })
 
-/** The shell lends the header's slot the view's verb lands in. */
 function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardStation["sessions"] }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (

@@ -1,15 +1,4 @@
 import { realStationIo } from "../lib/station-io";
-/**
- * The adapter against the real THE, with `linear` on PATH.
- *
- *   BACKLOG_SMOKE=1      — read-only: the viewer, the state table, the cycles,
- *                          the default scope page by page, the facets, a search,
- *                          a point read; the largest page is reported.
- *   BACKLOG_SMOKE=write  — the mutations, once, on tickets `create` makes itself
- *                          and cancels by hand at the end; the exchange is printed.
- *
- * Skipped otherwise, so the suite stays hermetic.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -33,7 +22,6 @@ const host: ManagedCommandHost = {
   },
 }
 
-/** The real runner, with every answer's size remembered. */
 const measured = () => {
   const inner = realStationIo(process.env).commands(host, { timeoutMs: 60_000 })
   const sizes: number[] = []
@@ -48,7 +36,6 @@ const measured = () => {
 }
 
 const say = (...words: unknown[]) => { console.log("[smoke]", ...words) }
-/** Three pages with comments take seconds; the mutations a minute. */
 const PATIENCE_MS = 180_000
 
 describe.skipIf(!READS)("Linear, read-only", () => {

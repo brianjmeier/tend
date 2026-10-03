@@ -1,8 +1,3 @@
-/**
- * The glance as pure logic: the session's own words and nothing else; a
- * gone session prints the last name seen and `gone` — never its id; a line
- * is cut to the width it has.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -51,7 +46,6 @@ describe("the glance", () => {
     expect(glanceOf("sess-w1", session("waiting"), undefined).tone).toBe("needs-you")
     expect(glanceOf("sess-w1", session("idle"), undefined).line).toBe("settled")
     expect(glanceOf("sess-w1", session("failed"), undefined)).toMatchObject({ tone: "failed", word: "failed" })
-    /* Nothing of ours: no mail count, no sentence. */
     expect(JSON.stringify(glanceOf("sess-w1", session("running"), undefined))).not.toMatch(/mail/)
   })
 
@@ -97,7 +91,6 @@ describe("the glance", () => {
     expect(glanceOf("sess-w1", held, undefined).eyebrow).toBe("working")
     expect(glanceOf("sess-w1", held, undefined, "").eyebrow).toBe("working")
     expect(glanceOf("sess-w1", { ...held, conversation: { ...held.conversation!, status: "waiting", pendingRequests: 1 } }, undefined, "Review").eyebrow).toBe("needs you · Review")
-    /* A gone session has no place: the word alone. */
     expect(glanceOf("sess-r9", undefined, "first reviewer", "Review").eyebrow).toBe("gone")
   })
 

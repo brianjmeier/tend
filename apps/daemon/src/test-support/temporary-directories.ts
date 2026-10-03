@@ -4,8 +4,6 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-/** A test file's temporary directories, removed once the file's tests end.
- *  Call it at a test file's top level so the removal belongs to that file. */
 export const temporaryDirectories = () => {
   const created: string[] = []
   afterAll(async () => {

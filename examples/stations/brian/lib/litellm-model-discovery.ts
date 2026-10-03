@@ -1,7 +1,3 @@
-/** Brian's cache-only Pi model extension. The Workers station alone resolves
- * credentials and fetches LiteLLM metadata; this source reads only its
- * private, sanitized local cache. It runs harmlessly on alpha.48 too: that
- * launcher supplies no cache-path environment variable, so it does nothing. */
 export const LITELLM_MODEL_DISCOVERY_SOURCE = String.raw`const MAX_BYTES = 512 * 1024
 const MAX_MODELS = 512
 const REFRESH_MS = 60 * 60 * 1000

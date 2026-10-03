@@ -1,7 +1,3 @@
-// station.ts — the station: the store's one activation, the loop, the actions, and the reports' way in. Imports everything to its left.
-//
-//   facts ← memory ← rules ← briefs ← lanes ← view ← landing ← store ← published ← report ← io ← checks ← station
-//   (each file imports only from the ones to its left)
 
 import { dirname, join } from "node:path";
 
@@ -37,7 +33,6 @@ import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 
-/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
 const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	push: "outside",
 	post: "outside",
@@ -47,7 +42,6 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	"cancel-land": "outside",
 };
 
-/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const PRS_TITLES: Readonly<Record<string, string>> = {
 	fix: "Fix a pull request",
 	review: "Review a pull request",
@@ -72,15 +66,10 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 
 export type { PrsDraw, Row } from "./view";
 
-/** What PRs reads from outside itself, bound by `tend.station.ts`; a test also stands in for the lanes' workspaces. */
 export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
-	/** The instant, in epoch milliseconds. */
 	readonly now: () => number;
-	/** Where the state roots are read from. */
 	readonly environment: Readonly<Record<string, string | undefined>>;
-	/** The pause between `gh` retries. */
 	readonly sleep: (ms: number) => Promise<void>;
-	/** A draw in [0, 1): how late past a GitHub reset the budget wakes. */
 	readonly random: () => number;
 };
 
@@ -94,9 +83,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"));
-	/* The store is built once, but every activation brings a fresh `ctx`
-	   (the daemon's sessions as of now): the Io reads the latest, never the
-	   one it was built with, or every session would soon read as departed. */
 	const { current, set } = activationOf<Activation>("PRs");
 	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
@@ -113,7 +99,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		return store;
 	};
 
-	/** The PR a reporting session is on: the one whose memory holds it, else the one the ref it wears names when that PR is on the board — adopted under the fix lane, watched from that session on. */
 	const subjectOfReporter = async (standing: Store, ctx: StationProps, sessionId: string): Promise<number | null> => {
 		const remembered = standing.subjectOfSession(sessionId);
 		if (remembered !== null) return remembered.pr;
@@ -127,15 +112,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const dayId = profile.state.stationId("day");
 	const prItemsFile = join(dirname(settings.statePath), PR_ITEMS_FILE);
-	/** What PRs holds, published for another station to read — once GitHub has been read, stamped with when. */
 	const publish = async (standing: Store) => {
 		const { refreshedAt } = standing.read();
 		if (refreshedAt === 0) return;
 		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands(), standing.landSessions(), standing.closed()));
 	};
-	/* Only Day's press asks for a land: no other station, and no agent, merges through PRs. */
 	const landPolicy = { asker: dayId, repository };
-	/** Each land asked of PRs is recorded, or refused saying why; the land itself goes on over the ticks that follow. A clear Day asks of an ended land is Brian's Clear. */
 	const settleLands = async (standing: Store, pass: RequestPass) => {
 		for (const request of pass.ctx.requests.filter((candidate) => candidate.kind === LAND)) {
 			if (await isStillPending(pass.tend.requests, request.id)) await settleOnce(pass.tend.requests, request.id, await answerLand(request, landPolicy, standing.actions.land));
@@ -166,7 +148,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 
-	/** A press from the page: the store acts on the input, then the page is drawn again. */
 	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		const standing = await storeOf(tend as PrsTend, ctx);
 		await act(standing, input, ctx);
@@ -199,7 +180,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				});
 				await quietly(settleLands(standing, { tend, ctx }));
-				/* What no protocol here reads is refused, not left to hold PRs' room. */
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
 				const { monitor: reading } = await tickStation(standing, monitor, now());
 				await quietly(publish(standing));
@@ -213,9 +193,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
 				await claudeCode.stop(event.session.id, ctx.sessions.find((session) => session.id === event.session.id));
-				/* A handoff waiting here for a session that leaves for good is refused, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
-				/* Its clone's env goes back the way Pantry found it before the reclaim reads it; Workers gives the lease back once the lane no longer stands. */
 				await quietly(putClonesBack(databaseWrites, event.session.id));
 				return delegation.remove(tend, event, ctx);
 			},
@@ -264,7 +242,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			},
 			push: {
 				description: "Push the fix the worker holds: it is told to push, and files pushed.",
-				/* Held by nobody until a station grants it (expose-pass answer 2): a granted agent presses it as the person's hand; PRs' own workers never approve their own fix. */
 				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>, ctx) => standing.actions.push(input.pr, handOf(ctx.caller, ctx.sessions).kind)),
 			},

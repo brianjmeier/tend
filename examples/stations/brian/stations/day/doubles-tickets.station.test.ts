@@ -25,7 +25,6 @@ import { createDayStore } from "./store"
 let testIds = stationIoFixture().io.newId;
 resetIds(() => { testIds = stationIoFixture().io.newId; });
 
-/** A wait that never ends: no timer Day arms fires inside these tests unless one says so. */
 const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
 let environment: Readonly<Record<string, string>> = {}
@@ -46,7 +45,6 @@ const FILED = { item: { kind: "ticket", id: "t-123", key: "THE-123", title: SUGG
 type SessionSummary = ActionProps["sessions"][number]
 const digestOf = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex")
 
-/** Day with one worker on its roster, AFK able to hand work to doubles, and a daemon whose grants, mail and calls the test reads. */
 const dayWithAWorker = async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [NOTES], starts: [STARTED] })
@@ -99,7 +97,6 @@ const dayWithAWorker = async () => {
   return { station, path, clock, worker, requests, minted, revoked, mail, archived, calls, draws, double, run, tick, user, agent, root }
 }
 
-/** While AFK: the worker proposes a north with a ticket, Day claims it for the worker's double, and the double files it through Day's own press. */
 const fileWhileAway = async (day: Awaited<ReturnType<typeof dayWithAWorker>>) => {
   await day.run("afk", {})
   day.clock.at = utc("2026-09-21T13:40:00Z")
@@ -186,7 +183,6 @@ test("after Back, Talk to the double re-grants it for that one claim; it withdra
   const { proposalId, claim } = await fileWhileAway(day)
   await day.tick()
   expect(await day.run("talkToDouble", { claimId: claim.id })).toEqual({ id: "double-notes" })
-  /* DAY-06: beside its reviewed grants, the double holds one unreviewed grant of its own for proposing fixes. */
   const reviewed = () => day.minted.filter((each) => !each.epoch.startsWith("day-fixes-"))
   expect(day.minted.filter((each) => each.epoch === "day-fixes-double-notes")).toMatchObject([{ resources: ["@action"], operations: ["actions.workers.stationSource", "actions.workers.replaceStation", "actions.workers.landReplacement"] }])
   expect(reviewed()).toHaveLength(1)

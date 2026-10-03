@@ -28,7 +28,6 @@ const entitySource = (id: string, text: string): string => {
   return attributes.length === 0 ? head : `${head} {\n${attributes.map(line => `    ${line}`).join("\n")}\n  }`
 }
 
-/** The ID scheme is the only custodian of entity identity: no sidecar state. */
 function drawingOf(board: FullBoard, namespace: string): Drawn {
   const nodes = new Map<string, Rect>()
   const edges = new Map<string, Stroke>()
@@ -78,7 +77,6 @@ function drawingOf(board: FullBoard, namespace: string): Drawn {
 const center = (box: Rect): Point => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!
 
-/** Infer the direction from relationship votes, as the flowchart lens does. */
 function directionOf(drawn: Drawn): "TB" | "BT" | "LR" | "RL" {
   let right = 0, left = 0, down = 0, up = 0
   for (const edge of drawn.edges.values()) {
@@ -93,9 +91,6 @@ function directionOf(drawn: Drawn): "TB" | "BT" | "LR" | "RL" {
   if (right + left === 0 && down + up === 0) {
     const boxes = [...drawn.nodes.values()]
     const xs = boxes.map(box => box.x), ys = boxes.map(box => box.y)
-    // Disconnected components spread perpendicular to the rank direction:
-    // TB/BT lay them across x, LR/RL down y. The reverse directions have
-    // identical geometry without an edge, so use their canonical forward form.
     if (Math.max(...xs) - Math.min(...xs) > Math.max(...ys) - Math.min(...ys)) return "TB"
     return Math.max(...ys) - Math.min(...ys) > 0 ? "LR" : "TB"
   }
@@ -114,7 +109,6 @@ const relationshipOf = (shape: Stroke, namespace: string): { from: string; to: s
   return { from, to, source }
 }
 
-/** Read one namespace's actual native drawing as canonical ER source. */
 export function erSource(board: BoardReadBoard, namespace: string): { source: string; unsaid: string[] } {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
@@ -162,7 +156,6 @@ export function erSource(board: BoardReadBoard, namespace: string): { source: st
   return { source, unsaid }
 }
 
-/** Patch only the semantic difference, retaining native hand edits. */
 export function reviseEr(source: string, input: ErRevisionInput): {
   basedOnRevision: number; patch: BoardPatchInput; summary: ErRevisionSummary; unchanged: boolean; unsaid: string[]
 } {
@@ -217,9 +210,6 @@ export function reviseEr(source: string, input: ErRevisionInput): {
   for (const [pair, after] of wantedByPair) {
     const before = oldByPair.get(pair) ?? []
     const prior = before.map(signature), next = after.map(signature)
-    // Preserve the longest ordered run of semantically unchanged relations.
-    // This keeps a hand-coloured survivor when an earlier sibling is removed
-    // or reintroduced, while a reorder removes and adds only what moved.
     const lcs = Array.from({ length: prior.length + 1 }, () => Array<number>(next.length + 1).fill(0))
     for (let i = prior.length - 1; i >= 0; i--) for (let j = next.length - 1; j >= 0; j--)
       lcs[i]![j] = prior[i] === next[j] ? 1 + lcs[i + 1]![j + 1]! : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!)
@@ -279,8 +269,6 @@ export function reviseEr(source: string, input: ErRevisionInput): {
     ordered.splice(at, 0, shape.id)
     edgeAdditions.push({ op: "add", shape, at })
   }
-  // Remove bound strokes before their entities so each intermediate shape
-  // set is valid if a writer validates operations sequentially.
   const ops = [...edgeRemovals, ...nodeRemovals, ...replacements, ...additions, ...edgeAdditions]
   if (ops.length > BOARD_MAX_OPS_PER_PATCH) refuse(`${ops.length} operations exceed the ${BOARD_MAX_OPS_PER_PATCH}-operation revision budget.`)
   if (board.shapes.length - summary.removed + summary.added > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)

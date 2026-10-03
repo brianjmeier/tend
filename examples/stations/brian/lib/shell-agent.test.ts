@@ -10,7 +10,6 @@ import { codex, opencode, piTransport } from "tend/agents";
 import { inShell, LITELLM_MODEL_DISCOVERY_SHA256, MODEL_DISCOVERY_FILE } from "./shell-agent";
 import { createWorkflowProfile } from "./workflow-profile";
 
-/** The profile's programs on a devbox whose dev shell is `shell`. */
 const programsIn = (shell: string): readonly AgentProgram[] => {
 	const machine = createWorkflowProfile({ machine: "dev-example", repositories: [], agentShell: shell, gcloudAuth: false, tunnels: false }, stationIoFixture().io).execution.machine();
 	return [machine.agent!, ...(machine.agents ?? [])];

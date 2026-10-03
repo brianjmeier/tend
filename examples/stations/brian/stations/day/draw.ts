@@ -1,5 +1,3 @@
-// Day's stored facts rendered as one timed agenda, with Later, Log and live
-// Workers beside it. This code interprets only Day's own authored data.
 
 import { afkBlockOf, afkNameOf, doubledFrom, isAfkOn } from "./afk"
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, overlaps, projectChipOf, titleOf, type Block, type BlockName } from "./block"
@@ -41,7 +39,6 @@ const edgeOf = (clock: PlanningClock, day: PlanningDay, time: LocalTime): Instan
   return edge.at
 }
 
-/** The rail over a planning day's working hours, two instants; working hours the clocks skip that day are refused with the reason. */
 export const railOf = (clock: PlanningClock, day: PlanningDay, hours: WorkingHours): { start: Instant; end: Instant } => ({ start: edgeOf(clock, day, hours.from), end: edgeOf(clock, day, hours.to) })
 
 type Span = { start: Instant; end: Instant }
@@ -53,7 +50,6 @@ const ceilHourOf = (clock: PlanningClock, at: Instant): Instant => {
   return floor === at ? at : floor + HOUR
 }
 
-/** What the page's rail must reach: today's blocks off the back burner, the calendar's meetings and the assistant's proposed blocks still ahead. */
 export const railSpansOf = (state: State, clock: PlanningClock, now: Instant): Span[] => {
   const bounds = clock.boundsOf(clock.dayOf(now))
   const blocks = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
@@ -62,7 +58,6 @@ export const railSpansOf = (state: State, clock: PlanningClock, now: Instant): S
   return [...blocks, ...meetings, ...proposed].map((span) => ({ start: span.start, end: span.end }))
 }
 
-/** DAY-09: the rail over the part of the day that matters — from the hour of now, or of the first thing before it, through the end of the working hours or the last thing after it — whole hours inside the planning day, never less than one. */
 export const shownRailOf = (clock: PlanningClock, hours: WorkingHours, now: Instant, spans: readonly Span[]): Span => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
@@ -92,7 +87,6 @@ const LATER_HAS_A_WORKER: DrawnMenuItem = { ...LATER_ITEM, reason: HAS_A_WORKER 
 const BRING_BACK: DrawnPress = { action: "bringBack", label: "Bring back", icon: "arrow_ur" }
 const OPEN_SESSION_ITEM: DrawnMenuItem = { label: "Open the session", action: "openSession" }
 
-/** Open the session opens the worker's session beside Day once its id is known; before, and after the worker retired, it says why it cannot. */
 const openSessionItemOf = (start: WorkerStart): DrawnMenuItem => {
   if (start.state === "started") return { ...OPEN_SESSION_ITEM, opens: { kind: "worker", id: start.sessionId } }
   if (start.state === "retired") return { ...OPEN_SESSION_ITEM, reason: "The worker retired; its session is no longer on the board." }
@@ -108,7 +102,6 @@ const SPEC_ITEM: DrawnMenuItem = { label: "Spec with Backlog", action: "specWith
 const OPEN_SPEC_ITEM: DrawnMenuItem = { label: "Open the spec conversation", action: "openSession" }
 const DROP_ITEM: DrawnMenuItem = { label: "Drop", action: "drop", danger: true }
 
-/** The lead is what the block is for now: Park while Brian is in it, Start before he is; nothing once it ended or is done. */
 const BLOCK_PRESS: Record<BlockStateWord, DrawnPress | null> = { "In progress": PARK, "Not started": START, Ended: null, Done: null }
 
 const openTicketOf = (link: string): DrawnMenuItem[] => (link === "" ? [] : [{ label: "Open the ticket", action: "openTicket", href: link }])
@@ -116,7 +109,6 @@ const openTicketOf = (link: string): DrawnMenuItem[] => (link === "" ? [] : [{ l
 const ATTACH = { label: "Attach a repository", action: "attach" }
 const CHANGE = { label: "Change repository", action: "attach" }
 
-/** Attaching a repository by hand, chosen in place from the ones Workers manages; with none managed, disabled saying so. */
 const attachItemOf = (repositories: DayRepositories): DrawnMenuItem => {
   const names = Object.keys(repositories.catalog)
   if (names.length === 0) return { ...ATTACH, reason: "Workers manages no repository to attach." }
@@ -142,10 +134,8 @@ const goalItemOf = (goalId: string | undefined, goals: readonly Goal[]): DrawnMe
   return [{ label: goalId === undefined ? "Attach a Goal" : "Change Goal", action: "attachGoal", choice: { field: "goalId", options: goalId === undefined ? options : [{ value: "", label: "No Goal" }, ...options] } }]
 }
 
-/** The audit's order: the acts — Later waiting while the block has a worker, attaching a repository beside Delegate while the block resolves none — then what reads the block, then Drop. */
 const blockMenuOf = (link: string, later: DrawnMenuItem, delegate: DrawnMenuItem, attach: DrawnMenuItem[], goals: DrawnMenuItem[]): DrawnMenuItem[] => [later, REPLAN_ITEM, delegate, ...attach, ...goals, ...openTicketOf(link), CALENDAR_ITEM, DROP_ITEM]
 
-/** Where a block stands for asking a worker: on its way already, with nowhere to start, done, or free to ask. */
 type Delegable = "starting" | "unplaced" | "done" | "free"
 
 const DELEGATE_BY: Record<Delegable, DrawnMenuItem> = {
@@ -161,7 +151,6 @@ const delegableOf = (isOnItsWay: boolean, isUnplaced: boolean, word: BlockStateW
   return word === "Done" ? "done" : "free"
 }
 
-/** The lead: none for a block not begun whose worker is on its way — it asks for one — Park waiting while one is, else Start waiting on a repository, else the state's own. */
 const blockPressOf = (word: BlockStateWord, needsRepository: boolean, isOnItsWay: boolean): DrawnPress | null => {
   if (isOnItsWay && word === "Not started") return null
   if (isOnItsWay && word === "In progress") return PARK_HAS_A_WORKER
@@ -233,8 +222,6 @@ const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, state: Sta
   }
 }
 
-/** A block on the back burner stands at the lane's foot; its Worker stamp
- * decides whether its dot is live, unknown, failed or retired. */
 const backBurnerDrawn = (now: Instant, items: Items, state: State, rail: { start: Instant; end: Instant }, known: ReadonlyMap<string, string | null>) => (stamp: FocusStamp): DrawnWorker[] => {
   const block = state.blocks.find((each) => each.id === stamp.block)
   if (block === undefined) return []
@@ -281,13 +268,11 @@ const PLAN_WITH_WORKER_BY: Record<"placed" | "unplaced", DrawnMenuItem> = {
   unplaced: { ...PLAN_WITH_WORKER_ITEM, reason: `${NEEDS_REPOSITORY}.` },
 }
 
-/** Whether the row, planned into today, would place its worker: preserve a repository attached to its former block. */
 const isPlaced = (row: LaterRow, name: BlockName, items: Items, repositories: DayRepositories): boolean =>
   isResolved(workspaceOf({ id: row.id, name, start: row.at, end: row.at, reason: "", repository: row.repository ?? "" }, items, repositories))
 
 const isIdea = (row: LaterRow): boolean => row.purpose !== "afk" && row.name.kind === "text"
 
-/** Ruling 6: how far Backlog has the row's ticket specced — its item's word, else Speccing while the conversation Day asked for stands — and the session the spec is written in, "" when there is none to open. */
 type SpecStanding = { word: "Speccing" | "Specced" | ""; sessionId: string }
 const NOT_SPECCING: SpecStanding = { word: "", sessionId: "" }
 const SPEC_WORD: Readonly<Record<SpecState, SpecStanding["word"]>> = { none: "", speccing: "Speccing", specced: "Specced" }
@@ -302,7 +287,6 @@ const specStandingOf = (name: BlockName, items: Items, spec: SpecAsk | undefined
 
 const OPEN_THE_SPEC: Record<Exclude<SpecStanding["word"], "">, DrawnMenuItem> = { Speccing: OPEN_SPEC_ITEM, Specced: { label: "Open the spec", action: "openSession" } }
 
-/** Spec with Backlog while the row is an idea not being filed; waiting while Backlog answers; once Backlog specs it, the spec — its conversation while Speccing, what it wrote once Specced — opens beside the page. */
 const specItemsOf = (row: LaterRow, spec: SpecAsk | undefined, standing: SpecStanding): DrawnMenuItem[] => {
   if (standing.word !== "") return standing.sessionId === "" ? [] : [{ ...OPEN_THE_SPEC[standing.word], opens: { kind: "worker", id: standing.sessionId } }]
   if (!isIdea(row) || row.isFiling) return []
@@ -310,7 +294,6 @@ const specItemsOf = (row: LaterRow, spec: SpecAsk | undefined, standing: SpecSta
   return [SPEC_ITEM]
 }
 
-/** Park, then Plan with a worker, then filing an idea while it is not already asked, then speccing it with Backlog, then Open where the source gave a link, then Drop. */
 const laterMenuOf = (row: LaterRow, link: string, planWithWorker: DrawnMenuItem, spec: SpecAsk | undefined, standing: SpecStanding): DrawnMenuItem[] => [
   PARK_ITEM,
   ...(row.purpose === "afk" ? [] : [planWithWorker]),
@@ -358,7 +341,6 @@ const cornerWordsOf = (last: Last): string => {
   return `${PAST[last.kind]} · ${last.what}`
 }
 
-/** The act or step just done, for half a minute after it: its words and the press that walks back from it, or a refused step's own press again. */
 const cornerOf = (last: Last, now: Instant): DrawnCorner => {
   if (last.what === "" || now - last.at >= CORNER_STANDS) return NO_CORNER
   const direction = last.isRefused && last.kind !== "act" ? last.kind : BACK_FROM[last.kind]
@@ -483,7 +465,6 @@ const ageOf = (elapsed: number): string => {
   return `${Math.floor(elapsed / DAY)}d`
 }
 
-/** The source as it named itself; none before it published, and its age once it is older than half an hour. */
 const sourcesOf = (items: Items, now: Instant): string[] => {
   if (items.publishedAt === 0 || items.source === "") return []
   const elapsed = now - items.publishedAt
@@ -498,7 +479,6 @@ const nameDrawn = (source: string) => (item: Item): DrawnName => ({
   lead: item.kind === "project" ? projectChipOf(source) : item.key,
 })
 
-/** What the evening holds: the local time Wrap up runs at, and whether a report is wired to run with it (B9). */
 export type Evening = { time: LocalTime; isReportWired: boolean }
 
 const WRAP_UP_PRESS: DrawnPress = { action: "wrapUp", label: "Wrap up", icon: "sunset" }
@@ -507,7 +487,6 @@ const CHANGE_THE_TIME: DrawnMenuItem = { label: "Change the time", action: "sett
 
 const daysWord = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`
 
-/** How many are on the closure list, then each back-burner age on it — the oldest first — with how many share it. */
 const closureWordsOf = (state: State, clock: PlanningClock, now: Instant): string[] => {
   const oldLater = staleLaterOf(state, clock, now)
   const total = state.closure.length + oldLater.length
@@ -517,7 +496,6 @@ const closureWordsOf = (state: State, clock: PlanningClock, now: Instant): strin
   return [`${total} to close`, ...byAge, ...(oldLater.length === 0 ? [] : [`${oldLater.length} old in Later`])]
 }
 
-/** The band stands on the rail when the hour from its time fits there, as the design draws it; otherwise under the rail, covering no block. */
 const isHourOnRail = (at: Instant, rail: { start: Instant; end: Instant }): boolean => at >= rail.start && at + HOUR <= rail.end
 
 const wrapUpDrawn = (state: State, clock: PlanningClock, now: Instant, rail: { start: Instant; end: Instant }, evening: Evening): DrawnWrapUp => {
@@ -551,12 +529,10 @@ const GONE: DrawnMenuItem = { ...OPEN_REFERS, reason: "It is no longer in the da
 const NORTH_GONE: DrawnMenuItem = { ...OPEN_REFERS, reason: "That north is no longer on the page." }
 const GOAL_GONE: DrawnMenuItem = { ...OPEN_REFERS, reason: "That Goal is no longer on the page." }
 
-/** What today's page stands, by id: the blocks drawn on the clock or on the back burner, the rows of Later, the norths by scope. */
 type OnThePage = { blocks: ReadonlySet<string>; later: ReadonlySet<string>; norths: ReadonlySet<string>; goals: ReadonlySet<string> }
 
 const dayLabelOf = (clock: PlanningClock, day: PlanningDay): string => clock.dateOf(clock.boundsOf(day).start)
 
-/** Open what it refers to: where it stands on today's page, or waiting with where it went. */
 const openRefersOf = (line: LogLine, state: State, page: OnThePage, clock: PlanningClock): DrawnMenuItem => {
   const { kind, id } = line.refers
   if (kind === "none") return NAMES_NOTHING
@@ -586,7 +562,6 @@ const EMPTY_WORDS: Record<LogFilter, (day: string) => string> = {
 const stepOf = (clock: PlanningClock, day: PlanningDay | "", word: string, reason: string): DrawnLogStep =>
   day === "" ? { day, label: word, reason } : { day, label: `${word} · ${dayLabelOf(clock, day)}` }
 
-/** Log as the page draws it: one planning day — today unless an earlier one was asked for — and nothing past it, so a long history ships one day. */
 const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay | "", page: OnThePage, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = []): DrawnLog => {
   const extra = doubleLog.map((entry): LogLine => ({ at: entry.at, what: entry.what, refers: NO_REFERENCE }))
   const fromDouble = new Map(extra.map((line, index) => [line, doubleLog[index]!] as const))
@@ -718,8 +693,6 @@ const onPageOf = (state: State, today: readonly Block[], burning: readonly Focus
   goals: new Set(state.goals.map((goal) => goal.id)),
 })
 
-/** One viewer can ask for an earlier Log day without changing the shared
- * Day draw or another viewer's place in history. */
 export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = []): DrawnLog => {
   const bounds = clock.boundsOf(clock.dayOf(now))
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))

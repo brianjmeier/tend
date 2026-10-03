@@ -1,7 +1,6 @@
-// Executable protocol peer: injected through the same configured server API.
 import { appendFileSync } from 'node:fs'
 const [mode, events] = process.argv.slice(2)
-process.on('SIGTERM', () => {}) // Require the owner's bounded escalation path.
+process.on('SIGTERM', () => {})
 let buffer = Buffer.alloc(0)
 const reply = (id: number, result: unknown) => {
   const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id, result }))

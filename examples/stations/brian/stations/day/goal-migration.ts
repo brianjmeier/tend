@@ -1,6 +1,3 @@
-// The old North records remain readable while Day moves to independent
-// Goals. This idempotent migration preserves their revisions and explicitly
-// attaches only blocks that previously inherited a project North.
 
 import { createHash } from "node:crypto"
 
@@ -32,7 +29,6 @@ const fromNorth = (north: North, items: Items): Goal => {
   }
 }
 
-/** Only a project North guided a block's Worker in the legacy brief. */
 const inheritedId = (name: BlockName, norths: readonly North[], items: Items): string | undefined => {
   const project = projectOf(name, items)
   const north = norths.find((entry) => entry.scope.kind === "project" && entry.scope.id === project)

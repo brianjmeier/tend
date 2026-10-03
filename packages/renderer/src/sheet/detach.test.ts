@@ -10,7 +10,6 @@ describe("where the sheet is", () => {
     expect(sheetPlaceAfter(out, { kind: "bring-back" })).toEqual(IN_PANE)
     expect(sheetPlaceAfter(out, { kind: "window-closed" })).toEqual(IN_PANE)
     expect(sheetPlaceAfter(out, { kind: "tab-closed" })).toEqual(IN_PANE)
-    /* A monitor for a sheet in its pane is nothing. */
     expect(sheetPlaceAfter(IN_PANE, { kind: "monitor", monitor: "Display 2" })).toEqual(IN_PANE)
   })
 

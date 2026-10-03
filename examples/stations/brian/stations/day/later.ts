@@ -1,4 +1,3 @@
-// later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request to the publisher (tend.requests, keyed by the row's id), opened on Brian's press and read back off what Day asked on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/item-shapes, log, names, start, time, undo; types from asked, lib/request-pass and memory. No Tend import; nothing here reaches node.
 
 import type { Asked, Opening } from "./asked"
 import { afkBlockOf } from "./afk"
@@ -14,12 +13,9 @@ import { isStarting, startOf } from "./start"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { acted, LATER_UNTOUCHED } from "./undo"
 
-/** `at` is when the row came into Later, or when Park last set it aside; `isFiling` while the publisher has not answered a press to file it, and `reason` what it answered when it refused. */
 export type LaterRow = { id: string; name: BlockName; at: Instant; isParked: boolean; isFiling: boolean; reason: string; repository?: string; purpose?: "afk"; durationMs?: number; goalId?: string }
 
-/** What an act took out of the day: the blocks the calendar is to drop. */
 export type Moved = { state: State; dropped: Block[] }
-/** What Plan put into the day: the block the calendar is to cut. */
 export type Planned = { state: State; cut: Block[] }
 
 const STORE = "day.json"
@@ -47,7 +43,6 @@ export const laterRowOf = (block: Block, at: Instant, isParked: boolean): LaterR
   ...(block.goalId === undefined ? {} : { goalId: block.goalId }),
 })
 
-/** A block out of today into Later, as a row: one act, the block and the row in one entry. A block with a worker asked for or running never goes. */
 const intoLater = (state: State, block: Block, row: LaterRow, words: { what: string; log: string }, at: Instant): Moved => {
   if (afkBlockOf(state.afk) === block.id) throw new Error("Back from AFK before moving this planned break.")
   if (isStarting(startOf(state.starts, block.id))) throw new Error(`${titleOf(block.name)} has a worker: Later holds only work that is not running; Back-burner sets it beside the plan.`)
@@ -69,7 +64,6 @@ export const parkBlock = (state: State, id: string, clock: PlanningClock, at: In
   return intoLater(state, block, laterRowOf(block, at, true), { what: `parked ${title} at ${time}`, log: `block parked · ${title} · ${time}` }, at)
 }
 
-/** A new row straight into Later, one act: an idea Brian took from a proposal. */
 export const addLaterRow = (state: State, row: LaterRow, at: Instant): State => {
   if (state.later.some((each) => each.id === row.id) || state.blocks.some((each) => each.id === row.id)) throw new Error(`${row.id} already stands in the day or in Later.`)
   const title = titleOf(row.name)
@@ -77,7 +71,6 @@ export const addLaterRow = (state: State, row: LaterRow, at: Instant): State => 
   return acted(state, added, { what: `put ${title} in Later`, before: [], after: [], later: { before: [], after: [row] } }, at)
 }
 
-/** The rows of Later older than yesterday, on the closure list beside the back-burner blocks past a day. */
 export const staleLaterOf = (state: State, clock: PlanningClock, now: Instant): LaterRow[] => {
   const yesterday = clock.dayOf(clock.boundsOf(clock.dayOf(now)).start - 1)
   return state.later.filter((row) => clock.dayOf(row.at) < yesterday)
@@ -102,7 +95,6 @@ export const planRow = (state: State, id: string, rail: Span, clock: PlanningClo
   return planRowAt(state, id, span, clock, at)
 }
 
-/** A row of Later put into today at a span already chosen — by the rule Plan cuts by, or in a proposal Brian took. */
 export const planRowAt = (state: State, id: string, span: Span, clock: PlanningClock, at: Instant, goalId = ""): Planned => {
   const row = rowIn(state, id)
   const title = titleOf(row.name)
@@ -114,7 +106,6 @@ export const planRowAt = (state: State, id: string, span: Span, clock: PlanningC
   return { state: acted(state, planned, { what: `planned ${title} ${label}`, before: [], after: [block], later: { before: [row], after: [] } }, at), cut: [block] }
 }
 
-/** A planned break keeps its duration after Later; skip short gaps rather than quietly shorten it. */
 export const freeForDuration = (blocks: readonly Block[], rail: Span, at: Instant, durationMs: number): Span => {
   let cursor = at
   while (cursor < rail.end) {
@@ -142,7 +133,6 @@ export const dropRow = (state: State, id: string, at: Instant): State => {
   return acted(state, dropped, { what: `dropped ${title} from Later`, before: [], after: [], later: { before: [row], after: [] } }, at)
 }
 
-/** Brian's press to file an idea: the request to open with the publisher, and the row filing until it answers. A request to another station, not an edit of the day: no entry in the edit history. Open `request`, then save `state`. */
 export const fileRow = (state: State, id: string, at: Instant): { state: State; request: Opening } => {
   const row = rowIn(state, id)
   if (row.purpose === "afk") throw new Error("An AFK break is not a ticket idea.")
@@ -166,7 +156,6 @@ const answeredOf = (row: LaterRow, outcome: Outcome<unknown>): Answered => {
 
 const isFiling = (row: LaterRow): boolean => row.isFiling
 
-/** One tick's reading of the publisher's answers: each filing row it answered becomes the ticket it filed, or keeps its words with the reason. Save the state, then forget `heard`: the requests whose answers were read here. */
 export const filedState = (state: State, asked: Asked, at: Instant): { state: State; heard: string[] } => {
   const answers = state.later.filter(isFiling).flatMap((row): Answered[] => {
     const outcome = asked.get(FILE_REQUEST(row.id)) ?? { state: "pending" }
@@ -180,7 +169,6 @@ export const filedState = (state: State, asked: Asked, at: Instant): { state: St
   }
 }
 
-/** Whether an answer Day did not read is kept for its row: the row stands in Later but is not filing — the press opened the request and Day stopped before it saved the row filing — so the next press opens the same id, finds the answer that stands and reads it back, and the publisher never files a second ticket. Any other answer nothing will read is forgotten. */
 export const isKeptForRow = (state: State, requestId: string): boolean =>
   state.later.some((row) => FILE_REQUEST(row.id) === requestId && !row.isFiling)
 

@@ -1,4 +1,3 @@
-// proposal.ts — a north a worker proposes for its block's scope, standing until Brian agrees it, edits it or dismisses it. A suggested ticket becomes a durable file-ticket request only on Brian's press. The record, its states and the approval are code; the words are the worker's. No Tend import.
 
 import { titleOf } from "./block"
 import type { Asked, Opening } from "./asked"
@@ -12,12 +11,9 @@ import { agreeNorth, isScope, type Scope } from "./north"
 import { isStarting, projectOf, type WorkerStart } from "./start"
 import { writtenOf, type Instant } from "./time"
 
-/** The ticket a proposal suggests: its words, and where filing it stands — suggested until Brian presses, asked of the publisher, filed (`note` the key it printed) or refused (`note` the reason). */
 export type SuggestedTicket = { title: string; filing: "suggested" | "asked" | "filed" | "refused"; note: string }
 export type NorthProposal = { id: string; scope: Scope; line: string; proposedBy: string; block: string; at: Instant; ticket: SuggestedTicket; approvedAt?: Instant }
-/** What a worker hands over: the scope, the line, and the words of a ticket it suggests. */
 export type Proposing = { scope: Scope; line: string; ticket?: string }
-/** A worker as Workers' roster places it: its slot, its session once it has one, the request it was asked by. */
 export type Seat = { slot: string; sessionId?: string; requestId?: string }
 
 export const NO_TICKET: SuggestedTicket = { title: "", filing: "suggested", note: "" }
@@ -33,7 +29,6 @@ const ticketRequestOf = (id: string): string => `file-${id}`
 const isSeatOf = (start: WorkerStart, sessionId: string) => (seat: Seat): boolean =>
   seat.sessionId === sessionId && (seat.requestId === start.requestId || (start.state === "accepted" && seat.slot === start.slot))
 
-/** The block a session works for Day: the one whose start placed it, or none. */
 export const stampedBlockOf = (starts: readonly WorkerStart[], seats: readonly Seat[], sessionId: string): string =>
   starts.filter(isStarting).find((start) => seats.some(isSeatOf(start, sessionId)))?.block ?? ""
 
@@ -49,7 +44,6 @@ const idFor = (state: State, at: Instant): string => {
   return idAt(index)
 }
 
-/** A block's scope, when it has one: the project it belongs to. A line of text has none. */
 const scopeOfBlock = (state: State, blockId: string, items: Items): { id: string; name: string } => {
   const block = state.blocks.find((each) => each.id === blockId)
   const id = block === undefined ? "" : projectOf(block.name, items)
@@ -62,7 +56,6 @@ const isOtherScope = (owned: { id: string }, scope: Scope): boolean => owned.id 
 const isSameProposal = (scope: Scope, proposedBy: string) => (proposal: NorthProposal): boolean =>
   proposal.approvedAt === undefined && proposal.proposedBy === proposedBy && proposal.scope.kind === scope.kind && proposal.scope.id === scope.id
 
-/** A worker's proposal: refused unless Day stamped the caller into a block, for its block's scope and in one line; its own earlier proposal for that scope replaced. */
 export const proposedState = (state: State, caller: Caller, proposing: Proposing, seats: readonly Seat[], items: Items, at: Instant): State => {
   if (caller.kind === "user") return refuse("Brian writes a north with ✎ or +; proposing one is a worker's act.")
   const blockId = stampedBlockOf(state.starts, seats, caller.sessionId)
@@ -86,7 +79,6 @@ const proposalIn = (state: State, id: string): NorthProposal => state.proposals.
 
 const withoutProposal = (state: State, id: string): NorthProposal[] => state.proposals.filter((proposal) => proposal.id !== id)
 
-/** Brian's agree: the proposed line — or, edited, his own — written through agreeNorth as a new revision, whose proposal it was kept in the history; the proposal gone. */
 export const agreedProposalState = (state: State, id: string, edited: string, at: Instant): State => {
   const proposal = proposalIn(state, id)
   if (proposal.approvedAt !== undefined) return refuse("This goal proposal was already approved; its ticket suggestion remains until filed or dismissed.")
@@ -116,7 +108,6 @@ export const dismissedState = (state: State, id: string, at: Instant): State => 
 
 const withTicket = (state: State, id: string, ticket: SuggestedTicket): NorthProposal[] => state.proposals.map((proposal) => (proposal.id === id ? { ...proposal, ticket } : proposal))
 
-/** Brian's press to file the suggested ticket: open the request before saving the returned state. */
 export const ticketAskedState = (state: State, id: string, at: Instant): { state: State; request: Opening } => {
   const proposal = proposalIn(state, id)
   if (!hasTicket(proposal)) return refuse("This proposal suggests no ticket.")
@@ -139,7 +130,6 @@ const answeredOf = (proposal: NorthProposal, outcome: Outcome<unknown>): Answere
 
 const isAsked = (proposal: NorthProposal): boolean => proposal.ticket.filing === "asked"
 
-/** One tick's reading of the publisher's answers for suggested tickets: each asked one filed with its key, or refused with the reason. */
 export const ticketsFiledState = (state: State, asked: Asked, at: Instant): State => {
   const answers = state.proposals.filter(isAsked).flatMap((proposal): Answered[] => {
     const outcome = asked.get(ticketRequestOf(proposal.id)) ?? { state: "pending" }
@@ -153,7 +143,6 @@ export const ticketsFiledState = (state: State, asked: Asked, at: Instant): Stat
   }), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log))] }
 }
 
-/** The words a block's title gives a proposal row: whose block it came from. */
 export const blockTitleOf = (state: State, proposal: NorthProposal): string => {
   const block = state.blocks.find((each) => each.id === proposal.block)
   return block === undefined ? "" : titleOf(block.name)

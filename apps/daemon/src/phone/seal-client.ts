@@ -1,22 +1,3 @@
-/**
- * The phone's end of a sealed pipe: a WebSocket to some door — the relay's
- * `/h/<id>/pipe`, the arm's own `/pipe` on the LAN or a public IPv6
- * address — and on it a line only the home behind one fingerprint can
- * answer. What comes back is `fetch`: the same requests the page makes
- * today (`/v1/health`, `/v1/board/stream`, `POST /v1/rpc/…`), answered as
- * streamed Responses, so a client above it cannot tell a sealed line from
- * a plain origin.
- *
- * The line speaks the relay's request vocabulary (relay/frames.ts) inside
- * the seal (seal.ts): the phone allocates request ids, a `res` head and
- * chunk frames stream the answer, `end` closes it, `abort` from either end
- * stops it. Frames are opened in order — the seal counts — and a frame
- * that will not open ends the line for good.
- *
- * Pure WebCrypto and a browser-shaped socket: the same file runs under Bun
- * (the tests, a script) and in a page or service worker on a secure
- * station; it is also the reference for the launcher's native port.
- */
 
 import { encodeBase64, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 
@@ -25,7 +6,6 @@ import { realTimers, type Timers } from "../runtime/timers"
 
 export const SEAL_HANDSHAKE_TIMEOUT_MS = 10_000
 
-/** What the line needs of a socket — the browser's WebSocket, or a fake. */
 export type SealSocket = {
   binaryType: string
   send(data: Uint8Array): void
@@ -46,7 +26,6 @@ export type SealedRequestInit = {
 export type SealedLine = {
   fetch(path: string, init?: SealedRequestInit): Promise<Response>
   close(): void
-  /** How the line ended, once it has. */
   readonly closed: Promise<{ code: number; reason: string }>
 }
 
@@ -63,7 +42,6 @@ const bytesOf = (data: unknown): Uint8Array | undefined => {
   return undefined
 }
 
-/** Statuses a Response may not carry a body for. */
 const BODILESS = new Set([101, 204, 205, 304])
 
 type Pending = {
@@ -96,14 +74,11 @@ export const openSealedLine = async (options: {
   const closed = new Promise<{ code: number; reason: string }>((resolve) => {
     resolveClosed = resolve
   })
-  /* Frames in and out each keep their order behind a chain. */
   let receiving: Promise<void> = Promise.resolve()
   let sending: Promise<void> = Promise.resolve()
   let welcome: ((bytes: Uint8Array) => void) | undefined
   let failHandshake: ((error: Error) => void) | undefined
 
-  /** This request is over. False when it already was — every ending is
-   *  told to whoever is waiting exactly once. */
   const finish = (id: number, flight: Pending): boolean => {
     if (flight.done) return false
     flight.done = true
@@ -117,7 +92,6 @@ export const openSealedLine = async (options: {
     try {
       flight.controller?.error(error)
     } catch {
-      /* already closed */
     }
   }
 
@@ -130,7 +104,6 @@ export const openSealedLine = async (options: {
     try {
       socket.close(code, reason)
     } catch {
-      /* already gone */
     }
   }
 
@@ -145,7 +118,6 @@ export const openSealedLine = async (options: {
 
   socket.addEventListener("close", (event) => end(event.code, event.reason))
   socket.addEventListener("error", () => {
-    /* close follows */
   })
 
   const send = (plain: Uint8Array) => {
@@ -199,7 +171,6 @@ export const openSealedLine = async (options: {
         try {
           flight.controller?.close()
         } catch {
-          /* already closed */
         }
         return
       case "abort":
@@ -236,7 +207,6 @@ export const openSealedLine = async (options: {
     try {
       flight.controller.enqueue(frame.data.slice())
     } catch {
-      /* the reader left */
     }
   }
 
@@ -249,7 +219,6 @@ export const openSealedLine = async (options: {
     receiving = receiving.then(() => open(bytes)).catch(() => {})
   })
 
-  /* The handshake: open, hello, welcome — within the timeout. */
   const hello = await phoneHello(subtle, options.fingerprint)
   await new Promise<void>((resolve, reject) => {
     failHandshake = reject
@@ -279,7 +248,6 @@ export const openSealedLine = async (options: {
         reject(error instanceof Error ? error : new Error(String(error)))
       }
     }
-    /* A socket already open (a fake, or a reused one) never fires open. */
     if ((socket as { readyState?: number }).readyState === 1) sayHello()
     else socket.addEventListener("open", sayHello)
   })

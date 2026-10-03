@@ -1,5 +1,3 @@
-// Renders a captured terminal transcript as a terminal-style PNG.
-// usage: node term-shot.mjs <in.txt> <out.png> <title>
 import { readFileSync } from "node:fs"
 import { chromium } from "/home/user/wt-ld10a/node_modules/playwright/index.mjs"
 

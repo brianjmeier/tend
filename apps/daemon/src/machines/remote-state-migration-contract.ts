@@ -1,4 +1,3 @@
-/** Byte-exact authority contract shared by migration and service admission. */
 
 import { dirname, join } from "node:path"
 
@@ -42,7 +41,6 @@ export const remoteStateMigrationMarkerV1 = (input: {
   readonly remoteUid: string
   readonly legacyStateDirectory: string
   readonly persistentStateDirectory: string
-  /** Bounded `/tmp/tend-*` smoke/test layout; production omits it. */
   readonly boundedLegacyRootOverride?: string
 }): RemoteStateMigrationMarker => {
   if (

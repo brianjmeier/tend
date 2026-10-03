@@ -1,9 +1,3 @@
-/**
- * The interior a station gets with no view of its own — and the one rule it
- * must speak: 'N inside' counts the LIVE children (ledger 119 a / 280), so
- * this page and the sidebar beside it never print two different rules on one
- * screen. The rows' ages move with the shell's clock (ledger 210 #11).
- */
 
 import "../../test-support/test-dom"
 
@@ -52,7 +46,6 @@ const mount = (station: TendBoardStation, now?: number, stage?: RegionStage) =>
     </TendViewProvider>,
   )
 
-/** A row's own line, without the children folded under it. */
 const rowNames = (view: ReturnType<typeof mount>): string[] =>
   [...view.container.querySelectorAll("[data-default-view] > div[role='button'], [data-default-view] > div")]
     .flatMap((row) => (row.className.includes("pl-3") ? [row.textContent ?? ""] : []))
@@ -68,13 +61,10 @@ describe("the default interior's rows", () => {
     const rank = session("c1", "rank worker", { parentId: "p" })
     const spike = session("c2", "spike worker", { parentId: "p", alive: false })
     const view = mount(station([parent, rank, spike]), START)
-    /* One rule for the whole screen: the chip counts the live child, and
-       the child is no peer row of its parent. */
     expect(view.getByText("1 inside")).toBeDefined()
     const top = rowNames(view)
     expect(top.some((row) => row.includes("Extract"))).toBe(true)
     expect(top.some((row) => row.includes("rank worker"))).toBe(false)
-    /* A returned child has left the tree and stands on the page. */
     expect(top.some((row) => row.includes("spike worker"))).toBe(true)
   })
 
@@ -90,8 +80,6 @@ describe("the default interior's rows", () => {
       session("p", "Parent"),
       session("c", "Child", { parentId: "p" }),
       session("gg", "Great-grandchild", { parentId: "g" }),
-    /* The row asks for the session's place; where that lands is the
-       shell's to answer — its desk, since DK-09. */
     ]), START, { key: null, open: () => {}, close: () => {}, openSession: (id) => { opened.push(id) } })
 
     for (const name of ["Parent", "Child", "Grandchild", "Great-grandchild"]) expect(view.getAllByText(name)).toHaveLength(1)

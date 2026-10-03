@@ -1,37 +1,3 @@
-/**
- * A deterministic OpenCode: speaks `opencode acp` — the Agent Client
- * Protocol, JSON-RPC one object per line on stdin/stdout — exactly far
- * enough for Tend's conversation machinery to be proven against the third
- * program without a model or a network, and keeps its sessions the way the
- * real one keeps them: in its own store, not in a file Tend reads, so a
- * revive is a `session/load` whose replay is the transcript. Every shape
- * here is one the installed binary (1.18.31) printed in
- * `packages/tend/src/opencode-transport.fixtures.ts`.
- *
- * Argv (mirrors opencode's): `acp` is required; `--home <dir>` names the
- * session store (else `$XDG_DATA_HOME/tend-fake-opencode`); `--old` plays
- * a build that refuses `initialize`. `OPENCODE_CONFIG_CONTENT` must be JSON
- * whose `instructions[0]` names a readable file (the guidance Tend ships),
- * and whose `model` and `default_agent`, when present, are the launch facts.
- *
- * Scripted prompts (each cue is read from the message's last line, so
- * history a message carries ahead of the person's words scripts nothing;
- * an answer that echoes echoes the whole message):
- *   - "ask me"    → a bash tool behind a `session/request_permission` (Allow
- *                   once, Always allow, Reject); the tool's output and the
- *                   settle say which verdict was heard; a rejection ends the
- *                   turn with the program's own sentence on the tool.
- *   - "write it"  → a write tool that asks the client to write the file
- *                   (`fs/write_text_file`), as the binary does; refused, it
- *                   writes the file itself and settles.
- *   - "sleep"     → the turn never settles (a cancel ends it with
- *                   `stopReason: "cancelled"`); a permission pending when
- *                   the turn is cancelled is answered by the client.
- *   - "/compact"  → the compaction: a summary spoken as an agent message,
- *                   the turn answered with no usage.
- *   - "quit"      → exits 3.
- *   - anything else → "You said: <message>" streamed as two chunks.
- */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -60,7 +26,6 @@ const home = readFlag("--home") ?? join(process.env.XDG_DATA_HOME ?? join(proces
 mkdirSync(home, { recursive: true })
 const cwd = process.cwd()
 
-/* ————— the store: one JSON file per session, as the real one keeps a database ————— */
 
 type Part = { type: "text"; text: string } | { type: "tool"; toolCallId: string; title: string; kind: string; status: string; rawInput: Json; content: string }
 type Message = { messageId: string; role: "user" | "agent"; parts: Part[] }
@@ -93,7 +58,6 @@ const loadSession = (id: string): Session | undefined => {
   return JSON.parse(readFileSync(fileOf(id), "utf8")) as Session
 }
 
-/* ————— output ————— */
 
 const emit = (payload: Json): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...payload })}\n`)
@@ -111,19 +75,16 @@ const commandsUpdate = (sessionId: string): void => update(sessionId, { sessionU
 let used = 0
 const usage = (sessionId: string): void => update(sessionId, { sessionUpdate: "usage_update", used, size: 128000, cost: { amount: 0, currency: "USD" } })
 
-/* ————— the tape ————— */
 
 let current: Session | undefined
 type Pending = { id: number; toolCallId: string; kind: "permission" | "write"; rawInput: Json; title: string; toolKind: string }
 let requestCounter = -1
-/** The turn running, if any: the prompt's id and what it waits for. */
 let turn: { id: unknown; pending: Pending | null; sleeping: boolean } | null = null
 const queued: { id: unknown; text: string }[] = []
 
 const chunk = (session: Session, role: "user" | "agent", messageId: string, text: string): void =>
   update(session.sessionId, { sessionUpdate: role === "user" ? "user_message_chunk" : "agent_message_chunk", messageId, content: { type: "text", text } })
 
-/** An agent message spoken as chunks, recorded whole. */
 const say = (session: Session, texts: string[]): string => {
   const messageId = mint("msg")
   for (const text of texts) chunk(session, "agent", messageId, text)
@@ -162,8 +123,6 @@ const settle = (session: Session, text: string): void => {
 }
 
 const playTurn = (session: Session, id: unknown, text: string): void => {
-  /* Cues are read from the message's last line: history a message carries
-     ahead of the person's words scripts nothing. The echo is the whole message. */
   const cue = text.split("\n").at(-1) ?? ""
   turn = { id, pending: null, sleeping: false }
   session.messages.push({ messageId: mint("msg"), role: "user", parts: [{ type: "text", text }] })
@@ -201,8 +160,6 @@ const playTurn = (session: Session, id: unknown, text: string): void => {
   }
   if (cue.includes("write it")) {
     const toolCallId = mint("call")
-    /* Inside the program's own store, so a test never writes into the
-       working directory it happens to run in. */
     const path = join(home, "note.txt")
     const rawInput = { filePath: path, content: "a note\n" }
     toolCall(session, { type: "tool", toolCallId, title: "write", kind: "edit", status: "pending", rawInput: {}, content: "" }, true)
@@ -215,7 +172,6 @@ const playTurn = (session: Session, id: unknown, text: string): void => {
   settle(session, `You said: ${text}`)
 }
 
-/** The tool part the pending request stands for, in the session's record. */
 const pendingPart = (session: Session, pending: Pending): Extract<Part, { type: "tool" }> | undefined => {
   for (const message of session.messages) {
     for (const part of message.parts) if (part.type === "tool" && part.toolCallId === pending.toolCallId) return part
@@ -233,13 +189,11 @@ const finishTool = (session: Session, pending: Pending, status: "completed" | "f
   toolCall(session, part, false)
 }
 
-/** The client answered a request the program raised. */
 const answered = (session: Session, id: number, result: Json | undefined, error: Json | undefined): void => {
   if (turn === null || turn.pending === null || turn.pending.id !== id) return
   const pending = turn.pending
   turn.pending = null
   if (pending.kind === "write") {
-    /* Refused or not, the file is the program's to write. */
     writeFileSync(String(pending.rawInput.filePath), String(pending.rawInput.content))
     finishTool(session, pending, "completed", "Wrote file successfully.")
     return settle(session, error === undefined ? "Done: the client wrote the file." : "Done: Wrote file successfully.")
@@ -260,8 +214,6 @@ const cancel = (session: Session): void => {
   if (turn === null) return
   const { id } = turn
   if (turn.pending !== null && turn.pending.kind === "permission") {
-    /* The client answers a pending permission cancelled before the turn
-       ends; the tool then fails and the turn answers cancelled. */
     const pending = turn.pending
     turn.pending = null
     finishTool(session, pending, "failed", "The user rejected permission to use this specific tool call.")
@@ -279,7 +231,6 @@ const drain = (): void => {
   if (next !== undefined) playTurn(current, next.id, next.text)
 }
 
-/* ————— input ————— */
 
 const textOfPrompt = (prompt: unknown): string =>
   (Array.isArray(prompt) ? prompt : []).map((block: Json) =>
@@ -290,7 +241,6 @@ const handle = (frame: Json): void => {
   const method = typeof frame.method === "string" ? frame.method : undefined
   const params = typeof frame.params === "object" && frame.params !== null ? (frame.params as Json) : {}
   if (method === undefined) {
-    /* A response to a request this program raised. */
     if (typeof id === "number" && current !== undefined) {
       answered(current, id, typeof frame.result === "object" && frame.result !== null ? (frame.result as Json) : undefined, typeof frame.error === "object" && frame.error !== null ? (frame.error as Json) : undefined)
     }
@@ -337,7 +287,6 @@ const handle = (frame: Json): void => {
     case "session/prompt": {
       if (current === undefined || params.sessionId !== current.sessionId) return fail(id, -32602, `Invalid params: session not found: ${String(params.sessionId)}`, { sessionId: params.sessionId })
       const text = textOfPrompt(params.prompt)
-      /* A message sent mid-turn is queued by the program itself. */
       if (turn !== null) { queued.push({ id, text }); return }
       return playTurn(current, id, text)
     }
@@ -374,7 +323,7 @@ process.stdin.on("data", (data: string) => {
     const line = buffered.slice(0, newline)
     buffered = buffered.slice(newline + 1)
     if (line.trim() !== "") {
-      try { handle(JSON.parse(line) as Json) } catch { /* not a frame */ }
+      try { handle(JSON.parse(line) as Json) } catch {  }
     }
     newline = buffered.indexOf("\n")
   }

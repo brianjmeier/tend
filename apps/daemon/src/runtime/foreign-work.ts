@@ -1,30 +1,9 @@
-/**
- * The daemon's one adapter for foreign Promise and callback work — an
- * authored run, a timer, a fetch, a child process — inside an owned fiber.
- *
- * Three things hold at every such boundary (docs/daemon-runtime-ownership.md):
- *
- * - The work's own outcome is the fiber's outcome. A synchronous start throw
- *   and a rejection are both the typed failure; nothing is cancelled or joined
- *   after the work has spoken, and no cleanup problem ever replaces its error.
- * - Interruption cancels the real thing — the `AbortSignal` fires, or the
- *   registered cancel runs — before the fiber can be considered stopped.
- * - The interrupted fiber joins the cancelled work under a stated bound. The
- *   work's settlement (fulfilled or rejected) is the acknowledgement; a cancel
- *   that throws, or a join that outlives its bound, is a cleanup defect that
- *   the owning scope reports instead of claiming a clean stop.
- */
 
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import { realTimers, type Timers } from "./timers"
 
-/** How an interrupted fiber joins the work it cancelled. `"settled"` retains
- * custody until the real thing settles — an owner chooses it only where an
- * ancestor already bounds the drain, as the daemon's unclean-exit budget
- * bounds an authored loop run. A bound releases the interruption after
- * `boundMs` and reports the still-unsettled work. */
 export type ForeignJoin =
   | "settled"
   | { readonly boundMs: number; readonly timers?: Timers }
@@ -41,7 +20,6 @@ export type ForeignSettle<A> = {
   fail(error: unknown): void
 }
 
-/** Wait for `acknowledged` within the join; never fails, dies past the bound. */
 const joinWithin = (acknowledged: Promise<void>, join: ForeignJoin): Effect.Effect<void> =>
   join === "settled"
     ? Effect.promise(() => acknowledged)
@@ -61,8 +39,6 @@ const joinWithin = (acknowledged: Promise<void>, join: ForeignJoin): Effect.Effe
       })
     })
 
-/** Run `cancel`, join its acknowledgement, and raise every cleanup problem —
- * cancel failure first — as one defect. Neither step masks the other. */
 const cancelAndJoin = (
   cancel: () => void | Promise<void>,
   join: ForeignJoin,
@@ -86,9 +62,6 @@ const cancelAndJoin = (
   )
 })
 
-/** Start a foreign Promise inside the fiber. `signal` aborts on interruption;
- * `start` wires it to the real abort, close or kill, or ignores it where the
- * work cannot be cancelled and the join alone retains custody. */
 export const foreignPromise = <A>(
   start: (signal: AbortSignal) => Promise<A>,
   join: ForeignJoin,
@@ -103,9 +76,6 @@ export const foreignPromise = <A>(
   return cancelAndJoin(() => { controller.abort(); return settled }, join)
 })
 
-/** Register callback work inside the fiber. `register` settles at most once
- * and may return the cancel that interruption runs; a cancel returning a
- * Promise is joined under `join`. */
 export const foreignCallback = <A>(
   register: (settle: ForeignSettle<A>) => void | (() => void | Promise<void>),
   join: ForeignJoin = "settled",

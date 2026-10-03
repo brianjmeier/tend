@@ -161,8 +161,6 @@ test("a stale review racing a newer submission cannot accept it or unblock depen
   const entry=await installCoordinator(world)
   const entered=join(world.root,"new-submission-entered"),release=join(world.root,"new-submission-release"),reviewEntered=join(world.root,"review-entered")
   const original=(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/,"").replace(/\)\s*$/,", files)\n")
-  // These are ordinary authored filesystem operations around the real actions,
-  // providing observable ordering without replacing the daemon, SDK or worker.
   await writeFile(entry,`import {deliveryFiles} from './lib/delivery/state'
 import {writeFile} from 'node:fs/promises'
 import {existsSync} from 'node:fs'

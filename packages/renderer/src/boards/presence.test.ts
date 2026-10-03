@@ -1,8 +1,3 @@
-/**
- * The hand on the board, from the outside: it announces itself once a
- * board is on the screen, keeps beating, says goodbye when it leaves —
- * and what it prints is everyone else, never itself.
- */
 
 import "../../test-support/test-dom"
 
@@ -154,8 +149,6 @@ describe("who else", () => {
       { kind: "phone" as const, name: "Brian's phone", since: "2026-08-30T00:00:00.000Z" },
       { kind: "desktop" as const, name: "Brian's MacBook", since: "2026-08-30T00:00:01.000Z" },
     ]
-    /* Before the daemon answers a face, kind is all this hand knows of
-       itself — better a hidden twin than one's own hand drawn as another. */
     expect(othersOf(viewers, { kind: "phone" }).map(viewerWord)).toEqual(["mac"])
   })
   test("a named hand keeps a same-kind hand wearing another name", () => {

@@ -1,12 +1,3 @@
-/**
- * The BD-58 board: every head at the `to` end, at the `from` end, at both,
- * and both dashed, for each of none, arrow, triangle, diamond and filled
- * diamond, with the relations of a class sketch under them (composition,
- * aggregation, inheritance, two dashed dependencies). One layout for the
- * desk and one for a phone's column. It reaches the harness as the daemon
- * would hand it over: decoded, its text laid out and its arrows routed by
- * the same `packages/boards` functions.
- */
 import { decodeBoard, type BoardLineHead, type BoardRecord, type BoardShape } from "../../../packages/boards/src/board-geometry"
 import { layoutBoardText } from "../../../packages/boards/src/board-layout"
 import { routeBoard } from "../../../packages/boards/src/board-route"
@@ -86,7 +77,6 @@ const drawn = (layout: "desktop" | "phone"): BoardRecord => {
   return { name: "ends", revision: 2, shapes }
 }
 
-/** The board as the daemon stores it: decoded, laid out, routed. */
 export const endsBoard = (layout: "desktop" | "phone"): BoardRecord =>
   routeBoard(layoutBoardText(decodeBoard(drawn(layout), "board", (detail): never => {
     throw new Error(`the BD-58 fixture board does not decode: ${detail}`)

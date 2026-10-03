@@ -1,5 +1,3 @@
-/** HR-01.1: authored request meanings over the real admitted action path.
- * No provider, UI, long-wait continuation or cross-generation store proof. */
 import { afterEach, describe, expect, test } from "bun:test"
 import { bootTestHosting, serveTestDaemon } from "./test-daemon"
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
@@ -11,7 +9,6 @@ import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 type DrawnRequest = { id: string; requesterId: string; question: string; response?: string }
-/** The fixture station's own draw, as the board stream carries it. */
 const requestsOn = (board: TendBoardSnapshot): DrawnRequest[] => {
   const draw = board.stations.find((station) => station.id === "human-requests")?.draw as { requests?: DrawnRequest[] } | undefined
   if (draw?.requests === undefined) throw new Error("The request station drew no requests.")
@@ -117,8 +114,6 @@ describe("authored human request composition", () => {
       const request = { requestId: "request-1", question: scenario.question, ...("options" in scenario ? { options: scenario.options } : {}), invocationId: "registration" }
       const pending = { requestId: "request-1", version: 1, status: "pending" }
       expect(await world.rpc(`actions.human-requests.${scenario.action}`, request, agent.token)).toEqual({ status: 200, body: pending })
-      // The person sees the request on the station's own draw — the one
-      // thing the board carries for it.
       expect(requestsOn(await world.snapshot())).toEqual([expect.objectContaining({
         id: "request-1", requesterId: agent.id, question: scenario.question,
       })])
@@ -129,8 +124,6 @@ describe("authored human request composition", () => {
       expect(await world.rpc("actions.human-requests.reply", { ...reply, invocationId: "human-reply" })).toEqual({ status: 200, body: accepted })
       expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ id: "request-1", requesterId: agent.id, response: scenario.answer })])
       expect(await world.rpc("actions.human-requests.result", { requestId: "request-1", invocationId: "result-read" }, agent.token)).toEqual({ status: 200, body: accepted })
-      // A transport retry replays its original pending answer; a fresh result
-      // invocation above reads the same logical request's later settlement.
       expect(await world.rpc(`actions.human-requests.${scenario.action}`, request, agent.token)).toEqual({ status: 200, body: pending })
       expect(requestsOn(await world.snapshot())).toEqual([expect.objectContaining({ id: "request-1", response: scenario.answer })])
     })

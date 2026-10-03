@@ -1,10 +1,4 @@
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-/**
- * A sealed line end to end: the phone's client (seal-client.ts) against the
- * home's door (sealed-door.ts) — first over a pair of fake sockets, then
- * through the real relay into a real home link, with a tap on the relay's
- * socket proving the relay carried nothing it could read.
- */
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../relay/relay"
@@ -26,19 +20,13 @@ const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.pus
 const subtle = crypto.subtle
 const text = (value: string) => new TextEncoder().encode(value)
 
-/** A phone's pipe through the relay, handed to the line the instant it
- *  exists — as a phone does — so nothing the relay says on it (a door's
- *  refusal the moment the pipe opens) can land before the line listens.
- *  Anything the line needs is settled before the socket is made. */
 const phonePipe = (port: number, home: string, fingerprint: string) =>
   openSealedLine({ socket: new WebSocket(`ws://127.0.0.1:${port}/h/${home}/pipe`) as unknown as SealSocket, fingerprint })
 
-/** The link has said hello to the relay; a loaded machine may take its time. */
 const connected = async (link: HomeLink) => {
   while (link.status().state !== "connected") await Bun.sleep(10)
 }
 
-/** Two sockets wired to each other in process, delivering in order. */
 const socketPair = () => {
   type Side = {
     listeners: Record<string, Array<(event?: unknown) => void>>
@@ -152,7 +140,6 @@ describe("a sealed line over a pair of sockets", () => {
     const seen = (await health.json()) as { ok: boolean; seen: Record<string, string> }
     expect(seen.ok).toBe(true)
     expect(seen.seen.cookie).toBe("tend_session=abc")
-    /* The door says where the phone came from; the phone cannot. */
     expect(seen.seen["x-forwarded-host"]).toBe("relay.test")
 
     const echo = await line.fetch("/v1/echo", { method: "POST", body: "a body, sealed" })
@@ -166,7 +153,6 @@ describe("a sealed line over a pair of sockets", () => {
     expect(nothing.status).toBe(204)
     expect(nothing.body).toBeNull()
 
-    /* What crossed the sockets carried none of it. */
     const crossed = [...pair.phone.sent, ...pair.home.sent].map((bytes) => new TextDecoder().decode(bytes)).join("")
     expect(crossed).not.toContain("tend_session")
     expect(crossed).not.toContain("a body, sealed")
@@ -213,7 +199,6 @@ describe("a sealed line over a pair of sockets", () => {
     const forever = await line.fetch("/v1/forever")
     const reader = forever.body!.getReader()
     await reader.read()
-    /* Something that is not the phone's next frame. */
     pair.phone.socket.send(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]))
     const end = await line.closed
     expect(end.code).toBe(SEAL_BROKEN_CODE)
@@ -224,7 +209,6 @@ describe("a sealed line over a pair of sockets", () => {
   test("a home without the phone's welcome in time gives up", async () => {
     const key = await mintSealKey(subtle)
     const pair = socketPair()
-    /* No door on the other side: nobody answers the hello. */
     await expect(
       openSealedLine({
         socket: pair.phone.socket,
@@ -239,8 +223,6 @@ describe("the door's ceiling sees its own seal chain", () => {
   test("an answer pauses on frames taken in but not yet sealed, not only on the socket's own count", async () => {
     const key = await mintSealKey(subtle)
     const pair = socketPair()
-    /* Sealing is held after the handshake: every chunk the answerer hands
-       over sits in the chain, invisible to the transport's count. */
     let release: (() => void) | undefined
     const held = new Promise<void>((resolve) => {
       release = resolve
@@ -263,8 +245,6 @@ describe("the door's ceiling sees its own seal chain", () => {
     ) as unknown as SubtleCrypto
     const chunk = new Uint8Array(1024 * 1024).fill(7)
     let pulled = 0
-    /* The answerer's only timer is its capacity poll: the first one it
-       schedules is the proof it paused, and none fires until the seal is let go. */
     let paused: (() => void) | undefined
     const firstPause = new Promise<void>((resolve) => {
       paused = resolve
@@ -304,7 +284,6 @@ describe("the door's ceiling sees its own seal chain", () => {
         return true
       },
       close: (code, reason) => pair.home.socket.close(code, reason),
-      /* A transport that never holds anything: only the chain can slow this down. */
       buffered: () => 0,
     })
     pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
@@ -317,8 +296,6 @@ describe("the door's ceiling sees its own seal chain", () => {
 
     const answer = line.fetch("/v1/bulk")
     await firstPause
-    /* The 4 MiB ceiling admits five chunks into the chain plus the one read ahead;
-       a blind ceiling would never pause and would pull all sixteen. */
     expect(pulled).toBeLessThanOrEqual(6)
 
     holding = false
@@ -343,7 +320,6 @@ describe("a sealed line through the relay", () => {
   test("the phone reaches the home; the relay's socket carries only ciphertext; the arm hears the away door", async () => {
     const relay = relayOn()
     const key = await mintSealKey(subtle)
-    /* Every byte across the relay's socket, both ways — what the relay sees. */
     const crossed: string[] = []
     const seenByArm: Array<Record<string, string>> = []
     const link: HomeLink = createHomeLink({
@@ -397,13 +373,10 @@ describe("a sealed line through the relay", () => {
     const echo = await line.fetch("/v1/echo", { method: "POST", body: "the secret plan" })
     expect(await echo.text()).toBe("the secret plan")
 
-    /* The arm heard the phone as coming through the away door, from the
-       relay's public host — said by the door, not the phone. */
     expect(seenByArm[0]?.["x-forwarded-host"]).toBe("relay.test")
     expect(seenByArm[0]?.["x-forwarded-proto"]).toBe("https")
     expect(seenByArm[0]?.cookie).toBe("tend_session=deadbeef")
 
-    /* The relay saw the pipe open and the frames — and not one word. */
     const everything = crossed.join("\n")
     expect(everything).toContain('"pipe-open"')
     expect(everything).not.toContain("tend_session")
@@ -432,8 +405,6 @@ describe("a sealed line through the relay", () => {
     const refused = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
       .catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(LineClosed)
-    /* The phone hears the refusal itself, not a plain close: this door has
-       no key, so the pipe never opens. */
     expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
     expect((refused as LineClosed).message).toContain("this door has no key")
   })

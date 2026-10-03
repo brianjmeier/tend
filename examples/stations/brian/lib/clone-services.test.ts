@@ -1,20 +1,9 @@
-/**
- * What a Worker started in its clone ends with it. A `supabase start` or a
- * `docker compose up` in the checkout runs outside the Worker's process
- * group, so archive never reached it: seven stacks of a dozen containers
- * outlived their Workers on the devbox, and Docker re-created their mount
- * points as root after the clone was gone. A project label is not an
- * owner, though — Supabase's `project_id` and Compose's default name
- * (`checkout`) repeat across clones — so a stack goes whole only when
- * nothing of it reaches into another place the person works in.
- */
 
 import { describe, expect, test } from "bun:test";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "./managed-command";
 import { dropServiceData, stopServicesIn } from "./clone-services";
 
-/** An archive whose clone goes: stop, then drop what is the clone's alone. */
 const releaseServicesIn = async (runner: ManagedCommandRunner, directory: string, home: string): Promise<string[]> => {
 	const { stopped, dataOf } = await stopServicesIn(runner, directory, home);
 	await dropServiceData(runner, dataOf);

@@ -1,4 +1,3 @@
-/** User-call routing at the reading daemon; hosting daemons remain authoritative. */
 
 
 import { forwardedPresence } from "../sessions/board-presence"
@@ -58,10 +57,6 @@ type MachineProcedureInvocation = {
   readonly deadlineMs?: number
 }
 
-/** The internal machine seam: routing decides which machine owns a session;
- *  the selected adapter decides how a procedure reaches it. Keeping this
- *  seam inside the already-deep routing module avoids leaking transport into
- *  conversation custody or turning one conditional into a shallow module. */
 type MachineProcedureStrategy = {
   invoke(invocation: MachineProcedureInvocation): Promise<unknown>
 }
@@ -108,19 +103,11 @@ const stationIdOf = (input: unknown): string | undefined =>
 const sessionIdOf = (input: unknown): string | undefined =>
   isRecord(input) && typeof input.id === "string" ? input.id : undefined
 
-/** `sessions.await` names its session one level in; a mail wait names none
- *  and belongs to whichever daemon holds the credential. */
 const awaitedSessionIdOf = (input: unknown): string | undefined =>
   isRecord(input) ? sessionIdOf(input.session) : undefined
 
-/** The forwarded wait must outlive this client's flat unary deadline, or
- *  the parked call dies at five seconds on the wrong side of the tunnel. */
 const AWAIT_FORWARD_MARGIN_MS = 10_000
 
-/** The verbs that may dispatch a session's lifecycle hook (§6) on the
- *  hosting daemon. The hook is bounded there, but the flat unary deadline
- *  here is five seconds — it would abandon a cleanup still in progress and
- *  report a failure the far side never had. */
 const LIFECYCLE_VERBS = new Set([
   "sessions.archive",
   "sessions.restore",
@@ -128,25 +115,15 @@ const LIFECYCLE_VERBS = new Set([
 ])
 const LIFECYCLE_FORWARD_DEADLINE_MS =
   SESSION_LIFECYCLE_HOOK_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
-/* An action is authored code. It may revive a conversation and then await a
- * prompt whose extension compacts before pi acknowledges it. Those inner
- * operations have separate bounds; the outer machine hop must outlive both
- * (plus response travel), or it reports a healthy action as unreachable. */
 const ACTION_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + CONVERSATION_PROMPT_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
-/* Compaction is model work too. The request answers only after pi has
- * rewritten the station, so the five-second unary default would abandon a
- * healthy remote operation and misreport its machine as unreachable. */
 const COMPACTION_FORWARD_DEADLINE_MS =
   CONVERSATION_COMPACTION_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const PROMPT_FORWARD_DEADLINE_MS =
   CONVERSATION_PROMPT_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
-/* The probe's own bound plus the margin (CS-14). */
 const CONVERSATION_START_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const CONVERSATION_START_VERBS = new Set(["sessions.spawn", "sessions.revive"])
-/** The deadline a forwarded station or session verb carries over the
- *  tunnel when the far side's work outlives the flat unary default. */
 const forwardDeadlineOf = (name: string, input: unknown): number | undefined => {
   if (LIFECYCLE_VERBS.has(name)) return LIFECYCLE_FORWARD_DEADLINE_MS
   if (CONVERSATION_START_VERBS.has(name)) return CONVERSATION_START_FORWARD_DEADLINE_MS
@@ -238,9 +215,6 @@ const decodeAttach = (value: unknown): AttachCommand => {
   }
 }
 
-/** A remote `sessions.archived` answer: `{ sessions }` from an older daemon,
- *  `{ sessions, unreachable }` from one of this build — its own outage
- *  list rides along and is merged, never refused. */
 const decodeArchived = (
   value: unknown,
 ): { readonly sessions: unknown[]; readonly unreachable: { machineId: string; detail: string }[] } => {
@@ -312,10 +286,6 @@ const decodeList = (
   return value[key]
 }
 
-/** Start independent machine reads together, join every admitted read, then
- * preserve declaration order or report its first failure. */
-/** What `sessions.archived` answers: every archived session the daemon
- *  could list, and the machines it could not reach — named, never hidden. */
 type ArchiveListing = {
   sessions: unknown[]
   unreachable: { machineId: string; detail: string }[]
@@ -341,20 +311,12 @@ export const createRemoteProcedureRouter = (options: {
   readonly localFacts: (
     stationId: string,
   ) => { machine: string; terminal: string } | undefined
-  /** An agent here calling a remote station's action is admitted here, where
-   *  its grants live, before the call crosses (DAY-07). */
   readonly admitAgentAction: AdmitRemoteAgentAction
 }): {
   procedures: Record<string, Procedure>
   resolveProcedure(name: string): Procedure | undefined
 } => {
   const archivedOwners = new Map<string, readonly ArchiveOwner[]>()
-  /* `tolerateUnavailable`: a routing lookup treats an unreachable machine's
-     archived claims as unknown rather than as a veto — a session live here
-     still routes here while a remote is down. The user-facing listing
-     tolerates too, and NAMES every machine it could not reach beside the
-     sessions it could list (`unreachable`): an archive that goes dark
-     whole because one machine is down would hide the local rows (h8). */
   let collectArchived:
     | ((
         input: unknown,
@@ -523,8 +485,6 @@ export const createRemoteProcedureRouter = (options: {
               machineId,
               client: options.remote.clientForMachine(machineId),
             }
-      /* An upload crawls over the tunnel at the link's pace: its deadline is
-         sized to the body it carries, never the flat unary one. */
       const sizeBytes = name === "machines.upload" && isRecord(input) && Number.isSafeInteger(input.sizeBytes)
         ? (input.sizeBytes as number)
         : undefined
@@ -550,20 +510,10 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardMachine(name, local)
   }
-  /* Station-addressed verbs go where the station is held: its draw,
-     spawns, user defaults, picked program start, and picker read. So do the read of a station's
-     requests and the person's Refuse on one of its rows (SDK-08): a remote
-     station's counts ride that machine's snapshot, its rows are that
-     machine's list, and a settle naming the station is answered there — a
-     request itself never crosses the link. */
   for (const name of ["draw", "sessions.spawn", "stations.configureDefaults", "requests.list", "requests.settle", "stations.programs", "stations.start", "stations.models"] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
-  /* A spawn's link names a shape on a board homed where its conversation
-     is; the spawn lands where its station is. One accept can only write one
-     document, so a link across machines refuses here (S0) rather than
-     routing halfway. */
   const forwardedSpawn = procedures["sessions.spawn"]
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
@@ -598,15 +548,9 @@ export const createRemoteProcedureRouter = (options: {
     "sessions.rename",
     "sessions.show",
     "sessions.rest",
-    /* The remembered desk lives in the session's own record, so it follows
-       the session like every other session-addressed call (DK-08). */
     "sessions.desk",
-    /* Mail lives in the recipient's document, so send and the mailbox read
-       follow the session like every other session-addressed call. */
     "sessions.send",
     "sessions.messages",
-    /* The conversation calls (chat-surface S10): the pi child is the
-       hosting daemon's, so every one follows the session. */
     "sessions.prompt",
     "sessions.draft",
     "sessions.fork",
@@ -621,9 +565,6 @@ export const createRemoteProcedureRouter = (options: {
     if (local !== undefined) procedures[name] = forwardSession(name, local)
   }
 
-  /* A board is the conversation's, held where the conversation is — but
-     the verb names its session as `session`, not `id`, and an agent's is
-     implied (and local). */
   const boardSessionOf = (input: unknown): string | undefined =>
     isRecord(input) && typeof input.session === "string" ? input.session : undefined
   for (const name of [
@@ -631,7 +572,6 @@ export const createRemoteProcedureRouter = (options: {
     "board.read",
     "boards.archived",
     "boards.delete",
-    /* A board's comments live on the board, so they follow it too. */
     "board.comments.list",
     "board.comments.draft",
     "board.comments.send",
@@ -653,10 +593,6 @@ export const createRemoteProcedureRouter = (options: {
         : callRemote(target, name, input, execution)
     }
   }
-  /* Presence is a heartbeat on a board somebody is looking at, and a board
-     is only ever on a LIVE conversation — so the live owner alone decides
-     where it goes; the archives (a remote round trip each) have nothing to
-     say about it. */
   for (const name of ["boards.present", "boards.absent"] as const) {
     const local = options.local[name]
     if (local === undefined) continue
@@ -671,8 +607,6 @@ export const createRemoteProcedureRouter = (options: {
       if (owner.kind !== "machine" || owner.machineId === "local") {
         return local(input, execution)
       }
-      /* The hosting daemon sees this daemon as the user; the hand's name
-         is settled here, where the caller is known (board-presence.ts). */
       return callRemote(
         {
           machineId: owner.machineId,
@@ -831,7 +765,6 @@ export const createRemoteProcedureRouter = (options: {
                 unreachable.push(...listing.unreachable)
                 return listing.sessions
               } catch (error) {
-                /* Unknown claims, not a veto (see `collectArchived`). */
                 if (tolerateUnavailable && isMachineUnavailable(error, machineId)) {
                   unreachable.push({ machineId, detail: (error as MachineUnavailable).message })
                   return undefined
@@ -1017,11 +950,6 @@ export const createRemoteProcedureRouter = (options: {
     }
   }
 
-  /* Per-host settings (credentials, agent policy, accounts) are asked of
-     every machine: each answers for itself, a remote host is never the
-     reader's local one, and a machine that cannot answer is NAMED beside
-     the hosts that could (h8). `agents.configure` rides the same fan: the
-     policy lives in each hosting daemon's document. */
   const acrossMachines = <Host extends { readonly local: boolean }>(
     name: string,
     decode: (value: unknown) => { readonly hosts: readonly Host[]; readonly unreachable: readonly MachineUnreachable[] },

@@ -1,11 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Wrap up: the day's end, once per planning day. What is left over — not
- * done, not running — goes to Later; what finished is filed to the Log;
- * running work stays where it is. One press is one entry in the edit
- * history. Skip tonight skips the evening's run. The north is not moved.
- */
 
 import { describe, expect, test } from "bun:test"
 

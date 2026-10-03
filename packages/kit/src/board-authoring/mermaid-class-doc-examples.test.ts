@@ -4,8 +4,6 @@ import { readClassDiagram } from "./mermaid-class-reader"
 import { mermaidClass } from "./mermaid-class"
 import { classSource } from "./mermaid-class-revision"
 
-/** Mermaid 12.0.0 classDiagram.md mermaid-example fences, in page order.
- * https://github.com/mermaid-js/mermaid/blob/mermaid%4012.0.0/packages/mermaid/src/docs/syntax/classDiagram.md */
 const examples: readonly { source: string; because: string | null }[] = [
   {
     "source": "---\ntitle: Animal example\n---\nclassDiagram\n    note \"From Duck till Zebra\"\n    Animal <|-- Duck\n    note for Duck \"can fly<br>can swim<br>can dive<br>can help in debugging\"\n    Animal <|-- Fish\n    Animal <|-- Zebra\n    Animal : +int age\n    Animal : +String gender\n    Animal: +isMammal()\n    Animal: +mate()\n    class Duck{\n        +String beakColor\n        +swim()\n        +quack()\n    }\n    class Fish{\n        -int sizeInFeet\n        -canEat()\n    }\n    class Zebra{\n        +bool is_wild\n        +run()\n    }",

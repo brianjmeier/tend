@@ -19,8 +19,6 @@ type Outcome<T> =
 
 export type ManagedWorkScope = {
   manage<T>(start: () => ManagedWork<T>): Promise<T>
-  /** Closes admission synchronously, triggers every teardown, and returns
-   *  the bounded drain of work already admitted. */
   retire(error: Error): Promise<void>
 }
 
@@ -29,10 +27,6 @@ const isObjectLike = (
 ): value is Record<PropertyKey, unknown> | ((...args: never[]) => unknown) =>
   (typeof value === "object" && value !== null) || typeof value === "function"
 
-/** Assimilate a real Promise across realms without relying on
- *  `instanceof Promise`. The synchronous return-shape check still rejects an
- *  async `start`, because that Promise does not itself carry `result` and
- *  `teardown`. */
 const promised = <T>(value: unknown): Promise<T> => {
   if (!isObjectLike(value)) throw new Error(MANAGED_WORK_START_ERROR)
   let then: unknown
@@ -51,11 +45,9 @@ const promised = <T>(value: unknown): Promise<T> => {
   })
 }
 
-/** Invalid starts can still have created rejected native Promises. Observe
- * those handles across realms without calling arbitrary `then` properties. */
 const observeInvalidPromise = (value: unknown): void => {
   try { Reflect.apply(Promise.prototype.then, value, [() => undefined, () => undefined]) }
-  catch { /* Non-Promises have no native rejection to observe. */ }
+  catch {  }
 }
 
 export const createManagedWorkScope = ({
@@ -72,8 +64,6 @@ export const createManagedWorkScope = ({
   diagnose?: (message: string) => void
 }): ManagedWorkScope => {
   let retirementError: Error | undefined
-  /** The one retirement reason: whichever of retire() or admission closing
-   *  arrives first fixes it. */
   const retired = () => retirementError ??= defaultRetirementError
   const scope = parent.child(retired)
 
@@ -81,10 +71,8 @@ export const createManagedWorkScope = ({
     try {
       void Promise.resolve(diagnose(MANAGED_WORK_TEARDOWN_DIAGNOSTIC)).catch(() => {})
     } catch {
-      // Diagnostics must never replace or delay the primary outcome.
     }
   }
-  // The production clock is the fiber's own; injected timers are foreign work.
   const delay = timers === undefined ? Effect.sleep(timeoutMs) : foreignCallback<void>(settle => {
     const timer = timers.setTimeout(() => settle.succeed(undefined), timeoutMs)
     return () => timers.clearTimeout(timer)
@@ -94,7 +82,6 @@ export const createManagedWorkScope = ({
   const manage = <T>(start: () => ManagedWork<T>): Promise<T> => {
     if (!scope.accepting) return Promise.reject(retired())
     const managed = Promise.withResolvers<T>()
-    // The drain owns rejection even if the author has not resumed to observe it.
     void managed.promise.catch(() => undefined)
     const ready = Promise.withResolvers<
       | { kind: "started"; outcome: Outcome<T>; cleanup: Promise<boolean> }
@@ -108,7 +95,6 @@ export const createManagedWorkScope = ({
       teardownStarted = true
       let cleanup: Promise<boolean>
       try {
-        // Start synchronously at the winning callback, even during retirement.
         cleanup = Promise.resolve(work.teardown()).then(() => true, () => false)
       } catch { cleanup = Promise.resolve(false) }
       ready.resolve({ kind: "started", outcome: winner, cleanup })
@@ -121,8 +107,6 @@ export const createManagedWorkScope = ({
     const driver = Effect.gen(function*() {
       const slot = yield* Effect.promise(() => ready.promise)
       if (slot.kind === "invalid") { managed.reject(slot.error); return }
-      // Parent cancellation joins this bounded driver. Only the two foreign
-      // waits are interruptible, so the losing wait never holds the timeout up.
       const cleaned = yield* Effect.exit(Effect.raceFirst(
         Effect.interruptible(Effect.promise(() => slot.cleanup)),
         timedOut,
@@ -136,8 +120,6 @@ export const createManagedWorkScope = ({
         else managed.reject(slot.outcome.error)
       }
     }).pipe(Effect.uninterruptible)
-    // runFork registers its child custody before entering the waiting driver;
-    // both precede arbitrary synchronous start code.
     scope.runFork(driver, () => claim({ kind: "rejected", error: retired() }))
     let candidate: unknown
     let rawResult: unknown
@@ -158,12 +140,10 @@ export const createManagedWorkScope = ({
       observeInvalidPromise(candidate)
       if (rawResult !== undefined) observeInvalidPromise(rawResult)
       else if (isObjectLike(candidate)) {
-        // A bad teardown can precede reading result. Observe an already
-        // returned data property, without invoking another authored getter.
         try {
           const result = Reflect.getOwnPropertyDescriptor(candidate, "result")
           if (result && "value" in result) observeInvalidPromise(result.value)
-        } catch { /* Secondary inspection cannot replace the shape refusal. */ }
+        } catch {  }
       }
       ready.resolve({ kind: "invalid", error })
     }
@@ -172,8 +152,6 @@ export const createManagedWorkScope = ({
 
   return {
     manage,
-    // scope.close() is memoized before it runs any teardown, so a reentrant
-    // retire() from inside one observes this same drain.
     retire: error => {
       retirementError ??= error
       return scope.close()

@@ -1,7 +1,3 @@
-/** CFG-05 redaction: a provider credential's value lives in its 0600 file
- * and nowhere else a real daemon writes — not daemon.log, not the board, not
- * the ledgers or the invocation store, not a transfer snapshot, and it has no
- * road into a transcript because no agent tool or wire read answers it. */
 import { expect, test } from "bun:test"
 import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"

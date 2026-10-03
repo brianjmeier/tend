@@ -1,16 +1,3 @@
-/**
- * The Stage 2 shell (h2): the sidebar beside a tree of panes, ⌘K, the
- * keys, the drag that splits. One component owns the tree's edits and
- * every verb; the pure laws are in `workspace-layout.ts`, `tab-id.ts`,
- * `keys.ts`, `sidebar-model.ts`, `palette-index.ts`, `drag-target.ts`,
- * `menus.ts`; the pieces are the kit's. The tree persists through
- * `board-preferences.ts` like today's, the focused pane being the pane
- * that holds `workspace.active`.
- *
- * What the app lends: how a station page, a desk and a session body are
- * drawn (today's RegionView, DeskStage and Stage — slices 2–4 port them),
- * the reload and release verbs it already runs, and the window ports.
- */
 
 import {
   useCallback,
@@ -155,7 +142,6 @@ import { useArchive } from "./use-archive"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
 
-/** The app's hand on the shell: a card's take-over opens a tab here. */
 export type ShellHandle = {
   readonly openTab: (tabId: string, how?: "replace" | "tab" | "beside") => void
 }
@@ -164,28 +150,15 @@ export type ShellProps = {
   readonly ref?: Ref<ShellHandle>
   readonly client: TendClientPort
   readonly state: TendClientState
-  /** The snapshot's stations, in the board's order, cards in this person's order. */
   readonly stations: readonly TendBoardStation[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
   readonly directorySuggestions?: DirectorySuggestionsPort
-  /** Stations whose reload is in flight. */
   readonly reloading: ReadonlySet<string>
   readonly onReload: (stationIds: readonly string[]) => void
   readonly releasing: ReadonlySet<string>
-  /** Rejects with the daemon's refusal, which the shell toasts. */
   readonly onRelease: (stationId: string) => Promise<void>
-  /** Takes the sessions an archive press names off every surface until the board lets them go. */
   readonly archiving: Archiving
-  /** Today's station view, handed the header's action slot and its stage. */
   readonly renderPage: (stationId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
-  /** Today's desk for a station's key.
-   *
-   *  `session` is the shell's own session surface for a key that names one
-   *  (DK-09) — the desk renders it where the station's view has no desk of
-   *  its own, and nothing else may draw a session pane. `header` is the
-   *  phone's bar with ‹ ›, which stands above a view's desk but not above
-   *  that session surface: the session's own header already carries it, and
-   *  the phone draws one bar (page 5 G4). */
   readonly renderDesk: (
     stationId: string,
     key: string,
@@ -194,44 +167,28 @@ export type ShellProps = {
     furniture: {
       readonly header?: ReactNode
       readonly session?: () => ReactNode
-      /** The shell's `⋯ → Open board` for the staged session (DK-09), for
-       *  a view's own desk to answer with its board region. */
       readonly boardRequest?: { readonly id: number }
       readonly consumeBoardRequest?: (id: number) => void
     },
   ) => ReactNode
-  /** The session body: the chat, the sheet beside it when `boards`, the
-   *  sheet's facts (h4). */
   readonly renderSession: (
     session: TendBoardSession,
     station: TendBoardStation,
     facts: {
-      /** This tab is the selected leaf in its pane. Split panes can both be active. */
       readonly active: boolean
       readonly boards: boolean
       readonly onOpenSession: (id: string, how: SessionOpening) => void
-      /** A subagent card carried to a pane's edge (G22b): the shell's drag. */
       readonly onDragSession: (id: string, event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void }, card: { readonly label: string; readonly state: LifeState }) => void
       readonly sheet: SheetFacts
-      /** A shell's attachment state (G8, ledger 247): 'failed' turns the
-       *  tab's dot and the header's word red 'lost'. */
       readonly onTerminalState: (status: "connecting" | "ready" | "closed" | "failed") => void
     },
   ) => ReactNode
-  /** A page tab let go past the window's edge: a window of its own. */
   readonly onDetachStation?: (stationId: string, screen: { readonly x: number; readonly y: number }) => void
-  /** A board carried into a window of its own. */
   readonly onCarryOutBoard?: (sessionId: string, boardId: string, screen: { readonly x: number; readonly y: number }) => void
-  /** Sessions whose sheet is in a window of its own. */
   readonly detachedSessionIds: ReadonlySet<string>
-  /** The sheet comes back to its pane (the dock, the ⋯, a closing tab). */
   readonly onBringBack?: (sessionId: string) => void
-  /** The display a session's window stands on, for the dock's tooltip. */
   readonly monitorOf?: (sessionId: string) => string | undefined
-  /** A window of its own: one fixed pane, no sidebar, nothing written. */
   readonly fixed?: { readonly tree: WorkspaceTree }
-  /** The harness: open ⌘K with a query, paint a drop target, or land the
-   *  phone past its Home screen. */
   readonly initial?: {
     readonly palette?: string
     readonly home?: boolean
@@ -258,26 +215,18 @@ const withoutRequest = <R extends { readonly id: number }>(
 }
 
 
-/** A link that leaves Tend: the shell's door out when one is installed,
- *  the browser's own window otherwise (the harness). */
 const openOutside = (href: string): void => {
   if (!openExternalHref(href)) window.open(href, "_blank", "noopener,noreferrer")
 }
 
 const openDocs = (): void => openOutside(DOCS_HREF)
 
-/** The resting stage's 'Open a station ⌄' is a menu button — the kit's quiet
- *  press look (primitives: quiet · md / touch), on a button that carries
- *  what `Press` cannot: the popup semantics and the dismiss hook's trigger
- *  mark, so the press that opens it also closes it. */
 const MENU_PRESS = "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border border-line-strong bg-surface font-medium text-ink shadow-card hover:bg-hover"
 const MENU_PRESS_SIZE: Readonly<Record<"md" | "touch", string>> = {
   md: "h-7 rounded-press px-[10px] text-ui",
   touch: "h-9 rounded-card px-[14px] text-[14px]",
 }
 
-/** ↑ ↓ Home End walk a menu's items by focus; the rest of the keys are the
- *  items' own (↵ / Space press the focused one). */
 const stepMenuFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return
   const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role='menuitem']")]
@@ -289,19 +238,14 @@ const stepMenuFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
   items[next]?.focus()
 }
 
-/** A page stays beside what opens from it; a session, desk or empty pane
- *  gives its place up (h2, ledger 26). */
 const keepsPlace = (activeId: string): boolean => {
   const kind = decodeTab(activeId).kind
   return kind === "page" || kind === "home" || kind === "archive" || kind === "settings"
 }
 
-/** The tab in front of the first pane — where focus lands with nothing else
- *  to go on. */
 const firstActive = (tree: WorkspaceTree | null): string | null =>
   tree === null ? null : (tileAtPath(tree, firstTilePath(tree))?.active ?? null)
 
-/** The wash an edge drop paints, starting under the pane's 40px strip. */
 const washStyle = (target: Extract<DropTarget, { readonly kind: "edge" }>) => {
   const wash = washRectOf(target)
   return { ...wash, top: wash.top + 40, height: wash.height - 40 }
@@ -361,43 +305,23 @@ export function Shell({
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
   const shellKind = shellKindOf()
-  /* The macOS traffic lights ride a top inset of the sidebar / rail
-     (ledger 128): only under the Tauri shell, never in the harness, and
-     in physical px under ⌘ zoom (window-chrome.ts). */
   const zoom = preferences.zoom ?? 1
   const inset = windowInsetOf(shellKind, zoom)
   const railWidth = railWidthOf(shellKind, zoom)
-  /* The column a peek draws over the rail: the width this person pinned,
-     else the drawn 244 — bounded the way the column itself bounds it, so
-     the edge the peek closes at is the edge that was drawn. */
   const columnWidth = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, preferences.sidebarWidth ?? SIDEBAR_WIDTH))
-  /* Key hints on the tool strip only with a hardware keyboard (h4): a
-     coarse pointer (touch) says none. */
   const hardwareKeys = typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(pointer: coarse)").matches
-  /* A finger gets the 36px press (page 5 ppress); a pointer the 28px. */
   const pressSize = hardwareKeys ? "md" : "touch"
-  /* ONE code path (h7, ledger 178): the phone shows one screen at a time —
-     the sidebar IS Home, a pane's header IS the bar with ‹ ›; the tablet's
-     portrait shows one pane with the sidebar as a slide-over; a compact
-     desktop folds the sidebar to the rail while a session pane is open. */
   const screen = useScreen()
   const phone = screen.kind === "phone"
-  /* The shell's ticking clock (ledger 210 #11, 11): every age the sidebar
-     prints is read against it, so an idle board's '2m' becomes '3m'. */
   const now = useNow()
   const mobileSafeArea = shellKind === "mobile" && !phone
   const slideOver = screen.kind === "tablet" && fixed === undefined
   const onePane = phone || (slideOver && !screen.canSplit)
   const [atHome, setAtHome] = useState(initial?.home ?? phone)
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  /* The peek is the shell's own state (⌘B): the pointer on the folded rail
-     draws the column over it, and closing the window forgets it. */
   const [peeking, setPeeking] = useState(false)
 
-  /* ————— the world ————— */
   const stationsById = useMemo(() => new Map(stations.map((station) => [station.id, station])), [stations])
-  /* Every list the shell draws — sidebar, palette, menus — reads the listed
-     stations; opening by key reads them whole. */
   const listed = useMemo(() => listedStations(stations), [stations])
   const sessionsById = useMemo(
     () =>
@@ -406,7 +330,6 @@ export function Shell({
       ),
     [stations],
   )
-  /* A request's other party, named off the board (SDK-08). */
   const requestNames = useMemo(
     () => ({
       station: (id: string) => stationsById.get(id)?.title,
@@ -418,27 +341,13 @@ export function Shell({
     stationIds: new Set(stationsById.keys()),
     sessionIds: new Set(sessionsById.keys()),
   }
-  /**
-   * A session's place (DK-09): the desk of the station that holds it, keyed
-   * by the session. Every way in — a row, the sidebar, ⌘K, a subagent card,
-   * a card carried in from a board window — asks this one
-   * question and lands on this one tab. Null for a session no station on
-   * the board holds: there is nowhere to take anybody, so nothing opens.
-   */
   const sessionPlace = (sessionId: string): string | null => {
     const found = sessionsById.get(sessionId)
     return found === undefined ? null : sessionDeskTab(found.station.id, sessionId)
   }
-  /* The board as it stands now, for a callback a surface holds across an
-     await — "Fork from here" asks to open the branch from the render its
-     button was pressed in, and the snapshot listing the branch may have
-     landed meanwhile. */
   const sessionsByIdRef = useRef(sessionsById)
   sessionsByIdRef.current = sessionsById
 
-  /* ————— the tree and the focused pane ————— */
-  /* A window of its own is handed its tree; ours is the remembered one,
-     minus whatever left the board. */
   function standingTree(): WorkspaceTree | null {
     if (fixed !== undefined) return fixed.tree
     const remembered = preferences.workspace?.tree
@@ -462,21 +371,16 @@ export function Shell({
   const focusedPath =
     tree === null ? null : ((active === null ? null : tilePathContaining(tree, active)) ?? firstTilePath(tree))
   const focusedTile = tree === null || focusedPath === null ? null : tileAtPath(tree, focusedPath)
-  /* A session pane stands open somewhere: the compact screen folds the rail (T1). */
   const sessionPaneOpen = tree !== null && tilePaths(tree).some((path) => {
     const kind = decodeTab(tileAtPath(tree, path)?.active ?? "").kind
     return kind === "session" || kind === "terminal" || kind === "desk"
   })
-  /* Folded to the rail (⌘B, or a compact screen with a session pane open —
-     T1): one answer for the prop and the peek alike. */
   const railFolded = !onePane && (preferences.railFolded === true || (screen.compact && sessionPaneOpen))
   const treeRef = useRef(tree)
   treeRef.current = tree
   const focusedPathRef = useRef(focusedPath)
   focusedPathRef.current = focusedPath
 
-  /* Every road that removes a session's tab — close, replace, close
-     others, close pane — brings a detached sheet back (h4; codex). */
   const detachedRef = useRef(detachedSessionIds)
   detachedRef.current = detachedSessionIds
   const bringBackRef = useRef(onBringBack)
@@ -502,31 +406,21 @@ export function Shell({
     },
     [fixed],
   )
-  /* The phone mirrors every step into the browser's history, so the
-     hardware back lands where ‹ would: a visit pushes, a pop walks back. */
   const pushed = useRef(0)
   const mint = useMintId()
-  /* This shell's own entries: one from before its life reads as index 0. */
   const [stamp] = useState(mint)
   const leaveHome = useCallback(() => {
     setAtHome(false)
     setSidebarOpen(false)
   }, [])
-  /** A pane showed `tabId`: its trail records the visit (G21). */
   const show = useCallback(
     (next: WorkspaceTree, tabId: string) => {
-      /* A pane from before the trails (or a remembered tree without one)
-         starts its trail with what it was showing, so ‹ has somewhere to go. */
       const standing = treeRef.current
       const path = tilePathContaining(next, tabId)
       const tile = path === null ? null : tileAtPath(next, path)
-      /* The old tree's pane at the same path — only while no pane came or
-         went between the two trees (codex #2: a dissolved pane shifts paths). */
       const same = standing !== null && tilePaths(standing).length === tilePaths(next).length
       const was = !same || path === null ? undefined : tileAtPath(standing!, path)?.active
       const seeded =
-        /* The phone's Home is the stack's base (h7): a page opened from
-           Home starts the pane's trail afresh, so ‹ lands on Home. */
         phone && atHome && path !== null
           ? withHistory(next, path, EMPTY_HISTORY)
           : path !== null && tile !== null && tile.history === undefined && was !== undefined && was !== tabId
@@ -543,9 +437,6 @@ export function Shell({
     [writeTree, focusTab, leaveHome, phone, atHome],
   )
 
-  /* ————— toasts, confirms, menus ————— */
-  /* The toasts' stays, the peek's dwell and its grace run on the kit's
-     timers (clock.ts). */
   const timers = useTimers()
   const [toasts, setToasts] = useState<readonly { readonly id: number; readonly text: string }[]>([])
   const lastToast = useRef(0)
@@ -557,7 +448,6 @@ export function Shell({
   const refuse = useCallback((error: unknown) => toast(speakable(error)), [toast])
   const [confirm, setConfirm] = useState<{
     readonly title: string
-    /** A fact about the thing, never a tour of the UI (h1). */
     readonly body?: string
     readonly verb: string
     readonly run: () => void
@@ -565,9 +455,6 @@ export function Shell({
   const [renaming, setRenaming] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
   const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
-  /* `session`: the board row the ring was on as ⌘K opened (CK-04) — the
-     input takes focus next, so the row is read at the keystroke, not at
-     render. Absent, Verbs act on the focused pane's session. */
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
@@ -578,15 +465,8 @@ export function Shell({
   const [rowMenu, setRowMenu] = useState<{
     readonly row: SidebarRowModel
     readonly at: { readonly x: number; readonly y: number }
-    /** Move to… opened: the menu lists the other stations. */
     readonly move?: boolean
   } | null>(null)
-  /* The session row the keyboard is on (WK-03): a page's or a desk's row
-     reports itself through `stage.focusRow` as focus arrives and leaves. A
-     ref, not state — nothing draws from it, and a Tab press must not
-     re-render the shell. A row that left the DOM under focus (archived,
-     swept) fires no blur, so the entry is trusted only while something
-     still holds focus. */
   const focusedRow = useRef<string | null>(null)
   const focusedRowSession = (): string | null => {
     const active = document.activeElement
@@ -597,27 +477,14 @@ export function Shell({
     readonly tabId: string
     readonly at: { readonly x: number; readonly y: number }
   } | null>(null)
-  /* The resting stage's 'Open a station ⌄' (TDA-04): the existing stations. */
   const [openMenu, setOpenMenu] = useState(false)
-  /* The section Settings opens on (the sidebar's machines press; ⌘K's
-     'Add a station…' lands on Stations). */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
-  /* The stations the daemon lists: one read for Settings and every page's
-     stage, refreshed on demand and after a verb — never polled. */
   const [catalog, setCatalog] = useState<readonly TendStation[]>([])
   const [stationsDirectory, setStationsDirectory] = useState<string | undefined>(undefined)
-  /* Why the last read failed (ST-27): kept for Settings to say, never
-     dropped — a list that will not decode is otherwise an empty Shipped
-     with the shipped station standing under Yours. Cleared by a read that
-     lands. */
   const [stationsRefusal, setStationsRefusal] = useState<string | null>(null)
   const [stationsRevision, setStationsRevision] = useState(0)
   const refreshStations = useCallback(() => setStationsRevision((revision) => revision + 1), [])
-  /* Read once the board has arrived: a verb sent before the phone's session
-     stands is answered "unpaired", and the page client takes that word for
-     the device — the stream is what proves the door is open. */
   const hasBoard = snapshot !== undefined
-  /* A chosen directory relaunches the daemon on it: read where it reads now. */
   const chosenStationsDirectory = state.settings?.stationsDirectory
   useEffect(() => {
     if (!hasBoard) return
@@ -637,20 +504,9 @@ export function Shell({
       reading = false
     }
   }, [client, stationsRevision, hasBoard, chosenStationsDirectory])
-  /* Shells whose attachment failed (G8, ledger 247). */
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
-  /* `⋯ → Open board` from outside a session's pane — a row, a tab, ⌘K
-     (DK-09): one standing request per session, answered by whichever
-     surface draws that session's desk — the session pane with its sheet,
-     or a view's own desk with its board region — and consumed by id once
-     it has been handed over, so a request that lands before the desk mounts
-     still opens it and a delivered one is never repeated on the next mount.
-     The ids only ever climb, so a consumption can never take a newer
-     request with it. A request for a session that leaves the board before
-     any surface drew it goes with the session: the press was for a desk
-     that is gone, not for whatever draws the session after a restore. */
   const [boardRequests, setBoardRequests] = useState<Readonly<Record<string, { readonly id: number }>>>({})
   const boardRequestSerial = useRef(0)
   const requestBoard = useCallback((sessionId: string) => {
@@ -671,23 +527,10 @@ export function Shell({
       return Object.fromEntries(standing.map((sessionId) => [sessionId, current[sessionId]!]))
     })
   }, [sessionsById])
-  /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
-     (ledger 33, h4): one standing request per station, which the view's
-     RegionIntake consumes once it has opened (ledger 142). */
   const [intakeRequests, setIntakeRequests] = useState<Readonly<Record<string, IntakeRequest>>>({})
   const requestIntake = useCallback((stationId: string, prefill?: IntakePrefill) => {
     setIntakeRequests((current) => ({ ...current, [stationId]: { id: (current[stationId]?.id ?? 0) + 1, ...(prefill === undefined ? {} : { prefill }) } }))
   }, [])
-  /* Consumed by id: a request that arrived after the one the view saw
-     stands (codex). */
-  /* A station's + (the sidebar's, ⌘K's primary row): its page opens and
-     its primary action starts. A view's own RegionIntake takes the request
-     and asks what it needs. A station with no view of its own has no form
-     of its own, so a primary action that needs one says why nothing can
-     ask for it; one that needs no input starts through the default
-     interior's start intake — the provider picker alone — where the
-     station declares an agent (AG-03), and runs bare where it declares
-     none, as ⌘K runs any such verb. A refusal is always shown (CH-09). */
   const startPrimary = (stationId: string): void => {
     const station = stations.find((candidate) => candidate.id === stationId)
     const primary = station === undefined ? undefined : primaryActionOf(station)
@@ -705,8 +548,6 @@ export function Shell({
     }
     void client.dispatchAction(stationId, primary.name, {}).catch(refuse)
   }
-  /* A station's ⋯ entry that opens something its view owns (q41): one
-     standing request per station, consumed by id like the intake's. */
   const [openRequests, setOpenRequests] = useState<Readonly<Record<string, RegionOpenRequest>>>({})
   const requestOpen = useCallback((stationId: string, key: string) => {
     setOpenRequests((current) => ({ ...current, [stationId]: { id: (current[stationId]?.id ?? 0) + 1, key } }))
@@ -719,8 +560,6 @@ export function Shell({
   }, [])
   const [startingBoardFor, setStartingBoardFor] = useState<string>()
   const floating = useRef<HTMLDivElement | null>(null)
-  /* What a press may land on without closing the menus: the floating menu
-     itself, or a pane's ⋯ menu, which PaneTree renders inside its pane. */
   const insideFloating = useCallback(
     (target: EventTarget | null) =>
       target instanceof Node &&
@@ -740,13 +579,11 @@ export function Shell({
     insideFloating,
     closeMenus,
   )
-  /** Picking a verb closes the menu it was picked from, then runs it. */
   const closing = (run: () => void) => () => {
     closeMenus()
     run()
   }
 
-  /* ————— the tree's edits ————— */
   const paneSize = (path: readonly number[]): { readonly width: number; readonly height: number } => {
     const element = root.current?.querySelector<HTMLElement>(`[data-pane-path="${path.join(".")}"]`)
     const rect = element?.getBoundingClientRect()
@@ -760,7 +597,6 @@ export function Shell({
       const standing = treeRef.current
       const path = at ?? focusedPathRef.current
       if (standing === null || path === null) return
-      /* One pane on this screen (h7): no splits, no detach. */
       if (onePane) {
         toast("One pane on this screen")
         return
@@ -774,14 +610,12 @@ export function Shell({
       writeTree(next)
       focusTab(fresh)
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeTree, focusTab, toast, onePane],
   )
 
   type OpenHow = "replace" | "tab" | "beside"
   const openTab = useCallback(
     (tabId: string, wanted: OpenHow = "replace", at?: readonly number[]) => {
-      /* One pane: every open is an open in place (h7). */
       const how: OpenHow = onePane ? "replace" : wanted
       let standing = treeRef.current
       const path = at ?? focusedPathRef.current
@@ -790,15 +624,11 @@ export function Shell({
         return
       }
       let next: WorkspaceTree | null = null
-      /* 'Beside' for a tab waiting behind this very pane's front: it leaves
-         the pane and opens beside it, never over the sheet (codex). */
       const home = tilePathContaining(standing, tabId)
       if (how === "beside" && home !== null && samePath(home, path) && tileAtPath(standing, path)?.active !== tabId) {
         standing = closeTreeTab(standing, tabId) ?? standing
       }
       if (treeTabs(standing).includes(tabId)) {
-        /* 'Beside' on the tab already in front here is the split press
-           (ledger 146): the pane splits, the tab stays. */
         if (how === "beside" && tileAtPath(standing, path)?.active === tabId) {
           split("right", path)
           return
@@ -809,11 +639,6 @@ export function Shell({
         if (beside !== null) {
           next = beside
         } else {
-          /* Under the floor the pane cannot split (two 595px panes at
-             1440): 'beside' means the next pane in reading order when one
-             exists — the drawn Main stays reachable — and only with no
-             neighbour does the tab join this pane, the toast saying why
-             (ledger 41, 44). */
           const paths = tilePaths(standing)
           const here = paths.findIndex((candidate) => samePath(candidate, path))
           const neighbour = paths[(here + 1) % paths.length]
@@ -832,13 +657,10 @@ export function Shell({
       if (next === null) return
       show(next, tabId)
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeTree, focusTab, split, show, onePane],
   )
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
 
-  /* ————— a station's notices (Needs you, 2026-09-30) —————
-     A window of its own raises none: the main window already does. */
   const inViewKey = visibleTabs()
     .flatMap((tabId) => {
       const tabRef = decodeTab(tabId)
@@ -868,11 +690,6 @@ export function Shell({
     if (place === null) openTab(pageTab(stationId))
     else openTab(place, "beside")
   }
-  /* A conversation a surface names before the board holds it — the branch
-     "Fork from here" just made, answered before the snapshot that lists it
-     — opens on its own desk once it arrives (DK-09): the same tab a row, ⌘K
-     or a new conversation lands on, on the phone and the desktop alike. A
-     tab named ahead of the board would be pruned as departed until then. */
   const wantedOpen = useRef<{ readonly id: string; readonly how: OpenHow; readonly at: readonly number[] | undefined } | null>(null)
   useEffect(() => {
     const wanted = wantedOpen.current
@@ -882,10 +699,6 @@ export function Shell({
     wantedOpen.current = null
     openTab(sessionDeskTab(found.station.id, wanted.id), wanted.how, wanted.at)
   }, [sessionsById, openTab])
-  /** A surface's ask to open a session, from whichever render it holds: the
-   *  session's place on the board as it stands now — the snapshot may have
-   *  listed it after the render whose callback asks — or, not held yet,
-   *  the open wanted once it is. */
   const openSessionNow = useCallback(
     (id: string, how: OpenHow, at: readonly number[] | undefined) => {
       const found = sessionsByIdRef.current.get(id)
@@ -894,9 +707,6 @@ export function Shell({
     },
     [openTab],
   )
-  /** A repair answer can precede the board stream's new session. Show the
-   *  station's page now, then open the session's actual desk once the board
-   *  names its owner; a guessed session tab is pruned while it is absent. */
   const openRepairSession = (sessionId: string, stationId: string, at?: readonly number[]) => {
     if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace", at)
     openSessionNow(sessionId, "replace", at)
@@ -910,7 +720,6 @@ export function Shell({
       writeTree(next)
       if (next === null) {
         focusTab(null)
-        /* Nothing left on the phone: Home (codex #6). */
         if (phone) setAtHome(true)
         return
       }
@@ -932,25 +741,17 @@ export function Shell({
     const nextId = neighbourTab(focusedTile, delta)
     show(activateTab(standing, nextId), nextId)
   }
-  /* ————— ‹ › (page 5 G21 A): each pane walks its own trail; ⌘[ ⌘] act on
-     the focused one; the phone's bar chevron is the same walk, and at the
-     trail's start it lands on Home. ————— */
   const standingTab = (tabId: string): boolean => tabIsLive(tabId, live)
-  /* The one walk behind every ‹ ›: the strip's arrows, ⌘[ ⌘], and the
-     phone's popstate. The cursor moves; the trail is never written. */
   const walkPane = (path: readonly number[], delta: -1 | 1): void => {
     const standing = treeRef.current
     const held = standing === null ? EMPTY_HISTORY : (tileAtPath(standing, path)?.history ?? EMPTY_HISTORY)
     const target = delta < 0 ? backTarget(held, standingTab) : forwardTarget(held, standingTab)
     if (standing === null || target === null) {
-      /* Past the trail's start the phone lands on Home. */
       if (delta < 0 && phone) setAtHome(true)
       return
     }
     const next = revisitTab(standing, path, target, keepsPlace)
     if (next === null) return
-    /* The pane the target landed in — a pane taken whole may have
-       dissolved and shifted the paths (codex #1). */
     const landed = tilePathContaining(next, target) ?? path
     writeTree(withHistory(next, landed, delta < 0 ? historyBack(held, standingTab) : historyForward(held, standingTab)))
     focusTab(target)
@@ -963,14 +764,12 @@ export function Shell({
       back: backId === null ? (phone && !atHome ? "Home" : null) : tabFacts(backId).label,
       forward: forwardId === null ? null : tabFacts(forwardId).label,
       onBack: () => {
-        /* The phone's own step goes through the browser (popstate walks). */
         if (phone && pushed.current > 0 && typeof window !== "undefined") window.history.back()
         else walkPane(path, -1)
       },
       onForward: () => walkPane(path, 1),
     }
   }
-  /* ⌘[ ⌘] and the popstate act on the focused pane, whatever it is now. */
   const walkRef = useRef<(delta: -1 | 1) => void>(() => {})
   walkRef.current = (delta) => {
     const path = focusedPathRef.current
@@ -979,7 +778,6 @@ export function Shell({
   useEffect(() => {
     if (!phone || typeof window === "undefined") return
     const onPop = (event: PopStateEvent) => {
-      /* The entry's index says which way the browser went (codex #7). */
       const state = event.state as { readonly tend?: unknown; readonly shell?: unknown } | null
       const to = state?.shell === stamp && typeof state.tend === "number" ? state.tend : 0
       const delta = to - pushed.current
@@ -989,8 +787,6 @@ export function Shell({
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
   }, [phone])
-  /* Home restores the SAVED layout (ledger 25 c / 51 b: never derived from
-     the stations' order); with none saved, one empty pane. */
   const homeSaved = preferences.workspace?.home !== undefined
   const goHome = () => {
     const saved = preferences.workspace?.home
@@ -1000,7 +796,6 @@ export function Shell({
     focusTab(firstActive(tree))
   }
 
-  /* ————— verbs on sessions and stations ————— */
   const sheetOpen = (session: TendBoardSession): boolean =>
     session.conversation !== undefined &&
     Object.keys(session.conversation.boards ?? {}).length > 0 &&
@@ -1009,7 +804,6 @@ export function Shell({
     const found = sessionsById.get(sessionId)
     if (found === undefined) return
     if (found.session.conversation === undefined) {
-      /* h8: a refusal is a toast, never silence. */
       toast(found.session.alive ? "This session has no conversation to draw on" : "Revive the session to open its board")
       return
     }
@@ -1033,8 +827,6 @@ export function Shell({
     )
   }
   const archiveSession = (session: TendBoardSession) => {
-    /* Whichever tab held it goes at the press, with the session: its desk
-       (DK-09), or the session tab a tree saved before this still holds. */
     const standing = treeRef.current
     const open = new Set(standing === null ? [] : treeTabs(standing))
     const place = sessionPlace(session.id)
@@ -1066,25 +858,16 @@ export function Shell({
       },
     })
   }
-  /* Delegate… from a box (h4/h5): the session's own station page opens
-     beside the sheet's pane with its intake — Goal = the box's words, the
-     shape linked at spawn. */
   const delegateFromShape = (session: TendBoardSession, station: TendBoardStation, shape: BoardShape, boardId: string, at: readonly number[]) => {
     openTab(pageTab(station.id), "beside", at)
     const input = station.presentation?.boardIntake?.({ session: session.id, board: boardId, shape })
     if (input !== undefined) requestIntake(station.id, input)
   }
-  /* The header chip on a linked session jumps back to its shape (page 4):
-     the owner's pane comes to the front — beside when it is not open —
-     its sheet opens and the shape is the selection. */
   const jumpToShape = (chip: { readonly owner: string; readonly boardId: string; readonly shape: string }) => {
     const owner = sessionsById.get(chip.owner)?.session
     const place = sessionPlace(chip.owner)
     if (owner === undefined || place === null) return
     openTab(place, "beside")
-    /* A sheet out in a window comes back first, so the shape is on screen.
-       The owner's place is a desk now, which draws the board itself where
-       its view has one: nothing here toggles a session pane's sheet. */
     if (detachedSessionIds.has(chip.owner)) onBringBack?.(chip.owner)
     void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
   }
@@ -1098,14 +881,6 @@ export function Shell({
     closeTab: () => closeTab(pageTab(station.id)),
   })
   const machineNames = machineRows(snapshot?.machinePins ?? [], stations).map((machine) => machine.machine)
-  /** The station behind a page, and the two hands its stage lends: save the
-   *  file, or hand the refusal to an agent. Absent when the station declares
-   *  nothing to configure. */
-  /** Hand a station to an agent (ST-19): the repair conversation opens on
-   *  the station's own page — the session may not be on the board yet when
-   *  the daemon answers, so the tab is named from the station in hand rather
-   *  than resolved from the roster. Every station has one, running or not,
-   *  configurable or not; a station that is no station has none. */
   const stationFixFor = (stationId: string): (() => Promise<void>) | undefined => {
     const station = stationOf(catalog, stationId)
     if (station === undefined) return undefined
@@ -1158,10 +933,6 @@ export function Shell({
       close: () => {
         if (staged !== null) closeTab(staged)
       },
-      /* Take me to this session's place (DK-09): its own station's desk,
-         in whichever placement was asked for. A PR's lane worker, a shell,
-         a subagent card and the default interior's rows all land where the
-         Workers row lands — the desk — and no row chooses any more. */
       openSession: (sessionId, how, options) => {
         const place = sessionPlace(sessionId)
         if (place === null) return
@@ -1191,10 +962,6 @@ export function Shell({
         if (!opening) return
         setRowMenu({
           row: {
-            /* The tab the row itself opens (DK-09): every row opens the
-               session's desk, so its ⋯ splits and renames that desk. The
-               `opens` this took under DK-05 is gone with the second
-               destination it chose between. */
             tab: place,
             name: session.displayName,
             state: sessionState(session),
@@ -1213,38 +980,27 @@ export function Shell({
     }
   }
 
-  /* Settings, opened on one section: a pane remounts the page there; the
-     phone's section is a tab of its own (ledger 252). */
   const openSettingsAt = (section: SettingsSection, at?: readonly number[]) => {
     setSettingsSection(section)
     openTab(phone ? settingsTab(section) : SETTINGS_TAB, "replace", at)
   }
-  /* The one 'New station…' affordance (CB-01): the shipped Station
-     builder's page once it is discovered; else Settings › Stations, where
-     installing it is offered. ⌘K's row, the empty stage's verb and the
-     phone's empty Home all land here. */
   const newStation = (at?: readonly number[]) => {
     const builder = builderStationIdOn(stations)
     if (builder !== undefined) openTab(pageTab(builder), "replace", at)
     else openSettingsAt("stations", at)
   }
 
-  /* ————— ⌘K ————— */
   const panes = tree === null ? [] : tilePaths(tree).map((path) => ({ path, label: tabFacts(tileAtPath(tree, path)?.active ?? "").label }))
   const paletteAt = palette?.here ?? focusedPath
   const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
   const pendingIds = stations.filter((station) => station.pendingVersion !== null).map((station) => station.id)
-  /* The facts a session's menu reads — the ⋯, the row's right-click and
-     ⌘K's Verbs all read the same ones (CK-04). */
   const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
     detached: detachedSessionIds.has(session.id),
     phone,
   })
-  /* `paletteWorld` stands below, after the tab menus it reads. */
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
-    /* A pane's + scopes the palette to that pane: every verb acts there. */
     const here = palette?.here
     const at = here ?? focusedPathRef.current
     setPalette(null)
@@ -1270,32 +1026,23 @@ export function Shell({
         return
       }
       case "action": {
-        /* A bare verb runs — with the row's input when it is a row's press
-           (CK-04); one that needs a form opens the page, where its intake
-           is (ledger 177 — per-action forms are not built). */
         const { stationId, action, bare, input } = entry.run
         if (bare) void client.dispatchAction(stationId, action, input ?? {}).catch(refuse)
         else openTab(pageTab(stationId), beside ? "beside" : "replace", here)
         return
       }
       case "session-verb": {
-        /* The same functions the ⋯ menu runs (CK-04): archive from ⌘K is
-           archive from the row. */
         const verbs = sessionVerbsFor(entry.run.sessionId)
         if (verbs !== null) runSessionVerb(verbs, entry.run.verb)
         return
       }
       case "tab-verb": {
-        /* The tab menu's own close block (CK-04), on the tab in front of the
-           pane ⌘K acts in — one list, one set of handlers. */
         const standing = treeRef.current
         const tile = standing === null || at === null ? null : tileAtPath(standing, at)
         if (tile !== null) runTabCloseVerb(tile.active, entry.run.verb)
         return
       }
       case "add-station":
-        /* The builder's page, or where installing it is offered (TDA-04 /
-           TDA-18, CB-01). */
         newStation(here)
         return
       case "docs":
@@ -1318,10 +1065,6 @@ export function Shell({
     }
   }
 
-  /* ————— the keys ————— */
-  /* The focused pane's sheet, open beside its chat: its tool letters win
-     over the header's bare R (h4). */
-  /** The session in front of the focused pane, whichever tab holds it. */
   const focusedSession = (): string | null => (focusedTile === null ? null : sessionOfTab(focusedTile.active))
   const focusedSheetOpen = (() => {
     const of = focusedSession()
@@ -1348,8 +1091,6 @@ export function Shell({
           }
           return
         }
-        /* The row under the ring is read now (CK-04): the palette's input
-           takes focus next and the row is forgotten (WK-03). */
         const session = focusedRowSession()
         setPalette((open) => (open === null ? { query: "", session } : null))
         return
@@ -1375,10 +1116,6 @@ export function Shell({
         return
       }
       case "archive": {
-        /* The focused row wins over the pane's tab (WK-03): the ring is on
-           the row, so ⌘E / ⌫ archive what the ring is on. Only archive reads
-           the row — rename and the sheet act on a desk's own furniture (its
-           name field, its board), which a row does not show. */
         const of = focusedRowSession() ?? focusedSession()
         const found = of === null ? undefined : sessionsById.get(of)
         if (found !== undefined) archiveSession(found.session)
@@ -1407,7 +1144,6 @@ export function Shell({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       const target = event.target instanceof HTMLElement ? event.target : null
-      /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
         target !== null && target.closest("[data-terminal], [role='dialog'], [role='alertdialog']") !== null
       const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current, focusedRowSession() !== null)
@@ -1420,14 +1156,8 @@ export function Shell({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  /* ————— the peek (⌘B, rail-peek.ts) ————— */
-  /* The two rests one pointer keeps as it crosses the rail, held together
-     so the bookkeeping never scatters: the dwell before the column comes
-     out, and the grace after it goes back. */
   const peekTimers = useRef<PeekRests>({ open: null, close: null })
   useEffect(() => {
-    /* A finger has no hover: the tablet's slide-over and its edge swipe
-       already stand, so the peek arms for a pointer only. */
     if (!railFolded || screen.touch || phone || slideOver) {
       setPeeking(false)
       return
@@ -1453,10 +1183,6 @@ export function Shell({
       }
       peekTimers.current = { open: null, close: timers.setTimeout(() => setPeeking(false), PEEK_GRACE_MS) }
     }
-    /* A pointer out the window's own edge fires no further moves, and a
-       blur takes the hand clean away: either way there is nothing left to
-       read, so the column goes back at once — carry's drag listens for the
-       same blur for the same reason. */
     const onLeave = () => {
       clear()
       setPeeking(false)
@@ -1478,7 +1204,6 @@ export function Shell({
     }
   }, [railFolded, screen.touch, phone, slideOver, railWidth, columnWidth, peeking, timers])
 
-  /* ————— the drag ————— */
   const drag = usePaneDrag(root, ({ tabId, target, outside }) => {
     const standing = treeRef.current
     if (onePane) return
@@ -1506,7 +1231,6 @@ export function Shell({
   const dropTarget = initial?.drop?.target ?? drag.target
   const ghost = initial?.drop === undefined ? drag.ghost : { ...initial.drop.ghost, tabId: "", state: "needs" as const }
 
-  /* ————— what a tab is ————— */
   function tabFacts(tabId: string): TabFacts {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
@@ -1516,10 +1240,8 @@ export function Shell({
         if (found === undefined) return { label: tabRef.sessionId, kind: tabRef.kind === "terminal" ? "term" : "session", state: "gone" }
         const { session } = found
         return {
-          /* The session's literal display name (h6, h11). */
           label: session.displayName.length > 0 ? session.displayName : session.id,
           ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
-          /* A shell (no conversation) is a terminal tab (page 5 G7). */
           kind: tabRef.kind === "terminal" || session.conversation === undefined ? "term" : "session",
           state: lostTerminals.has(session.id) ? "lost" : sessionState(session),
         }
@@ -1533,21 +1255,12 @@ export function Shell({
         }
       }
       case "desk": {
-        /* Search-only destinations are not required to occupy the sidebar. */
         const presentation = stationsById.get(tabRef.stationId)?.presentation
         const row = [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find(
           (row) => "desk" in row.target && row.target.desk === tabRef.key,
         )
-        /* A desk keyed by a session and named by no row is that session's
-           own desk (DK-09): the tab wears the worker's name and dot rather
-           than the key nobody wrote. */
-        /* `session:<id>` is the key (DK-09); a tree saved before that
-           spelling holds the bare id, and that tab keeps its name too. */
         const of = sessionOfKey(tabRef.key) ?? tabRef.key
         const session = sessionsById.get(of)?.session
-        /* Only Tend's canonical session route, verified in this context,
-           supplies metadata. The legacy bare-key name fallback above
-           cannot turn an arbitrary authored desk into a session. */
         const canonicalId = sessionOfKey(tabRef.key)
         const verifiedSession = canonicalId === null ? undefined : stationsById.get(tabRef.stationId)?.sessions.find((candidate) => candidate.id === canonicalId)
         const sessionRow = verifiedSession === undefined ? undefined : [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find((candidate) => "session" in candidate.target && candidate.target.session === verifiedSession.id)
@@ -1571,24 +1284,11 @@ export function Shell({
     }
   }
 
-  /* Sessions open in a pane right now: their board cards wear the ring. */
   const openSessionIds = useMemo(
-    /* A desk keyed by a session is that session, open (DK-09). */
     () => new Set(tabs.flatMap((id) => sessionOfTab(id) ?? [])),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [tabs.join("\u0000")],
   )
-  /* The bar's facts every page tab takes on the phone (h7) and the tablet's
-     slide-over (T3: the handle's inset). */
   const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined })
-  /**
-   * A ref the session carries, as the chip in its header (L1): the id as
-   * the text, the url as the tooltip, and the glyph of where a press goes —
-   * the target station's own icon when the ref names a desk on the board,
-   * the door out when only a url is carried. A press opens the desk (beside
-   * on ⌘) or the url — a url ref is a link, so ⌘-click and copy-link work
-   * too; a ref with neither is a chip that says its id.
-   */
   const refChipOf = (ref: WireSessionRef, path: readonly number[]): RefChip => {
     const label = ref.id
     const title = ref.url === undefined ? {} : { title: ref.url }
@@ -1603,13 +1303,6 @@ export function Shell({
     }
     return { label, icon: "external" }
   }
-  /**
-   * A session, whole: the header with every verb over the chat, its sheet
-   * and a shell's terminal. It is what a session tab holds, and — where a
-   * station's view has no desk of its own — what that session's desk holds
-   * too (DK-09), so nothing a session tab carried is lost by opening a desk
-   * instead: the deletion is of the second destination, not of the surface.
-   */
   const sessionBody = (
     session: TendBoardSession,
     station: TendBoardStation,
@@ -1619,8 +1312,6 @@ export function Shell({
   ): ReactNode => {
     const detached = detachedSessionIds.has(session.id)
     const chip = linkChipOf(session.id, stations)
-    /* A child's parent (G22b): the jump-back chip — the wire's tether,
-       the roster for older sessions. */
     const parentId = childrenIndexOf(station.presentation, station.sessions).get(session.id)?.parent
     const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
     const refs = (session.refs ?? []).map((ref) => refChipOf(ref, path))
@@ -1724,18 +1415,11 @@ export function Shell({
       }
       case "desk": {
         if (!stationsById.has(tabRef.stationId)) return <Banner tone="lost">This station left the board</Banner>
-        /* A desk key naming a session (DK-09) carries the session itself,
-           for a view with no desk to put it on. The shell renders it — a
-           desk is furniture, and this one is the session view. */
         const of = sessionOfKey(tabRef.key)
         const held = of === null ? undefined : sessionsById.get(of)
-        /* The desk's header is the view's own (the prs station); the phone's
-           bar with ‹ › stands above it (page 5 G4 draws one bar — ledger). */
         return renderDesk(tabRef.stationId, tabRef.key, stageFor(tabRef.stationId), active, {
           ...(phone ? { header: <PageHeader title={tabFacts(tabId).label} sub={stationsById.get(tabRef.stationId)?.title} {...barOf(nav)} /> } : {}),
           ...(held === undefined ? {} : { session: () => sessionBody(held.session, held.station, path, active, nav) }),
-          /* The shell's Open board for this session, for a view's own desk
-             to answer (DK-09); the session surface above answers its own. */
           ...(of === null || boardRequests[of] === undefined ? {} : { boardRequest: boardRequests[of] }),
           ...(of === null ? {} : { consumeBoardRequest: (id: number) => consumeBoardRequest(of, id) }),
         })
@@ -1743,7 +1427,6 @@ export function Shell({
       case "home":
         return (
           <HomePage
-            /* One pane on this screen: no split or move-to-pane rows. */
             sectionsOf={(query) =>
               paletteSections(query, paletteWorld).map((section) =>
                 onePane ? { ...section, rows: section.rows.filter((row) => row.run.kind !== "split" && row.run.kind !== "move-to-pane") } : section,
@@ -1756,15 +1439,10 @@ export function Shell({
       case "archive":
         return <ArchiveTab client={client} state={state} stations={stations} bar={barOf(nav)} />
       case "settings": {
-        /* The section the page opens on: the one a press chose, else the one
-           the tab itself names (a desktop tab restored on a section, the
-           harness's Settings › Stations). */
         const openingSection = settingsSection ?? (isSettingsSection(tabRef.section) ? tabRef.section : undefined)
         return (
           <SettingsPage
             key={openingSection ?? "settings"}
-            /* The phone: a section is a tab of its own (ledger 252), so ‹ walks
-               back to the index like every other page. */
             {...(phone ? { section: tabRef.section ?? null, onSection: (section) => openTab(section === null ? SETTINGS_TAB : settingsTab(section), "replace", path) } : {})}
             client={client}
             settings={state.settings}
@@ -1808,7 +1486,6 @@ export function Shell({
     }
   }
 
-  /* ————— the panes' handlers ————— */
   const sidebarToggle = slideOver ? <IconButton name="panel_left" label="Sidebar" size={16} box={28} onClick={() => setSidebarOpen(true)} /> : undefined
   const paneHandlers: PaneTreeHandlers = {
     ...(sidebarToggle === undefined ? {} : { firstStripLeading: sidebarToggle }),
@@ -1882,9 +1559,6 @@ export function Shell({
       drag.begin(event, { tabId, label: facts.label, ...(facts.state === undefined ? {} : { state: facts.state }) })
     },
     onTabContextMenu: (tabId, event) => {
-      /* Every tab has a menu — at least the close verbs (Brian's freebies
-         2026-09-11; DK-09 left a session's desk tab with none). Only the
-         empty pane's placeholder tab has nothing to say. */
       if (decodeTab(tabId).kind === "empty") return
       event.preventDefault()
       closeMenus()
@@ -1904,9 +1578,6 @@ export function Shell({
     },
   }
 
-  /* ————— the sidebar ————— */
-  /* UX-09 (TDA-01): a view that failed in the renderer is the section's
-     cue — the dot beside its count — never a word shouting from the rail. */
   const viewFailures = useViewFailures()
   const sections = sidebarSections({
     stations: listed,
@@ -1914,8 +1585,6 @@ export function Shell({
     folded: preferences.collapsedStationIds,
     expanded,
     detachedSessionIds,
-    /* The rows' ages move on an idle board (ledger 210 #11): one tick a
-       minute for the whole shell, not a timer per row. */
     now,
     viewFailures,
     order: preferences.stationOrder ?? [],
@@ -1928,9 +1597,7 @@ export function Shell({
   }
   const sidebarHandlers = {
     onCollapse: () => setRailFolded(preferences.railFolded !== true),
-    /* The phone's bar keeps a search press: the same Home page (rulings 4). */
     onJump: () => (phone ? openTab(HOME_TAB) : setPalette({ query: "" })),
-    /* The mark's click = the Home page (rulings 4, G19-C). */
     onHome: () => openTab(HOME_TAB),
     onArchive: () => openTab(ARCHIVE_TAB),
     onSettings: () => {
@@ -1938,7 +1605,6 @@ export function Shell({
       openTab(SETTINGS_TAB)
     },
     onMachines: () => openSettingsAt("machines"),
-    /* The phone's empty Home (TDA-04, CB-01): the one New station… hand. */
     onAddStation: () => newStation(),
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
@@ -1962,9 +1628,6 @@ export function Shell({
         else next.delete(stationId)
         return next
       }),
-    /* The section's + says 'Add to <station>' (ledger 177): the page opens
-       WITH its intake, the same road ⌘K's primary action takes — a press
-       that only opened the page said add and did open (TDA-04's family). */
     onAdd: (stationId: string) => {
       openTab(pageTab(stationId))
       startPrimary(stationId)
@@ -1989,7 +1652,6 @@ export function Shell({
     },
   }
 
-  /* ————— menus as data ————— */
   const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {
     const station = stationsById.get(stationId)
     if (station === undefined) return []
@@ -2009,10 +1671,6 @@ export function Shell({
       closingVerbs(stationVerbs(station), closeMenus),
     )
   }
-  /* A session's verbs from outside its pane — the row's right-click, the
-     tab's, ⌘K's Verbs (CK-04): one set of functions, each opening the
-     session where the header would already be. Move to… is the row menu's
-     submenu; ⌘K never runs it (menus.ts marks it). */
   const sessionVerbsFor = (sessionId: string): SessionMenuVerbs | null => {
     const found = sessionsById.get(sessionId)
     if (found === undefined) return null
@@ -2038,9 +1696,6 @@ export function Shell({
         setRenaming(sessionId)
       },
       split: openSplit,
-      /* The desk this lands on decides what its board is: the pane's sheet
-         or a view's region (DK-09). The shell asks rather than toggling the
-         sheet itself, which a view's desk never reads. */
       board: () => {
         openTab(tabId)
         requestBoard(sessionId)
@@ -2052,13 +1707,10 @@ export function Shell({
       openInWindow: () => openInWindow(session),
     }
   }
-  /* A session row's right-click is the session header's ⋯ (h2): the same
-     verbs, opening the session where the header would already be. */
   const sessionRowMenuItems = (sessionId: string): readonly MenuEntry[] => {
     const found = sessionsById.get(sessionId)
     const verbs = sessionVerbsFor(sessionId)
     if (found === undefined || verbs === null) return []
-    /* Every pick closes the menu but Move to…, which opens its list in it. */
     return sessionMenuItems(sessionMenuFacts(found.session), { ...closingVerbs(verbs, closeMenus), move: verbs.move })
   }
   const moveMenuItems = (sessionId: string): readonly MenuItem[] => {
@@ -2071,18 +1723,11 @@ export function Shell({
           onSelect: closing(() => void client.sessions.move(sessionId, candidate.id).catch(refuse)),
         }))
   }
-  /** What a tab's close block can do (menus.ts `tabCloseVerbs`), read off
-   *  the pane the tab stands in; a tab in no pane, or in a window of its
-   *  own, holds every verb. */
   const tabCloseFacts = (tile: WorkspaceTile | null, tabId: string): TabCloseFacts => ({
     held: fixed !== undefined || tile === null,
     alone: tile === null || tile.tabs.length < 2,
     last: tile === null || tile.tabs[tile.tabs.length - 1] === tabId,
   })
-  /** Run one close verb on a tab: the menu item and ⌘K's row both come
-   *  through here. Each verb edits the pane the tab is in as it stands when
-   *  picked, then hands focus to whatever that pane shows — the clicked tab
-   *  when the active one was among the closed, else the pane's own front. */
   const runTabCloseVerb = (tabId: string, verb: TabCloseVerbId): void => {
     const inPane = (edit: (tree: WorkspaceTree, path: readonly number[]) => WorkspaceTree | null) =>
       closing(() => {
@@ -2105,8 +1750,6 @@ export function Shell({
         return inPane((now, at) => closeTile(now, at))()
     }
   }
-  /** The close block every tab's menu ends on, drawn from the same list ⌘K
-   *  lists (CK-04). */
   const tabCloseItems = (tabId: string): readonly MenuItem[] => {
     const path = tree === null ? null : tilePathContaining(tree, tabId)
     const tile = tree === null || path === null ? null : tileAtPath(tree, path)
@@ -2121,26 +1764,14 @@ export function Shell({
   const tabMenuItems = (tabId: string): readonly MenuEntry[] => {
     const tabRef = decodeTab(tabId)
     const of = sessionOfTab(tabId)
-    /* A session's tab — legacy `s:` or its desk — keeps the row's verbs,
-       then the close block (DK-09 had left the desk tab with no menu). */
     if (of !== null) return [...sessionRowMenuItems(of), ...tabCloseItems(tabId)]
     if (tabRef.kind === "page") {
       const station = stationsById.get(tabRef.stationId)
-      /* The sidebar's last slot is Open page; a tab's is the close block —
-         the drawn menu (S2StationsMenu) plus Brian's verbs; 'Move to new
-         window' is the pane's ⋯ alone (ledger 50). */
       return [...(station === undefined ? [] : sectionMenuItems(tabRef.stationId).slice(0, -1)), ...tabCloseItems(tabId)]
     }
-    /* Home · Archive · Settings · a terminal · a desk that is no
-       session's: the close block alone. */
     return tabCloseItems(tabId)
   }
 
-  /* ————— ⌘K's world (CK-04) ————— */
-  /* Verbs' subject: the row ⌘K opened over, else the session in front of
-     the focused pane; the pane's tab, for an authored row's own presses;
-     and what that tab's close block can do, so ⌘K's 'Close to the right'
-     is the tab menu's. */
   const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
   const paletteSession = paletteSessionId === null ? undefined : sessionsById.get(paletteSessionId)?.session
   const paletteWorld = {
@@ -2155,15 +1786,8 @@ export function Shell({
     tabClose: focusedTile === null ? null : tabCloseFacts(focusedTile, focusedTile.active),
   }
 
-  /* ————— the stage's states (h8) ————— */
   const lost = state.status === "unavailable"
   const skew = lost && state.issue.code === "daemon-build-skew"
-  /* h8: the last board stays, dimmed and inert, under one banner with Retry;
-     build skew is the same banner without it (retrying cannot change the
-     binary on the far end). The word, never the daemon's sentence (h1;
-     the sentence is the banner's tooltip). */
-  /* A daemon the shell started again after it stopped on its own: the word
-     while the board reconnects, gone with the next ready. */
   const restarted = state.status === "connecting" && state.recovery === "daemon-restarted"
   const banner = lost ? (
     <Banner tone="lost" title={state.issue.message} {...(skew ? {} : { onRetry: () => void client.retry().catch(refuse) })}>
@@ -2174,16 +1798,12 @@ export function Shell({
       daemon restarted
     </Banner>
   ) : null
-  /* An inert stage takes no press; the capture handlers hold where a DOM
-     without `inert` would not. */
   const swallow = lost
     ? (event: { preventDefault: () => void; stopPropagation: () => void }) => {
         event.preventDefault()
         event.stopPropagation()
       }
     : undefined
-  /* One menu floats at a time: a section's ⋯, a sidebar row's, a tab's.
-     A PR row has no session behind it, so it offers Open alone. */
   function floatingMenuOf(): ReactNode {
     if (sectionMenu !== null) {
       const station = stationsById.get(sectionMenu.stationId)
@@ -2199,8 +1819,6 @@ export function Shell({
     if (rowMenu !== null) {
       const { row, move } = rowMenu
       const sessionId = row.sessionId ?? ""
-      /* Whether a row is a session's is the row's own fact, not its tab's:
-         every session row opens a desk now (DK-09). */
       const items =
         row.sessionId === undefined
           ? [{ label: "Open", onSelect: closing(() => openTab(row.tab)) }]
@@ -2212,8 +1830,6 @@ export function Shell({
     if (tabMenu !== null) return <Menu items={tabMenuItems(tabMenu.tabId)} width={236} title={{ label: tabFacts(tabMenu.tabId).label }} />
     return null
   }
-  /* The slide-over's edge swipe (T3): a finger down in the left 16px that
-     travels 24px to the right opens the sidebar; the mouse has the handle. */
   const onStageEdgeSwipe = !slideOver
     ? undefined
     : (event: ReactPointerEvent<HTMLElement>) => {
@@ -2237,16 +1853,12 @@ export function Shell({
 
   const floatingMenu = floatingMenuOf()
   const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? null
-  /* No board yet and still connecting: the full-page wait (UX-10, TDA-27).
-     On the phone's Home it stands in for the sidebar-as-Home, so the first
-     connect is never an empty Home. */
   const opening = snapshot === undefined && state.status === "connecting"
   const phoneOpening = phone && atHome && opening
 
   return (
     <div
       ref={root}
-      /* The artboards' body: 13px, 1.4 (lib.py head()). */
       className={cx(
         "relative flex h-full min-h-0 w-full flex-1 overflow-hidden bg-paper text-[13px] leading-[1.4] text-ink",
         mobileSafeArea && "pt-[max(env(safe-area-inset-top),var(--system-inset-top,0px))] pr-[max(env(safe-area-inset-right),var(--system-inset-right,0px))] pb-[max(env(safe-area-inset-bottom),var(--system-inset-bottom,0px))] pl-[max(env(safe-area-inset-left),var(--system-inset-left,0px))]",
@@ -2264,18 +1876,11 @@ export function Shell({
           phone={phone}
           slideOver={slideOver}
           peeking={peeking}
-          /* The phone's first connect: the Home's bar with the wait under
-             it (Loaders row 02), never an empty Home and never a second bar. */
           opening={phoneOpening}
           machines={machines}
           openMenu={sectionMenu?.stationId ?? null}
-          /* The column's width is this person's hand (folders, decided):
-             kept beside the other widths, never on the wire. The phone's
-             Home and a slide-over drawer have no edge to pull. */
           {...(preferences.sidebarWidth === undefined ? {} : { width: preferences.sidebarWidth })}
           {...(phone || slideOver ? {} : { touch: screen.kind === "tablet", onWidth: setSidebarWidth })}
-          /* The phone's Home is stack navigation, not a column: it has no
-             stations to drag into an order, so it gets no sort. */
           {...(phone ? {} : { onSortStations: setStationOrder })}
           handlers={sidebarHandlers}
         />
@@ -2300,18 +1905,8 @@ export function Shell({
           onPointerDownCapture={swallow}
         >
         {snapshot === undefined ? (
-          /* The banner alone once the daemon is lost (h8 — never a centred
-             sentence). */
           opening ? <Opening /> : <div className="flex-1" />
         ) : tree === null ? (
-          /* The resting stage (TDA-04, FixEmptyStage): verbs that are true.
-             No stations: nothing here opens, so the one press is New
-             station… (CB-01) — Settings › Stations, where installing the
-             shipped builder is offered; the press itself adds nothing.
-             Otherwise 'Home layout' restores the saved panes and 'Open …'
-             opens an existing station — the one directly, many from a menu.
-             One mono line: the ⌘K hint, or that no Home is saved yet. The
-             docs left for Settings and ⌘K, so nothing is underlined at rest. */
           stations.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center" data-resting-stage="empty">
               <EmptyState
@@ -2331,8 +1926,8 @@ export function Shell({
                 <Press kind="primary" size={pressSize} icon="home" onClick={goHome}>
                   Home layout
                 </Press>
-                {/* The open press is the menu's anchor: the list hangs from its
-                    bottom-left edge, the way a section's ⋯ menu does. */}
+                {
+}
                 <div className="relative flex">
                   {stations.length === 1 ? (
                     <Press kind="quiet" size={pressSize} onClick={() => openTab(pageTab(stations[0]!.id))}>
@@ -2347,7 +1942,6 @@ export function Shell({
                       className={cx(MENU_PRESS, MENU_PRESS_SIZE[pressSize], FOCUS_RING)}
                       onClick={() => setOpenMenu((open) => !open)}
                       onKeyDown={(event) => {
-                        /* ↓ opens straight into the list; ↵ / Space are the click. */
                         if (event.key === "ArrowDown") {
                           event.preventDefault()
                           setOpenMenu(true)
@@ -2381,8 +1975,8 @@ export function Shell({
           )
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1">
-            {/* One pane at a time (h7): the focused tile alone, at its own
-                path, so every verb still addresses the tree. */}
+            {
+}
             {onePane && focusedPath !== null && focusedTile !== null ? (
               <PaneTree tree={focusedTile} path={focusedPath} focusedPath={focusedPath} menuPath={paneMenuPath} handlers={paneHandlers} />
             ) : (
@@ -2393,7 +1987,7 @@ export function Shell({
         </div>
       </main>
       )}
-      {/* The drop wash and its one-verb label (h2; gen_s2.py drag). */}
+      { }
       {dropTarget?.kind === "edge" ? (
         <>
           <div

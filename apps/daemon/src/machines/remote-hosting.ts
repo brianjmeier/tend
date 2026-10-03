@@ -1,11 +1,3 @@
-/** Remote daemon hosting procedures (§7, §10).
- *
- * Discovery remains on the user's computer. A remote daemon receives one
- * complete, fingerprinted station tree into daemon-owned staging, then an
- * exact `host.activate` atomically promotes it and asks the ordinary hosting
- * lifecycle to build/activate it. The public procedure pair is intentionally
- * smaller than the filesystem work hidden here.
- */
 
 import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
@@ -35,10 +27,6 @@ import { STATION_ID, isVersionFingerprint } from "../../../../packages/protocol/
 import type { StationChange, StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { StationChangeLog } from "../stations/station-change-log"
 
-/** The owner's reading of the station's source, shipped beside the transfer
- *  so a hosted station can name it when it asks for a replacement: the
- *  owner's directory name, the digest a replacement must expect, the files
- *  it covers. Absent when the owner's tree is not publishable. */
 export type SyncedStationSource = {
   readonly destinationName: string
   readonly sourceDigest: string
@@ -55,13 +43,11 @@ type HostSyncIdentity = {
 export type HostSyncInput = HostSyncIdentity &
   (
     | {
-        /** Absent asks whether the host holds this generation; not read-only, since a held active generation is settled as its upload would be (staged copy discarded, `source` written onto its manifest, history adopted). */
         readonly files?: readonly {
           readonly path: string
           readonly contents: string
         }[]
         readonly source?: SyncedStationSource
-        /** The owner's change log for this station, newest first, decoded by the wire. */
         readonly history?: readonly StationChange[]
         readonly removed?: never
       }
@@ -86,7 +72,6 @@ export type HostActivationReceipt = {
 }
 
 export type RemoteHostingController = {
-  /** Complete filesystem recovery before the daemon publishes its first view. */
   ready(): Promise<void>
   sync(input: HostSyncInput): Promise<{
     fingerprint: string
@@ -94,13 +79,7 @@ export type RemoteHostingController = {
     activeFingerprint: string | null
   }>
   activate(input: HostActivateInput): Promise<HostActivationReceipt>
-  /** What the owner last shipped as the active station's source; undefined
-   *  before any sync carried one. With files, the manifest's files read from
-   *  the active tree and checked against their hashes. */
   source(stationId: string, options?: { readonly files?: true }): Promise<(SyncedStationSource & { files?: readonly { readonly path: string; readonly contents: string }[] }) | undefined>
-  /** The generation the owner issued and this host accepted at activation —
-   *  the active manifest's fingerprint — for a station the hosting declares
-   *  on this machine; undefined before activation completed or after removal. */
   publishedGeneration(stationId: string): Promise<string | undefined>
   withPublicationAuthorityGate?<Result>(run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   stop(): Promise<void>
@@ -125,14 +104,8 @@ const transactionDirectory =
   /^\.(incoming|previous)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const stagedDirectory = /^[0-9a-f]{64}$/
 const transferDigestValue = /^[0-9a-f]{64}$/
-/** How many files one hosted transfer may carry, inclusive; sync and
- *  activation share it. A test injects a small bound to prove the edge
- *  without writing thousands of files; it can never raise this one. */
 export const DEFAULT_MAXIMUM_HOSTED_FILES = 4_096
-/** How many decoded bytes one hosted transfer may carry, inclusive. A test
- *  injects a smaller bound; it can never raise this one. */
 export const DEFAULT_MAXIMUM_HOSTED_BYTES = 64 * 1024 * 1024
-/** A bound handed in over a product one: it may only reduce it. */
 const reducedBound = (selected: number | undefined, product: number): number => {
   if (selected === undefined) return product
   if (!Number.isSafeInteger(selected) || selected < 1 || selected > product) {
@@ -140,9 +113,6 @@ const reducedBound = (selected: number | undefined, product: number): number => 
   }
   return selected
 }
-/* The manifest carries the owner's reading of the source: one path (≤ 512
-   bytes), one digest and one length per transferred file, so its bound is
-   the transfer's file bound, not a fixed page. */
 const maximumManifestBytes = 8_192 + DEFAULT_MAXIMUM_HOSTED_FILES * 640
 
 const refused = (): Error => new Error("The hosted station transfer was refused.")
@@ -181,10 +151,6 @@ const ensurePrivateDirectory = async (
   await validatePrivateDirectory(path, uid)
 }
 
-/** The filesystem calls the controller's custody rests on — every open,
- *  rename and listing of a generation or manifest. A test interposes on
- *  them through `startRemoteHostingController({ filesystem })` to fail or
- *  race one exact step; absent, they are Node's own. */
 export type HostedFilesystem = {
   readonly open: typeof open
   readonly rename: typeof rename
@@ -313,8 +279,6 @@ const decodePath = (path: unknown): string[] => {
         part.length === 0 ||
         part === "." ||
         part === ".." ||
-        // The carried shared-ui copy is the one dot directory a transfer
-        // legitimately holds; the view resolves the alias from it first.
         (part.startsWith(".") && !(index === 0 && part === CARRIED_UI_DIRECTORY)) ||
         part.toLowerCase().endsWith(".bak"),
     )
@@ -324,8 +288,6 @@ const decodePath = (path: unknown): string[] => {
   return parts
 }
 
-/** Turns validated base64 text into its bytes. The controller only ever
- *  hands it text whose decoded size already fits the remaining budget. */
 export type HostedDecoder = (encoded: string) => Uint8Array
 const bufferDecoder: HostedDecoder = (encoded) => Buffer.from(encoded, "base64")
 
@@ -466,18 +428,11 @@ export const startRemoteHostingController = (options: {
   writer: StateWriter
   uid?: number
   syncManifestDirectory?: (directory: string) => Promise<void>
-  /** Where the owner's shipped history lands, so `stations.history` answers here too. */
   changes?: StationChangeLog
   acceptPublication?: (provision: PublicationProvision, expected: HostActivateInput) => Promise<void>
-  /** The inclusive file bound a transfer may carry; the production default
-   *  unless a test hands in a smaller one. A larger one is refused. */
   maximumFiles?: number
-  /** The inclusive decoded-byte bound a transfer may carry; 64 MiB unless a
-   *  test hands in a smaller one. A larger one is refused. */
   maximumBytes?: number
-  /** Interposition on the controller's own open, rename and listing calls. */
   filesystem?: Partial<HostedFilesystem>
-  /** The base64 decoder; Node's Buffer unless a test hands in a counting one. */
   decode?: HostedDecoder
 }): RemoteHostingController => {
   const maximumFiles = reducedBound(options.maximumFiles, DEFAULT_MAXIMUM_HOSTED_FILES)
@@ -488,8 +443,6 @@ export const startRemoteHostingController = (options: {
     persistManifest(filesystem, directory, manifest, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0
   const stagingRoot = join(options.stateDirectory, "hosted-staging")
-  // Registered before recovery or any filesystem call: the worker is the
-  // protected producer every hosting request and the recovery itself ride.
   const requests = createSerialWorker({
     parent: options.runtime.scope("services"),
     closedMessage: "The hosted station transfer was refused.",
@@ -576,9 +529,6 @@ export const startRemoteHostingController = (options: {
               ),
             })
           } catch {
-            /* A partial atomic-manifest temp is a recognized interrupted
-               Tend write. It is cleaned only after the containing generation
-               has passed the ownership and tree-safety checks above. */
           }
           continue
         }
@@ -756,9 +706,6 @@ export const startRemoteHostingController = (options: {
       }
       if (current !== undefined) {
         if (current.manifest === undefined) {
-          /* The path is inside the private, dedicated hosted-station root and
-             its full tree passed the no-link/owner/mode safety walk. A valid
-             previous manifest proves which Tend station owns this path. */
         } else {
           const staged = locations(stationId).staged
           const stagedStat = await lstat(staged).catch(() => undefined)
@@ -864,8 +811,6 @@ export const startRemoteHostingController = (options: {
 
   scope.own(() => recovery!)
 
-  /** The recovery is admitted as the worker's last step: a shutdown that
-   *  arrives before any request still reconciles the staging root. */
   function beginShutdown(): void {
     ready()
   }
@@ -882,8 +827,6 @@ export const startRemoteHostingController = (options: {
       const removed = input.removed === true
       if (input.source !== undefined && (removed || !isSyncedStationSource(input.source))) throw refused()
       if (input.history !== undefined && removed) throw refused()
-      /* The history is the owner's word about its own log; it lands whole,
-         beside the transfer, never inside the manifest and its size cap. */
       const adoptHistory = async () => {
         if (input.history === undefined || options.changes === undefined) return
         await options.changes.receive(input.stationId, input.history)
@@ -907,8 +850,6 @@ export const startRemoteHostingController = (options: {
           )
           decodedBytes += bytes.byteLength
           const parts = decodePath(file?.path)
-          // The carried shared-ui copy is a directory; a file of that name
-          // would shadow it.
           if (parts.length === 1 && parts[0] === CARRIED_UI_DIRECTORY) throw refused()
           decoded.push({ parts, bytes })
         }
@@ -979,8 +920,6 @@ export const startRemoteHostingController = (options: {
       }
       if (activeMatches) {
         await discardStaged()
-        /* The same tree, now with the owner's reading of it: the first sync
-           after the owner learned to ship one finds the active manifest bare. */
         if (input.source !== undefined && activeManifest!.source === undefined) {
           await writeManifestAtomically(active, { ...activeManifest!, source: input.source })
         }
@@ -1029,8 +968,6 @@ export const startRemoteHostingController = (options: {
         }
         await writeManifestAtomically(incoming, manifest)
         await discardStaged()
-        /* Adopted while the tree is still invisible: a log the host cannot
-           write refuses a transfer that has not landed, never one that has. */
         await adoptHistory()
         await moveGeneration(incoming, stagingRoot, staged, stagingRoot)
       } catch (error) {
@@ -1313,8 +1250,6 @@ export const startRemoteHostingController = (options: {
       }
     })
 
-  // The scope memoizes its closing Promise before running the admission
-  // callback, so explicit and root-driven stops observe the same one.
   const stop = (): Promise<void> => scope.close()
 
   const withPublicationAuthorityGate = <Result>(run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result> =>
@@ -1322,9 +1257,6 @@ export const startRemoteHostingController = (options: {
       await validateRoots()
       const references = new Map<string, { stationId: string; generation: string }>()
       const retain = (manifest: HostManifest | undefined) => {
-        // Removal tombstones carry a synthetic coordination fingerprint and
-        // never receive a source-publication grant. Real staged, rollback and
-        // active source manifests remain pinned below.
         if (!manifest || manifest.removed === true) return
         references.set(`${manifest.stationId}:${manifest.fingerprint}`, { stationId: manifest.stationId, generation: manifest.fingerprint })
       }
@@ -1338,14 +1270,8 @@ export const startRemoteHostingController = (options: {
         if (!stagedDirectory.test(name) && !transactionDirectory.test(name)) throw refused()
         const manifest = await readManifest(filesystem, join(stagingRoot, name), uid)
         if (!manifest) throw refused()
-        // A plain staged source exists before host.activate durably accepts its
-        // provision, so it is not yet a remote authority reference. Transaction
-        // directories are rollback survivors of an admitted activation.
         if (transactionDirectory.test(name)) retain(manifest)
       }
-      // A running station is always backed by its manifest above. The host's
-      // own version fingerprint hashes physical paths, so it is machine-specific
-      // and never the generation a grant was issued for.
       return run(Object.freeze([...references.values()]))
     })
 

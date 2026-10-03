@@ -41,7 +41,6 @@ describe("the print line", () => {
       ] })),
     ).toEqual(["context 41.2k / 1m (4%) · cost $0.12 · cache 40% · lsp 2 servers"])
     expect(printFactsOf(model({ chips: [{ label: "context", value: "12%" }] }))).toEqual(["context 12%"])
-    /* A chip a program labels "model" is its own words, printed like any other; the composer wears the model from the settings. */
     expect(printFactsOf(model({ chips: [{ label: "model", value: "Kimi K3" }] }))).toEqual(["model Kimi K3"])
   })
 
@@ -52,7 +51,6 @@ describe("the print line", () => {
     ]
     expect(printFactsOf(model({ chips, outputRate: 47.6 }))).toEqual(["context 533 / 1m (0.1%) · cost $0.00 · 48 tok/s"])
     expect(printFactsOf(model({ chips, outputRate: null }))).toEqual(["context 533 / 1m (0.1%) · cost $0.00"])
-    /* A bare pace with no chips' facts beside it is not a line. */
     expect(printFactsOf(model({ chips: [], outputRate: 48 }))).toEqual([])
   })
 

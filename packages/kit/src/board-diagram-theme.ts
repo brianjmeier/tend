@@ -1,32 +1,9 @@
-/**
- * The board's Mermaid theme (BD-53), from the design system's tokens.
- *
- * Mermaid paints a diagram from `themeVariables`. This file is the one
- * mapping from the tokens a screen resolves to those variables, so a
- * diagram wears the board's own colours on the sheet's surfaces in both
- * appearances and never a colour of Mermaid's choosing. It is pure: the
- * caller hands in the tokens' resolved values (the renderer reads them
- * with `getComputedStyle`), and a token it does not hand in falls back to
- * the design reference, so a test can read the theme with no DOM at all.
- *
- * Mermaid's variables are opaque colours — it derives borders and washes
- * from them with its own arithmetic — so a token with alpha or a
- * `color-mix` is composited over the board's paper first.
- *
- * The contract holds for what Mermaid paints from these variables, which
- * is every type in the table but one: a sankey colours its nodes and
- * links from d3's own Tableau scale and reads no theme variable for them,
- * so it wears Mermaid's hues in both appearances and the AA rule in
- * `design-system.test.ts` is not proved for it. Tend does not restyle it:
- * a rule aimed at one diagram type would be Tend reading the drawing.
- */
 
 import { BOARD_ACCENT_WASH, BOARD_PALETTE } from "../../boards/src/board-palette"
 import { S2_DARK, S2_LIGHT } from "./tokens"
 
 export type DiagramAppearance = "light" | "dark"
 
-/** The tokens a diagram is painted from, as `--color-<name>` names. */
 export const DIAGRAM_TOKENS = [
   "board-paper",
   "surface",
@@ -50,7 +27,6 @@ export type DiagramTheme = {
   readonly themeVariables: Readonly<Record<string, string>>
 }
 
-/** The design reference's values: the sheet's surfaces and the board's colours. */
 const REFERENCE: Record<DiagramAppearance, Record<DiagramToken, string>> = {
   light: {
     "board-paper": S2_LIGHT.surface,
@@ -78,7 +54,6 @@ const REFERENCE: Record<DiagramAppearance, Record<DiagramToken, string>> = {
   },
 }
 
-/** The stylesheet's `--font-sans`, for a screen that cannot read it. */
 export const DIAGRAM_FONT_FALLBACK = '"Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif'
 
 export type Rgba = { readonly r: number; readonly g: number; readonly b: number; readonly a: number }
@@ -92,12 +67,6 @@ const channel = (value: string, scale: number): number | undefined => {
   return Math.max(0, Math.min(1, percent ? number / 100 : number / scale))
 }
 
-/**
- * A CSS colour as a browser writes it back, read into channels in 0..1:
- * `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` with commas or spaces
- * and a `/ alpha`, `color(srgb r g b / a)` and `transparent`. Anything
- * else — a `var()` a test never resolved, an empty string — is undefined.
- */
 export const parseCssColor = (value: string): Rgba | undefined => {
   const text = value.trim().toLowerCase()
   if (text === "transparent") return { r: 0, g: 0, b: 0, a: 0 }
@@ -129,7 +98,6 @@ export const parseCssColor = (value: string): Rgba | undefined => {
 
 const hexOf = (value: number): string => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, "0")
 
-/** The colour flattened onto `paper`: an opaque `#rrggbb`. */
 export const compositeOver = (color: Rgba, paper: Rgba): string => {
   const a = color.a
   const mix = (top: number, under: number) => top * a + under * (1 - a)
@@ -141,7 +109,6 @@ const luminance = ({ r, g, b }: Rgba): number => {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
 
-/** WCAG contrast between two opaque colours. */
 export const contrastRatio = (a: string, b: string): number => {
   const first = parseCssColor(a)
   const second = parseCssColor(b)
@@ -150,22 +117,14 @@ export const contrastRatio = (a: string, b: string): number => {
   return (high + 0.05) / (low + 0.05)
 }
 
-/** WCAG AA for ordinary text. */
 export const AA_CONTRAST = 4.5
 
-/** The scales Mermaid cycles through — pie slices, colour scales, git
- *  branches — in the sheet's own hues, before they repeat. */
 export const DIAGRAM_SCALE: readonly DiagramToken[] = ["board-accent", "board-green", "board-amber", "board-brick", "board-muted"]
 
-/** How many of each numbered variable Mermaid reads. */
 const PIE_SLICES = 12
 const COLOR_SCALES = 12
 const GIT_BRANCHES = 8
 
-/**
- * The theme for an appearance from the tokens as resolved on screen.
- * Missing tokens take the design reference for that appearance.
- */
 export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppearance): DiagramTheme => {
   const reference = REFERENCE[appearance]
   const paper = parseCssColor(tokens["board-paper"] ?? "") ?? parseCssColor(reference["board-paper"])!
@@ -179,7 +138,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
   const deep = opaque("paper-deep")
   const wash = opaque("board-accent-wash")
   const muted = opaque("board-muted")
-  /* A scale's label is ink or surface, whichever reads on that fill. */
   const labelOn = (fill: string): string => {
     const onInk = contrastRatio(ink, fill)
     const onSurface = contrastRatio(surface, fill)
@@ -188,7 +146,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
     return onInk >= onSurface ? ink : surface
   }
   const scale = DIAGRAM_SCALE.map((name) => opaque(name))
-  /* Mermaid counts pie slices from 1 and the other scales from 0. */
   const cycled = (prefix: string, count: number, first: 0 | 1, label?: string): Record<string, string> => {
     const out: Record<string, string> = {}
     for (let index = 0; index < count; index += 1) {
@@ -207,7 +164,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       background: "transparent",
       fontFamily: font,
       fontSize: "14px",
-      /* The print voice: surfaces with ink lines and ink words. */
       primaryColor: surface,
       primaryTextColor: ink,
       primaryBorderColor: ink,
@@ -226,7 +182,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       clusterBkg: deep,
       clusterBorder: ink,
       edgeLabelBackground: paperHex,
-      /* Sequence. */
       actorBkg: surface,
       actorBorder: ink,
       actorTextColor: ink,
@@ -243,7 +198,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       activationBkgColor: deep,
       activationBorderColor: ink,
       sequenceNumberColor: surface,
-      /* Gantt and journey. */
       sectionBkgColor: deep,
       altSectionBkgColor: surface,
       sectionBkgColor2: wash,
@@ -264,7 +218,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       todayLineColor: opaque("board-brick"),
       fillType0: surface,
       fillType1: deep,
-      /* Class, state, ER, requirement. */
       classText: ink,
       relationColor: ink,
       relationLabelColor: ink,
@@ -284,7 +237,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       requirementBorderColor: ink,
       requirementTextColor: ink,
       relationLineColor: ink,
-      /* Pie, colour scales and git, cycling the sheet's hues. */
       pieTitleTextColor: ink,
       pieSectionTextColor: surface,
       pieLegendTextColor: ink,
@@ -299,7 +251,6 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       tagLabelBackground: deep,
       tagLabelBorder: ink,
       gitInv0: ink,
-      /* Quadrant, xychart and the rest read the primaries. */
       quadrant1Fill: deep,
       quadrant2Fill: surface,
       quadrant3Fill: surface,

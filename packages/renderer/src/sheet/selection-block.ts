@@ -1,9 +1,3 @@
-/**
- * The sheet's selection as the agent hears it (h3, ledger 67): the chip
- * above the composer prints 'board · N selected'; the prompt carries a
- * `[tend selection]` block naming the board and each selected shape — its
- * id, kind and words — so the agent can act on 'these'. Pure.
- */
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 
@@ -13,7 +7,6 @@ export type SheetSelection = {
   readonly shapes: readonly BoardShape[]
 }
 
-/** The one board with a selection, if any. */
 export const sheetSelectionOf = (boards: Readonly<Record<string, BoardRecord>> | undefined): SheetSelection | undefined => {
   if (boards === undefined) return undefined
   for (const [boardId, board] of Object.entries(boards)) {
@@ -30,7 +23,6 @@ const lineOf = (shape: BoardShape): string => {
   return `- ${shape.id} ${shape.kind}${words}${link}`
 }
 
-/** The block, or null with nothing selected. */
 export const selectionBlockOf = (selection: SheetSelection | undefined): string | null =>
   selection === undefined || selection.shapes.length === 0
     ? null

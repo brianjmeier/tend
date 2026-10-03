@@ -1,12 +1,3 @@
-/**
- * Station builder — a station whose sessions build stations. Copy this
- * directory; it is yours. Its agent is an ordinary, takeable Pi session with
- * shipped guidance (`./guidance`) selected the way any station selects
- * guidance; its actions are what that agent and you use: list the
- * templates, create a draft as ordinary source, preview it with the
- * bundler, activate it through `tend.stations.load`, discard it. No builder
- * kind, no special route — the approved load verb and plain files.
- */
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { defineStation, local, type AgentProgram, type Tend, type Terminal } from "tend"
@@ -22,11 +13,8 @@ import type { BuilderDraw } from "./types"
 export type StationBuilderConfiguration = {
   readonly terminal: Terminal
   readonly agent?: AgentProgram
-  /** Every subdirectory holding `tend.station.ts` is a template; null offers none. */
   readonly templatesRoot: string | null
-  /** Where drafts are written, one directory per station id. */
   readonly draftsRoot: string
-  /** The preview compiler; absent runs `bun build` in a bounded child. */
   readonly compiler?: (tend: Tend<BuilderDraw>) => Compiler
 }
 
@@ -36,13 +24,10 @@ export const builderRoots = (
   environment: Readonly<Record<string, string | undefined>>,
   home: string,
 ) => ({
-  /* The pre-rename variable names still choose, until ST-34 retires them. */
   templatesRoot: environment.TEND_STATION_TEMPLATES ?? environment.TEND_CONTEXT_TEMPLATES ?? installedTemplatesRoot,
   draftsRoot: environment.TEND_STATION_DRAFTS ?? environment.TEND_CONTEXT_DRAFTS ?? installedDraftsRoot ?? join(home, ".local", "state", "tend", "station-drafts"),
 })
 
-/** The first prompt of a builder conversation: the interview, then the
- *  authored tools, in the order the guidance teaches. */
 export const builderPrompt = (brief: string | undefined): string =>
   [
     "Help me author a Tend station as trusted, user-owned executable source; Tend hosts and renders it but does not invent its workflow.",
@@ -122,8 +107,6 @@ export function createStationBuilder(config: StationBuilderConfiguration) {
   })
 }
 
-/* Explicit owner configuration: where templates are read and drafts are
-   written. Neither is inferred from the daemon or from ~/.config/tend. */
 export default createStationBuilder({
   terminal: zellij(),
   agent: pi({ guidance: { source: guidance } }),

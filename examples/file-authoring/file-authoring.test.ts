@@ -15,10 +15,6 @@ const fixture = () => { const dir = realpathSync(mkdtempSync(join(tmpdir(), 'fil
 afterEach(() => { for (const dir of garbage.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 const sourceFile = (content: string | Buffer = 'abc') => { const dir = fixture(); writeFileSync(join(dir, 'a.txt'), content); return dir }
 const openFds = () => readdirSync('/dev/fd').length
-// A whole-process descriptor count is not this owner's ledger: it also falls
-// when the runtime finalizes an unrelated handle part-way through a test, which
-// failed this file in roughly 1 run in 25 here. A leaked descriptor is a rise
-// in that count, and only a rise, so that is what these tests assert.
 const expectNoLeakedFds = (before: number) => expect(openFds()).toBeLessThanOrEqual(before)
 const storeModule = new URL('./excerpt-store.ts', import.meta.url).href
 const storeScript = (body: string) => `import { openExcerptStore } from ${JSON.stringify(storeModule)}; ${body}`
@@ -325,8 +321,6 @@ nativeTest('rooted directory enumeration refuses observed mutations and closes d
   } finally { roots.close() }
 })
 
-// The verified-platform predicate is the one gate every file owner shares, so
-// it is asserted directly rather than through whichever pair happens to run.
 test('only pairs with an executed libc proof are verified', () => {
   expect(VERIFIED_PLATFORMS.map(target => `${target.platform}-${target.arch}`)).toEqual(['darwin-arm64', 'linux-x64'])
   for (const [platform, arch] of [['darwin', 'arm64'], ['linux', 'x64']]) expect(isVerifiedPlatform(platform, arch)).toBe(true)
@@ -341,7 +335,6 @@ nativeTest('the longest component the platform allows is decoded exactly from it
   const longest = 'n'.repeat(255)
   writeFileSync(join(dir, longest), 'exact')
   mkdirSync(join(dir, `d${'n'.repeat(254)}`))
-  // A longer component cannot exist on disk, so no record can carry one.
   expect(() => writeFileSync(join(dir, 'n'.repeat(256)), '')).toThrow(/ENAMETOOLONG|EINVAL/)
   const roots = openRoots({ work: dir }); const before = openFds()
   try {
@@ -356,7 +349,6 @@ nativeTest('the longest component the platform allows is decoded exactly from it
 
 const darwinErrnoSlot = { __error: { args: [], returns: 'ptr' } } as const
 const linuxErrnoSlot = { __errno_location: { args: [], returns: 'ptr' } } as const
-/** A live view of this thread's errno slot, so a test can dirty it exactly. */
 const errnoSlot = () => {
   const library = loadPlatformLibrary(process.platform === 'darwin' ? darwinErrnoSlot : linuxErrnoSlot)
   const locate = '__error' in library.symbols ? library.symbols.__error : library.symbols.__errno_location
@@ -368,9 +360,6 @@ nativeTest('a foreign errno set before each native read does not fail a listing'
   const slot = errnoSlot()
   const roots = openRoots({ work: dir })
   try {
-    // End of directory leaves errno untouched, so whatever the runtime parked
-    // there — EAGAIN from a futex or non-blocking read, EINTR from a signal —
-    // used to be read back as a readdir failure.
     for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR, systemConstants.errno.EBADF, systemConstants.errno.EIO]) {
       const listed = roots.list({ root: 'work', path: '' }, undefined, () => { slot.view[0] = foreign })
       expect(listed.truncated).toBe(false)
@@ -384,7 +373,6 @@ for (const code of ['EIO', 'EBADF', 'ENAMETOOLONG', 'EINTR', 'EAGAIN'] as const)
   const dir = sourceFile()
   let calls = 0
   const roots = openRoots({ work: dir }, { readDirectoryEntry(read) {
-    // Three successful records include at least one non-dot entry.
     if (++calls === 4) return systemConstants.errno[code]
     return read()
   } })

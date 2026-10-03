@@ -1,13 +1,9 @@
-// pr-items-shape.ts — the shape of what PRs publishes of its pull requests (see pr-items.ts): the types, the bounds, encoding and decoding. Pure, so a browser bundle — the visual harness's fixtures, a view — may import it. Imports decode, text.
 
 import { boundedLine, isRecord, isString, isTimestamp } from "./decode";
 import { clip } from "./text";
 
-/** `root` is the stack's bottom PR, `position` 0 for the root and one more per PR above it, `parent` the PR it is stacked on. */
 export type PrStack = { root: number; position: number; parent: number | null };
-/** A lane worker PRs holds on a PR — `fix`, `review`, `self-review`, `nudge`, `held-reply`, `cleanup` — by the session a reader opens; `isAlive` while PRs last saw it running. */
 export type PrSession = { lane: string; sessionId: string; isAlive: boolean };
-/** `reason` is the row's words — `Merge · auto merge on`, `Fix ready · held: …`, `reviewing`, `Merged`; `landing` the land's words on this PR — `Landing · #12 next`, `Waiting · after #11`, `Held · CI · failing`, `Merged`, `Landed` on a landed stack's root — none while no land holds it. A merged PR is listed only while a land that merged it is kept, until Brian clears it; its stack is the land's. A PR closed without merging is listed while it was closed lately (PRs bounds how lately), `reason` `Closed`, `isClosed` true, standing alone at its own stack's root; its `updatedAt` is when it was closed. `isClosed` is absent from a file written before PRs published closed PRs, which read as not closed. `updatedAt` is when the head last moved, or for a merged PR when PRs last read GitHub. `sessions`, the running one first, then the most lately active; absent where PRs did not say — a merged PR, or a file written before it published them. */
 export type PrItem = {
 	number: number;
 	repository: string;
@@ -25,9 +21,7 @@ export type PrItem = {
 	sessions?: PrSession[];
 };
 export type PrLandState = "Landing" | "Landed" | "Held" | "Cancelled";
-/** A land PRs holds, bottom first: `Landing` while it stands; it ends by itself as `Landed` once every PR merged, or `Held` when it cannot go on, `reason` naming the PR and why — `#12 CI · failing`; `Cancelled` when Brian withdrew it after a PR of it merged. `endedAt` is when it ended. Kept until Brian clears it. */
 export type PrLand = { root: number; prs: number[]; state: PrLandState; reason: string; endedAt: number | null };
-/** `publishedAt` is when PRs last read GitHub: 0 when nothing was ever published. */
 export type PrItems = { repository: string; publishedAt: number; items: PrItem[]; lands: PrLand[] };
 export type PrFeed = PrItems & { status: "missing" | "fresh" | "stale" };
 
@@ -44,7 +38,6 @@ const URL_AT_MOST = 2048;
 const SESSIONS_AT_MOST = 20;
 const LANE_AT_MOST = 40;
 const SESSION_ID_AT_MOST = 200;
-/* GitHub is read every one to four minutes, slower under the budget's floor; past this the read is not today's picture. */
 export const PR_ITEMS_STALE_MS = 15 * 60_000;
 
 const lineOf = (text: string, most: number): string => clip(text.replace(/\s+/g, " ").trim(), most);

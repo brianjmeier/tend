@@ -25,12 +25,6 @@ const launchFor = (ticket: LinearTicket): Launch => ({
   ],
 })
 
-/* The loop restates the region as the default components' own shape
-   (`PlannerRegion` mirrors tend/ui's `DefaultRegionDraw`): tickets grouped
-   the way Linear groups them, each with its facts, its link out, and either
-   the user-only Plan CTA or — once one exists — its live session's card
-   standing in the ticket's place. No view file exists; the default view
-   renders all of it. */
 export const refreshPlanner = async (
   tend: Tend<PlannerRegion>,
   ctx: StationProps,
@@ -86,8 +80,6 @@ export const planTicket = async (
   if (pending !== undefined) return pending
 
   const plan = (async () => {
-    /* The point-read: the ticket is read again at the moment the user asks
-       for it, and a stale identity is refused rather than planned. */
     const ticket = (await readTickets()).find(
       (candidate) => candidate.identifier === identifier,
     )

@@ -1,4 +1,3 @@
-// need-memory.ts — what Day keeps of Needs you besides the things themselves (needs-you rulings, 2026-09-30): which rows Brian has seen — seen is not acted, a seen row stays —, which he dismissed, and which he snoozed until when, each by the row's stable id. Nothing here takes a row off the list by being read: only Dismiss and Snooze do, both logged, and a snooze that runs out is logged again as it comes back. Bounded, the oldest marks falling off. Imports lib/decode, log, presentation, time; types from memory. No Tend import; nothing here reaches node.
 
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { lineOf } from "./log"
@@ -36,7 +35,6 @@ export const isSeen = (memory: NeedMemory, id: string): boolean => memory.seen.s
 export const isDismissed = (memory: NeedMemory, id: string): boolean => memory.dismissed.some((mark) => mark.id === id)
 export const isSnoozed = (memory: NeedMemory, id: string, now: Instant): boolean => memory.snoozed.some((snooze) => snooze.id === id && snooze.until > now)
 
-/** Rows Brian pressed or opened, marked seen once; the list itself never marks them. */
 export const seeNeeds = (state: State, ids: readonly string[], at: Instant): State => {
   const fresh = [...new Set(ids)].filter((id) => boundedLine(id, ID_AT_MOST) && !isSeen(state.needs, id))
   if (fresh.length === 0) return state
@@ -55,7 +53,6 @@ export const snoozeNeed = (state: State, need: { id: string; title: string }, un
   log: [...state.log, lineOf(at, `Snoozed · ${need.title} · until ${clock.dayOf(until) === clock.dayOf(at) ? clock.timeOf(until) : `${clock.dateOf(until)} ${clock.timeOf(until)}`}`)],
 })
 
-/** Snoozes that ran out, gone from the memory and logged as back; the day as it was when none did. */
 export const wakeSnoozes = (state: State, at: Instant): State => {
   const woken = state.needs.snoozed.filter((snooze) => snooze.until <= at)
   if (woken.length === 0) return state
@@ -83,7 +80,6 @@ const snoozeOf = (value: unknown): NeedSnooze =>
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 
-/** A Day file written before Needs you keeps none. */
 export const decodeNeedMemory = (value: unknown): NeedMemory => {
   if (value === undefined) return NO_NEED_MEMORY
   if (!isRecord(value)) return refuse()

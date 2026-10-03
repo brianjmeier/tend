@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test"
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, movedBy, NO_SPAN, onTheRail, resizedBy, resizedTo, underThePointer } from "./cutting"
 
 const utc = (iso: string): number => Date.parse(iso)
-/** Monday 21 September 2026 in Buenos Aires, three hours behind UTC. */
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const RAIL = { start: at("09:00"), end: at("17:00"), hours: 8 }
 const HOUR_PX = 64
@@ -129,7 +128,6 @@ describe("a block's edge carried by the pointer", () => {
 })
 
 describe("a day across a shift", () => {
-  /** Sunday 29 March 2026 in Madrid: the clocks go from 02:00 to 03:00; the rail 00:00 – 06:00 runs five hours. */
   const madrid = { start: utc("2026-03-28T23:00:00Z"), end: utc("2026-03-29T04:00:00Z"), hours: 5 }
 
   test("the rail has no row for the hour the clocks skip, so a block carried across the shift lands on a time the clocks show, where it was dropped", () => {

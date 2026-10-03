@@ -1,17 +1,6 @@
-/* The flowchart helper's layout (BD-24): a layered drawing of a directed
-   graph. Pure over plain nodes and edges; it knows nothing of boards, labels
-   or Mermaid, so it can be swapped whole.
-
-   Ranking is the standard one: a depth-first search, in source order, marks
-   the edges that close a cycle; every source (a node with no other incoming
-   edge) is on rank 0; every other node is one rank past the furthest of the
-   nodes it is reached from. Nodes joined by no edge, directly or through
-   others, are separate components, each laid out as its own block. */
 
 export type LayerEdge = { from: string; to: string }
 
-/** Each node's rank, and the indices of the edges that close a cycle. A
- *  self-loop closes one on its own node. */
 export function rankNodes(ids: readonly string[], edges: readonly LayerEdge[]): { rank: Map<string, number>; back: Set<number> } {
   const outgoing = new Map<string, number[]>(ids.map(id => [id, []]))
   edges.forEach((edge, index) => outgoing.get(edge.from)!.push(index))
@@ -31,7 +20,6 @@ export function rankNodes(ids: readonly string[], edges: readonly LayerEdge[]): 
       else if (!state.has(to)) { state.set(to, "open"); stack.push({ id: to, next: 0 }) }
     }
   }
-  /* Longest path over the forward edges, in topological order. */
   const incoming = new Map<string, number>(ids.map(id => [id, 0]))
   edges.forEach((edge, index) => { if (!back.has(index)) incoming.set(edge.to, incoming.get(edge.to)! + 1) })
   const rank = new Map<string, number>(ids.map(id => [id, 0]))
@@ -50,8 +38,6 @@ export function rankNodes(ids: readonly string[], edges: readonly LayerEdge[]): 
   return { rank, back }
 }
 
-/** The graph's connected components, each in source order, ordered by
- *  their first node. */
 export function componentsOf(ids: readonly string[], edges: readonly LayerEdge[]): string[][] {
   const parent = new Map(ids.map(id => [id, id]))
   const find = (id: string): string => {
@@ -72,38 +58,27 @@ export function componentsOf(ids: readonly string[], edges: readonly LayerEdge[]
   return [...groups.values()]
 }
 
-/* ————— BD-26: a layered (Sugiyama) layout ————— */
 
-/** Barycenter sweeps that order each rank: at most this many. */
 export const ORDER_SWEEPS = 8
-/** Passes that centre each node over its neighbours: down, up, down, up —
- *  ending up, so a parent sits centred over its children. */
 export const COORDINATE_PASSES = 4
 
 export type LayeredInput = {
   ids: readonly string[]
   edges: readonly LayerEdge[]
-  /** Each node's box, in board axes. */
   size: (id: string) => { w: number; h: number }
-  /** Ranks run down (TD, BT) or across (LR, RL); BT and RL run backwards. */
   vertical: boolean
   reversed: boolean
-  /** Between ranks, between neighbours in a rank, and between components. */
   gaps: { rank: number; node: number; component: number }
 }
 
 export type LayeredLayout = {
-  /** Each node's top-left, with the drawing's top-left at (0, 0). */
   at: Map<string, { x: number; y: number }>
   rank: Map<string, number>
-  /** What the layout spent, per component: never more than the budget. */
   iterations: { orderSweeps: number; coordinatePasses: number }[]
 }
 
-/** One slot in a rank: a node, or a dummy that carries an edge across it. */
 type Slot = { id: string; dummy: boolean; size: number }
 
-/** Crossings between two adjacent ranks, counted pair by pair. */
 function crossingsBetween(upper: readonly string[], lower: readonly string[], down: ReadonlyMap<string, readonly string[]>): number {
   const where = new Map(lower.map((id, index) => [id, index]))
   const pairs = upper.flatMap((id, index) => (down.get(id) ?? []).map(to => [index, where.get(to)!] as const))
@@ -117,16 +92,8 @@ function crossingsBetween(upper: readonly string[], lower: readonly string[], do
   return crossings
 }
 
-/** How hard a slot pulls toward its target. A dummy's pull only counts where
- *  no node's does: a node always wins a tie with an edge passing by, and the
- *  edge takes the slack (BD-26: a parent sits over its child). */
 type Pull = { node: number; dummy: number }
 
-/** Positions for one rank, in order, as near their targets as the
- *  separations allow: least squares under order constraints, solved exactly
- *  by pooling adjacent violators. The nodes' pull is weighed first, and the
- *  dummies' only in a block that holds no node: the limit of a dummy weight
- *  that tends to zero. */
 function settle(targets: readonly number[], pulls: readonly Pull[], separations: readonly number[]): number[] {
   const offset = [0]
   for (const separation of separations) offset.push(offset[offset.length - 1]! + separation)
@@ -149,7 +116,6 @@ function settle(targets: readonly number[], pulls: readonly Pull[], separations:
   return blocks.flatMap(block => Array.from({ length: block.count }, () => mean(block))).map((y, index) => y + offset[index]!)
 }
 
-/** One component, laid out along the lane axis; centres, relative to 0. */
 function layoutComponent(component: readonly string[], edges: readonly LayerEdge[], back: ReadonlySet<number>, rank: ReadonlyMap<string, number>,
   laneSize: (id: string) => number, gap: number): { centre: Map<string, number>; iterations: LayeredLayout["iterations"][number] } {
   const inComponent = new Set(component)
@@ -162,14 +128,10 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
     down.set(from, [...(down.get(from) ?? []), to])
     up.set(to, [...(up.get(to) ?? []), from])
   }
-  /* A sweep's ranks: down from the second, or up from the one before last. */
   const sweep = (isDown: boolean) => {
     const levels = ranks.map((_, level) => level)
     return isDown ? levels.slice(1) : levels.slice(0, -1).reverse()
   }
-  /* Every edge runs down the ranks: one closing a cycle is turned round.
-     An edge across several ranks passes a dummy slot in each, so no box
-     sits in its way. */
   edges.forEach((edge, index) => {
     if (edge.from === edge.to || !inComponent.has(edge.from)) return
     const [from, to] = back.has(index) ? [edge.to, edge.from] : [edge.from, edge.to]
@@ -183,7 +145,6 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
     link(previous, to)
   })
 
-  /* Order: barycenter sweeps, down then up, keeping the best order seen. */
   let order = ranks.map(slots => slots.map(slot => slot.id))
   const total = (candidate: string[][]) => candidate.slice(1).reduce((sum, lower, index) => sum + crossingsBetween(candidate[index]!, lower, down), 0)
   let best = order, fewest = total(order), orderSweeps = 0
@@ -207,8 +168,6 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
   }
   order = best
 
-  /* Coordinates: each rank packed and centred, then passes that pull each
-     slot to the middle of its neighbours' span in the rank before. */
   const sizeOf = new Map(ranks.flat().map(slot => [slot.id, slot.size]))
   const isDummy = new Set(ranks.flat().filter(slot => slot.dummy).map(slot => slot.id))
   const separations = order.map(slots => slots.slice(1).map((id, index) => (sizeOf.get(slots[index]!)! + sizeOf.get(id)!) / 2 + gap))
@@ -224,9 +183,6 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
     for (const level of sweep(isDown)) {
       const slots = order[level]!
       const targets = slots.map(id => {
-        /* A node centres over the nodes it joins; the edges passing by
-           (dummies) only when it joins none, so a loop back does not pull
-           a parent off its child. */
         const all = neighbours.get(id) ?? []
         const real = isDummy.has(id) ? all : all.filter(other => !isDummy.has(other))
         const around = real.length > 0 ? real : all
@@ -235,10 +191,6 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
         const right = Math.max(...around.map(other => centre.get(other)! + sizeOf.get(other)! / 2))
         return (left + right) / 2
       })
-      /* A node with neighbours pulls harder than one without. A dummy pulls
-         only against other dummies, so a node sits over its child even when
-         an edge passing by aims there too; a long edge still runs straight
-         wherever no node is in its way. */
       const pulls = slots.map((id): Pull => isDummy.has(id) ? { node: 0, dummy: 1 }
         : { node: (neighbours.get(id) ?? []).length === 0 ? 0.25 : 1, dummy: 0 })
       settle(targets, pulls, separations[level]!).forEach((at, index) => centre.set(slots[index]!, at))
@@ -248,15 +200,12 @@ function layoutComponent(component: readonly string[], edges: readonly LayerEdge
   return { centre, iterations: { orderSweeps, coordinatePasses } }
 }
 
-/** The whole layout: ranks, then each component ordered and centred, the
- *  components side by side along the lanes, in source order. */
 export function layeredLayout(input: LayeredInput): LayeredLayout {
   const { ids, edges, size, vertical, reversed, gaps } = input
   const { rank, back } = rankNodes(ids, edges)
   const laneSize = (id: string) => vertical ? size(id).w : size(id).h
   const rankSize = (id: string) => vertical ? size(id).h : size(id).w
   const last = Math.max(0, ...rank.values())
-  /* Along the ranks: each rank as deep as its deepest box, its boxes centred in it. */
   const depth = Array.from({ length: last + 1 }, () => 0)
   for (const id of ids) depth[rank.get(id)!] = Math.max(depth[rank.get(id)!]!, rankSize(id))
   const start: number[] = []

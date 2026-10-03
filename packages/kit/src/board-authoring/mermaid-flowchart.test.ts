@@ -47,7 +47,6 @@ test("converts labeled branches and a cycle to editable native nodes and bound a
       ["review1:0:node:B", "review1:0:node:D", "no"],
       ["review1:0:node:D", "review1:0:node:A", undefined],
     ])
-  // Every result is plain native geometry: a later edit is independent of the source.
   const edited: Shape[] = structuredClone(shapes)
   const first = edited[0]!
   if (first.kind !== "rect") throw new Error("expected rectangle")
@@ -146,7 +145,6 @@ A[Done]
 `
   const plan = mermaidFlowchart(source, options())
   const boxes = plan.patch.ops.flatMap(op => op.op === "add" && op.shape.kind !== "arrow" && "w" in op.shape ? [op.shape] : [])
-  /* The same node IDs in different diagrams are told apart by the diagram index. */
   expect(boxes.map(box => box.id)).toEqual([
     "review1:0:node:A", "review1:0:node:B",
     "review1:1:node:A", "review1:1:node:B",
@@ -155,11 +153,9 @@ A[Done]
   const block = (index: number) => boxes.filter(box => box.id.startsWith(`review1:${index}:`))
   const bottom = (index: number) => Math.max(...block(index).map(box => box.y + box.h))
   const right = (index: number) => Math.max(...block(index).map(box => box.x + box.w))
-  /* A TD block is followed below it; an LR block is followed to its right. */
   expect(Math.min(...block(1).map(box => box.y))).toBe(bottom(0) + 120)
   expect(Math.min(...block(1).map(box => box.x))).toBe(100)
   expect(Math.min(...block(2).map(box => box.x))).toBe(right(1) + 120)
-  /* No block overlaps another, and the extent covers them all. */
   for (const box of boxes) {
     for (const other of boxes) {
       if (box.id === other.id) continue
@@ -232,16 +228,12 @@ for (const direction of ["TD", "LR"] as const) {
     }
     const loop = plan.patch.ops.find(op => op.op === "add" && op.shape.kind === "arrow")
     if (loop?.op !== "add" || loop.shape.kind !== "arrow") throw new Error("expected loop")
-    /* Half the tighter of the two gaps (56 between ranks, 48 in a rank). */
     expect(loop.shape.points![0]!.x).toBe(nodes[0]!.x + nodes[0]!.w + 24)
     expect(mermaidFlowchart(source, input)).toEqual(plan)
     expect(input.board.shapes).toEqual([obstacle])
   })
 }
 
-/* WB-07 and BD-25: the helpers measure with the boards package, not a
-   private metric, and each box is its own label's size. The audit's fixture
-   10 — one 40-character label — used to make every box 373 px wide. */
 test("each box is sized to its own label, at least 96×44, and the daemon's re-fit changes nothing", () => {
   const plan = mermaidFlowchart(`flowchart TD
   a[parse] --> b[rank]
@@ -250,18 +242,15 @@ test("each box is sized to its own label, at least 96×44, and the daemon's re-f
   const boxes = plan.patch.ops.flatMap(op => op.op === "add" && (op.shape.kind === "rect" || op.shape.kind === "ellipse" || op.shape.kind === "diamond") ? [op.shape] : [])
   expect(boxes).toHaveLength(4)
   for (const box of boxes) expect(fitBoxToText(box)).toBe(box)
-  /* Only the long label's box is wide; it wraps at the flowchart box cap. */
   expect(boxes.map(box => `${box.text} ${box.w}×${box.h}`)).toEqual([
     "parse 96×44", "rank 96×44", "supervisor swallows SIGTERM on reload 200×44", "done 96×44",
   ])
   expect(boxTextLines(boxes[2]!)).toEqual(["supervisor swallows ", "SIGTERM on reload"])
-  /* A longer label wraps at the cap, and the box grows down to hold it. */
   const long = "a".repeat(10) + " b".repeat(40)
   const wrapped = mermaidFlowchart(`flowchart TD\nA[${long}]`, options()).patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [op.shape] : [])[0]!
   expect(wrapped.w).toBe(200)
   expect(boxTextLines(wrapped).length).toBeGreaterThan(1)
   expect(fitBoxToText(wrapped)).toBe(wrapped)
-  /* A decision's middle row is narrower than its box, so it gets the room. */
   const decision = mermaidFlowchart("flowchart TD\nQ{who handles it?}", options()).patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "diamond" ? [op.shape] : [])[0]!
   expect(decision.w).toBe(Math.ceil(15 * 7 * 1.5) + 16)
 })
@@ -274,7 +263,6 @@ test("the shape limit is the board's own", () => {
     .toThrow(`destination would exceed ${BOARD_MAX_SHAPES} shapes`)
 })
 
-/* BD-31: every shape on the board takes space, not boxes alone. */
 test("an insertion at an occupied origin clears notes, file cards, ink and arrows, not boxes alone", () => {
   const obstacles: Shape[] = [
     { id: "note", kind: "text", x: 100, y: 230, text: "a note the user wrote here" },
@@ -296,7 +284,6 @@ test("an insertion at an occupied origin clears notes, file cards, ink and arrow
         expect({ box: box.id, shape: shape.id, overlaps: box.x < other.x + other.w && other.x < box.x + box.w && box.y < other.y + other.h && other.y < box.y + box.h })
           .toEqual({ box: box.id, shape: shape.id, overlaps: false })
       }
-      /* The arrow runs along y = 550 from x = -200 to 700. */
       expect({ box: box.id, onWire: box.y < wire[0]!.y && wire[0]!.y < box.y + box.h && box.x < 700 && -200 < box.x + box.w })
         .toEqual({ box: box.id, onWire: false })
     }
@@ -309,15 +296,11 @@ test("a block moved past ink lands on whole units, not on the ink's half stroke"
   for (const direction of ["TD", "LR"] as const) {
     const plan = mermaidFlowchart(`flowchart ${direction}\nA[One] --> B[Two]`, { ...options(), board })
     const boxes = plan.patch.ops.flatMap(op => op.op === "add" && "w" in op.shape ? [op.shape] : [])
-    /* Past the ink (its far edge at 260.625 or 200.625) by the gap, rounded up. */
     expect(isVertical(direction) ? boxes[0]!.y : boxes[0]!.x).toBe(isVertical(direction) ? 331 : 271)
   }
 })
 
-/* ————— BD-30: the Mermaid agents actually write ————— */
 
-/** The audit's accepted idioms (`agent-drawings/parse.ts`), each with what it
- *  draws: boxes as id:kind:label, edges as the source spells them. */
 const IDIOMS: Record<string, { source: string; boxes: string[]; edges: string[]; unsaid?: RegExp }> = {
   "graph TD": { source: "graph TD\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"] },
   "flowchart TB": { source: "flowchart TB\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"] },
@@ -358,7 +341,6 @@ test("the audit's lossless idioms draw as native shapes", () => {
     expect({ name, ...drawnAs(plan) }).toEqual({ name, boxes: idiom.boxes, edges: idiom.edges })
     if (idiom.unsaid !== undefined) expect({ name, unsaid: plan.unsaid.join("\n") }).toEqual({ name, unsaid: expect.stringMatching(idiom.unsaid) })
   }
-  /* Unsupported geometry and styling refuse with a reason. */
   expect(() => mermaidFlowchart("flowchart TD\n subgraph X\n A[a]\n end\n A --> B[b]", options())).toThrow("subgraph")
   expect(() => mermaidFlowchart("flowchart TD\n A[a] -.-> B[b]", options())).toThrow("dotted")
   expect(() => mermaidFlowchart("flowchart TD\n A[a] ==> B[b]", options())).toThrow("thick")
@@ -377,7 +359,6 @@ test("RL and BT run their ranks the other way, and TB is TD", () => {
   expect(at("BT").c.y).toBeLessThan(at("BT").a.y)
   expect(at("LR").c.x).toBeGreaterThan(at("LR").a.x)
   expect(at("TB")).toEqual(at("TD"))
-  /* The extent starts at the origin whichever way the ranks run. */
   expect(mermaidFlowchart("flowchart BT\n A[a] --> B[b]", options()).extent).toMatchObject({ x: 100, y: 200 })
 })
 
@@ -440,16 +421,13 @@ test("node IDs run to 64 characters with hyphens; the shape ID they make must st
   expect(drawnAs(mermaidFlowchart(`flowchart TD\n ${forty}[x]`, { ...options(), namespace: "n" })).boxes).toEqual([`${forty}:rect:x`])
 })
 
-/* ————— BD-24: every source starts on the first rank ————— */
 
 type Placed = { id: string; x: number; y: number; w: number; h: number; text?: string }
 const boxesOf = (source: string): Map<string, Placed> => new Map(mermaidFlowchart(source, { ...options(), namespace: "f" }).patch.ops
   .flatMap(op => op.op === "add" && "w" in op.shape && op.shape.kind !== "file" ? [[String(op.shape.id).split(":node:")[1]!, op.shape as Placed]] : []))
-/** Each box's rank, read off the drawing: its place among the distinct rows (TD) or columns (LR). */
 const drawnRanks = (source: string, axis: "y" | "x" = "y"): Record<string, number> => {
   const boxes = boxesOf(source)
   const centre = (box: Placed) => axis === "y" ? box.y + box.h / 2 : box.x + box.w / 2
-  /* A rank's boxes are centred on one line, to the pixel. */
   const centres = [...boxes.values()].map(centre).sort((a, b) => a - b)
   const rows = centres.filter((at, index) => index === 0 || at - centres[index - 1]! > 1)
   return Object.fromEntries([...boxes].map(([id, box]) => [id, rows.filter(row => row <= centre(box) + 1).length - 1]))
@@ -464,7 +442,6 @@ const SIGTERM = `flowchart TD
 
 test("the SIGTERM example puts both claims on rank 0 and the question on rank 1", () => {
   expect(drawnRanks(SIGTERM)).toEqual({ tests: 0, why: 1, logs: 0, sup: 2, fix: 3, ok: 4 })
-  /* Across, the same: an LR drawing reads left to right from both claims. */
   expect(drawnRanks(SIGTERM.replace("TD", "LR"), "x")).toEqual({ tests: 0, why: 1, logs: 0, sup: 2, fix: 3, ok: 4 })
 })
 
@@ -482,7 +459,6 @@ test("a join sits below all of its parents (fixture 09, and a join a shortcut re
   e --> ship`)
   const ship = fanout.get("ship")!
   for (const parent of ["a", "b", "c", "d", "e"]) expect({ parent, above: fanout.get(parent)!.y + fanout.get(parent)!.h < ship.y }).toEqual({ parent, above: true })
-  /* A breadth-first rank put "done" beside "review", one step from the start. */
   const shortcut = boxesOf("flowchart TD\n start[start] --> review[review] --> merge[merge] --> done[done]\n start --> done")
   expect(shortcut.get("done")!.y).toBeGreaterThan(shortcut.get("merge")!.y + shortcut.get("merge")!.h)
 })
@@ -499,14 +475,11 @@ test("a disconnected component is laid out as its own block beside the first", (
   const boxes = boxesOf("flowchart TD\n a[a] --> b[b]\n x[x] --> y[y]\n a --> c[c]")
   const first = ["a", "b", "c"].map(id => boxes.get(id)!)
   const second = ["x", "y"].map(id => boxes.get(id)!)
-  /* The second block starts right of everything in the first, on rank 0. */
   expect(Math.min(...second.map(box => box.x))).toBeGreaterThan(Math.max(...first.map(box => box.x + box.w)))
   expect(boxes.get("x")!.y).toBe(boxes.get("a")!.y)
 })
 
-/* ————— BD-26: parents centred over their children, crossings reduced ————— */
 
-/** A source drawn on an empty board by the daemon's own patch law, then scored. */
 const drawnAndScored = (source: string) => {
   const plan = mermaidFlowchart(source, { ...options(), board: { revision: 0, shapes: [] } })
   const board = applyBoardPatch(undefined, "b", plan.patch.ops, () => true, { create: true })!.b!
@@ -540,11 +513,6 @@ const FANOUT_JOIN = `flowchart TD
   e --> ship`
 
 test("fixture 05 draws no crossing", () => {
-  /* BD-26 asks for at most 1. That bound cannot tell the layout from the
-     router: the base's grid placer with this branch's crossing cost (80)
-     already draws 1, and this layout with the base's cost (40) draws 3,
-     sending "agent programs" → "tend daemon" through the middle. Both
-     together draw 0, so 0 is what this layout's share is held to. */
   expect(drawnAndScored(ARCHITECTURE_TD).crossings).toBe(0)
 })
 
@@ -555,7 +523,6 @@ test("fixture 09's root sits centred over its fan, and the join centred under it
   const centre = (box: Placed) => box.x + box.w / 2
   expect(Math.abs(centre(boxes.get("plan")!) - span)).toBeLessThanOrEqual(1)
   expect(Math.abs(centre(boxes.get("ship")!) - span)).toBeLessThanOrEqual(1)
-  /* The fan is one row, left to right in source order. */
   expect(fan.map(box => box.text)).toEqual([...fan].sort((p, q) => p.x - q.x).map(box => box.text))
 })
 
@@ -578,8 +545,6 @@ const WORKER_LIFECYCLE = `flowchart TD
   retire --> done(done)`
 
 test("a parent with one child sits on its axis, though a loop back passes beside them (fixtures 05 and 13)", () => {
-  /* Loops back to "run agent" and "tend daemon" pass the ranks between as
-     dummies aiming where the spine does; the spine still runs straight. */
   const offAxis = (source: string, pairs: [string, string][]) => {
     const boxes = boxesOf(source)
     const centre = (id: string) => boxes.get(id)!.x + boxes.get(id)!.w / 2
@@ -587,17 +552,12 @@ test("a parent with one child sits on its axis, though a loop back passes beside
   }
   const lifecycle: [string, string][] = [["spawn", "brief"], ["brief", "clone"], ["clone", "run"], ["test", "green"],
     ["pr", "review"], ["review", "ok"], ["land", "retire"], ["retire", "done"]]
-  /* To the pixel: a box's odd width leaves its centre on a half. */
   const onAxis = (rows: { parent: string; child: string; dx: number }[]) => rows.map(row => ({ ...row, dx: Math.abs(row.dx) <= 0.5 ? 0 : row.dx }))
   expect(onAxis(offAxis(WORKER_LIFECYCLE, lifecycle))).toEqual(lifecycle.map(([parent, child]) => ({ parent, child, dx: 0 })))
   expect(onAxis(offAxis(ARCHITECTURE_TD, [["zellij", "agents"]]))).toEqual([{ parent: "zellij", child: "agents", dx: 0 }])
 })
 
 test("no edge is routed through a box (fixture 05, and an edge that skips ranks)", () => {
-  /* A guard, not the dummy slots' proof: the router steers round boxes on
-     its own, so this held before the layered layout too. What the slots
-     change is order and room; "a long edge is ordered like any other"
-     (layered-layout.test.ts) fails without them. */
   const score = drawnAndScored("flowchart TD\n start[start] --> review[review] --> merge[merge] --> done[done]\n start --> done\n review --> side[side]")
   expect(score.through).toBe(0)
   expect(drawnAndScored(ARCHITECTURE_TD).through).toBe(0)

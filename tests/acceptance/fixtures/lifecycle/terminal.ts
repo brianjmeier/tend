@@ -1,6 +1,5 @@
 import type { Terminal } from "tend"
 
-/** Process transport: execute the launch as declared, with no command rewriting. */
 export const processTerminal = (): Terminal => {
   const children = new Map<string, ReturnType<typeof Bun.spawn>>()
   const kill = async (id: string) => {

@@ -1,12 +1,3 @@
-/**
- * The ratchet (h9, slice 6): ONE stylesheet, and nothing in it a screen
- * composes. `styles.css` (3685 lines of component classes) and
- * `chat/chat.css` (1152) are gone; every screen is utilities on the tokens
- * (h1 kit-first). This test keeps them gone: no other .css under ui/src, and
- * design-system.css holds only the layers, Tailwind's two imports, the
- * faces, the tokens, the voices, the width variants, the dark swap and the
- * document's base resets — never a `.class { … }` of its own.
- */
 
 import { describe, expect, test } from "bun:test"
 import { readdirSync, statSync } from "node:fs"
@@ -27,7 +18,6 @@ const cssFilesUnder = (directory: string): string[] =>
     return name.endsWith(".css") ? [path.slice(root.length)] : []
   })
 
-/** The top-level statements of the sheet: at-rules by name, rules by selector. */
 const topLevel = (css: string): readonly string[] => {
   const text = css.replaceAll(/\/\*[\s\S]*?\*\//g, "")
   const statements: string[] = []
@@ -74,7 +64,6 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
     expect(statements.length).toBeGreaterThan(20)
     const strays = statements.filter((statement) => !allowed.some((pattern) => pattern.test(statement)))
     expect(strays).toEqual([])
-    /* Exactly the two Tailwind imports, once each. */
     expect(statements.filter((statement) => statement.startsWith("@import")).sort()).toEqual([
       '@import "tailwindcss/theme.css" layer(theme)',
       '@import "tailwindcss/utilities.css" layer(utilities)',
@@ -93,8 +82,6 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
   test("the width variants and the dark variant weigh (0,3,0) through :is(), never :where() (ledger 241)", () => {
     const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? []
     expect(variants).toHaveLength(4)
-    /* `dark:` reads the appearance mark the token swap reads (PR design
-       ruling 27), never the OS's prefers-color-scheme. */
     expect(variants).toContain('@custom-variant dark (&:is(:root[data-appearance="dark"] *));')
     for (const variant of variants) {
       expect(variant).toContain(":is(")
@@ -146,18 +133,11 @@ test("secondary text remains readable on every solid application surface in both
   }
 })
 
-/* BD-58: an arrow's head and dash are drawn in the shape's colour, and a
-   hollow head is filled with the paper. Every board colour must read as a
-   graphic on the sheet's paper in both appearances (WCAG 1.4.11, 3:1), or a
-   head drawn in it would vanish — and the paper the canvas fills a hollow
-   head with is the surface the boxes stand on. */
 const boardBlockOf = (selector: string): string => {
   const start = stylesheet.indexOf(`${selector} {`)
   return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
 }
 const BOARD_APPEARANCES = [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const
-/* A token as the selector's element resolves it: its own declaration or the
-   theme's, following an alias to another token. */
 const valueIn = (selector: string, name: string): string | undefined => {
   const declared = (block: string) => boardBlockOf(block).match(new RegExp(`--color-${name}: ([^;\\n]+);`))?.[1]
   const value = declared(selector) ?? declared("@theme")
@@ -177,9 +157,7 @@ test("every board colour reads on the board's paper in both appearances, and the
       expect(contrastRatio(hexIn(selector, `board-${colour}`), paper), `${appearance}: ${colour} on the paper`).toBeGreaterThanOrEqual(3)
     }
   }
-  /* The one paper token the board names is the surface. */
   expect(stylesheet).toContain("--color-board-paper: var(--color-surface);")
-  /* The agent's presence label is text in the presence colour on the surface. */
   for (const [appearance, selector] of BOARD_APPEARANCES) {
     expect(contrastRatio(hexIn(selector, "board-presence"), hexIn(selector, "surface")), `${appearance}: the presence label`).toBeGreaterThanOrEqual(4.5)
   }
@@ -202,10 +180,6 @@ test("a washed box's words read on its own wash, and its ink outline on every wa
   }
 })
 
-/* BD-40: a board colour carries a meaning, so no two may be mistaken for
-   each other, and the selection and the agent's presence are told from
-   every one of them and from each other. Distance is
-   CIE76 ΔE*ab in CIELAB (D65). */
 const labOf = (hex: string): readonly [number, number, number] => {
   const [r, g, b] = [1, 3, 5].map((offset) => {
     const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
@@ -246,13 +220,6 @@ test("the stylesheet's board colours are the board palette the agent's image dra
   expect(hexIn("@theme", "board-selection")).toBe(BOARD_SELECTION)
 })
 
-/* BD-53: a Mermaid diagram wears the sheet's tokens. Ink must read on every
-   fill it is painted over, and each scale's label on its slice, in both
-   appearances — from the stylesheet's own values, and from the reference
-   the theme falls back to when a screen cannot read them. This covers the
-   variables Mermaid honours; a sankey paints from d3's own scale and reads
-   none of them (see `board-diagram-theme.ts`), so nothing here speaks for
-   its colours. */
 test("the diagram theme keeps AA contrast on every fill and every scale in both appearances", () => {
   const tokensOf = (selector: string): DiagramTokens => {
     const tokens: Record<string, string> = {}
@@ -265,8 +232,6 @@ test("the diagram theme keeps AA contrast on every fill and every scale in both 
   for (const [appearance, selector] of BOARD_APPEARANCES) {
     const fromSheet = diagramThemeOf(tokensOf(selector), appearance)
     const fromReference = diagramThemeOf({}, appearance)
-    /* The reference the theme falls back to is the stylesheet's, so a token
-       edit that leaves the fallback behind fails here. */
     expect(fromReference.themeVariables.cScale3, `${appearance} brick`).toBe(fromSheet.themeVariables.cScale3)
     for (const theme of [fromSheet, fromReference]) {
       const { themeVariables: v } = theme

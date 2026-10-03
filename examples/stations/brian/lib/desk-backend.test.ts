@@ -1,15 +1,4 @@
 import { stationIoFixture } from "../testing/station-io";
-/**
- * The shared pairing backend over an owner's `rootFor` (docs/pairing-on-
- * workers.md): each session reads its own root; a session with no root
- * here, one on another machine, one off the board and a root that is not
- * the session's are refused with their own words; a save at a stale
- * revision is a conflict that overwrites nothing; a reveal is the caller's
- * own session's cue and nobody else's; completion is on or off per root as
- * the proofs stack. The disk is real (a temp root per session) where the
- * helper's file ABI is verified — Darwin arm64 and Linux x64 — and skipped
- * elsewhere, the way the shipped backend test does.
- */
 
 import { afterEach, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
@@ -35,8 +24,6 @@ const tempRoot = (prefix: string): string => {
   return root
 }
 
-/** Two Workers on the board, each with a clone of its own; one dragged in
- *  from elsewhere (foreign); one still provisioning (no root yet). */
 const fixture = () => {
   const roots: Record<string, DeskRoot> = {
     one: { name: "worker:one", label: "monorepo · main", absolutePath: tempRoot("pair-one-") },
@@ -78,10 +65,8 @@ nativeTest("a session with no root here, a foreign one, one off the board and on
   await expect(backend.list({ sessionId: "pending", root: "worker:pending", path: "" }, ctx)).rejects.toThrow(NO_WORKSPACE)
   await expect(backend.read(file("foreign"), ctx)).rejects.toThrow("foreign workspace")
   await expect(backend.read(file("missing"), ctx)).rejects.toThrow("not on this station’s board")
-  /* The wire's machine must be the session's, and the session's must be the station's. */
   await expect(backend.read({ ...file("one"), machine: "elsewhere" }, ctx)).rejects.toThrow("machine")
   await expect(backend.read(file("one"), { ...ctx, sessions: ctx.sessions.map((session) => ({ ...session, machine: "brian@dev.internal" })) })).rejects.toThrow("does not match this station’s machine (local)")
-  /* A station declared on the devbox reads the devbox's sessions, not a local one's. */
   const remote = fixture()
   remote.ctx.machine = "brian@dev.internal"
   await expect(remote.backend.read(remote.file("one"), remote.ctx)).rejects.toThrow("does not match this station’s machine (brian@dev.internal)")
@@ -113,7 +98,6 @@ nativeTest("a save at the expected revision lands; at a stale one it is a confli
 nativeTest("a reveal is the caller's own session's cue: the user is refused, an agent cues itself whatever it names, its own root is the default, and the cue leaves with the session", async () => {
   const { backend, ctx, agent, cued, roots, file } = fixture()
   await expect(backend.reveal({ path: "a.ts" }, ctx)).rejects.toThrow("agent")
-  /* The cue lands on the caller, never on a session the input might name. */
   const one = await backend.reveal({ path: "a.ts", note: "look here", startLine: 1, startColumn: 0, endLine: 1, endColumn: 3 }, agent("one"))
   expect(one).toEqual({
     kind: "file-cue",
@@ -134,16 +118,12 @@ nativeTest("a reveal is the caller's own session's cue: the user is refused, an 
   const standing = backend.reveals(ctx.sessions)
   expect(standing.one).toMatchObject({ root: "worker:one", path: "a.ts", by: "agent", note: "look here", range: { start: { line: 1, column: 0 }, end: { line: 1, column: 3 } } } satisfies Partial<DeskReveal>)
   expect(standing.two).toBeUndefined()
-  /* Another session's root is not the caller's. */
   await expect(backend.reveal({ root: "worker:two", path: "a.ts" }, agent("one"))).rejects.toThrow("not this session’s")
-  /* A session with no root cannot cue; a foreign one is refused in its own words. */
   await expect(backend.reveal({ path: "a.ts" }, agent("pending"))).rejects.toThrow(NO_WORKSPACE)
   await expect(backend.reveal({ path: "a.ts" }, agent("foreign"))).rejects.toThrow("foreign workspace")
-  /* A new cue is new even for the same path; a range the file lacks is refused. */
   const two = await backend.reveal({ path: "a.ts" }, agent("one"))
   expect(two.at > one.at).toBe(true)
   await expect(backend.reveal({ path: "a.ts", startLine: 9, startColumn: 0, endLine: 9, endColumn: 1 }, agent("one"))).rejects.toThrow()
-  /* The cue is pruned once its session has left the board. */
   expect(Object.keys(backend.reveals(ctx.sessions.filter((session) => session.id !== "one")))).toEqual([])
 })
 
@@ -178,7 +158,7 @@ nativeTest("a reveal resolves its default root once and reports the admitted can
   expect(receipt.observedRevision).not.toBe(receipt.revision)
 
   const explicit = await backend.reveal({ root: "alternate", path: "a.ts" }, ctx)
-  expect(rootCalls).toBe(3) // one default reveal, the ordinary verification read, one explicit reveal
+  expect(rootCalls).toBe(3)
   expect(explicit.target).toEqual({ machine: "brian@dev.internal", root: "alternate", rootPath: alternatePath, path: "a.ts" })
 })
 
@@ -217,31 +197,20 @@ nativeTest("invalid reveal inputs and a failed cue callback produce no successfu
   await expect(failed.reveal({ path: "a.ts" }, agent("one"))).rejects.toThrow("redraw failed")
 })
 
-/* DK-12: Tend watches no filesystem — the desk polls git only while its
-   file region is looking — so an agent saying it moved its own tree is the
-   sure way the desk hears. It reads nothing and changes nothing — the value
-   moving IS the message. */
 nativeTest("only an agent says its own tree moved, and the value always moves so two in one millisecond still differ", async () => {
   const { backend, ctx, agent, cued } = fixture()
   await expect(backend.moved(ctx)).rejects.toThrow("agent")
   const one = await backend.moved(agent("one"))
   expect(one.sessionId).toBe("one")
-  /* The owner is told to redraw, exactly as a cue tells it. */
   expect(cued).toEqual([["one", "two", "foreign", "pending"]])
   expect(backend.treesMoved(ctx.sessions).one).toBe(one.at)
   expect(backend.treesMoved(ctx.sessions).two).toBeUndefined()
 
-  /* A second move is a different value even inside the same millisecond —
-     the desk compares with the last it saw, so an equal one would be
-     silent and the folders would never be asked for again. */
   const two = await backend.moved(agent("one"))
   expect(two.at > one.at).toBe(true)
 
-  /* A workspace is not needed to say a tree moved: a Worker still being
-     provisioned may check something out before its root is drawn. */
   await expect(backend.moved(agent("pending"))).resolves.toMatchObject({ sessionId: "pending" })
 
-  /* It leaves with its session, like a cue. */
   expect(Object.keys(backend.treesMoved(ctx.sessions.filter((session) => session.id !== "one")))).not.toContain("one")
 })
 
@@ -262,12 +231,10 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
   if (isProvenProcessGroupPlatform()) {
     expect(configured.filesEntry(root).lsp).toEqual({ kind: "on" })
   } else {
-    /* Linux x64 today: the files are served, completion refuses with the helper's own reason. */
     expect(configured.filesEntry(root).lsp).toEqual({ kind: "off", reason: UNPROVEN_PROCESS_GROUP })
     await expect(configured.complete(input, ctx)).rejects.toThrow(UNPROVEN_PROCESS_GROUP)
     expect((await configured.read(input, ctx)).text).toBe("const a = 1\n")
   }
-  /* A configuration that does not name the root is not served for it. */
   const misnamed = createDeskBackend(tend, { runtime: stationIoFixture().io, commands: stationIoFixture().io.commands(tend), rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
   expect(misnamed.filesEntry(root).lsp.kind).toBe("off")
 })
@@ -289,8 +256,6 @@ test("all file actions refuse a historical foreign session before resolving its 
   await expect(backend.list(file, { ...ctx, machine: undefined } as unknown as ActionProps)).rejects.toThrow("execution machine is unavailable")
 })
 
-/** A runner that spawns for real — git in a temp repository — under the
- *  same authority the backend's other actions stand on. */
 const spawning = {
   run: async (argv: readonly string[], options?: { cwd?: string }) => {
     const child = Bun.spawn([...argv], { cwd: options?.cwd, stdout: "pipe", stderr: "pipe" })
@@ -325,16 +290,12 @@ nativeTest("status answers git's branch, head and changes for the session's own 
     ],
   })
   expect((dirty as { fingerprint: string }).fingerprint).not.toBe((clean as { fingerprint: string }).fingerprint)
-  /* A file already changed, written again, leaves git's list as it was:
-     the fingerprint still moves, or an open editor never reads the agent's
-     next edit. */
   writeFileSync(join(one, "a.ts"), "edited again\n")
   const again = await backend.status({ sessionId: "one", root: "worker:one" }, ctx)
   expect((again as { fingerprint: string }).fingerprint).not.toBe((dirty as { fingerprint: string }).fingerprint)
   expect((await backend.status({ sessionId: "one", root: "worker:one" }, ctx) as { fingerprint: string }).fingerprint).toBe((again as { fingerprint: string }).fingerprint)
   git(one, "checkout", "-q", "-b", "feat/x")
   expect(await backend.status({ sessionId: "one", root: "worker:one" }, ctx)).toMatchObject({ kind: "git", branch: "feat/x" })
-  /* Two's root was never `git init`ed. */
   expect(await backend.status({ sessionId: "two", root: "worker:two" }, ctx)).toEqual({ kind: "none", reason: "Not a git repository." })
   await expect(backend.status({ sessionId: "one", root: "worker:two" }, ctx)).rejects.toThrow("not this session’s")
   await expect(backend.status({ sessionId: "pending", root: "worker:pending" }, ctx)).rejects.toThrow(NO_WORKSPACE)
@@ -361,8 +322,6 @@ nativeTest("index lists typed files and folders from the held root, including ig
   expect(oneIndex.rows).toContainEqual({ path: "lib/deep", kind: "directory" })
   expect(oneIndex.rows.some((row) => row.path === ".git" || row.path.startsWith(".git/"))).toBe(false)
   expect(oneIndex.partialReasons).toEqual([])
-  /* Two's root is no repository; the same root-bound lister finds ignored
-     and empty directories as well as files. */
   const two = roots.two!.absolutePath
   mkdirSync(join(two, "src", "x"), { recursive: true })
   mkdirSync(join(two, "node_modules"), { recursive: true })
@@ -407,7 +366,6 @@ darwinTest("symbols asks the language server across the workspace — opening th
       truncated: false,
     })
     expect(readFileSync(events, "utf8").split("\n").filter(Boolean)).toEqual([`open file://${one}/lib/scope.ts v0`, "symbol scope"])
-    /* A second ask opens nothing more: the server already holds a file. */
     await backend.symbols({ sessionId: "one", root: "worker:one", query: "Scope", anchorPath: "lib/scope.ts" }, ctx)
     expect(readFileSync(events, "utf8").split("\n").filter(Boolean)).toEqual([`open file://${one}/lib/scope.ts v0`, "symbol scope", "symbol Scope"])
     await expect(backend.symbols({ sessionId: "one", root: "worker:one", query: "" }, ctx)).rejects.toThrow("Invalid symbol query")
@@ -446,7 +404,6 @@ nativeTest("grep finds the lines holding the words — git's grep over tracked a
   })
   expect((await backend.grep({ sessionId: "one", root: "worker:one", query: "Scope" }, ctx)).hits.map((hit) => hit.path)).toEqual(["lib/new.ts"])
   expect(await backend.grep({ sessionId: "one", root: "worker:one", query: "nowhere-at-all" }, ctx)).toEqual({ hits: [], truncated: false })
-  /* Two's root is no repository. */
   const two = roots.two!.absolutePath
   mkdirSync(join(two, "src"), { recursive: true })
   writeFileSync(join(two, "src", "b.ts"), "let Two = 2\n")

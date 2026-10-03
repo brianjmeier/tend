@@ -60,7 +60,6 @@ const readSkill = async (stateDir: string, name: string, expected?: string): Pro
   } finally { await file.close() }
 }
 
-/** A conversation's skills may not take its program's names or exceed the shared budget. */
 export const conversationSkillsOf = (skills: Skills, program: Skills | undefined): Skills => {
   const valid = validSkills(skills)
   const own = validSkills(program ?? {})
@@ -94,13 +93,9 @@ const writePreparedSkills = async (stateDir: string, skills: Skills | undefined,
   return Object.freeze(manifest)
 }
 
-/** A pinned file is never replaced, even when the current declaration differs. */
 export const writeSkills = (stateDir: string, skills: Skills | undefined): Promise<SkillManifest> =>
   writePreparedSkills(stateDir, skills, false)
 
-/** Earlier name arrays are read securely and pinned to their existing bytes once.
- * An absent value is a legacy empty set; only the program's absent run pin
- * admits newly declared defaults, through prepareReviveSkills. */
 export const readPinnedSkills = async (stateDir: string, stored: StoredSkills | undefined): Promise<{ sources: Skills; manifest: SkillManifest }> => {
   const valid = validStoredSkills(stored ?? {})
   const entries = Array.isArray(valid) ? valid.map(name => [name, undefined] as const) : Object.entries(valid)
@@ -114,8 +109,6 @@ export const readPinnedSkills = async (stateDir: string, stored: StoredSkills | 
   return { sources: Object.freeze(sources), manifest: Object.freeze(manifest) }
 }
 
-/** Verify both pins and any legacy carried names before writing current program
- * defaults. A new empty pin stays empty; only an absent old run takes defaults. */
 export const prepareReviveSkills = async (
   stateDir: string,
   programPin: StoredSkills | undefined,
@@ -133,7 +126,6 @@ export const prepareReviveSkills = async (
   }
 }
 
-/** LaunchSkills remains a root and ordered names; the adapter keeps sources out of the command. */
 export const launchSkillsOf = (stateDir: string, program: StoredSkills | undefined, conversation: StoredSkills | undefined): LaunchSkills | undefined => {
   const names = combinedSkillNames(program ?? {}, conversation ?? {})
   return names.length === 0 ? undefined : { root: join(stateDir, SKILLS_FOLDER), names }

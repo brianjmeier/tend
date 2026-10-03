@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
-# Start a Tend daemon from the checkout with fully isolated state.
-# Usage: TEND_RUN=<dir> TEND_REPO=<checkout> start-daemon.sh
-# Writes the daemon pid to $TEND_RUN/daemon.pid; log is $TEND_RUN/state/daemon.log.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 : "${TEND_RUN:?set TEND_RUN}"
 : "${TEND_REPO:?set TEND_REPO}"
 BUN="${BUN:-/root/.bun142/bin/bun}"
-SOCK="$TEND_RUN/state/tend.sock"       # state directory = dirname(socket)
+SOCK="$TEND_RUN/state/tend.sock"
 CTX="$TEND_RUN/home/.config/tend/contexts"
 NATIVE="$TEND_RUN/bundle/native"
-# SSH devbox provisioning ships these; build them with `bun run build:sidecar`
-# (see runbook). Without them the ssh(...) path cannot provision; local works.
 ART="$TEND_REPO/native/tend-shell/binaries"
 LRT="${TEND_LINUX_RUNTIME:-$ART/tend-bun-linux-x64.gz}"
 LDB="${TEND_LINUX_BUNDLE:-$ART/tend-daemon-linux-x64.mjs}"
@@ -19,13 +14,6 @@ LAD="${TEND_LINUX_DESCRIPTOR:-$ART/tend-linux-x64.artifact.json}"
 mkdir -p "$TEND_RUN/state" "$TEND_RUN/home" "$TEND_RUN/xdg/state" "$TEND_RUN/xdg/cache" "$TEND_RUN/xdg/data"
 chmod 700 "$TEND_RUN/state"
 cd "$TEND_REPO"
-# Egress in this container goes through the agent proxy: pass its variables
-# (and the CA bundle) through for anything a session reaches out to. Do NOT
-# pass the proxy's GIT_CONFIG_* ssh->https rewrite: Workers verifies a managed
-# clone with `git remote get-url origin`, which the rewrite changes ("The
-# managed checkout has the wrong origin."). Managed clones of
-# git@github.com:<owner>/<name>.git are answered offline from local bare
-# repositories under $TEND_RUN/git-mirrors by $TEND_RUN/bin/git-ssh-mirror.
 PASS=()
 for v in HTTPS_PROXY https_proxy HTTP_PROXY http_proxy NO_PROXY no_proxy GIT_SSL_CAINFO SSL_CERT_FILE NODE_EXTRA_CA_CERTS; do
   [ -n "${!v:-}" ] && PASS+=("$v=${!v}")

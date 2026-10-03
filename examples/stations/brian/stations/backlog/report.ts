@@ -1,4 +1,3 @@
-// report.ts — what a spec worker or a builder files as its last word, and the one schema it files it through: spec{body, land, why} · done{summary, pr?, why} · ready{summary, branch, why} · nothing{reason} · failed{reason} · unclear{questions}. A missing field is refused by name. Imports memory (a type). No Tend import: the schema is a plain declaration.
 
 import type { Report } from "./memory"
 

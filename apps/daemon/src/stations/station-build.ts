@@ -1,26 +1,4 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
-/**
- * How a station directory's source becomes a running module (§6).
- *
- * A station is bundled, not resolved: `tend` (and `tend/terminals`, when it
- * ships) are not packages on disk — the plugin below synthesizes each one as
- * re-exports off a `globalThis` symbol the daemon set to its own module
- * namespace. The bundle therefore shares the daemon's actual SDK — one
- * `defineStation`, one `local`, the same function identities — whether the
- * daemon runs from source or as the compiled sidecar binary. No install
- * step exists; the import works because the daemon is standing there.
- * (Salvaged from the archive's station-module.ts, trimmed: the archive also
- * injected `effect` into the authoring surface, and the plan ended that —
- * authors write plain async TypeScript.)
- *
- * Anything else a station imports resolves as Bun resolves: relative files
- * bundle in, and a `node_modules` the author placed in their directory is
- * theirs to use. An import that resolves nowhere fails the build with Bun's
- * own sentence naming the file and the specifier.
- *
- * Failing to *build* and failing to *run the top level* are different jobs
- * for whoever has to fix it, so the two errors wear different headings.
- */
 
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
@@ -45,18 +23,10 @@ const TEND_TERMINALS_SYMBOL_KEY = "tend.terminals"
 Reflect.set(globalThis, Symbol.for(TEND_TERMINALS_SYMBOL_KEY), tendTerminals)
 const TEND_AGENTS_SYMBOL_KEY = "tend.agents"
 Reflect.set(globalThis, Symbol.for(TEND_AGENTS_SYMBOL_KEY), tendAgents)
-/* The kit's controller half (ST-08): board authoring and the notice bounds a
-   presenter keeps to, the same values a view gets from the whole kit. A view
-   piece is not here, so naming one from a controller fails the build with
-   Bun's sentence naming it. */
 const kitController = { ...kitBoardAuthoring, NOTICE_HEADLINE_MAX, NOTICES_MAX }
 const TEND_KIT_SYMBOL_KEY = "tend.kit.controller"
 Reflect.set(globalThis, Symbol.for(TEND_KIT_SYMBOL_KEY), kitController)
 
-/**
- * A module of re-exports read off the daemon's own namespace — the names a
- * station may import ARE the names the module exports, one list read twice.
- */
 const runtimeModuleSource = (
   symbolKey: string,
   runtime: Readonly<Record<string, unknown>>,
@@ -80,18 +50,12 @@ const builtinModules = new Map([
     STATION_CONTROLLER_KIT_SPECIFIER,
     runtimeModuleSource(TEND_KIT_SYMBOL_KEY, kitController),
   ],
-  /* Claimed so discovery's externalization and this build agree on the
-     SDK's doors — and refused at load, so a station that imports its own
-     test kit hears why at activation instead of shipping it. */
   [
     "tend/testing",
     `throw new Error("tend/testing serves your tests — a running station must not import it.")`,
   ],
 ])
 
-/** The `tend/settings` module a build injects: the station's settings.json
- *  parsed, or `{}` when there is none. A file that does not parse refuses the
- *  build with the sentence evaluation refuses the same file with. */
 export const settingsModuleSource = (
   text: string | undefined,
   name: string,
@@ -123,15 +87,9 @@ const builtinModulePluginFor = (settingsSource: string): Bun.BunPlugin => {
   return {
     name: "tend-builtin-modules",
     setup(build) {
-      /* Claim only the specifiers the table actually holds — an unknown
-         `tend/...` import falls through to ordinary resolution and fails
-         with Bun's own sentence naming it. */
       build.onResolve({ filter: /^tend(\/.+)?$/ }, ({ path }) =>
         modules.has(path) ? { namespace: "tend-builtin", path } : undefined,
       )
-      /* The one served module installed as REAL source (tend/testing) could
-         otherwise be reached around the fence by its installed path — the
-         refusal covers the file, not just the name. */
       build.onResolve(
         { filter: /types\/modules\/packages\/tend\/src\/testing(\.ts)?$/ },
         () => ({ namespace: "tend-builtin", path: "tend/testing" }),
@@ -165,7 +123,6 @@ const failureMessagesOf = (reason: unknown): readonly unknown[] => {
   return reason === undefined || reason === null ? [] : [reason]
 }
 
-/** One sentence out of whatever was thrown, under a heading naming the step. */
 const describeFailure = (heading: string, reason: unknown): string => {
   const messages = failureMessagesOf(reason)
     .map((message) => messageTextOf(message).trim())
@@ -177,31 +134,15 @@ const STATION_EVALUATION_TIMEOUT_MS = 30_000
 const STATION_EVALUATION_TIMEOUT_MESSAGE =
   "The station did not finish loading within 30 seconds."
 
-/**
- * Build one station entry into the state directory and evaluate it. Fresh
- * evaluation — an activation means the top level runs — is owed to
- * `loadStationBundle`'s per-evaluation import URL; the counter-named build
- * file only keeps concurrent builds off each other's paths. The same bytes
- * remain available to hosting only after that evaluation accepts them.
- */
 export type StationBundle = {
-  /** The validated value the bundle's top level exported. */
   config: tendSdk.StationConfig
-  /** The exact controller source that activation evaluated. */
   source: Uint8Array
 }
 
 let evaluationCounter = 0
 
-/**
- * Evaluate one already-built controller bundle without rebuilding it. The
- * import URL is uniqued per evaluation for the same reason builds get a
- * fresh file: a pin lives at a stable path, and the module cache would
- * otherwise hand back the code from before that path was rewritten.
- */
 export const loadStationBundle = async (options: {
   bundlePath: string
-  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
   timers?: Timers
 }): Promise<tendSdk.StationConfig> => {
   let module: { default?: unknown }
@@ -227,8 +168,6 @@ export const loadStationBundle = async (options: {
       "The station file must default-export a defineStation({...}) value.",
     )
   }
-  /* Re-validating through defineStation itself: the same gate the author's
-     own call went through, applied to whatever was actually exported. */
   try {
     return tendSdk.defineStation(module.default as tendSdk.StationConfig)
   } catch (error) {
@@ -238,12 +177,6 @@ export const loadStationBundle = async (options: {
   }
 }
 
-/** Build one station entry to bytes — no file, no evaluation. This is the
- *  half that runs in the disposable worker: Bun's build graph retains
- *  native memory after every call, and process lifetime is the only
- *  reliable release boundary (the same law that moved discovery out of
- *  the daemon). The bytes come back; the daemon writes and evaluates them
- *  against its own SDK namespace. */
 export const buildStationSourceInProcess = async (
   entryPath: string,
   captured?: {
@@ -282,19 +215,12 @@ export const buildStationSourceInProcess = async (
   return new Uint8Array(await output.arrayBuffer())
 }
 
-/** Build one station entry in the disposable worker, then evaluate it
- *  here — evaluation stays in the daemon on purpose: the bundle's
- *  `defineStation` must BE the daemon's (one SDK, one function identity,
- *  via the globalThis symbol registry both sides share), and an
- *  activation means the top level runs where the activation lives. */
 export const buildStationBundle = async (options: {
   readonly runtime: DaemonRuntime
   entryPath: string
   directoryName: string
   stateDirectory: string
-  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
   timers?: Timers
-  /** Who compiles the entry: the disposable Bun child unless one is handed in. */
   worker?: StationDiscoveryWorker
 }): Promise<StationBundle> => {
   const buildsDirectory = join(options.stateDirectory, "station-builds")
@@ -316,12 +242,6 @@ export const buildStationBundle = async (options: {
     Buffer.from((answer as { source: string }).source, "base64"),
   )
 
-  /* Each bundle evaluates from a directory of its own. Bun's resolver keeps
-     a per-directory entry cache that an async write does not refresh: once
-     a bundle has been evaluated and removed from a shared directory, the next
-     bundle written there can be refused as "Cannot find module" while the
-     file plainly exists. A fresh directory has never been listed, so the
-     resolver reads it for real. (The captured-source path does the same.) */
   const bundleDirectory = await mkdtemp(
     join(buildsDirectory, `${options.directoryName}-`),
   )
@@ -337,8 +257,6 @@ export const buildStationBundle = async (options: {
       source,
     }
   } finally {
-    /* The module is in memory now; the directory has done its one job.
-       `force` already accepts "already gone"; other failures may speak. */
     await rm(bundleDirectory, { recursive: true, force: true })
   }
 }

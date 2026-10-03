@@ -68,7 +68,6 @@ const openLoopWorld = async () => {
 const conditionsOf = (writer: StateWriter) =>
   writer.current().stations[0]?.conditions ?? []
 
-/** Fire the next uncleaned scheduled timer and let its run settle. */
 const fireNext = async (
   scheduled: Scheduled[],
   host: LoopHost,
@@ -275,7 +274,6 @@ describe("startLoopHost", () => {
     cursor = await fireNext(scheduled, host, cursor)
     expect(scheduled[cursor].delayMs).toBe(240_000)
     cursor = await fireNext(scheduled, host, cursor)
-    // 480s would pass the cap: five minutes or every, whichever is larger.
     expect(scheduled[cursor].delayMs).toBe(300_000)
 
     shouldFail = false

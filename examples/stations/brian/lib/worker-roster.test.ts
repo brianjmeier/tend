@@ -1,11 +1,3 @@
-/**
- * The roster's decoder refuses a key it does not know — that strictness is
- * what keeps a corrupted or foreign file from being read as a roster. It is
- * also what makes retiring a field dangerous: an installed roster written by
- * an older build still carries the wake stamps from when a delegating lane
- * woke its own supervisor, and a decoder that refused them would refuse the
- * whole file and take the Workers station down with it.
- */
 
 import { afterEach, expect, test } from "bun:test"
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
@@ -57,12 +49,9 @@ test("a roster carrying the retired wake stamps still decodes, without them", as
 
   expect(entries).toHaveLength(1)
   const entry = entries[0] as RosterEntry & Record<string, unknown>
-  /* What the roster still means is kept whole. */
   expect(entry.slot).toBe("worker-1")
   expect(entry.restNotifiedAt).toBe("2026-09-01T00:00:00.000Z")
   expect(entry.completionMailedAt).toBe("2026-09-01T00:00:01.000Z")
-  /* The wake stamps are read past, never carried forward: nothing writes
-     them now that the daemon delivers what this station sends. */
   expect(entry.launchFailureWakeFailedAt).toBeUndefined()
   expect(entry.launchFailureWakeCompletedAt).toBeUndefined()
   expect(entry.wakeFailedAt).toBeUndefined()

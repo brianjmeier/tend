@@ -10,7 +10,6 @@ export const readEvents = (home: string): AcceptanceEvent[] => {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []
 }
 
-/** One real process the world started, registered so liveness and cleanup read the same file. */
 export type ProcessRegistration = { pid: number; [key: string]: unknown }
 const registrationPath = (home: string, section: string, key: string) => join(home, section, `${key}.json`)
 export const registerProcess = (home: string, section: string, key: string, registration: ProcessRegistration): void => {

@@ -129,12 +129,10 @@ export const createCommandRunner = (
           process.kill(-child.pid, signal)
           return
         } catch {
-          // Fall back when the process group already exited or is unavailable.
         }
         try {
           child.kill(signal)
         } catch {
-          // The completion promise below is the reaping authority.
         }
       }
       let timeOut!: (error: Error) => void

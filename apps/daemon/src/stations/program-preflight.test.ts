@@ -16,8 +16,6 @@ afterEach(async () => {
 
 const CHECKS_AGAIN = "Tend checks again when a changed station reloads or the daemon restarts."
 
-/** A PATH with one directory Tend does not otherwise know, holding only the
- *  programs a test puts there. */
 const fakePath = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-preflight-path-"))
   cleanups.push(directory)
@@ -85,12 +83,9 @@ describe("the first-run check on a station's declared programs", () => {
     const path = await fakePath()
     await path.install(join("opt", "zellij"), 'echo "zellij 0.44.0"')
     const preflight = createProgramPreflight({ path: path.directory })
-    /* PATH holds no zellij at all: an ask that re-resolved the bare name
-       would find nothing and let the old one pass. */
     expect(await preflight.check(local({ terminal: authoredTerminal(join(path.directory, "opt", "zellij")) }))).toBe(
       `zellij 0.44.0 is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string). ${CHECKS_AGAIN}`,
     )
-    /* And PATH's own zellij does not answer for the one the adapter names. */
     await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
     expect(await preflight.check(local({ terminal: authoredTerminal(join(path.directory, "opt", "zellij")) }))).toBe(
       `zellij 0.44.0 is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string). ${CHECKS_AGAIN}`,
@@ -125,7 +120,6 @@ describe("the first-run check on a station's declared programs", () => {
     const needed = shippedTerminalProgram(zellij())
     expect(needed?.executable).toBe("zellij")
     expect(await missingTerminalProgram(needed!, path.directory)).toBe(`zellij is not on PATH: install zellij ${MINIMUM_ZELLIJ_VERSION} or newer (https://zellij.dev/documentation/installation).`)
-    /* An old zellij is present: the spawn path asks no version. */
     await path.install("zellij", "echo zellij 0.1.0")
     expect(await missingTerminalProgram(needed!, path.directory)).toBeUndefined()
     expect(shippedTerminalProgram(authoredTerminal("mymux"))).toBeUndefined()

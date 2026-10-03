@@ -1,5 +1,3 @@
 #!/bin/sh
-# Deterministic stand-in for codex: the acceptance suite's fake-codex peer (no model, no network). Only on the isolated daemon's PATH.
-# The real codex defaults CODEX_HOME to ~/.codex; the fake requires it named.
 export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
 exec /root/.bun142/bin/bun /home/user/wt-307/tests/acceptance/agents/fake-codex.ts "$@"

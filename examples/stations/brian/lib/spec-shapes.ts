@@ -1,4 +1,3 @@
-// spec-shapes.ts — the pure half of the spec text a station publishes beside its items: the specced tickets' spec text, keyed by ticket id, each clipped to a bound and saying when it was, at most as many as the items; a separate file so the items a reader reads every tick stay small. No node import; published-items.ts adds the durable file and re-exports this. Imports decode, item-shapes.
 
 import { boundedLine, isRecord, isString } from "./decode";
 import { ITEMS_AT_MOST } from "./item-shapes";
@@ -29,7 +28,6 @@ export const decodeSpecs = (value: unknown): Specs => {
 	return { specs: value.specs.map(boundedSpec) };
 };
 
-/** The spec text published for a ticket, by its id; none when its publisher published none for it. */
 export const specTextOf = (specs: Specs, id: string): SpecText | null => {
 	const found = specs.specs.find((spec) => spec.id === id);
 	return found === undefined ? null : { text: found.text, isClipped: found.isClipped };

@@ -14,7 +14,6 @@ import { checkDestination, isVertical, reserverOver, vacantExtent } from "./draw
 import { statementsOf, type Direction, type Graph } from "./mermaid-reader"
 import { layeredLayout, rankNodes } from "./layered-layout"
 
-/** The subset of Mermaid ER that has a lossless native box-and-relationship meaning. */
 export type ErEntity = { id: string; label: string; attributes: string[] }
 export type ErRelationship = {
   from: string; to: string; first: string; second: string; label: string; dash: boolean
@@ -52,7 +51,6 @@ const checkedLabel = (label: string, what: string, markdown = true): string => {
   return label
 }
 
-/** A `%%` starts a comment only outside a quoted alias, attribute comment or relationship label. */
 function withoutComment(line: string): { body: string; comment?: string } {
   let quoted = false
   for (let at = 0; at < line.length - 1; at++) {
@@ -63,7 +61,6 @@ function withoutComment(line: string): { body: string; comment?: string } {
 }
 
 type EntityToken = { id: string; label: string; aliased: boolean; rest: string }
-/** Read one ER entity, including its optional display alias. */
 function entityAt(input: string): EntityToken {
   const source = input.trimStart()
   let id: string
@@ -80,8 +77,6 @@ function entityAt(input: string): EntityToken {
     at = id.length
     if (!NAME.test(id)) refuse(`entity "${id}" is not a plain name; quote a name with spaces or use letters, numbers, _ and -.`)
   }
-  // An unquoted entity ID is identity, not formatted display text: underscores
-  // in LINE_ITEM_CODE are legal even when two could resemble _emphasis_.
   checkedLabel(id, "entity name", source[0] === '"')
   let label = id
   let aliased = false
@@ -154,12 +149,8 @@ function attributeOf(source: string): string {
   return text
 }
 
-/** Parse the whole ER source before any board shape is planned. */
 export function readEr(source: string): ErRead {
   if (source.length > MAX_SOURCE) refuse(`source exceeds ${MAX_SOURCE} characters.`)
-  // A later unsupported semantic line must win over an earlier syntax detail:
-  // Mermaid's documented style example has unspaced relationship markers,
-  // but the refusal should still name styling as the construct being lost.
   let inAttributes = false
   for (const raw of source.split(/\r?\n|\r/)) {
     const body = withoutComment(raw).body.trim()
@@ -251,16 +242,12 @@ export function readEr(source: string): ErRead {
 
 const finite = (...values: number[]) => values.every(Number.isFinite)
 const encoded = (name: string): string => encodeURIComponent(name)
-/** A stable pair key; a hash collision is refused by the ordinary ID reservation. */
 export const erPairKey = (from: string, to: string): string => {
   let hash = 0xcbf29ce484222325n
   for (const byte of new TextEncoder().encode(`${from}\u0000${to}`)) hash = (hash ^ BigInt(byte)) * 0x100000001b3n & 0xffffffffffffffffn
   return hash.toString(16).padStart(16, "0")
 }
 
-/** ER attributes are records, not prose: each source attribute keeps one
- *  visual line. Use the same layered ranks and gaps as flowcharts, with a
- *  width measured from the longest complete record rather than the prose cap. */
 function layoutErBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const ids = graph.nodes.map(node => node.id)
   const sizes = new Map(graph.nodes.map(node => {
@@ -293,7 +280,6 @@ const extentOf = (boxes: Shape[], bends: Point[]): Extent => {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
-/** Plan one complete native ER drawing; unsupported input never yields an opaque diagram. */
 export function mermaidEr(source: string, input: ErInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point; unsaid: string[]
 } {
@@ -329,8 +315,6 @@ export function mermaidEr(source: string, input: ErInput): {
       id, kind: "line", from: nodeId(edge.from), to: nodeId(edge.to), text, labelBeside: true,
       ...(edge.dash ? { dash: true as const } : {}),
     }
-    // A line cannot carry bend points; a headless native arrow is the same
-    // visible stroke and remains bound to its entity after hand moves.
     const points = selfLoopPoints(boxes.get(edge.from)!)
     bends.push(...points)
     return {

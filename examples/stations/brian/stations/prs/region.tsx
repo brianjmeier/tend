@@ -11,25 +11,10 @@ import { asDrawn, projectionOf, rowKey } from "./intents";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { LaterGroup, Plate as PlateId, PrsDraw, Row } from "./view";
 
-/* The PAGE: the plates — Needs you · Working · Landed · Yours · Your drafts ·
-   Volunteers · Later · Muted — each row filed by the view (`plate`), empty
-   plates skipped, Later folded with its sub-counts inline; Landed holds the
-   rows whose worker pushed or posted at this head, the reason on the row
-   (land or hold, 2026-09-15); ONE line of 40px per row (PR lane density,
-   2026-09-14) — `dot · #id · title · [N stacked] · Next · gate bar · age ·
-   acts` — every column but the title fixed, so nothing moves between rows
-   or under the pointer. Next is the gate's name in the legend's mono voice
-   then the reason in ink (`Rebase  conflict with main`); the acts are the
-   Draft switch pinned left, the lead press (84px, glyph pinned, word
-   centred) and ⋯ pinned right. Under 1100px the words take two lines and
-   the bar goes with its legend; under 640px the Draft switch goes too.
-   Stacks fold as children (`line.tsx`); the desk is `desk.tsx`. The view
-   decides; this file is kit pieces over it. */
 
 const LATER_WORD: Readonly<Record<LaterGroup, string>> = { waiting: "waiting", "with-author": "with their author", drafts: "drafts", muted: "muted" };
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "muted"];
 
-/* ——— the plates' fold state, remembered per station ——— */
 
 const foldKey = (stationId: string): string => `tend.prs.${stationId}.plates.v5`;
 
@@ -54,7 +39,6 @@ const writeFolds = (stationId: string, folds: ReadonlySet<PlateId>): void => {
 	try {
 		globalThis.localStorage?.setItem(foldKey(stationId), JSON.stringify([...folds]));
 	} catch {
-		/* No storage here: the fold lives for the render. */
 	}
 };
 
@@ -65,20 +49,12 @@ const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] 
 		fields: [{ label: "URL", value: row.url }, { label: "Branch", value: row.branch }],
 	}, filters, query));
 
-/** The page: the rows that match, filed onto their plates. Filtering happens before stacking: an unmatched root never leaks into a filtered view. */
 export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query));
 
 const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf(nodes).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
 
-/* The legend, once per plate whose rows carry a bar (R14): each gate's name
-   over its own segment, in the bar column of the lines' own grid laid over
-   the plate's head — and gone with the bars under 1100px. */
 const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
 
-/* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
-   voice, no pill border, no wash — so the name cannot read as a third
-   option beside off · on (R11). On, the lane starts by itself and its
-   worker decides whether the work lands or holds. */
 const RAIL: Readonly<Record<"reviewing" | "fixing", { readonly word: string; readonly icon: IconName }>> = {
 	reviewing: { word: "Review", icon: "eye" },
 	fixing: { word: "Fix", icon: "bolt" },
@@ -99,21 +75,16 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 	);
 }
 
-/* Drafting the base of a stack offers to draft the PRs stacked on it (2026-09-16): the stack is one thing, whatever plates its members sit on, so the forest here is the store's edges over every row, never the page's. The other direction — drafting a child — offers nothing. */
 type StackSuggestion = { readonly base: number; readonly stacked: readonly number[] };
-/** Every PR stacked on the base, each followed by its own, in the stack's order; a base met twice is a loop and stops. */
 const stackedOn = (base: number, rows: readonly Row[], seen: ReadonlySet<number> = new Set([base])): Row[] =>
 	rows.filter((row) => row.parent === base && !seen.has(row.number)).flatMap((child) => [child, ...stackedOn(child.number, rows, new Set(seen).add(child.number))]);
-/** The PRs of mine still ready for review stacked on the base, in the stack's own order. */
 const readyStackedOn = (base: number, rows: readonly Row[]): number[] =>
 	stackedOn(base, rows).filter((row) => row.isMine && !row.isDraft).map((row) => row.number);
-/** A PR of mine that turned draft between two draws — the switch's flip, or GitHub's word — with PRs still ready stacked on it. */
 const draftedStackOf = (before: readonly Row[], now: readonly Row[]): StackSuggestion | null => {
 	const wasDraft = new Map(before.map((row) => [row.number, row.isDraft]));
 	const drafted = now.filter((row) => row.isMine && row.isDraft && wasDraft.get(row.number) === false);
 	return drafted.map((row) => ({ base: row.number, stacked: readyStackedOn(row.number, now) })).find((found) => found.stacked.length > 0) ?? null;
 };
-/** The offer stands while its base still reads draft: GitHub refusing the flip reverts the row, and the offer goes with it. */
 const stillDrafted = (offer: StackSuggestion | null, rows: readonly Row[]): StackSuggestion | null =>
 	offer !== null && rows.some((row) => row.number === offer.base && row.isDraft) ? offer : null;
 const stackedWord = (count: number): string => (count === 1 ? "the PR" : `the ${count} PRs`);

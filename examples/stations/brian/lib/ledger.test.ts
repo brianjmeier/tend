@@ -1,9 +1,3 @@
-/**
- * The ledger keeps every landing and hold an agent decided, one line per
- * record under the state root, and reads them back for the retrospective:
- * two stations' files together, oldest first, from a moment on — a station
- * that never wrote reads as none.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"

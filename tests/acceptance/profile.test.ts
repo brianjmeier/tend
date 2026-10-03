@@ -1,4 +1,3 @@
-/** Tend capability proof only. Live Pi/native profile behavior remains an opt-in probe. */
 import { afterEach, expect, test } from "bun:test"
 import { closeWorlds, delegateWorker, expectOk, installStation, openWorld, rpc, sessionById, TEST_TIMEOUT_MS } from "./world"
 

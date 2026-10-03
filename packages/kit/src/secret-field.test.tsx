@@ -21,7 +21,6 @@ describe("the secret field", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     expect(sent).toEqual(["4/0AX-code"])
     await waitFor(() => expect(field.value).toBe(""))
-    /* A refusal keeps the words for a second try. */
     take = false
     fireEvent.input(field, { target: { value: "again" } })
     fireEvent.keyDown(field, { key: "Enter" })

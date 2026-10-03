@@ -1,12 +1,3 @@
-/**
- * A pane's chrome: the tab strip (‹ › · icon · name · state dot · ×; + adds
- * a tab; split and ⋯ at the end), the session header (name · crumb line ·
- * state · board · ⋯) and the page header every page tab wears (title ·
- * subtitle · its verbs). Values from gen_s2.py pane_tab / pane /
- * session_head and page 5 G21 (the arrows); on the phone the header IS the
- * screen's bar (gen_mobile.py phone_bar: 48px, ‹ › at 44px, 15px title) —
- * the same component, a width rule (h7).
- */
 
 import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
@@ -22,11 +13,9 @@ export type TabKind =
   | "station"
   | "prs"
   | "term"
-  /** Home — the palette as a page (G19-C); the mark's icon. */
   | "home"
   | "archive"
   | "settings"
-  /** A pane just split, holding nothing yet (h2: + opens ⌘K 'open here'). */
   | "empty"
 
 const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
@@ -98,21 +87,12 @@ export function PaneTab({
   readonly label: string
   readonly subtitle?: string
   readonly kind: TabKind
-  /** The glyph over the kind's own — a station page wears its station's. */
   readonly icon?: IconName
   readonly active?: boolean
   readonly state?: LifeState
-  /** The tab's id, for the strip's geometry and the tests. */
   readonly tabId?: string
-  /** The tab's element id and the panel it controls (WAI-ARIA tabs). */
   readonly id?: string
   readonly controls?: string
-  /** A window of its own holds one tab that cannot close. Otherwise every
-   *  tab wears its × — the active tab always, an inactive one while it is
-   *  under the pointer or holds focus (the rows' hover-verb idiom), and any
-   *  tab on a middle-click. The drawn strip put × on the active tab alone
-   *  (handoff h2); Brian's ruling 2026-09-11 overrides it: "being able to
-   *  close a tab that's not opened". */
   readonly closable?: boolean
   readonly onSelect?: () => void
   readonly onClose?: () => void
@@ -125,11 +105,9 @@ export function PaneTab({
       id={id}
       aria-selected={active === true}
       aria-controls={controls}
-      /* Roving: only the active tab is in the tab order; ←/→ move. */
       tabIndex={active ? 0 : -1}
       data-tab-id={tabId}
       data-workspace-tab-id={tabId}
-      /* The label truncates at 260px; the whole of it is the tooltip. */
       title={subtitle === undefined ? label : `${label}\n${subtitle}`}
       className={cx(
         "group -mb-px flex max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
@@ -171,8 +149,6 @@ export function PaneTab({
           aria-label={`Close ${label}`}
           className={cx(
             "ml-[2px] flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
-            /* An inactive tab's × waits for the pointer or focus, so a strip
-               of many tabs does not print a row of crosses. */
             active ? undefined : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
             FOCUS_RING,
           )}
@@ -200,10 +176,8 @@ export function PaneTabs({
   onKeyDown,
   className,
 }: {
-  /** A shell navigation control anchored before the pane trail. */
   readonly leading?: ReactNode
   readonly children: ReactNode
-  /** ‹ › before the first tab (G21 A). */
   readonly nav?: PaneNav
   readonly onAdd?: () => void
   readonly onSplit?: () => void
@@ -229,12 +203,12 @@ export function PaneTabs({
           <NavArrows nav={nav} />
         </span>
       )}
-      {/* The tabs scroll sideways past the width (ledger 52); the 33px box
-          with its 1px bottom padding keeps the active tab's -1px overlap of
-          the strip's line inside the scroller. */}
-      {/* The strip's empty room is the window's drag region (double-click
-          zooms, Tauri's own rule); the tabs, +, split and ⋯ are children
-          without the attribute, so they stay presses (Brian, notes 3). */}
+      {
+
+}
+      {
+
+}
       <div
         data-pane-tabs=""
         data-tauri-drag-region=""
@@ -258,9 +232,6 @@ export function PaneTabs({
   )
 }
 
-/** The bar's frame the session and page headers share: 50px on a pane, the
- *  phone's 48px screen bar under the status bar (gen_mobile.py phone_bar),
- *  ‹ › at its left when the phone carries the trail there. */
 function HeaderFrame({
   phone,
   nav,
@@ -270,7 +241,6 @@ function HeaderFrame({
 }: {
   readonly phone?: boolean
   readonly nav?: PaneNav
-  /** The slide-over's handle sits in the left inset (T3). */
   readonly inset?: boolean
   readonly subtitle?: boolean
   readonly children: ReactNode
@@ -292,7 +262,6 @@ function HeaderFrame({
   )
 }
 
-/* ——— the header's state slot (design audit 2026-09-05, TDA-01; D-17) ——— */
 
 export type HeaderStateAction = {
   /** The verb, named for the operation it really runs: Retry a fetch,
@@ -343,13 +312,9 @@ export type HeaderStateProps = {
 const inkOf = (state: DotState): string =>
   state === "broken" || state === "lost" ? "text-red" : state === "needs" ? "text-amber" : "text-muted"
 
-/** The opened sentence and a refusal: a small card under the slot's right
- *  end, the way the ⋯ menu hangs under the header. */
 const DETAIL =
   "absolute right-0 top-full z-[3] mt-[6px] flex w-max max-w-[min(420px,calc(100vw-32px))] flex-col gap-1 whitespace-normal break-words rounded-card border border-line bg-surface px-3 py-2 text-left font-mono text-fact text-muted shadow-pop"
 
-/** The phone's gutter: the card's left edge, whatever the slot's place in
- *  the bar — hung from the slot's right end it would run off the screen. */
 const PHONE_GUTTER_PX = 16
 
 export function HeaderState({
@@ -367,10 +332,6 @@ export function HeaderState({
   const sentenceId = `${id}-sentence`
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement | null>(null)
-  /* The slot leaves with the recovery — and with the press the person
-     held. The focus is handed to the slot's home before the DOM goes
-     (a layout cleanup runs while the slot still stands), never dropped
-     to the body: the next Tab goes on from where the slot was. */
   const home = useRef(homeId)
   home.current = homeId
   useLayoutEffect(
@@ -392,9 +353,6 @@ export function HeaderState({
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, inside, close)
   const shown = open || refusal !== undefined
-  /* On the phone the card is pinned to the screen's gutter: measured off
-     the slot when it opens, so its left edge stands at the gutter and its
-     width is capped to the screen, wherever the slot stands in the bar. */
   const [pinnedLeft, setPinnedLeft] = useState<number | null>(null)
   useLayoutEffect(() => {
     if (!phone || !shown) {
@@ -487,25 +445,20 @@ export function PageHeader({
   className,
 }: {
   readonly title: string
-  /** An interactive title supplied by the page or desk; the printed title
-   *  remains the page's plain identity. */
   readonly titleSlot?: ReactNode
   readonly sub?: string
   readonly phone?: boolean
   readonly nav?: PaneNav
   readonly inset?: boolean
-  /** The state slot (TDA-01): a local failure or a state in motion, in
-   *  the header that owns it, before the verbs. */
   readonly state?: HeaderStateProps
-  /** The verbs, at the right. */
   readonly children?: ReactNode
   readonly className?: string
 }) {
   return (
     <HeaderFrame phone={phone} nav={nav} inset={inset}>
       <div className={cx("min-w-0", phone && "flex-1 px-1", className)}>
-        {/* The title is where a leaving state slot hands the focus (a
-            programmatic stop only: it takes no Tab and draws no ring). */}
+        {
+}
         <div data-page-title="" tabIndex={-1} className={cx("truncate font-semibold text-ink outline-none", phone ? "text-[15px]" : "text-pane-title")}>{titleSlot ?? title}</div>
         {sub === undefined || sub.length === 0 ? null : <div className="truncate text-meta text-muted">{sub}</div>}
       </div>
@@ -602,36 +555,21 @@ export function SessionHeader({
 }: {
   readonly name: string
   readonly subtitle?: string
-  /** station · machine · repo/branch · model · age. */
   readonly meta: string
   readonly state: LifeState
   readonly word: string
-  /** Background workers under this session: 'N inside'. */
   readonly inside?: number
-  /** The sheet is out in its own window: the toggle wears the window glyph
-   *  (gen_board.py view_switch 'window'). */
   readonly detached?: boolean
-  /** A shell has no board: no sheet toggle (page 5 G7, g-q9). */
   readonly sheet?: boolean
-  /** The sheet is open beside the chat: the toggle is pressed. */
   readonly sheetOpen?: boolean
-  /** A board's box stands for this session (page 4): the chip in the crumb
-   *  line — shapes glyph · board › box — jumps back to the shape. */
   readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
-  /** A child's parent (G22b): the jump-back chip in the crumb line. */
   readonly parent?: { readonly name: string; readonly onJump?: () => void }
-  /** What the session is on: one chip per ref in the crumb line — the
-   *  glyph of the desk it opens (or the door out), the id as its text,
-   *  where it lives as its tooltip. ⌘ on the press asks for beside. */
   readonly refs?: readonly RefChip[]
-  /** The phone's bar (h7): ‹ › · name + crumb · state · sheet · ⋯ at 44px. */
   readonly phone?: boolean
   readonly nav?: PaneNav
   readonly inset?: boolean
-  /** The name is a field: Enter saves, Esc cancels (h3). */
   readonly editing?: boolean
   readonly menuOpen?: boolean
-  /** The ⋯ menu, placed under the header's right end while open. */
   readonly menu?: ReactNode
   readonly onRename?: () => void
   readonly onRenameSubmit?: (name: string) => void

@@ -2,7 +2,6 @@ import { useState } from "react"
 import type { CommandCenterItem, CommandCenterMode, IconName } from "../../../kit/src/index"
 import { CommandPalette } from "./CommandPalette"
 
-/** The same palette renderer, with matching and actions supplied by its owner. */
 export function StationCommandCenter({ initial, onClose, onError }: {
   readonly initial: CommandCenterMode
   readonly onClose: () => void

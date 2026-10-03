@@ -1,10 +1,3 @@
-/**
- * A world into a running Pull requests store, through the code behind it:
- * Brian presses, workers report, time passes — and the harness answers what
- * happened out in the world and what Brian sees now. Like `board.ts`, this
- * is the one file that knows the implementation: the store, its Io, the
- * shape GitHub's answer takes.
- */
 
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
@@ -29,7 +22,6 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 const ROLLUP = { green: "SUCCESS", failing: "FAILURE", running: "PENDING" } as const
 
-/** GitHub's answer for one pull request, as the query shapes it. */
 export const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
   const dev = world.me ?? DEV
   const bot = world.reviewBot ?? "coderabbitai"
@@ -85,11 +77,9 @@ export const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => 
   }
 }
 
-/** Each reviewer's standing change request, at the head it was made on. */
 const changeRequestsOf = (logins: string[] | undefined, at: string, dev: string): PullNode["latestReviews"]["nodes"] =>
   (logins ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED", commit: { oid: at }, submittedAt: null }))
 
-/** The claim protocol's comments, as another agent (or we) would have left them. */
 const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["comments"]["nodes"] => {
   const claim = pull.reviewClaim
   if (claim === undefined) return []
@@ -104,7 +94,6 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
   ]
 }
 
-/** The claimer's review, landed at the head it claimed — a minute after the claim, or a minute before it. */
 const claimReviewsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["latestReviews"]["nodes"] => {
   const claim = pull.reviewClaim
   if (claim === undefined || (!claim.isReviewed && !claim.wasReviewedBeforeClaim)) return []
@@ -113,7 +102,6 @@ const claimReviewsOf = (pull: WorldPull, head: string, dev: string, now: number)
   return [{ author: { login: loginOf(claim.by, dev) }, state: "COMMENTED", commit: { oid: claim.atOlderHead ? OLDER_HEAD : head }, submittedAt: iso(reviewedAt) }]
 }
 
-/** An ask to look again, as the author types it. */
 const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt: number): PullNode["comments"]["nodes"] => {
   const ask = pull.rereviewAsk
   if (ask === undefined) return []
@@ -121,7 +109,6 @@ const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt:
   return [{ author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) }, body: ask.words ?? `@${dev} re-review`, createdAt: iso(askedAt) }]
 }
 
-/** GitHub's checks at a pull request's head, as `gh pr view --json headRefOid,statusCheckRollup` answers them. */
 const checksAnswerOf = (pull: WorldPull): string => {
   const ci = pull.ci ?? "green"
   const run = (name: string, status: string, conclusion: string) => ({ __typename: "CheckRun", workflowName: "CI", name, status, conclusion, startedAt: "2026-09-11T11:00:00Z" })
@@ -135,9 +122,7 @@ const checksAnswerOf = (pull: WorldPull): string => {
   return JSON.stringify({ headRefOid: pull.head ?? headOf(pull.number), statusCheckRollup: rollup })
 }
 
-/** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */
 export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string; heldFor?: HeldFor[]; simplification?: string }
-/** `fixed` pushed; `ready` committed and held for Brian; `why` the reason either way. */
 export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string; heldFor?: HeldFor[] }
 
 const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
@@ -147,7 +132,6 @@ const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["s
   return `/state/${NAMESPACE_OF_ROLE[session.role]}/workspaces/slot-${session.id}/checkout`
 }
 
-/** A Pull requests store standing on a world, with fake seams: no GitHub, no roster, no clones. */
 export const tendOf = async (world: World) => {
   const dev = world.me ?? DEV
   resetProviderWall()
@@ -182,7 +166,6 @@ export const tendOf = async (world: World) => {
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const ledger: LedgerRecord[] = []
-  /** What we commented, said back to us on the next read — as GitHub would. */
   const said = new Map<number, { body: string; at: string }[]>()
 
   const memoriesText = JSON.stringify({
@@ -198,7 +181,6 @@ export const tendOf = async (world: World) => {
         if (session.state === "archived") shelved.add(session.id)
         else roster.set(session.id, live)
       }
-      /* Written as the version 3 file the installed app left behind — one `session`, a `watch` — so every test reads it through the migration. */
       const memory = {
         session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
         draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes", ...(remembered.draft.heldFor === undefined ? {} : { heldFor: remembered.draft.heldFor }) },
@@ -216,7 +198,6 @@ export const tendOf = async (world: World) => {
   files.set(statePath, memoriesText)
 
   const isOnBoard = (id: string) => roster.has(id) && !lost.has(id) && !shelved.has(id)
-  /* The daemon's restore: refused for a session already on the board, or one it has no archived record of. */
   const restoreFromArchive = async (session: Session) => {
     if (isOnBoard(session.id)) throw new Error(`The session "${session.id}" is already on the board.`)
     if (!shelved.has(session.id)) throw new Error(`The session "${session.id}" is not in the archive.`)
@@ -313,7 +294,6 @@ export const tendOf = async (world: World) => {
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })
-        // The claim markers come back at us on the next read, as GitHub would show them; a plain comment (the bot ask) is not modeled here — the memory's stamp covers it.
         if (/^<!--\s*[a-z0-9_-]+:(claim|close|held)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { body, at: iso(nowMs) }])
       },
     },
@@ -339,7 +319,6 @@ export const tendOf = async (world: World) => {
         if (provided.how === "created") return { session: roster.get(provided.id)!, isNew: true }
         return sessionOfProvided(provided, remembered, nowMs)
       },
-      /* As the daemon mails it: only to a session on the board, so an archived conversation comes back first. */
       send: async (session, body) => {
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         if (session.offBoard === true) await restoreFromArchive(session)
@@ -417,50 +396,34 @@ export const tendOf = async (world: World) => {
 
   return {
     happened,
-    /** What the ledger holds: every landing and hold the workers decided, in order. */
     ledger,
     now: () => nowMs,
     tick: async () => {
       nowMs += 4 * MINUTE_MS
       await stationTick()
     },
-    /** The next tick, half a minute on: sooner than GitHub is read again, so the snapshot is the one the last tick acted on. */
     tickSoon: async () => {
       nowMs += MINUTE_MS / 2
       await stationTick()
     },
-    /** The shapes on a conversation's PR board, as the person sees them there. */
     prBoardOf: (session: string) => boards.shapesOn(session, PR_BOARD),
-    /** Someone draws these shapes on a conversation's PR board — an older station's card among them. */
     drawOnPrBoard: (session: string, shapes: Parameters<typeof boards.draw>[2]) => boards.draw(session, PR_BOARD, shapes),
-    /** Every patch a board took from the station, in order. */
     boardPatches: () => boards.patches,
-    /** The boards the monitor could not clear, and why. */
     monitorFailures: () => monitorFailures,
-    /** Each open PR's reading, as the station draws it for the desk. */
     readings: () => monitor.readingsOf(store.listed()),
-    /** How many times the checks were read off GitHub. */
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
-    /** What happens out in the world while GitHub is still answering the next read. */
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
-    /** What happens while the daemon is still standing the next worker up — the clone takes minutes. */
     whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },
-    /** Brian's Refresh: read GitHub again now, as the station's `refresh` action does. */
     refresh: async () => { store.quicken(); await store.tick() },
-    /** A daemon restart keeps the persisted stack watch and PR memory. */
     reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
-    /** GitHub refuses every read for this long: the budget is spent. */
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
-    /** The daemon holds every abort unanswered, the turn still running, until the returned release: a program slow to end its turn. */
     daemonHoldsAborts: () => {
       const held = Promise.withResolvers<void>()
       abortHeld = held.promise
       return () => { abortHeld = null; held.resolve() }
     },
-    /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
-    /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
@@ -469,14 +432,10 @@ export const tendOf = async (world: World) => {
     githubRefusesCloseOnce: (reason: string) => { closeRefusal = reason },
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
-    /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
-    /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
     daemonLoses: (session: string) => { lost.add(session) },
-    /** The daemon moved this session to the archive after the roster was read. */
     daemonArchives: (session: string) => { shelved.add(session) },
     isArchived: (session: string) => shelved.has(session),
-    /** The daemon refuses the next restore from the archive: the owner's restore hook could not reprovision the clone. */
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
@@ -503,7 +462,6 @@ export const tendOf = async (world: World) => {
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       close: (pr: number) => store.actions.close(pr),
-      /** Day's land request, as PRs takes it: one PR, or the stack from it up. */
       land: (pr: number, how: { stack?: boolean; id?: string } = {}) => store.actions.land(how.id ?? `land-${pr}`, pr, how.stack === true),
       cancelLand: (pr: number) => store.actions.cancelLand(pr),
       clearLand: (pr: number) => store.actions.clearLand(pr),
@@ -523,17 +481,11 @@ export const tendOf = async (world: World) => {
         if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
         return file(session, { kind: "failed", reason: report.summary ?? verdict })
       },
-      /** A report filed in a shape the action refuses — `needsBrian` for `land`, no `why` — as the station writes the refusal onto the PR before the worker hears it. */
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
-    /** What Brian sees now. */
     seen: (): Seen[] => seenRows(store.rows()),
-    /** The sessions whose clones the sweep of retired clones leaves on disk. */
-    /** Each land PRs keeps, as it publishes them for Day. */
     lands: () => store.lands(),
-    /** What PRs publishes for Day, as its tick writes it. */
     published: () => prItemsOf(store.listed(), store.rows(), "acme/repo", nowMs, store.lands(), store.landSessions(), store.closed()),
-    /** What Tend remembers about a PR. */
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)

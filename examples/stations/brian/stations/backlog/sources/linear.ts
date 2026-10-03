@@ -1,4 +1,3 @@
-// linear.ts — Linear as a TicketSource: the saved filter drives one team's listing, each fact read off the team's own words once, and every write one request on a UUID the reads remembered. Imports contract, linear-filter, lib/decode, lib/managed-command.
 
 import { boundedLine, CONTROLS, isRecord, isTimestamp, opt, stringOrNull } from "../lib/decode"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
@@ -7,12 +6,10 @@ import { filterOf } from "./linear-filter"
 
 export type LinearOptions = {
   runner: ManagedCommandRunner
-  /** The team's key: `THE`. */
   team: string
   now: () => number
 }
 
-/** How long the team's states, cycles, members and projects stand before they are read again. */
 export const TEAM_FACTS_TTL_MS = 60 * 60 * 1_000
 export const COMMENTS_PER_TICKET = 50
 export const SEARCH_LIMIT = 20
@@ -41,7 +38,6 @@ export const SEARCH_QUERY = `query BacklogSearch($term: String!, $filter: IssueF
   searchIssues(term: $term, first: ${SEARCH_LIMIT}, filter: $filter) { nodes { ${ISSUE_FIELDS} } }
 }`
 
-/** One read for everything the team says about itself; `teams(filter:)` costs more than Linear's complexity budget allows, `team(id:)` takes the key. */
 export const TEAM_QUERY = `query BacklogTeam($team: String!) {
   viewer { id }
   team(id: $team) {
@@ -65,12 +61,10 @@ export const UPDATE_MUTATION = `mutation BacklogUpdate($id: String!, $input: Iss
   issueUpdate(id: $id, input: $input) { success }
 }`
 
-/** Linear's delete moves the issue to its trash, restorable there for 30 days; `permanentlyDelete` is an admin's and never sent. */
 export const DELETE_MUTATION = `mutation BacklogDelete($id: String!) {
   issueDelete(id: $id) { success }
 }`
 
-/** What blocks a ticket, each relation by its own id: an unblock deletes one, a block makes one. */
 export const BLOCKERS_QUERY = `query BacklogBlockers($id: String!) {
   issue(id: $id) { id inverseRelations(first: 50) { nodes { id type issue { id identifier } } } }
 }`
@@ -87,13 +81,11 @@ const invalid = (): never => { throw new Error("Linear returned an invalid respo
 
 type Node = Record<string, unknown>
 
-/** Linear's state types, one status each; a `started` state named for review is In review. A type outside the table is refused, never guessed. */
 const STATUS_OF_TYPE: Readonly<Record<string, Status>> = { triage: "triage", backlog: "backlog", unstarted: "prioritized", started: "inProgress", completed: "done", canceled: "done", duplicate: "done" }
 const REVIEW = /review/i
 export const statusOf = (type: string, name: string): Status | undefined =>
   type === "started" && REVIEW.test(name) ? "inReview" : STATUS_OF_TYPE[type]
 
-/** The state type a status is written as — `done` is Done, never Canceled; `inReview` the started state named for review. */
 const WRITTEN_TYPE: Readonly<Record<Status, string>> = { triage: "triage", backlog: "backlog", prioritized: "unstarted", inProgress: "started", inReview: "started", done: "completed" }
 const CLOSED_TYPES: readonly string[] = ["completed", "canceled", "duplicate"]
 
@@ -107,7 +99,6 @@ const isCursor = (value: unknown): value is string =>
 const isOpenBlocker = (relation: unknown): relation is Node & { issue: Node } =>
   isRecord(relation) && relation.type === "blocks" && isRecord(relation.issue) && isRecord(relation.issue.state) && typeof relation.issue.state.type === "string" && !CLOSED_TYPES.includes(relation.issue.state.type)
 
-/** The tickets still blocking this one; a blocker already done, canceled or a duplicate blocks nothing. */
 const blockersOf = (node: Node): string[] => {
   const relations = isRecord(node.inverseRelations) && Array.isArray(node.inverseRelations.nodes) ? node.inverseRelations.nodes : []
   return relations.filter(isOpenBlocker).map((relation) => relation.issue.identifier).filter((identifier): identifier is string => typeof identifier === "string")
@@ -120,13 +111,11 @@ const decodeComment = (node: unknown): TicketComment => {
 
 const byTime = (a: TicketComment, b: TicketComment): number => a.at.localeCompare(b.at)
 
-/** Oldest first, however Linear orders them, so the comment after a question is its answer. */
 const commentsOf = (node: Node): TicketComment[] => {
   if (!isRecord(node.comments) || !Array.isArray(node.comments.nodes)) return invalid()
   return node.comments.nodes.map(decodeComment).sort(byTime)
 }
 
-/** Brian is `me` whoever he is on Linear; anyone else by their display name; nobody null; a shape that is neither is refused. */
 const assigneeOf = (node: Node): string | null | undefined => {
   if (node.assignee === null || node.assignee === undefined) return null
   if (!isRecord(node.assignee)) return undefined
@@ -142,7 +131,6 @@ const cycleOf = (node: Node): number | null | undefined => {
 
 export type DecodedIssue = { ticket: Ticket; uuid: string }
 
-/** One issue as Linear lists, reads or finds it → the ticket and the UUID every write needs. A node missing a fact or carrying an unknown state type is refused, never guessed at. */
 export const decodeIssue = (node: unknown): DecodedIssue => {
   if (!isRecord(node) || !boundedLine(node.id, 64) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500) || !isTimestamp(node.updatedAt) || !isRecord(node.state)) return invalid()
   const { state } = node
@@ -182,12 +170,10 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
 export const decodeTicket = (node: unknown): Ticket => decodeIssue(node).ticket
 
 export type TeamState = { id: string; name: string; type: string; status: Status; position: number }
-/** `cycleIds` names each cycle by its number and `projectIds` each project by its name, as an update writes them. */
 export type TeamFacts = { id: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string>; projectIds: ReadonlyMap<string, string> }
 
 const nodesOf = (connection: unknown): unknown[] => (isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : invalid())
 
-/** A state the contract has no word for (a team's own `type`) is refused here, so no listed ticket ever decodes by surprise. */
 const decodeState = (node: unknown): TeamState => {
   if (!isRecord(node) || !boundedLine(node.id, 64) || !boundedLine(node.name, 100) || typeof node.type !== "string" || typeof node.position !== "number") return invalid()
   const status = statusOf(node.type, node.name)
@@ -235,7 +221,6 @@ export const decodeTeam = (data: unknown): TeamFacts => {
   }
 }
 
-/** The state a status is written as: the first of the team's states, by position, that reads as it and has the written type. */
 export const stateFor = (states: readonly TeamState[], status: Status, team: string): TeamState => {
   const state = states.find((candidate) => candidate.status === status && candidate.type === WRITTEN_TYPE[status])
   if (state === undefined) throw new Error(`${team} has no state to write ${status} as.`)
@@ -271,7 +256,6 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return remember(decodeIssue(data.issue))
   }
 
-  /** A listed ticket's UUID costs nothing; one never read costs one read. */
   const uuidOf = async (id: string): Promise<string> => {
     const known = uuids.get(id)
     if (known !== undefined) return known
@@ -321,7 +305,6 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return uuidOf(parent)
   }
 
-  /** `me` is the viewer whoever he is; a member's id from the facets stands as it is; null unassigns. */
   const assigneeIdOf = (assignee: string | null | undefined, viewer: string): string | null | undefined => (assignee === "me" ? viewer : assignee)
 
   const create = async (draft: Draft): Promise<string> => {
@@ -354,7 +337,6 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return id
   }
 
-  /** Each field of the patch in Linear's words, one mutation for all of them. */
   const inputOf = async (patch: Patch): Promise<Record<string, unknown>> => {
     const { states, viewer, cycleIds, projectIds } = await teamFacts()
     return {
@@ -382,7 +364,6 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     uuids.delete(id)
   }
 
-  /** The relations by which `blockedBy` blocks `id`, and `id`'s own UUID. */
   const blockingOf = async (id: string, blockedBy: string): Promise<{ issueId: string; relations: string[] }> => {
     const data = await api(BLOCKERS_QUERY, { id })
     const issue = isRecord(data.issue) ? data.issue : invalid()

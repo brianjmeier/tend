@@ -72,7 +72,6 @@ const launchProbe = async (
       }
     }
   }
-  // Pi redirects extension stdout to stderr; both streams must be drained.
   const readers = [read(child.stdout), read(child.stderr)].map(result => result.catch(error => {
     readerFailure = error
     child.kill()

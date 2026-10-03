@@ -1,4 +1,3 @@
-// briefs.ts — what a spec worker and a builder are told: the verbs by name, whom to ask and how, the landing judgment with what landing and holding is for the lane, `hold` on a write, and the report as the completion boundary; a build brief keeps within what a delegate request carries. Imports memory and settings (a type), lib/landing-judgment. Nothing here reaches node: safe anywhere.
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import type { Subject } from "./memory"
@@ -8,7 +7,6 @@ export const lines = (parts: Array<string | false | null>) => parts.filter((part
 
 const channelOf = (settings: Settings) => `#${settings.productChannel.replace(/^#/, "")}`
 
-/** Every ask names the ticket it is about: that is what puts `Asks you` on the ticket's row, whatever the session wears. */
 const aboutOf = (subject: Subject) => `about: {kind: "ticket", id: "${subject.ticket.id}"}`
 
 const asking = (settings: Settings, subject: Subject) => lines([
@@ -18,7 +16,6 @@ const asking = (settings: Settings, subject: Subject) => lines([
   `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", channel: "${channelOf(settings)}", thread}\` and \`actions.backlog.comment\` the thread's link onto the ticket. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
 ])
 
-// What landing and holding is for each lane, said right after the judgment: a spec lands as a comment on the ticket and holds as a draft; a build lands as an open pull request and holds as a pushed branch. Every write on the way lands at once unless the worker gives `hold`. No brief carries a name: the person is `settings.me` where a sentence needs one.
 const SPEC_LANDING = "Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`. Holding is filing `spec` with `land: false`: the spec waits as a draft for a person to read and post."
 const BUILD_LANDING = "Landing here is opening the pull request as a draft: open it with `gh pr create --draft`, then in the same turn `actions.workers.babysit {pr}` to watch it from this session, and file `done` with `summary`, `pr` and `why` — end your turn after both. It stays a draft: PRs' self-review lane reviews it and marks it ready — never `gh pr ready`, never mark it ready yourself. Holding is pushing the branch without opening the pull request: file `ready` with `summary`, `branch` and `why` — a person reads the branch and tells you `Open the pull request.`, and you then open it as a draft, babysit it and file `done`."
 const FILE_THE_REPORT = "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:"
@@ -44,17 +41,11 @@ export const specBrief = (subject: Subject, settings: Settings) => lines([
 
 export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
 
-/** A build brief travels as the goal of a `delegate` request to Workers,
- *  and a request's input is at most 16 KiB of JSON (tend.requests): the
- *  brief keeps within 12 KiB of it, leaving the rest to its refs and
- *  workspace. */
 export const BUILD_BRIEF_MAX_BYTES = 12 * 1024
 
 const encoder = new TextEncoder()
-/** What `text` weighs as the JSON string a request carries. */
 const jsonBytes = (text: string) => encoder.encode(JSON.stringify(text)).length
 
-/** The longest head of `text`, cut between code points, that `fits` still takes. */
 const longestHead = (text: string, fits: (head: string) => boolean): string => {
   const points = Array.from(text)
   let low = 0
@@ -89,9 +80,6 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   instruction !== null && `\n${instruction}`,
 ])
 
-/** The builder's brief, within `BUILD_BRIEF_MAX_BYTES`: a ticket body too
- *  long for it is cut, saying where the rest is; words for the builder too
- *  long even then are cut last, saying so. */
 export const buildBrief = (subject: Subject, settings: Settings): string => {
   const { body } = subject.ticket
   const { instruction } = subject.memory

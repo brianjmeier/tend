@@ -1,11 +1,3 @@
-/**
- * The comment chrome, drawn from props: pins in every state at their own
- * place, named for what they are, a finger's hit zone, a dot over a small
- * shape; a composer that adds, rewrites, resolves, reopens and deletes
- * through the verbs it is handed, beside its pin or as the phone's sheet;
- * a panel that lists the batch, sends it to one session, hides the
- * resolved until asked, and prints the daemon's refusal.
- */
 
 import "../../test-support/test-dom"
 
@@ -54,7 +46,6 @@ describe("the pins", () => {
     expect(second.getAttribute("aria-pressed")).toBe("true")
     const badge = second.querySelector("[data-replies]") as HTMLElement
     expect(badge.textContent).toBe("1")
-    /* The count is legible: the sheet's fact size, never smaller. */
     expect(badge.className).toContain("text-fact")
     expect(badge.className).not.toMatch(/text-\[\d+px\]/)
     const third = view.getByRole("button", { name: "Comment 3 (resolved · shape removed): note · removed" })
@@ -62,12 +53,9 @@ describe("the pins", () => {
     expect(third.querySelector("svg")).not.toBeNull()
     fireEvent.click(first)
     expect(opened).toEqual(["bc-1"])
-    /* Pins are chrome over the sheet: the sheet never sees their press. */
     expect(view.container.querySelector("[data-comment-pins]")?.className).toContain("pointer-events-none")
     expect(first.className).toContain("pointer-events-auto")
-    /* A mouse's pin has no hit zone beyond itself. */
     expect(first.className).not.toContain("before:size-11")
-    /* A stale one says so, by name and by title. */
     view.rerender(<CommentPins pins={[{ ...pins[0]!, state: "sent", stale: true }]} onOpen={() => {}} />)
     const stale = view.getByRole("button", { name: "Comment 1 (sent · element changed): Good ideas need room." })
     expect(stale.getAttribute("title")).toContain("element has changed")
@@ -84,7 +72,6 @@ describe("the pins", () => {
     expect(dot.style.width).toBe(`${PIN_SMALL_PX}px`)
     expect(dot.style.top).toBe(`${200 - PIN_SMALL_PX}px`)
     expect(dot.hasAttribute("data-small")).toBe(true)
-    /* A dot has no number and no badge to swallow the shape with; its name says it all. */
     expect(dot.textContent).toBe("")
     expect(dot.querySelector("[data-replies]")).toBeNull()
     expect(dot.className).toContain("before:size-11")
@@ -100,7 +87,6 @@ describe("the pins", () => {
   test("the panel takes a band of its own on a wide sheet, and the pins keep out of it; a narrow sheet keeps its drawing whole", () => {
     expect(panelReserveOf(1140)).toBe(PANEL_RESERVE_PX)
     expect(panelReserveOf(2.5 * PANEL_RESERVE_PX)).toBe(PANEL_RESERVE_PX)
-    /* The iPad's sheet beside its chat, the phone: the bar instead. */
     expect(panelReserveOf(665)).toBe(0)
     expect(panelReserveOf(390)).toBe(0)
     const view = render(<CommentPins pins={pins} reserve={PANEL_RESERVE_PX} onOpen={() => {}} />)
@@ -132,7 +118,6 @@ describe("the composer", () => {
     const { it, props } = verbs()
     const view = render(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
     const dialog = view.getByRole("dialog", { name: "New comment" })
-    /* Beside its pin, to the right, level with it. */
     expect(dialog.style.left).toBe(`${100 + PIN_PX + 12}px`)
     expect(dialog.style.top).toBe(`${300 - PIN_PX}px`)
     expect(dialog.textContent).toContain("Good ideas need room.")
@@ -196,31 +181,26 @@ describe("the composer", () => {
     const { it, props } = verbs()
     const view = render(<><button type="button">elsewhere</button><CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} /></>)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "A thought, half typed" } })
-    /* A press outside closes it, and the words go out as a draft. */
     fireEvent.pointerDown(view.getByText("elsewhere"))
     expect(it.closed).toBe(1)
     view.rerender(<button type="button">elsewhere</button>)
     expect(it.added).toEqual(["A thought, half typed"])
-    /* Added by hand, then gone: not added again. */
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Whole" } })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
     view.rerender(<></>)
     expect(it.added).toEqual(["A thought, half typed", "Whole"])
-    /* Refused, then gone: the words go out again rather than nowhere. */
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Once more" } })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} error="The board already holds 200 comments." />)
     view.rerender(<></>)
     expect(it.added).toEqual(["A thought, half typed", "Whole", "Once more", "Once more"])
-    /* Empty words go nowhere; a verb in flight keeps its own words. */
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
     view.rerender(<></>)
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} busy />)
     view.rerender(<></>)
     expect(it.added).toHaveLength(4)
-    /* A draft rewritten, then gone: its rewrite goes out; unchanged, nothing does. */
     view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Make this heading much shorter." } })
     view.rerender(<></>)
@@ -236,27 +216,20 @@ describe("the composer", () => {
     const view = render(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
     const editor = view.getByLabelText("Comment") as HTMLTextAreaElement
     expect(editor.value).toBe("Make this heading shorter.")
-    /* The iPad rewrites the draft; the desk's field follows. */
     const fromTheIpad = { ...draft, body: "Make this heading shorter, and warmer." }
     view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={fromTheIpad} {...props} />)
     expect(editor.value).toBe("Make this heading shorter, and warmer.")
-    /* Save with nothing typed only closes; closing hands nothing back:
-       the iPad's words are never reverted by a hand that wrote none. */
     fireEvent.click(view.getByRole("button", { name: "Save" }))
     expect(it.rewritten).toEqual([])
     expect(it.closed).toBe(1)
     view.rerender(<></>)
     expect(it.rewritten).toEqual([])
-    /* Typed in here, the field is this hand's: another hand's rewrite no
-       longer takes it, and the words go out as the composer goes. */
     view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={fromTheIpad} {...props} />)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Make it one line." } })
     view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={{ ...draft, body: "Two lines at most." }} {...props} />)
     expect((view.getByLabelText("Comment") as HTMLTextAreaElement).value).toBe("Make it one line.")
     view.rerender(<></>)
     expect(it.rewritten).toEqual(["Make it one line."])
-    /* This hand's Save landed (the draft reads as the field does): the
-       field is the draft's again, and follows the next hand's rewrite. */
     view.rerender(<CommentComposer place={beside} number={1} label="Good ideas need room." detail="#title" comment={draft} {...props} />)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Landed." } })
     fireEvent.click(view.getByRole("button", { name: "Save" }))
@@ -290,8 +263,6 @@ describe("the composer", () => {
     const long: BoardComment = { ...sent, replies: Array.from({ length: 12 }, (_, index) => ({ author: { session: "sess-plan" } as const, body: `Reply ${index + 1}, at some length so the thread runs long.`, at: ago(1) })) }
     const view = render(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
     const dialog = view.getByRole("dialog", { name: "Comment 2" })
-    /* Never as tall as the sheet: a composer that tall could only be laid
-       over what it is about. The room's height when that is less. */
     expect(dialog.style.maxHeight).toBe(`${COMPOSER_MAX_PX}px`)
     expect(COMPOSER_MAX_PX).toBeLessThan(600 - 16)
     view.rerender(<CommentComposer place={{ ...beside, room: { width: 1000, height: 300 } }} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
@@ -299,8 +270,6 @@ describe("the composer", () => {
     view.rerender(<CommentComposer place={beside} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
     expect(dialog.className).toContain("min-h-0")
     expect(dialog.className).toContain("overflow-hidden")
-    /* The thread is what scrolls, and what gives way; the field and the
-       buttons keep their room. */
     const thread = dialog.querySelector("[data-thread]") as HTMLElement
     expect(thread.className).toContain("overflow-y-auto")
     expect(thread.className).toContain("min-h-0")
@@ -308,10 +277,8 @@ describe("the composer", () => {
     expect(thread.contains(view.getByRole("list", { name: "Replies" }))).toBe(true)
     expect(view.getByLabelText("Reply").className).toContain("shrink-0")
     expect(view.getByRole("button", { name: "Reply" }).closest(".shrink-0")).not.toBeNull()
-    /* A room too small still leaves the composer usable. */
     view.rerender(<CommentComposer place={{ ...beside, room: { width: 400, height: 100 } }} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
     expect(Number.parseFloat(dialog.style.maxHeight)).toBeGreaterThanOrEqual(120)
-    /* The phone's sheet keeps its own bound. */
     view.rerender(<CommentComposer place={{ kind: "sheet" }} number={2} label="Rename it" detail="note · rect" comment={long} {...props} />)
     expect(dialog.className).toContain("max-h-[calc(100dvh-56px)]")
   })
@@ -368,12 +335,10 @@ describe("the panel", () => {
     expect(panel.querySelector("[data-resolved-hidden]")?.textContent).toBe("1 resolved, hidden")
     expect(panel.textContent).toContain("To Design agent")
     expect(panel.textContent).toContain("All drafts go in one message.")
-    /* Every draft is ticked to go; the send names exactly those ids. */
     const send = view.getByRole("button", { name: "Send comments (2)" }) as HTMLButtonElement
     expect(send.disabled).toBe(false)
     fireEvent.click(send)
     expect(it.sent).toEqual([["bc-1", "bc-4"]])
-    /* Unticking one holds it back — fewer at once, when one message would be too big. */
     fireEvent.click(within(panel).getByRole("checkbox", { name: "Send draft 4" }))
     expect(it.held).toEqual([["bc-4", true]])
     view.rerender(<CommentPanel layout="side" {...props} rows={[...rows, { comment: second, number: 4, label: "Good ideas need room." }]} excluded={new Set(["bc-4"])} recipient={{ to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }} />)
@@ -403,14 +368,11 @@ describe("the panel", () => {
     const row = view.getByRole("button", { name: "Open comment 2: Rename it" })
     row.focus()
     expect(document.activeElement).toBe(row)
-    /* A reply lands on the stream: the row is re-rendered, not remade. */
     const replied: BoardComment = { ...sent, replies: [...(sent.replies ?? []), { author: { session: "sess-plan" }, body: "And the kicker.", at: ago(1) }] }
     view.rerender(<CommentPanel layout="side" {...props} rows={[rows[0]!, { comment: replied, number: 2, label: "Rename it" }, rows[2]!]} recipient={to} />)
     expect(view.getByRole("button", { name: "Open comment 2: Rename it" })).toBe(row)
     expect(document.activeElement).toBe(row)
     expect(row.textContent).toContain("2 replies")
-    /* A draft unticked with Space: the checkbox keeps focus, and the next
-       Space ticks it again. */
     const tick = view.getByRole("checkbox", { name: "Send draft 1" }) as HTMLInputElement
     tick.focus()
     fireEvent.click(tick)
@@ -435,7 +397,6 @@ describe("the panel", () => {
     view.rerender(<CommentPanel layout="side" {...props} recipient={{ to: "s2", options, onChoose: () => {} }} sent="Sent to Builder" />)
     expect((view.getByRole("button", { name: "Send comments (1)" }) as HTMLButtonElement).disabled).toBe(false)
     expect(view.getByRole("status").textContent).toBe("Sent to Builder")
-    /* No session at all: said plainly. */
     view.rerender(<CommentPanel layout="side" {...props} rows={[]} recipient={{ options: [] }} />)
     expect(view.getByRole("complementary").textContent).toContain("No session can take these comments.")
     expect(view.getByRole("complementary").textContent).toContain("Press a shape, or an element inside a page")
@@ -472,10 +433,8 @@ describe("the panel", () => {
     expect(panel.style.bottom).toBe("62px")
     expect(panel.style.width).toBe(`${PANEL_FLOAT_PX}px`)
     expect(panel.className).toContain("max-w-[calc(100%-24px)]")
-    /* Never up into the tabs. */
     expect(panel.style.maxHeight).toBe("calc(100% - 122px)")
     expect(document.querySelector("[data-scrim]")).toBeNull()
-    /* The Send button is in the list's own foot, beside its rows. */
     expect(within(panel).getByRole("button", { name: "Send comments (1)" })).not.toBeNull()
   })
 })

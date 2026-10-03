@@ -1,11 +1,3 @@
-/**
- * REL-14: archiving a Worker with sub-Workers. The daemon archives the
- * subtree deepest-first inside the parent's removal hook, and each hook
- * settles its roster entry before the daemon commits that session off the
- * board. Walked through every state the cascade passes, the page, the
- * sidebar's related sessions and the Worker list never stand a sub-Worker
- * on its own.
- */
 
 import { expect, test } from "bun:test";
 
@@ -28,9 +20,6 @@ const sessionOf = (entry: RosterEntry, alive: boolean): WorkerSession => ({ id: 
 
 type Moment = { label: string; entries: RosterEntry[]; sessions: WorkerSession[] };
 
-/** Every state the cascade passes through: custody stops (rested), the hook
- *  settles the roster, then the daemon commits the session off the board —
- *  each child in turn, the parent last. */
 const cascade = (): Moment[] => {
 	const entries = new Map<string, RosterEntry>([parent, ...CHILDREN.map(child)].map((entry) => [entry.slot, entry]));
 	const sessions = new Map<string, WorkerSession>([...entries.values()].map((entry) => [entry.slot, sessionOf(entry, true)]));

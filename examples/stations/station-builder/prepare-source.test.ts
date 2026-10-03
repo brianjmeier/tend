@@ -13,8 +13,6 @@ const fixture = async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-prepare-source-")))
   roots.push(root)
   const source = join(root, "package")
-  // Keep this fixture inside the copyable station. The build-tool suite covers
-  // the real package producer; these cases exercise preparation independently.
   const files = [
     { path: "station-builder/prepare-source.ts", utf8: await readFile(new URL("./prepare-source.ts", import.meta.url), "utf8") },
     { path: "station-builder/configuration.ts", utf8: await readFile(new URL("./configuration.ts", import.meta.url), "utf8") },

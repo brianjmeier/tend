@@ -1,5 +1,4 @@
 #!/bin/bash
-# Take the fake OpenCode's session entries out of its store (aside) or put them back (back).
 source "$(dirname "$0")/env.sh"
 S="$TEND_RUN/xdg/data/tend-fake-opencode"; A="$S-aside"
 case "${1:?usage: store.sh <aside|back>}" in

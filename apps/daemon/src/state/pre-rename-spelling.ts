@@ -1,20 +1,6 @@
-/**
- * Records written before the station rename spell the station `contextId`,
- * `expectedContextId`, `{ kind: "context" }`, `"contexts-root-children"` and
- * `"expected-context"`. Source publication grants, custody and load journals
- * hash and store that text — grant ids and stored digests are hashes of it —
- * so for them the spelling is part of the format: they hash with
- * `preRenameDigest` and store with `encodePreRename`/`decodePreRename`, which
- * keep key order, so the bytes are the ones a pre-rename build wrote. Other
- * stores read old files through `fromPreRenameSpelling` and write the station
- * spelling.
- */
 
 import { createHash } from "node:crypto"
 
-/** One key renamed where it stands. A record already carrying the new key is
- *  left as it is, for its strict decoder to refuse: two spellings of one field
- *  never resolve by a silent winner. */
 export const renameKey = (record: Record<string, unknown>, from: string, to: string): Record<string, unknown> =>
   !Object.hasOwn(record, from) || Object.hasOwn(record, to)
     ? record
@@ -41,8 +27,6 @@ const STATION: Spelling = {
   values: Object.fromEntries(Object.entries(PRE_RENAME.values).map(([key, table]) => [key, invert(table)])),
 }
 
-/** Copy on write: a value with nothing to respell comes back as itself, so
- *  hashing a large manifest allocates nothing it did not need. */
 const respeller = ({ keys, values }: Spelling) => {
   const respellValue = (key: string, entry: unknown): unknown => {
     const table = values[key]
@@ -66,17 +50,12 @@ const respeller = ({ keys, values }: Spelling) => {
   return walk
 }
 
-/** The pre-rename spelling of a value. */
 export const toPreRenameSpelling: (value: unknown) => unknown = respeller(PRE_RENAME)
 
-/** The station spelling, from either. */
 export const fromPreRenameSpelling: (value: unknown) => unknown = respeller(STATION)
 
-/** A record's stored text, in the pre-rename spelling. */
 export const encodePreRename = (value: unknown): string => JSON.stringify(toPreRenameSpelling(value))
 
-/** A stored record, read in the station spelling. */
 export const decodePreRename = (text: string): unknown => fromPreRenameSpelling(JSON.parse(text))
 
-/** The sha256 of a value's pre-rename text: what grant ids and stored digests were taken over. */
 export const preRenameDigest = (value: unknown): string => createHash("sha256").update(encodePreRename(value)).digest("hex")

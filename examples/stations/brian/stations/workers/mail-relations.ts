@@ -1,7 +1,3 @@
-// mail-relations.ts — the tags Workers declares on mail between its sessions,
-// read off the roster it last published: a background Worker's mail to its
-// supervisor is a report, a supervisor's mail to its own sub-Worker a
-// delegation. The daemon stamps them; nobody writes them into a body.
 import type { MessageTag } from "tend";
 import type { WorkerSummary } from "./lib/worker-projection";
 

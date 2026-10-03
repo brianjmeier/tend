@@ -13,14 +13,9 @@ import { DraftBar, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraf
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
-/* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */
 
-/** The desks showing each draft now, by session: a draft rests only when none does. */
 const draftShowings = new Map<string, number>();
 
-/** A New worker draft rests when its screen leaves the person — its tab put
- *  behind another, or its desk closed — and stands again when its screen is
- *  back. A desk that stands again in the same commit, a relayout, never left. */
 function useDraftPresence(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const staged = sessionOfKey(props.staged) ?? props.staged;
 	const session = props.sessions.find((candidate) => candidate.id === staged);
@@ -50,13 +45,6 @@ function useDraftPresence(props: DeskProps<WorkerRegion, WorkerCard>) {
 	}, [staged, isShown, isDraft]);
 }
 
-/**
- * The shared pairing desk (`lib/worker-desk.tsx`) over this Worker's own
- * workspace: the draw's `files[sessionId]` is its root — the managed clone
- * or the shared checkout the roster records — and `reveal[sessionId]` its
- * agent's cue. A Worker without a workspace has no Files, and the desk says
- * so.
- */
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	return props.staged === NEW_WORKER_DESK ? <NewWorkerDesk {...props} /> : <SessionDeskOf {...props} />;
 }
@@ -67,8 +55,6 @@ function SessionDeskOf(props: DeskProps<WorkerRegion, WorkerCard>) {
 	useDraftPresence(props);
 	const dispatchRef = useRef(props.dispatch);
 	dispatchRef.current = props.dispatch;
-	/* The shell lends a new dispatcher on each snapshot. Keep the component
-	   type standing so those updates cannot replace a focused conversation. */
 	const WorkerConversation = useMemo<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>(() => {
 		const Base = props.Conversation;
 		return ({ sessionId, ...conversationProps }) => (
@@ -88,12 +74,7 @@ function SessionDeskOf(props: DeskProps<WorkerRegion, WorkerCard>) {
 		);
 	}, [props.Conversation]);
 	const files = draw?.files ?? {};
-	/* The desk hands the root's label as the tree wears it now — the branch
-	   git says, once it has answered — so the crumb never names the branch
-	   the clone was cut on after a checkout moved it. */
 	const crumb = (session: DeskSession, label: string | undefined): string => `Worker · ${session.machine}${label === undefined ? "" : ` · ${label}`}`;
-	/* What is read before the words: the Worker's own word that it is done,
-	   whose answer is the person's call, made here. */
 	const head = (session: DeskSession) => {
 		if (session.unlisted === true) return <DraftHead session={session} draw={draw} sessions={sessions} dispatch={props.dispatch} stage={props.stage} />;
 		const worker = draw?.workers.find((candidate) => candidate.sessionId === session.id);
@@ -108,9 +89,6 @@ function SessionDeskOf(props: DeskProps<WorkerRegion, WorkerCard>) {
 	return <WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
 }
 
-/** A New worker draft's one decision above its words: where it works. A
- *  new place starts the draft over there — the session standing now is let
- *  go the moment the desk moves to the new one. */
 function DraftHead({ session, draw, sessions, dispatch, stage }: {
 	readonly session: DeskSession;
 	readonly draw: WorkerRegion | null;
@@ -125,8 +103,6 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 	const [pending, setPending] = useState<string | null>(null);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const next = draftSessionOf(sessions, pending);
-	/* Started over on another workspace: the desk moves to the new draft,
-	   and the one it leaves is let go — nobody comes back to it. */
 	useEffect(() => {
 		if (next === undefined) return;
 		stage.open(sessionKey(next.id), "replace");
@@ -150,9 +126,6 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 	return <DraftBar workspace={chosen ?? standing} repositories={draw?.repositories ?? []} onChoose={(workspace) => void choose(workspace)} onDiscard={discard} refusal={refusal} />;
 }
 
-/** A Workers-authored ask belongs in the conversation it came from too.
- * It uses the row's answer control and the same station action, so the
- * transcript's tool arguments never become a second source of authority. */
 function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {
 	readonly sessionId: string;
 	readonly epoch?: number;
@@ -170,12 +143,6 @@ function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {
 	</div>;
 }
 
-/**
- * The ask a done Worker makes of the person (docs/pairing-on-workers.md): its
- * summary, then his choice. With a PR, Babysit keeps this very session on the
- * PR — compacted, moved into Pull Requests, watching. Archive is the session's
- * own verb, where it always is.
- */
 function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; readonly done: WorkerDone; readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"] }) {
 	const [busy, setBusy] = useState<string | null>(null);
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -204,8 +171,6 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 	);
 }
 
-/** Stable authored composition: readable receipts in every opening, with
- * explicit Pi fallback. The desk binds its own return callback per opening. */
 function WorkersToolBody(props: ConversationToolBodyProps) {
   return <FileCueBody {...props} Next={PiConversationToolBody} />
 }

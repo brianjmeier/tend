@@ -59,8 +59,6 @@ const factOf = (row: WorkerRow, workers: ReadonlyMap<string, WorkerSummary>, ses
   }]
 }
 
-/** Archived and temporarily absent workers have no page row. Their roster
- * slots still publish so Day can distinguish a tombstone from uncertainty. */
 const unseenFactOf = (worker: WorkerSummary): DayWorkerLifecycleFact => {
   const lifecycle = lifeOf(worker, undefined)
   return {
@@ -78,7 +76,6 @@ const unseenFactOf = (worker: WorkerSummary): DayWorkerLifecycleFact => {
   }
 }
 
-/** Each fact wearing the tidy proposals Workers holds for its slot and the name of the folder it is filed in, all the way down. */
 const dressed = (facts: readonly DayWorkerLifecycleFact[], tidies: ReadonlyMap<string, readonly DayWorkerTidy[]>, folders: ReadonlyMap<string, string>): DayWorkerLifecycleFact[] =>
   facts.map((fact) => {
     const tidy = tidies.get(fact.slot)
@@ -100,11 +97,9 @@ const folderBySlot = (record: FolderRecord): Map<string, string> => {
   }))
 }
 
-/** Brian's ruling (2026-09-30): Workers publishes its folders to Day — each by the name Brian sees, with the slots it holds in order. */
 export const dayFoldersOf = (record: FolderRecord): DayWorkerFolder[] =>
   record.folders.map((folder) => ({ id: folder.id, name: folder.label, workers: [...slotsIn(record, folder.id)] }))
 
-/** The same row rules Workers uses on its own page, before any Day placement. */
 export const dayFactsOf = (projection: WorkersProjection, sessions: readonly ScreenSession[], asks: readonly Ask[], now: number, proposals: readonly HeldProposal[] = [], folders: FolderRecord = NO_FOLDERS): DayWorkerLifecycleFact[] => {
   const workers = new Map(projection.workers.map((worker) => [worker.slot, worker]))
   const bySession = new Map(sessions.map((session) => [session.id, session]))

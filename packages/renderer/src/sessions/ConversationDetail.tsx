@@ -4,8 +4,6 @@ import { useOverlayFocus } from "../../../kit/src/use-dismiss"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import type { ChatController } from "../chat/chat-session"
 
-/** A single bounded segment is mounted at a time. Arbitrarily large original
- * JSON remains reachable without assembling it in the renderer. */
 export function ConversationDetail({ controller, content, onClose }: { controller: ChatController; content: ConversationContentRef; onClose: () => void }) {
   const [offset, setOffset] = useState(0)
   const [previous, setPrevious] = useState<number[]>([])

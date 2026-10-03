@@ -1,6 +1,3 @@
-//! The desktop's update channel: tauri-plugin-updater behind the single
-//! operation owner in `updater.rs`. Native keeps the checked artifact and
-//! the verified bytes; the renderer only ever sees snapshots.
 
 use super::updater::{Backend, Checked, Progress, Snapshot, Updater, Work};
 use super::http_head::{header_end, parse_response_head};
@@ -33,9 +30,6 @@ pub struct PluginBackend<R: Runtime = tauri::Wry> {
 }
 
 pub struct DaemonUpdatePermit {
-    // The daemon owns the admission fence for exactly this socket lifetime.
-    // Kernel closure on shell crash releases it without a timeout racing an
-    // installer that may be blocked inside the platform package manager.
     _stream: UnixStream,
     socket_path: PathBuf,
     lease: String,
@@ -223,9 +217,6 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     }
 }
 
-/// Why this build cannot offer updates, or None when the channel is usable.
-/// Read from the committed config: an empty key or no endpoints is a build
-/// without a channel, not a build that is current.
 pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) -> Option<String> {
     let updater = config.plugins.0.get("updater");
     let pubkey = updater.and_then(|plugin| plugin.get("pubkey")).and_then(|value| value.as_str()).unwrap_or("");
@@ -325,9 +316,6 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// The eight-key manifest a release publishes, served from a loopback
-    /// socket the way GitHub would serve it. `artifact` decides what the
-    /// download answers with.
     enum Artifact {
         Signed,
         Tampered,
@@ -550,8 +538,6 @@ mod tests {
         assert!(unavailable_reason(&config(serde_json::json!({ "pubkey": "RWT", "endpoints": ["https://example.test/latest.json"] })), installed).is_none());
     }
 
-    /// The block as committed — empty key, no endpoints — must let the shell
-    /// start; a missing block would fail plugin initialization instead.
     #[test]
     fn the_committed_updater_block_starts_the_shell_as_unavailable() {
         let committed: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();

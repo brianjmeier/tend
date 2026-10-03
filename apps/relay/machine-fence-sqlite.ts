@@ -1,4 +1,3 @@
-/** Bun's durable pre-enrolled machine fence authority. */
 
 import type { Database } from "bun:sqlite"
 

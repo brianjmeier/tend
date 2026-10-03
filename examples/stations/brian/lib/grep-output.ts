@@ -1,23 +1,11 @@
-/**
- * What `git grep -z -n --column` and `grep -rn` print, read into the desk's
- * hits. Pure, so the backend's word about a tree can be tested without one.
- * git with `-z`: `path NUL line NUL column NUL text LF`, the column 1-based.
- * grep: `path:line:text LF`, no column — found here by looking for the
- * query in the line, case as the search had it.
- */
 
 import type { FilesGrepAnswer, FilesGrepHit } from "./desk-types"
 
-/** More hits than this and the answer says so rather than growing. */
 export const HIT_LIMIT = 200
-/** A line longer than this is cut around the hit. */
 export const LINE_LIMIT = 200
 
-/** Case matters only when the query has a capital. */
 export const caselessQuery = (query: string): boolean => !/\p{Lu}/u.test(query)
 
-/** The records of `output` up to the cap, without splitting what lies
- *  past it: a grep over a monorepo can print megabytes for three letters. */
 function* records(output: string): Generator<string> {
   let at = 0
   while (at < output.length) {
@@ -72,8 +60,6 @@ export function parseGrep(output: string, query: string, caseless: boolean): Fil
   return { hits, truncated }
 }
 
-/** A grep over files held in memory — the harness's and the desk test's
- *  stand-in for git's, answering the same shape by the same rules. */
 export function grepFiles(files: Iterable<readonly [string, string]>, query: string): FilesGrepAnswer {
   const hits: FilesGrepHit[] = []
   if (query.length === 0) return { hits, truncated: false }

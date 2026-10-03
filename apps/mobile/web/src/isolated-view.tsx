@@ -1,6 +1,3 @@
-/** Trusted renderer inside a sandboxed, opaque-origin iframe. It receives
- * authored source as data over one private MessagePort and imports it here;
- * this realm has no phone IndexedDB key or parent DOM access. */
 import "../../../../packages/kit/src/design-system.css"
 import { browserRendererIO, createRendererRoot } from "../../../../packages/renderer/src/platform/renderer-io"
 import { Component, Fragment, createElement, useEffect, type ComponentType, type ReactNode } from "react"
@@ -37,7 +34,6 @@ const paint = () => {
   if (activeView === null || latest === null || activeHref === null) return
   const View = activeView
   const { station, region, now } = latest
-  /* Painted commits only after the view has rendered successfully. */
   root.render(createElement(RenderBoundary, {
     key: activeHref,
     report: error => port?.postMessage({ kind: "error", message: error.message.slice(0, 1000) }),

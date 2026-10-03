@@ -6,8 +6,6 @@ import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./pri
 
 const MAX_LIST_BYTES = 4 * 1_024 * 1_024;
 
-/** One file shape: `{ version: 1, <key>: [...] }` with unique identities —
- *  the envelope every private list is written in, read back. */
 export const listShapeOf =
 	<T>(key: string, item: (value: unknown) => T, identity: (value: T) => string, shapeError: string) =>
 	(value: unknown): T[] => {
@@ -22,17 +20,11 @@ export const listShapeOf =
 		return items;
 	};
 
-/** The store a private list hands back: read the whole list, or change it
- *  atomically. */
 export type PrivateList<T> = {
 	read(): Promise<T[]>;
 	mutate<R>(change: (items: T[]) => { items: T[]; result: R }): Promise<R>;
 };
 
-/** What the file is right now — inode, last write, size. A write is an
- *  atomic rename, so a new body is always a new inode and the print never
- *  stands for two bodies. Nothing when the file cannot be looked at; the
- *  read that follows says why. */
 const fingerprintOf = async (path: string): Promise<string | undefined> => {
 	try {
 		const info = await lstat(path, { bigint: true });
@@ -42,16 +34,6 @@ const fingerprintOf = async (path: string): Promise<string | undefined> => {
 	}
 };
 
-/**
- * One private, atomic, validated list file under the Workers state root.
- * The roster, the cleanup queue and the monitors are the same discipline
- * over three names, so a crash can never leave any of them half-written or
- * world-readable. Each store names its own refusals.
- *
- * The roster is read on every tick and every draw; the file is decoded once
- * per body, and a read whose fingerprint matches the last hands back what it
- * decoded then.
- */
 export const privateListOf = <T>({
 	root,
 	name,
@@ -81,8 +63,6 @@ export const privateListOf = <T>({
 		return next;
 	};
 
-	/* The fingerprint is taken before the read: a writer slipping in between
-	   changes it, so the body read then is never remembered under its print. */
 	const readList = async (directory: string): Promise<T[]> => {
 		const path = join(directory, name);
 		const fingerprint = await fingerprintOf(path);
@@ -102,8 +82,6 @@ export const privateListOf = <T>({
 				const current = await readList(directory);
 				const { items, result } = change(current);
 				const published = items.map(item);
-				// Reconciliation runs on every activation; an unchanged file
-				// must not be rewritten by the pass that just read it.
 				if (JSON.stringify(published) !== JSON.stringify(current)) {
 					decoded = undefined;
 					await writePrivateJson(directory, name, { version: 1, [key]: published });

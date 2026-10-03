@@ -63,8 +63,6 @@ describe("the Workers view", () => {
     expect(view.container.querySelector("[data-plate='No project']")?.textContent).toContain("TEN-9 · Loose end")
   })
 
-  /* Ledger 119 (a) / 280: one rule on the whole screen — 'N inside' counts
-     the LIVE children; a returned one has left the tree. */
   test("'N inside' counts the live children only; a returned one stands as its own row and its plate counts it", () => {
     const extract = aWorker("w-1", "Extract Sprint", { project: "Canvas" })
     const rank = { ...aWorker("w-2", "rank worker", { project: "Canvas" }), parentId: "w-1" }
@@ -79,16 +77,11 @@ describe("the Workers view", () => {
     })
     expect(view.getByText("2 inside")).toBeDefined()
     expect(view.queryByText("3 inside")).toBeNull()
-    /* Two live children ride under Extract; the returned one is a row of
-       the plate, so the plate counts Extract and spike — not the two. */
     const plate = view.container.querySelector("[data-plate='Canvas']")!
     expect(within(plate as HTMLElement).getByRole("button", { name: /^Canvas/ }).textContent).toBe("Canvas2")
     expect(view.getByRole("button", { name: /^spike worker/ })).toBeDefined()
   })
 
-  /* Ledger 210 #11: the ages were read off this machine's clock at render,
-     so an idle board's '2m' stayed '2m'. The shell's one minute clock
-     reaches an authored view as `now` on the runtime. */
   test("a row's age moves when the shell's clock ticks", () => {
     const start = Date.parse("2026-09-09T12:00:00Z")
     const worker = { ...aWorker("w-1", "Extract Sprint", {}), createdAt: new Date(start - 120_000).toISOString() }
@@ -105,9 +98,6 @@ describe("the Workers view", () => {
   })
 })
 
-/* WB-01: the shell's Delegate… on a whiteboard shape (and ⌘K's New worker…)
-   asks this page for its intake with a prefill. The view's intake is a
-   kit `RegionIntake` in the shell's title slot; the harness lends one. */
 function Harness({
   intakeRequest,
   dispatch,
@@ -163,7 +153,6 @@ describe("the Workers intake", () => {
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls).toEqual([{ action: "delegate", input: { goal: "Deliver the diff, then report", link } }])
 
-    /* The link was that request's alone: the next + carries none. */
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
     expect((view.getByRole("textbox", { name: "Goal" }) as HTMLTextAreaElement).value).toBe("")

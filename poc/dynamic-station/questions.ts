@@ -1,10 +1,3 @@
-/**
- * The typed question vocabulary — the seam that lets any answerer stand
- * behind a station. An LLM answers all four kinds in one JSON body; Jev
- * answers choice, score and noul one question at a time and never text.
- * Every schema below is derived from a question, so a contract is declared
- * once and validated from that declaration.
- */
 
 import { Schema } from "effect"
 
@@ -89,7 +82,6 @@ const textSchema = (question: TextQuestion) => {
   })
 }
 
-/** The schema one question's answer must match. */
 export const schemaOf = (question: Question): Schema.Schema<any> => {
   if (question.kind === "choice") return choiceSchema(question)
   if (question.kind === "score") return scoreSchema(question)
@@ -97,11 +89,9 @@ export const schemaOf = (question: Question): Schema.Schema<any> => {
   return textSchema(question)
 }
 
-/** The flat answer shape for a set of questions, keyed by question id. */
 export const answerSchema = (questions: readonly Question[]) =>
   Schema.Struct(Object.fromEntries(questions.map((question) => [question.id, schemaOf(question)])))
 
-/** How a question reads to whoever answers it. */
 export const wordingOf = (question: Question): string => {
   if (question.kind === "choice") return `${question.id} — ${question.ask}. One of: ${question.options.join(" | ")}.`
   if (question.kind === "score") {

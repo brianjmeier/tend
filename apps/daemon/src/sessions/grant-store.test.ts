@@ -129,12 +129,6 @@ test("failed durable replacement fences later authority reads and writes", async
 test("keeps more than 2,000 revoked grants and tombstones after restart", async () => {
   const path = await setup()
   let next = 0
-  /* The claim is about how many records survive a restart, not about
-     durability: four thousand fsynced writes cost seconds on a loaded disk.
-     Tombstones stand at both ends of the run; the grant records alone pass
-     the old 2,000-entry bound twice over.
-     The writer below lays the same files down without the syncs; the
-     restarted store reads them back and mints through the real writer. */
   const unsynced: typeof writeOwnerFile = (target, contents, mode) => writeFile(target, contents, { mode })
   const store = await openSessionGrantStore({ path, write: unsynced, id: () => `grant-${++next}` })
   for (let index = 0; index < 2_001; index++) {

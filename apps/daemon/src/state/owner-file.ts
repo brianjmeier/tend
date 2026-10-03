@@ -1,16 +1,9 @@
-/**
- * One atomic file write: a private temp beside the target (created
- * exclusively, never through a symlink), fsynced, chmodded past the umask,
- * renamed into place; the temp never outlives a failure.
- */
 
 import { randomUUID } from "node:crypto"
 import { constants } from "node:fs"
 import { open, rename, unlink } from "node:fs/promises"
 import { dirname } from "node:path"
 
-/** The replacement is visible, but its crash durability is unconfirmed.
- * Callers must reconcile it before accepting further writes. */
 export class OwnerFileCommitUncertainError extends Error {
   constructor(path: string, cause: unknown) {
     super(`The replacement at ${path} could not be confirmed durable.`, { cause })
@@ -39,12 +32,6 @@ export const writeOwnerFile = async (
   contents: string,
   mode: number,
   syncDirectory: typeof syncOwnerDirectory = syncOwnerDirectory,
-  /** Runs once the replacement is durable in its temp and just before it
-   *  takes the target's name — the one instant a caller may keep the
-   *  standing file (a kept generation, copied under its own inode) knowing
-   *  the write that follows will land. A throw here leaves the target
-   *  untouched and the temp removed: nothing was replaced, so nothing is
-   *  uncertain. */
   beforeReplace?: () => Promise<void>,
 ): Promise<void> => {
   const temporaryPath = `${path}.${randomUUID()}.tmp`

@@ -1,9 +1,3 @@
-/** SSH machine transport (§10).
- *
- * The public station surface carries an alias. This module asks OpenSSH for
- * the effective configuration and reduces it to the only identity Tend owns:
- * canonical `user@hostname`. No SSH configuration parser is duplicated here.
- */
 
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
@@ -46,19 +40,13 @@ export type SshCommandRunner = {
 }
 
 export type SshProcess = {
-  /** Settles only after the underlying operating-system process has exited. */
   readonly exited: Promise<number>
-  /** Present only for the SSH master diagnostic pipe; callers must classify
-   *  it locally and must never retain or report its contents. */
   readonly stderr?: ReadableStream<Uint8Array>
-  /** Present only on a process spawned with held-open stdin. */
   readonly releaseStdin?: () => void
   kill(signal?: "SIGTERM" | "SIGKILL"): void
 }
 
 export type SshCustodyProcess = SshProcess & {
-  /** Deliver EOF without signaling the process. This is the normal ownership
-   * release; forceful retirement is a separate operation. */
   releaseStdin(): void
 }
 
@@ -74,9 +62,6 @@ const IAP_INTERACTIVE_REAUTHENTICATION = /^ERROR: \(gcloud\.compute\.start-iap-t
 
 const PROXY_TIMED_OUT_BEFORE_BANNER = /^(?:Connection timed out during banner exchange|kex_exchange_identification: )/m
 
-/** Recognize only the observed failures: the non-interactive gcloud IAP
- *  reauthentication, and a proxy that never reached the server's banner.
- *  The raw diagnostic remains ephemeral and is never surfaced. */
 export const classifySshMasterFailure = (
   stderr: string,
 ): ConnectionFailureReason | undefined => {
@@ -140,9 +125,6 @@ const readSshMasterFailure = async (
   return classifySshMasterFailure(new TextDecoder().decode(bytes))
 }
 
-/** Build one idempotent custody boundary for SSH children. Retirement is not
- * complete until the process reports exit; surviving the final KILL window is
- * a bounded failure, never false success. */
 export const createSshProcessRetirer = (
   sleep: (milliseconds: number) => Promise<void> = Bun.sleep,
 ): ((process: SshProcess) => Promise<void>) => {
@@ -171,8 +153,6 @@ export const createSshProcessRetirer = (
       try {
         process.releaseStdin?.()
       } catch {
-        /* EOF is the graceful path. A broken release callback must not leave
-           the owned process alive; TERM/KILL below remain authoritative. */
       }
       if (await stopByLadder((signal) => process.kill(signal), process.exited, { ladder: TERM_THEN_KILL, sleep })) { await joined; return }
       if (exitObservationFailed) {
@@ -215,10 +195,6 @@ const readBoundedOutput = async (
   return new TextDecoder().decode(bytes)
 }
 
-/** Production boundary kept behind the narrow runner used by every identity,
- * master, provisioning and retirement test. Bytes are stdin, never argv; the
- * bounded output prevents a hostile remote from growing the daemon without
- * limit. */
 type SshCommandProcess = SshProcess & {
   readonly stdout: ReadableStream<Uint8Array>
   readonly stderr: ReadableStream<Uint8Array>
@@ -276,8 +252,6 @@ export const createBunSshProcessRunner = (options?: {
         return { exitCode, stdout, stderr }
       } catch (error) {
         const retirement = retire(process)
-        // Cancel sibling reads as well as the failing stream, and join their
-        // cancellation callbacks before giving up custody of this command.
         await Promise.allSettled([
           retirement,
           ...readers.map(reader => reader.cancel()),
@@ -304,7 +278,6 @@ export const createBunSshProcessRunner = (options?: {
         try {
           input?.end()
         } catch {
-          /* Process exit still closes the descriptor and remains authoritative. */
         }
       }
       return {
@@ -335,12 +308,8 @@ export type SshConnection = {
   readonly host: string
   readonly controlPath: string
   ensureMaster(): Promise<void>
-  /** Present on the owned pool connection. Optional so bounded provisioner
-   *  adapters need not pretend to own a ControlMaster generation. */
   readonly transportRecovery?: {
     snapshot(): number
-    /** Retire a master whose forwarded data path failed even if OpenSSH has
-     *  not exited yet. A stale failure cannot retire its healthy successor. */
     invalidate(generation: number): Promise<void>
   }
   runRemote(
@@ -348,14 +317,9 @@ export type SshConnection = {
     options?: {
       readonly stdin?: Uint8Array | string
       readonly signal?: AbortSignal
-      /** Raises the command deadline for heavy payloads and remote hashes;
-       * the default stays the control-command budget. */
       readonly timeoutMs?: number
     },
   ): Promise<SshCommandResult>
-  /** A dedicated non-multiplexed channel whose held-open stdin is an EOF
-   *  tether to local custody. Callers explicitly release the remote owner;
-   *  exact remote retirement remains the partition fallback. */
   spawnRemote(argv: readonly string[]): Promise<SshCustodyProcess>
   forward(localSocketPath: string, remoteSocketPath: string): Promise<void>
   readonly bulk?: SshBulkLane
@@ -366,8 +330,6 @@ export type SshConnection = {
 
 export type SshBulkLane = {
   readonly socketPath: string
-  /** Holds the lane open until the returned release; the lane closes its
-   *  master once nothing has held it for BULK_IDLE_CLOSE_MS. */
   open(): Promise<() => void>
   readonly transportRecovery: {
     snapshot(): number
@@ -386,26 +348,10 @@ const validAlias = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
 const validUser = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/
 const validHostname = /^[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/
 const validSetting = /^[a-z][a-z0-9-]*$/i
-/** How long a dial may take before it is a failure: both ssh's own
- *  ConnectTimeout and the pool's wait for a master to come up. One number,
- *  because a ConnectTimeout shorter than the wait killed every master
- *  behind a gcloud IAP ProxyCommand that a loaded Mac slowed past ten
- *  seconds (2026-10-01). */
 const SSH_CONNECT_BUDGET_MS = 30_000
 const MASTER_READINESS_WAIT_BUDGET_MS = SSH_CONNECT_BUDGET_MS
-/** How long the pool waits between redials of a master that will not come
- *  up: 100 ms doubling, held at thirty seconds, never giving up — a Wi-Fi
- *  roam, a VPN redial, or an IAP tunnel rebuild all outlast a short
- *  ladder, and the socket comes back when the network does. */
 const MASTER_REDIAL_CAP_MS = 30_000
 export const BULK_IDLE_CLOSE_MS = 3 * 60_000
-/** Every SSH Tend spawns carries its own liveness — the same posture as an
- *  autossh session: a probe every `intervalMs` (five seconds by default),
- *  dead only at `missesBeforeDead` misses (four — several, never one), and
- *  a dial into a black hole is refused at the connect budget rather than riding
- *  the command timeout. The numbers are the shared heartbeat policy
- *  (`connection-state.ts`), configurable through the shell's settings. A
- *  user's ssh_config may say more; Tend never depends on it saying this. */
 export const sshLivenessOptions = (policy: HeartbeatPolicy): readonly string[] => [
   "-o",
   `ServerAliveInterval=${Math.max(1, Math.round(policy.intervalMs / 1_000))}`,
@@ -414,15 +360,9 @@ export const sshLivenessOptions = (policy: HeartbeatPolicy): readonly string[] =
   "-o",
   `ConnectTimeout=${SSH_CONNECT_BUDGET_MS / 1_000}`,
 ]
-/** The default policy's options, for the probe that proves ssh takes them. */
 export const SSH_LIVENESS_OPTIONS: readonly string[] = sshLivenessOptions(DEFAULT_HEARTBEAT_POLICY)
-/** macOS stores 104 bytes in `sockaddr_un.sun_path`. OpenSSH appends a
- * 17-byte temporary suffix while binding, and the path needs a trailing NUL. */
 const CONTROL_PATH_MAXIMUM_BYTES = 104 - 17 - 1
 
-/** Resolve one author-written alias through OpenSSH itself. Output is parsed
- * fail-closed: exactly one `user` and `hostname`, no malformed lines or
- * control bytes, and bounded values suitable for identity/path derivation. */
 export const resolveSshIdentity = async (
   host: string,
   runner: SshCommandRunner,
@@ -524,24 +464,17 @@ export const remoteUserCommand = (
   ...argv,
 ]
 
-/** One process-owning connection object per canonical identity. Aliases are
- * resolved before this map is consulted, so stations spelling the same host
- * differently converge on one ControlMaster and one later daemon tunnel. */
 export const createSshConnectionPool = (options: {
   scope: DaemonScope
-  /** Keep existing transport usable until dependent owners release it. */
   beforeStop?: () => Promise<void>
   runner: SshProcessRunner
-  /** The clock every command deadline and the master's exit drain arm on. */
   timers: Timers
   uid?: number
   runtimeDirectory?: string
   sleep?: (milliseconds: number) => Promise<void>
   remoteCommandTimeoutMs?: number
   onState?: (id: string, state: "ready" | "reconnecting") => void
-  /** The heartbeat every master and command carries; the default when absent. */
   heartbeat?: HeartbeatPolicy
-  /** The bulk lane's idle clock; the fiber's own unless a test hands in its own. */
   idleWait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
 }): SshConnectionPool => {
   const livenessOptions = sshLivenessOptions(options.heartbeat ?? DEFAULT_HEARTBEAT_POLICY)
@@ -553,9 +486,6 @@ export const createSshConnectionPool = (options: {
     string,
     SshConnection & { close(): Promise<void> }
   >()
-  /* Aliases are static configuration: one `ssh -G` resolution per alias is
-     enough for the pool's lifetime. A failed resolution is not cached —
-     the next caller retries. */
   const identityCache = new Map<string, Promise<string>>()
   const transportAbort = new AbortController()
   let sync!: <A, E>(effect: Effect.Effect<A, E>) => A
@@ -574,8 +504,6 @@ export const createSshConnectionPool = (options: {
     }).pipe(Effect.uninterruptible))
     return answer.promise
   }
-  // Commands keep their actual runner Promise after deadline/caller refusal.
-  // Their fiber is registered before foreign code can synchronously stop the pool.
   const runTracked = <A>(
     owner: Scope.Scope,
     deadlineMs: number,
@@ -642,7 +570,6 @@ export const createSshConnectionPool = (options: {
         }
       | undefined
     const owner = newOwner()
-    // Graceful mux exit must remain usable while the normal owner is draining.
     const cleanupCommands = newOwner()
     let closing: Promise<void> | undefined
     let isParked = false
@@ -684,7 +611,6 @@ export const createSshConnectionPool = (options: {
         }))
         yield* Effect.async<void>(resume => {
           void held.exited.then(() => resume(Effect.void), () => {
-            // A failed exit observation is still a live custody obligation.
             if (master) masterExitObservationFailed = true
             else remoteProcessExitObservationFailed = true
           })
@@ -716,10 +642,6 @@ export const createSshConnectionPool = (options: {
       return answer.promise
     }
 
-    /** Every short SSH control or remote command crosses one custody seam:
-     * admission check, deadline, abort signal, and shutdown registry. A
-     * caller carrying a heavy payload or a remote hash may raise the
-     * deadline; the default stays the control-command budget. */
     const runSshCommand = async (
       argv: readonly string[],
       runOptions?: {
@@ -830,8 +752,6 @@ export const createSshConnectionPool = (options: {
         })
         socket.once("error", (error) => {
           socket.destroy()
-          // macOS can report either code for an orphaned Unix socket path.
-          // A second lstat below distinguishes an orphan from raced absence.
           const code = Reflect.get(error, "code")
           if (code === "ENOENT" || code === "ECONNREFUSED") {
             resolve("stale")
@@ -873,9 +793,6 @@ export const createSshConnectionPool = (options: {
       }
     }
 
-    /** OpenSSH's success status is not proof that a StreamLocal endpoint was
-     * installed. The connection owner establishes absence, runs the mux
-     * operation, and adopts only the fresh socket it can verify itself. */
     const installForward = async (
       signal?: AbortSignal,
     ): Promise<typeof forwardMapping> => {
@@ -923,7 +840,6 @@ export const createSshConnectionPool = (options: {
         }
         await unlink(custody.path)
       } catch {
-        /* Cleanup is best-effort; a changed occupant is outside our custody. */
       }
     }
 
@@ -949,9 +865,6 @@ export const createSshConnectionPool = (options: {
     const scheduleReconnect = (): void => {
       if (closed || reconnect !== undefined) return
       reconnect = ownTask(owner, async () => {
-        /* Never bounded: the ladder climbs to its cap and stays there until
-           the master comes up or the pool closes. A foreground caller may
-           also enter through the same `start` promise. */
         for (let attempt = 0; !closed; attempt += 1) {
           await pause(cappedExponentialDelay(attempt, 100, 2, MASTER_REDIAL_CAP_MS))
           if (closed || ready || isParked) return
@@ -963,7 +876,6 @@ export const createSshConnectionPool = (options: {
             await start
             return
           } catch {
-            /* The next rung. */
           }
         }
       }).finally(() => {
@@ -976,9 +888,6 @@ export const createSshConnectionPool = (options: {
       if (closed) return Promise.reject(machineUnavailable(id))
       if (generation !== masterGeneration) return Promise.resolve()
       if (masterRetirement !== undefined) return masterRetirement
-      /* Readers may still report the retired generation while its successor
-         is starting. Until a master is published ready, no data-path report
-         is evidence against the child currently under construction. */
       if (!ready) return Promise.resolve()
       ready = false
       forwardReady = false
@@ -1002,17 +911,12 @@ export const createSshConnectionPool = (options: {
       const clear = () => {
         if (masterRetirement === retirement) masterRetirement = undefined
       }
-      /* A failed retirement means the old process may still be alive. Keep
-         that failed boundary latched: clearing it would let a duplicate
-         failure schedule a second master without proving exclusive custody. */
       void retirement.then(clear, () => undefined)
       return retirement
     }
 
     const begin = (): Promise<void> => ownTask(owner, async () => {
       if (closed) throw machineUnavailable(id)
-      // OpenSSH disables multiplexing when a dead control socket survives its
-      // previous owner. Retire only a proven orphan before starting our master.
       await prepareSocketPath(controlPath)
       if (closed) throw machineUnavailable(id)
       onState?.(id, "reconnecting")
@@ -1028,8 +932,6 @@ export const createSshConnectionPool = (options: {
         "-o",
         "ExitOnForwardFailure=yes",
         "-o",
-        // OpenSSH keeps this defense in depth; explicit endpoint custody above
-        // is the mechanism that proves Tend installed the advertised socket.
         "StreamLocalBindUnlink=yes",
         "-S",
         controlPath,
@@ -1301,10 +1203,6 @@ export const createSshConnectionPool = (options: {
             "ssh",
             "-S",
             controlPath,
-            /* The local native PTY is not automatically forwarded through
-               an explicit SSH remote command. Zellij requires a remote TTY
-               to enter raw mode, so interactive attachments must request
-               one rather than inheriting the non-interactive RPC channel. */
             "-tt",
             "--",
             host,
@@ -1416,8 +1314,6 @@ export const createSshConnectionPool = (options: {
   }
 
   scope.runFork(Effect.gen(function*() {
-    // Capture the existing daemon fiber runtime once. These resource scopes stay
-    // open through dependent release even after DaemonScope admission closes.
     const runtime = yield* Effect.runtime<never>()
     sync = Runtime.runSync(runtime)
     execute = Runtime.runPromise(runtime)

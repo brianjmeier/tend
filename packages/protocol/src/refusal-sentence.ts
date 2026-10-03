@@ -1,7 +1,3 @@
-/** How much a refusal may say on the wire. The agent's ear
- *  (apps/daemon/src/agents/pi-extension.ts `readRefusalMessage`) reads a
- *  longer or multi-line body as malformed; readers of other daemons may be
- *  wider than this, never narrower. */
 export const REFUSAL_SENTENCE_MAX_CHARS = 512
 
 export const refusalSentenceOf = (message: string): string => {

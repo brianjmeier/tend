@@ -1,14 +1,3 @@
-/**
- * Optimistic by default (backlog/optimistic-ui/audit.md, abstraction A): a
- * press is an intent — the person asked for X on a row — and the view shows
- * the row as asked at once. The snapshot settles it: once the row the
- * daemon draws agrees, the projection is let go. A refusal rolls the row
- * back and says why beside the press. A second press on the same row
- * composes over the first, in order, and never refuses for the wait.
- *
- * `busy` is paint, never `disabled`: nothing here holds a press hostage to
- * the round trip it started.
- */
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 
@@ -76,12 +65,10 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    /** The rows the daemon drew: any intent they now agree with is let go. */
     observe: (next: readonly Row[]) => {
       rows = next
       if (settle()) publish()
     },
-    /** The rows as the person asked for them: each standing intent over its row, in the order pressed. */
     project: (next: readonly Row[]): Row[] =>
       next.map((row) => standing.filter((entry) => entry.projection.subject === keyOf(row)).reduce((projected, entry) => entry.projection.project(projected), row)),
     state: (control: string): IntentState => ({
@@ -112,7 +99,6 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
 
 export type IntentLedger<Row> = ReturnType<typeof createIntents<Row>>
 
-/* ————— the hooks ————— */
 
 export type ControlState = {
   readonly busy?: boolean
@@ -166,8 +152,6 @@ const useNotes = (): [ReadonlyMap<string, string>, (key: string, words: string |
   return [notes, note]
 }
 
-/** One ledger per identity, so a region and its desk share the intents
- *  standing on the same rows. */
 const ledgers = new Map<string, IntentLedger<unknown>>()
 const ledgerFor = <Row,>(identity: string, keyOf: (row: Row) => string): IntentLedger<Row> => {
   const known = ledgers.get(identity)
@@ -189,7 +173,6 @@ export const useIntents = <Row,>({ identity, rows, keyOf, dispatch, projectionOf
   readonly rows: readonly Row[]
   readonly keyOf: (row: Row) => string
   readonly dispatch: (action: string, input: object) => Promise<object>
-  /** How a press shows before the daemon answers it. */
   readonly projectionOf: (action: string, input: object) => Projection<Row>
 }): Intents<Row> => {
   const ledger = ledgerFor(identity, keyOf)

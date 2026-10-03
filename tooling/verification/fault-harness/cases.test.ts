@@ -8,17 +8,6 @@ const mkdtemp = async (prefix: string): Promise<string> => {
   return directory
 }
 
-/**
- * The named cases of the fault harness (CS-07) that are not a socket drop:
- * the state document a daemon boots from (corrupt, and written by a newer
- * build — CS-05's quarantine and ladder, CS-04's build order), a child that
- * ignores TERM, a unit restart with a live child, the relay refusing a home
- * and the relay losing one under a phone, and a socket on the relay's hosts
- * door that never authenticates. Every case runs the real code path — the
- * writer and its store, the stop ladder, the runtime's drain, the relay
- * core, the home link, the sealed line — and `fault-harness.md` says what
- * each proves.
- */
 import { afterEach, expect, test } from "bun:test"
 import { chmod, mkdtemp as createTemporaryDirectory, readdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -49,14 +38,10 @@ const until = async (condition: () => boolean, _what: string): Promise<void> => 
   while (!condition()) await Bun.sleep(10)
 }
 
-/** Whether a process with this pid still exists (signal 0 delivers nothing). */
 const alive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true } catch { return false }
 }
 
-// ---------------------------------------------------------------------------
-// The state document: corrupt, and written by a newer build (CS-05 pending)
-// ---------------------------------------------------------------------------
 
 const privateStateDirectory = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-fault-harness-state-"))
@@ -64,7 +49,6 @@ const privateStateDirectory = async () => {
   return directory
 }
 
-/** A log that keeps its lines, so a case can read what the person would. */
 const recordingLog = () => {
   const lines: Array<{ level: "info" | "warn" | "error"; message: string; detail?: string }> = []
   const at = (level: "info" | "warn" | "error") => (message: string, detail?: unknown) => {
@@ -80,9 +64,6 @@ test("a corrupt state document is set aside, named in the log, and the daemon bo
   await writeFile(path, "{ this is not json", { mode: 0o600 })
   const log = recordingLog()
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
-  /* Not a boot failure: the file moves aside under a stamped name, the
-     reason and both names go to the daemon log, and the writer commits an
-     empty document so the next boot reads a current file. */
   expect(writer.current()).toMatchObject({ revision: 1, stations: [] })
   const rejected = (await readdir(directory)).filter((name) => name.startsWith(`${STATE_DOCUMENT_FILENAME}.rejected-`))
   expect(rejected).toHaveLength(1)
@@ -92,14 +73,9 @@ test("a corrupt state document is set aside, named in the log, and the daemon bo
     message: `The state document at ${path} was refused and set aside as ${join(directory, rejected[0]!)}.`,
     detail: `The state document at ${path} is not valid JSON.`,
   })
-  /* One more accepted write keeps the previous document as `.1`. */
   await writer.write((document) => document)
   await writer.close()
 
-  /* A truncated write — power lost mid-rename never happens (the write is
-     temp + fsync + rename), but a hand-edited file can be. It is set aside
-     the same way and the daemon boots from the kept generation, then
-     commits that as the current file again. */
   await writeFile(path, '{"revision": 3, "stations": [', { mode: 0o600 })
   const later = recordingLog()
   const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later })
@@ -118,7 +94,6 @@ test("a state document written by a newer build refuses to boot, names both buil
   const path = join(directory, STATE_DOCUMENT_FILENAME)
   expect(TEND_BUILD_ID).not.toBe("0.0.1-alpha.99")
 
-  /* A newer schema version: refused on the version, both builds named. */
   const newerSchema = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
   await writeFile(path, newerSchema, { mode: 0o600 })
   const log = recordingLog()
@@ -133,10 +108,6 @@ test("a state document written by a newer build refuses to boot, names both buil
   expect(await readFile(path, "utf8")).toBe(newerSchema)
   expect(log.lines).toEqual([{ level: "error", message: `The state document at ${path} was refused; it stays in place.`, detail: expect.stringContaining("schema version") }])
 
-  /* The same schema, a newer build (CS-04's order on the CS-05 envelope):
-     the same refusal, on the build order, so an older daemon never
-     rewrites newer state. A build id that is not a version orders nothing
-     and the document is read. */
   const newerBuild = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
   await writeFile(path, newerBuild, { mode: 0o600 })
   const buildRefusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
@@ -150,8 +121,6 @@ test("a state document written by a newer build refuses to boot, names both buil
   expect(await readFile(path, "utf8")).toBe(newerBuild)
   expect((await readdir(directory)).filter((name) => name.includes(".rejected-"))).toEqual([])
 
-  /* A build id that is not a version (a dev checkout's hash) orders
-     nothing: the document is read, not refused and not set aside. */
   const unorderable = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev.a1b2c3d", ...emptyStateDocument(), revision: 7 })
   await writeFile(path, unorderable, { mode: 0o600 })
   const read = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })
@@ -198,13 +167,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
   await writer.close()
 })
 
-// ---------------------------------------------------------------------------
-// Children: one that ignores TERM, and a unit restart with a live one
-// ---------------------------------------------------------------------------
 
-/** An idle child, up and (when told to) deaf to TERM before it returns:
- *  it prints `ready` once its handler stands, so no fixed sleep decides
- *  whether the ladder's first rung met a child that had not yet trapped. */
 const idleChild = async (trapTerm: boolean) => {
   const child = Bun.spawn(
     [process.execPath, "-e", `${trapTerm ? 'process.on("SIGTERM", () => {});' : ""} console.log("ready"); setInterval(() => {}, 1000)`],
@@ -214,7 +177,6 @@ const idleChild = async (trapTerm: boolean) => {
   return child
 }
 
-/** The first line a child prints, expected verbatim. */
 const readLine = async (stream: ReadableStream<Uint8Array>, expected: string): Promise<string> => {
   const reader = stream.getReader()
   let line = ""
@@ -281,15 +243,11 @@ test("a unit restart that KILLs the daemon orphans its child: nothing adopts it 
   parent.kill("SIGKILL")
   await parent.exited
   await Bun.sleep(200)
-  /* The child is still there, reparented: a new daemon would not know it. */
   expect(alive(childPid)).toBe(true)
   process.kill(childPid, "SIGKILL")
   await until(() => !alive(childPid), "the orphan to be gone")
 })
 
-// ---------------------------------------------------------------------------
-// The relay: refused, and home-away under a phone
-// ---------------------------------------------------------------------------
 
 const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
@@ -321,7 +279,6 @@ test("a home the relay refuses enters a terminal state, says why, and stops dial
   const seen = dials
   await Bun.sleep(300)
   expect(dials).toBe(seen)
-  /* The person's hand: connect() forgets the refusal and dials again. */
   link.connect()
   await until(() => dials > seen, "a dial by hand")
 })
@@ -331,13 +288,11 @@ test("a phone's line to a home that is away is closed home-away, before and duri
   const key = await mintSealKey(crypto.subtle)
   const fingerprint = await sealFingerprint(crypto.subtle, key.publicJwk)
 
-  /* Before: no home on the relay. */
   const absent = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
   const refused = await openSealedLine({ socket: absent, fingerprint, handshakeTimeoutMs: 3_000 }).catch((error: unknown) => error)
   expect(refused).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
   expect(String((refused as Error).message)).toContain("home-away")
 
-  /* During: the home leaves under an open line. */
   const link = createHomeLink({
     scope: runtimeOf().scope("services"),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
@@ -357,9 +312,6 @@ test("a phone's line to a home that is away is closed home-away, before and duri
   expect(late).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
 })
 
-// ---------------------------------------------------------------------------
-// The hosts door: a socket that never authenticates expires, in every runtime
-// ---------------------------------------------------------------------------
 
 const homeSocket = () => {
   const closes: Array<{ code?: number; reason?: string }> = []
@@ -384,7 +336,6 @@ test("the relay core expires an unauthenticated socket at the grace, so the Work
   expect(session.authenticated).toBe(false)
   expect(clock.armed()).toBe(0)
 
-  /* A socket that leaves before the grace disarms it. */
   const brief = homeSocket()
   core.homeOpened(brief.socket).closed()
   expect(clock.armed()).toBe(0)

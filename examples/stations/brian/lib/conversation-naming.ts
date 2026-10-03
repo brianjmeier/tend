@@ -1,27 +1,7 @@
 import type { ManagedCommandRunner } from "./managed-command";
 import { clip } from "./text";
 
-/**
- * Naming a conversation from what it says.
- *
- * A lane starts life as `worker:<slot> · <goal>` — the crash-safe identity
- * plus whatever was typed at delegation, which for an interactive lane is
- * nothing at all. Once the conversation has said something, a small model is
- * asked "what is this about?" over an EXCERPT — the opening lines for the
- * framing and a smaller latest stretch for disambiguation — never the whole
- * transcript, so the question costs the same whether the lane is one turn
- * old or a hundred. The answer becomes the session's display name.
- *
- * The excerpt reader walks Tend's common rows: an item's text, plus a marker
- * for each tool call and result (its state included). Thinking is dropped, and
- * so is a note, because a name is drawn from what was said and done, not from
- * deliberation or machinery.
- *
- * This is generic: anything holding a transcript and a display name can be
- * named this way — Workers first, other lanes when they want it.
- */
 
-/** The answer a namer gives, or nothing when the model gave no usable line. */
 export interface ConversationNamer {
 	name(input: { goal: string; items: readonly unknown[] }): Promise<string | undefined>;
 }
@@ -36,9 +16,6 @@ const INTERACTIVE_GOAL = "interactive";
 
 const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/** One part of a Tend item, read tolerantly, as the words it carries or a
- *  marker for a tool. A note is nobody's speech: it reads only when the
- *  caller wants the notices a log line shows, never a name. */
 const partText = (part: unknown, includeNotices: boolean): string | undefined => {
 	if (typeof part !== "object" || part === null) return undefined;
 	const record = part as Record<string, unknown>;
@@ -52,9 +29,6 @@ const partText = (part: unknown, includeNotices: boolean): string | undefined =>
 	return undefined;
 };
 
-/** A run of common parts as one line of text, in the order they came: speech
- *  and, when asked, notices keep their words, a tool keeps its marker.
- *  Thinking and opaque detail carry nothing. */
 export const partsTextOf = (parts: unknown, includeNotices = false): string => {
 	if (!Array.isArray(parts)) return "";
 	return collapse(
@@ -65,8 +39,6 @@ export const partsTextOf = (parts: unknown, includeNotices = false): string => {
 	);
 };
 
-/** A Tend item (or the row carrying one) as one line: `role: what it said`,
- *  or nothing. A note is not speech and never names a conversation. */
 export const lineOf = (row: unknown): string | undefined => {
 	if (typeof row !== "object" || row === null) return undefined;
 	const outer = row as Record<string, unknown>;
@@ -78,8 +50,6 @@ export const lineOf = (row: unknown): string | undefined => {
 	return text.length === 0 ? undefined : `${record.role}: ${clip(text, LINE_CHARS)}`;
 };
 
-/** The opening lines up to the head budget, and the closing lines up to the
- *  tail budget, never overlapping; a short conversation is all head. */
 export const excerptOf = (
 	items: readonly unknown[],
 	budget: { head: number; tail: number } = { head: HEAD_CHARS, tail: TAIL_CHARS },
@@ -136,12 +106,8 @@ const namingPrompt = ({
 				]),
 	].join("\n");
 
-/** The model's reply as a display name: its first real line, unquoted,
- *  unpunctuated at the end, bounded — or nothing when there is no such line. */
 const cleanName = (raw: string): string | undefined => {
 	const line = raw
-		/* pi's one-shot stdout carries terminal escapes (an OSC notify ahead of
-		   the answer); a name is the words, never the control sequences. */
 		.replace(/\][^]*(?:|\\)/g, "")
 		.replace(/\[[0-9;?]*[ -/]*[@-~]/g, "")
 		.split("\n")
@@ -161,9 +127,6 @@ const cleanName = (raw: string): string | undefined => {
 	return `${atWord > MAX_NAME_CHARS / 2 ? cut.slice(0, atWord) : cut}…`;
 };
 
-/* pi in one-shot mode, resolved the way the shell agent resolves it: the
-   daemon's PATH may not carry the npm-global bin. No session file — a naming
-   pass leaves nothing behind. */
 const PI_ONE_SHOT_SCRIPT = `set -u
 model=$1
 system=$2
@@ -177,7 +140,6 @@ fi
 exec "$pi_bin" -p --no-session --no-prompt-templates --model "$model" --system-prompt "$system" "$prompt"
 `;
 
-/** A namer that asks pi's one-shot mode on the machine the station runs on. */
 export const createPiNamer = ({
 	runner,
 	model,
@@ -189,8 +151,6 @@ export const createPiNamer = ({
 }): ConversationNamer => ({
 	name: async ({ goal, items }) => {
 		const excerpt = excerptOf(items);
-		/* Nothing said, nothing asked: a model handed silence names the
-		   question it was handed. */
 		if (excerpt.head.length === 0) return undefined;
 		const prompt = namingPrompt({ goal, excerpt });
 		const result = await runner.run(
@@ -206,7 +166,6 @@ export const createPiNamer = ({
 	},
 });
 
-/** A namer with no model: the conversation's first line, cleaned and clipped. */
 export const createExcerptNamer = (): ConversationNamer => ({
 	name: async ({ items }) => cleanName(excerptOf(items).head),
 });

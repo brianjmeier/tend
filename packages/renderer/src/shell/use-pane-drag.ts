@@ -1,12 +1,3 @@
-/**
- * Carrying a row or a tab to a pane (h2): nothing is a drag until the
- * pointer has moved past the slop; then a ghost rides the pointer, the
- * pane under it says where the thing would land (edge = split, strip =
- * tab), and letting go commits. The window hears the moves — the pointer
- * leaves whatever it went down on at once. Esc lets go without taking.
- * Geometry is measured off the DOM by data attributes; the decision is
- * `drag-target.ts`.
- */
 
 import { useEffect, useRef, useState } from "react"
 
@@ -31,7 +22,6 @@ export type DragGhost = {
 export type DragDrop = {
   readonly tabId: string
   readonly target: DropTarget | null
-  /** Let go past the window's edge: a window of its own, at this point. */
   readonly outside: { readonly x: number; readonly y: number } | null
 }
 
@@ -47,7 +37,6 @@ const pathOf = (value: string | undefined): readonly number[] | null => {
   return path.every((part) => Number.isInteger(part) && part >= 0) ? path : null
 }
 
-/** Every pane on screen, read off the tree's own markup. */
 export const measurePanes = (root: ParentNode): readonly PaneGeometry[] =>
   [...root.querySelectorAll<HTMLElement>("[data-pane-path]")].flatMap((pane) => {
     const path = pathOf(pane.dataset.panePath)
@@ -86,7 +75,6 @@ export const usePaneDrag = (
   const targetRef = useRef<DropTarget | null>(null)
   const onDropRef = useRef(onDrop)
   onDropRef.current = onDrop
-  /* The click that follows a drop must not open the row it came from. */
   const justDropped = useRef(false)
 
   useEffect(() => {
@@ -162,14 +150,11 @@ export const usePaneDrag = (
     }
   }, [root])
 
-  /** The pointerdown a row or tab hands over. */
   const begin = (
     event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void },
     tab: { readonly tabId: string; readonly label: string; readonly state?: DotState },
   ) => {
     if (event.button !== 0 || candidate.current !== null) return
-    /* Cancelling the pointerdown keeps a text selection from growing under
-       the carry. */
     event.preventDefault()
     candidate.current = {
       pointerId: event.pointerId,
@@ -182,7 +167,6 @@ export const usePaneDrag = (
     }
   }
 
-  /** Whether a click just now is the tail of a drop, and must not open. */
   const consumedClick = () => justDropped.current
 
   return { begin, ghost, target, consumedClick }

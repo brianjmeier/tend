@@ -1,6 +1,3 @@
-/** A machine's no-session model inventory. Every offered program with a
- * discovery descriptor is learned once per machine, while an activation
- * offering it runs; SDK reads only observe the cache. */
 import { Effect } from "effect"
 import type { AgentModelCatalog, AgentModelCatalogRow, AgentProgram } from "../../../../packages/tend/src/index"
 import { claudeCatalogRequest, claudeCatalogRowsFromFrame } from "../../../../packages/tend/src/claude-code-transport"
@@ -25,9 +22,6 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 const label = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 
-/** Codex's `model/list` already filters account availability. Its `id` is
- * the selectable preset (which can differ from `model`, the underlying slug).
- * Requesting hidden models would make the result unlike its ordinary picker. */
 export const codexModelRows = (pages: readonly unknown[]): AgentModelCatalogRow[] => {
   const rows: AgentModelCatalogRow[] = []
   const seen = new Set<string>()
@@ -50,8 +44,6 @@ export const codexModelRows = (pages: readonly unknown[]): AgentModelCatalogRow[
   return rows
 }
 
-/** `opencode models` prints the exact currently available values, one per
- * line. It has no structured cost or lifecycle metadata, so invent none. */
 export const opencodeModelRows = (output: string): AgentModelCatalogRow[] => {
   if (!output.endsWith("\n") || Buffer.byteLength(output) > MAX_BYTES) throw unavailable()
   const rows: AgentModelCatalogRow[] = []
@@ -77,8 +69,6 @@ export type ModelDiscoveryIo = {
   readonly environment: Readonly<Record<string, string | undefined>>
 }
 
-/** The entire exchange has one deadline and one abort. The child is killed
- * and reaped on every path. A provider's text is only read under a byte cap. */
 export const discoverModelRows = async (
   program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
 ): Promise<AgentModelCatalogRow[]> => {
@@ -90,17 +80,12 @@ export const discoverModelRows = async (
   const command = discovery.command({ environment })
   const env = { ...environment, ...command.env }
   if (discovery.protocol === "claude-initialize") {
-    /* Keep the same provider authentication the launched program inherits.
-     * The discovery child has no Tend session, so it must not inherit that
-     * credential even if one reached the daemon's environment. */
     delete env.TEND_SOCKET
     delete env.TEND_SESSION_TOKEN
   }
   const child = spawn([command.executable, ...command.args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "ignore", detached: true })
   let cleanupError: unknown
   const killGroup = () => {
-    // A completed child no longer owns its PID. Never signal that raw group
-    // number after exit: the OS may already have reused it.
     if (child.exitCode !== null) return
     try { if (child.pid && child.pid > 1) groupSignals.signal(child.pid, "SIGKILL") }
     catch (error) { cleanupError ??= error }
@@ -135,8 +120,6 @@ export const discoverModelRows = async (
           await child.stdin.flush()
           const rows = claudeCatalogRowsFromFrame(JSON.parse(await readLine()))
           await child.stdin.end()
-          /* A no-prompt exchange has exactly one output frame. Join EOF and
-           * child exit before returning rows to the activation cache. */
           if (pending !== "") throw unavailable()
           for (;;) {
             if (signal.aborted) throw unavailable()
@@ -148,8 +131,6 @@ export const discoverModelRows = async (
           if (await child.exited !== 0 || signal.aborted) throw unavailable()
           return rows
         } catch {
-          /* Neither the child's output nor a pipe error may carry a
-           * credential or raw provider payload into the SDK read. */
           throw unavailable()
         }
       }
@@ -159,7 +140,6 @@ export const discoverModelRows = async (
           for (;;) {
             const frame = record(JSON.parse(await readLine()))
             if (!frame) throw unavailable()
-            // A no-prompt catalog connection has no server requests to serve.
             if (frame.method !== undefined && frame.id !== undefined) throw unavailable()
             if (frame.id !== id) continue
             if (frame.error !== undefined) throw unavailable()
@@ -206,8 +186,6 @@ export const discoverModelRows = async (
   } finally {
     signal.removeEventListener("abort", cancelled)
     killGroup()
-    // Cancel first to unblock an outstanding read. Join cancellation, the
-    // exchange, and process exit together: none may extend activation drain.
     let cancellation: Promise<unknown>
     try { cancellation = Promise.resolve(reader.cancel()) }
     catch (error) { cancellation = Promise.reject(error) }
@@ -218,21 +196,15 @@ export const discoverModelRows = async (
         expired: () => { throw new ForeignWorkUnjoinedError(CLOSE_MS) },
       })
       if (settled[2]?.status === "rejected") cleanupError ??= settled[2].reason
-      // A rejected cancel after a killed pipe is an acknowledgement; the
-      // exchange's primary error remains the result of discovery itself.
     } catch (error) { cleanupError ??= error }
     if (cleanupError !== undefined) throw new DiscoveryCleanupFailure(cleanupError)
   }
 }
 
-/** Add the activation's read without flattening an authored instance. All
- * getters and methods still execute with the original program as `this`,
- * including classes whose methods use private fields. */
 const withManagedCatalog = (program: AgentProgram, read: NonNullable<AgentProgram["modelCatalog"]>): AgentProgram => {
   const target = Object.create(Object.getPrototypeOf(program)) as AgentProgram
   for (const key of Reflect.ownKeys(program)) {
     const descriptor = Reflect.getOwnPropertyDescriptor(program, key)!
-    // The fresh target may answer methods bound to the authored instance.
     Object.defineProperty(target, key, { ...descriptor, configurable: true })
   }
   Object.defineProperty(target, "modelCatalog", { value: read, enumerable: true, configurable: true })
@@ -249,21 +221,13 @@ const withManagedCatalog = (program: AgentProgram, read: NonNullable<AgentProgra
   })
 }
 
-/** What a machine learns its programs' models with: the no-prompt exchange,
- * the clock a learned catalog is stamped by, and the timers its refreshes
- * wait on. */
 export type ModelDiscovery = {
   readonly discover: (program: AgentProgram, cwd: string, signal: AbortSignal) => Promise<AgentModelCatalogRow[]>
   readonly clock: Clock
   readonly timers: Timers
 }
 
-/** The machine's resting catalogs, one per offered program and shared by
- * every activation that offers it — so a shipped peer no station declares
- * is still known at rest, asked once however many stations offer it. */
 export type ModelCatalogShelf = {
-  /** Keep `program`'s catalog learned while `holder` accepts; the first
-   * holder's directory is where its program is asked. */
   hold(holder: DaemonScope, program: AgentProgram, cwd: string): void
   catalogOf(program: AgentProgram): AgentModelCatalog | undefined
 }
@@ -321,9 +285,6 @@ export const createModelCatalogShelf = (options: {
   }
 }
 
-/** Every offered program that can describe its models without a
- * conversation reads its catalog from the machine's shelf. SDK reads only
- * observe it; the activation holds it while it runs. */
 export const prepareManagedModelCatalogs = (
   programs: readonly AgentProgram[], cwd: string, shelf: ModelCatalogShelf,
 ): { readonly programs: readonly AgentProgram[]; start(scope: DaemonScope): void } => {

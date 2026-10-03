@@ -1,29 +1,4 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
-/**
- * Presence, the host: `boards.present` is a renderer's heartbeat on one
- * board of one conversation, `boards.absent` its leave. The daemon holds
- * the last-heard clock in memory and writes the DOCUMENT only when the set
- * of hands changes — join, leave, expiry — so the snapshot's revision moves
- * with the picture, never with the pulse.
- *
- * A hand that stops beating (the phone locked, the tab closed without a
- * goodbye, the network went away) is swept after `BOARD_PRESENCE_TTL_MS`.
- * The same sweep is what makes a restored document honest: a daemon that
- * comes back from a crash restores viewers it never heard from, and its
- * memory is empty, so the first sweep drops every one of them. A board
- * that was dropped, or a session that left the board, sheds its viewers
- * the same way.
- *
- * Only a person looks at a board this way: agents draw and are drawn (the
- * selection ring is theirs already); the wire refuses their credential here.
- *
- * The daemon names every hand: a phone wears the name it was paired under
- * (the caller is a device), the desktop wears the machine's hostname. A
- * name on the wire is honoured only from the user's own authority — that
- * is how a reading daemon forwards a phone's hand to the hosting daemon
- * that holds the board — and never from a device, which cannot rename
- * itself by looking.
- */
 
 import {
   BOARD_VIEWER_NAME_MAX_CHARS,
@@ -53,18 +28,11 @@ export const BOARD_PRESENCE_SWEEP_MS = 5_000
 export type BoardPresenceInput = {
   session: string
   board: string
-  /** `id` is the renderer's own handle for its hand (one per page load), so two
-   *  phones wearing the same name never share one heartbeat. `name` rides
-   *  only on a forwarded hand (see the module comment). */
   viewer: { kind: BoardViewerKind; name?: string; id?: string }
 }
 
-/** The face a hand wears in the document — what the heartbeat answers. */
 export type BoardViewerFace = { kind: BoardViewerKind; name: string }
 
-/** The name a hand wears: a device's pairing name; a name the user's own
- *  authority vouches for; else this machine. Shared with the routing that
- *  forwards a hand to the daemon holding the board. */
 export const presenceFaceName = (
   caller: Caller,
   wireName: string | undefined,
@@ -74,10 +42,6 @@ export const presenceFaceName = (
   return wireName ?? hostname
 }
 
-/** A hand as the daemon holding the board must hear it: the name settled
- *  here, where the caller is known — the hosting daemon sees only the
- *  reading daemon, as the user, and would otherwise wear that machine's
- *  name on a phone's hand. The body is otherwise passed through untouched. */
 export const forwardedPresence = (
   input: unknown,
   caller: Caller,
@@ -99,13 +63,8 @@ export const forwardedPresence = (
 }
 
 export type BoardPresence = {
-  /** The heartbeat: joins the first time, refreshes after. Answers the
-   *  face the daemon recorded, so the renderer knows its own hand. */
   present(input: unknown, caller: Caller): Promise<{ viewer: BoardViewerFace }>
-  /** The goodbye: best effort — a hand already gone is not an error. */
   absent(input: unknown, caller: Caller): Promise<void>
-  /** Drop every viewer the daemon has not heard from lately, or whose
-   *  board is gone. Runs on the sweep timer; callable for a test. */
   sweep(): Promise<void>
   stop(): Promise<void>
 }
@@ -161,9 +120,6 @@ type Heard = {
   viewer: BoardViewerFace
 }
 
-/** Memory is keyed by the hand: a device by its pairing plus the page's
- *  handle, the user by the handle it gave, else by the face it wears; the
- *  document only ever shows one entry per face. */
 const heardKey = (
   session: string,
   board: string,
@@ -178,8 +134,6 @@ const heardKey = (
   return `${session}\u0000${board}\u0000${hand}`
 }
 
-/** The conversation run a session holds — undefined for a terminal or a
- *  session that is not on the board. */
 const runOf = (
   document: StateDocument,
   sessionId: string,
@@ -188,7 +142,6 @@ const runOf = (
   return run?.kind === "conversation" ? run : undefined
 }
 
-/** The pure write: one conversation's viewers for one board replaced. */
 export const setBoardViewersInDocument = (
   document: StateDocument,
   sessionId: string,
@@ -213,11 +166,9 @@ export const setBoardViewersInDocument = (
 export const createBoardPresence = (options: {
   scope: DaemonScope
   writer: StateWriter
-  /** The clock a heartbeat is heard on and the sweep arms on. */
   clock: OwnerClock
   ttlMs?: number
   sweepMs?: number
-  /** The name the desktop's hand wears — this machine's, by default. */
   hostname?: string
 }): BoardPresence => {
   const { writer } = options
@@ -256,8 +207,6 @@ export const createBoardPresence = (options: {
   })
   const arm = (): void => sweeper.arm()
 
-  /** Every viewer the document holds that memory does not vouch for, or
-   *  whose board is gone, leaves in one write. */
   const sweep = (): Promise<void> => admit(async () => {
     const at = now()
     heard.expire(at)
@@ -284,7 +233,6 @@ export const createBoardPresence = (options: {
     })
   })
 
-  /** Some hand in memory still wears this face on this board. */
   const vouched = (
     session: string,
     board: string,
@@ -303,8 +251,6 @@ export const createBoardPresence = (options: {
     return false
   }
 
-  /* Memory of a board that left the document is dropped too, so the sweep
-     timer can rest; the document already lacks it, so nothing is written. */
   const forgetBoardsGone = (document: StateDocument): void => {
     for (const [key, entry] of [...heard.entries()]) {
       const run = runOf(document, entry.session)
@@ -335,7 +281,6 @@ export const createBoardPresence = (options: {
       }
       const standing = run.boardViewers?.[board] ?? []
       if (standing.some((held) => boardViewerKey(held) === boardViewerKey(viewer))) {
-        /* The document remembers a hand memory forgot (a restart): adopt it. */
         return document
       }
       if (standing.length >= BOARD_VIEWERS_MAX) {
@@ -359,7 +304,6 @@ export const createBoardPresence = (options: {
       name: presenceFaceName(caller, hand.name, hostname),
     }
     heard.forget(heardKey(session, board, caller, hand.id, viewer))
-    /* Another hand wearing the same face keeps the document's entry. */
     if (vouched(session, board, viewer)) return
     await writer.writeIfChanged((document) => {
       const standing = runOf(document, session)?.boardViewers?.[board]
@@ -371,9 +315,6 @@ export const createBoardPresence = (options: {
     })
   })
 
-  /* A restored document may hold hands this daemon never heard from: a
-     fresh memory vouches for nobody, so one sweep at birth lets them all
-     go — no timer, because a host with nobody looking keeps none. */
   void sweep().catch((error: unknown) => {
     defaultReport("[tend] the board presence sweep at birth failed:", error)
   })

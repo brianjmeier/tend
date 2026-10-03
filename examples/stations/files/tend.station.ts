@@ -4,7 +4,6 @@ import { pi } from 'tend/agents'
 import { createFilesBackend, type FilesConfiguration, type RevealInput } from './backend'
 import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput, FilesDraw, FilesCard } from './types'
 
-/** Copy this local example with its file-authoring helpers and configure roots. */
 export function filesStation(config: FilesConfiguration & { terminal: Terminal; agent?: AgentProgram }) {
   let backend: ReturnType<typeof createFilesBackend> | undefined
   const owner = () => backend ??= createFilesBackend(config)
@@ -41,11 +40,9 @@ export function filesStation(config: FilesConfiguration & { terminal: Terminal; 
   })
 }
 
-// This is explicit owner configuration, never a session working-directory grant.
 const projectRoot = process.env.TEND_FILES_ROOT
 export default filesStation({
   now: Date.now,
   terminal: zellij(), agent: pi(),
   roots: projectRoot ? [{ name: 'project', label: 'Project', absolutePath: projectRoot }] : [],
-  // Optionally add typescript with explicit executable/args/tsserverPath and roots.
 })

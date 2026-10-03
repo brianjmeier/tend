@@ -76,8 +76,6 @@ test("the placeholders are written once, a real artifact is kept, and an empty f
     expect(JSON.parse(await readFile(join(shell, "binaries/tend-linux-x64.artifact.json"), "utf8"))).toEqual({})
     expect(await readFile(resolve(root, "apps/desktop/dist/index.html"), "utf8")).toContain("<!doctype html>")
 
-    /* A second run keeps everything that holds bytes; the empty resources
-       are the only paths written again, and they stay empty. */
     const second = await preparePlaceholders(placeholders)
     expect(second.kept).toEqual([
       real,

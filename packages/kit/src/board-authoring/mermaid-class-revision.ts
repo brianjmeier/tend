@@ -23,8 +23,6 @@ const NODE_ROOT = (namespace: string) => `${namespace}:0:class:`
 const NODE_PREFIX = (namespace: string, direction: ClassDirection) => `${NODE_ROOT(namespace)}${direction}:`
 const RELATION_PREFIX = (namespace: string) => `${namespace}:0:relation:`
 
-/** The class ID supplies its name. Every other visual line must be writable
- * by the class grammar, or the lens names the box and yields to board.patch. */
 const classDeclaration = (id: string, text: string, shapeId = id): string => {
   const [title, ...rest] = text.split("\n")
   if (!title || /["\r\n]/u.test(title)) refuse(`${shapeId} has an unspellable class title; change it with board.patch.`)
@@ -41,10 +39,6 @@ const classDeclaration = (id: string, text: string, shapeId = id): string => {
   return source
 }
 
-/** An arrow's visible text has one canonical parse. Documented cardinality
- * tokens at its edges become quotes; the untouched middle becomes its label.
- * Re-parsing yields the same native arrow text, including when a hand label
- * happens to begin or end with a cardinality token. */
 const relationText = (text: string | undefined): { left?: string; label?: string; right?: string } => {
   if (text === undefined) return {}
   if (text.length === 0 || /[\r\n"\x00-\x1f\x7f]/u.test(text)) refuse(`relation text is not writable; change it with board.patch.`)
@@ -117,7 +111,6 @@ function relationSource(shape: Arrow, namespace: string, direction: ClassDirecti
   return `${from}${parts.left === undefined ? "" : ` "${parts.left}"`} ${marker}${parts.right === undefined ? "" : ` "${parts.right}"`} ${to}${parts.label === undefined ? "" : ` : ${parts.label}`}`
 }
 
-/** Read the actual shapes, not an insertion snapshot, as canonical source. */
 export function classSource(board: BoardReadBoard, namespace: string): { source: string; unsaid: string[] } {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
@@ -158,8 +151,6 @@ export function classSource(board: BoardReadBoard, namespace: string): { source:
   return { source, unsaid }
 }
 
-/** The source diff changes only semantic text/ends/dash. Surviving shapes
- * retain all hand geometry, colour, links and route points. */
 export function reviseClass(source: string, input: ClassRevisionInput): {
   basedOnRevision: number; patch: BoardPatchInput; summary: ClassRevisionSummary; unchanged: boolean; unsaid: string[]
 } {

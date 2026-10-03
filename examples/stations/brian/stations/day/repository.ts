@@ -1,4 +1,3 @@
-// repository.ts — where a block's worker would start: the workspace a delegate request demands (`lib/delegate-requests`), resolved deterministically — the repository attached to the block by hand, else its ticket's as the publisher published it, else the project holding that ticket's, else a project's own, else Day's setting; a block named by words resolves none until one is attached. Only a repository Workers manages counts, on that repository's default branch, the branch Workers clones when a caller names none. Attaching one by hand — to a block, or to a row of Later — is an act in the edit history. Imports block, lib/managed-repositories, log, undo; types from later, lib/delegate-requests, lib/published-items, memory, time. No Tend value; nothing here reaches node.
 
 import { titleOf, type Block, type BlockName } from "./block"
 import type { Delegation } from "./lib/delegate-requests"
@@ -11,7 +10,6 @@ import type { Instant } from "./time"
 import { acted, LATER_UNTOUCHED } from "./undo"
 
 export type Workspace = Delegation["workspace"]
-/** The repositories Workers manages, and the one Day's setting names for a block its item places nowhere; empty for none. */
 export type DayRepositories = { catalog: ManagedRepositories; fallback: string }
 
 export const NO_WORKSPACE: Workspace = { mode: "isolated", repository: "", branch: "" }
@@ -48,7 +46,6 @@ export const checkedRepository = (repository: string, catalog: ManagedRepositori
   return repository
 }
 
-/** The refusal audit: a row of Later wears a repository too, so a thing on tonight's list named by words has one to start in. */
 const attachRowRepository = (state: State, row: LaterRow, repository: string, at: Instant): State => {
   if (row.purpose === "afk") throw new Error("An AFK event has no Worker repository.")
   const attached = { ...row, repository }

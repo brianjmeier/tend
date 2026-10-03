@@ -1,4 +1,3 @@
-/** Selected through pi({ guidance: { source } }) for the builder's conversations; it grants no tools. */
 export default `---
 name: station-builder
 description: Interview the person, then create a Tend station from a template as ordinary source, preview it, and activate it through the station's authored tools.

@@ -1,4 +1,3 @@
-/** One immutable layout and process identity for a remote Tend daemon. */
 
 import { remoteUserCommand } from "./machine-ssh"
 import { isRemoteMachineId } from "./machine-id"
@@ -123,8 +122,6 @@ export const remoteDaemonSocketPathForUid = (uid: number): string =>
     },
   }).socket.path
 
-/** How a launch names the hosted stations root: builds before the station
- *  rename read only `--contexts-directory <state>/contexts`. */
 export type RemoteDaemonLaunchSpelling = "stations-directory" | "contexts-directory"
 
 type RemoteDaemonPlanInput = {

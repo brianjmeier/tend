@@ -42,7 +42,6 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(cmd("b"), false)).toEqual({ kind: "sidebar" })
     expect(shellCommandOf(cmd("\\"), false)).toEqual({ kind: "split", edge: "right" })
     expect(shellCommandOf(cmd("\\", { shiftKey: true }), false)).toEqual({ kind: "split", edge: "bottom" })
-    /* The shifted key most layouts actually report. */
     expect(shellCommandOf(cmd("|", { shiftKey: true }), false)).toEqual({ kind: "split", edge: "bottom" })
     expect(shellCommandOf(cmd("w"), false)).toEqual({ kind: "close-tab" })
     expect(shellCommandOf(cmd("e"), false)).toEqual({ kind: "archive" })
@@ -103,10 +102,8 @@ describe("the two keybinds from the wire round (ledger 5d8c85d5)", () => {
     expect(shellCommandOf(chord("r", true), true)).toEqual({ kind: "reload" })
     expect(shellCommandOf(chord("R", true), false)).toEqual({ kind: "reload" })
     expect(shellCommandOf({ key: ",", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }, false)).toBeNull()
-    /* ⌘R alone stays free; ⌘⇧, is not a chord. */
     expect(shellCommandOf(chord("r"), false)).toBeNull()
     expect(shellCommandOf(chord(",", true), false)).toBeNull()
-    /* Both escape a surface that owns its keys: ⌘⇧R must never reach the webview. */
     expect(escapesOwnedSurface(chord(","))).toBe(true)
     expect(escapesOwnedSurface(chord("r", true))).toBe(true)
     expect(escapesOwnedSurface(chord("r"))).toBe(false)

@@ -28,10 +28,8 @@ const clippedLine = (words: string): string => oneLine(words).slice(0, 180)
 const refusalOf = (call: GrantCallSummary): string =>
   call.review !== undefined && call.review.verdict !== "allowed" ? call.review.reason : "refused"
 
-/** The Log filter each reported outcome stands under; an answer is the journal's to say. A provisional choice is an answer taken for now; a ticket set aside needed nothing filed. */
 const SETTLEMENTS: Readonly<Record<DoubleDecision["outcome"], Settlement>> = { answered: "", held: "held", declined: "declined", "nothing needed": "nothing needed", provisional: "answered", folded: "nothing needed", "not needed": "nothing needed" }
 
-/** Every returned daemon call gets one Log line. An answer that reached the worker reads as answered, with the gate's reason; a call the gate refused reads as refused, with why; the double's own account enriches only the line of the call it matches. */
 export const doubleLogEntries = (
   book: DoubleClaimBook,
   calls: readonly GrantCallSummary[],
@@ -76,7 +74,6 @@ export const doubleLogEntries = (
 
 const isRefusedMail = (call: GrantCallSummary): boolean => isAssistantEpoch(call.epoch) && call.operation === ASSISTANT_MAIL && call.outcome === "refused"
 
-/** Answer 2 (2026-10-01): a message of the assistant's the gate refused is a Log line, as a double's refusal is, read from the daemon's journal of the assistant's reviewed grants; what it read and what was delivered are not. */
 export const assistantLogEntries = (calls: readonly GrantCallSummary[], titles: ReadonlyMap<string, string>): DoubleLogEntry[] =>
   calls.filter(isRefusedMail).map((call): DoubleLogEntry => {
     const at = Date.parse(call.at)

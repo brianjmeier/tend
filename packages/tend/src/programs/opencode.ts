@@ -10,9 +10,6 @@ export const OPENCODE_INSTALL = "install OpenCode (https://opencode.ai/docs) whe
 
 const MODEL_ID = /^[^/\s]+\/[^\s]+$/
 
-/** The program's inherited configuration, read from the environment at
- *  launch. Anything Tend cannot preserve whole — invalid JSON, not an
- *  object, instructions that are not strings — is refused here. */
 const opencodeInheritedConfig = (raw: string): Record<string, unknown> => {
   let parsed: unknown = undefined
   try {
@@ -30,7 +27,6 @@ const opencodeInheritedConfig = (raw: string): Record<string, unknown> => {
   return parsed as Record<string, unknown>
 }
 
-/** How OpenCode takes skills: the inherited `skills` block with the launch's folder added to its paths. */
 const opencodeSkillsOf = (inherited: unknown, folder: string): Record<string, unknown> => {
   if (inherited !== undefined && (typeof inherited !== "object" || inherited === null || Array.isArray(inherited))) {
     speakably("opencode(...) inherited OPENCODE_CONFIG_CONTENT skills must be an object; refusing to replace the program's configuration.")
@@ -43,11 +39,6 @@ const opencodeSkillsOf = (inherited: unknown, folder: string): Record<string, un
   return { ...block, paths: [...paths, folder] }
 }
 
-/** The configuration this launch hands the program: every inherited key
- *  retained, Tend's presence appended to the instructions in order, and
- *  only an explicitly supplied model or agent replacing one. The agent is
- *  OpenCode's `default_agent` (a name); its `agent` key is the map of agent
- *  definitions, which stays exactly as inherited. */
 const opencodeConfigOf = (
   presence: string,
   model: string | undefined,
@@ -115,15 +106,10 @@ export const opencode = (options?: {
   return Object.freeze({
     id: "opencode",
     label: "OpenCode",
-    /* No status command: every opencode CLI run writes its own log, so
-       none is known to be free of side effects. It is said to be installed. */
     install: OPENCODE_INSTALL,
     files,
     skills: Object.freeze(cliSkillsOf("opencode", options?.guidance)),
     transport: opencodeTransport(),
-    /* Extra ACP flags are opaque: do not claim this catalog describes a
-       differently configured ACP launch. --pure disables external plugins;
-       plugin-provided models may therefore be absent from this inventory. */
     modelDiscovery: extra.length === 0 ? {
       protocol: "opencode-models" as const,
       command: () => ({ executable, args: ["--pure", "models"] }),

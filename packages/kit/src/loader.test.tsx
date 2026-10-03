@@ -1,12 +1,3 @@
-/**
- * The leaf, tested as a screen meets it: what it announces and when, the
- * wait's cosmetic life beside the operation's truth, the fixed boxes, and
- * the stylesheet carrying exactly the motion source's keyframes.
- *
- * Polls inside `waitFor` assert a boolean, never a DOM node: a failing
- * `expect(node).toBeNull()` formats the happy-dom node and was measured at
- * 300–640 ms per failure, which starved the very timers the poll waits on.
- */
 
 import "../../renderer/test-support/test-dom"
 import { setScreenWidth } from "../../renderer/test-support/test-dom"
@@ -22,15 +13,10 @@ import { stylesheet } from "./stylesheet-reading"
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
 
-/** The wait's leaf and its container, as booleans (see the header). */
 const leafShown = (container: HTMLElement): boolean => container.querySelector("[data-loader]") !== null
 const waitShown = (container: HTMLElement): boolean => container.querySelector("[data-wait]") !== null
 const waitPhase = (container: HTMLElement): string | null => container.querySelector("[data-wait]")?.getAttribute("data-wait") ?? null
 
-/** A `matchMedia` for these tests: reduced motion answers `reduce`, every
- *  list records its listeners so a preference change can be fired and
- *  subscriptions counted. A fresh function each call, so screen.ts's cache
- *  re-reads it. */
 type FakeList = MediaQueryList & { readonly listeners: Array<() => void>; matches: boolean }
 const installMatchMedia = (reduce: boolean): Map<string, FakeList> => {
   const lists = new Map<string, FakeList>()
@@ -99,8 +85,6 @@ describe("the leaf", () => {
     const restingStem = view.container.querySelector("[data-leaf-part=stem]")
     expect(restingStem?.getAttribute("class") ?? "").not.toContain("animate-leaf-gust")
     expect(restingStem?.getAttribute("style")).toContain("rotate(-4deg)")
-    /* Settling keeps the wind's classes on the parts so the settle can read
-       the pose the wind left them in before it takes over. */
     view.rerender(<Loader phase="settling" />)
     const settlingStem = view.container.querySelector("[data-leaf-part=stem]")
     expect(settlingStem?.getAttribute("class")).toContain("animate-leaf-gust")
@@ -128,7 +112,6 @@ describe("the leaf", () => {
     try {
       const view = render(<Loader phase="waiting" />)
       view.rerender(<Loader phase="settling" />)
-      /* Three parts settle: the stem, the blade and the drift. */
       expect(cancelled.length).toBe(3)
       const list = lists.get("(prefers-reduced-motion: reduce)")!
       expect(list.listeners.length).toBe(1)
@@ -138,7 +121,6 @@ describe("the leaf", () => {
       })
       expect(cancelled).toEqual([1, 1, 1])
       view.unmount()
-      /* Cancelled once more by the cleanup (idempotent), listener gone. */
       expect(cancelled).toEqual([2, 2, 2])
       expect(list.listeners.length).toBe(0)
     } finally {
@@ -150,7 +132,6 @@ describe("the leaf", () => {
 describe("the wait's life beside the truth", () => {
   test("the words and the one announcement stand the instant the work is busy; a quick answer never shows a leaf", () => {
     const { view, rerender, advance } = renderOnClock(<Wait busy label="Waking…">Waking…</Wait>)
-    /* At once: the words, the status; not the leaf — its place is held. */
     expect(view.getByRole("status").textContent).toBe("Waking…")
     expect(leafShown(view.container)).toBe(false)
     expect(waitPhase(view.container)).toBe("hidden")
@@ -181,14 +162,10 @@ describe("the wait's life beside the truth", () => {
     const { view, rerender, advance } = renderOnClock(<Wait busy immediate label="Waking…">Waking…</Wait>)
     expect(view.getByText("Waking…")).toBeDefined()
     rerender(<Wait busy={false} immediate label="Waking…">Waking…</Wait>)
-    /* The truth changed synchronously: no words, no live region, paint
-       settling — the phase flips in the same act as the rerender. */
     expect(view.queryByText("Waking…")).toBeNull()
     expect(view.queryByRole("status")).toBeNull()
     expect(waitPhase(view.container)).toBe("settling")
     expect(view.container.querySelector("[data-wait]")?.getAttribute("aria-hidden")).toBe("true")
-    /* Then the leaf leaves after the 900 ms settle: not before, and on the
-       tick itself. */
     advance(SETTLE_MS - 1)
     expect(waitPhase(view.container)).toBe("settling")
     advance(1)
@@ -209,16 +186,12 @@ describe("the wait's life beside the truth", () => {
     expect(waitPhase(view.container)).toBe("waiting")
     advance(100)
     rerender(<Wait busy={false} immediate label="Waking…" />)
-    /* No settle without motion: still waiting (paint only), and still
-       there until the 600 ms minimum from its first showing is up. */
     expect(waitPhase(view.container)).toBe("waiting")
     expect(view.container.querySelector("[data-wait]")?.getAttribute("aria-hidden")).toBe("true")
     advance(WAIT_MINIMUM_MS - 100 - 1)
     expect(waitShown(view.container)).toBe(true)
     advance(1)
     expect(waitShown(view.container)).toBe(false)
-    /* And a wait taken down mid-stay leaves no timer behind to set state
-       on an unmounted component. */
     const second = renderOnClock(<Wait busy immediate label="Waking…" />)
     second.rerender(<Wait busy={false} immediate label="Waking…" />)
     expect(waitPhase(second.view.container)).toBe("waiting")
@@ -239,7 +212,6 @@ describe("the motion source", () => {
     expect(DRIFT_FRAMES).toBe(270)
     expect(GUST[GUST.length - 1]?.frame).toBe(GUST_FRAMES)
     expect(DRIFT[DRIFT.length - 1]?.frame).toBe(DRIFT_FRAMES)
-    /* Two gusts, one large (+14) and one small (+8), from a −4 rest. */
     const peaks = GUST.filter((key) => key.value > 0).map((key) => key.value)
     expect(Math.max(...peaks)).toBe(14)
     expect(peaks).toContain(8)

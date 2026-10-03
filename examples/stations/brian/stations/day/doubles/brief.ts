@@ -7,7 +7,6 @@ import type { State } from "../memory"
 
 type FoundWorker = { worker: DayWorkerLifecycleFact; root: DayWorkerLifecycleFact }
 
-/** The rulings that bind the work a double carries on (docs/adr/2026-09-30-day-assistant.md, the needs-you rulings and the approved mandate, 2026-10-01), worded for the session that reads them: nobody is named, and nothing says who is answering. One table: a new ruling is a new row. */
 export const DOUBLE_STANDING_DECISIONS: readonly string[] = [
   "Nothing lands from here: no merge, no auto merge, no deploy, no deleting work. A pull request stays open for review.",
   "Confirmations, permissions and secrets are never answered from here.",
@@ -20,7 +19,6 @@ export const DOUBLE_STANDING_DECISIONS: readonly string[] = [
   "Write to the agent plainly, as a colleague on the same work: never say who is answering, and never pass on anyone's words.",
 ]
 
-/** Backlog publishes a specced ticket's spec text beside its items; where it published none, or clipped it, the gap is said, not guessed around. */
 export const SPEC_TEXT_GAP = "Backlog published no spec text for this ticket: it publishes a spec's text once the ticket is specced. Read the ticket where it links, or ask the agent what it was given."
 export const SPEC_CLIPPED_GAP = "Backlog clipped this spec's text. Read the rest where the ticket links."
 
@@ -50,8 +48,6 @@ const ticketOf = (item: Item, specs: Specs): BriefTicket => {
   return { kind: item.kind, key: item.key, title: item.title, url: item.url, spec: { state, ...(sessionId === undefined ? {} : { sessionId }), ...specTextFor(specTextOf(specs, item.id)) } }
 }
 
-/** A double reads current Day authority, including a child's root block: the ticket its block names and its spec text as Backlog publishes them, the Goal, and the standing decisions.
- * A Worker absent from the projection has no brief to guess from. */
 export const doubleBriefOf = (state: State, feed: DayWorkerFeed, workerId: string, items: Items = NO_ITEMS, specs: Specs = NO_SPECS) => {
   if (feed.status !== "fresh") return null
   const found = workerIn(feed.workers, workerId)

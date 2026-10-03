@@ -1,20 +1,5 @@
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
-/**
- * C3: Tend never writes into or changes the person's provider setup. Its
- * guidance reaches each program only through that one process's launch —
- * arguments and environment — never a file in the program's home.
- *
- * The proof drives every shipped program's real launch shape (`pi()`,
- * `claudeCode()`, `codex()`, `opencode()`, each on its deterministic
- * stand-in) through a conversation — spawn, prompt, a switch to the next
- * program in a ring, a prompt there, a rest, a boot sweep — against a scratch
- * HOME, CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_CONFIG_HOME and XDG_DATA_HOME
- * seeded with the person's own files. Afterwards every one of those files is
- * byte for byte what it was, and the only new paths are the ones each
- * program keeps for itself (its transcript, its session store) — none of
- * them Tend's.
- */
 
 import { afterEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
@@ -65,7 +50,6 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
   return { host, directory }
 }
 
-/** Every path under a tree: a directory as "dir", a file as its SHA-256. */
 const treeOf = (root: string): Record<string, string> => {
   const found: Record<string, string> = {}
   const walk = (directory: string): void => {
@@ -84,9 +68,6 @@ const treeOf = (root: string): Record<string, string> => {
   return found
 }
 
-/** Send the words, and resolve once the turn that carries them has ended
- *  on the program's answer — heard on the host's own stream, never polled
- *  against a wall clock. */
 const promptSettled = async (host: ConversationHost, id: string, words: string): Promise<void> => {
   const done = Promise.withResolvers<void>()
   const check = (): void => {
@@ -104,21 +85,14 @@ const promptSettled = async (host: ConversationHost, id: string, words: string):
   }
 }
 
-/** What each program keeps for itself inside the person's homes — its own
- *  transcript or session store, which the real programs keep there too. */
 const PROGRAM_OWN = [
   /^claude\/projects(\/[^/]+(\/[^/]+\.jsonl)?)?$/,
   /^codex\/sessions(\/\d{4}(\/\d{2}(\/\d{2}(\/rollout-[^/]+\.jsonl)?)?)?)?$/,
   /^data\/tend-fake-opencode(\/[^/]+)?$/,
-  /* The stand-ins are Bun scripts, and Bun keeps its transpile cache in the
-     HOME it runs under — the stand-in's runtime, not Tend and not a program.
-     macOS Bun stores that same cache under Library/Caches/bun. */
   /^home\/\.bun(\/.*)?$/,
   /^home\/Library(\/Caches(\/bun(\/.*)?)?)?$/,
 ]
 
-/** The person's homes, seeded with their own setup: settings,
- *  instructions, credentials, plugins. */
 const seededHomes = (directory: string) => {
   const homes = join(directory, "homes")
   const env = {
@@ -152,9 +126,6 @@ const shipped = {
   pi: () => pi({ executable: agent("fake-pi") }),
 } satisfies Record<string, () => AgentProgram>
 
-/* Each program stands once as the launch and once as a switch's target, in
-   a ring, so every launch shape runs through spawn, prompt, switch, rest and
-   the boot sweep; one test per pair names its own failure. */
 const RING: readonly (readonly [keyof typeof shipped, keyof typeof shipped])[] = [
   ["claude-code", "codex"],
   ["codex", "opencode"],
@@ -176,15 +147,11 @@ for (const [from, to] of RING) {
     await host.bootReconcile()
 
     const after = treeOf(homes)
-    /* Every file and directory the person had is exactly as it was. */
     for (const [path, digest] of Object.entries(before)) expect({ path, digest: after[path] }).toEqual({ path, digest })
-    /* Everything new is a program's own keeping; nothing is Tend's. */
     const added = Object.keys(after).filter((path) => !(path in before)).sort()
     expect(added.filter((path) => !PROGRAM_OWN.some((own) => own.test(path)))).toEqual([])
     if (from === "claude-code" || to === "claude-code") expect(added.some((path) => path.startsWith("claude/projects/"))).toBe(true)
     if (from === "codex" || to === "codex") expect(added.some((path) => path.startsWith("codex/sessions/"))).toBe(true)
-    /* None of Tend's own files — its handoff, its history, its guidance —
-       is anywhere in the homes. */
     expect(Object.keys(after).filter((path) => /^tend-/.test(path.split("/").at(-1)!) && !path.startsWith("data/tend-fake-opencode"))).toEqual([])
   })
 }
@@ -198,18 +165,13 @@ test("every shipped program's guidance reaches it through its own launch alone: 
   for (const program of [pi(), claudeCode(), codex(), opencode()]) {
     const skills = { root: join(stateDir, "tend-skills"), names: Object.keys(program.skills ?? {}) }
     const launch = program.command({ stateDir, files: filesOf(program), environment, skills })
-    /* Every absolute path the launch names is Tend's own: its prepared
-       files or the conversation's state directory — never the home. */
     const paths = launch.args.filter((arg) => arg.startsWith("/"))
     expect({ program: program.id, outside: paths.filter((path) => !path.startsWith(prepared) && !path.startsWith(stateDir)) }).toEqual({ program: program.id, outside: [] })
-    /* The only environment a launch adds is its own process's. */
     expect({ program: program.id, env: Object.keys(launch.env ?? {}).sort() }).toEqual({
       program: program.id,
       env: ({ pi: ["TEND_PI_GUIDANCE_SUPPLIED"], "claude-code": [], codex: [], opencode: ["OPENCODE_CONFIG_CONTENT"] } as Record<string, string[]>)[program.id]!,
     })
   }
-  /* OpenCode's guidance is the one process's configuration, the person's
-     own inherited configuration kept whole around it; no file is named. */
   const inherited = { ...environment, OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"ask"},"instructions":["mine.md"]}' }
   const layered = JSON.parse(opencode().command({ stateDir, files: filesOf(opencode()), environment: inherited }).env!.OPENCODE_CONFIG_CONTENT!) as Record<string, unknown>
   expect(layered).toEqual({ permission: { edit: "ask" }, instructions: ["mine.md", `${prepared}/tend-opencode.md`] })

@@ -1,10 +1,3 @@
-/**
- * The builder as the Backlog sees it: asked of Workers through a request, on
- * the roster by the request's handle until Workers launches it and names its
- * session, resting once Workers says it is done, gone once Workers dismisses
- * it. A refusal or a failed launch is the builder's `failed` report — once —
- * and the request is forgotten with it.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -18,10 +11,6 @@ import { EXAMPLE_REPOSITORIES } from "../../example-settings"
 
 const NOW = Date.parse("2026-09-15T10:00:00Z")
 
-/** A Backlog's builders over Tend's requests to Workers (tend/testing's kit
- *  stands for the daemon) and a Workers roster the test writes as Workers
- *  would. Each call reads the pass of the station that makes it: its props
- *  as of now. */
 const standing = () => {
   const kit = requestTestKit({ stations: ["backlog", "workers"] })
   const pass = (stationId: string): RequestPass => ({
@@ -35,11 +24,8 @@ const standing = () => {
   const kindOf = (kind: string) => (request: { kind: string }) => request.kind === kind
   return {
     ...builders,
-    /** Workers' view of what waits for it, this moment. */
     inbox: () => ({ pending: (kind: string) => kit.props("workers").requests.filter(kindOf(kind)).map((request) => ({ ...request, from: request.from.kind === "station" ? request.from.stationId : "" })) }),
-    /** Backlog's view of what it asked, this moment. */
     asked: () => ({ status: (id: string) => kit.props("backlog").asked.find((request) => request.id === id) ?? null }),
-    /** Workers' pass: every pending request becomes a roster entry, launched later. */
     workersAccept: () => launchRequested(pass("workers"), async (request) => {
       slots += 1
       const slot = `slot-${slots}`

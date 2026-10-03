@@ -25,10 +25,6 @@ pub enum TendAppearance {
     System,
 }
 
-/// The heartbeat every connection keeps (`connection-state.ts`): a probe
-/// every `interval_ms`, dead at `misses_before_dead` misses. Written by
-/// hand into settings.json; the daemon takes it on its argv, and a value
-/// outside the shared bounds refuses the file. Absent, the defaults stand.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct HeartbeatSettings {
@@ -39,7 +35,6 @@ pub struct HeartbeatSettings {
 }
 
 impl HeartbeatSettings {
-    /// The bounds `decodeHeartbeatPolicy` enforces on the daemon.
     pub const INTERVAL_MS: std::ops::RangeInclusive<u32> = 1_000..=60_000;
     pub const MISSES: std::ops::RangeInclusive<u32> = 2..=20;
 
@@ -54,34 +49,14 @@ impl HeartbeatSettings {
 pub struct TendSettings {
     #[serde(default)]
     pub appearance: TendAppearance,
-    /// Where the person's stations live. Builds before the station rename
-    /// wrote `contextsDirectory`; the alias reads that file and a save writes
-    /// the station key, which is the whole migration. A file carrying both
-    /// keys is refused, never resolved by a silent winner.
     #[serde(alias = "contextsDirectory")]
     pub stations_directory: String,
-    /// The connection heartbeat, when a person set one (CS-03). The
-    /// renderer's settings form does not carry it; `native_settings_update`
-    /// keeps the stored value when the form's copy has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heartbeat: Option<HeartbeatSettings>,
-    /// 0.1.10 and earlier wrote a repository path here; nothing ever consumed
-    /// it. The field exists only so an old file still decodes — a save drops
-    /// the key, which is the whole migration. (A downgrade past that save
-    /// would find the key missing and refuse the file; restoring the old
-    /// line by hand is the recovery.)
     #[serde(default, skip_serializing)]
     pub repository_path: Option<String>,
-    /// 0.1.14 and earlier kept a board ordering policy here; the Board is
-    /// deterministic now and dragging owns the order. The field exists only
-    /// so an old file still decodes — a save drops the key, which is the
-    /// whole migration.
     #[serde(default, skip_serializing)]
     pub context_order: Option<String>,
-    /// 0.1.39 and earlier kept the whiteboard's opt-in here; the whiteboard
-    /// is core now, like the chat, and nothing consumes the flag. The field
-    /// exists only so an old file still decodes — a save drops the key, which
-    /// is the whole migration.
     #[serde(default, skip_serializing)]
     pub board_enabled: Option<bool>,
 }
@@ -90,8 +65,6 @@ impl TendSettings {
     pub fn defaults(home_directory: &Path) -> Self {
         let configuration = home_directory.join(".config/tend");
         let stations = configuration.join("stations");
-        /* A tree created before the station rename keeps being the root
-           until its person moves it; a fresh install gets `stations`. */
         let legacy_root = configuration.join("contexts");
         let root = if !stations.exists() && legacy_root.is_dir() { legacy_root } else { stations };
         Self {
@@ -104,7 +77,6 @@ impl TendSettings {
         }
     }
 
-    /// The stored heartbeat survives a save from a form that does not carry it.
     pub fn keeping_heartbeat_of(mut self, stored: &TendSettings) -> Self {
         if self.heartbeat.is_none() {
             self.heartbeat = stored.heartbeat;
@@ -242,9 +214,6 @@ mod tests {
 
     use super::{HeartbeatSettings, INVALID_HEARTBEAT_MESSAGE, SettingsStore, TendAppearance, TendSettings, validate_settings};
 
-    /// A file written before the station rename names the directory
-    /// `contextsDirectory`: it decodes to the same path, and a save writes
-    /// only the station key.
     #[test]
     fn settings_read_the_pre_rename_directory_key_and_save_the_station_key() {
         let decoded = serde_json::from_str::<TendSettings>(
@@ -258,8 +227,6 @@ mod tests {
         assert!(encoded.get("contextsDirectory").is_none());
     }
 
-    /// A home whose only tree is the pre-rename `contexts` root keeps it as
-    /// the default; a home with neither, or with `stations`, gets `stations`.
     #[test]
     fn defaults_keep_a_pre_rename_root_until_a_stations_root_exists() {
         let home = tempfile::tempdir().expect("home");
@@ -271,8 +238,6 @@ mod tests {
         assert!(TendSettings::defaults(home.path()).stations_directory.ends_with(".config/tend/stations"));
     }
 
-    /// Both keys at once name two roots; the file is refused rather than
-    /// resolved by a silent winner.
     #[test]
     fn settings_refuse_a_file_carrying_both_directory_keys() {
         assert!(serde_json::from_str::<TendSettings>(
@@ -281,8 +246,6 @@ mod tests {
         .is_err());
     }
 
-    /// 0.1.14 and earlier kept an ordering policy; the Board is deterministic
-    /// now. An old file must still decode, and the next save sheds the key.
     #[test]
     fn settings_tolerate_and_shed_the_legacy_context_order() {
         let decoded = serde_json::from_str::<TendSettings>(
@@ -365,7 +328,6 @@ mod tests {
             })).expect("decodes; validation refuses");
             assert_eq!(validate_settings(&invalid), Err(INVALID_HEARTBEAT_MESSAGE), "{heartbeat}");
         }
-        /* The form never carries it: a save from the form keeps the stored one. */
         let from_form: TendSettings = serde_json::from_value(serde_json::json!({
             "appearance": "light", "stationsDirectory": "/stations",
         })).unwrap();
@@ -400,8 +362,6 @@ mod tests {
         }
     }
 
-    /// 0.1.10 and earlier wrote `repositoryPath`; nothing consumed it. An old
-    /// file must still decode, and the next save must drop the key for good.
     #[test]
     fn settings_tolerate_and_shed_the_legacy_repository_path() {
         let decoded = serde_json::from_str::<TendSettings>(
@@ -518,8 +478,6 @@ mod tests {
         fs::remove_dir_all(directory).expect("remove settings fixture");
     }
 
-    /// The whiteboard flag is retired: a file a 0.1.39 wrote with it still
-    /// decodes, and the next save drops the key.
     #[test]
     fn settings_still_carrying_the_retired_board_flag_decode_and_a_save_drops_it() {
         let decoded = serde_json::from_str::<TendSettings>(

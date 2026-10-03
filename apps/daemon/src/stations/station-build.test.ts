@@ -213,8 +213,6 @@ describe("buildStationBundle", () => {
     expect(config.machine.terminal.id).toBe("zellij")
   })
 
-  /* ST-08: board authoring is Tend's, in the kit — and a station's own code
-     spreads the actions, so its controller imports them from tend/kit too. */
   test("a station's code imports the board-authoring actions from tend/kit; the daemon serves the kit's own", async () => {
     const options = await writeStation(`
       import { defineStation, local, type Terminal } from "tend"
@@ -357,13 +355,6 @@ describe("buildStationBundle", () => {
   })
 
   test("stations built one after another into the same state directory all evaluate", async () => {
-    /* Hosting builds every station under one stations root into the one
-       `station-builds` directory, and a bundle file is removed as soon as
-       its module is in memory. Bun's resolver keeps a per-directory entry
-       cache that an async write does not refresh, so a bundle written into
-       a directory whose earlier bundle was already removed can come back as
-       "Cannot find module" though the file is there. Each build must
-       therefore evaluate from a directory the resolver has never listed. */
     const root = await temporaryDirectory()
     const stateDirectory = join(root, "state")
     const titles: string[] = []

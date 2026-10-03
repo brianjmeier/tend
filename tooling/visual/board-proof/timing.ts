@@ -1,28 +1,6 @@
-/** Frame timing, measured in the page: for every input the board receives,
- *  the time from the event to the moment the frame that shows its answer
- *  has done its work, and every long task the PerformanceObserver reports.
- *  The sampler is installed before the page's own scripts run; `summarize`
- *  turns what it gathered into the p50/p95 a scenario prints.
- *
- *  The moment is taken with `performance.now()` in a task queued from an
- *  animation frame, and which frame is decided by watching the DOM. An
- *  input's frame — the first after it — paints what its handler changed.
- *  What React schedules from the handler (its Scheduler posts a message)
- *  is a task that runs after that frame has painted: the DOM change it
- *  commits is on screen only with the next frame. So a mutation observer
- *  says whether the DOM changed between the frame's callbacks and the
- *  task after it; when it did, the inputs the frame answered wait for the
- *  next frame and are stamped after that one. A stamp is a task after a
- *  frame, so it also carries the tasks that ran before it — the render of
- *  the next input in a continuous stream — and never stands before the
- *  paint. A change made by another frame callback of the same frame reads
- *  as one made after it, which costs those inputs one frame more, never
- *  less. Nothing is clamped: a gap that reads negative is a bug to see. */
 
 export type TimingSample = {
-  /** The input's type: pointermove, keydown, touchmove, wheel… */
   readonly type: string
-  /** Milliseconds from the event's timestamp to the end of the frame that painted its answer. */
   readonly toPaint: number
 }
 
@@ -35,12 +13,10 @@ export type TimingRecord = {
 
 export type TimingSummary = {
   readonly inputs: number
-  /** Event-to-paint milliseconds at the median and the 95th percentile; 0 with no input. */
   readonly p50: number
   readonly p95: number
   readonly max: number
   readonly longTasks: number
-  /** All long tasks' milliseconds together, and the longest one. */
   readonly longTaskMs: number
   readonly worstTaskMs: number
 }
@@ -51,25 +27,15 @@ declare global {
   }
 }
 
-/** Where the frames come from: the browser's animation frame and a task
- *  queued after it, unless a test plays the loop by hand. */
 export type FrameSource = {
   readonly frame: (run: () => void) => void
   readonly afterFrame: (run: () => void) => void
 }
 
-/** The window's part: runs in the page (through `page.addInitScript`), so
- *  it names only what a browser has and nothing from this module. Every
- *  input that landed before a frame shares that frame's answer: the
- *  frame itself when the DOM did not change after it, the next frame when
- *  it did. Returns the uninstall, for a test that shares its window with
- *  others. */
 export const installTimingInPage = (frames?: FrameSource): (() => void) => {
   const record: { samples: TimingSample[]; longTasks: LongTask[] } = { samples: [], longTasks: [] }
   window.__boardProofTiming = record
   type Input = { type: string; at: number }
-  /* Inputs that have had no frame yet, and inputs whose frame passed and
-     whose answer was committed to the DOM after it, painted by the next. */
   let waiting: Input[] = []
   let committed: Input[] = []
   let frameAsked = false
@@ -92,7 +58,6 @@ export const installTimingInPage = (frames?: FrameSource): (() => void) => {
     if (frameAsked) return
     frameAsked = true
     source.frame(() => {
-      /* What changed up to here is painted by this frame. */
       changes.takeRecords()
       changed = false
       source.afterFrame(() => {
@@ -123,7 +88,6 @@ export const installTimingInPage = (frames?: FrameSource): (() => void) => {
     })
     observer.observe({ entryTypes: ["longtask"] })
   } catch {
-    /* A browser without the long-task entry type still measures frames. */
   }
   return () => {
     for (const type of types) window.removeEventListener(type, onInput, { capture: true })
@@ -135,7 +99,6 @@ export const installTimingInPage = (frames?: FrameSource): (() => void) => {
   }
 }
 
-/** Also runs in the page: hands over what was gathered and starts afresh. */
 export const takeTimingFromPage = (): TimingRecord => {
   const record = window.__boardProofTiming
   if (record === undefined) return { samples: [], longTasks: [] }
@@ -164,6 +127,5 @@ export const summarizeTiming = (record: TimingRecord): TimingSummary => {
   }
 }
 
-/** One line for the run's log: `inputs 412 · to paint p50 8.3 ms p95 17.1 ms max 41.0 ms · long tasks 2 (63.0 ms, worst 52.0 ms)`. */
 export const describeTiming = (summary: TimingSummary): string =>
   `inputs ${summary.inputs} · to paint p50 ${summary.p50} ms p95 ${summary.p95} ms max ${summary.max} ms · long tasks ${summary.longTasks} (${summary.longTaskMs} ms, worst ${summary.worstTaskMs} ms)`

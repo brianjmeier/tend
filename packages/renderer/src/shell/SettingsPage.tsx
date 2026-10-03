@@ -1,29 +1,3 @@
-/**
- * The Settings page (h6; page 5 G9/G10, G15 A, G16): five sections —
- * Appearance · Stations · Connections · Machines · Keyboard shortcuts —
- * behind a navigation (ledger 174): on a pane a 200px section column at
- * the left and ONE panel (G15 A, the lean); on the phone the index list
- * (44px rows: name · mono fact · chevron) with each section one screen
- * deep (G16). Changes apply instantly, no Cancel/Done. The phone and path
- * pieces are today's (PhoneSettings, PathField).
- *
- * Agents renders the daemon's agent policy view whole: the Tend-wide
- * default, fallback ladder and handoff, each station's override, and each
- * host's accounts.
- *
- * Credentials (CFG-05b) lists every host's declared credentials, entered
- * or not, and takes a value for this host's own.
- *
- * Stations (TDA-18) lists every discovered station under the directory
- * field — dot · name · machine · state · the verbs that exist — and carries
- * the one 'New station…' affordance (CB-01): the shipped Station builder's
- * page once it is discovered, else the offer to install it as a copy
- * through the daemon's own `stations.load` from the directory the field
- * names — Tend does not know where a checkout is. Machines (TDA-17)
- * lists machines, not stations: one row per machine with its state and the
- * stations on it; Release stands beside the station it moves, with the
- * sentence saying what it releases.
- */
 
 import { useEffect, useRef, useState } from "react"
 import { useTimers } from "../../../kit/src/clock"
@@ -62,22 +36,16 @@ const SECTIONS: ReadonlyArray<readonly [SettingsSection, string]> = [
   ["updates", "Updates"],
 ]
 
-/** Light · Dark · System (TDA-20): the saved preference; System follows
- *  the OS and the app resolves it to a concrete face. */
 const APPEARANCES: ReadonlyArray<{ readonly value: TendSettings["appearance"]; readonly label: string }> = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
   { value: "system", label: "System" },
 ]
 
-/** The fields a settings edit can name (ledger 240 #4). */
 const SETTING_KEYS = ["appearance", "stationsDirectory"] as const
 
 export type SettingsPatch = Partial<TendSettings>
 
-/** The edits still in flight: an edit leaves the moment the served
- *  settings carry it, so a choice made on another client is never fought
- *  by a stale local one (ledger 240 #4). */
 export const pendingEdits = (edits: SettingsPatch, served: TendSettings | undefined): SettingsPatch => {
   if (served === undefined) return {}
   const rest: Record<string, unknown> = {}
@@ -88,27 +56,16 @@ export const pendingEdits = (edits: SettingsPatch, served: TendSettings | undefi
   return rest as SettingsPatch
 }
 
-/** A settings panel's reading measure (TDA-20): every section reads at the
- *  same ~560px, whatever the pane's width. */
 const SETTINGS_MEASURE_PX = 560
 
-/** The tab's label for a section id (ledger 252); the id itself when the
- *  trail holds a section this build does not know. */
 export const settingsSectionLabel = (section: string): string =>
   SECTIONS.find(([id]) => id === section)?.[1] ?? section
 
-/** What 'New station…' offers (CB-01): the shipped Station builder
- *  template copied — never linked — into the configured stations
- *  directory through the daemon's `stations.load`, where discovery
- *  activates it and its page opens. The destination is named whole, so a
- *  reader knows what would appear where. */
 export const newStationOffer = (stationsDirectory: string | undefined): string => {
   const destination = stationsDirectory === undefined ? "the stations directory" : `${stationsDirectory.replace(/\/+$/, "")}/${BUILDER_STATION_ID}`
   return `New station… copies the shipped Station builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the station is active.`
 }
 
-/** Source selection fills the ordinary load field; only the explicit press
- *  copies through `stations.load`. Native metadata may offer packaged paths. */
 export const NEW_STATION_TEMPLATE = "Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it."
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -116,35 +73,21 @@ const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'
 const preparationExample = (source: NonNullable<TendInitialSources["preparation"]>): string =>
   `bun run ${shellQuote(source.script)} --source ${shellQuote(source.sourceDirectory)} --output '/absolute/path/to/new recovery'`
 
-/** The daemon takes an absolute path only; the page says so before it asks. */
 export const NEW_STATION_ABSOLUTE = "The shipped template's directory must be an absolute path."
 
-/** The builder stands: the press is live and opens it. */
 export const BUILDER_INSTALLED = "The Station builder is installed: New station… opens its page, where Start builder… begins an ordinary session."
 
-/** An admitted copy the daemon has not confirmed yet (a dropped answer, a
- *  closed pane, a restart): the page keeps its request and retries THAT —
- *  a fresh create would collide with the destination it already reserved. */
 export const NEW_STATION_PENDING = (directory: string): string =>
   `A copy from ${directory} was sent and not confirmed. New station… sends that same request again; Start another… begins a fresh copy from the field and keeps this one on record.`
 
-/** The record could not be written, so nothing was sent: a request that
- *  lives only in this page is the recovery a restart loses. */
 export const NEW_STATION_UNRECORDED =
   "Tend could not keep this copy's request on record, so nothing was sent — a request must outlive this page to be retried. Free some browser storage and press New station… again."
 
-/** The record is full of unconfirmed copies; none is dropped to make room. */
 export const NEW_STATION_AT_CAPACITY = (unresolved: number): string =>
   `${unresolved} copies were sent and not confirmed — the most Tend keeps on record. Retry one of them; a new copy is refused until one is confirmed.`
 
-/** A station the daemon refused by its settings file: the sheet is the way
- *  in, so the row says what is missing before the sheet opens. */
 export const NEEDS_SETUP = { dot: "needs" as LifeState, word: "needs setup" }
 
-/** A discovered station's standing (TDA-18): the daemon's settings refusal
- *  when the station behind the row has one, else Tend's own frame word when
- *  it has one, else reloading · outdated · active. A frame that is failing
- *  carries its detail, printed under the row the loud way. */
 export const boardStanding = (
   boardStation: Pick<TendBoardStation, "frame" | "pendingVersion">,
   reloading: boolean,
@@ -166,16 +109,9 @@ export const boardStanding = (
 
 export type MachineRow = {
   readonly machine: string
-  /** The stations pinned here, in pin order; a pin whose station has left
-   *  the board keeps its id for a title. */
   readonly boardStations: readonly { readonly pin: TendBoardMachinePin; readonly boardStation: TendBoardStation | undefined }[]
 }
 
-/** One row per machine (TDA-17), grouped from the pins. The wire says
- *  nothing about a machine's own reachability — a station's frame is that
- *  station's fact (a removed local station is 'unreachable' while its
- *  daemon is fine) — so the row carries no health word; each station under
- *  it prints its own standing. */
 export const machineRows = (
   pins: readonly TendBoardMachinePin[],
   boardStations: readonly TendBoardStation[],
@@ -190,8 +126,6 @@ export const machineRows = (
   return [...machines.entries()].map(([machine, rows]) => ({ machine, boardStations: rows }))
 }
 
-/** A pinned station the snapshot no longer carries: the pin is the only
- *  evidence, so the row says exactly that. */
 export const NOT_ON_BOARD: ReturnType<typeof boardStanding> = { dot: "gone", word: "not on the board" }
 
 export const stationStanding = (
@@ -199,8 +133,6 @@ export const stationStanding = (
   byId: ReadonlyMap<string, TendBoardStation>,
   reloading: ReadonlySet<string>,
 ): ReturnType<typeof boardStanding> => {
-  /* A failed directory has no declared id yet; its repair session belongs
-     to the deterministic dir: row until it evaluates. */
   const boardStation = byId.get(station.stationId ?? `dir:${station.name}`)
   if (boardStation === undefined) return station.needsSetup === undefined ? NOT_ON_BOARD : NEEDS_SETUP
   return boardStanding(boardStation, reloading.has(boardStation.id), station)
@@ -215,8 +147,6 @@ const stationRefusal = (error: unknown): string => {
   return "Tend could not reach the station."
 }
 
-/** The sentence beside Release (TDA-17): what it releases and where the
- *  station goes; or why it cannot yet. */
 export const releaseSentence = (
   facts: { readonly title: string; readonly machine: string; readonly declared: string; readonly liveSessions: number },
 ): string =>
@@ -224,8 +154,6 @@ export const releaseSentence = (
     ? `${facts.liveSessions} live on ${shortMachine(facts.machine)} — archive them first.`
     : `Releases ${facts.title} from ${shortMachine(facts.machine)}; its next load moves it to ${shortMachine(facts.declared)}.`
 
-/** The Keyboard page (page 5 G10): plates Shell · Session · Sheet ·
- *  Composer, kbd chips (two chips for '⌘Z · ⌘⇧Z'). */
 export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> = [
   [
     "Shell",
@@ -242,7 +170,6 @@ export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [strin
       ["⌘]", "Forward"],
       ["⌘↵", "Open beside"],
       ["⌘E", "Archive"],
-      /* keys.ts: a bare ⌫ / ⌦ archives the session row that holds focus (WK-03). */
       ["⌫ · ⌦", "Archive the focused row"],
       ["⌘,", "Settings"],
       ["⌘⇧R", "Reload stations"],
@@ -302,8 +229,6 @@ export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [strin
 
 const keyCount = KEYS.reduce((sum, [, rows]) => sum + rows.length, 0)
 
-/** The docs, opened by the shell when one is installed, by the browser
- *  otherwise (the harness). */
 function DocsLink() {
   return (
     <Link href={DOCS_HREF} variant="accent" leaves className="rounded-chip" onOpen={openExternalHref}>
@@ -312,8 +237,6 @@ function DocsLink() {
   )
 }
 
-/** Under a Configure sheet: the station's own settings, opened on its page —
- *  for what its settings file cannot hold (a picker, a connection). */
 function OwnSettings({ title, open, size }: { readonly title: string; readonly open: (() => void) | null; readonly size: "touch" | "sm" }) {
   if (open === null) return null
   return (
@@ -354,90 +277,52 @@ export function SettingsPage({
   readonly client: TendClientPort
   readonly settings: TendSettings | undefined
   readonly initialSources?: TendInitialSources
-  /** The snapshot's stations: the Stations list and the machines' tenants. */
   readonly boardStations: readonly TendBoardStation[]
-  /** The stations the shell lists; this page reads them, never fetches them. */
   readonly stations: readonly TendStation[]
-  /** Where the daemon reads written stations from; undefined until the
-   *  shell's first stations read lands. */
   readonly stationsDirectory: string | undefined
-  /** Why the shell's last stations read failed (ST-27): said in the Shipped
-   *  section in place of a list that would be wrongly empty. */
   readonly stationsRefusal?: string
   readonly pins: readonly TendBoardMachinePin[]
-  /** Stations whose reload is in flight. */
   readonly reloading: ReadonlySet<string>
   readonly releasing: ReadonlySet<string>
-  /** Promote a station's waiting version — the one rebuild verb there is. */
   readonly onReload: (stationId: string) => void
   readonly onRelease: (stationId: string) => void
   readonly onOpenStation: (stationId: string) => void
-  /** A station's own settings in its view (`presentation.configure`): the
-   *  press that opens them there, offered under its Configure sheet; null for
-   *  a station with none. */
   readonly ownSettingsOf: (stationId: string) => (() => void) | null
-  /** Open the repair conversation the daemon spawned for a station. The
-   *  session may not be on the board yet when the daemon answers, so the
-   *  row's station — where the repair was spawned — rides with it. */
   readonly onOpenSession?: (sessionId: string, stationId: string) => void
-  /** Ask the shell to read the stations again (a verb landed, or the
-   *  section opened on a list that may have moved since). */
   readonly onRefreshStations: () => void
   readonly directorySuggestions?: DirectorySuggestionsPort
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
-  /** The section the page opens on (the sidebar's machines press, ⌘K's
-   *  'Add a station…'). */
   readonly initialSection?: SettingsSection
-  /** The section as the tab names it (ledger 252): the shell owns the step
-   *  and ‹ walks the trail; absent, the page keeps its own. */
   readonly section?: string | null
   readonly onSection?: (section: SettingsSection | null) => void
-  /** Where the New station… record lives; absent, the window's local storage. */
   readonly storage?: Storage
 }) {
   const [failure, setFailure] = useState<string | null>(null)
   const [stationsBusy, setStationsBusy] = useState<ReadonlySet<string>>(new Set())
   const [stationsFailures, setStationsFailures] = useState<ReadonlyMap<string, unknown>>(new Map())
-  /** The station whose Configure sheet stands open under its row. */
   const [configuring, setConfiguring] = useState<string | null>(null)
-  /** A save waiting for the reload it asks for. */
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set())
-  /* The phone starts on the index (null); a pane on the first section. */
   const [ownSection, setOwnSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
   const section = onSection === undefined ? ownSection : (controlledSection as SettingsSection | null | undefined) ?? null
   const setSection = onSection ?? setOwnSection
-  /* Ledger 240 #4: an edit names a FIELD, never the whole object. The
-     overlay holds the fields whose save is still in flight, so a second
-     edit is merged onto the first instead of the older snapshot the props
-     still carry; each field leaves the overlay as soon as the served
-     settings say it landed. */
   const [edits, setEdits] = useState<SettingsPatch>({})
   const pending = pendingEdits(edits, settings)
   const pendingRef = useRef(pending)
   pendingRef.current = pending
   useEffect(() => {
-    /* A field the served settings confirmed leaves the overlay for good —
-       otherwise a later choice from another client would be fought by an
-       edit that already landed. */
     setEdits((held) => {
       const kept = pendingEdits(held, settings)
       return Object.keys(kept).length === Object.keys(held).length ? held : kept
     })
   }, [settings])
-  /* The stations list moves as copies are made and directories activate,
-     and this page never fetches its own: entering the section asks the
-     shell for a fresh read. The first render is not an entry — the shell's
-     own mount read already stands. */
   const lastSection = useRef(section)
   useEffect(() => {
     const entered = lastSection.current !== section
     lastSection.current = section
     if (entered && section === "stations") onRefreshStations()
   }, [section, onRefreshStations])
-  /* The reload sentence is about the section that is standing: leaving it
-     takes the note back. */
   useEffect(() => {
     setSaved((held) => (held.size === 0 ? held : new Set()))
   }, [section])
@@ -469,8 +354,6 @@ export function SettingsPage({
         openSession(sessionId, stationId ?? `dir:${name}`)
       }),
     )
-  /** Opening the sheet clears the row's last refusal: what prints inside is
-   *  this sheet's answer, never a Customize that came before it. */
   const openConfigure = (name: string) => {
     setConfiguring(name)
     setStationsFailures((held) => {
@@ -487,8 +370,6 @@ export function SettingsPage({
       setSaved((held) => new Set(held).add(station.name))
     })
   }
-  /** The reload the save's sentence asks for: pressing it takes the note
-   *  back, whether or not the daemon answers. */
   const reloadStation = (boardStation: TendBoardStation, station: TendStation | undefined) => {
     setSaved((held) => {
       const key = station === undefined ? boardStation.id : station.name
@@ -501,23 +382,15 @@ export function SettingsPage({
   }
   const live = settings === undefined ? undefined : { ...settings, ...pending }
   const shownStationsDirectory = pending.stationsDirectory ?? stationsDirectory
-  /* New station… (CB-01): the copy in hand is a durable record (local
-     storage, new-station-request.ts) — its request id and directory
-     outlive this page, a path edit and a restart, so an admitted copy the
-     daemon never confirmed is retried under its own id. The field starts
-     on the pending directory; the daemon's refusal, when there is one, is
-     this render's alone. */
   const [record, setRecord] = useState(() => readNewStationRecord(storage ?? (typeof window === "undefined" ? undefined : window.localStorage)))
   const pendingCopy = record.pending
   const [template, setTemplate] = useState(pendingCopy?.directory ?? "")
   const [sourceSelection, setSourceSelection] = useState(0)
   const [installing, setInstalling] = useState(false)
   const [loadFailure, setLoadFailure] = useState<unknown | null>(null)
-  /* The attempt the last send carried, so the banner's Retry sends it again. */
   const [lastSent, setLastSent] = useState<NewStationAttempt | null>(null)
   const mint = useMintId()
   const timers = useTimers()
-  /** On disk first; a record the storage refused is not the page's to act on. */
   const persist = (next: ReturnType<typeof readNewStationRecord>): boolean => {
     if (!writeNewStationRecord(next, storage ?? (typeof window === "undefined" ? undefined : window.localStorage))) return false
     setRecord(next)
@@ -538,7 +411,6 @@ export function SettingsPage({
       )
       .finally(() => setInstalling(false))
   }
-  /** A fresh attempt from the field: the pending one, if any, is set aside on record. */
   const startAnother = () => {
     const directory = template.trim().replace(/\/+$/, "")
     if (!directory.startsWith("/")) {
@@ -551,20 +423,16 @@ export function SettingsPage({
       setLoadFailure(NEW_STATION_AT_CAPACITY(admission.unresolved))
       return
     }
-    /* Not on record means not sent: nothing was admitted, so the next press
-       may try again from the field. */
     if (!persist(admission.record)) {
       setLoadFailure(NEW_STATION_UNRECORDED)
       return
     }
     send(attempt)
   }
-  /** The press: the pending request again while one stands, else a first attempt. */
   const installBuilder = () => {
     if (pendingCopy !== null) send(pendingCopy)
     else startAnother()
   }
-  /** The banner's Retry: whatever was sent last, else the press. */
   const retryLast = () => {
     if (lastSent !== null) send(lastSent)
     else installBuilder()
@@ -576,8 +444,6 @@ export function SettingsPage({
     pendingRef.current = merged
     setEdits(merged)
     void client.updateSettings({ ...settings, ...merged }).catch((error: unknown) => {
-      /* A refusal takes its own edit back — never a later one on the same
-         field — and says why (h8). */
       setEdits((held) => {
         const rest: Record<string, unknown> = { ...held }
         for (const key of SETTING_KEYS) if (patch[key] !== undefined && rest[key] === patch[key]) delete rest[key]
@@ -590,8 +456,6 @@ export function SettingsPage({
   const machineNames = machines.map((machine) => machine.machine)
   const pinsById = new Map(pins.map((pin) => [pin.stationId, pin]))
   const natives = stations.filter((station) => station.origin === "native")
-  /* A shipped station is hosted like any other, so its station is in the
-     snapshot — it stands under Shipped, never a second time under Yours. */
   const isShipped = (boardStation: TendBoardStation): boolean => stationOf(natives, boardStation.id) !== undefined
   const yours = boardStations.filter((boardStation) => !isShipped(boardStation))
   const boardStationsById = new Map(boardStations.map((boardStation) => [boardStation.id, boardStation]))
@@ -608,7 +472,6 @@ export function SettingsPage({
   const updates = getUpdatesPort()
   const shown = SECTIONS.filter(([id]) => !(phone && id === "keyboard") && !(id === "updates" && updates === undefined))
   const current = shown.find(([id]) => id === section)
-  /* One row voice for the two lists: 34px on a pane, the phone's 44px. */
   const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
   const pressSize = phone ? "touch" : "sm"
   const panel = (id: SettingsSection) => {
@@ -616,8 +479,6 @@ export function SettingsPage({
       case "updates":
         return updates === undefined ? null : <UpdateSettings port={updates} />
       case "appearance":
-        /* The chosen appearance wears the wash, the rest are quiet words
-           (TDA-20 / TDA-40). */
         return live === undefined ? null : (
           <div className={cx("flex", phone ? "h-[52px] items-center px-4" : "px-[10px] py-1")}>
             <Segmented label="Appearance" value={live.appearance} options={APPEARANCES} onChange={(appearance) => save({ appearance })} size={phone ? "touch" : "sm"} />
@@ -647,9 +508,6 @@ export function SettingsPage({
             )}
             <section aria-label="Shipped stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-shipped-stations="">
               {stationsRefusal !== undefined ? (
-                /* The list did not arrive (ST-27): say so where it would
-                   stand, rather than an empty Shipped and the shipped
-                   station under Yours. */
                 <Banner tone="lost" onRetry={onRefreshStations}>{`Tend could not list the stations: ${stationsRefusal}`}</Banner>
               ) : (
                 <>
@@ -756,14 +614,10 @@ export function SettingsPage({
                 </>
               )}
             </section>
-            {/* Classification needs the station list: when that read fails,
-                the snapshot alone cannot say which stations are Shipped or
-                Yours. Keep their ordinary navigation elsewhere in the app. */}
+            {
+
+}
             {stationsRefusal === undefined ? (
-            /* Every discovered station (TDA-18): dot · name · machine ·
-                state · the verbs that exist — Open always, Reload while a
-                version waits. Rebuild-on-demand, Reveal and Remove have no
-                verb behind them and are not drawn. */
             <section aria-label="Discovered stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-discovered-stations="">
               <Plate label="Yours" count={yours.length} className={phone ? "" : "mt-0 px-0"} />
               {yours.length === 0 ? (
@@ -813,9 +667,9 @@ export function SettingsPage({
                           {...(station === undefined ? {} : { onFix: () => fixStation(station.name, boardStation.id) })}
                         />
                       )}
-                      {/* A station that cannot run is one press from an
-                          agent (ST-19) — one that never evaluated included,
-                          whose row is its only door. */}
+                      {
+
+}
                       {standing.failure === undefined ? null : station === undefined ? (
                         <Banner tone="lost">
                           {standing.word}: {standing.failure}
@@ -868,13 +722,13 @@ export function SettingsPage({
                 <p className="m-0">Enter the prepared directory’s station-builder subdirectory below, then use New station… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New station… opens the existing builder.</p>
               </section>
             )}
-            {/* New station… (CB-01; TDA-04 moved adding here): the one
-                affordance every entry lands on. With the shipped builder
-                discovered the press opens its page; without it the field
-                asks where the shipped template is and the press copies it
-                through the daemon's stations.load — a refusal is a banner
-                row with Retry (h8), never a heading — and the receipt's
-                page opens. */}
+            {
+
+
+
+
+
+}
             {builderInstalled(boardStations) ? (
               <section aria-label="New station" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")} data-new-station="installed">
                 <div>
@@ -931,8 +785,8 @@ export function SettingsPage({
                     {NEW_STATION_PENDING(pendingCopy.directory)}
                   </p>
                 )}
-                {/* Every copy set aside for a newer one stays retryable under
-                    its own request until a receipt settles the destination. */}
+                {
+}
                 {record.earlier.length === 0 ? null : (
                   <ul className="m-0 grid list-none gap-1 p-0" aria-label="Earlier copies" data-new-station-earlier={record.earlier.length}>
                     {record.earlier.map((attempt) => (
@@ -971,10 +825,6 @@ export function SettingsPage({
           </div>
         )
       case "machines":
-        /* One row per machine (TDA-17): name · N stations — no health word,
-           the wire has none — then the stations on it, each with its own
-           observed standing; an adrift station carries Release and the
-           sentence saying what that releases. */
         return (
           <div id="machines" className={phone ? "" : "px-[10px] py-1"} data-machines="">
             {machines.length === 0 ? (
@@ -1034,9 +884,6 @@ export function SettingsPage({
                 <Plate label={group} count={rows.length} />
                 <div className="grid grid-cols-2 gap-x-6 pb-1">
                   {rows.map(([keys, what]) => (
-                    /* min-h, not h: at the 560px measure a long label ("Archive the focused row") wraps, and a
-                       fixed 28px row let the second line print over the row below (F4). The row grows instead,
-                       and the key column is the widest chip ('Space + drag'), not 150px of air. */
                     <div key={keys} className="flex min-h-7 items-center gap-3 px-[10px] py-[3px] text-ui text-ink" data-key-row={keys}>
                       <span className="inline-flex w-[100px] flex-none gap-1">
                         {keys.split(" · ").map((part) => (
@@ -1053,7 +900,6 @@ export function SettingsPage({
         )
     }
   }
-  /* The phone: the index, or one section a screen deep with its own bar. */
   if (phone) {
     if (current === undefined) {
       return (

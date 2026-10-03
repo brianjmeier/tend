@@ -67,7 +67,6 @@ describe("the seam's decoder", () => {
     expect(() => decode({ kind: "request", ask: { requestId: "q1", kind: "select", options: ["Refuse"] } })).toThrow("event.ask.options[0]")
     expect(() => decode({ kind: "request", ask: { requestId: "q1", kind: "select", options: [{ value: "refuse" }] } })).toThrow('event.ask.options[0] is missing "label"')
     expect(() => decode({ kind: "request", ask: { requestId: "q1", kind: "select", options: [{ value: "", label: "Refuse" }] } })).toThrow("event.ask.options[0].value")
-    /* A questions ask: its questions whole, and its own strict limits. */
     const questions = (ask: object) => decode({ kind: "request", ask: { requestId: "q1", kind: "questions", ...ask } })
     expect(() => questions({ questions: [] })).toThrow("event.ask.questions must hold between 1 and 32 questions")
     expect(() => questions({ questions: Array.from({ length: 33 }, (_, index) => ({ id: `q${index}`, kind: "text" })) })).toThrow("event.ask.questions must hold between 1 and 32 questions")

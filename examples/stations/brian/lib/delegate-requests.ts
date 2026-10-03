@@ -1,9 +1,3 @@
-// delegate-requests.ts — one station asks Workers for a Worker: a `delegate`
-// request to Workers (tend.requests, SDK-08). Workers' own pass launches the
-// Worker as its own — the clone, the roster, the lifecycle are Workers' — and
-// settles the request with the slot it stands in; the asking station reads
-// the slot back off `ctx.asked` and finds the session through Workers' roster.
-// Internal plumbing: no action hands a request to an agent.
 
 import type { StationRequest } from "tend";
 
@@ -14,7 +8,6 @@ import type { RosterEntry, WorkerLaunchRef } from "./worker-roster";
 
 export const DELEGATE = "delegate";
 
-/** What the asking station wants launched: the goal is the whole brief; the refs are what the Worker is on. */
 export type Delegation = {
 	role: "frontline";
 	goal: string;
@@ -22,7 +15,6 @@ export type Delegation = {
 	workspace: { mode: "isolated"; repository: string; branch: string } | { mode: "conversation" };
 };
 
-/** Workers' answer: the roster slot the Worker stands in. */
 export type Launched = { slot: string };
 
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -42,7 +34,6 @@ const isLaunched = (value: unknown): value is Launched => isRecord(value) && isW
 
 export const withDelegation = (request: StationRequest): Held<Delegation, Launched> => ({ ...request, input: decodeDelegation(request.input) }) as Held<Delegation, Launched>;
 
-/** The launched Worker's session, as the asking station reads it off Workers' roster by the slot the request settled to. */
 export type Standing =
 	| { state: "pending"; id: string }
 	| { state: "refused"; id: string; refusal: string }
@@ -57,10 +48,6 @@ const standingOf = (request: StationRequest, entries: readonly RosterEntry[]): S
 	return { state: "launched", id: request.id, slot, entry: entries.find((entry) => entry.slot === slot) ?? null };
 };
 
-/** The asking station's side: open a request by id, and read where each
- *  stands off its own `ctx.asked`. A request opened or forgotten on this
- *  activation counts at once, before the next pass's props carry it. */
-/** `now` stamps a request opened on this activation until the next pass's props carry it. */
 export const delegations = (to: string, now: () => string) => {
 	const opened = new Map<string, StationRequest>();
 	const forgotten = new Set<string>();
@@ -90,12 +77,8 @@ const answerOf = async (pending: StationRequest, launch: (request: Held<Delegati
 	catch (error) { return { refusal: messageOf(error) }; }
 };
 
-/** A Worker launched for a request that another hand answered while it
- *  launched — the person's Refuse, or the person dropped it. The answer that
- *  stands is theirs; the Worker is Workers' own, and its caller says so. */
 export type Unwanted = { id: string; slot: string; refusal: string | null };
 
-/** One request answered, unless another pass — or the person's Refuse — answered it first: that answer stands, and this one is a no-op. Answers the Worker it launched when that other answer was not the same Worker (WC-13's second pass is). */
 const answered = async (pass: RequestPass, pending: StationRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Unwanted | null> => {
 	if (!(await isStillPending(pass.tend.requests, pending.id))) return null;
 	const answer = await answerOf(pending, launch);
@@ -106,7 +89,6 @@ const answered = async (pass: RequestPass, pending: StationRequest, launch: (req
 	return { id: pending.id, slot: answer.result.slot, refusal: standing?.outcome.state === "refused" ? standing.outcome.refusal : null };
 };
 
-/** Workers' side: every delegate request waiting for this station is launched on this pass and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two passes at once, answers with the one Worker it started. Answers the Workers launched for a request the person refused, or dropped, while it launched: the launch was already under way, so the caller says where each stands. */
 export const launchRequested = async (pass: RequestPass, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Unwanted[]> => {
 	const unwanted: Unwanted[] = [];
 	for (const pending of pass.ctx.requests.filter((request) => request.kind === DELEGATE)) {

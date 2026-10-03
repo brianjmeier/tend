@@ -14,8 +14,6 @@ fn main() {
     .expect("the native shell build configuration is valid");
 }
 
-/// The native phone carries the trusted app itself. A machine supplies only
-/// API data; its page and assets cannot enter the key-holding browser origin.
 fn embed_mobile_app() {
     use std::fmt::Write as _;
     use std::path::{Path, PathBuf};

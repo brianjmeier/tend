@@ -1,4 +1,3 @@
-/** One form: enter a code directly or borrow the native QR camera. */
 import { useState } from "react"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"

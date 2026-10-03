@@ -1,9 +1,3 @@
-/**
- * Rows sit in priority bands inside a plate, Urgent first; a drop takes the
- * band it lands in, between two bands the upper one; the row's own band
- * writes nothing, and an empty plate has no band to land in. ⌘↑ ⌘↓ step
- * one band.
- */
 
 import { describe, expect, test } from "bun:test"
 

@@ -1,11 +1,3 @@
-/**
- * The harness runs in a browser. A module it reaches that imports a Node
- * builtin is served by Vite as an empty `__vite-browser-external` stub, and
- * the first property read off it throws at module evaluation: the whole page
- * renders blank (a fixture reached `node:crypto` through the PRs store's
- * landing → lib/pr-items → lib/durable-file). Every module the entry reaches
- * is walked here the way the browser walks it, and none may name a builtin.
- */
 
 import { join } from "node:path"
 
@@ -32,7 +24,6 @@ const importedUrls = (code: string): string[] => [
   ...[...code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]!),
 ]
 
-/* Pre-bundled dependencies and Vite's own client are not the harness's code. */
 const isOwnModule = (url: string): boolean => url.startsWith("/@fs/") && !url.includes("/node_modules/")
 
 const chainOf = (url: string, parents: Map<string, string>): string[] => {
@@ -45,7 +36,6 @@ const chainOf = (url: string, parents: Map<string, string>): string[] => {
   return chain.map((link) => link.replace(`/@fs${root}/`, ""))
 }
 
-/** Each builtin the entry reaches, with the import chain that reaches it, builtin first. */
 const builtinsReached = async (server: ViteDevServer): Promise<string[][]> => {
   const client = server.environments.client
   const parents = new Map<string, string>()
@@ -75,6 +65,5 @@ describe("the visual harness bundle", () => {
       await server.environments.client.waitForRequestsIdle()
       await server.close()
     }
-  // Vite transforms remain outcome-checked; this is only a stalled-runner cap.
   }, 120_000)
 })

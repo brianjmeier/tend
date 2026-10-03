@@ -1,6 +1,3 @@
-/** A bind target's stroke outline, separated from the board's ink by a
- * screen-sized gap. Both sides of a line or ink path wear the halo; its
- * cutout follows the same route and rounded joins as the painted shape. */
 import { type BoardPoint, type BoardShape } from "../../../boards/src/board-geometry"
 import { boardLineDrawing } from "../../../boards/src/board-line-ends"
 
@@ -8,7 +5,7 @@ type StrokeShape = Extract<BoardShape, { kind: "arrow" | "line" | "path" }>
 type MaskBox = { x: number; y: number; w: number; h: number }
 export type StrokeHalo = { parts: string[]; cutWidth: number; ringWidth: number; mask: MaskBox }
 
-const INK_WIDTH = 1.5 // the canvas's default stroke-[1.5]
+const INK_WIDTH = 1.5
 const GAP_PX = 3
 const HALO_PX = 2
 const pointList = (points: readonly BoardPoint[]) => points.map((point) => `${point.x},${point.y}`).join(" ")

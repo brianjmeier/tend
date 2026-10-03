@@ -1,10 +1,8 @@
-/** Deterministic public JSONL agent for the local acceptance proof; no provider claims. */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { createInterface } from "node:readline"
 const sessionFile = process.argv[process.argv.indexOf("--session") + 1]!
 const home = process.env.DELIVERY_TEST_HOME!
-/* The session's id names the state directory the daemon owns for it. */
 const id = basename(dirname(sessionFile))
 mkdirSync(dirname(sessionFile), { recursive: true })
 const entries: any[] = existsSync(sessionFile) ? readFileSync(sessionFile,"utf8").split("\n").filter(Boolean).map(line=>JSON.parse(line)) : []

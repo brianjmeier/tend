@@ -1,4 +1,2 @@
 #!/bin/sh
-# The deterministic OpenCode as an executable, so `opencode({ executable })`
-# runs it exactly as it would run the real one: same argv, same wire.
 exec "${TEND_FAKE_OPENCODE_RUNTIME:-bun}" "$(dirname "$0")/fake-opencode.ts" "$@"

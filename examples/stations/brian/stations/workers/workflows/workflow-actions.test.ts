@@ -19,7 +19,6 @@ const OWNER = "sess-owner";
 const box = (id: string, text: string | undefined, x = 0): BoardShape => ({ id, kind: "rect", x, y: 0, w: 160, h: 72, ...(text === undefined ? {} : { text }) } as BoardShape);
 const arrow = (id: string, from: string, to: string): BoardShape => ({ id, kind: "arrow", from, to } as BoardShape);
 
-/** The daemon's verbs as the workflow reaches them: a board that applies its patches, and counted hosts, moves and mail. */
 const fakeTend = (shapes: BoardShape[]) => {
 	const hosted: { directory: string; owner: { session: string; stationId: string }; expectedStationId: string }[] = [];
 	const released: string[] = [];
@@ -64,7 +63,6 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 	const entries: RosterEntry[] = [];
 	const records = workflowRecords({ root: join(temp(), "workflows") });
 	const faked = fakeTend(shapes);
-	/** Another instance over the same state: what Workers is after a reload. */
 	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z" });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
@@ -82,7 +80,6 @@ const stages = {
 	edges: [{ from: "research", to: "build", handoff: { name: "findings" } }],
 };
 
-/** A sub-Worker delegated into a node: its launch accepted with the node on it, and — unless `landsLater` — its session landed. */
 const land = async (f: ReturnType<typeof fixture>, slot: string, session: string, node: string, from: string = OWNER, handoff?: { name: string; text: string }) => {
 	const delegation = await f.actions.delegating(props(from), { role: "background", node, ...(handoff === undefined ? {} : { handoff }) });
 	const recipe = { workspace: { mode: "conversation" as const }, workflow: f.actions.carry(delegation) };
@@ -134,7 +131,6 @@ test("delegate { node } starts on the node's program, model and effort unless na
 	expect((await f.record()).nodes[0]!.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z" }]);
 	expect(f.shape("b1")).toMatchObject({ color: "accent", link: { session: "sess-r" } });
 
-	/* A second Worker in the same node is a chip under the box, linked to it; the box keeps the first. */
 	await land(f, "slot-r2", "sess-r2", "research");
 	const chip = f.shape(chipShapeId(await f.record(), (await f.record()).nodes[0]!, "sess-r2"));
 	expect(chip).toMatchObject({ kind: "rect", color: "accent", link: { session: "sess-r2" }, x: 0, y: 72 + 8, w: 160 });
@@ -161,7 +157,6 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 	expect(f.shape("b1")).toMatchObject({ color: "green", link: { session: "sess-r" } });
 	expect(f.shape("b2")).toMatchObject({ color: "accent", link: { session: "sess-r" } });
 
-	/* A hop nobody drew is Workers' own arrow, taken. */
 	await f.actions.next.run(f.tend, { node: "research" } as never, props("sess-r"));
 	expect(f.shape(arrowShapeId(record, "build", "research"))).toMatchObject({ kind: "arrow", from: "b2", to: "b1", color: "green" });
 
@@ -212,20 +207,17 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	f.entries.push(launch);
 	const moved = f.moves.length;
 
-	/* The reload: a new instance knows nothing but the roster and the record. The session lands with nobody told. */
 	const reloaded = f.restart();
 	f.entries.splice(f.entries.indexOf(launch), 1, { ...launch, sessionId: "sess-b" });
 	await reloaded.settle(f.tend);
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }]);
 	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts"))).toBe(true);
 	expect(f.shape("a1")?.color).toBe("green");
-	/* The landing hook heard late, the sweep again, and again after it left: nothing moves it back. */
 	await Promise.all([reloaded.landed(f.tend, { slot: "slot-b", sessionId: "sess-b" }), reloaded.settle(f.tend)]);
 	await reloaded.leave.run(f.tend, { outcome: "wired" } as never, props("sess-b"));
 	await reloaded.settle(f.tend);
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }, { id: "sess-b", to: "workers" }]);
 
-	/* A launch the delegation refuses: the handoff stored for it goes. */
 	const refused = reloaded.carry(await reloaded.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }));
 	const store = handoffStore(f.records.handoffs(OWNER));
 	expect(store.read(refused.handoff!)).not.toBeNull();

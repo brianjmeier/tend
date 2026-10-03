@@ -1,4 +1,3 @@
-/** Maintenance-only moves of a persistent user unit along the unit ladder. */
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
@@ -32,8 +31,6 @@ import {
 
 export type RemoteUserServiceUnitMovePort = Readonly<{
   identifyInstalled(): Promise<UnitRungName>
-  /** The daemon standing under the `installed` unit with `launchedBy`'s
-   *  argv, on either side of a manager reload. */
   observeStanding(
     installed: UnitRungName,
     launchedBy: UnitRungName,
@@ -68,7 +65,6 @@ const sameDaemon = (
   left.health.buildId === right.health.buildId &&
   left.health.generation === right.health.generation
 
-/** The rungs a unit passes through from `from` to `to`, `from` excluded. */
 export const unitLadderPath = (
   from: UnitRungName,
   to: UnitRungName,
@@ -153,12 +149,6 @@ const moveOne = async (
   return { unit: to, launchedBy: to, observation: after }
 }
 
-/**
- * Walk the installed unit to `target` one rung at a time. A move between
- * rungs with one launch argv keeps the standing process; a move that changes
- * the argv restarts it and proves a new process of the same build. A move cut
- * off between publication and restart is finished first.
- */
 export const moveRemoteUserServiceUnit = async (
   port: RemoteUserServiceUnitMovePort,
   target: UnitRungName,

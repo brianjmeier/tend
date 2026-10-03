@@ -1,6 +1,3 @@
-// asks-actions.ts — the two verbs a station mounts: `ask` records and routes by
-// recipient, `answer` settles the record and mails the asker. Imports asks,
-// asks-record, caller. Node only through the record.
 
 import { createHash, randomUUID } from "node:crypto";
 import type { ActionProps, ActionSection, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, Tend } from "tend";
@@ -11,12 +8,10 @@ import type { AsksRecord } from "./asks-record";
 import { isRecord, opt } from "./decode";
 import { messageOf } from "./errors";
 
-/** Where an ask to a subject goes: the station that owns the subject mounts its adapter (the ticket adapter is Backlog's). It may answer with the recipient as delivered — the comment the question was posted as — and that is what the record keeps. */
 export type AskAdapter = { deliver: (ask: Ask, words: { asker: string }) => Promise<Party | void> };
 
 export type AskAdapters = Partial<Record<"ticket", AskAdapter>>;
 
-/** The mail seam the answer rides: a running agent hears it at the end of its turn, a resting one is revived to. */
 export type Mail = { send: (input: { id: string; body: string; delivery: "queue"; tags: string[]; requestId?: string; advanceInputRevision?: true }) => Promise<unknown> };
 
 export const askInput = {
@@ -70,16 +65,12 @@ export const answerInput = {
 export type AskInput = InferActionInput<typeof askInput>;
 export type AnswerInput = InferActionInput<typeof answerInput>;
 
-/** An object carrying exactly these keys — the strict discriminator check a
- *  schema of optional fields cannot make on its own. */
 const keysAre = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
 	Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 
 const chosenValues = (value: unknown): value is readonly string[] =>
 	Array.isArray(value) && value.length > 0 && value.every((entry) => typeof entry === "string" && entry !== "");
 
-/** One question's leaf, whole: exactly one discriminator and its own field,
- *  never a second shape's and never a nested group or a leaf cancel. */
 const leafIn = (value: unknown, where: string): ConversationQuestionAnswer => {
 	if (!isRecord(value)) throw new Error(`${where} is not an answer.`);
 	if (value.kind === "choice" && keysAre(value, ["kind", "value"]) && typeof value.value === "string" && value.value !== "") return { kind: "choice", value: value.value };
@@ -88,8 +79,6 @@ const leafIn = (value: unknown, where: string): ConversationQuestionAnswer => {
 	throw new Error(`${where} is exactly one of {kind:"choice", value}, {kind:"choices", values} or {kind:"text", text}, carrying only its own field.`);
 };
 
-/** The common closed answer, decoded exactly: the discriminator names the one
- *  field it requires and no other may ride along. */
 const decodeCommonAnswer = (value: unknown): ConversationAnswer => {
 	if (!isRecord(value)) throw new Error('Answer with {kind: …}.');
 	if (value.kind === "cancelled" && keysAre(value, ["kind"])) return { kind: "cancelled" };
@@ -106,16 +95,11 @@ const decodeCommonAnswer = (value: unknown): ConversationAnswer => {
 	return { kind: "answers", answers };
 };
 
-/** The daemon's closed shape for a program's own dialog (`sessions.respond`),
- *  from the explicit `answer`: a choice, a select's values, a reply, a group,
- *  or a cancel. A program's permission has no yes and no of Tend's: the
- *  station's own `confirmed` is refused here. */
 export const answerIn = (input: Pick<AnswerInput, "answer" | "confirmed">): ConversationAnswer => {
 	if (input.confirmed !== undefined) throw new Error("A program's dialog has no confirmed: name one of its answer's options by value.");
 	return decodeCommonAnswer(input.answer);
 };
 
-/** The row's answer, in the record's one shape (`{value}` or `{confirmed}`): one of them, always one. A reply's words name the record's value too — the record's own asks take words. */
 export const responseIn = (input: Pick<AnswerInput, "answer" | "confirmed">): Response => {
 	if (input.confirmed !== undefined) {
 		if (input.answer !== undefined) throw new Error("Answer with the answer or with confirmed, not both.");
@@ -127,9 +111,6 @@ export const responseIn = (input: Pick<AnswerInput, "answer" | "confirmed">): Re
 	throw new Error("This station's own ask takes one of its options or a reply.");
 };
 
-/** Where an answer came from when the mail's signer is not who gave it:
- *  a ticket comment or a Slack thread the station relays. The person and a
- *  session sign their own answers. */
 const RELAYED = ofParty<string | null>({
 	you: () => null,
 	session: () => null,
@@ -137,8 +118,6 @@ const RELAYED = ofParty<string | null>({
 	slack: (party) => `Answered in #${channelOf(party)}.`,
 });
 
-/** What the asker reads in its mail, tagged an ask answer: which question,
- *  and the answer. */
 export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "confirmed">): string => {
 	const relayed = RELAYED(answer.by);
 	return [`Your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`, ...(relayed === null ? [] : [relayed])].join("\n");
@@ -147,7 +126,6 @@ export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "c
 const answerDeliveryId = (askId: string): string =>
 	`ask-answer-${createHash("sha256").update(askId).digest("hex")}`;
 
-/** Settle an ask and mail the asker; the answer stands whether or not the mail lands, and the record says which. An exact retry delivers again where it did not; a different answer is refused. */
 export const settleAndDeliver = async (
 	record: AsksRecord,
 	mail: Mail,
@@ -177,7 +155,6 @@ type Delivered = { words: string; to: Party };
 
 type World = { adapters: AskAdapters; asker: string; station: string };
 
-/** Where an ask goes, by recipient. Only a ticket has an adapter here — the person answers on the row, and a Slack thread was posted by the asker before the ask was recorded. */
 const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
 	you: () => async (ask) => ({ to: ask.to, words: "Recorded. The person answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
 	ticket: (to) => async (ask, world) => {
@@ -214,14 +191,12 @@ const questionOf = (question: string): string => {
 	return trimmed;
 };
 
-/** The subject: what the caller named, else what its session is on. */
 const aboutOf = (named: AskInput["about"], session: { refs?: readonly Ref[] } | undefined): Ref | null => {
 	if (named !== undefined) return decodeRef(named);
 	const own = session?.refs?.[0];
 	return own === undefined ? null : { kind: own.kind, id: own.id, ...opt("url", own.url) };
 };
 
-/** Who asks: the party the record names, the name the delivery speaks, and the session it is on (none for the person). */
 type Asker = { from: Party; name: string; session: ActionProps["sessions"][number] | undefined };
 
 const askerOf = (caller: Caller, sessions: ActionProps["sessions"]): Asker => {
@@ -233,16 +208,11 @@ const askerOf = (caller: Caller, sessions: ActionProps["sessions"]): Asker => {
 export type AskActionsOptions<Region, Card> = {
 	record: AsksRecord;
 	adapters?: AskAdapters;
-	/** An answer whose request the record does not know: Workers hands it to pi's dialog through `sessions.respond`. Absent, it is refused by name. */
 	otherwise?: (tend: Tend<Region, Card>, input: AnswerInput, ctx: ActionProps) => Promise<unknown>;
-	/** The owning station chooses who may answer what. Workers supplies its person and double audiences here. */
 	audienceFor?: (ctx: ActionProps) => AnswerAudience;
-	/** The instant as an ISO stamp: when an ask was asked and an answer given. */
 	now: () => string;
 };
 
-/** The same Worker interaction has two audiences. Both settle through the
- * same ask record and mail delivery; their authority and attribution differ. */
 export type AnswerAudience = {
 	by: Party;
 	assertAsk(ask: Ask, input: AnswerInput): void;
@@ -276,7 +246,6 @@ const doubleAudience = (sessionId: string): AnswerAudience => ({
 export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 	ctx.caller.kind === "user" ? personAudience : doubleAudience(ctx.caller.sessionId);
 
-/** The `ask` and `answer` sections a station mounts. `ask` is served to every agent; `answer` shares one record and delivery for the person and a granted double. */
 
 export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {

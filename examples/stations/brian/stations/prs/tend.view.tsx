@@ -2,12 +2,6 @@ import { EmptyState, Press, sessionOfKey, useStationView, type DeskProps } from 
 import { Desk as PrsDesk } from "./region";
 export { default, present } from "./region";
 
-/**
- * A lane's worker on the desk (DK-09): every way into a session lands on
- * its own station's desk, and this station's desks are keyed by PR number,
- * so a key naming a session gets that worker's conversation rather than a
- * staged PR that does not exist.
- */
 function WorkerDesk({ id, Conversation, stage }: { readonly id: string; readonly Conversation: DeskProps["Conversation"]; readonly stage: DeskProps["stage"] }) {
 	const board = useStationView();
 	const session = board.sessions.find((candidate) => candidate.id === id);

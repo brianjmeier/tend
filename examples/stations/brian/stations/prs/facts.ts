@@ -1,32 +1,25 @@
-// facts.ts — GitHub's answer, reshaped. Imports nothing.
 
 export type Head = string
 
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 export type Thread = { isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
-/** Another agent's (or our own) standing claim on the review of this head: who posted it, the agent's name in the marker, when, and how old it is. */
 export type Claim = { agent: string; by: string; createdAt: number; ageMs: number }
 
 export type GitHubFacts = {
   number: number; title: string; url: string; author: string; head: Head; headRef: string; baseRef: string
-  /** The base branch's tip, not `baseRefOid` — GitHub moves that only when the PR is pushed: the commit a rebase lands on. */
   baseHead: Head
   openedAt: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean; isCrossRepository: boolean
-  /** A previously watched direct stack moved to main after its parent merged. */
   promoteFrom: number | null
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
   threads: Thread[]
-  /** A change request stands at this head: one made at an older head is the reviewer's to lift, not the author's to fix. */
   hasChangesRequested: boolean
-  /** Whose latest review is CHANGES_REQUESTED, by whether it was made at this head or at an older one the author has since pushed past. */
   changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
   requestedReviewers: string[]
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
-  /** Brian's last approval or change request, at the head he gave it — a reply in a thread is a review too, but not a verdict. */
   myLastVerdict: MyVerdict | null
   isApproved: boolean
   isAutoMergeOn: boolean
@@ -37,20 +30,16 @@ export type GitHubFacts = {
   reviewBotReviewedAt: Head | null
   hasNudgedThisHead: boolean
   reviewClaim: Claim | null
-  /** The author asked Brian in a comment, after his last review, to look again — GitHub's re-request, typed. */
   isRereviewAsked: boolean
-  /** The author asked again after our last held notice: a review waits on Brian, and the ask is not answered yet. */
   isRereviewAskedSinceHeld: boolean
 }
 
-/** Where the merge queue has this head: not in it, in it at a position, or dropped after this head was committed, and why. */
 export type Queue = { kind: "none" } | { kind: "queued"; position: number } | { kind: "removed"; reason: string }
 
 export type Who = { me: string; reviewBot: string; now: number }
 
 export type VerdictState = "APPROVED" | "CHANGES_REQUESTED"
 export type MyVerdict = { head: Head; state: VerdictState }
-/** My last review as GitHub tells it, the verdict outranking a comment past it: my last approval or change request at the head I gave it, else a comment at its head. Null where I never reviewed. */
 export type MyReview = { head: Head; state: VerdictState | "COMMENTED" }
 export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
   if (gh.myLastReviewAt === null) return null
@@ -58,7 +47,6 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
   return gh.myLastVerdict
 }
 
-// GitHub prices the read by the counts asked for, not the rows that come back, and the price is linear: two pages of 25 cost what one of 50 does (~105 points of the hour's 5000; measured 2026-09-14, 44 open PRs) — but each answers in half the time, under GitHub's ten-second wall that a page of 50 grazed. The threads are nearly the whole price and every gate reads them, so they stay whole. The first page alone also carries the PRs closed without merging, newest first: 25 nodes with no connection inside, near nothing beside the threads.
 export const PULLS_QUERY = `
   query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String, $withClosed: Boolean!) {
     rateLimit { cost remaining limit resetAt }
@@ -93,7 +81,6 @@ export const PULLS_QUERY = `
     }
   }`
 
-/** A pull request closed without merging, as the first page of the read carries it: GitHub's CLOSED is never a merged one. */
 export type ClosedNode = { number: number; title: string; url: string; isDraft: boolean; closedAt: string | null; author: { login: string } | null }
 export type ClosedFacts = { number: number; title: string; url: string; isDraft: boolean; author: string; closedAt: number }
 export const closedFactsOf = (node: ClosedNode): ClosedFacts =>
@@ -140,8 +127,6 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRef?.target.oid ?? node.baseRefOid,
     openedAt: Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
-    // An incomplete label page might hide `adr`; hold conservatively until a
-    // complete read can prove the PR has no approval gate.
     isAdr: node.labels.pageInfo.hasNextPage || node.labels.nodes.some((label) => label.name === "adr"),
     promoteFrom: null,
     hasConflicts: node.mergeable === "CONFLICTING",
@@ -170,13 +155,10 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   }
 }
 
-// The review-claim protocol agreed with Alan (2026-09-14): an agent about to review leaves a comment carrying a marker; a claim is for one head, and a dead agent's claim decays after a day. The claimer's review landing at that head closes it — ours carries the close marker in its own body — and a close comment withdraws a claim no review followed.
-//   <!-- tend:claim head=<40-hex> -->   <!-- prra:close head=<40-hex> -->
 export const CLAIM_TTL_MS = 24 * 3_600_000
 const MARKER = /<!--\s*([a-z0-9_-]+):(claim|close|held)\s+head=([0-9a-f]{40})\s*-->/i
 export const claimMarker = (agent: string, head: Head) => `<!-- ${agent}:claim head=${head} -->`
 export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close head=${head} -->`
-// A review held for a person, and every answer to an ask while it waits, carries this marker: the last one is when the author was last told.
 export const heldMarker = (agent: string, head: Head) => `<!-- ${agent}:held head=${head} -->`
 const isHeldNotice = (body: string) => MARKER.exec(body)?.[2] === "held"
 
@@ -229,7 +211,6 @@ const loginOf = (reviewer: { login?: string } | null): string[] => (reviewer?.lo
 type VerdictNode = PullNode["myVerdicts"]["nodes"][number]
 const myVerdictOf = (node: VerdictNode | undefined): MyVerdict | null => (node === undefined || node.commit === null ? null : { head: node.commit.oid, state: node.state })
 
-/** Why the merge queue dropped this head: its last queue event was a drop after the head was committed, and it is not queued again. */
 const dequeuedReasonOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, committedAt: string | undefined): string | null => {
   const event = node.queueEvents.nodes[0]
   if (event?.__typename !== "RemovedFromMergeQueueEvent" || node.mergeQueueEntry !== null || committedAt === undefined) return null
@@ -249,11 +230,6 @@ export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number)
 })
 const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
-// A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
-// signal, not the author's, so "unresolved" alone never means "not handled".
-// A thread opened inside an approval is a note, never owed work. A human's other threads are
-// owed; a bot's only when its review requested changes (CodeRabbit) or the finding is P1/P2
-// (Codex, which only comments).
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))
 

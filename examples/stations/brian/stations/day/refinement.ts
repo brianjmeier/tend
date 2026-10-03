@@ -1,4 +1,3 @@
-// refinement.ts — Day's side of a backlog refinement (DAY-03, Brian's answers of 2026-10-01). Day recognises the meeting by a title pattern (a setting, `sprint grooming` by default) and never starts the prep itself: ahead of the meeting it reminds Brian, more often the heavier the speccing looks (Backlog's unspecced tickets and the projects they sit in), and he starts it from the reminder with the projects he picks — Day then asks Backlog through `prepare-refinement`, and Backlog owns the agents. What needs Brian before and at the meeting comes from what Backlog publishes of the prep: an open question or a proposal waiting is a row in Backlog's group with a hop to the agent on it; at the meeting, one summary row per project opens Backlog by project. Day also files the presenting agent's action points for Brian as Later proposals, and shows the prep's progress on a block named for the meeting. No Tend import; nothing here reaches node.
 
 import { eligibleMeetings, type CalendarOccurrence } from "./calendar/occurrence"
 import type { Item, Items } from "./lib/item-shapes"
@@ -17,7 +16,6 @@ export const DEFAULT_REFINEMENT_TITLE = "sprint grooming"
 
 const SPECIALS = /[.*+?^${}()|[\]\\]/g
 
-/** The setting as a pattern, any case: a pattern that does not compile matches its words as they are. */
 export const refinementPatternOf = (text: string): RegExp => {
   const words = text.trim() === "" ? DEFAULT_REFINEMENT_TITLE : text.trim()
   try {
@@ -27,7 +25,6 @@ export const refinementPatternOf = (text: string): RegExp => {
   }
 }
 
-/** The next refinement meeting on Day's calendar that has not ended: Brian's own, matching the pattern. */
 export const nextRefinementOf = (occurrences: readonly CalendarOccurrence[], calendars: readonly string[], pattern: RegExp, now: Instant): Meeting | null => {
   const next = eligibleMeetings(occurrences, calendars, []).filter((occurrence) => pattern.test(occurrence.title) && occurrence.end > now).sort((left, right) => left.start - right.start)[0]
   return next === undefined ? null : { title: next.title, start: next.start, end: next.end }
@@ -39,7 +36,6 @@ const isTicket = (item: Item): item is TicketItem => item.kind === "ticket"
 const isProject = (item: Item): item is ProjectItem => item.kind === "project"
 const isUnspecced = (item: TicketItem): boolean => !item.isDone && item.spec !== "specced"
 
-/** How heavy the speccing looks, as Backlog publishes its tickets: those not specced, and the projects they sit in. */
 export type Weight = { tickets: number; projects: string[] }
 export const weightOf = (items: Items): Weight => {
   const unspecced = new Set(items.items.filter(isTicket).filter(isUnspecced).map((item) => item.id))
@@ -49,31 +45,24 @@ export const weightOf = (items: Items): Weight => {
 
 const AT_LEAST = 2 * HOUR
 const AT_MOST = 72 * HOUR
-/** How far ahead the first reminder comes: half an hour a ticket and an hour a project not yet specced, within two hours and three days. */
 export const leadOf = (weight: Weight): number => Math.min(AT_MOST, Math.max(AT_LEAST, weight.tickets * 30 * MINUTE + weight.projects.length * HOUR))
-/** The reminders ahead of the meeting: at the lead, at half of it, at a quarter of it. */
 const REMINDER_SHARES: readonly number[] = [1, 1 / 2, 1 / 4]
-/** How many reminders are due by now; none once the meeting started. */
 export const remindersDue = (meeting: Meeting, weight: Weight, now: Instant): number => {
   if (now >= meeting.start) return 0
   const lead = leadOf(weight)
   return REMINDER_SHARES.filter((share) => now >= meeting.start - lead * share).length
 }
 
-/* ——— what Day asked Backlog ——— */
 
-/** The projects Brian put in a meeting's prep with one press, as Day asked them: asked, prepared once Backlog answered, refused with Backlog's reason. */
 export type RefinementAsk = { id: string; meeting: Meeting; projects: string[]; state: "asked" | "prepared" | "refused"; reason: string; at: Instant }
 export type Opening = { id: string; kind: string; input: PrepareRefinement }
 
 const askIdOf = (meeting: Meeting, projects: readonly string[]): string => `refinement-${stableIdOf(`${meeting.start}:${[...projects].sort().join("\n")}`)}`
 const openingOf = (ask: RefinementAsk): Opening => ({ id: ask.id, kind: PREPARE_REFINEMENT, input: { meeting: ask.meeting, projects: ask.projects } })
 
-/** The projects of a meeting already asked of Backlog and not refused. */
 const askedFor = (asks: readonly RefinementAsk[], meeting: Meeting): Set<string> =>
   new Set(asks.filter((ask) => ask.meeting.start === meeting.start && ask.state !== "refused").flatMap((ask) => ask.projects))
 
-/** Brian's start, with the projects he picked: each asked of Backlog once, again only after Backlog refused it; all asked already is refused saying so. */
 export const askPrep = (asks: readonly RefinementAsk[], meeting: Meeting, picked: readonly string[], at: Instant): { asks: RefinementAsk[]; opening: Opening } => {
   const asked = askedFor(asks, meeting)
   const projects = [...new Set(picked)].filter((project) => !asked.has(project))
@@ -84,7 +73,6 @@ export const askPrep = (asks: readonly RefinementAsk[], meeting: Meeting, picked
 }
 
 type Outcome = { state: string; refusal?: string }
-/** Backlog's answers read into the asks; the ids answered, for the requests to be forgotten. */
 const PENDING: Outcome = { state: "pending" }
 export const heardPreps = (asks: readonly RefinementAsk[], outcomes: ReadonlyMap<string, Outcome>, at: Instant): { asks: RefinementAsk[]; heard: string[] } => {
   const outcomeOf = (ask: RefinementAsk): Outcome => (ask.state === "asked" ? outcomes.get(ask.id) ?? PENDING : PENDING)
@@ -96,13 +84,10 @@ export const heardPreps = (asks: readonly RefinementAsk[], outcomes: ReadonlyMap
   return { asks: asks.map(answered), heard: asks.filter((ask) => outcomeOf(ask).state !== "pending").map((ask) => ask.id) }
 }
 
-/** The asks still waiting that the daemon no longer holds, opened again under their ids. */
 export const reopeningsOf = (asks: readonly RefinementAsk[], held: ReadonlySet<string>): Opening[] => asks.filter((ask) => ask.state === "asked" && !held.has(ask.id)).map(openingOf)
 
-/** Only the asks for meetings still ahead or under way are kept. */
 export const keptAsks = (asks: readonly RefinementAsk[], now: Instant): RefinementAsk[] => asks.filter((ask) => ask.meeting.end + 24 * HOUR > now)
 
-/* ——— Needs you ——— */
 
 export type RefinementInputs = {
   meeting: Meeting | null
@@ -117,7 +102,6 @@ export type RefinementInputs = {
 
 export const REFINEMENT_DESK = "refinement"
 export const PREPARE_PRESS = "prepareRefinement"
-/** Start prep, as the reminder's menu presses it: the meeting by its start, and the projects picked. */
 export const prepareRefinementInput = {
   id: { type: "string", description: "The meeting, by its start as the reminder names it." },
   projects: { type: "array", items: "string", description: "The projects to put in the prep, as Backlog publishes them." },
@@ -135,13 +119,11 @@ const startPrepOf = (meeting: Meeting, projects: readonly string[]): DrawnMenuIt
   return [{ label: "Start prep", action: PREPARE_PRESS, subject: String(meeting.start), picks: { field: "projects", verb: "Start with these", options: projects.map((project) => ({ value: project, label: project })) } }]
 }
 
-/** The projects Brian may still start: those Backlog lists, less the ones asked and not refused. */
 const startableOf = (inputs: RefinementInputs, meeting: Meeting): string[] => {
   const asked = askedFor(inputs.asks, meeting)
   return inputs.items.items.filter(isProject).map((project) => project.title).filter((project) => !asked.has(project))
 }
 
-/** The reminder (Brian's answer 4): Day never starts the prep; each reminder due is a new row, so it comes back as new until he starts it or the meeting begins. */
 const reminderRowsOf = (inputs: RefinementInputs): NeedRow[] => {
   const { meeting } = inputs
   if (meeting === null || isPrepFor(inputs.refinement, meeting)) return []
@@ -163,7 +145,6 @@ const reminderRowsOf = (inputs: RefinementInputs): NeedRow[] => {
 const ticketTitleOf = (ticket: RefinementTicket): string => `${ticket.key} · ${ticket.title}`
 const PROPOSED_WORDS: Readonly<Record<ProposalWord, string>> = { spec: "Spec ready", split: "Split proposed", move: "Move proposed", assign: "Reassign proposed", update: "Update proposed", comment: "Comment proposed", create: "Tickets proposed" }
 
-/** An open question an agent noted on a ticket: its agent is ↗, the ticket on Backlog's desk in ⋯. */
 const questionRowOf = (inputs: RefinementInputs, project: RefinementProject, ticket: RefinementTicket): NeedRow => {
   const [first = "", ...rest] = ticket.questions
   const headline = rest.length === 0 ? first : `${first} · ${countWord(rest.length, "more")}`
@@ -175,7 +156,6 @@ const questionRowOf = (inputs: RefinementInputs, project: RefinementProject, tic
   }
 }
 
-/** A proposal an agent made on a ticket waits for Post on Backlog's desk: ↗ is that desk, the agent in ⋯. */
 const proposalRowOf = (inputs: RefinementInputs, project: RefinementProject, ticket: RefinementTicket, proposal: ProposalWord, nth: number): NeedRow => ({
   id: `refinement-proposal:${ticket.key}:${proposal}:${nth}`, station: inputs.stations.backlog, title: ticketTitleOf(ticket), word: PROPOSED_WORDS[proposal], headline: "Post or discard it on Backlog", at: inputs.refinement.publishedAt,
   isBlocked: false, target: "", lead: null, menu: [],
@@ -188,7 +168,6 @@ const ticketRowsOf = (inputs: RefinementInputs): NeedRow[] => inputs.refinement.
   ...ticket.proposals.map((proposal, index) => proposalRowOf(inputs, project, ticket, proposal, ticket.proposals.slice(0, index).filter((each) => each === proposal).length)),
 ]))
 
-/** A project's summary in the meeting's words: what is specced, open and split. */
 export const summaryWordsOf = (summary: Summary): string =>
   [`${summary.specced} specced`, `${summary.open} open`, `${summary.split} split`, ...(summary.proposed === 0 ? [] : [`${summary.proposed} proposed`])].join(" · ")
 
@@ -196,7 +175,6 @@ const SUMMARY_FROM = 30 * MINUTE
 const SUMMARY_UNTIL = 2 * HOUR
 const isAtTheMeeting = (meeting: Meeting, now: Instant): boolean => now >= meeting.start - SUMMARY_FROM && now <= meeting.end + SUMMARY_UNTIL
 
-/** At the meeting: one summary per project, opening Backlog by project; the presenting agent and the project's own in ⋯. */
 const summaryRowsOf = (inputs: RefinementInputs): NeedRow[] => {
   const meeting = inputs.refinement.meeting
   if (meeting === null || !isAtTheMeeting(meeting, inputs.now)) return []
@@ -209,7 +187,6 @@ const summaryRowsOf = (inputs: RefinementInputs): NeedRow[] => {
   }))
 }
 
-/** A start Backlog refused (the refusal audit): its reason, Talk to Day — nobody waits on it, so it dismisses. */
 const refusedRowsOf = (inputs: RefinementInputs): NeedRow[] => inputs.asks.filter((ask) => ask.state === "refused").map((ask) => ({
   id: `refinement-refused:${ask.id}:${stableIdOf(ask.reason)}`, station: inputs.stations.backlog, title: `${ask.projects.join(", ")} for ${ask.meeting.title}`, word: "Not prepared", headline: ask.reason, at: ask.at,
   isBlocked: false, target: "", lead: null, menu: startPrepOf(ask.meeting, ask.projects),
@@ -219,21 +196,17 @@ const refusedRowsOf = (inputs: RefinementInputs): NeedRow[] => inputs.asks.filte
 
 export const refinementRowsOf = (inputs: RefinementInputs): NeedRow[] => [...reminderRowsOf(inputs), ...refusedRowsOf(inputs), ...ticketRowsOf(inputs), ...summaryRowsOf(inputs)]
 
-/* ——— a prep block's progress ——— */
 
 const progressOf = (refinement: Refinement): string => {
   const totals = refinement.projects.reduce((sum, project) => ({ tickets: sum.tickets + project.tickets.length, specced: sum.specced + project.summary.specced, open: sum.open + project.summary.open }), { tickets: 0, specced: 0, open: 0 })
   return [`${totals.specced} of ${totals.tickets} specced`, ...(totals.open === 0 ? [] : [`${totals.open} open`])].join(" · ")
 }
 
-/** A block named for the meeting carries the prep's progress in Backlog's own counts, once a prep stands. */
 export const refinementDrawnOf = (pattern: RegExp, refinement: Refinement) => (drawn: DrawnBlock): DrawnBlock => {
   if (refinement.meeting === null || !pattern.test(drawn.title)) return drawn
   return { ...drawn, headline: [drawn.headline, `Prep · ${progressOf(refinement)}`].filter((words) => words !== "").join(" · ") }
 }
 
-/* ——— the presenting agent's action points ——— */
 
-/** Each action point as the Later proposal Day files for Brian to take. */
 export const laterProposalsOf = (meeting: Meeting, points: readonly { title: string; reason: string }[]): { title: string; reason: string }[] =>
   points.map((point) => ({ title: point.title, reason: clip(`From ${meeting.title}: ${point.reason}`, 200) }))

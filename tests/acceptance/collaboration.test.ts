@@ -1,12 +1,3 @@
-/**
- * A8–A11 of the case map in `tests/acceptance/README.md`.
- *
- * Peer inspection, bidirectional mail with a wait that really parks, the
- * report → rest → dismiss end state, and the whole tend-mode review
- * choreography walked mechanically. The review's *quality* is not automatable
- * and stays a live item; that a coordinator can drive two lanes to reports and
- * a dry-run draft without a hidden subagent is exactly what is proved here.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
@@ -102,8 +93,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await waitForAgent(world, "alpha", "start")
       await waitForAgent(world, "beta", "start")
 
-      /* Neither can discover the other by itself; the user introduces them,
-         and mail arrives without executing anything. */
       await expectOk(world, "sessions.send", {
         id: alpha.sessionId,
         delivery: "queue", body: `peer:${beta.sessionId}`,
@@ -117,11 +106,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(trespass.status).toBe(400)
       expect(JSON.stringify(trespass.body)).not.toContain(`peer:${beta.sessionId}`)
 
-      /* Both have now heard each other — the send was agent-to-agent. Each
-         one's hello may already have been in the other's mailbox by the time
-         it looked, and a peer that then parks waiting for what it is already
-         holding burns a whole park bound. That is the flake this asserts
-         against: syncing is a read, not a wait. */
       for (const who of ["alpha", "beta"] as const) {
         const sent = await waitForAgent(world, who, "sent")
         const synced = await waitForAgent(world, who, "synced")
@@ -138,8 +122,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         "agent:hello from Speak with beta",
       ])
 
-      /* Now the park. Its mailbox is drained, so nothing standing can answer
-         it and only the wire can: the send is 400 ms late and deliberate. */
       const parked = await waitForAgent(world, "alpha", "parked")
       await Bun.sleep(400)
       await expectOk(world, "sessions.send", {
@@ -147,19 +129,13 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         delivery: "queue", body: "the report landed",
       })
       const woken = await waitForAgent(world, "alpha", "woken")
-      /* The answer is the daemon's own, not a bound that quietly elapsed. */
       expect(woken.answer).toEqual({ kind: "message", revision: 3 })
-      /* And it really parked: it was still waiting when the send happened. */
       expect(woken.elapsedMs as number).toBeGreaterThanOrEqual(350)
       expect((woken.at as number) - (parked.at as number)).toBeGreaterThanOrEqual(
         350,
       )
-      /* One park was enough: a wake that needed several means a bound expired
-         under it, which is survivable but never the ordinary case. */
       expect(woken.parks).toBe(1)
 
-      /* The recipient was already alive, so this send woke its parked wait
-         without needing a new process incarnation. */
       const tail = await waitForAgent(world, "alpha", "tail")
       expect(tail.messages).toEqual(["the report landed"])
     }, TEST_TIMEOUT_MS)
@@ -185,8 +161,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         (await rosterEntries(world)).find((entry) => entry.role === "background"),
       )
 
-      /* Rest is the process exiting, not an archive: the card, the mail and
-         the roster entry are all still there. */
       await waitForRest(world, lane.sessionId!)
       const projected = await expectOk(world, "actions.workers.inspect", {
         sessionId: lane.sessionId,
@@ -199,15 +173,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(archivedSessions(world)).toEqual([])
       expect(exists(workspacePath(world, lane.slot, "checkout"))).toBe(true)
 
-      /* The coordinator really received it and synthesized from it. */
       const synthesis = await waitForAgent(world, "coord", "synthesized")
       expect(synthesis.reports).toEqual([
         expect.stringContaining("report(One bounded lane"),
       ])
       expect(synthesis.draft).toContain("--dry-run")
 
-      /* The direct supervisor may dismiss its returned child. The one archive
-         path still owns cleanup and evidence. */
       const dismissedBySupervisor = await rpc(
         world,
         "actions.workers.dismiss",
@@ -228,7 +199,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         (await rosterEntries(world)).find((entry) => entry.slot === lane.slot),
       ).toMatchObject({ archived: true })
 
-      /* The evidence survives the archive: its mailbox rides the record. */
       const archived = archivedSessions(world)
       expect(archived.map((session) => session.id)).toEqual([lane.sessionId!])
       expect(
@@ -273,19 +243,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       ])
       expect(synthesis.draft).toContain("2 lane report(s) verified, nothing posted.")
 
-      /* Both lanes were briefed before they reported, and each reported to
-         the coordinator rather than acting on its own. The coordinator can
-         synthesize the moment the last report lands, which is before the lane
-         that sent it has come to rest — so each lane's own end is waited for
-         rather than assumed. */
       for (const lane of ["code", "adr"]) {
         await waitForAgent(world, lane, "rest")
         const steps = agentLog(world, lane).map((event) => event.step)
         expect(steps).toEqual(["start", "parked", "briefed", "reported", "rest"])
       }
 
-      /* Three visible sessions, three visible processes, nothing hidden:
-         every process this world started is a Tend session. */
       expect(liveSessions(world)).toHaveLength(3)
       expect(
         readdirSync(join(world.home, "conversations")).filter(

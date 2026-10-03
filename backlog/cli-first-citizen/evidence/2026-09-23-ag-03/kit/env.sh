@@ -1,7 +1,3 @@
-# Sourced by every kit script: where the kit, #307's tour driver and the proof world are.
-#   AG03_RUN   (required) absolute directory for the proof world's state; created by world.sh
-#   REPO       the checkout the daemon, the UI, the program stand-ins and the driver run from (default: this checkout)
-#   BUN, NODE  bun 1.4.2 and node 22 (defaults: /root/.bun142/bin/bun, /opt/node22/bin/node)
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOUR="$(cd "$KIT/../../2026-09-23-307-rulings/tour" && pwd)"
 REPO="${REPO:-$(git -C "$KIT" rev-parse --show-toplevel)}"

@@ -1,7 +1,3 @@
-/** Build authored child views and Brian's harness aliases, never station controllers.
- *  bun run tooling/visual/fixture-views.ts [stationsDirectory]
- *  Output under packages/renderer/public/fixture-views is disposable.
- */
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"

@@ -25,12 +25,6 @@ import { collectStationTransferSnapshotInProcess } from "../../../../apps/daemon
 import * as tendKit from "../../../kit/src/index"
 import { publishStationViewRuntime } from "./tend-view-runtime"
 
-/**
- * The table a view imports against, checked against the module that
- * actually answers: a name `STATION_VIEW_MODULES` promises for `tend/ui`
- * must exist as a value export, and a value export must be in the table —
- * one list read twice, so neither can quietly promise or hide something.
- */
 describe("the tend/kit surface", () => {
   test("authored views import the wait, segmented and migration values from the canonical kit", async () => {
     const names = ["Wait", "useWait", "LOADER_SIZES", "Segmented", "RETIRED_TOKENS", "ClockBusy", "Link"]
@@ -95,12 +89,6 @@ describe("the complete view runtime surface", () => {
     }
   })
 
-  /* The value exports the editor's types give a package — TypeScript's
-     own reading of its declarations. One program over one synthetic file
-     that imports nothing but the two packages: a program rooted at this
-     test file would type the whole renderer behind it (seconds per call,
-     and the first thing to time out under parallel load), for two names
-     it never needs. Read once per package for the file's life. */
   const EDITOR_VALUES_ROOT = join(import.meta.dir, "__editor-values.ts")
   const editorValuePrograms = new Map<string, string[]>()
   const editorValueExports = (specifier: "react" | "react-dom"): string[] => {

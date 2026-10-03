@@ -1,14 +1,3 @@
-/**
- * Answering the relay's request frames from the arm's door: one `req`
- * control in, a `res` head, chunk frames, and an `end` (or `abort`) out —
- * whatever carries them. The home link speaks these down the relay's
- * socket in the clear; a sealed door (sealed-door.ts) speaks the same
- * frames through the seal. The loop is the same, so it lives once.
- *
- * Backpressure: a transport that knows its unsent bytes (`buffered`) is
- * waited on when it holds more than the ceiling; a wait longer than the
- * stall is an abort, so a phone that stopped reading never pins the door.
- */
 
 import { decodeBase64, type RelayControl } from "../../../../packages/protocol/src/frames"
 
@@ -21,20 +10,15 @@ export const ANSWER_SEND_CEILING_BYTES = 4 * 1024 * 1024
 export const ANSWER_SEND_STALL_MS = 30_000
 const ANSWER_SEND_POLL_MS = 25
 
-/** Where the answer's frames go. Both say false once the line is gone. */
 export type FrameOut = {
   control(frame: RelayControl): boolean
   chunk(id: number, bytes: Uint8Array): boolean
-  /** Unsent bytes the transport still holds, when it knows. */
   buffered?(): number | undefined
 }
 
 export type FrameAnswerer = {
-  /** Answer one request; settles when the answer is over, however it ended. */
   serve(control: Extract<RelayControl, { t: "req" }>, out: FrameOut): Promise<void>
-  /** The other end gave up on this one. */
   abort(id: number): Promise<void>
-  /** The line is gone: every answer in flight stops. */
   abortAll(): Promise<void>
   close(): Promise<void>
   readonly inFlight: number
@@ -60,8 +44,6 @@ export const createFrameAnswerer = (options: {
 
   const serve = (control: Extract<RelayControl, { t: "req" }>, transport: FrameOut): Promise<void> => {
     if (closed || !scope.accepting) return Promise.resolve()
-    // Retire the previous owner before an ID is reused; its late answer must
-    // not outlive the replacement's cancellation or the connection's shutdown.
     void flights.get(control.id)?.close().catch((error: unknown) =>
       options.report(`[tend] a replaced answer for request ${String(control.id)} did not close cleanly: ${error instanceof Error ? error.message : String(error)}`))
     const abort = new AbortController()
@@ -89,7 +71,6 @@ export const createFrameAnswerer = (options: {
       chunk: (id, bytes) => active() && transport.chunk(id, bytes),
       ...(transport.buffered === undefined ? {} : { buffered: () => transport.buffered!() }),
     }
-    /** A transport that does not know its unsent bytes always has room. */
     const roomToSend = (): boolean => {
       const buffered = out.buffered?.()
       return buffered === undefined || buffered <= ceiling

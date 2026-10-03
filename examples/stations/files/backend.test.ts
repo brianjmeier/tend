@@ -51,9 +51,6 @@ nativeTest('the files backend rejects forged authority and uses only the agent c
 })
 nativeTest('the files backend authorizes files against the hosting machine it is told, never a local literal', async () => {
   const {backend,input,draws,tend} = fixture()
-  // Hosted on a remote daemon, the station's canonical machine is that daemon's
-  // id; its sessions stand there and their files are its. The wire's machine
-  // must say so honestly: the local literal is a mismatch, not a default.
   const peer = 'brian@dev.internal'
   const hosted: ActionProps = { machine: peer, id:'files', title:'Files', sessions:[{id:'s',machine:peer,displayName:'S',alive:true}], requests: [], asked: [], fallback: null, caller:{kind:'user'} }
   const remoteFile = {...input, machine: peer}
@@ -83,15 +80,12 @@ nativeTest('a TypeScript configuration is refused where process-group retirement
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'files-'))); garbage.push(root)
   const roots = [{name:'project',label:'Project',absolutePath:root}]
   const typescript = { roots:{project:root}, root:'project', executable:process.execPath, args:[], tsserverPath:join(root,'tsserver.js') }
-  // Linux x64 has the file ABI proof and no process-group proof: exactly the
-  // pair that separates the two capabilities.
   const described = (['platform', 'arch'] as const).map(key => [key, Object.getOwnPropertyDescriptor(process, key)!] as const)
   for (const [key, value] of [['platform', 'linux'], ['arch', 'x64']] as const) Object.defineProperty(process, key, { ...Object.getOwnPropertyDescriptor(process, key)!, value })
   try {
     expect(isVerifiedPlatform()).toBe(true)
     expect(isProvenProcessGroupPlatform()).toBe(false)
     expect(() => createFilesBackend({ now: () => 0, roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
-    // The narrower capability is refused on its own; reading files still is not.
     writeFileSync(join(root, 'a.ts'), 'hello')
     const backend = createFilesBackend({ now: () => 0, roots })
     const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }

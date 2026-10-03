@@ -4,24 +4,17 @@ type Phase = "services" | "hosting" | "sessions" | "merger" | "writer"
 const phases: readonly Phase[] = ["services", "hosting", "sessions", "merger", "writer"]
 
 export type DaemonScope = {
-  /** Close admission immediately; an optional gate precedes this scope's
-   * descendant drain, without delaying an explicitly closed descendant. */
   child(closeAdmission?: () => void, beforeDrain?: () => void | Promise<void>): DaemonScope
   own(stop: () => void | Promise<void>): void
   runFork<A, E>(effect: Effect.Effect<A, E>, closeAdmission?: () => void): Fiber.RuntimeFiber<A, E>
   close(): Promise<void>
-  /** Pending and failed children; successful retirement detaches immediately. */
   readonly activeChildren: number
   readonly accepting: boolean
 }
 
-/** An Effect scope holding the finalizers plus the synchronous index that
- * starts each owner's same finalizer as soon as its holder begins closing. */
 type Owner = { scope: Scope.CloseableScope; begin: Set<() => void> }
 
 const scopeFailure = (cause: Cause.Cause<unknown>): unknown => {
-  // Scope runs finalizers in reverse registration order. Preserve acquisition
-  // order at the Promise boundary, and do not collapse sibling failures.
   const errors = [...new Set([...Cause.failures(cause), ...Cause.defects(cause)].reverse())]
   return errors.length === 1 ? errors[0] : new AggregateError(errors, "Daemon scope cleanup did not finish cleanly.")
 }
@@ -33,8 +26,6 @@ export class DaemonStartupInterrupted extends Error {
   }
 }
 
-/** Internal daemon boundary. Scopes own the finalizers; the callback index only
- * starts each owner's same finalizer synchronously within its layer. */
 export const createDaemonRuntime = () => {
   const runtime = Effect.runSync(Effect.runtime<never>())
   const sync = Runtime.runSync(runtime)
@@ -63,8 +54,6 @@ export const createDaemonRuntime = () => {
   let disposed: Promise<void> | undefined
   let booting: Promise<unknown> | undefined
 
-  /** Register `stop` with an owner. Its begin callback and its finalizer start
-   * the same single execution, whichever comes first. */
   const addOwner = (owner: Owner, stop: () => void | Promise<void>) => {
     let result: Promise<void> | undefined
     const begin = () => {
@@ -78,8 +67,6 @@ export const createDaemonRuntime = () => {
     owner.begin.add(begin)
     return begin
   }
-  // Unlike a scope, a layer keeps taking custody after it begins closing, so
-  // boot's late acquisitions still drain ahead of their dependencies.
   const own = (stop: () => void | Promise<void>, phase: Phase = "services") => {
     const layer = layers.get(phase)!
     const begin = addOwner(layer, stop)
@@ -95,8 +82,6 @@ export const createDaemonRuntime = () => {
     parentAccepting: () => boolean = () => true,
     beforeDrain?: () => void | Promise<void>,
   ): DaemonScope => {
-    // Keep the registration open until the actual drain finishes. Scope.close
-    // alone is idempotent, but a second close does not join its first execution.
     const registration = sync(Scope.fork(parent.scope, ExecutionStrategy.sequential))
     const state: Owner = { scope: sync(Scope.make(ExecutionStrategy.parallel)), begin: new Set() }
     const children = new Set<DaemonScope>()
@@ -116,7 +101,6 @@ export const createDaemonRuntime = () => {
         parent.begin.delete(begin)
         void runPromiseExit(Scope.close(state.scope, Exit.void)).then(async exit => {
           if (Exit.isFailure(exit)) throw scopeFailure(exit.cause)
-          // Release the registration only after its resource drain is complete.
           drained.resolve()
           await runPromise(Scope.close(registration, Exit.void))
           detached?.()
@@ -135,8 +119,6 @@ export const createDaemonRuntime = () => {
     const begin = () => { void close() }
     sync(Scope.addFinalizer(registration, Effect.promise(() => { void close(); return drained.promise })))
     parent.begin.add(begin)
-    // Refusal order is part of the contract: this scope's own closure, then
-    // root shutdown, then an ancestor's closure.
     const admit = () => {
       if (closing !== undefined) throw new Error("The daemon scope is closed.")
       checkpoint()
@@ -177,7 +159,6 @@ export const createDaemonRuntime = () => {
     if (stopping) throw new Error("The daemon runtime is stopping; new work is refused.")
     const fiber = fork(effect)
     const layer = layers.get("services")!
-    // Completed jobs remove their callback/finalizer through their own scope.
     const scope = sync(Scope.fork(layer.scope, ExecutionStrategy.sequential))
     let interrupted: Promise<Exit.Exit<A, E>> | undefined
     const interrupt = () => interrupted ??= runPromise(Fiber.interrupt(fiber))
@@ -219,8 +200,6 @@ export const createDaemonRuntime = () => {
     dispose: (): Promise<void> => {
       if (disposed !== undefined) return disposed
       stopping = true
-      // The drain suspends immediately, so its promise is published before any
-      // stop callback started below can reenter and expect the same one.
       disposed = (async () => {
         await booting?.catch(() => undefined)
         const exit = await runPromiseExit(Scope.close(root, Exit.void))

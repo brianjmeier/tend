@@ -83,7 +83,6 @@ describe("the gateway's wire shapes", () => {
   test("the lines answer decodes exactly", () => {
     const lines = { fingerprint: "abcdefghijklmnopqrstuvwxyz234567", lines: status.lines }
     expect(decodeLinesAnswer(JSON.parse(JSON.stringify(lines)))).toEqual(lines)
-    /* A door that owns no key says so with null; anything else is refused. */
     expect(decodeLinesAnswer({ fingerprint: null, lines: [] })).toEqual({ fingerprint: null, lines: [] })
     expect(() => decodeLinesAnswer({ fingerprint: 7, lines: [] })).toThrow("lines.fingerprint")
     expect(() => decodeLinesAnswer({ fingerprint: "f", lines: [{ kind: "lan" }] })).toThrow("lines[0].url")
@@ -101,8 +100,6 @@ describe("the session proof's audience (D038, amended by LD-10a)", () => {
     expect(sessionProofMessage("0f1e", "dev-1", 1_700, { route: machine, fingerprint })).toBe(
       `tend-session/2.0f1e.dev-1.1700.${machine}.${fingerprint}`,
     )
-    /* The first version signed `<nonce>.<device>.<ts>`: no message of that
-       shape begins with the version, so no old signature verifies as new. */
     expect(sessionProofMessage("0f1e", "dev-1", 1_700, { route: "home", fingerprint })).not.toStartWith("0f1e.")
   })
 

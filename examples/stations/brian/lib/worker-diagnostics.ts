@@ -1,4 +1,3 @@
-/** Bounded, provider-neutral diagnostics from Tend's public conversation snapshot. */
 export type WorkerResult = {
 	status: "succeeded" | "failed" | "cancelled" | "unknown";
 	at: string;
@@ -8,11 +7,6 @@ export type WorkerResult = {
 	thinkingLevel?: string;
 	revision?: number;
 };
-/** What a worker's transcript read carries, read tolerantly: Tend's rows
- *  (`{ item, cursor?, preview? }` over `ConversationItem`) and the program's
- *  description, whose reserved `model` and `effort` settings say what the
- *  worker wears — at rest as much as alive. A bare item is read too. A
- *  chip is the program's own words and is never read for a fact. */
 export type WorkerTranscript = {
 	items: readonly unknown[];
 	status?: string;
@@ -37,12 +31,10 @@ export const modelName = (value: unknown): string | undefined => {
 		? `${m.provider}/${m.id}`
 		: undefined;
 };
-/** The item a transcript row carries — a Tend row's `item`, else the value itself. */
 export const itemOf = (row: unknown): Record<string, unknown> => {
 	const outer = recordOf(row);
 	return outer.item === undefined ? outer : recordOf(outer.item);
 };
-/** The value a program declared for a reserved setting id, when it is a string. */
 const settingValueOf = (program: WorkerTranscript["program"], id: string): string | undefined => {
 	const settings = program?.settings;
 	if (!Array.isArray(settings)) return undefined;
@@ -52,19 +44,13 @@ const settingValueOf = (program: WorkerTranscript["program"], id: string): strin
 	}
 	return undefined;
 };
-/** The common cancellation fact: an `aborted` note part, on any adapter. */
 const hasAbortedNote = (parts: unknown): boolean =>
 	Array.isArray(parts) &&
 	parts.some((part) => {
 		const record = recordOf(part);
 		return record.kind === "note" && record.note === "aborted";
 	});
-/** pi's own stop reasons, the vocabulary its transport reads. */
 const PI_STOP_REASONS: ReadonlySet<string> = new Set(["stop", "length", "toolUse", "tool_use", "error", "aborted"]);
-/** pi compatibility, read ONLY from the structured `detail` the pi adapter
- *  keeps beside each item. A generic adapter's agent rows carry no such
- *  detail and stay honest unknown; prose, tool errors, and quoted user
- *  errors can never be mistaken for the provider's failure. */
 const piFailureOf = (detail: unknown): { message: string } | "aborted" | undefined => {
 	const record = recordOf(detail);
 	if (Object.keys(record).length === 0) return undefined;
@@ -78,8 +64,6 @@ const piFailureOf = (detail: unknown): { message: string } | "aborted" | undefin
 	if (record.stopReason !== "error" && explicit === undefined) return undefined;
 	return { message: explicit ?? "Agent request failed without an error message." };
 };
-/** A provider saying the money is out: LiteLLM's `budget_exceeded` 429, an
- *  exhausted quota or credit balance — an error waking the worker cannot fix. */
 export const BUDGET_EXHAUSTED =
 	/budget_exceeded|budget has been exceeded|budget.{0,40}(exceed|exhaust)|(exceed|exhaust).{0,30}budget/i;
 const CATEGORY_OF_STATUS: Record<number, string> = {
@@ -94,8 +78,6 @@ const httpStatusIn = (message: string): number | undefined => {
 	const status = message.match(/\b([45]\d{2})\b/);
 	return status ? Number(status[1]) : undefined;
 };
-/* A provider saying the money is out reads as a 429, but waking the worker
-   fixes nothing — the cap is a person's to raise. It is never retried. */
 const failedResult = (base: WorkerResult, message: string): WorkerResult => {
 	const httpStatus = httpStatusIn(message);
 	const budget = BUDGET_EXHAUSTED.test(message);
@@ -127,10 +109,6 @@ export function resultFromTranscript(
 		...(thinkingLevel === undefined ? {} : { thinkingLevel }),
 		...(snapshot.revision === undefined ? {} : { revision: snapshot.revision }),
 	};
-	// Only the latest agent response in the current turn may determine its
-	// outcome. Tool failures, quoted user errors, and old failures followed by
-	// a new prompt do not. A common `aborted` note is the one cancellation
-	// fact every adapter speaks, and it overrides a reported success.
 	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
 	for (let i = items.length - 1; i >= 0; i--) {
 		const item = itemOf(items[i]);
@@ -149,7 +127,6 @@ export function resultFromTranscript(
 
 export type WorkerModel = {
 	id: string;
-	/** Exact value the selected program accepts for its model setting. */
 	value: string;
 	label: string;
 	name: string;
@@ -161,7 +138,6 @@ export type WorkerModel = {
 	maxTokens?: number;
 	input?: ("text" | "image")[];
 	image?: boolean;
-	/** Display grouping supplied by the program; never inferred from a route. */
 	legacy?: boolean;
 };
 export function modelsFromInfo(info: { models: unknown }): WorkerModel[] {

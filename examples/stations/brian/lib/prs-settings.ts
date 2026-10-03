@@ -1,11 +1,9 @@
-// prs-settings.ts — what the PRs station is told about its world: the login, the repository, the bot, the knobs; shared with Workers, which hands PRs its sessions.
 
 import { githubNameOf, managedRepositoryOf, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { defaultRosterRoot } from "./worker-roster";
 import { join } from "node:path";
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string
-	/** The self-reviewer's route on a draft handed over for babysitting; absent means the profile's own main model and default thinking. */
 	selfReview?: { model?: string; thinkingLevel?: string } };
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");

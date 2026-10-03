@@ -1,9 +1,3 @@
-/**
- * The Base UI probe: a menu opens from its trigger and leaves on Escape, a
- * tooltip stands open and a dialog states its role — all on the harness's
- * window — and the four floating primitives, minified for the browser, stay
- * under the ratchet so a later kit component can carry them.
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "../../renderer/test-support/render"
@@ -71,8 +65,6 @@ describe("base ui on the harness", () => {
       )
       await frame()
     })
-    /* Base UI's tooltip is visual-only and carries no `role="tooltip"`
-       (mui/base-ui#1427); the dialog states its role. */
     expect(document.body.querySelector("[data-base-ui-tooltip-trigger]")).not.toBeNull()
     expect(document.body.textContent).toContain("Helpful words")
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
@@ -92,8 +84,6 @@ describe("base ui on the harness", () => {
       ].join("\n"),
     )
     try {
-      /* bun-types 1.3.5 omits the runtime's `write`; the widening keeps the
-         bundle in memory instead of on disk. */
       const config: Bun.BuildConfig & { write: boolean } = {
         entrypoints: [entry],
         minify: true,

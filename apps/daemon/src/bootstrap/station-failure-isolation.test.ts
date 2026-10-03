@@ -109,9 +109,6 @@ test("an isolated daemon serves healthy work and actionable station failures, th
   } finally { await daemon.stop() }
 }, 60_000)
 
-/* An undecodable state document is no longer a boot failure (CS-05): it is
-   set aside by name, the daemon boots from the newest decodable document —
-   here, none — and the board serves empty. The file itself is kept whole. */
 test("an unsafe state-document.json is set aside and the daemon still serves health and an empty board", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-station-global-failure-"))
   await mkdir(join(root, "stations"), { mode: 0o700 })

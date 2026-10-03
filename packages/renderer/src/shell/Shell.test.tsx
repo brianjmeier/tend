@@ -1,11 +1,4 @@
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
-/**
- * The shell, driven the way a hand drives it (h12 flows 1, 2, 3, 10): the
- * sidebar's rows open sessions into panes, ⌘-click makes tabs, a row
- * carried to an edge splits, ⌘1/⌘2 focus panes, ⌘K runs verbs, Home
- * replaces the tree, ⌘B folds the sidebar to the rail. Through the app,
- * against the fake client — the same seam every screen meets.
- */
 
 import { overrideWindowDimensions, setScreenWidth } from "../../test-support/test-dom"
 
@@ -93,9 +86,6 @@ const leftAs = (workspace: unknown) => {
   reloadBoardPreferences()
 }
 
-/** The palette activates a row's click across two animation frames
- *  (CommandPalette.tsx): awaited as the frames they are, not as a number
- *  of milliseconds. */
 const twoFrames = () =>
   act(async () => {
     for (let frame = 0; frame < 2; frame += 1) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -104,7 +94,6 @@ const twoFrames = () =>
 const tabIds = (view: RenderResult) =>
   [...view.container.querySelectorAll<HTMLElement>("[data-workspace-tab-id]")].map((tab) => tab.dataset.workspaceTabId)
 const panes = (view: RenderResult) => view.container.querySelectorAll("[data-pane-path]").length
-/* A row's accessible name is its name then its state word (sr-only). */
 const rowOf = (view: RenderResult, name: string) =>
   within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", {
     name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`),
@@ -113,7 +102,6 @@ const focusedPane = (view: RenderResult) =>
   [...view.container.querySelectorAll<HTMLElement>("[data-pane-path]")].find((pane) =>
     pane.className.includes("inset_0_0_0_1px"),
   )?.dataset.panePath
-/* Right-click a tab and pick one of its menu's verbs; the menu closes on the pick. */
 const pickFromTabMenu = async (view: RenderResult, tab: HTMLElement, verb: string | RegExp) => {
   fireEvent.contextMenu(tab)
   const item = view.getByRole("menuitem", { name: verb })
@@ -121,7 +109,6 @@ const pickFromTabMenu = async (view: RenderResult, tab: HTMLElement, verb: strin
   fireEvent.click(item)
   await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
 }
-/* A session port that records what was archived and answers nothing else. */
 const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
   revive: async () => {},
   move: async () => {},
@@ -181,24 +168,20 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    /* One way in (DK-09): the row opens the session's own desk. */
     expect(tabIds(view)).toEqual(["d:workers/session:w1", "workers"])
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
-    /* The sidebar's row wears the selection. */
     expect(rowOf(view, "Extract Sprint").getAttribute("aria-current")).toBe("true")
 
     fireEvent.click(rowOf(view, "Assess Deadline"), { metaKey: true })
     expect(tabIds(view)).toEqual(["d:workers/session:w1", "workers", "d:workers/session:w2"])
 
-    /* A plain click on a session replaces the session tab that stood in front. */
     fireEvent.click(rowOf(view, "Extract Sprint"))
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     fireEvent.click(rowOf(view, "Old one"))
     expect(tabIds(view)).toEqual(["d:workers/session:w3", "workers", "d:workers/session:w2"])
   })
 
-  /* ————— DK-09: one way in ————— */
 
   test("the page's own row, the sidebar's row and ⌘K all land on one tab — the session's desk", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
@@ -209,42 +192,31 @@ describe("the sidebar and the panes", () => {
       .getAllByRole("button", { name: /^Extract Sprint/ })
       .find((node) => !sidebar.contains(node))!
 
-    /* The row inside the station's own page: the default interior, whose
-       rows asked for a session tab until this ticket. */
     fireEvent.click(pageRow)
     expect(tabIds(view)).toEqual([place, "workers"])
 
-    /* The sidebar's row for the same session comes to the same tab. */
     fireEvent.click(rowOf(view, "Extract Sprint"))
     expect(tabIds(view)).toEqual([place, "workers"])
 
-    /* And ⌘K. Three ways in, one tab — the report Brian's 2026-09-10 asks
-       for, at every entry point. */
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "extract" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(tabIds(view)).toEqual([place, "workers"])
     expect(readBoardPreferences().workspace?.active).toBe(place)
-    /* Nothing made a session tab. */
     expect(tabIds(view).some((id) => id?.startsWith("s:"))).toBe(false)
   })
 
   test("a pane tree saved before DK-09 still holds its session tab, and still renders it", () => {
     leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1", "workers"], active: "s:w1" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* The tab decodes, the surface stands, and its header is the session's. */
     expect(tabIds(view)).toEqual(["s:w1", "workers"])
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
-    /* Its ⋯ still offers the session's verbs — the tab is a session's. */
     fireEvent.contextMenu(view.getByRole("tab", { name: /Extract Sprint/ }))
     expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
   })
 
-  /* A conversation that says one thing after the person's first words, and
-     whose "Fork from here" answers a branch — by default one the board does
-     not hold yet; `fork` given, whenever the test says. */
   const forkingChat = (branchId: string, fork: TendChatPort["fork"] = async () => ({ cancelled: false, text: "first words", id: branchId })): TendChatPort => ({
     subscribe: (_sessionId, handlers) => {
       queueMicrotask(() => {
@@ -284,19 +256,14 @@ describe("the sidebar and the panes", () => {
     const original = "d:workers/session:w1"
     leftAs({ active: original, tree: { kind: "tile", tabs: [original], active: original } })
     const view = render(<TendApp client={client} />)
-    /* The phone starts at Home; its row opens the same desk. */
     if (phone) fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint( |$)/ })[0]!)
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
 
-    /* The daemon answers the fork before the snapshot that lists the
-       branch: the original stays in front until the board catches up. */
     fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
     await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
     expect(readBoardPreferences().workspace?.active).toBe(original)
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
 
-    /* The board holds the branch: it opens in the original's place — the
-       desk a row, ⌘K or + would land on (DK-09), phone and desktop alike. */
     act(() => {
       client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [workers([session("w9", "Extract Sprint (branch)")])] } })
     })
@@ -311,9 +278,6 @@ describe("the sidebar and the panes", () => {
     const phone = width < 600
     const state = world()
     const workers = (also: readonly TendBoardSession[]) => boardStation("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
-    /* The daemon writes the branch's record — and publishes the snapshot
-       — before its fork answers: the answer arrives to a board that
-       already holds the branch, from a render that did not. */
     let answer: (() => void) | null = null
     const gate = new Promise<void>((resolve) => { answer = resolve })
     const client = createFakeTendClient(
@@ -329,8 +293,6 @@ describe("the sidebar and the panes", () => {
     act(() => {
       client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [workers([session("w9", "Extract Sprint (branch)")])] } })
     })
-    /* The board holds the branch; the view still shows the original,
-       since nothing has asked to open it yet. */
     expect(readBoardPreferences().workspace?.active).toBe(original)
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
     await act(async () => { answer!() })
@@ -372,7 +334,6 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toContain("workers")
   })
 
-  /* ————— L1: what a session is on ————— */
 
   test("a session on a subject wears its chip; pressing it opens that subject's desk in another station, beside on ⌘", () => {
     const onPr = { kind: "pr", id: "#3075", url: "https://github.com/o/r/pull/3075", target: { station: "prs", desk: "3075" } }
@@ -395,7 +356,6 @@ describe("the sidebar and the panes", () => {
     const chip = view.container.querySelector<HTMLElement>("[data-ref-chip]")!
     expect(chip.textContent).toBe("#3075")
     expect(chip.title).toBe("https://github.com/o/r/pull/3075")
-    /* The glyph is the PR station's own. */
     expect(chip.querySelector("svg")?.classList.contains("lucide-git-fork")).toBe(true)
 
     fireEvent.click(chip, { metaKey: true })
@@ -436,10 +396,6 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("tab", { name: /#3075/ })).toBeDefined()
   })
 
-  /* CH-09: a station with no view of its own (the default interior draws
-     no intake) whose primary action needs no input — the live check's
-     claudeCode() station. The + requested an intake nothing took, so it
-     started nothing; it now runs the action, and a refusal is shown. */
   const viewless = (dispatchAction: (stationId: string, action: string, input: object) => Promise<object>) => {
     const state = world()
     const station = boardStation("claude-board", "Claude board", [], {
@@ -483,8 +439,6 @@ describe("the sidebar and the panes", () => {
     })
     const view = render(<TendApp client={client} />)
     fireEvent.click(view.getByRole("button", { name: "Add to Claude board" }))
-    /* Nothing ran bare: the intake opened instead, holding the picker on
-       the station's agent, named from the snapshot. */
     const intake = await view.findByRole("dialog", { name: "New conversation" })
     expect(dispatched).toEqual([])
     fireEvent.click(within(intake).getByRole("button", { name: "Provider: Claude Code" }))
@@ -524,8 +478,6 @@ describe("the sidebar and the panes", () => {
   test("a row carried to a pane's edge splits it; the wash names only the verb", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* The test window is 1024 wide by default; a drop past it would be a
-       carry-out, not a split. */
     const restoreDimensions = overrideWindowDimensions(1440, 900)
     try {
       const pane = view.container.querySelector("[data-pane-path]") as HTMLElement
@@ -543,7 +495,6 @@ describe("the sidebar and the panes", () => {
       await waitFor(() => expect(panes(view)).toBe(2))
       expect(readBoardPreferences().workspace?.tree).toMatchObject({ kind: "split", direction: "row" })
       expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"])
-      /* The click that follows the drop opens nothing. */
       fireEvent.click(row)
       expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"])
     } finally {
@@ -594,7 +545,6 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined()
     expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
 
-    /* The empty pane's press opens ⌘K scoped there; the session fills it. */
     const empty = view.container.querySelector("[data-pane-body^='e:']") as HTMLElement
     fireEvent.click(within(empty).getByRole("button", { name: /Jump to…/ }))
     fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "assess" } })
@@ -645,8 +595,6 @@ describe("the sidebar and the panes", () => {
       clickedWhileSelected = settings.getAttribute("aria-selected") === "true"
     })
 
-    /* The native webview can deliver the next chord before autoFocus moves
-       the target into the palette input. The open palette still owns it. */
     fireEvent.keyDown(window, { key: ",", metaKey: true })
 
     await twoFrames()
@@ -673,8 +621,6 @@ describe("the sidebar and the panes", () => {
     fireEvent.pointerDown(more)
     fireEvent.click(more)
     const closeOthers = view.getByRole("menuitem", { name: "Close others" })
-    /* The press lands inside the pane's menu: the pointerdown must not
-       dismiss it before the click arrives. */
     fireEvent.pointerDown(closeOthers)
     fireEvent.click(closeOthers)
     await waitFor(() => expect(tabIds(view)).toEqual(["workers", "s:w1"]))
@@ -688,9 +634,6 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toEqual(["s:w1"])
   })
 
-  /* Brian's freebies 2026-09-11: every tab has a right-click menu ending on
-     Close tab · Close others · Close to the right · Close all, acting on the
-     clicked tab's pane alone. A session's desk tab (DK-09) had none. */
   test("a desk tab's right-click keeps the session's verbs and adds the close block; Close to the right hands focus to the clicked tab", async () => {
     leftAs({
       active: "p:settings",
@@ -700,15 +643,12 @@ describe("the sidebar and the panes", () => {
     const desk = view.getByRole("tab", { name: /Extract Sprint/ })
     expect(desk.getAttribute("aria-selected")).toBe("false")
     fireEvent.contextMenu(desk)
-    /* The session's verbs, then the block. */
     expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
     expect(view.getByRole("menuitem", { name: "Close all" }).getAttribute("title")).toBe("Every tab in this pane")
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
 
     await pickFromTabMenu(view, desk, "Close to the right")
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
-    /* The active Settings went with the right side: the clicked tab is now the
-       front, and holds focus. */
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
 
@@ -716,7 +656,6 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toEqual(["workers"])
     expect(view.getByRole("tab", { name: /Workers/ }).getAttribute("aria-selected")).toBe("true")
 
-    /* Alone in its pane: nothing to the right, no others, no all. */
     fireEvent.contextMenu(view.getByRole("tab", { name: /Workers/ }))
     for (const verb of ["Close others", "Close to the right", "Close all"]) {
       expect((view.getByRole("menuitem", { name: verb }) as HTMLButtonElement).disabled).toBe(true)
@@ -737,18 +676,15 @@ describe("the sidebar and the panes", () => {
       },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* A page tab of the shell's own: no session verbs, no station verbs. */
     fireEvent.contextMenu(view.getByRole("tab", { name: /Settings/ }))
     expect(view.queryByRole("menuitem", { name: /Archive/ })).toBeNull()
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
 
-    /* Closing an inactive tab from its menu leaves the front where it was. */
     await pickFromTabMenu(view, view.getByRole("tab", { name: /Settings/ }), /^Close tab/)
     expect(tabIds(view)).toEqual(["p:home", "p:archive", "workers"])
     expect(view.getByRole("tab", { name: /Home/ }).getAttribute("aria-selected")).toBe("true")
 
-    /* Close all is this pane's tabs, never the neighbour's. */
     await pickFromTabMenu(view, view.getByRole("tab", { name: /Home/ }), "Close all")
     await waitFor(() => expect(panes(view)).toBe(1))
     expect(tabIds(view)).toEqual(["workers"])
@@ -768,7 +704,6 @@ describe("the sidebar and the panes", () => {
       },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* Home at 1440: two 595px panes under the 480 floor (ledger 44). */
     for (const pane of view.container.querySelectorAll<HTMLElement>("[data-pane-path]")) {
       pane.getBoundingClientRect = () => box(244, 0, 595, 900)
     }
@@ -824,7 +759,6 @@ describe("the sidebar and the panes", () => {
     const chip = view.container.querySelector("[data-link-chip]") as HTMLElement
     expect(chip.textContent).toBe("diagram-proof › rank by project")
     fireEvent.click(chip)
-    /* The owner opens beside and the box becomes its selection. */
     await waitFor(() => expect(tabIds(view)).toEqual(["s:w2", "d:workers/session:w1"]))
     expect(patches).toEqual([{ session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] }])
   })
@@ -837,10 +771,6 @@ describe("the sidebar and the panes", () => {
       { ...workers, agent: "pi", agentLabel: "Pi", sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
       ...state.snapshot!.stations.slice(1),
     ]
-    /* The station's view, as production has it: `present` is the view's own
-       export (a presentation never rides the wire — a snapshot's function
-       would not survive the republish), its boardIntake echoing what the
-       shell hands it; the intake prints whatever prefill arrives. */
     const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations } }, {
       fetchViewBundle: async () => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -857,10 +787,8 @@ describe("the sidebar and the panes", () => {
     leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1"], active: "s:w1" } })
     const view = render(<TendApp client={client} />)
     ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
-    /* The sheet lands lazily; the island of the selected box offers Delegate… once it has. */
     await waitFor(() => expect(view.getByRole("button", { name: "Delegate…" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Delegate…" }))
-    /* The page opens beside the sheet, and its intake receives the prefill once. */
     await waitFor(() => expect(tabIds(view)).toEqual(["s:w1", "workers"]))
     await waitFor(() => expect(view.container.querySelector("[data-intake-prefill]")).not.toBeNull())
     expect(JSON.parse(view.container.querySelector("[data-intake-prefill]")!.getAttribute("data-intake-prefill")!)).toEqual({
@@ -868,12 +796,9 @@ describe("the sidebar and the panes", () => {
       link: { session: "w1", board: "proof", shape: "c1" },
     })
     expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
-    /* Delegate… offers the same provider picker every start does (AG-03),
-       wearing the station's agent. */
     const picker = view.getByRole("dialog", { name: "New worker" }).querySelector("[data-start-picker] button")
     expect(picker?.getAttribute("aria-label")).toBe("Provider: Pi")
     expect(picker?.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("pi")
-    /* The drawing is untouched: the shape stays selected and unlinked. */
     expect(view.container.querySelector("[data-link-chip]")).toBeNull()
   })
 
@@ -888,8 +813,6 @@ describe("the sidebar and the panes", () => {
     const saved = { kind: "tile" as const, tabs: ["workers", "prs"], active: "workers" }
     leftAs({ active: "workers", tree: saved })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* Nothing saved yet: the saved layout is one empty pane; the sessions
-       stay in the sidebar. The verb lives in ⌘K (rulings 4). */
     const homeLayout = () => {
       fireEvent.keyDown(window, { key: "k", metaKey: true })
       const box = view.getByRole("combobox", { name: "Jump to" })
@@ -899,7 +822,6 @@ describe("the sidebar and the panes", () => {
     homeLayout()
     await waitFor(() => expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined())
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
-    /* Back to the pages, saved as Home, then a different tree; Home brings the saved one back. */
     leftAs({ active: "workers", tree: saved })
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
@@ -920,11 +842,9 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(window, { key: "b", metaKey: true })
     expect(readBoardPreferences().railFolded).toBe(true)
     const sidebar = () => within(view.getByRole("complementary", { name: "Sidebar" }))
-    /* The rail: the leaf alone is the mark and Home's door (rulings 4). */
     expect(sidebar().getByRole("button", { name: "Home" })).toBeDefined()
     expect(sidebar().queryByRole("button", { name: "Jump to…" })).toBeNull()
     expect(sidebar().queryByText("Extract Sprint")).toBeNull()
-    /* One icon per station; its press opens the page. */
     fireEvent.click(view.getByRole("button", { name: "Planner" }))
     expect(readBoardPreferences().workspace?.active).toBe("planner")
 
@@ -1025,8 +945,6 @@ describe("the sidebar and the panes", () => {
     expect(view.queryByRole("dialog", { name: "Rename session" })).toBeNull()
   })
 
-  /* The desktop's side of UX-20: the pane's ⋯ hangs under the header, and
-     Move to… swaps its verbs for the other stations in place. */
   test("a session pane's ⋯ → Move to… swaps the verbs for the other stations, and a press on one sends the move", async () => {
     const moved: [string, string][] = []
     leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1"], active: "s:w1" } })
@@ -1050,11 +968,9 @@ describe("the sidebar and the panes", () => {
     const moveTo = within(menu).getByRole("menuitem", { name: "Move to…" })
     fireEvent.pointerDown(moveTo)
     fireEvent.click(moveTo)
-    /* The same menu, now the destinations: every station but the session's own. */
     expect(within(view.getByRole("menu")).queryByRole("menuitem", { name: "Move to…" })).toBeNull()
     expect(within(view.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pull requests", "Planner"])
     const planner = within(view.getByRole("menu")).getByRole("menuitem", { name: "Planner" })
-    /* The first destination takes focus as the rows swap (the overlay contract). */
     expect(document.activeElement).toBe(within(view.getByRole("menu")).getByRole("menuitem", { name: "Pull requests" }))
     fireEvent.pointerDown(planner)
     fireEvent.click(planner)
@@ -1062,10 +978,8 @@ describe("the sidebar and the panes", () => {
     expect(view.queryByRole("menu")).toBeNull()
   })
 
-  /* WK-03: the shell knows which board row the keyboard is on. */
   test("⌘E and ⌫ archive the focused board row, not the focused pane's session; a blurred row is forgotten", async () => {
     const archived: string[] = []
-    /* Every archive here is refused, so the row comes back for the next key. */
     const refusing: TendSessionVerbsPort = {
       ...archivingSessions(archived),
       archive: async (id) => {
@@ -1089,13 +1003,11 @@ describe("the sidebar and the panes", () => {
         client={createFakeTendClient(world(), { sessions: refusing })}
       />,
     )
-    /* The session pane is the focused one; the row lives in the page beside it. */
     fireEvent.keyDown(window, { key: "2", metaKey: true })
     expect(focusedPane(view)).toBe("1")
     const page = view.container.querySelector("[data-default-view]") as HTMLElement
     const row = () => within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
 
-    /* A bare ⌫ with no row focused is nobody's key. */
     fireEvent.keyDown(window, { key: "Backspace" })
     expect(archived).toEqual([])
 
@@ -1110,7 +1022,6 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w1", "w1"]))
     await waitFor(() => expect(within(page).queryByText("Extract Sprint")).not.toBeNull())
 
-    /* Focus moves on: ⌘E is the pane's session again, ⌫ is inert. */
     row().blur()
     fireEvent.keyDown(window, { key: "Backspace" })
     expect(archived).toEqual(["w1", "w1"])
@@ -1118,8 +1029,6 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w1", "w1", "w2"]))
   })
 
-  /* CK-04: ⌘K's Verbs act on the row the ring was on as it opened — the
-     same archive the row's ⌘E and its ⋯ run — else on the pane's session. */
   test("⌘K's Archive verb archives the focused board row; with no row, the focused pane's session; Close tab is the tab menu's", async () => {
     const archived: string[] = []
     leftAs({
@@ -1146,8 +1055,6 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(row, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "arch" } })
-    /* The verb stands first, naming the row's session; the archive page's
-       row waits under Actions. */
     const options = view.getAllByRole("option").map((option) => option.textContent)
     expect(options[0]).toContain("Archive")
     expect(options[0]).toContain("Extract Sprint")
@@ -1155,8 +1062,6 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w1"]))
     expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
 
-    /* The ring is back on the row as the palette closes; once it moves on,
-       the pane's session is the subject. */
     ;(document.activeElement as HTMLElement | null)?.blur()
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "arch" } })
@@ -1164,9 +1069,6 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(view.getByRole("option", { name: /^Archive/ }))
     await waitFor(() => expect(archived).toEqual(["w1", "w2"]))
 
-    /* Archiving w2 closed its tab; the pane shows Planner. The tab's close
-       block: Close tab on the focused pane closes it, the tab menu's own
-       handler doing the closing. */
     await waitFor(() => expect(tabIds(view)).toEqual(["workers", "planner"]))
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "close tab" } })
@@ -1195,7 +1097,6 @@ describe("the sidebar and the panes", () => {
         )}
       />,
     )
-    /* The word, never the daemon's sentence (that is the row's tooltip). */
     expect(view.getByRole("alert").textContent).toContain("daemon lost")
     expect(view.getByRole("alert").getAttribute("title")).toBe("Tend lost its local service connection.")
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
@@ -1216,13 +1117,11 @@ describe("the sidebar and the panes", () => {
         })}
       />,
     )
-    /* In motion, not lost: the amber word under a status role, never an alert. */
     const banner = view.getAllByRole("status").find((element) => element.textContent?.includes("daemon restarted"))
     expect(banner).toBeDefined()
     expect(banner!.getAttribute("title")).toContain("started again")
     expect(view.queryByRole("alert")).toBeNull()
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
-    /* The last board stays in view under the word. */
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
   })
 
@@ -1271,8 +1170,6 @@ describe("the sidebar and the panes", () => {
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
   })
 
-  /* Ledger 119 (a) / 280: the page's chip counted every roster child while
-     the sidebar under it counted the live ones — both rules on one screen. */
   test("the session header's 'N inside' counts the live children, the same ones the sidebar hangs under the row", () => {
     const parent = session("p", "Extract Sprint")
     const rank = { ...session("c1", "rank worker"), parentId: "p" }
@@ -1285,8 +1182,6 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={client} />)
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    /* Both surfaces standing on this screen say the same number: the pane's
-       header chip and the page row's own fold. */
     expect(view.getAllByText("2 inside").length).toBe(2)
     expect(view.queryByText("3 inside")).toBeNull()
     const sidebar = within(view.getByRole("complementary", { name: "Sidebar" }))
@@ -1294,9 +1189,6 @@ describe("the sidebar and the panes", () => {
     expect(sidebar.queryByRole("button", { name: /^spike worker/ })).toBeNull()
   })
 
-  /* The chip counts what the pane LISTS: a worker just delegated is live on
-     the roster with no seat on the snapshot yet, and its row already stands
-     under the supervisor — the chip must not say one less. */
   test("'N inside' counts a live child whose seat is not open yet", () => {
     const parent = session("p", "Extract Sprint")
     const rank = { ...session("c1", "rank worker"), parentId: "p" }
@@ -1314,14 +1206,10 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={client} />)
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    /* The pane's own chip is the span beside the crumb; the page row's fold
-       is a button, and it can only fold the child that HAS a row. */
     const chip = view.getAllByText(/^\d+ inside$/).find((node) => node.tagName === "SPAN")
     expect(chip?.textContent).toBe("2 inside")
   })
 
-  /* Ledger 210 #11 / 11: the ages were read at render, so a board nobody
-     touched kept saying '2m' for an hour. */
   test("a sidebar row's age moves on an idle board, off the shell's one minute clock", async () => {
     const start = Date.parse("2026-09-09T12:00:00Z")
     const timers = manualTimers()
@@ -1347,8 +1235,6 @@ describe("the sidebar and the panes", () => {
     expect(sidebar.getByText("3m")).toBeDefined()
   })
 
-  /* A plain fake client that records every dispatched action, so a test
-     can prove the shell asked the daemon for nothing. */
   const dispatchSpy = () => {
     const dispatched: [string, string, object][] = []
     const client = createFakeTendClient(world(), {
@@ -1362,9 +1248,6 @@ describe("the sidebar and the panes", () => {
 
 })
 
-/* The stage with no panes (TDA-04, FixEmptyStage): every press names what
-   it does — zero stations, one, many — and the docs left it for Settings
-   and ⌘K, so nothing on it is underlined at rest. */
 describe("the resting stage", () => {
   const withStations = (stations: readonly TendBoardStation[], pins: readonly { stationId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
     const state = world()
@@ -1378,12 +1261,10 @@ describe("the resting stage", () => {
     expect(stage(view)?.dataset.restingStage).toBe("stations")
     expect(stage(view)?.querySelector("a")).toBeNull()
     expect(view.queryByRole("button", { name: /Add a station/ })).toBeNull()
-    /* Nothing saved yet: the line says so instead of implying a layout. */
     expect(hint(view)).toContain("No Home saved yet")
 
     fireEvent.click(view.getByRole("button", { name: "Open a station" }))
     const planner = view.getByRole("menuitem", { name: /Planner/ })
-    /* The row's fact is the session count, never a verb. */
     expect(planner.textContent).toContain("0")
     fireEvent.click(planner)
     expect(tabIds(view)).toEqual(["planner"])
@@ -1395,8 +1276,6 @@ describe("the resting stage", () => {
     const trigger = view.getByRole("button", { name: "Open a station" })
     expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
     expect(trigger.getAttribute("aria-expanded")).toBe("false")
-    /* The dismiss hook sees the pointer land on the trigger and leaves the
-       menu to the click — so a press opens, and the next press closes. */
     fireEvent.pointerDown(trigger)
     fireEvent.click(trigger)
     expect(view.getByRole("menu")).toBeDefined()
@@ -1406,9 +1285,6 @@ describe("the resting stage", () => {
     expect(view.queryByRole("menu") === null).toBe(true)
     expect(trigger.getAttribute("aria-expanded")).toBe("false")
     expect(tabIds(view)).toEqual([])
-    /* An outside press dismissing the menu is proven in the browser, not
-       here: the test DOM registers no `Element` global, so the kit hook's
-       trigger check throws inside its pointerdown listener (see the report). */
   })
 
   test("the keyboard: ↓ opens onto the first item, ↓ ↑ walk the items, Esc closes and hands focus back, ↵ on an item opens its page", async () => {
@@ -1430,8 +1306,6 @@ describe("the resting stage", () => {
     expect(document.activeElement).toBe(trigger)
     expect(tabIds(view)).toEqual([])
 
-    /* Open again from the keyboard and take the focused item (↵ on a
-       button is its click). */
     fireEvent.keyDown(trigger, { key: "ArrowDown" })
     await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"))
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
@@ -1476,15 +1350,12 @@ describe("the resting stage", () => {
     fireEvent.click(view.getByRole("button", { name: "New station…" }))
     expect(tabIds(view)).toEqual(["p:settings"])
     expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
-    /* The page's offer: the field asks where the template is, the press
-       waits for it, and the words say what the copy would be. */
     const offer = view.container.querySelector("[data-new-station]") as HTMLElement
     expect(offer.dataset.newStation).toBe("absent")
     expect((within(offer).getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(within(offer).getByRole("combobox", { name: "Shipped template" })).toBeDefined()
     await waitFor(() => expect(offer.textContent).toContain("/Users/sample/.config/tend/stations/station-builder"))
     expect(within(offer).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
-    /* The list under the field is honest about the empty board too. */
     expect(within(view.container.querySelector("[data-discovered-stations]") as HTMLElement).getByText("No stations yet")).toBeDefined()
   })
 
@@ -1509,8 +1380,6 @@ describe("the resting stage", () => {
     })
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
     fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
-    /* The station page stands while the daemon's new session is still
-       absent from this snapshot; a guessed session tab would be pruned. */
     await waitFor(() => expect(tabIds(view)).toContain("dir:beta"))
     expect(tabIds(view)).not.toContain("d:dir:beta/session:w-fix-beta")
     act(() => client.publish({
@@ -1572,7 +1441,6 @@ describe("the resting stage", () => {
     await waitFor(() => expect(tabIds(view)).toEqual(["p:settings", "workers"]))
     expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
 
-    /* Home (the mark's click) lists the stations; a row opens the page. */
     fireEvent.click(within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Home" }))
     const planner = view.getByRole("option", { name: /^Planner/ })
     expect(planner.textContent).toContain("0 sessions")
@@ -1581,10 +1449,6 @@ describe("the resting stage", () => {
   })
 })
 
-/* UX-09 (TDA-01, the quiet tier): a station whose view failed wears the
-   cue in the rail — the red dot beside its count, the reason as its
-   tooltip — while the failure stands in the page header's state slot; the
-   cue goes with the recovery. */
 describe("the rail's cue for a failed view", () => {
   test("a crashed view turns the section's dot red with the reason; Retry that draws clears it", async () => {
     const crashing = globalThis as { __tendShellViewCrashes?: boolean }
@@ -1612,7 +1476,6 @@ describe("the rail's cue for a failed view", () => {
     expect(cueOf()!.getAttribute("data-section-cue")).toBe("broken")
     expect(cueOf()!.title).toBe("stacks is not iterable")
     expect(cueOf()!.textContent).toBe("view crashed")
-    /* The rail says nothing aloud: the failure speaks once, in the header. */
     expect(within(view.getByRole("complementary", { name: "Sidebar" })).queryByRole("alert")).toBeNull()
     expect(view.container.querySelector("[data-view-failure='crash']")).not.toBeNull()
 
@@ -1624,9 +1487,6 @@ describe("the rail's cue for a failed view", () => {
   })
 })
 
-/* UX-09-4: the recovery cases the header slot promises, proved through the
-   shell — the authored reload that fixes a view, and the daemon going away
-   while a failure stands. */
 describe("recovering a failed view through the shell", () => {
   const viewSource = (text: string) =>
     [
@@ -1640,8 +1500,6 @@ describe("recovering a failed view through the shell", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
     const [workers, ...others] = state.snapshot!.stations
-    /* The bundle the daemon serves is not a component; the authored fix
-       waits as the pending version the Reload takes. */
     const broken: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" }, pendingVersion: { fingerprint: "fixed" } }
     const fixed: TendBoardStation = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" }, pendingVersion: null }
     const reloads: string[] = []
@@ -1669,8 +1527,6 @@ describe("recovering a failed view through the shell", () => {
     expect(headerSlot(view)).toBeNull()
     expect(view.container.querySelector("[data-view-failure]")).toBeNull()
     expect(cueOf(view)).toBeNull()
-    /* The press the person held left with the slot; the focus went to the
-       region's heading, not the body. */
     const heading = view.container.querySelector("[data-station-id='workers'] h2") as HTMLElement
     expect(heading.textContent).toBe("Workers")
     expect(document.activeElement).toBe(heading)
@@ -1700,9 +1556,6 @@ describe("recovering a failed view through the shell", () => {
       }),
     )
 
-    /* One notice, the shell's banner, with the daemon's sentence behind
-       its word — and the failed view's slot exactly as it stood: the same
-       element, the same word, no second 'daemon lost' in any header. */
     const alerts = view.getAllByRole("alert")
     const banners = alerts.filter((alert) => alert.textContent?.includes("daemon lost"))
     expect(banners).toHaveLength(1)

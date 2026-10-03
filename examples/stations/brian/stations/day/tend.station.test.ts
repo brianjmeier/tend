@@ -39,16 +39,12 @@ import { DAY_CORE_SETTINGS, daySettingsOf } from "./settings"
 let testIds = stationIoFixture().io.newId;
 resetIds(() => { testIds = stationIoFixture().io.newId; });
 
-/** A wait that never ends: no timer Day arms fires inside these tests unless one says so. */
 const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
 
-/** What another station published. */
 const namesOf = async (items: Items = NO_ITEMS): Promise<DayNames> => ({ read: async () => items })
 
-/* The state root is private to each test: the old on-disk request queue Day
-   carries over is read there, never the machine's own. */
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
   environment = { XDG_STATE_HOME: await mkdtemp(join(tmpdir(), "day-state-")) }
@@ -60,7 +56,6 @@ afterEach(async () => {
   if (root !== undefined) await rm(root, { recursive: true, force: true })
 })
 
-/** The daemon's requests under its own rules: Day asks, Backlog answers. */
 const requestsOf = (): RequestTestKit => requestTestKit({ stations: ["day", "backlog"] })
 
 test("Day stands as a station of its own that declares the zone it keeps time in", () => {
@@ -263,7 +258,6 @@ test("an archived double loses its delivered grant on Back, including after rest
   expect(revoked).toEqual([{ sessionId: "double-one", epoch: saved.claims[0]!.epoch }])
   expect(authorized).toBe(false)
   expect((await readDoubleClaimBook(root)).closedEpochs).toEqual([{ workerId: "worker-one", epoch: saved.claims[0]!.epoch }])
-  // Archive removes the session from Day's snapshot; restoring and reviving it keeps the id.
   await expect(useGrant()).rejects.toThrow("grant is revoked")
 })
 
@@ -457,8 +451,6 @@ test("Day's optional authorization actions are user-only and never save redirect
   await expect(without.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).rejects.toThrow("no calendar connection")
   await expect(without.actions!.completeCalendarAuthorization!.run(tend, { redirect: "secret" } as never, caller)).rejects.toThrow("no calendar connection")
 })
-/** Follow the durable report publication without imposing a short timing budget
- * on background work; the ordinary test timeout still catches a true stall. */
 const waitFor = async (ready: () => Promise<boolean>): Promise<void> => {
   while (!(await ready())) await new Promise<void>((resolve) => setImmediate(resolve))
 }
@@ -467,9 +459,7 @@ const reportIsLogged = async (root: string, path: string, key: string): Promise<
   if (run === undefined) return false
   return (await createDayStore(path).load()).log.some((line) => line.refers.kind === "report" && line.refers.id === run.draftId)
 }
-/** Day's props as the daemon hands them this pass: what waits for it and what it asked. */
 const propsOf = (requests: RequestTestKit) => ({ ...props, ...requests.props("day") })
-/** What Day asked Backlog, as Backlog sees it waiting. */
 const waitingOf = (requests: RequestTestKit, kind: string) => requests.props("backlog").requests.filter((request) => request.kind === kind)
 
 test("every half minute the loop draws the day from the store: the rail in the zone from the hour of now (DAY-09), today's blocks on it", async () => {
@@ -1310,7 +1300,6 @@ describe("a text block whose words matched nothing is asked of the publisher onc
       await station.loop!.run(tendOf(draws, requests), propsOf(requests))
       return draws.at(-1)!
     }
-    /* Backlog's hand: it answers what waits for it. */
     const backlog = requests.handle("backlog")
     return { station, path, requests, backlog, tick }
   }
@@ -1802,7 +1791,6 @@ describe("Later and Park", () => {
 
   test("a press whose row was never saved filing — Day stopped after the request was opened — keeps the publisher's answer, and the next press reads it back: no second ticket is filed", async () => {
     const { path, requests, run, tick } = await stationWith()
-    /* The press opened the request; Day stopped before it saved the row filing. */
     await requests.handle("day").open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-idea" })
     await requests.handle("backlog").settle({ id: "file-l-idea", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
     await tick()
@@ -1940,7 +1928,6 @@ describe("Start a worker from a block (A7)", () => {
       await station.loop!.run(tendOf(draws, requests), propsOf(requests))
       return draws.at(-1)!
     }
-    /** Workers' side, as the daemon hands it: what Day asked waiting for it, and its pass that answers. */
     const workers = {
       waiting: () => requests.props("workers").requests.filter((request) => request.kind === DELEGATE),
       launch: (launch: Parameters<typeof launchRequested>[1]) => launchRequested({ tend: { requests: requests.handle("workers") }, ctx: { id: "workers", ...requests.props("workers") } }, launch),
@@ -2125,7 +2112,6 @@ describe("Wrap up (A9)", () => {
   const ACCEPTED = { state: "accepted" as const, requestId: "start-b-intake-a", slot: "slot-7", block: "b-intake", at: utc("2026-09-21T12:30:00Z") }
   const TEN = utc("2026-09-21T13:12:00Z")
   const FIVE = utc("2026-09-21T20:00:00Z")
-  /** A timer the test fires by hand: each one armed, with how long it was set for, and whether it was let go. */
   type Armed = { ms: number; fire: () => void; isTornDown: boolean }
   const stationWith = async (path?: string) => {
     const at = path ?? join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
@@ -2537,7 +2523,6 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
     await run("proposeNorth", propose, agent("s-notes"))
     const id = (await createDayStore(path).load()).proposals[0]!.id
     const request = { id: `file-${id}`, to: "backlog", kind: FILE_TICKET, input: { title: propose.ticket } }
-    // The durable open and answer committed, but the Day state still says suggested.
     await requests.handle("day").open(request)
     await requests.handle("backlog").settle({ id: request.id, result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: propose.ticket, isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
     const beforeRetry = await tick()

@@ -19,14 +19,11 @@ const summaryOf = (call: GrantCall, epoch: string): GrantCallSummary => ({
 
 const actionOf = (operation: string): string => operation.slice(`actions.${stationOfOperation(operation)}.`.length)
 
-/** A call made to a station's own action, as that station reads it: who, which action, how it ended, the input's digest. */
 export const stationCallSummaryOf = (call: JournalEntry): StationCallSummary => isPersonCall(call)
   ? { id: call.id, action: actionOf(call.operation), caller: { kind: "user" }, at: call.at, outcome: call.outcome, inputHash: call.inputHash }
   : { id: call.id, action: actionOf(call.operation), caller: { kind: "agent", sessionId: call.sessionId }, at: call.at, outcome: call.outcome,
     inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"), ...(call.review === undefined ? {} : { review: { ...call.review } }) }
 
-/** Project only the already isolated page. Grant identity is immutable after
- * revoke or move; raw inputs never leave this daemon-side function. */
 export const projectGrantCallPage = (
   calls: readonly GrantCall[],
   issuer: string,

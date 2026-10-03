@@ -131,10 +131,6 @@ export const artifactManifestBytes = (
   )
 }
 
-/** Derive the opaque deployment identity from the two digests the validated
- * active manifest owns. The manifest's canonical bytes are the preimage, so
- * the transaction record and the running daemon can never use different
- * generation recipes. */
 export const deriveArtifactGeneration = (
   runtimeDigest: string,
   bundleDigest: string,
@@ -149,8 +145,6 @@ export const deriveArtifactGeneration = (
   return generation
 }
 
-/** Decode only the exact two-line manifest shape already published by the
- * remote activation transaction. */
 export const deriveArtifactGenerationFromManifest = (
   manifest: string,
 ): ArtifactGeneration | undefined => {

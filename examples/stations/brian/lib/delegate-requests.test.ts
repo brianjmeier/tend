@@ -1,12 +1,3 @@
-/**
- * How the Backlog gets a builder without ever calling Workers: it opens a
- * delegate request to Workers; Workers' pass launches the Worker as its own
- * and answers with the slot; the Backlog reads the slot back and finds the
- * session on Workers' roster. A launch that fails answers with the reason; a
- * request that does not read as a delegation is refused, not skipped. The
- * requests are Tend's (tend/testing's request kit stands for the daemon),
- * called directly and read off the props.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -16,7 +7,6 @@ import { delegations, launchRequested, type Delegation } from "./delegate-reques
 import type { RequestPass } from "./request-pass";
 import type { RosterEntry } from "./worker-roster";
 
-/** One pass of `stationId`: its hand on the verbs and its props as of now. */
 const pass = (kit: RequestTestKit, stationId: string): RequestPass => ({
 	tend: { requests: kit.handle(stationId) },
 	ctx: { id: stationId, ...kit.props(stationId) },
@@ -128,7 +118,6 @@ describe("a builder asked of Workers", () => {
 			return { slot: `slot-${request.id}` };
 		});
 		expect(launched).toEqual(["start-the-1-a", "start-the-3-a"]);
-		/* The first one's launch was under way when the person refused it: its Worker is answered, for Workers to say where it stands. */
 		expect(unwanted).toEqual([{ id: "start-the-1-a", slot: "slot-start-the-1-a", refusal: "Not this week." }]);
 		expect(backlog.standing(pass(kit, "backlog"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-the-1-a", "refused"], ["start-the-2-a", "refused"], ["start-the-3-a", "launched"]]);
 	});
@@ -150,7 +139,6 @@ describe("a builder asked of Workers", () => {
 		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		await day.open(pass(kit, "day"), "start-b-1-a", delegation("ONE-1"));
 		await day.open(pass(kit, "day"), "start-b-2-a", delegation("ONE-2"));
-		/* Both passes were handed the same props: both requests waiting. */
 		const slowPass = pass(kit, "workers");
 		const fastPass = pass(kit, "workers");
 		let release = () => {};
@@ -160,7 +148,6 @@ describe("a builder asked of Workers", () => {
 		const slow = launchRequested(slowPass, async (request) => { await held; return launch(request); });
 		expect(await launchRequested(fastPass, launch)).toEqual([]);
 		release();
-		/* The other pass's answer is the same Worker: nothing launched stands unwanted. */
 		expect(await slow).toEqual([]);
 		expect(day.standing(pass(kit, "day"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
 		expect(launched).toEqual(["start-b-1-a", "start-b-2-a", "start-b-1-a"]);

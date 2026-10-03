@@ -1,4 +1,3 @@
-/** The reading daemon's snapshot: local state plus last-good remote states. */
 
 import { cloneBoards } from "../../../../packages/boards/src/board-geometry"
 import { cloneBoardViewers } from "../../../../packages/boards/src/board-hands"
@@ -35,8 +34,6 @@ export type RemoteSnapshotStream = {
 export type RemoteSnapshotMachine = {
   registerStation(stationId: string, title: string): void
   unregisterStation(stationId: string): void
-  /** Keep a remote station's last-good sessions routable as history while a
-   * local declaration owns its id. Incoming remote snapshots stay masked. */
   suspendStation(stationId: string): void
   setPending(stationId: string, fingerprint: string | null): void
   setCondition(
@@ -44,27 +41,13 @@ export type RemoteSnapshotMachine = {
     kind: "duplicate-id" | "reload-failing",
     detail: string | null,
   ): void
-  /** The machine's standing: provisioning (the daemon is being put there),
-   *  or its typed connection state. `ready` is `connected`; the bare word
-   *  `reconnecting` starts a first attempt on a connected machine and
-   *  leaves an already disconnected one where it stands, so an owner
-   *  that only knows "it dropped" never resets a counted attempt. */
   setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState): void
   connectionState(): ConnectionState
-  /** The machine runs a newer Tend than this one and was joined as it
-   *  stands (CS-04). While it reconnects, the frame's sentence — the typed
-   *  connection state's — goes on to name both versions and the choice;
-   *  null once a deployment finds no skew. */
   setSkew(skew: BuildSkew | null): void
   referencedViewFingerprints(stationId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
 }
 
-/** What the definitions declare, told to the board by whoever reads the
- *  source tree. Half of every machine pin; the other half is where the
- *  station is actually held, which the merger already knows. The whole
- *  world arrives at once — the one pass that reads every source is also
- *  the only one that can say a definition stopped declaring anything. */
 export type MachinePinSink = {
   declareMachines(machines: ReadonlyMap<string, string>): void
 }
@@ -80,22 +63,15 @@ export type SnapshotMerger = SnapshotSource & MachinePinSink & {
   sessionIsAmbiguous(sessionId: string): boolean
   machineForStation(stationId: string): string | undefined
   machineForSession(sessionId: string): string | undefined
-  /** How many sessions the named machine still reports alive for this
-   *  station — its own last-good word, not the merged claimant's. */
   liveSessions(stationId: string, machineId: string): number
   stop(): void
 }
 
 type MachineState = {
   readonly id: string
-  /** The human spelling of this machine — a declaration's host when one has
-   *  named it, the canonical `user@hostname` id until then. Refreshed when a
-   *  friendlier name arrives, so no machine wears two names for long. */
   label: string
   state: "provisioning" | "ready" | "reconnecting"
-  /** The typed state behind `state`; `reconnecting` narrates it. */
   connection: ConnectionState
-  /** The adopted newer build, narrated after the state while reconnecting. */
   skew: BuildSkew | null
   readonly declarations: Map<string, string>
   readonly pending: Map<string, string>
@@ -140,9 +116,6 @@ const cloneStation = (station: WireStation): WireStation => ({
   frame: station.frame === null ? null : { ...station.frame },
 })
 
-/** Every station leaving the merger carries this merger's clock. Source
- *  clocks are signals only; comparing their raw numbers across machines
- *  would make ordering depend on unrelated daemon histories. */
 const remintUpdatedStations = (
   previous: readonly WireStation[],
   next: readonly WireStation[],
@@ -197,9 +170,6 @@ export const createSnapshotMerger = (options: {
   readonly local: SnapshotSource
 }): SnapshotMerger => {
   let local = options.local.current()
-  /* The merger extends the local writer's clock. Its persisted station stamps
-     are therefore already comparable at boot; every later local or remote
-     advance is re-minted below after the clocks have diverged. */
   let revision = local.revision
   let current: WireSnapshot = {
     revision,
@@ -287,10 +257,6 @@ export const createSnapshotMerger = (options: {
     return stations
   }
 
-  /** Whether a machine's last-good snapshot speaks for a station nobody
-   * declared to it: the station holds sessions, or it is owned by a session
-   * standing on that same snapshot — the one trust an empty owned station
-   * can offer, so the reader learns a node before anything enters it. */
   const speaksFor = (machine: MachineState, remote: WireStation): boolean =>
     machine.declarations.has(remote.id) ||
     remote.sessions.length > 0 ||
@@ -299,9 +265,6 @@ export const createSnapshotMerger = (options: {
         station.sessions.some((session) => session.id === remote.ownerSessionId),
       ))
 
-  /** A stopped station carrying sessions is history only while another
-   * machine actively declares the same id. Without that replacement it is
-   * still the sole, routable owner of its sessions. */
   const isHistoricalSessionRecord = (
     machineId: string,
     station: WireStation,
@@ -320,8 +283,6 @@ export const createSnapshotMerger = (options: {
         machine.declarations.has(station.id),
       )
     }
-    // A missing remote declaration does not surrender its retained custody.
-    // Only explicit suspension permits another machine to claim this id.
     return false
   }
 
@@ -475,9 +436,6 @@ export const createSnapshotMerger = (options: {
     )
   }
 
-  /** One pin per projected station, in the board's own order. A station
-   *  claimed by two machines has no single holder to name — its frame
-   *  already carries the standoff — so it takes no pin. */
   const projectMachinePins = (
     stations: readonly WireStation[],
   ): WireMachinePin[] =>
@@ -488,11 +446,6 @@ export const createSnapshotMerger = (options: {
       const pinned =
         owner === "local" ? "local" : machines.get(owner)?.label ?? owner
       const declared = declaredMachines.get(station.id) ?? null
-      /* An ssh machine answers to three spellings — the declaration's host,
-         the canonical `user@hostname` id, and the label the resolve gave
-         it. A declaration naming the machine that already holds the station
-         is agreement, whatever the spelling, so it is printed in the pin's
-         own words rather than drawn as drift. */
       const ownerHost = owner.slice(owner.indexOf("@") + 1)
       const agrees =
         declared !== null &&
@@ -581,10 +534,6 @@ export const createSnapshotMerger = (options: {
         }
         machines.set(machineId, machine)
       } else if (label !== machineId && label !== machine.label) {
-        /* The boot path restores a machine by its canonical id before any
-           declaration has named it; the first human spelling to arrive is
-           the machine's name from then on. The id itself never overwrites
-           a friendlier label. Pins print labels, so the board re-projects. */
         machine.label = label
         publishIfChanged()
       }
@@ -645,9 +594,6 @@ export const createSnapshotMerger = (options: {
             if (!isDisconnectedState(connection)) connection = { kind: "reconnecting", attempt: 1 }
           } else {
             connection = nextState
-            /* A typed `connected` on a machine still being provisioned
-               keeps the provisioning frame: the daemon is reached, but it
-               is the first published snapshot that ends the provisioning. */
             standing = isDisconnectedState(nextState)
               ? "reconnecting"
               : state.state === "provisioning" ? "provisioning" : "ready"

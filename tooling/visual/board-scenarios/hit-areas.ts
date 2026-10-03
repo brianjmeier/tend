@@ -1,35 +1,6 @@
-/** hit-areas (BD-10): hit reach and handles are measured on the screen.
- *  From the 2026-09-23 audit: reach was 6 board units whatever the zoom,
- *  so at 44 % an arrow was hittable only within about 2.6 screen px; the
- *  handles were 7 px squares on every screen, and a finger 10 px outside
- *  one dropped the selection instead of resizing.
- *
- *  Every profile plays the same run with a mouse, a finger and a pen, at
- *  44 % — where a small visible square needs a full outward target while
- *  the box itself keeps the press on its painted body:
- *
- *  - reach: a mouse click 9 px off "a2" picks nothing and one 5 px off
- *    picks it; a finger tap and a pen tap 10 px off pick it;
- *  - the handles follow what pressed last: 12 px squares in 44 px zones
- *    after a finger, 7 px in 24 px after a mouse, on a coarse screen too;
- *  - a finger tap on "a1" 10 px right of intake's edge picks a1, clear of
- *    the outward corner zones;
- *  - intake's corners stay their own: a finger on the lower part of the
- *    NW square drags the NW corner, and a finger inside intake near that
- *    corner, off the square, moves intake;
- *  - a still tap in a zone changes nothing: the next undo takes back the
- *    move before it, not an empty step;
- *  - a mouse 6 px outside intake's SE square resizes it by the drag;
- *  - a pen 10 px outside rank's NE square resizes rank, and a pen on the
- *    lower part of its NW square drags that corner.
- *
- *  Exits non-zero when a press misses what it should reach, a handle is
- *  the wrong size, the wrong corner moves, or a tap leaves a step. */
 import { centreOf, near, type Box, type Geometry, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
-/** The zoom the audit measured the miss at. */
 const ZOOMED_OUT = 0.44
-/** ⌘-wheel: 1.2 times per 100 px of wheel (BoardCanvas's ZOOM_PER_100PX). */
 const ZOOM_PER_100PX = 1.2
 
 const side = (box: Box | null): string => (box === null ? "none" : `${box.width.toFixed(1)}×${box.height.toFixed(1)}`)
@@ -37,15 +8,11 @@ const outsideSe = (square: Box, by: number): Point => ({ x: square.x + square.wi
 const outsideNe = (square: Box, by: number): Point => ({ x: square.x + square.width + by, y: square.y - by })
 const moved = (point: Point, by: Point): Point => ({ x: point.x + by.x, y: point.y + by.y })
 
-/** A point `px` screen pixels below the middle of "a2", rank → deliver:
- *  a straight arrow along y = 88 from rank's right edge to deliver's left. */
 const offA2 = async ({ board }: Proof, px: number): Promise<Point> => {
   const onLine = await board.toScreen({ x: 510, y: 88 })
   return { x: onLine.x, y: onLine.y + px }
 }
 
-/** Whether `after` is `before` with its NW corner moved by (dx, dy) board
- *  units and its SE corner where it was. */
 const nwMovedBy = (before: Geometry | null, after: Geometry | null, dx: number, dy: number): boolean =>
   before !== null &&
   after !== null &&
@@ -54,8 +21,6 @@ const nwMovedBy = (before: Geometry | null, after: Geometry | null, dx: number, 
   near(after.x + after.w, before.x + before.w, 1.5) &&
   near(after.y + after.h, before.y + before.h, 1.5)
 
-/** The handles a selection wears, as facts and checks: the square drawn
- *  and the full outward zone it is grabbed by, in screen pixels. */
 const handlesAre = async ({ board, fact, check }: Proof, who: string, square: number, zone: number): Promise<Box | null> => {
   const drawn = await board.handleBox("se")
   const grabbed = await board.handleZone("se")
@@ -69,7 +34,6 @@ const handlesAre = async ({ board, fact, check }: Proof, who: string, square: nu
   return drawn
 }
 
-/** Zoomed out about the sheet's centre to 44 %, as the audit was. */
 const zoomOut = async ({ board, mouse, keys, fact, check, settle }: Proof): Promise<number> => {
   const before = await board.camera()
   await mouse.move(centreOf(await board.svgBox()))
@@ -83,7 +47,6 @@ const zoomOut = async ({ board, mouse, keys, fact, check, settle }: Proof): Prom
   return zoomed.scale
 }
 
-/** A mouse reaches 6 px, a fingertip and a pencil 12. */
 const reach = async (proof: Proof, who: "mouse" | "finger" | "pen"): Promise<void> => {
   const { board, mouse, finger, pen, keys, fact, check, shot, settle } = proof
   const tap = (at: Point) => (who === "mouse" ? mouse.click(at) : who === "finger" ? finger.tap(at) : pen.tap(at))
@@ -105,8 +68,6 @@ const reach = async (proof: Proof, who: "mouse" | "finger" | "pen"): Promise<voi
   await shot(`${who}-${px}px-off-a2-picked`)
 }
 
-/** The press on the lower part of a NW square, dragged 10 px up and out:
- *  that corner follows, the opposite one stays. */
 const nwSquareDrag = async (proof: Proof, who: "finger" | "pen", id: string, scale: number): Promise<void> => {
   const { board, finger, pen, fact, check, shot, settle } = proof
   const nw = await board.handleBox("nw")
@@ -135,7 +96,6 @@ const run = async (proof: Proof): Promise<void> => {
   await reach(proof, "mouse")
   await reach(proof, "finger")
 
-  /* Intake's handles follow the pointer that pressed last. */
   const intake = await board.shapeBox("intake")
   check(intake !== null, "the board holds intake")
   if (intake === null) return
@@ -152,8 +112,6 @@ const run = async (proof: Proof): Promise<void> => {
   await settle(250)
   await handlesAre(proof, "intake (finger again)", 12, 44)
 
-  /* A finger tap on a1, 10 px right of intake's edge, clear of its outward
-     corner zones, picks a1. */
   const onA1 = await board.toScreen({ x: 200, y: 88 })
   await pointers.reset()
   await finger.tap(moved(onA1, { x: 10, y: 0 }))
@@ -165,12 +123,10 @@ const run = async (proof: Proof): Promise<void> => {
   check(yielded.join() === "a1", "a1 remains pickable beside intake's corner zones")
   await shot("finger-a1-picked-through-intake-zone")
 
-  /* Back on intake, at 44 % (70×25 px on screen). */
   await finger.tap(centreOf((await board.shapeBox("intake"))!))
   await settle(250)
   await nwSquareDrag(proof, "finger", "intake", scale)
 
-  /* Inside intake near its NW corner, off the square: intake moves. */
   const nw = await board.handleBox("nw")
   check(nw !== null, "intake wears a NW square")
   if (nw === null) return
@@ -186,8 +142,6 @@ const run = async (proof: Proof): Promise<void> => {
   )
   await shot("finger-intake-moved-by-its-body")
 
-  /* A still finger tap in the SE zone: nothing changes, and the next undo
-     takes back the move. */
   const se = await board.handleBox("se")
   check(se !== null, "intake wears a SE square")
   if (se === null) return
@@ -204,7 +158,6 @@ const run = async (proof: Proof): Promise<void> => {
   check(undone !== null && beforeMove !== null && near(undone.x, beforeMove.x, 0.5), "the undo after the tap takes back the move: the tap left no step")
   await shot("undo-took-back-the-move")
 
-  /* A mouse 6 px outside intake's SE square, +40, +20. */
   await mouse.click(centreOf((await board.shapeBox("intake"))!))
   await settle(250)
   const square = await handlesAre(proof, "intake (mouse, again)", 7, 24)
@@ -222,7 +175,6 @@ const run = async (proof: Proof): Promise<void> => {
   check((await board.selectedIds()).join() === "intake", "intake stays selected")
   await shot("mouse-intake-resized")
 
-  /* The pen: reach off a2, then rank's corners. */
   await reach(proof, "pen")
   const rank = await board.shapeBox("rank")
   check(rank !== null, "the board holds rank")

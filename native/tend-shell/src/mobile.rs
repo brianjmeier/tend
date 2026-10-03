@@ -1,11 +1,3 @@
-//! The Tend mobile shell: one webview that opens the launcher page bundled
-//! here, which then opens the selected daemon's phone app. The shell
-//! owns three native abilities: the camera reads the desktop's pairing QR;
-//! iOS launch URLs select an already-enrolled machine route (a one-shot
-//! handoff — durable route state remains in the webview); and the sealed
-//! line (`line`, `proxy`): a local door on 127.0.0.1 that answers the
-//! webview from an end-to-end sealed pipe to the Mac, so nothing between
-//! the phone and the Mac reads a byte.
 
 use tauri::{Manager, State};
 
@@ -19,8 +11,6 @@ const OPENED_URL_EVENT: &str = "tend-opened-url";
 struct OpenedUrl(std::sync::Mutex<Option<String>>);
 
 impl OpenedUrl {
-    /* A poisoned lock is a panic elsewhere, not an absent URL: the slot only
-       holds one string, so a handoff must still be read past it. */
     #[cfg(any(target_os = "ios", test))]
     fn replace(&self, url: String) {
         *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(url);
@@ -134,8 +124,6 @@ fn connection_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
         .permission("pairing:allow-open-code")
 }
 
-/// Only the bundled launcher grants native pairing handoff access to a selected origin.
-/// This IPC permission is unrelated to the device grant required by a daemon.
 #[tauri::command]
 fn allow_connection(
     app: tauri::AppHandle,
@@ -153,7 +141,6 @@ fn allow_connection(
 }
 
 fn scanner_url(android: bool) -> tauri::Url {
-    // The mobile overlays use Tauri's bundled origin (useHttpsScheme is false).
     let address = if android {
         "http://tauri.localhost/index.html?scan=1"
     } else {
@@ -169,8 +156,6 @@ fn code_url(android: bool) -> tauri::Url {
     url
 }
 
-/// Code entry always returns to the launcher's lookup, even from a direct
-/// machine page. The daemon page cannot choose an arbitrary native target.
 #[tauri::command]
 fn open_code(
     window: tauri::WebviewWindow,
@@ -187,8 +172,6 @@ fn open_code(
         .map_err(|error| error.to_string())
 }
 
-/// Neither handoff accepts an arbitrary URL from the served page. Returning keeps
-/// the exact loopback port because the device credential belongs to that origin.
 #[tauri::command]
 fn open_scanner(
     window: tauri::WebviewWindow,
@@ -289,7 +272,6 @@ mod tests {
         let mut capabilities: BTreeMap<String, Capability> =
             serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/capabilities.json")))
                 .unwrap();
-        // The scanner plugin is mobile-only; this desktop-hosted test exercises the handoff ACL.
         capabilities.remove("scanner");
         let resolved = Resolved::resolve(&manifests, capabilities, Target::Ios).unwrap();
         assert!(

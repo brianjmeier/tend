@@ -1,10 +1,4 @@
 import { stationIoFixture } from "../testing/station-io";
-/**
- * The clone a Worker leaves behind. An archive frees it unless it holds work
- * nothing else does; then it stays with the archived record — the record's
- * subtitle says why, on the Archive page where Restore and Delete are — and
- * goes when the record is deleted. There is no clone without a session.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -151,11 +145,6 @@ describe("archiving a Worker", () => {
 	});
 });
 
-/* Deleting an archived record from the Archive used to be refused whenever
-   the hook could not delete the clone — held by the PRs babysitter, shared,
-   not yet marked archived — and the sentence Brian read was "could not
-   release … before the delete". The record is what he is deleting; the
-   clone's fate never blocks it. */
 describe("deleting the archived record", () => {
 	test("takes the clone with it, local work included — a clone the ordinary reclaim would have kept is discarded, and the record settles", async () => {
 		const { lifecycle, discarded, roster, tend } = await standing(
@@ -242,8 +231,6 @@ describe("a New worker draft", () => {
 	});
 });
 
-/* The naming controller reads only what a conversation said. A transcript of
-   notes and thinking alone is never spoken, so the lane is left unnamed. */
 describe("the naming controller", () => {
 	test("leaves a conversation of only notes and thinking unnamed", async () => {
 		let entries: any[] = [{

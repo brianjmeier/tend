@@ -1,18 +1,3 @@
-/**
- * ⌘+ / ⌘− scale the whole window: more board in view or bigger cards,
- * without touching any column's own width. ⌘0 stands it back up.
- *
- * The scaling itself is the shell's: a narrow Rust command hands the factor
- * to the webview's own page zoom, which rescales CSS pixels whole — every
- * rect, pointer, and written length stays in one coordinate space, so no
- * drag or resize math has to know about it. The port is installed once by
- * the Tauri entry, the way the external-link door is. Without a shell — the
- * browser harness, a test — nothing is installed, nothing is intercepted,
- * and the browser's own ⌘+ already does exactly this.
- *
- * The factor is a drawing preference like a column width — it lives in the
- * board preferences document and never rides the wire.
- */
 import { useEffect } from "react"
 
 import {
@@ -27,7 +12,6 @@ export interface BoardZoomPort {
 
 let installed: BoardZoomPort | undefined
 
-/** Installs the shell's zoom, or clears it when called with nothing. */
 export const installBoardZoomPort = (port?: BoardZoomPort): void => {
   installed = port
 }
@@ -59,17 +43,14 @@ const apply = (factor: number): void => {
   })
 }
 
-/** The shell's ⌘ zoom keys, listened for while the component stands. */
 export const useBoardZoom = (): void => {
   useEffect(() => {
     if (installed === undefined) return
-    /* The scale this person left the last launch at. */
     const remembered = readBoardPreferences().zoom
     if (remembered !== undefined) apply(remembered)
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       if (event.defaultPrevented) return
-      /* The terminal owns these chords for its own font. */
       if (
         event.target instanceof HTMLElement &&
         event.target.closest(".terminal-panel, [data-terminal]") !== null

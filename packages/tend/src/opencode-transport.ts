@@ -1,82 +1,3 @@
-/**
- * OpenCode's transport (AG-01, the fourth program through SDK-03): every
- * word of the Agent Client Protocol Tend speaks to `opencode acp` or hears
- * from it, written down once, here, as a pure `ChildTransport`. ACP is
- * JSON-RPC, one object per line, over the child's stdio — the ndjson
- * framing the daemon already owns — so `encode` turns Tend's verbs into
- * JSON-RPC requests and `decode` folds the responses, the `session/update`
- * notifications and the requests the program raises into Tend's
- * `ConversationEvent`s.
- *
- * ACP's shapes are typed locally, on purpose: `@agentclientprotocol/sdk`
- * ships TypeScript for this wire, and importing it would let a vendor
- * upgrade reach into Tend's type graph. This adapter types what it sends
- * exactly and reads what arrives tolerantly; a notification it does not
- * know yields no events.
- *
- * Every frame read here is one recorded from opencode 1.18.31
- * (`opencode-transport.fixtures.ts`, tested in `opencode-transport.test.ts`)
- * — with one exception, named: `agent_thought_chunk`, which the binary's
- * ACP agent emits (its `acp/event.ts`) and the recordings' fake model never
- * produced. Nothing else is read on the strength of the protocol alone: a
- * notification 1.18.31 does not emit (`current_mode_update`,
- * `session_info_update`, `plan`) has no branch until a recording shows it.
- * The recordings settled these conventions:
- *
- * - **The session is the client's to open.** ACP begins with `initialize`
- *   and then `session/new` or `session/load`; the program takes no session
- *   on its argv. The probe's `describe` is that handshake, and it needs the
- *   program's last `resume` — a session id — which `encode` is handed. A
- *   `session/load` replays the whole conversation as `session/update`
- *   chunks before it answers, so a revive repaints the transcript from the
- *   program's own record; a load the program refuses (the session is gone
- *   from its database, or busy) refuses the revive in its words and keeps
- *   the recorded session, so a later revive can load it.
- *   So this probe WRITES: a first spawn's `session/new` creates a row in
- *   the program's own database before the child is trusted, and a spawn
- *   refused after the handshake leaves that row behind (design §9.59).
- *   The `probe` type keeps the verb read; what the program does to answer
- *   it is the program's.
- * - **Nothing is echoed and nothing is kept in a file.** The program never
- *   speaks a message whole and never repeats the person's words; it keeps
- *   its sessions in a SQLite database. So `decode` folds chunks into items
- *   on a memo that holds the ONE open item and emits it whole when the next
- *   message begins or the turn ends; the transport declares
- *   `liveHistory: "events"`, so the daemon keeps the fold's items as the
- *   record and puts the person's own prompt on the transcript itself; and
- *   there is no `transcript`, so a resting session reads empty until it is
- *   revived.
- * - **A request is proven, never assumed.** A `session/prompt` answers only
- *   when the whole turn — and every turn queued behind it — is over, and a
- *   `session/cancel` and a permission's answer are never acknowledged at
- *   all. So each is followed by one cheap read, `session/list` scoped to
- *   the working directory, carrying `<commandId>#ack:<verb>`: stdin is read
- *   in order, its answer proves the line before it was consumed, and that
- *   proof is all `decode` says of it (pi's convention, kept). The prompt's
- *   own answer is the turn's end.
- * - **Approvals ride the same pipe.** A tool the program's own permission
- *   rules mark `ask` is a `session/request_permission` request from the
- *   program, blocking the tool until answered. It becomes a Tend `request`
- *   of kind `permission` whose verdicts are the program's own options —
- *   *Allow once*, *Always allow*, *Reject* — and the desk's choice goes
- *   back as the JSON-RPC response. Tend never turns a rule off. When a
- *   turn is cancelled, the adapter answers every permission still pending
- *   as `cancelled`, as the protocol requires of a client, and says so —
- *   whichever of the cancel's proof and the turn's own answer arrives
- *   first (recorded: the proof; the fake, and a turn that ends on its own
- *   with an ask standing: the answer). Each ask is answered exactly once.
- * - **What Tend does not serve is refused, never ignored.** The program
- *   may ask its client to read or write a file (`fs/*`) or run a terminal
- *   (`terminal/*`); Tend declares neither capability, and such a request
- *   is answered at once with a JSON-RPC error through `decode`'s `reply`
- *   and printed as a note, so the program does its own reading and
- *   writing and is never parked in silence. Any other request — an
- *   elicitation, whose ACP shape 1.18.31 never raised — is the person's:
- *   a decline-only ask they answer, never a refusal of Tend's.
- * - **The memo weighs a turn, never a transcript.** It keeps the open item,
- *   the tool parts by call id, the pending permission ids, and the facts
- *   `describe` folds; a tool's output is kept to a bounded head.
- */
 
 import type {
   ChildTransport,
@@ -91,9 +12,6 @@ import type {
 } from "./index"
 import { isRecord, numberOf, speakably, stringOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
 
-// ---------------------------------------------------------------------------
-// Identity: the session id the program mints, spoken through `resume`.
-// ---------------------------------------------------------------------------
 
 export type OpencodeResume = { readonly sessionId: string }
 
@@ -102,27 +20,19 @@ const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/
 export const opencodeResumeOf = (resume: unknown): OpencodeResume | undefined =>
   isRecord(resume) && typeof resume.sessionId === "string" && SESSION_ID.test(resume.sessionId) ? { sessionId: resume.sessionId } : undefined
 
-// ---------------------------------------------------------------------------
-// What Tend says to OpenCode — exact JSON-RPC.
-// ---------------------------------------------------------------------------
 
 const MAX_ATTACHMENTS_PER_PROMPT = 8
 const MAX_IMAGES_PER_PROMPT = 4
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
-/** How much of a tool's output the memo keeps for the transcript's part. */
 export const TOOL_OUTPUT_HEAD_BYTES = 16 * 1024
 
 const RESERVED = Object.freeze({ model: "model", effort: "effort", permissionMode: "permissionMode", compact: "compact", fork: "fork" })
-/** The program's config option that Tend wears as the reserved `permissionMode`. */
 const MODE_OPTION = "mode"
 
-/** The request ids Tend mints: `<commandId>#<verb>`, so `decode` files an
- *  answer under the verb that asked. */
 type Verb = "init" | "init-load" | "new" | "load" | "turn" | "compact" | "set"
 type Ack = "turn" | "compact" | "answer" | "abort"
 
 const requestIdOf = (commandId: string, verb: Verb): string => `${commandId}#${verb}`
-/** The proof read's id names what it proves, and for an answer, which ask. */
 const ackIdOf = (commandId: string, ack: Ack, requestId?: string): string =>
   `${commandId}#ack:${ack}${requestId === undefined ? "" : `:${requestId}`}`
 
@@ -153,27 +63,18 @@ const rpc = (id: string, method: string, params: Record<string, unknown>): Recor
 const notification = (method: string, params: Record<string, unknown>): Record<string, unknown> =>
   ({ jsonrpc: "2.0", method, params })
 
-/** The cheap read that proves every line before it was consumed: the
- *  sessions of this working directory, answered at once even mid-turn. */
 const ack = (commandId: string, verb: Ack, requestId?: string): Record<string, unknown> =>
   rpc(ackIdOf(commandId, verb, requestId), "session/list", { cwd: "." })
 
-/** Tend declares no client capability: the program reads and writes its
- *  own files and runs its own commands, as it does in a terminal. */
 const INITIALIZE_PARAMS = Object.freeze({
   protocolVersion: 1,
   clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
   clientInfo: { name: "tend", version: "0.1.0" },
 })
 
-/** The handshake: `initialize`, then the session — loaded by the id the
- *  program last spoke, or new, in the working directory the daemon spawned
- *  the child in (`"."`, which the program resolves). */
 const handshake = (commandId: string, resume: unknown): readonly unknown[] => {
   const named = opencodeResumeOf(resume)
   return [
-    /* The initialize names what follows it, so the fold knows a replay is
-       about to be spoken and folds it silently. */
     rpc(requestIdOf(commandId, named === undefined ? "init" : "init-load"), "initialize", { ...INITIALIZE_PARAMS }),
     named === undefined
       ? rpc(requestIdOf(commandId, "new"), "session/new", { cwd: ".", mcpServers: [] })
@@ -188,8 +89,6 @@ const sessionIdOf = (resume: unknown): string => {
 
 type ContentBlock = Record<string, unknown>
 
-/** A prompt as one `session/prompt`: the words, images inlined as base64
- *  blocks, other files as resource links the program reads itself. */
 const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>, commandId: string, sessionId: string): readonly unknown[] => {
   const attachments = request.attachments ?? []
   if (attachments.length > MAX_ATTACHMENTS_PER_PROMPT) {
@@ -215,8 +114,6 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>,
   ]
 }
 
-/** What the ask's `detail` remembered of the program's request: the
- *  JSON-RPC id to answer on, and the options it offered. */
 type AskDetail = { readonly id: unknown; readonly options: readonly string[]; readonly unrenderable?: string }
 
 const askDetailOf = (detail: unknown): AskDetail => {
@@ -227,13 +124,10 @@ const askDetailOf = (detail: unknown): AskDetail => {
   return { id: detail.id, options, ...(typeof detail.unrenderable === "string" ? { unrenderable: detail.unrenderable } : {}) }
 }
 
-/** The desk's closed answer as the program's own outcome. */
 const encodeAnswer = (request: Extract<ConversationRequest, { kind: "respond" }>, commandId: string): readonly unknown[] => {
   const detail = askDetailOf(request.detail)
   const answer = request.answer
   if (detail.unrenderable !== undefined) {
-    /* A request Tend could not show: the person's decline, in the
-       program's own error shape, on its id. */
     if (answer.kind !== "cancelled" && !(answer.kind === "choice" && answer.value === "decline")) {
       return speakably("Tend cannot show this request; decline it.")
     }
@@ -265,8 +159,6 @@ const encode: ChildTransport["encode"] = (request, context) => {
     case "configure": {
       const setting = request.setting
       if (setting === RESERVED.compact) {
-        /* The program's own slash command, sent as the person would type
-           it; the turn's answer is the compaction's end. */
         return [
           rpc(requestIdOf(commandId, "compact"), "session/prompt", { sessionId: currentSessionIdOf(context), prompt: [{ type: "text", text: "/compact" }] }),
           ack(commandId, "compact"),
@@ -280,12 +172,8 @@ const encode: ChildTransport["encode"] = (request, context) => {
       return [rpc(requestIdOf(commandId, "set"), "session/set_config_option", { sessionId: currentSessionIdOf(context), configId, value })]
     }
     case "describe":
-      /* The facts arrive on their own — `config_option_update`,
-         `available_commands_update`, `usage_update` — and the session's
-         opening answered them whole; there is nothing to ask again. */
       return []
     case "history":
-      /* No read: the transcript is the fold's own items (`liveHistory: "events"`). */
       return []
     case "probe":
       return request.probe.kind === "describe"
@@ -294,9 +182,6 @@ const encode: ChildTransport["encode"] = (request, context) => {
   }
 }
 
-// ---------------------------------------------------------------------------
-// What OpenCode says back — read tolerantly, folded through the memo.
-// ---------------------------------------------------------------------------
 
 
 type ConfigOption = {
@@ -307,7 +192,6 @@ type ConfigOption = {
   readonly options: readonly { readonly value: string; readonly label: string; readonly description?: string }[]
 }
 
-/** The one open item: the message the program is speaking now. */
 type OpenItem = {
   readonly role: "user" | "agent"
   readonly messageId?: string
@@ -317,17 +201,10 @@ type OpenItem = {
 export type OpencodeMemo = {
   readonly status: "idle" | "running"
   readonly busy?: string
-  /** Inside a `session/load` replay: items fold without painting. */
   readonly loading: boolean
   readonly open?: OpenItem
-  /** Tool parts of the open item, by call id: their index. */
   readonly tools: Readonly<Record<string, number>>
-  /** Permission requests pending, by the id Tend answers on (as a string). */
   readonly asks: Readonly<Record<string, unknown>>
-  /** Turns whose two answers — the proof read's and the turn's own — have
-   *  arrived out of order: a turn short enough to end before the program
-   *  read the line after it. Whichever answer comes second finds the
-   *  command id here and leaves the status where the first put it. */
   readonly crossed: readonly string[]
   readonly facts: {
     readonly version?: string
@@ -350,8 +227,6 @@ export const OPENCODE_MEMO0: OpencodeMemo = Object.freeze({
 const memoOf = (memo: unknown): OpencodeMemo =>
   isRecord(memo) && isRecord(memo.facts) && isRecord(memo.tools) && isRecord(memo.asks) && Array.isArray(memo.crossed) ? (memo as OpencodeMemo) : OPENCODE_MEMO0
 
-/** The session the next request must name: the one the fold learned from
- *  the program's own answer, else the record's launch resume. */
 const currentSessionIdOf = (context: { readonly memo?: unknown; readonly resume?: unknown }): string =>
   memoOf(context.memo).facts.sessionId ?? sessionIdOf(context.resume)
 
@@ -378,8 +253,6 @@ const descriptionOf = (memo: OpencodeMemo): Partial<ProgramDescription> => {
   const { facts } = memo
   const settings: ProgramSetting[] = []
   for (const option of facts.configOptions ?? []) {
-    /* The program's model and its mode wear Tend's reserved names; every
-       other option is the program's own, under its own id. */
     const id = option.id === RESERVED.model ? RESERVED.model : option.id === MODE_OPTION ? RESERVED.permissionMode : option.id
     const worn = id === RESERVED.model || id === RESERVED.permissionMode
     const label = id === RESERVED.permissionMode ? "Mode" : option.name
@@ -433,7 +306,6 @@ const commandsOf = (value: unknown): OpencodeMemo["facts"]["commands"] | undefin
   })
 }
 
-/** The text of an ACP content block, or of a list of tool content. */
 const textOf = (content: unknown): string => {
   if (typeof content === "string") return content
   if (isRecord(content)) {
@@ -458,8 +330,6 @@ const cursorOf = (open: OpenItem): { cursor?: string } => {
   return tool === undefined ? {} : { cursor: tool.callId }
 }
 
-/** The open item, spoken whole and forgotten. Nothing to say for an item
- *  with no parts. */
 const closeOpen = (memo: OpencodeMemo, as: "agent" | "note" = "agent"): Fold => {
   const open = memo.open
   const next: OpencodeMemo = { ...memo, open: undefined, tools: {} }
@@ -470,19 +340,13 @@ const closeOpen = (memo: OpencodeMemo, as: "agent" | "note" = "agent"): Fold => 
   return { events: [{ kind: "item", item, ...cursorOf(open) }], memo: next }
 }
 
-/** Paint on the open item, unless a replay is folding silently. */
 type Paint = Extract<ConversationEvent, { kind: "delta" }>["delta"]
 type PaintOf = Paint extends infer Delta ? (Delta extends { part: number } ? Omit<Delta, "part"> : never) : never
-/** Paint on the open item — unless a replay is folding silently, or a
- *  compaction is speaking its summary, which lands whole as a note. */
 const paint = (memo: OpencodeMemo, part: number, delta: PaintOf): ConversationEvent[] =>
   memo.loading || memo.busy !== undefined ? [] : [{ kind: "delta", delta: { ...delta, part } as Paint }]
 
-/** A chunk of words: the open item's last text part of that kind grows, or
- *  a new part opens — in a new item when the message id moved. */
 const foldChunk = (memo: OpencodeMemo, role: "user" | "agent", kind: "text" | "thinking", update: Record<string, unknown>): Fold => {
   const content = isRecord(update.content) ? update.content : undefined
-  /* An image the person attached, replayed: one image part, no words. */
   if (content?.type === "image") {
     const messageId = stringOf(update.messageId)
     const closed = memo.open !== undefined && memo.open.role === role && (messageId === undefined || memo.open.messageId === messageId) ? nothing(memo) : closeOpen(memo)
@@ -529,8 +393,6 @@ const toolDetailOf = (update: Record<string, unknown>, previous: unknown): Recor
   ...(Array.isArray(update.locations) ? { locations: update.locations } : {}),
 })
 
-/** A tool call: a tool part on the open agent item (opened if the program
- *  is between messages). Its updates replace the part; its end closes it. */
 const foldTool = (memo: OpencodeMemo, update: Record<string, unknown>, fresh: boolean): Fold => {
   const callId = stringOf(update.toolCallId)
   if (callId === undefined) return nothing(memo)
@@ -610,13 +472,10 @@ const decodeUpdate = (memo: OpencodeMemo, update: Record<string, unknown>): Fold
       return { events: [{ kind: "described", program: descriptionOf(next) }], memo: next }
     }
     default:
-      /* 1.18.31 emits nothing else; a notification a later build adds
-         (a mode change, a title, a plan) yields no events until recorded. */
       return nothing(memo)
   }
 }
 
-/** One line about the tool for the card: its command, else its title. */
 const summaryOf = (toolCall: Record<string, unknown>): string => {
   const input = isRecord(toolCall.rawInput) ? toolCall.rawInput : {}
   return stringOf(input.command) ?? stringOf(toolCall.title) ?? stringOf(input.filePath) ?? stringOf(input.filepath) ?? "a tool"
@@ -637,21 +496,12 @@ const askOf = (id: string | number, params: Record<string, unknown>): Conversati
   }
 }
 
-/** The program's own error shape for a request Tend does not serve. */
 const refusal = (id: unknown, message: string): Record<string, unknown> =>
   ({ jsonrpc: "2.0", id, error: { code: -32601, message } })
 
 const note = (text: string, detail?: unknown, kind: "system" | "aborted" | "compaction" | "error" = "system"): ConversationEvent =>
   ({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: kind }], ...(detail === undefined ? {} : { detail }) } })
 
-/** A request the program raised. A permission is a Tend ask. A file the
- *  client would read or write or a terminal it would run (`fs/*`,
- *  `terminal/*`) is a capability Tend never declared: refused at once in
- *  the program's own error shape and printed, so nothing the program waits
- *  on is waited on in silence. Anything else — an elicitation (1.18.31
- *  raises none over ACP, so its shape is unrecorded), a method a later
- *  build adds — may be a question for the person, so it is theirs: a
- *  decline-only ask, never a refusal of Tend's (C7). */
 const decodeRequest = (memo: OpencodeMemo, frame: Record<string, unknown>): Fold => {
   const id = frame.id
   const method = stringOf(frame.method) ?? "unknown"
@@ -680,10 +530,6 @@ const decodeRequest = (memo: OpencodeMemo, frame: Record<string, unknown>): Fold
   } }], memo }
 }
 
-/** Every permission still pending is over: answered `cancelled` on the
- *  wire, as the protocol requires of a client, and said so. The program
- *  waits on each of these, so none is ever left in silence — and each is
- *  answered once, because the memo forgets it here. */
 const cancelAsks = (memo: OpencodeMemo): Fold => {
   const pending = Object.entries(memo.asks)
   if (pending.length === 0) return nothing(memo)
@@ -694,14 +540,10 @@ const cancelAsks = (memo: OpencodeMemo): Fold => {
   }
 }
 
-/** The turn's end: the open item spoken whole, the status idle, a settle,
- *  and any ask still standing answered cancelled. */
 const endTurn = (memo: OpencodeMemo, commandId: string, frame: Record<string, unknown>, compaction: boolean): Fold => {
   const events: ConversationEvent[] = []
   const closed = closeOpen(memo, compaction ? "note" : "agent")
   events.push(...closed.events)
-  /* The proof read either came first (its mark is cleared) or is still to
-     come (marked, so it leaves the status idle). */
   const crossed = memo.crossed.includes(commandId) ? memo.crossed.filter(candidate => candidate !== commandId) : [...memo.crossed, commandId]
   const next: OpencodeMemo = { ...closed.memo, status: "idle", busy: undefined, crossed }
   const result = isRecord(frame.result) ? frame.result : undefined
@@ -735,12 +577,6 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
     case "load": {
       if (error !== undefined) {
         if (parsed.verb === "load") {
-          /* The program could not open the session — gone from its
-             database, or only busy (another opencode holding it). Either
-             way the revive is refused in the program's words and the
-             recorded session kept: a new session here would lose the
-             history and the model's context without the person choosing
-             it, and a retry could have loaded it. */
           return {
             events: [{ kind: "refused", commandId, message: `OpenCode could not load its session (${message}); the conversation was not revived and its session is kept for the next try.` }],
             memo: { ...closeOpen({ ...memo, loading: false }).memo },
@@ -780,12 +616,9 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
       return { events: [...(configOptions === undefined ? [] : [{ kind: "described" as const, program: descriptionOf(next) }]), { kind: "accepted", commandId }], memo: next }
     }
     case "ack": {
-      /* Any answer, even an error, proves the line before it was consumed. */
       const events: ConversationEvent[] = [{ kind: "accepted", commandId }]
       let next = memo
       if ((parsed.ack === "turn" || parsed.ack === "compact") && next.crossed.includes(commandId)) {
-        /* The turn already ended before the program read the proof: the
-           status is where its end put it. */
         next = { ...next, crossed: next.crossed.filter(candidate => candidate !== commandId) }
       } else if (parsed.ack === "turn" || parsed.ack === "compact") {
         next = { ...next, crossed: [...next.crossed, commandId] }
@@ -799,8 +632,6 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
       } else if (parsed.ack === "answer" && parsed.requestId !== undefined) {
         next = { ...next, asks: withoutKey(next.asks, parsed.requestId) }
       } else if (parsed.ack === "abort") {
-        /* The cancel is consumed: whatever still stands is answered
-           cancelled now — nothing, when the turn's own end came first. */
         const cancelled = cancelAsks(next)
         return { events: [...events, ...cancelled.events], memo: cancelled.memo, ...(cancelled.reply === undefined ? {} : { reply: cancelled.reply }) }
       }
@@ -814,13 +645,10 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
   if (!isRecord(frame) || frame.jsonrpc !== "2.0") return nothing(memo)
   if (typeof frame.method === "string") {
     if (frame.id === undefined || frame.id === null) {
-      /* A notification. */
       if (frame.method !== "session/update") return nothing(memo)
       const params = isRecord(frame.params) ? frame.params : {}
       const update = isRecord(params.update) ? params.update : undefined
       if (update === undefined) return nothing(memo)
-      /* A loaded session names itself on every update, never in the
-         load's answer. */
       const sessionId = stringOf(params.sessionId)
       const named = memo.facts.sessionId === undefined && sessionId !== undefined ? { ...memo, facts: { ...memo.facts, sessionId } } : memo
       return decodeUpdate(named, update)
@@ -832,15 +660,12 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
   return decodeResponse(memo, frame, parsed)
 }
 
-// ---------------------------------------------------------------------------
 
 /** OpenCode's transport, whole. Pure: the same frame and memo always
  *  answer the same events, memo and reply; no clock is read. */
 export const opencodeTransport = (): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  /* No delivery modes: a message sent mid-turn is queued by the program
-     itself and runs when the turn ends. */
   modes: [],
   probe: [{ kind: "describe" as const }] as const,
   memo0: OPENCODE_MEMO0,

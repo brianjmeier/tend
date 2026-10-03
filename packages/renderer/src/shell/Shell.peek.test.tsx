@@ -1,9 +1,3 @@
-/**
- * The rail, peeking (⌘B), and the pointer that leaves: a hand out the
- * window's own edge fires no further moves, and a blur takes it clean
- * away — so either one puts an open column back at once, with the rail
- * still standing and the stage never shifting for the loss.
- */
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
@@ -71,21 +65,17 @@ const leftAs = (workspace: unknown) => {
   reloadBoardPreferences()
 }
 
-/** The app on a clock the test steps (kit clock.ts): the peek's dwell
- *  and grace run on it. */
 const mount = () => {
   leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
   const { view, advance } = renderOnClock(<TendApp client={createFakeTendClient(world())} />)
   return { view, rest: advance }
 }
 
-/** Fold to the rail and rest a pointer there until the column is out. */
 const peekedRail = (): RenderResult => {
   const { view, rest } = mount()
   fireEvent.keyDown(window, { key: "b", metaKey: true })
   expect(readBoardPreferences().railFolded).toBe(true)
   fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 2 })
-  /* The column comes out once the pointer has dwelt, not before. */
   rest(PEEK_DWELL_MS - 1)
   expect(view.container.querySelector("[data-peek]")).toBeNull()
   rest(1)

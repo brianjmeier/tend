@@ -2,42 +2,13 @@ import { expectKeys, type Refuse } from "../../protocol/src/decode"
 import { isIsoStamp } from "../../protocol/src/wire-vocabulary"
 import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./board-comments"
 
-/**
- * Boards: the geometry a conversation's whiteboard holds, and the one
- * decoder every reader of it shares.
- *
- * A board is shapes at positions — rect, ellipse, text, arrow, freehand
- * path, file card, Mermaid diagram — and nothing else. Tend renders the geometry and
- * never reads what it means: a rectangle is a rectangle, whatever the text
- * inside it says. The one crossing into the rest of Tend is `link`: a shape
- * may name a session, and a renderer may paint that session's live facts
- * inside the geometry the author drew. Nothing here acts on a link; it is a
- * reference by id. A file card is the same kind of crossing: it names
- * where a file range came from and the bytes the daemon retains for it, by
- * reference — the board stores the provenance and reads none of it, and
- * the bytes never ride on a board. A Mermaid diagram is a content format
- * in the same way: the board keeps its source as bounded text, exactly as
- * given, and never parses it — only a screen's renderer draws it.
- *
- * This module is pure and shared three ways — the state document's boot
- * decoder, the daemon-to-daemon channel client, and the renderer's stream
- * decoder all read the same shape through `decodeBoards`. Like
- * wire-vocabulary it decides nothing about what happens on refusal: the
- * caller hands in its own `refuse`, so a corrupt document stops the boot
- * while a corrupt stream frame is merely dropped.
- */
 
 export type BoardPoint = { x: number; y: number }
 
-/** A shape's end of an arrow: a free point, or another shape's id. */
 export type BoardAnchor = BoardPoint | string
 
-/** The one binding: which session, if any, this shape stands for. */
 export type BoardLink = { session: string }
 
-/** A shape's colour, by NAME — never a hex. The renderer resolves each name
- *  per appearance (ink is the page's ink in light and in dark alike), so a
- *  board drawn under one theme reads under the other. Absent is ink. */
 export const BOARD_COLORS = Object.freeze([
   "ink",
   "accent",
@@ -48,38 +19,21 @@ export const BOARD_COLORS = Object.freeze([
 ] as const)
 export type BoardColor = (typeof BOARD_COLORS)[number]
 
-/** A text shape's size: 12 / 16 / 24 board px. Absent is "s" — exactly the
- *  one size every board had before sizes existed, so nothing moves. */
 export const BOARD_TEXT_SIZES = Object.freeze(["s", "m", "l"] as const)
 export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number]
 
-/** A rect's corners: the rounded box boards have always drawn, or square,
- *  so boxes that share edges read as one grid. */
 export const BOARD_CORNERS = Object.freeze(["round", "square"] as const)
 export type BoardCorners = (typeof BOARD_CORNERS)[number]
 
-/** A rect's fill: none, as boards have always drawn, or a wash of its own
- *  colour behind its words, its outline left in ink so washed boxes that
- *  share edges keep one grid. */
 export const BOARD_FILLS = Object.freeze(["none", "wash"] as const)
 export type BoardFill = (typeof BOARD_FILLS)[number]
 
-/** Who routes an arrow: the daemon, or the hand that drew it. */
 export const BOARD_ARROW_ROUTES = Object.freeze(["auto", "hand"] as const)
 export type BoardArrowRoute = (typeof BOARD_ARROW_ROUTES)[number]
 
-/** What an arrow or a line wears at an end (BD-58): nothing, the open
- *  arrow boards have always drawn, a hollow triangle, a hollow diamond or
- *  a filled one. Absent keeps today's drawing: an arrow's `to` end wears
- *  the open arrow, every other end nothing. */
 export const BOARD_LINE_HEADS = Object.freeze(["none", "arrow", "triangle", "diamond", "filled-diamond"] as const)
 export type BoardLineHead = (typeof BOARD_LINE_HEADS)[number]
 
-/** The head an absent `toHead` means, per kind: an arrow points, a line does not. */
-/** Each drawn head's size at the default stroke, in board px: how far it
- *  reaches back from its tip and how far each wing stands off the shaft.
- *  The open arrow is exactly the head boards drew before ends existed
- *  (BD-58); `board-line-ends.ts` draws from these. */
 export const BOARD_HEAD_SIZE: Readonly<Record<Exclude<BoardLineHead, "none">, { readonly length: number; readonly wing: number }>> = Object.freeze({
   arrow: { length: 9, wing: 4 },
   triangle: { length: 12, wing: 5 },
@@ -92,38 +46,25 @@ export const BOARD_LINE_HEAD_DEFAULT: Readonly<Record<"arrow" | "line", BoardLin
   line: "none",
 })
 
-/** The ends and the stroke an arrow or a line may carry beyond its anchors. */
 export type BoardLineEnds = {
-  /** The head at `from`; absent is none. */
   fromHead?: BoardLineHead
-  /** The head at `to`; absent is the kind's own default. */
   toHead?: BoardLineHead
-  /** A dashed stroke; absent is solid. Only ever `true` on the wire — a
-   *  `set` to `false` removes the field rather than storing it. */
   dash?: true
-  /** Place this line's text beside its stroke when there is room; absent
-   *  keeps the ordinary label placement. */
   labelBeside?: true
 }
 
-/** Where a file card points: a machine, a root on it, and a path under that
- *  root. Three names the board keeps and never interprets. */
 export type BoardFileSource = {
   machine: string
   root: string
   path: string
 }
 
-/** The lines a card points at: 1-based, inclusive, `from` never after `to`. */
 export type BoardFileRange = { from: number; to: number }
 
-/** `group`: shapes sharing one id move, duplicate and delete together.
- *  Flat, unnamed and meaningless to Tend; absent is ungrouped. */
 type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor; group?: string }
 
 export type BoardShape =
   | (ShapeBase & {
-      /** A scriptless HTML document rendered inside this board rectangle. */
       kind: "html"
       x: number
       y: number
@@ -138,11 +79,7 @@ export type BoardShape =
       w: number
       h: number
       text?: string
-      /** Square corners; absent is the rounded box boards have always drawn.
-       *  A `set` back to "round" removes the field rather than storing it. */
       corners?: BoardCorners
-      /** A wash of the colour; absent is no fill. A `set` back to "none"
-       *  removes the field rather than storing it. */
       fill?: BoardFill
     })
   | (ShapeBase & {
@@ -158,7 +95,6 @@ export type BoardShape =
       x: number
       y: number
       text: string
-      /** Wrapping width in board pixels; absent keeps the default width. */
       wrapWidth?: number
       size?: BoardTextSize
       bold?: boolean
@@ -167,17 +103,11 @@ export type BoardShape =
       kind: "arrow"
       from: BoardAnchor
       to: BoardAnchor
-      /** Intermediate board points: absent is the original straight arrow. */
       points?: BoardPoint[]
-      /** Whose route the points are. "auto" hands them to the daemon, which
-       *  recomputes them around the other shapes on every patch that moves
-       *  anything; "hand" (and absent, which every board drawn before routing
-       *  existed means) says the points are the author's own. */
       route?: BoardArrowRoute
       text?: string
     } & BoardLineEnds)
   | (ShapeBase & {
-      /** A line is an arrow without a head — until its ends are given one. */
       kind: "line"
       from: BoardAnchor
       to: BoardAnchor
@@ -186,38 +116,19 @@ export type BoardShape =
   | (ShapeBase & {
       kind: "path"
       points: BoardPoint[]
-      /** The stroke's weight — a pen's pressure, one number per path.
-       *  Absent is BOARD_PATH_WIDTH_DEFAULT; a mouse never writes one. */
       width?: number
     })
   | (ShapeBase & {
-      /** A file named as a card (DK-04). ONE element, not two: a card points
-       *  at a file, and with a `range` it points at some lines of it. An
-       *  agent that means "this file" and one that means "these lines" reach
-       *  for the same shape and add a field, rather than choosing between
-       *  two spellings of one idea.
-       *
-       *  A card carries no bytes — that is what keeps a board snapshot a
-       *  drawing — and it never stands for a session, so `link` is refused. */
       kind: "file"
       x: number
       y: number
       w: number
       h: number
       source: BoardFileSource
-      /** The lines it points at; absent means the whole file. */
       range?: BoardFileRange
-      /** The sha256 of the file's bytes when those lines were read. A FACT
-       *  TO COMPARE, never an address to fetch: it says whether the lines
-       *  still read as they did, and there is nowhere to look it up. Only
-       *  meaningful beside a range, so it is refused without one. */
       revision?: string
     })
   | (ShapeBase & {
-      /** A Mermaid diagram (BD-53): its source, kept byte for byte, drawn
-       *  by Mermaid on the person's screen inside this box. The board never
-       *  reads the source; the agent's image shows a labelled placeholder.
-       *  No colour — Mermaid draws its own. */
       kind: "mermaid"
       color?: never
       x: number
@@ -229,21 +140,13 @@ export type BoardShape =
 
 export type BoardShapeKind = BoardShape["kind"]
 
-/** How long any one name on a file card may be — a machine, a root, a
- *  path, a revision, a reference. A name, never the bytes. */
 export const BOARD_MAX_CARD_CHARS = 512
 
-/** How long a diagram's source may be: Mermaid's own `maxTextSize`. */
 export const BOARD_MAX_MERMAID_CHARS = 50_000
 
-/** A freehand path's stroke when it names none, and the widest a pen
- *  can press — the renderer's unit, the same on every screen. */
 export const BOARD_PATH_WIDTH_DEFAULT = 1.25
 export const BOARD_PATH_WIDTH_MAX = 8
 
-/** Round a sampled route while retaining its exact endpoints. Two
- *  corner-cutting passes are enough to read as a curve at board scale;
- *  the shared path bound keeps the result safe to persist. */
 export const smoothBoardPoints = (points: readonly BoardPoint[]): BoardPoint[] => {
   if (points.length < 3) return [...points]
   let rounded = [...points]
@@ -265,12 +168,8 @@ export const smoothBoardPoints = (points: readonly BoardPoint[]): BoardPoint[] =
   return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => rounded[Math.round(index * step)]!)
 }
 
-/** How wide a routed arrow's corner arc is. A right angle at board scale
- *  reads as a bend, not a kink, once the corner is rounded this far. */
 export const BOARD_ROUTE_CORNER_PX = 12
 
-/** How many points sample each rounded corner. Four is enough to read as an
- *  arc and cheap enough that a long route stays well inside the path bound. */
 const ROUTE_CORNER_SAMPLES = 4
 
 const pathWithin = (points: BoardPoint[]): BoardPoint[] => {
@@ -279,18 +178,9 @@ const pathWithin = (points: BoardPoint[]): BoardPoint[] => {
   return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => points[Math.round(index * step)]!)
 }
 
-/** Round a polyline's interior corners without ever leaving the corridor the
- *  polyline runs in: each corner becomes a short arc whose radius is clamped
- *  to half of the shorter adjacent segment, so the curve stays inside the two
- *  legs it joins. (Chaikin smoothing cuts a quarter off every segment and
- *  would swing a route back into the box it was found around — which is why
- *  `smoothBoardPoints` is for hand-drawn curves and this is for routes.)
- *  The endpoints come back exact. */
 export const roundCorners = (
   points: readonly BoardPoint[],
   radius = BOARD_ROUTE_CORNER_PX,
-  /** How much of the first and the last leg stays straight: a head worn
-   *  there (BD-58) stands on a straight leg, never across a bend. */
   straight: { readonly start: number; readonly end: number } = { start: 0, end: 0 },
 ): BoardPoint[] => {
   if (points.length < 3) return [...points]
@@ -330,14 +220,6 @@ export const roundCorners = (
   return pathWithin(rounded)
 }
 
-/** THE polyline an arrow or a line is drawn, hit-tested and measured along —
- *  the canvas, the image and the pen all ask this one function, so what the
- *  eye sees is what the finger grabs.
- *
- *  A line, or an arrow with no points, runs straight. An arrow the daemon
- *  routed (`route: "auto"`) runs orthogonally with rounded corners. An
- *  arrow whose points are the author's own runs as the smooth curve boards
- *  have always drawn. */
 export const renderedArrowRoute = (
   shape: Extract<BoardShape, { kind: "arrow" | "line" }>,
   from: BoardPoint,
@@ -347,14 +229,11 @@ export const renderedArrowRoute = (
   if (points === undefined || points.length === 0) return [from, to]
   const whole = [from, ...points, to]
   if (!(shape.kind === "arrow" && shape.route === "auto")) return smoothBoardPoints(whole)
-  /* A head that is not today's drawing keeps its length of the leg it
-     stands on straight; today's arrows round exactly as before. */
   const reach = (head: BoardLineHead | undefined, today: BoardLineHead): number =>
     head === undefined || head === today || head === "none" ? 0 : BOARD_HEAD_SIZE[head].length
   return roundCorners(whole, BOARD_ROUTE_CORNER_PX, { start: reach(shape.fromHead, "none"), end: reach(shape.toHead, "arrow") })
 }
 
-/** A polyline's length. */
 export const routeLength = (route: readonly BoardPoint[]): number => {
   let total = 0
   for (let index = 1; index < route.length; index += 1) {
@@ -363,10 +242,6 @@ export const routeLength = (route: readonly BoardPoint[]): number => {
   return total
 }
 
-/** The point half-way ALONG a polyline — where an arrow's label sits. By
- *  length, not by index: a straight arrow is two points and its label
- *  belongs between them, not on its head; a routed one puts the label on
- *  its middle leg. */
 export const routeMidpoint = (route: readonly BoardPoint[]): BoardPoint => {
   if (route.length === 0) return { x: 0, y: 0 }
   if (route.length === 1) return { x: route[0]!.x, y: route[0]!.y }
@@ -385,12 +260,9 @@ export const routeMidpoint = (route: readonly BoardPoint[]): BoardPoint => {
   return { x: last.x, y: last.y }
 }
 
-/* ————— segments against segments and boxes ————— */
 
 const SEGMENT_EPS = 1e-6
 
-/** Does the open segment pass through the rect's interior? Liang–Barsky, so
- *  a segment that merely grazes an edge is not a crossing. */
 export const segmentEntersRect = (a: BoardPoint, b: BoardPoint, rect: { x0: number; y0: number; x1: number; y1: number }): boolean => {
   let near = 0
   let far = 1
@@ -407,8 +279,6 @@ export const segmentEntersRect = (a: BoardPoint, b: BoardPoint, rect: { x0: numb
   return far - near > SEGMENT_EPS
 }
 
-/** Do two segments cross properly: each one's ends strictly either side of
- *  the other? Touching or collinear is not a crossing. */
 export const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): boolean => {
   const side = (p: BoardPoint, q: BoardPoint, r: BoardPoint): number =>
     (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
@@ -422,7 +292,6 @@ export const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: Bo
   )
 }
 
-/* ————— where an arrow's ends are painted ————— */
 
 export type BoardLineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
 export type BoardArrowEnds = { from: BoardPoint; to: BoardPoint }
@@ -453,7 +322,6 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
       return { center: centroid(shape.points) }
     case "arrow":
     case "line": {
-      /* A line at a line: its midpoint, one hop only. */
       const from = pointOf(shape.from, byId, shape.id)
       const to = pointOf(shape.to, byId, shape.id)
       if (from === undefined || to === undefined) return undefined
@@ -469,8 +337,6 @@ const pointOf = (anchor: BoardAnchor, byId: ReadonlyMap<string, BoardShape>, sel
   return shape === undefined ? undefined : placeOf(shape, byId)?.center
 }
 
-/** Where the segment from a place's centre toward `toward` leaves it: the
- *  rect's side, the ellipse's rim, the diamond's facet. */
 const edgeToward = (place: Place, toward: BoardPoint): BoardPoint => {
   const { center, box } = place
   if (box === undefined || box.w <= 0 || box.h <= 0) return center
@@ -493,8 +359,6 @@ const edgeToward = (place: Place, toward: BoardPoint): BoardPoint => {
   return { x: center.x + dx * t, y: center.y + dy * t }
 }
 
-/** A line's two ends where the canvas paints them, or nothing when an end
- *  names a shape the board no longer holds. */
 export const boardArrowEnds = (shape: BoardLineShape, byId: ReadonlyMap<string, BoardShape>): BoardArrowEnds | undefined => {
   const resolve = (anchor: BoardAnchor): Place | undefined => {
     if (typeof anchor !== "string") return { center: anchor }
@@ -509,7 +373,6 @@ export const boardArrowEnds = (shape: BoardLineShape, byId: ReadonlyMap<string, 
   return { from: edgeToward(from, route[0] ?? to.center), to: edgeToward(to, route.at(-1) ?? from.center) }
 }
 
-/** The painted route: clipped ends, then the arrow's own waypoints. */
 export const boardArrowRoute = (shape: BoardLineShape, byId: ReadonlyMap<string, BoardShape>): BoardPoint[] | undefined => {
   const ends = boardArrowEnds(shape, byId)
   return ends === undefined ? undefined : renderedArrowRoute(shape, ends.from, ends.to)
@@ -528,57 +391,34 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
   "mermaid",
 ] as const)
 
-/** The kinds that are a box: the same four numbers, drawn differently. */
 export const isBoxKind = (kind: string): kind is "rect" | "ellipse" | "diamond" =>
   kind === "rect" || kind === "ellipse" || kind === "diamond"
-/** The kinds with a frame the hand and a session link treat as a box:
- *  the three boxes and a Mermaid diagram (BD-53), whose box is its room. */
 export const isFramedKind = (kind: string): kind is "rect" | "ellipse" | "diamond" | "mermaid" =>
   isBoxKind(kind) || kind === "mermaid"
-/** The shapes whose geometry is their frame, including HTML pages. */
 export const isBoundedShape = (shape: BoardShape): shape is Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }> =>
   isFramedKind(shape.kind) || shape.kind === "file" || shape.kind === "html"
-/** The kinds that run between two anchors. */
 export const isLineKind = (kind: string): kind is "arrow" | "line" =>
   kind === "arrow" || kind === "line"
 
 export type BoardRecord = {
-  /** Plain text the author gave the board; absent is unnamed. */
   name?: string
-  /** Bumped once per accepted patch, never per op. */
   revision: number
   shapes: BoardShape[]
-  /** The shared focus: what either hand has picked out. Absent is none. */
   selection?: string[]
-  /** Whose hand picked it: the user's, or the session's whose credential
-   *  sent the select. Present exactly when `selection` is. */
   selectedBy?: BoardSelector
-  /** What the person said about the drawing (board-comments.ts), oldest
-   *  first. Absent is none. Never counted in `revision`. */
   comments?: BoardComment[]
 }
 
-/** The hand behind a selection. Station code selects as the user. */
-/** Whose hand: the user's, a conversation's, or a station's — the same
- *  three owners a board can have. */
 export type BoardSelector = "user" | { session: string } | { station: string }
 
 export type BoardsRecord = Record<string, BoardRecord>
 
-/** A board the person closed, and when. A conversation keeps the newest
- *  BOARDS_MAX_CLOSED_PER_SESSION by `closedAt`, never by id. */
 export type ClosedBoardRecord = { board: BoardRecord; closedAt: string }
 
 export type ClosedBoardsRecord = Record<string, ClosedBoardRecord>
 
-/* The bounds. A board is a drawing someone reads, not a log: over any of
-   these the patch refuses speakably rather than dropping a stroke. */
 export const BOARDS_MAX_PER_SESSION = 8
-/** A station's boards are keyed by what the station draws about (a workspace
- *  may keep a notes board), so the shelf is wider than a conversation's. */
 export const BOARDS_MAX_PER_STATION = 64
-/** A conversation keeps its most recently closed boards for restore; closing
- *  one more forgets the oldest. */
 export const BOARDS_MAX_CLOSED_PER_SESSION = 8
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
@@ -719,17 +559,8 @@ const decodeFileRange = (
 }
 
 const LINE_END_KEYS = ["fromHead", "toHead", "dash", "labelBeside"] as const
-/** The optional keys every ShapeBase carries. */
 const BASE_OPTIONAL_KEYS = ["link", "color", "group"] as const
 
-/** A `set`'s fields merged onto the standing shape, ready for the decoder —
- *  with an end set back to its default REMOVED rather than stored (BD-58):
- *  `fromHead: "none"`, `toHead` at the kind's own default, `dash: false`.
- *  Absent is the one spelling of today's drawing, so a shape whose ends were
- *  changed and changed back reads exactly as it did before. `group: null`
- *  ungroups the same way, and `corners: "round"` and `fill: "none"` (or a
- *  kind that is no longer a rect) drop square corners and the wash. Every
- *  other field merges as it always has. */
 export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...standing, ...fields }
   if (merged.group === null) delete merged.group
@@ -743,8 +574,6 @@ export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<s
   return merged
 }
 
-/** One shape, whole and exact for its kind. The geometry is checked for
- *  being numbers, never for making sense: a zero-width rect is a drawing. */
 export const decodeBoardShape = (
   value: unknown,
   where: string,
@@ -781,9 +610,6 @@ export const decodeBoardShape = (
           ),
         }
       : {}
-  /* The ends (BD-58): each head one of the five names, the dash only ever
-     `true` — `false` is refused, because absent is the one spelling of a
-     solid stroke and a `set` to false removes the field instead. */
   const lineEnds = (): BoardLineEnds => {
     if (Object.hasOwn(value, "dash") && value.dash !== true) {
       refuse(`${where}.dash must be true, or absent for a solid stroke`)
@@ -939,9 +765,6 @@ export const decodeBoardShape = (
         html: expectText(value.html, `${where}.html`, BOARD_MAX_HTML_CHARS, refuse) }
     }
     case "mermaid": {
-      /* The source is opaque, bounded text: kept exactly, never trimmed or
-         normalised, never parsed. A diagram is drawn inside its box, so the
-         box must have room — unlike a rect, a zero size is refused. */
       expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group"], where, refuse)
       const size = (field: "w" | "h"): number => {
         const n = expectFinite(value[field], `${where}.${field}`, refuse)
@@ -962,10 +785,6 @@ export const decodeBoardShape = (
       }
     }
     case "file": {
-      /* No `text` and no `link`: a card carries no bytes and is nobody's
-         session box. `revision` is refused without a `range` — it says
-         whether the LINES still read as they did, so it means nothing
-         beside a card that names a whole file. */
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h", "source"],
@@ -1049,10 +868,6 @@ export const decodeBoard = (
   return board
 }
 
-/** One owner's boards by id, at most `limit` of them — never fewer than its
- *  writer lets it hold, so a read never refuses what a write accepted. Absent
- *  upstream means none; here an empty object is refused so "no boards" has
- *  exactly one spelling. */
 export const decodeBoards = (
   value: unknown,
   where: string,
@@ -1154,8 +969,6 @@ export const cloneBoard = (board: BoardRecord): BoardRecord => ({
   ...(board.comments === undefined ? {} : { comments: board.comments.map(cloneBoardComment) }),
 })
 
-/* The document's values are the writer's own; every reader hands back a
-   copy so nothing a caller holds is the document. */
 export const cloneBoards = (boards: BoardsRecord): BoardsRecord =>
   Object.fromEntries(
     Object.entries(boards).map(([id, board]) => [id, cloneBoard(board)]),

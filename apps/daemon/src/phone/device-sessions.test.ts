@@ -17,11 +17,9 @@ import {
 } from "./device-sessions"
 import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 
-/** The door every proof below is made for, unless a test names another. */
 const HOME: LineAudience = { route: "home", fingerprint: "abcdefghijklmnopqrstuvwxyz234567" }
 const MACHINE_A: LineAudience = { route: "cdefghijklmnopqrstuvwxyzab", fingerprint: "bcdefghijklmnopqrstuvwxyz234567a" }
 
-/** A page's keypair and the proof it signs — what the phone does on https. */
 const deviceKey = async () => {
   const pair = await webcrypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
@@ -71,15 +69,12 @@ describe("device sessions", () => {
     const device = { id: "d2", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const nonce = ledger.nonce()
     const proof = await key.sign(nonce, "d2", clock)
-    /* A secret cannot open a key device, nor can the wrong device id. */
     expect(await ledger.open(device, { kind: "secret", secret: "x" }, HOME)).toEqual({ kind: "refused" })
     expect(await ledger.open({ ...device, id: "other" }, proof, HOME)).toEqual({ kind: "refused" })
-    /* That attempt spent the nonce: sign again on a fresh one. */
     const again = ledger.nonce()
     const opened = await ledger.open(device, await key.sign(again, "d2", clock), HOME)
     expect(opened.kind).toBe("opened")
     expect(await ledger.open(device, await key.sign(again, "d2", clock), HOME)).toEqual({ kind: "refused" })
-    /* A stale stamp, or a stale nonce, refuses. */
     const stale = ledger.nonce()
     expect(
       await ledger.open(device, await key.sign(stale, "d2", clock - PROOF_SKEW_MS - 1), HOME),
@@ -87,7 +82,6 @@ describe("device sessions", () => {
     const old = ledger.nonce()
     clock += NONCE_TTL_MS + 1
     expect(await ledger.open(device, await key.sign(old, "d2", clock), HOME)).toEqual({ kind: "refused" })
-    /* A signature by another key refuses. */
     const other = await deviceKey()
     const fresh = ledger.nonce()
     expect(await ledger.open(device, await other.sign(fresh, "d2", clock), HOME)).toEqual({ kind: "refused" })
@@ -101,12 +95,10 @@ describe("device sessions", () => {
       (await ledger.open(device, await key.sign(ledger.nonce(), device.id, 50_000, named), door)).kind
     expect(await offer(HOME, HOME)).toBe("opened")
     expect(await offer(MACHINE_A, MACHINE_A)).toBe("opened")
-    /* Another route, another seal, or either alone: refused. */
     expect(await offer(HOME, MACHINE_A)).toBe("refused")
     expect(await offer(MACHINE_A, HOME)).toBe("refused")
     expect(await offer({ route: HOME.route, fingerprint: MACHINE_A.fingerprint }, HOME)).toBe("refused")
     expect(await offer({ route: MACHINE_A.route, fingerprint: HOME.fingerprint }, HOME)).toBe("refused")
-    /* A door with no seal of its own opens no signed session at all. */
     expect(await offer(HOME, undefined)).toBe("refused")
   })
 
@@ -118,7 +110,6 @@ describe("device sessions", () => {
     const signedForA = await key.sign(nonce, device.id, 50_000, MACHINE_A)
     const relabelled = { ...signedForA, route: HOME.route, fingerprint: HOME.fingerprint }
     expect(await ledger.open(device, relabelled, HOME)).toEqual({ kind: "refused" })
-    /* A signature over the first version's message never verifies either. */
     const again = ledger.nonce()
     const v1 = { ...(await key.sign(again, device.id, 50_000)), signature: await key.signOver(`${again}.${device.id}.50000`) }
     expect(await ledger.open(device, v1, HOME)).toEqual({ kind: "refused" })
@@ -203,10 +194,8 @@ describe("device sessions", () => {
     const signed = { kind: "signature", version: 2, nonce: "n", ts: 5, route: HOME.route, fingerprint: HOME.fingerprint, signature: "AA" } as const
     expect(decodeSessionProof(signed)).toEqual(signed)
     expect(decodeSessionProof({ ...signed, route: MACHINE_A.route })).toEqual({ ...signed, route: MACHINE_A.route })
-    /* The first version named no audience: outdated, not malformed. */
     expect(decodeSessionProof({ kind: "signature", nonce: "n", ts: 5, signature: "AA" })).toEqual({ kind: "outdated" })
     expect(decodeSessionProof({ ...signed, version: 1 })).toEqual({ kind: "outdated" })
-    /* A version this gateway does not know, or an audience that is not one, is no proof. */
     expect(decodeSessionProof({ ...signed, version: 3 })).toBeUndefined()
     expect(decodeSessionProof({ ...signed, route: "Home" })).toBeUndefined()
     expect(decodeSessionProof({ ...signed, fingerprint: "short" })).toBeUndefined()

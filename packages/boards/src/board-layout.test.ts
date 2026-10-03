@@ -52,7 +52,6 @@ test("a long arrow label clears the boxes at both ends of a narrow gap", () => {
   ]
   const label = boardArrowLabel({ id: "arrow", kind: "arrow", from: "supervisor", to: "runner", text: "spawns per message" }, { x: 877.5, y: 785 }, shapes)
   expect(label.y + label.height / 2).toBeLessThanOrEqual(739)
-  /* It steps square off its shaft, through the gap, on a leader. */
   expect(Math.abs(label.x - 877.5)).toBeLessThan(1)
   expect(label.leader).toBeDefined()
 })
@@ -96,12 +95,10 @@ test("a crowded hand-routed self-loop keeps its opt-in label off painted and raw
   }
 })
 
-/* ————— BD-27: edge labels stay on their arrow and clear of each other ————— */
 
 type Line = Extract<BoardShape, { kind: "arrow" | "line" }>
 const HERE = import.meta.dir
 const load = (path: string): BoardRecord => JSON.parse(readFileSync(join(HERE, path), "utf8")) as BoardRecord
-/** The fixtures the audit drew (frozen at BD-23), and the corpus as it is drawn today. */
 const AUDIT = Object.fromEntries(readdirSync(join(HERE, "board-layout-fixtures")).map((file) => [file.slice("audit-".length, -".json".length), load(`board-layout-fixtures/${file}`)]))
 const CORPUS = Object.fromEntries(readdirSync(join(HERE, "drawing-scorecard-fixtures")).filter((file) => file.endsWith(".json"))
   .map((file) => [file.slice(0, -".json".length), load(`drawing-scorecard-fixtures/${file}`)]))
@@ -114,8 +111,6 @@ const toSegment = (p: BoardPoint, a: BoardPoint, b: BoardPoint) => {
 const toRoute = (p: BoardPoint, route: readonly BoardPoint[]) =>
   Math.min(...route.slice(1).map((b, index) => toSegment(p, route[index]!, b)))
 
-/** Every labelled arrow's label as the canvas asks for it: its painted
- *  route's midpoint, and a fresh array of the board's shapes. */
 const labelsOf = (board: BoardRecord) => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
   return board.shapes.flatMap((shape) => {
@@ -131,9 +126,6 @@ const rectOf = (label: { x: number; y: number; width: number; height: number }) 
   ({ x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 })
 
 test("fixture 14's \"no\" and fixture 03's \"yes\" sit within 12 px of their own routes, as the audit drew them and as drawn today", () => {
-  /* The audit measured 14's "no" 138 px from its shaft (placed at y −13
-     for a midpoint at 125) and 03's "yes" 138 px below it, under Publish:
-     every other arrow's route counted as its bounding boxes. */
   for (const board of [AUDIT["14-two-diagrams"]!, CORPUS["14-two-diagrams"]!]) {
     const { label, route } = labelOf(board, "no")
     expect(toRoute(label, route)).toBeLessThanOrEqual(12)
@@ -169,9 +161,6 @@ test("no two labels overlap in fixture 06, and no leader passes through a box in
 })
 
 test("a branch's label sits at its own diamond, nearer it than any other decision, in every fixture", () => {
-  /* 13's two "no" loops: approved?'s label used to land 240 px up beside
-     green?, where green?'s own "no" leaves, and green?'s 300 px up at
-     "run agent", between the two loops. */
   const gap = (p: BoardPoint, b: { x0: number; y0: number; x1: number; y1: number }) =>
     Math.hypot(Math.max(0, b.x0 - p.x, p.x - b.x1), Math.max(0, b.y0 - p.y, p.y - b.y1))
   for (const [name, board] of Object.entries(CORPUS)) {
@@ -200,8 +189,6 @@ test("a labelled return beside another loop reads as its own branch in the lifec
 })
 
 test("no two labels in any fixture sit closer than an em, so none reads as one phrase with its neighbour", () => {
-  /* 12's "yes", "unsure" and "no" sat in one row 9 and 6 px apart and read
-     as "yes unsure no". */
   for (const [name, board] of Object.entries(CORPUS)) {
     const placed = labelsOf(board).map(({ shape, label }) => ({ id: shape.id, rect: rectOf(label) }))
     placed.forEach(({ id, rect: a }, index) => {
@@ -214,9 +201,6 @@ test("no two labels in any fixture sit closer than an em, so none reads as one p
 })
 
 test("a label on its shaft never hangs over its arrow's end; one longer than its arrow sits over the whole of it", () => {
-  /* A box covers the middle of the shaft. The two-line label is wider than
-     either clear stretch, and used to sit centred on the free tail, half
-     of it past the arrow's end. */
   for (const kind of ["arrow", "line"] as const) {
     const connector: Line = { id: "c", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" }
     const shapes: BoardShape[] = [{ id: "box", kind: "rect", x: 60, y: 50, w: 80, h: 100 }, connector]
@@ -231,8 +215,6 @@ test("a label on its shaft never hangs over its arrow's end; one longer than its
 })
 
 test("a label leaves room for its arrow's closed heads: no part of a triangle or a diamond lies under it (BD-58)", () => {
-  /* Short free stretches either side of a box: a label that only kept off
-     the tips could sit on the 16 px of a diamond behind one. */
   const heads = ["triangle", "diamond", "filled-diamond"] as const
   let tried = 0
   for (const head of heads) for (const span of [120, 160, 200, 260]) for (const text of ["uses", "Review\nthis change", "owns"]) {
@@ -252,8 +234,6 @@ test("a label leaves room for its arrow's closed heads: no part of a triangle or
 })
 
 test("a label is kept clear of another arrow's shaft, not of the box around the shaft", () => {
-  /* A long diagonal's bounding box covers the whole short arrow; its shaft
-     passes far from the short arrow's middle. */
   const shapes: BoardShape[] = [
     { id: "long", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 400, y: 400 } },
     { id: "short", kind: "arrow", from: { x: 250, y: 100 }, to: { x: 350, y: 100 }, text: "yes" },
@@ -263,8 +243,6 @@ test("a label is kept clear of another arrow's shaft, not of the box around the 
 })
 
 test("each placed label is an obstacle for the next, so two labels at one midpoint part along their shafts", () => {
-  /* Two arrows crossing at their midpoints: the second label moves along
-     its own shaft, never over the first, and neither steps off. */
   const shapes: BoardShape[] = [
     { id: "down", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 300, y: 300 }, text: "portable" },
     { id: "up", kind: "arrow", from: { x: 0, y: 300 }, to: { x: 300, y: 0 }, text: "native" },
@@ -278,8 +256,6 @@ test("each placed label is an obstacle for the next, so two labels at one midpoi
 })
 
 test("when nothing is clear, a label stays half-way along its shaft rather than lead through a box", () => {
-  /* The shaft runs inside a box it does not bind: every place along it is
-     inside the box, and a leader out would cross it. */
   const shapes: BoardShape[] = [
     { id: "room", kind: "rect", x: -50, y: -50, w: 300, h: 100 },
     { id: "e", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 200, y: 0 }, text: "inside" },
@@ -288,8 +264,6 @@ test("when nothing is clear, a label stays half-way along its shaft rather than 
   expect({ x: label.x, y: label.y, leader: label.leader }).toEqual({ x: 100, y: 0, leader: undefined })
 })
 
-/* A fresh canvas array of the same immutable shapes is the same board for
-   placement. A changed shape is a new drawing and must place afresh. */
 test("an arrow's label is placed once per board content", () => {
   const shapes: readonly BoardShape[] = [
     { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
@@ -309,9 +283,6 @@ test("an arrow's label is placed once per board content", () => {
 })
 
 test("the placement index answers every clearance exactly as a scan of all placed bounds", () => {
-  /* A fixed-seed walk over boxes near and across cell edges, touching at
-     exactly the gap, huge and far away — each query is checked against the
-     plain definition. */
   let seed = 0x5eed
   const random = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31)
   const pick = <T,>(values: readonly T[]): T => values[Math.floor(random() * values.length)]!
@@ -344,7 +315,6 @@ test("the placement index answers every clearance exactly as a scan of all place
     expect(index.all).toEqual(placed)
   }
   expect(disagreements).toEqual([])
-  /* Both answers were asked for many times over. */
   expect(blocked).toBeGreaterThan(10_000)
   expect(blocked).toBeLessThan(48_000)
 })

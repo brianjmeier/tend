@@ -43,10 +43,6 @@ test("a station's declared agent rides the snapshot as a program id (AG-03); an 
   expect("agent" in (decodeOne(wireStation()).snapshots[0]?.stations[0] ?? {})).toBe(false)
   expect(decodeOne(wireStation({ agent: "" })).snapshots).toEqual([])
   expect(decodeOne(wireStation({ agent: 7 })).snapshots).toEqual([])
-  /* The agent's face beside its id — its name and an authored mark — so
-     the start picker wears it before any read; a face without the id, a
-     name that is not one glance line and a mark that is not path data
-     refuse the frame. */
   const face = { agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" }
   expect(decodeOne(wireStation(face)).snapshots[0]?.stations[0]).toMatchObject(face)
   expect(decodeOne(wireStation({ agentLabel: "Acme agent" })).snapshots).toEqual([])
@@ -190,8 +186,6 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     const conversation = {
       program: "pi",
-      /* The program's face beside its catalog id: its name, and an
-         authored program's own mark. */
       programLabel: "Pi",
       programIcon: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z",
       status: "waiting" as const,
@@ -199,11 +193,9 @@ describe("createBoardStreamConsumer", () => {
       epoch: 2,
       pendingRequests: 1,
       model: "gpt-5.4",
-      /* The card's second chip and the needs-you line (ledger 223, 127). */
       thinkingLevel: "xhigh",
       contextPercent: 61,
       question: "two scopes for THE-4335 — which one?",
-      /* The ask's shape beside its words (R10). */
       ask: { requestId: "r1", kind: "select" as const, options: [{ value: "dashboard-only", label: "dashboard-only" }, { value: "shared", label: "shared" }] },
     }
     consumer.receive(
@@ -242,9 +234,6 @@ describe("createBoardStreamConsumer", () => {
     ).toBe(false)
   })
 
-  /* The desk a session was left on (DK-08). The decoder asks one thing of
-     it — is it a string — and never what is inside: the shape belongs to
-     the desk that wrote it, not to Tend core (D-01). */
   test("a session's remembered desk rides the snapshot as bytes, unread; a desk that is not a string refuses the frame, named", () => {
     const withDesk = (desk: unknown) => ({
       revision: 1,
@@ -273,7 +262,6 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].desk).toBe(bytes)
 
-    /* Absent is the ordinary case — a Worker nobody has arranged. */
     consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "desk")).toBe(false)
@@ -448,11 +436,9 @@ describe("createBoardStreamConsumer", () => {
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "text", options: [] } }).failures[0],
     ).toMatch(/options/)
-    /* A permission carries its verdicts; only a select takes the person's own words. */
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "permission", options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }], allowFreeform: true } }).failures[0],
     ).toMatch(/allowFreeform/)
-    /* A secret's address rides a secret alone, and is a web address. */
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "text", open: "https://x.test/a" } }).failures[0],
     ).toMatch(/open/)
@@ -461,7 +447,6 @@ describe("createBoardStreamConsumer", () => {
     ).toMatch(/web address/)
     expect(receiveConversation({ ...summary, ask: { requestId: "r1", kind: "secret", open: "https://x.test/a" } }).failures).toEqual([])
     expect(receiveConversation({ ...summary, ask: { requestId: "r1", kind: "secret" } }).failures).toEqual([])
-    /* An older daemon says neither, and its glance still lands. */
     expect(receiveConversation(summary).failures).toEqual([])
   })
 

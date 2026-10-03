@@ -1,20 +1,3 @@
-/**
- * The delivery view, tested the way the shell meets it: render the region
- * with the runtime the shell wraps it in, press what a person presses, read
- * what it says. Behaviour and the words — never a snapshot.
- *
- * The truth these tests hold the view to (frontend-contract.md):
- * - sessions are the props' current sessions; a recorded child not among
- *   them is "not on this board · location unknown from here", never done;
- * - the receipt and the source flag are printed as history/existence, never
- *   as readiness; report text is flagged unreviewed and not shown as done;
- * - only declared actions get presses, `move` never, redirect never; Pause
- *   and Resume only once a draw reports admission, and then Pause prints
- *   abort ACCEPTANCE beside observed transcript status (never "stopped"),
- *   Resume reopens admission and restarts nothing, a late or older reading
- *   never regresses a newer one, and an unreadable answer invents nothing;
- *   the map and the list are one model.
- */
 
 import "../../../packages/renderer/test-support/test-dom"
 
@@ -65,7 +48,6 @@ import type { ChildClaim, DeliveryDraw } from "./types"
 
 afterEach(cleanup)
 
-/* ————— fixtures ————— */
 
 const AT = Date.parse("2026-10-02T12:00:00.000Z")
 const hoursAgo = (hours: number): string => new Date(AT - hours * 3_600_000).toISOString()
@@ -117,8 +99,6 @@ const aReceipt = (): NonNullable<DeliveryDraw["activationReceipt"]> => ({
   viewStatus: "built",
 })
 
-/** The originating station's draw: a configured destination with a source
- *  on disk and an accepted activation recorded earlier. */
 const originatingDraw = (over: Partial<DeliveryDraw> = {}): DeliveryDraw =>
   aDraw({ source: { directory: "/root/stations/review", retained: true }, activationReceipt: aReceipt(), ...over })
 
@@ -157,9 +137,6 @@ const propsOf = (over: Partial<RegionProps<DeliveryDraw>> = {}): RegionProps<Del
 
 const boardSessions = (sessions: readonly Worker[]): TendBoardStation["sessions"] => sessions as unknown as TendBoardStation["sessions"]
 
-/** The declared actions as the shell's station carries them: an array of
- *  descriptors with the backend's own titles; `pause` and `resume` take no
- *  input, `spawn` does. */
 const TITLE: Readonly<Record<string, string>> = { inspect: "Inspect", spawn: "Spawn child", report: "Report", pause: "Pause", resume: "Resume admission" }
 const declaredFixture = (names: readonly string[]): NonNullable<TendBoardStation["actions"]> =>
   names.map((name) => ({ name, title: TITLE[name] ?? name, takesInput: name === "spawn" || name === "report", ...(name === "inspect" ? { primary: true as const } : {}) }))
@@ -190,9 +167,6 @@ const affordancesWith = (rename: SessionAffordances["rename"]): SessionAffordanc
   failureFor: () => undefined,
 })
 
-/** The region as StationPage renders it: the runtime, the title slot lent,
- *  and the station's declared action names when the test says so — absent
- *  by default, as a copy without the admission control would be. */
 function Harness({
   props,
   slot = true,
@@ -224,8 +198,6 @@ function Harness({
   )
 }
 
-/** A board with a caller, its child here, a child recorded elsewhere and a
- *  pending claim — the shapes the contract names. */
 const aBoard = () => {
   const worker = aSession("sess-worker-1111", { displayName: "Extract", conversation: talking("running", "review-model"), createdAt: hoursAgo(3), lastActiveAt: hoursAgo(2) })
   const child = aSession("sess-child-2222", { displayName: "Chunk a", conversation: talking("idle"), parentId: worker.id, createdAt: hoursAgo(1) })
@@ -238,10 +210,8 @@ const aBoard = () => {
   return { worker, child, resting, children, sessions: [worker, child, resting] }
 }
 
-/** Words the view must never print about a child or a destination. */
 const NEVER_SAID = /\b(ready|completed?|finished)\b/i
 
-/* ————— the model ————— */
 
 describe("the model both renderings read", () => {
   test("a session's life state comes from its public facts only", () => {
@@ -277,12 +247,10 @@ describe("the model both renderings read", () => {
     const withReceipt = modelOf(originatingDraw(), [], "delivery")
     expect(withReceipt.destination?.stationId).toBe("review")
     expect(withReceipt.destination?.sourceOnDisk).toBe(true)
-    /* No draw yet: the station is still itself, from the runtime. */
     expect(modelOf(null, [], "delivery").stationId).toBe("delivery")
   })
 })
 
-/* ————— the region ————— */
 
 describe("the region with nothing drawn", () => {
   test("says the inspection has not been drawn, keeps only the current-station actions, and invents no control", () => {
@@ -408,7 +376,6 @@ describe("authored children", () => {
     const view = render(<Harness props={propsOf({ draw: aDraw({ children: board.children }), sessions: board.sessions })} />)
     const node = view.getByRole("group", { name: "Station map" }).querySelector('[data-node="delivery"]') as HTMLElement
 
-    /* a: a row, nested under Extract, wearing its chunk and identity. */
     const chunkA = within(node).getByRole("button", { name: /Chunk a/ })
     expect(chunkA.className).toContain("pl-[34px]")
     expect(chunkA.querySelector('[title="chunk a"]')).not.toBeNull()
@@ -417,7 +384,6 @@ describe("authored children", () => {
     const extractBlock = node.querySelector(`[data-worker="${board.worker.id}"]`) as HTMLElement
     expect(extractBlock.contains(chunkA)).toBe(true)
 
-    /* b: a quiet line under its caller — nothing to open here. */
     const chunkB = node.querySelector('[data-claim="b"]') as HTMLElement
     expect(extractBlock.contains(chunkB)).toBe(true)
     expect(chunkB.getAttribute("data-place")).toBe("elsewhere")
@@ -428,7 +394,6 @@ describe("authored children", () => {
     expect(chunkB.querySelector('[title="sess-gone-4444"]')).not.toBeNull()
     expect(chunkB.querySelector('[data-state="gone"]')).not.toBeNull()
 
-    /* c: no caller here, no session recorded — under its own plate. */
     const chunkC = node.querySelector('[data-claim="c"]') as HTMLElement
     expect(chunkC.getAttribute("data-place")).toBe("unrecorded")
     expect(chunkC.textContent).toContain(PLACE_WORD.unrecorded)
@@ -437,7 +402,6 @@ describe("authored children", () => {
     expect(chunkC.querySelector('[data-state="queued"]')).not.toBeNull()
     expect(within(node).getByRole("button", { name: /Authored claims without a session here/ })).toBeDefined()
 
-    /* The report rides as a flag, never as its text, never as completion. */
     expect(view.container.textContent).not.toContain("Chunk A implementation")
     expect(extractBlock.textContent).toContain(REPORT_IS_UNREVIEWED)
     expect(view.container.textContent).not.toMatch(NEVER_SAID)
@@ -617,7 +581,6 @@ describe("the list is the map in sentences", () => {
     expect(text).toContain("source directory present on disk")
     expect(text).not.toContain("Chunk A implementation")
     expect(text).not.toMatch(NEVER_SAID)
-    /* What the map said, the list says. */
     for (const truth of [PLACE_WORD.elsewhere, PLACE_WORD.unrecorded, NOT_OBSERVED, RECEIPT_IS_HISTORY, REPORT_IS_UNREVIEWED, "from Extract", "from user"]) {
       expect(mapText).toContain(truth)
       expect(text).toContain(truth)
@@ -709,8 +672,6 @@ describe("declared actions", () => {
     fireEvent.click(view.getByRole("button", { name: "Inspect" }))
     expect(calls).toEqual([{ action: "inspect", input: {} }])
     await waitFor(() => expect(view.getByText("Inspected · 2 sessions · 1 authored claims")).toBeDefined())
-    /* Once, beside the press that ran it — the declared `inspect` row is a
-       fact line with no press and repeats nothing. */
     expect(view.getAllByText("Inspected · 2 sessions · 1 authored claims")).toHaveLength(1)
     const toolbar = view.container.querySelector("[data-delivery-toolbar]") as HTMLElement
     expect(toolbar.contains(view.getByRole("status"))).toBe(true)
@@ -725,13 +686,9 @@ describe("declared actions", () => {
   })
 })
 
-/* ————— Pause and Resume admission ————— */
 
 describe("Pause and Resume admission", () => {
   const admission = (mode: Admission["mode"], generation: number): Admission => ({ mode, generation })
-  /** The backend opens a fresh generation on every Pause and every Resume:
-   *  from running · 1, a Pause answers paused · 2 and a Resume then
-   *  running · 3. The fixtures below keep to that. */
   const admittedDraw = (over: Partial<DeliveryDraw> = {}): DeliveryDraw => aDraw({ admission: admission("running", 1), ...over })
   const BOTH: readonly string[] = ["pause", "resume"]
   const worker = () => aSession("sess-worker-1111", { displayName: "Extract", conversation: talking("running", "review-model") })
@@ -750,18 +707,13 @@ describe("Pause and Resume admission", () => {
   const resumeRow = (view: View) => view.container.querySelector('[data-action="resume"]') as HTMLElement
   const outcomes = (view: View) => view.container.querySelector("[data-pause-outcomes]") as HTMLElement | null
   const target = (view: View, id: string) => view.container.querySelector(`[data-pause-target="${id}"]`) as HTMLElement
-  /** Words the Pause/Resume surface must never use for a worker: a request
-   *  is not a stop, and Resume revives nothing. `settled` is the session
-   *  rows' own life word, so it is checked on the outcomes only. */
   const NEVER_CLAIMED = /\b(stopped|settled|resumed|restarted|revived)\b/i
 
   test("a station that declares neither action offers neither control — even with admission drawn — and an undrawn admission reads unknown, never running", () => {
-    /* No `actions` on the station at all; the draw still reports admission. */
     const view = render(<Harness props={propsOf({ sessions: [worker()], draw: admittedDraw() })} />)
     expect(view.queryByRole("button", { name: /pause|resume/i })).toBeNull()
     expect(pauseRow(view)).toBeNull()
     expect(resumeRow(view)).toBeNull()
-    /* Admission is a reading, printed as such; it authorises no press. */
     expect(admissionLine(view).getAttribute("data-admission")).toBe("running")
     expect(admissionLine(view).textContent).toContain("admission running · generation 1")
     expect(view.getByText(NOT_IMPLEMENTED)).toBeDefined()
@@ -770,8 +722,6 @@ describe("Pause and Resume admission", () => {
     expect(view.queryByRole("button", { name: /pause|resume/i })).toBeNull()
     view.unmount()
 
-    /* Fresh mounts: a reading once held is kept (an older draw never
-       regresses it), so "unknown" is what a view that never saw one says. */
     const undrawn = render(<Harness props={propsOf({ draw: aDraw(), sessions: [worker()] })} />)
     expect(undrawn.queryByRole("button", { name: /pause|resume/i })).toBeNull()
     expect(admissionLine(undrawn).getAttribute("data-admission")).toBe("unknown")
@@ -814,7 +764,6 @@ describe("Pause and Resume admission", () => {
     expect(admissionLine(view).textContent).toContain(ADMISSION_UNKNOWN)
     expect(admissionLine(view).textContent).toContain(ADMISSION_GOVERNS)
 
-    /* No draw at all: the declared presses still stand. */
     view.rerender(<Harness actions={BOTH} props={propsOf({ draw: null, sessions: [extract], dispatch })} />)
     expect(within(actions).getByRole("button", { name: "Pause admission" })).toBeDefined()
     expect(admissionLine(view).textContent).toContain(ADMISSION_UNKNOWN)
@@ -873,11 +822,8 @@ describe("Pause and Resume admission", () => {
     expect(observed).toContain(STILL_RUNNING)
     expect(list.textContent).not.toMatch(NEVER_CLAIMED)
     expect(list.textContent).not.toMatch(NEVER_SAID)
-    /* The admission line follows the answer; the session row keeps its own
-       life word from the props, untouched by the request. */
     expect(admissionLine(view).textContent).toContain("admission paused · generation 2")
     expect(within(view.getByRole("button", { name: /Extract/ })).getByText("working")).toBeDefined()
-    /* Announced once: the summary, beside the press that ran it. */
     expect(within(pauseRow(view)).getAllByRole("status")).toHaveLength(1)
   })
 
@@ -905,8 +851,6 @@ describe("Pause and Resume admission", () => {
     expect(refused.textContent).toContain("transcript observed · idle")
     expect(target(view, extract.id).textContent).toContain(ABORT_WORD.accepted)
     expect(target(view, extract.id).textContent).not.toContain(ABORT_WORD.refused)
-    /* An abort's acceptance and an idle transcript are two facts; neither
-       is announced as an alert and none becomes "stopped". */
     expect(view.queryByRole("alert")).toBeNull()
     expect((outcomes(view) as HTMLElement).textContent).not.toMatch(NEVER_CLAIMED)
   })
@@ -976,7 +920,6 @@ describe("Pause and Resume admission", () => {
     expect(outcomes(view)).toBeNull()
     expect(admissionLine(view).textContent).toContain("admission running · generation 1")
 
-    /* Resume refuses the same way, beside its own press. */
     const resume = deferred<object>()
     const second = recorder({ resume: () => resume.promise })
     view.rerender(<Harness actions={BOTH} props={propsOf({ draw: admittedDraw(), sessions: [worker()], dispatch: second.dispatch })} />)
@@ -999,8 +942,6 @@ describe("Pause and Resume admission", () => {
     expect(within(pauseRow(view)).queryByRole("status")).toBeNull()
     expect(admissionLine(view).textContent).toContain("admission running · generation 2 · newer than the loop's draw, which still reports paused · generation 1")
     expect(calls).toHaveLength(1)
-    /* The tail denies a restart in so many words; what it must never do is
-       say a worker resumed. */
     expect(resumeRow(view).textContent).not.toMatch(/\bresumed\b/i)
     expect(within(view.getByRole("button", { name: /Extract/ })).getByText("working")).toBeDefined()
   })
@@ -1020,7 +961,6 @@ describe("Pause and Resume admission", () => {
     expect(within(pauseRow(view)).getByText(PAUSE_PENDING)).toBeDefined()
     expect(within(resumeRow(view)).getByText(RESUME_PENDING)).toBeDefined()
 
-    /* The Resume, sequenced after the Pause, opened generation 3. */
     resume.resolve({ admission: admission("running", 3) })
     await waitFor(() => expect(admissionLine(view).textContent).toContain("admission running · generation 3"))
     expect(within(pauseRow(view)).getByText(PAUSE_PENDING)).toBeDefined()
@@ -1042,12 +982,10 @@ describe("Pause and Resume admission", () => {
     expect(target(view, extract.id).textContent).toContain("transcript observed · idle · epoch 1 · revision 6")
     expect(within(resumeRow(view)).getByRole("status").textContent).toContain("generation 3")
 
-    /* The loop's draw is a pass behind: it does not pull the line back. */
     view.rerender(<Harness actions={BOTH} props={propsOf({ draw: admittedDraw(), sessions: [extract], dispatch })} />)
     expect(admissionLine(view).textContent).toContain("admission running · generation 3 · newer than the loop's draw, which still reports running · generation 1")
     expect(list.querySelector("[data-standing]")?.getAttribute("data-standing")).toBe("history")
 
-    /* A newer draw is taken as it is. */
     view.rerender(<Harness actions={BOTH} props={propsOf({ draw: admittedDraw({ admission: admission("paused", 4) }), sessions: [extract], dispatch })} />)
     expect(admissionLine(view).textContent).toContain("admission paused · generation 4")
     expect(admissionLine(view).textContent).not.toContain("newer than the loop's draw")
@@ -1064,8 +1002,6 @@ describe("Pause and Resume admission", () => {
     expect(newerAdmission(paused2, running3)).toBe(running3)
     expect(newerAdmission(running3, paused2)).toBe(running3)
     expect(newerAdmission(running1, admission("running", 1))).toBe(running1)
-    /* No transition is invented inside a generation: a reading that
-       disagrees on mode at the same number is not taken over the held one. */
     expect(newerAdmission(running1, admission("paused", 1))).toBe(running1)
   })
 
@@ -1124,15 +1060,12 @@ describe("Pause and Resume admission", () => {
     expect(bare.textContent).toContain(TRANSCRIPT_NOT_REPORTED)
     expect(bare.textContent).toContain("not among the current sessions here")
     expect(admissionLine(view).textContent).toContain("admission paused · generation 2")
-    /* The earlier unreadable answer is still listed, still not current. */
     expect((list.querySelector('[data-pause-request="1"]') as HTMLElement).textContent).toContain(PAUSE_UNREADABLE)
     expect(within(list).getAllByRole("status")).toHaveLength(1)
 
     fireEvent.click(view.getByRole("button", { name: "Resume admission" }))
     await waitFor(() => expect(within(resumeRow(view)).getByRole("status").textContent).toBe(RESUME_UNREADABLE))
     expect(admissionLine(view).textContent).toContain("admission paused · generation 2")
-    /* The truthful message denies a reopening ("not assumed reopened");
-       what must be absent is the affirmative answer's wording. */
     expect(resumeRow(view).textContent).not.toContain("Admission reopened")
   })
 
@@ -1197,7 +1130,6 @@ describe("the shell's frame", () => {
   })
 })
 
-/* ————— the desk ————— */
 
 describe("the desk", () => {
   const Conversation = ({ sessionId }: { readonly sessionId: string }) => <div data-conversation={sessionId} />
@@ -1220,8 +1152,6 @@ describe("the desk", () => {
     expect(claim.textContent).toContain(CLAIM_WORD.spawned)
     expect(claim.textContent).toContain(PLACE_WORD.here)
     expect(claim.textContent).toContain("Brief: Implement chunk a and report evidence")
-    /* The report's own words may say anything ("ready", here); the desk
-       prints them only behind the unreviewed label. */
     expect(claim.textContent).toContain(`${REPORT_IS_UNREVIEWED}: Chunk A implementation ready for independent review`)
     fireEvent.click(view.getByRole("button", { name: "Open as tab" }))
     expect(opened).toEqual([{ id: board.child.id, how: "tab" }])
@@ -1244,7 +1174,6 @@ describe("the desk", () => {
   })
 })
 
-/* ————— the presenter ————— */
 
 describe("present", () => {
   test("hands the shell child rows only for a child whose recorded session AND caller are both here; nothing without a draw", () => {

@@ -1,6 +1,4 @@
 #!/usr/bin/env bun
-/** Review-only until the operator explicitly chooses --apply yes. The pass
- * invokes sessions.revive once per receipt entry, never sessions.prompt. */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
@@ -162,8 +160,6 @@ export const prefixDigest = async (path: string, length: number): Promise<string
   return digest.digest("hex")
 }
 
-/** A revive may append Pi's model selection metadata; a user, assistant or
- * tool row is evidence of a new turn and stops this maintenance pass. */
 export const metadataOnlyTail = async (path: string, prefixBytes: number): Promise<void> => {
   const standing = await privateFile(path, [0o600, 0o644], MAX_TRANSCRIPT)
   const remaining = standing.size - prefixBytes
@@ -327,9 +323,6 @@ const proveRuntime = async (bundleSha: string): Promise<void> => {
 export const runPiResumeCli = async (argv: readonly string[]): Promise<void> => {
   if (argv.length !== 4 && argv.length !== 6 || argv[0] !== "--receipt" || argv[2] !== "--bundle-sha" ||
     (argv.length === 6 && (argv[4] !== "--apply" || argv[5] !== "yes"))) throw new Error("Use --receipt <private receipt> --bundle-sha <sha256> [--apply yes].")
-  /* The cache-only launch-file receipt and a producer fence are not yet in
-     this build. Keep the reviewed runner present, but unreachable for live
-     calls until those two prerequisites have an exact proof. */
   if (argv.length === 6) throw new Error("Deferred Pi revive apply is held until cache-only launch files and mail admission are proved.")
   const receiptPath = argv[1]!, bundleSha = argv[3]!
   await proveRuntime(bundleSha)

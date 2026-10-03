@@ -1,18 +1,3 @@
-/**
- * The scorecard's fixture generator (BD-23's corpus, pointed at `tend/kit`
- * by BD-24): the audit's own script (`gen.ts`, 2026-09-23) for every one of
- * the boards, driven through the real `tend/kit` actions and the daemon's
- * patch law, as the guidance tells an agent to draw them. A layout change in
- * the helpers moves the helper-drawn fixtures; the hand-placed ones (02, 07,
- * 08) are board patches and come out as the audit froze them.
- *
- * `tooling/board-scorecard.test.ts` holds every committed fixture to what
- * this draws today, so a helper change that moves one fails until it is
- * drawn again:
- *
- *   bun run board-scorecard:regenerate                 # rewrite the committed fixtures
- *   bun run board-scorecard:regenerate --out <dir>     # draw them somewhere else, to compare
- */
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { applyBoardPatch } from "../apps/daemon/src/sessions/session-boards"
@@ -24,8 +9,6 @@ import type { BoardOp, BoardPatchInput } from "../packages/tend/src/handle"
 const BOARD = "b"
 const SESSION = "agent"
 
-/** One board in memory, patched by the daemon's own `applyBoardPatch`, and
- *  the agent's view of it: `board.patch` and the `tend/kit` board actions. */
 const agentBoard = () => {
   let board: BoardRecord | undefined
   const apply = (ops: readonly BoardOp[]) => {
@@ -71,7 +54,6 @@ const handPlaced = (ops: readonly BoardOp[]): Build => async () => {
   return agent.board()
 }
 
-/** 1. The guidance's own flowchart example (the tend-board skill's "As a drawing"). */
 const SIGTERM = `flowchart TD
   tests[tests: restarts] --> why{who handles it?}
   logs[logs: stays up] --> why
@@ -79,23 +61,19 @@ const SIGTERM = `flowchart TD
   sup --> fix[trap in the unit]
   fix --> ok(restarts)`
 
-/** 3. The board-helpers acceptance example: a decision and a loop back. */
 const DECISION_LOOP = `flowchart TD
   A[Receive request] --> B{Valid?}
   B -->|yes| C[Publish]
   B -->|no| D[Revise]
   D --> A`
 
-/** 12. The same flowchart revised: a node and edges added. */
 const DECISION_LOOP_REVISED = `${DECISION_LOOP}
   C --> E[Notify subscribers]
   B -->|unsure| F[Ask a human]
   F --> C`
 
-/** Every fixture of the corpus, by the audit's script for it. */
 export const CORPUS_BUILDS: Record<string, Build> = {
   "01-guidance-sigterm-flowchart": flowchart(SIGTERM, "sig"),
-  /* 2. The tend-pairing worked example, its board.patch ops verbatim. */
   "02-guidance-sigterm-patch": handPlaced([
     { op: "add", shape: { id: "tests", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "tests: restarts on SIGTERM" } },
     { op: "add", shape: { id: "logs", kind: "rect", x: 260, y: 0, w: 160, h: 60, text: "logs: stays up" } },
@@ -106,7 +84,6 @@ export const CORPUS_BUILDS: Record<string, Build> = {
     { op: "add", shape: { id: "why-a", kind: "arrow", from: "why", to: "answer", text: "because" } },
   ]),
   "03-flowchart-decision-loop": flowchart(DECISION_LOOP, "review"),
-  /* 4. How a board patch reaches the screen: fan-in and fan-out, LR. */
   "04-architecture-lr": flowchart(`flowchart LR
   agent[agent tool call] --> cli[tend CLI]
   user[pen on canvas] --> opt[optimistic overlay]
@@ -121,7 +98,6 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   store --> image[board image]
   stream --> canvas[canvas]
   image --> agent`, "arch"),
-  /* 5. A system map with shared services, TD. */
   "05-architecture-td": flowchart(`flowchart TD
   ui[desktop app] --> daemon[tend daemon]
   phone[iPad Safari] --> daemon
@@ -135,7 +111,6 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   zellij --> agents[agent programs]
   agents --> daemon
   gh --> ctx`, "sys"),
-  /* 6. The fan-out-of-options recipe: a flowchart, then colour. */
   "06-comparison-options": async () => {
     const agent = agentBoard()
     await agent.flowchart(`flowchart LR
@@ -150,7 +125,6 @@ export const CORPUS_BUILDS: Record<string, Build> = {
     ])
     return agent.board()
   },
-  /* 7. "Compare X and Y" as agents draw it: titles and attribute rows. */
   "07-comparison-two-columns": handPlaced([
     { op: "add", shape: { id: "title", kind: "text", x: 0, y: 0, text: "Zellij vs tmux for sessions", size: "l", bold: true } },
     { op: "add", shape: { id: "z", kind: "rect", x: 0, y: 40, w: 220, h: 50, text: "zellij", color: "accent" } },
@@ -163,7 +137,6 @@ export const CORPUS_BUILDS: Record<string, Build> = {
     { op: "add", shape: { id: "t3", kind: "rect", x: 260, y: 250, w: 220, h: 50, text: "resurrect via tmux-resurrect plugin", color: "amber" } },
     { op: "add", shape: { id: "l1", kind: "line", from: "z", to: "t" } },
   ]),
-  /* 8. Notes beside a file card: the evidence-card use. */
   "08-file-card-notes": handPlaced([
     { op: "add", shape: { id: "card", kind: "file", x: 0, y: 0, w: 260, h: 64, source: { machine: "dev-brian", root: "tend", path: "packages/boards/src/board-route.ts" }, range: { from: 214, to: 232 } } },
     { op: "add", shape: { id: "n1", kind: "text", x: 300, y: 20, text: "straight shaft wins whenever nothing is in the way" } },
@@ -176,7 +149,6 @@ export const CORPUS_BUILDS: Record<string, Build> = {
     { op: "add", shape: { id: "n3", kind: "text", x: 20, y: 240, text: "lanes fill from the left" } },
     { op: "add", shape: { id: "c3", kind: "arrow", from: "card2", to: "claim" } },
   ]),
-  /* 9. A wide fan-out TD: one root, five children, then a join. */
   "09-fanout-join-td": flowchart(`flowchart TD
   plan[plan the release] --> a[update docs]
   plan --> b[bump versions]
@@ -188,14 +160,10 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   c --> ship
   d --> ship
   e --> ship`, "rel"),
-  /* 10. One label at the 40-character practice limit. */
   "10-one-long-label": flowchart(`flowchart TD
   a[parse] --> b[rank]
   b --> c[supervisor swallows SIGTERM on reload]
   c --> d[done]`, "long"),
-  /* 11. Beside the user's drawing: the user has sketched a box, an ellipse,
-     an arrow between them and a zig-zag; an agent puts a flowchart right of
-     the box, then a second question below the ellipse, each anchored. */
   "11-beside-user-drawing": async () => {
     const agent = agentBoard()
     agent.patch([
@@ -214,19 +182,12 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   q -->|human| h[Brian]`, "who", { anchor: "u2", relation: "below", gap: 60, alignment: "start" })
     return agent.board()
   },
-  /* 12. Fixture 03 revised through boardFlowchartRevise. What it draws is
-     a known defect, not a target: the revision keeps Publish where 03 drew
-     it, and a fresh layout's longest-path ranks put the new "Ask a human"
-     a rank below Publish, so "Ask a human" → Publish climbs against the
-     flow. The scorecard's `climbs` todo pins it to BD-38, which centres a
-     new node on its parent in the free slot of its rank. */
   "12-revised-flowchart": async () => {
     const agent = agentBoard()
     await agent.flowchart(DECISION_LOOP, "review")
     await agent.revise(DECISION_LOOP_REVISED, "review")
     return agent.board()
   },
-  /* 13. A mid-size agent diagram: 16 nodes, cross edges, three decisions. */
   "13-worker-lifecycle": flowchart(`flowchart TD
   spawn(spawn worker) --> brief[write brief]
   brief --> clone[clone workspace]
@@ -244,14 +205,12 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   ok -->|yes| land[land PR]
   land --> retire[retire worker]
   retire --> done(done)`, "life"),
-  /* 14. Two questions in one source. */
   "14-two-diagrams": flowchart(`flowchart LR
   a[read board] --> b[plan patch]
   b --> c[send patch]
 flowchart TD
   x{fits?} -->|no| y[grow box]
   x -->|yes| z[keep size]`, "two"),
-  /* 15. BD-55: six native class boxes, five inheritance edges, two associations. */
   "15-class-inheritance": nativeClass(`classDiagram
   direction TB
   class Animal {
@@ -283,10 +242,8 @@ flowchart TD
   Eagle ..> Cat : watches`, "classproof"),
 }
 
-/** A fixture file's text, in the audit's layout. */
 export const fixtureText = (board: BoardRecord): string => JSON.stringify(board, null, 1)
 
-/** Draw every fixture into `dir`, one `<fixture>.json` each. */
 export const regenerate = async (dir: string): Promise<string[]> => {
   mkdirSync(dir, { recursive: true })
   const written: string[] = []

@@ -1,9 +1,3 @@
-/**
- * The Stage 2 kit — the ~25 pieces every Stage 2 screen is composed from
- * (page 2 of the handoff canvas). Utilities only; presentational; logic
- * lives in hooks and ports. Sizes and colours come from lib.py through
- * design-system.css and are never restated here.
- */
 
 export { cx } from "./cx"
 export {

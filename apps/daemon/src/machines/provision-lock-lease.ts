@@ -1,4 +1,3 @@
-/** Callback-scoped custody for one or two ordered remote provision locks. */
 
 import type { SshConnection } from "./machine-ssh"
 import {

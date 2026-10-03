@@ -47,7 +47,6 @@ describe("bounded conversation pages", () => {
     const shown = page.items[0]!
     const part = shown.item.parts[0]!
     if (part.kind !== "tool") throw new Error("a tool part")
-    // Folding identity survives: the renderer still knows whose result this is.
     expect(shown.item.role).toBe("tool"); expect(part.callId).toBe("call-1"); expect(shown.preview).toBeDefined()
     expect(part.output!.startsWith("line 0\nline 1\n")).toBe(true)
     expect(part.output!.endsWith("\n")).toBe(false)
@@ -55,7 +54,6 @@ describe("bounded conversation pages", () => {
     expect(shown.preview!.omitted!.lines).toBeGreaterThan(4000)
     expect(shown.preview!.omitted!.bytes).toBeGreaterThan(20000)
     expect(Buffer.byteLength(JSON.stringify(shown))).toBeLessThanOrEqual(8 * 1024)
-    // And the remainder is reachable, exactly, from the entry's own reference.
     const id = page.page.entries[0]!.content!.id
     const answer = pager.read("s", source, { read: "content", contentId: id, offset: 0 })
     if (!("kind" in answer)) throw Error()
@@ -85,13 +83,10 @@ describe("bounded conversation pages", () => {
     const page = pager.snapshot("s", source)
     const shown = page.items[0]!
     expect(shown.item.role).toBe("user")
-    // The author's words survive whole; the payload does not.
     expect(shown.item.parts[0]).toEqual({ kind: "text", text: words })
     expect(shown.item.parts[1]).toEqual({ kind: "image", mimeType: "image/png" })
     expect(shown.item.detail).toBeUndefined()
     expect(Buffer.byteLength(JSON.stringify(shown))).toBeLessThanOrEqual(8 * 1024)
-    // And the witness names the whole payload's words, so a pending send
-    // is still claimed by exactly this message.
     expect(shown.preview!.fingerprint).toBe(textFingerprint(words))
   })
   test("an oversized progress event is shaped, and only an unshapeable one interrupts", () => {
@@ -107,8 +102,6 @@ describe("bounded conversation pages", () => {
     expect(pager.progress({ kind: "delta", delta: { part: 0, op: "append", text: body } })).toMatchObject({ kind: "interrupted" })
     const small = { kind: "delta" as const, delta: { part: 0, op: "append" as const, text: "hi" } }
     expect(pager.progress(small)).toBe(small)
-    /* An ask past the budget sheds the program's own request object: the
-       card is built from the ask alone, and the daemon keeps the detail. */
     const asked = pager.progress({ kind: "request", ask: { requestId: "r", kind: "permission", options: [{ value: "y", label: "Yes" }], detail: { diff: body } } })
     expect(asked).toEqual({ kind: "request", ask: { requestId: "r", kind: "permission", options: [{ value: "y", label: "Yes" }] } })
   })

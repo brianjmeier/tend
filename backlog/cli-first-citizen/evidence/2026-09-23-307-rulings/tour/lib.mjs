@@ -1,4 +1,3 @@
-/** Shared helpers for the #307 tour steps. */
 export const helpers = ({ page, phone, log }) => {
   const open = async (name, { last = false } = {}) => {
     const pick = (loc) => (last ? loc.last() : loc.first())

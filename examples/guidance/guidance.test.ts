@@ -5,7 +5,6 @@ import authoring from "./authoring"
 import pairing from "./pairing"
 import workflow from "./workflow"
 
-/** The three copy-owned preference sources, each an ordinary `pi({guidance:{source}})` selection. */
 const sources = { pairing, authoring, workflow } as const
 
 const frontmatterOf = (source: string) => /^---\n([\s\S]*?)\n---\n/.exec(source)?.[1] ?? ""
@@ -30,11 +29,9 @@ test("selecting one source supplies exactly the capability reference plus that s
 
 test("no source grants a tool or SDK authority", () => {
   for (const source of Object.values(sources)) {
-    /* Frontmatter is name and description only: no tools/permissions keys of any spelling. */
     const keys = frontmatterOf(source).split("\n").map((line) => line.split(":")[0]).sort()
     expect(keys).toEqual(["description", "name"])
     const body = bodyOf(source)
-    /* Prose preferences, not SDK calls: no Tend, workflow, run, stage or board API. */
     expect(body).not.toMatch(/\b(tend|sessions|workflows?|runs?|stages?|board)\.[a-zA-Z]+/)
     expect(body).not.toMatch(/"command"|--skill|allowed-tools|tools:/)
     expect(body).not.toMatch(/\b(must|always|never|mandatory|required)\b/i)

@@ -1,4 +1,3 @@
-/** Durable Object machine tuple authority and hibernation attachments. */
 
 import {
   isValidMachineFence,
@@ -151,8 +150,6 @@ const decodeAttachment = (value: unknown): KnownWorkerMachine | undefined => {
     : undefined
 }
 
-/** Classify by claimed endpoint kind before validation. This intentionally
- * catches malformed machine data so it cannot fall through to legacy restore. */
 export const claimsWorkerMachineAttachment = (value: unknown): boolean =>
   typeof value === "object" &&
   value !== null &&

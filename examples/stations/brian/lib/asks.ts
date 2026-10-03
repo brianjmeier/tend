@@ -1,27 +1,20 @@
-// asks.ts — one question with an answer slot: who asked, whom, about what, and
-// what came back. Imports the decode vocabulary and a kit type; safe in a view.
 
 import type { ConversationAsk } from "tend/kit";
 
 import { boundedLine, isRecord, isStringArray, isTimestamp, opt } from "./decode";
 
-/** What an ask is about: a subject another station draws a row for (`{kind: "ticket", id: "THE-1"}`). The same shape a session refs. */
 export type Ref = { kind: string; id: string; url?: string };
 
-/** Everyone an ask can pass between. `to` takes you, a ticket or a Slack thread here; a session recipient is L7's, and adding it changes no other field. */
 export type Party =
 	| { kind: "you" }
 	| { kind: "session"; id: string }
-	/** `comment` is the question as posted, so the ticket's own reply is told from it. */
 	| { kind: "ticket"; id: string; comment?: string }
 	| { kind: "slack"; channel: string; thread: string };
 
-/** One answer per kind of party, each arm handed its own arm of the union — the one place `to.kind` is read. */
 export type ByParty<R> = { readonly [K in Party["kind"]]: (party: Extract<Party, { kind: K }>) => R };
 
 export const ofParty = <R>(table: ByParty<R>) => (party: Party): R => (table[party.kind] as (party: Party) => R)(party);
 
-/** The Slack channel as it is printed: without its `#`. */
 export const channelOf = (party: Extract<Party, { kind: "slack" }>): string => party.channel.replace(/^#/, "");
 
 export type AskKind = "text" | "select" | "confirm";
@@ -32,7 +25,6 @@ export type AskAnswer = {
 	at: string;
 	value: string | null;
 	confirmed: boolean | null;
-	/** When the asking session heard it; null until the mail lands, with the reason beside it while it will not. */
 	deliveredAt: string | null;
 	deliveryError: string | null;
 };
@@ -60,10 +52,8 @@ export const isFromSession = (sessionId: string) => (ask: Ask): boolean => ask.f
 export const isAbout = (ref: Pick<Ref, "kind" | "id">) => (ask: Ask): boolean => ask.about !== null && ask.about.kind === ref.kind && ask.about.id === ref.id;
 export const isUndelivered = (ask: Ask): boolean => ask.answer !== null && ask.answer.deliveredAt === null;
 
-/** The words a landing verb speaks when the person's ask is not a yes: `again` retries the staging, `refused` names what they refused, `fresh` is the new attempt. */
 export type LandingWords = { readonly again: string; readonly refused: string; readonly fresh: string };
 
-/** The ask the person confirmed, or the refusal in their words: gone from the record, still open, or refused. */
 export const confirmedAsk = (asks: { find(id: string): Ask | null }, askId: string, words: LandingWords): Ask & { answer: AskAnswer } => {
 	const ask = asks.find(askId);
 	if (ask === null) throw new Error(`Ask "${askId}" is gone from the record; ${words.again} again.`);
@@ -72,10 +62,8 @@ export const confirmedAsk = (asks: { find(id: string): Ask | null }, askId: stri
 	return { ...ask, answer: ask.answer };
 };
 
-/** The first twelve of a source digest, as the asks and receipts quote it. */
 export const shortDigest = (digest: string): string => digest.slice(0, 12);
 
-/** A load's request id from the ask it lands: `<prefix>-<ask id without its prefix or punctuation>`. */
 export const requestIdOf = (prefix: string, askId: string): string => `${prefix}-${askId.replace(/^ask:/, "").replace(/[^A-Za-z0-9_-]/g, "")}`;
 
 const ID = /^[a-z0-9][a-z0-9._:-]{0,127}$/i;
@@ -133,20 +121,16 @@ export const decodeAsk = (value: unknown): Ask => {
 	};
 };
 
-/** A confirm stands on the row as a Yes/No select: the kit's permission shape says Allow · Deny, which reads wrong for "Should I split this?". */
 export const CONFIRM_OPTIONS: readonly string[] = ["Yes", "No"];
 
-/** The ask as the row answers it (`AskAnswer`): the record's id is the request an answer names. The record's option is one string, so it is both the exact value an answer names and the label the row prints. */
 export const shapeOf = (ask: Pick<Ask, "id" | "kind" | "options">): ConversationAsk => {
 	if (ask.kind === "text") return { requestId: ask.id, kind: "text" };
 	if (ask.kind === "confirm") return { requestId: ask.id, kind: "select", options: CONFIRM_OPTIONS.map((option) => ({ value: option, label: option })) };
 	return { requestId: ask.id, kind: "select", options: ask.options.map((option) => ({ value: option, label: option })) };
 };
 
-/** The row's answer, in the daemon's one shape. */
 export type Response = { value: string } | { confirmed: boolean };
 
-/** What the row's answer records for this ask: a confirm's Yes/No press becomes `confirmed`, a select's press must be one of its options, and words answer a text ask. */
 export const responseOf = (ask: Pick<Ask, "kind" | "options">, response: Response): Pick<AskAnswer, "value" | "confirmed"> => {
 	if (ask.kind === "confirm") {
 		if ("confirmed" in response) return { value: null, confirmed: response.confirmed };
@@ -159,7 +143,6 @@ export const responseOf = (ask: Pick<Ask, "kind" | "options">, response: Respons
 	return { value: response.value, confirmed: null };
 };
 
-/** The answer as words: the option or the reply, Yes or No for a confirm. */
 export const answerText = (answer: Pick<AskAnswer, "value" | "confirmed">): string => {
 	if (answer.value !== null) return answer.value;
 	if (answer.confirmed === true) return "Yes";
@@ -171,7 +154,6 @@ export type AskWords = { text: string; needsYou: boolean };
 
 const waits = (text: string): AskWords => ({ text, needsYou: false });
 
-/** The state word a row wears for an open ask, by whom it asks. Only an ask to you is attention. */
 const ASKING = ofParty<AskWords>({
 	you: () => ({ text: "Asks you", needsYou: true }),
 	session: () => waits("Asked"),
@@ -181,9 +163,6 @@ const ASKING = ofParty<AskWords>({
 
 export const wordsOf = (ask: Ask): AskWords => (isAnswered(ask) ? waits("Answered") : ASKING(ask.to));
 
-/** The question needing the person stands first when a Worker has also asked
- * elsewhere. Both audiences see that same question; other waits remain
- * visible once it is answered. */
 export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null => {
 	const standing = asks.filter(isOpen).filter(isFromSession(sessionId)).sort(byAsking);
 	return standing.find(isTo("you")) ?? standing[0] ?? null;

@@ -1,4 +1,3 @@
-/** Atomic credential generations shared by relay route kinds. */
 
 export type OwnershipFence = {
   readonly generation: number

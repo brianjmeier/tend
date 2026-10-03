@@ -1,8 +1,3 @@
-/**
- * The workspace is called Home (Brian, 2026-08-28): the visible copy says
- * so, while the code names, the selectors and the `tend board` verb keep
- * the old word — those are wire and frozen surface, not copy.
- */
 
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"

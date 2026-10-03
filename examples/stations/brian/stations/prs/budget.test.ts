@@ -1,8 +1,3 @@
-/**
- * How the store spends GitHub's GraphQL hour: at most its share, spread over
- * what is left of the hour; nothing once the share is spent; and after a
- * refusal it rests until the reset GitHub named, not a guess.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -32,7 +27,6 @@ describe("the floor between reads", () => {
 })
 
 describe("a store reading a budgeted GitHub", () => {
-  // The store reads once at activation, as the station does; the ticks that follow decide the rest.
   const stand = async (answers: () => unknown) => {
     let nowMs = 0
     let reads = 0

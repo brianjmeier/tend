@@ -1,6 +1,3 @@
-/* One slot's record on disk: `metadata.json` says what the checkout beside it
-   answers for (its identity) and the head it was published at, and the
-   checkout itself is proved private, inside the root, and a real git tree. */
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,7 +9,6 @@ import { assertPrivateDirectory, inside as insideRoot, isMissing, readPrivateJso
 export const SLOT_ERROR = "The managed workspace is not owned state.";
 export const HEAD = /^[0-9a-f]{40}$/;
 
-/** What a slot is for: the checkout it holds answers for exactly this. */
 export type SlotIdentity = {
 	version: 1;
 	slot: string;
@@ -26,7 +22,6 @@ export type Metadata = SlotIdentity & { head: string };
 export const inside = (root: string, candidate: string): string =>
 	insideRoot(root, candidate, SLOT_ERROR);
 
-/** What stands at the path — or nothing; any other refusal is the caller's. */
 export const standingAt = async (path: string) => {
 	try {
 		return await lstat(path);
@@ -64,12 +59,9 @@ const readMetadataValue = async (path: string): Promise<unknown> => {
 	return parsed;
 };
 
-/** The metadata of a slot that must answer for exactly `expected`. */
 export const readMetadata = async (path: string, expected: SlotIdentity): Promise<Metadata> =>
 	exactMetadata(await readMetadataValue(path), expected);
 
-/** The metadata of a slot whose repository and branch the file itself names —
- *  still proved against the catalogue's origin and the slot it sits in. */
 export const readOwnedMetadata = async (
 	path: string,
 	slot: string,
@@ -105,7 +97,6 @@ export const writeMetadata = async (path: string, metadata: Metadata): Promise<v
 	}
 };
 
-/** A checkout this root owns: private, inside the root, with a real `.git`. */
 export const assertCheckout = async (root: string, checkout: string): Promise<void> => {
 	const canonical = await assertPrivateDirectory(checkout, SLOT_ERROR);
 	inside(root, canonical);

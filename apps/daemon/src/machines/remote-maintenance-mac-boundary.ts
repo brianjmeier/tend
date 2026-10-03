@@ -1,4 +1,3 @@
-/** Evidence that the sole D037 Mac cannot reacquire legacy provisioning. */
 
 export type MacMaintenanceBoundaryBlocker = "app-bundle" | "process"
 

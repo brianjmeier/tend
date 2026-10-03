@@ -33,11 +33,6 @@ import {
   startHolder,
 } from "./test-support/provision-fence"
 
-/* These cases run the real provision shell scripts, and every process they
-   fork is real time on a loaded machine. The seal runs once, through a real
-   dual lease. The admission cases after it share one fence stood by hand to
-   the exact shape that real seal is held to (expectRetiredFence), so each
-   runs only the admission it asserts. */
 
 type CutoverFixture = Readonly<{
   directory: string
@@ -47,8 +42,6 @@ type CutoverFixture = Readonly<{
   persistentHolder: Holder
 }>
 
-/** Two private provision roots, each with its empty gate and a real holder:
- *  the outer legacy lock and the inner persistent one. */
 const cutoverFixture = async (): Promise<CutoverFixture> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-cutover-runner-"))
   const legacy = legacyFence(join(directory, "legacy"), "1".repeat(32))
@@ -96,7 +89,6 @@ const legacyIdentity = (fixture: CutoverFixture): ProvisionLockIdentity => ({
   token: fixture.legacy.token,
 })
 
-/** `argv` admitted under both locks by `runnerScript`, as a lease wraps it. */
 const admit = (
   fixture: CutoverFixture,
   runnerScript: typeof runTransactionCommand,
@@ -112,7 +104,6 @@ const admit = (
     }),
   ], options)
 
-/** A payload that only creates `path`: it ran exactly when `path` exists. */
 const payload = (path: string): readonly string[] => [
   "sh",
   "-c",
@@ -176,8 +167,6 @@ test.skipIf(process.platform !== "linux")(
         runnerScript: runCutoverTransactionCommand,
         lostError: () => new Error("cutover holder lost"),
         operation: async (lease) => {
-          /* Admitted on the pre-seal path (the gate is still empty), the
-             seal takes both gates exclusively and publishes the fence. */
           const sealed = await lease.runRemote([
             "sh",
             "-c",
@@ -201,9 +190,6 @@ test.skipIf(process.platform !== "linux")(
         },
       })
 
-      /* Released, each holder takes only what it owns: the legacy one its
-         candidate, leaving its anchor under the tombstones; the persistent
-         one its lock, leaving its empty gate. */
       expect((await readdir(fixture.legacy.root)).sort()).toEqual([
         "provision.gate",
         `provision.gate.unsealed-${fixture.legacy.token}`,
@@ -253,9 +239,6 @@ if flock -n -x "$2" true; then exit 1; fi
     expect(await Bun.file(ran).exists()).toBe(true)
   })
 
-  /* Each change is made, refused and undone; the payload never runs. What a
-     change sets aside waits outside the legacy root, where it is no reserved
-     name, so the refusal is the change's own and not an inventory's. */
   type Change = () => Promise<() => Promise<unknown>>
   const refusals: ReadonlyArray<readonly [string, Change, (() => { env: Record<string, string | undefined> })?]> = [
     ["another token's candidate beside the fence", async () => {

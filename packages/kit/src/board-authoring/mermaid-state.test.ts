@@ -96,9 +96,6 @@ test("direction selects ranks and turns fork and join bars across the flow", () 
 })
 
 test("all 21 literal mermaid-example fences at mermaid@12.0.0 convert or refuse by construct", () => {
-  // Source: packages/mermaid/src/docs/syntax/stateDiagram.md at the pinned tag.
-  // Each JSON source string is the exact UTF-8 content between its fence lines,
-  // including indentation, blank lines and its final newline.
   expect(docs.tag).toBe("mermaid@12.0.0")
   expect(docs.peeledCommit).toBe("98a0945418c76238f15df2afaddbba4272656c3b")
   expect(docs.sha256).toBe("161c0aa290e79ddd5ced601a36dff946083214d8664bc697b86e1aea0989c583")

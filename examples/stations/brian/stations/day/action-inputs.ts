@@ -1,4 +1,3 @@
-// action-inputs.ts — what each of Day's presses and verbs takes, as the wire declares it. Plain declarations: no Tend import.
 
 import type { Item } from "./lib/published-items"
 import { SCOPE_KINDS } from "./north"
@@ -270,7 +269,6 @@ export const needInput = {
   id: { type: "string", description: "The Needs you row, by its id." },
 } as const
 
-/** DAY-04: a meeting that ended, by the id its Needs you row carries. */
 export const meetingInput = {
   id: { type: "string", description: "The meeting, by the id its Needs you row carries." },
 } as const
@@ -279,7 +277,6 @@ export const askFirstMeetingInput = {
   id: { type: "string", description: "The recurring meeting, by the series Day's settings list it under." },
 } as const
 
-/** DAY-06: friction an agent in one of Day's flows noticed — its judgment, with Day's facts it judges relevant as evidence. */
 export const noteFrictionInput = {
   station: { type: "string", optional: true, description: "The station whose flow it was, by its id: day, workers, prs, backlog… Day's own when absent." },
   flow: { type: "string", description: "The flow: Night, Tidy, a double's answer, a meeting transcript, the morning plan, Land…" },
@@ -289,7 +286,6 @@ export const noteFrictionInput = {
   evidence: { type: "array", items: "string", optional: true, description: "The refs of Day's facts that bear on it, as frictionFacts lists them; only the ones you judge relevant." },
 } as const
 
-/** DAY-06: the assistant's judgment that one station's friction warrants a retrospective. */
 export const proposeRetrospectiveInput = {
   station: { type: "string", description: "The station the retrospective is on, by its id: Day's own, or another station whose flow you watched." },
   records: { type: "array", items: "string", description: "The friction records it looks at, by their ids, each about that station." },
@@ -329,7 +325,6 @@ export const assistantGoalInput = {
   reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
 } as const
 
-/** DAY-05: one of a station's own actions, proposed for Brian's Take. */
 export const proposeActionInput = {
   station: { type: "string", description: "The station that owns the action, by its id as actions lists it." },
   action: { type: "string", description: "The action, by its name as actions lists it." },
@@ -337,13 +332,11 @@ export const proposeActionInput = {
   reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
 } as const
 
-/** DAY-05/DAY-08: Brian's switch in "What the assistant may do" — one action, or a whole group's. */
 export const allowAssistantInput = {
   operations: { type: "array", items: "string", description: "The actions, by their operations: actions.<station>.<action>; a group's switch names every one in it." },
   isAllowed: { type: "boolean", description: "True lets the assistant call it directly; false leaves it a proposal." },
 } as const
 
-/** Brian, 2026-10-01: an undo that takes back a retrospective's Take is confirmed first. */
 export const undoStepInput = {
   confirmed: { type: "boolean", optional: true, description: "True once Brian confirmed an undo that asks first: one that takes back a retrospective's Take, stopping the Retrospective's run and archiving it." },
 } as const

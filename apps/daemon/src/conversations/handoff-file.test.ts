@@ -37,7 +37,6 @@ describe("the carried rows' file", () => {
     })
     expect(statSync(join(directory, HANDOFF_PREFIX_FILE)).mode & 0o777).toBe(0o600)
     expect(await readHandoffRows(directory, reference)).toEqual(rows)
-    /* A short history needs no plain-text copy. */
     expect(existsSync(join(directory, HANDOFF_HISTORY_FILE))).toBe(false)
   })
 

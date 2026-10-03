@@ -1,5 +1,3 @@
-// Day's durable Log lines and one planning-day page at a time. A line carries
-// its instant, words and an optional reference to what it recorded.
 
 import { isRecord, isString, isTimestamp } from "./lib/decode"
 import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from "./time"
@@ -13,7 +11,6 @@ export const NO_REFERENCE: Refers = { kind: "none", id: "" }
 export const refersTo = (id: string): Refers => ({ kind: "block", id })
 export const refersToGoal = (id: string): Refers => ({ kind: "goal", id })
 export const refersToReport = (id: string): Refers => ({ kind: "report", id })
-/** A conversation another station opened with Brian — Backlog's spec of a ticket — by its session. */
 export const refersToSession = (id: string): Refers => ({ kind: "session", id })
 
 export const northKeyOf = (scope: { kind: string; id: string }): string => `${scope.kind}:${scope.id}`
@@ -41,7 +38,6 @@ export const decodeLogLine = (value: unknown): LogLine => {
   return { at: Date.parse(value.at), what: value.what, refers: refersOf(value.refers) }
 }
 
-/** One planning day of the log: its lines oldest first, how many today holds, and the nearest day either side holding lines — none past today, and today itself once the day shown is behind it. */
 export type LogPage = { day: PlanningDay; lines: LogLine[]; today: number; earlier: PlanningDay | ""; later: PlanningDay | "" }
 
 const byTime = (a: LogLine, b: LogLine): number => a.at - b.at

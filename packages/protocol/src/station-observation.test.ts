@@ -51,8 +51,6 @@ test("one view cannot rewrite the shared observation another view receives", () 
 
 test("connection transitions stay visible even when the last snapshot revision is unchanged", () => {
   const snapshot = { revision: 12, stations: [] }
-  /* Carve note: the assembly wrote `"system"` here; that appearance value lands with the
-     appearance slice (protocol client.ts widening). The fixture is incidental to this test. */
   const settings = { appearance: "dark" as const, stationsDirectory: "/private-station-path" }
   expect(observeStations({ status: "ready", snapshot, settings })).toEqual({ connection: "ready", revision: 12, stations: [] })
   expect(observeStations({ status: "connecting", snapshot })).toEqual({ connection: "connecting", revision: 12, stations: [] })

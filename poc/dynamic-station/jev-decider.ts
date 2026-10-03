@@ -1,11 +1,3 @@
-/**
- * Jev behind the same station. Jev answers typed questions only — a choice
- * among options, a score on an ordered rubric, a noul from 0 to 1 — and
- * writes no text, so every text question here becomes a choice among
- * phrases the station already holds, or a template the station fills. Six
- * questions a row plus one for the page; the render they make is checked by
- * the same contract the model's JSON is.
- */
 
 import type { LifeState } from "../../packages/protocol/src/presentation"
 import type { Attempt, Brief, Decider, Decision } from "./decider"
@@ -53,7 +45,6 @@ const stepOf = (question: Question): JevStep => {
   }
 }
 
-/** Every question this station asks, and who would answer it under Jev. */
 export const planOf = (brief: Brief): readonly JevStep[] =>
   [...brief.rowQuestions, ...brief.stationQuestions].map(stepOf)
 
@@ -144,7 +135,6 @@ const reviewSentence = (decision: PrFact["reviewDecision"]): string => {
   return ""
 }
 
-/** The reason phrases this row's own facts already hold, in the order they matter. */
 const reasonsOf = (fact: PrFact): readonly string[] => {
   const phrases: string[] = []
   const failing = (fact.failingChecks ?? []).join(", ")

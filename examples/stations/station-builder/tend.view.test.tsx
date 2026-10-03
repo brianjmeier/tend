@@ -21,7 +21,6 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
   frame: null,
 })
 
-/** The shell lends the header's slot the view's verb lands in. */
 function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardStation["sessions"] }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
@@ -100,8 +99,6 @@ describe("the Station builder view", () => {
     expect(view.getByText("template")).toBeDefined()
     expect(view.getByText("shells")).toBeDefined()
     expect(view.queryByText("No templates")).toBeNull()
-    /* Each draft's word, in row order — the ids are chips, so they are
-       chosen not to spell a state word. */
     const rows = view.getAllByText(/^(written|compiles|compile failed|active|publication unconfirmed)$/)
     expect(rows.map((node) => node.textContent)).toEqual(["written", "compiles", "compile failed", "active", "active", "publication unconfirmed", "written"])
     expect(view.getByText("view built")).toBeDefined()
@@ -119,8 +116,6 @@ describe("the Station builder view", () => {
       aDraft("refused", { state: "activation-failed", compile: { status: "compiles" }, failure: "Source tree enumeration is unverified on this platform; only macOS arm64 is supported." }),
     ]
     const view = renderView(aDraw({ drafts }), dispatch)
-    /* A warn banner is a status row (the empty states are too); the lost
-       one is the page's only alert. */
     const compileBanner = view.getAllByRole("status").find((node) => node.textContent?.includes("compile failed"))!
     expect(compileBanner.textContent).toContain("Broken · compile failed")
     expect(compileBanner.textContent).toContain('Could not resolve: "./missing"')

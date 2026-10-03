@@ -110,9 +110,6 @@ test("an active load reaches remote sync before publication reconciliation can g
         if (loadActive) throw new StationLoadPendingError("Station loading is busy; publication recovery will retry.")
         return run([])
       } }, pollIntervalMs: 0 })
-  // The active load has reached its host sync just as the relay checks the
-  // load gate. A gated coordinator refuses that sync and leaves the journal's
-  // host completion uncertain, so the remote gate must not be held yet.
   const activeSync = loadGateEntered.promise.then(() => {
     if (remoteGated) throw new Error("Publication authority reconciliation is busy; retry.")
   }).finally(() => syncFinished.resolve())
@@ -171,7 +168,6 @@ test("a completed receipt carries its change entry whole while the settlement fi
   const large = { ...input, requestId: "large", source: { ...input.source, directory } }
   await expect(origin.load("author", small, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
   await expect(origin.load("author", large, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
-  // Every list at the log's own bound (128 paths) of long paths: a legal entry of about 58 KB, far past the settlement cap.
   const paths = (list: string) => Array.from({ length: 128 }, (_, index) => `${list}/${"deeply-nested-directory/".repeat(5)}file-${index}.ts`)
   const changeOf = (requestId: string, files: { added: string[]; changed: string[]; removed: string[] }) => ({ at: "2026-09-19T01:35:00.000Z", requestId, stationId: "child",
     from: "c".repeat(64), to: "b".repeat(64), files: { ...files, omitted: 0 }, author: { kind: "session" as const, id: "sess-worker", machine: peer },
@@ -269,7 +265,6 @@ test("a pass the relay's own shutdown aborted is not reported as a failure", asy
   const reports: [string, unknown][] = []
   const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (_name, _input, options) => {
       entered.resolve()
-      /* A peer that answers only by acknowledging the abort. */
       await new Promise<never>((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))
     },
     view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }

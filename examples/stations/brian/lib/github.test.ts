@@ -1,10 +1,3 @@
-/**
- * The checks summary counts what it names (redesign facts table: "12 of 13
- * green" beside the failing check on the desk's CI step): one name is one
- * check at its worst state, the same reading the failing list is — a rerun
- * that passed after a failure is one passing check, not two. A rolled-up
- * state names no checks and carries no counts.
- */
 
 import { describe, expect, test } from "bun:test";
 

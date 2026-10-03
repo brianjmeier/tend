@@ -1,16 +1,3 @@
-/**
- * The carried rows' home: a Tend-owned file directly inside the state
- * directory of the conversation that received them, written once when the
- * switch or the fork stands its target and read back — whole, or not at all
- * — at every revive and every resting read. The state document keeps only
- * the file's name and its pins (SHA-256, rows, bytes), so a long history
- * costs the document nothing, and the file obeys the same bounds a
- * transcript read does: at most `TRANSCRIPT_MAX_ROWS` rows in at most
- * `TRANSCRIPT_MAX_BYTES` bytes.
- *
- * A read that finds the file missing, swapped for a link, resized, altered
- * or malformed refuses: carried history never reads as empty.
- */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
@@ -34,7 +21,6 @@ import {
   needsHistoryFile,
 } from "./conversation-handoff"
 
-/** A carried history that cannot be read back whole. */
 export class HandoffFileUnreadable extends Error {
   constructor(message: string) {
     super(message)
@@ -48,12 +34,6 @@ const unreadable = (file: string, what: string): never => {
 
 const digestOf = (text: string | Buffer): string => createHash("sha256").update(text).digest("hex")
 
-/** Write the carried rows — and, when the envelope will inline only their
- *  recent part, the whole history as plain text — into the state directory,
- *  owner-only, and answer the reference the record keeps. `whole` is every
- *  row the history held, the oldest past the transcript's bounds included:
- *  the plain-text file keeps them all, and no bound but the disk's applies
- *  to it (the program reads it; Tend never reads it back). */
 export const writeHandoffFiles = async (
   stateDir: string,
   prefix: readonly ConversationPrefixRow[],
@@ -89,9 +69,6 @@ const decodeRows = (value: unknown, file: string): ConversationPrefixRow[] => {
   })
 }
 
-/** Read the carried rows back whole: the named file directly inside the
- *  state directory, never through a link, exactly the size and digest the
- *  record pinned, every row decoded strictly. */
 export const readHandoffRows = async (
   stateDir: string,
   reference: ConversationPrefixFileRecord,
@@ -130,8 +107,6 @@ export const readHandoffRows = async (
   return rows
 }
 
-/** The strategy's own files: plain names directly inside the conversation's
- *  state directory, owner-only, never through a link. */
 const strategyPathOf = (stateDir: string, name: string): string => {
   if (!PLAIN_FILENAME.test(name) || name === HANDOFF_PREFIX_FILE || name === HANDOFF_HISTORY_FILE) {
     throw new Error(`A handoff file needs a plain name of its own, not ${JSON.stringify(name)}.`)

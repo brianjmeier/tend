@@ -1,4 +1,3 @@
-/* A geometric scorecard for agent drawings — the half of ST-09 a machine can count. */
 import { readFileSync, readdirSync } from "node:fs"
 const W = "/home/user/wt-board-audit"
 const { boardArrowLabel, boardShapeBounds } = await import(`${W}/packages/boards/src/board-layout.ts`)
@@ -18,7 +17,6 @@ for (const f of readdirSync(dir).filter(f => f.endsWith(".json")).sort()) {
   const arrows = b.shapes.filter((s: any) => (s.kind === "arrow" || s.kind === "line") && center(s.from) && center(s.to))
   const routes = arrows.map((a: any) => {
     const r = renderedArrowRoute(a, center(a.from), center(a.to))
-    // clip ends to the boxes they bind (approx: drop portions inside endpoint boxes)
     return { a, r }
   })
   let shared = 0, crossings = 0, through = 0, diagonal = 0, segments = 0, leaders = 0, labelOverlaps = 0
@@ -55,9 +53,7 @@ for (const f of readdirSync(dir).filter(f => f.endsWith(".json")).sort()) {
   const all = boxes.map((s: any) => boardShapeBounds(s))
   const x0 = Math.min(...all.map((r: any) => r.x0)), x1 = Math.max(...all.map((r: any) => r.x1)), y0 = Math.min(...all.map((r: any) => r.y0)), y1 = Math.max(...all.map((r: any) => r.y1))
   const w = x1 - x0, h = y1 - y0
-  // effective label px at fit (FIT margin ~ 40, zoom max 1) in three sheet sizes
   const px = (vw: number, vh: number) => (12 * Math.min(1, (vw - 80) / w, (vh - 80) / h)).toFixed(1)
-  // ink density: text area / box area
   const textArea = boxes.filter((s: any) => s.text).reduce((n: number, s: any) => n + s.text.length * 6.5 * 14, 0)
   const boxArea = boxes.reduce((n: number, s: any) => n + Math.abs(s.w * s.h), 0)
   rows.push({ case: f.replace(".json", ""), nodes: boxes.length, edges: arrows.length, crossings, shared, through, diagPct: segments ? Math.round(100 * diagonal / segments) : 0, leaders, labelOverlaps, extent: `${Math.round(w)}x${Math.round(h)}`, pxDesk: px(720, 900), pxIpadP: px(1024, 800), pxPhone: px(390, 700), textFill: (100 * textArea / boxArea).toFixed(0) + "%" })

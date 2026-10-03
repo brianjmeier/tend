@@ -4,8 +4,6 @@ type Segment = { page: ConversationPage; messages: unknown[]; revision: number; 
 export type HistoryRow = { metadata: ConversationPageEntry; message: unknown; revision: number }
 export type HistoryNavigation = { before: string | null; after: string | null; gaps: Array<{ afterKey: string; cursor: string }> }
 
-/** Loaded coverage is separate from current controls and transient paint. Each
- * retained segment keeps both refill boundaries, even when another is evicted. */
 export const createConversationHistory = ({ maxBytes = CONVERSATION_RENDERER_HISTORY_BYTES }: { maxBytes?: number } = {}) => {
   let segments: Segment[] = []; let timeline: ConversationTimeline | undefined
   let visible = new Set<string>(); let clock = 0
@@ -25,11 +23,6 @@ export const createConversationHistory = ({ maxBytes = CONVERSATION_RENDERER_HIS
     if (page.entries.length !== messages.length || page.entries.some((entry, n) => entry.order !== page.start + n) || page.end - page.start !== messages.length) throw new Error("Invalid conversation page coverage")
     const previous = changed ? [] : segments
     const next: Segment = { page, messages, revision, bytes: bytesOf({ page, messages }) * 6, touched: ++clock }
-    // Reserve six times the UTF-8 wire footprint for UTF-16 source strings,
-    // derived text, stable-row serialization and object bookkeeping.
-    // Keep disjoint coverage: a sliding baseline replaces overlapping rows,
-    // rather than retaining another complete copy protected by the same pin.
-    // Cursors at a cut come from the replacing page's exact opaque boundary.
     const subtract = (item: Segment, replacement: Segment): Segment[] => {
       const left = Math.max(item.page.start, replacement.page.start)
       const right = Math.min(item.page.end, replacement.page.end)

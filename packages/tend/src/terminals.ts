@@ -1,30 +1,3 @@
-/**
- * `tend/terminals` — the two free default adapters (§9, §10).
- *
- * Both are implemented purely against the public `Terminal` interface, with
- * no private hooks anywhere: import them, or copy this file into your
- * configuration and edit it into whatever terminal you actually live in.
- * Tend's own code never names zellij or tmux outside this module.
- *
- * Each keeps its universe private (§12): zellij runs with
- * `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`, tmux on its own socket
- * (`tmux -L tend-<uid>`). A bare `zellij` or `tmux` in a user shell
- * addresses the default namespace and will swear a tend session does not
- * exist — that is the isolation working, not a bug.
- *
- * Subprocesses run through a small `CommandRunner` seam so tests script the
- * terminal without one installed. The salvaged lessons from the archive
- * live here as behavior:
- *
- * - zellij's `kill-session` stops a session but leaves its corpse listed as
- *   "EXITED - attach to resurrect"; `delete-session` is what forgets it. An
- *   attach against a corpse resurrects the serialized layout with the
- *   program suspended — so `kill` does both, and a revive's re-spawn never
- *   meets a remnant.
- * - `--layout-string` needs zellij ≥ 0.44.1 (measured: 0.44.0 rejects,
- *   0.44.1 accepts). A failed spawn asks the version so an old zellij is
- *   named as itself instead of wearing the costume of a Tend defect.
- */
 
 import type {
   AttachCommand,
@@ -96,9 +69,6 @@ type TerminalRuntime = {
   }
 }
 
-/* These globals belong to the adapter implementation, not the public author
- * contract installed beside a station. Naming their shape here keeps copied
- * default source honest without leaking every Bun/Node ambient to authors. */
 const terminalRuntime = globalThis as unknown as TerminalRuntime
 
 const userId = (): number => terminalRuntime.process.getuid?.() ?? 0
@@ -129,13 +99,6 @@ const mintSessionName = (): string =>
 const retiredSpawn = (): Error =>
   new Error("The terminal adapter did not answer within 5 seconds.")
 
-/**
- * The shared retirement state machine for shipped adapters. The terminal
- * identity is minted before asynchronous work, but creation begins on the
- * next microtask so immediate retirement can prevent even the command. If
- * retirement races creation or follows result settlement, it waits for that
- * command and verifies the caller-known session is gone before fulfilling.
- */
 const retirableSpawn = (
   id: TerminalSessionId,
   create: () => Promise<void>,
@@ -185,7 +148,6 @@ const retirableSpawn = (
 
 const oneLine = (text: string): string => text.split(/[\r\n]/, 1)[0].trim()
 
-/** What a finished command said, stderr first, or `fallback` when it said nothing. */
 const commandOutputLine = (result: CommandResult, fallback: string): string =>
   oneLine(result.stderr) || oneLine(result.stdout) || fallback
 
@@ -272,7 +234,6 @@ const privateWrapperReference = (
   return { path, remove: () => removePrivateWrapper(path, owner) }
 }
 
-/** Wrapper removal never masks a session-cleanup failure that came first. */
 const removeSessionWrapper = (
   directory: string,
   id: string,
@@ -286,10 +247,6 @@ const removeSessionWrapper = (
   }
 }
 
-/** An adapter's session removal: every cleanup step runs, tolerating
- *  "already done" and keeping the first failure; the terminal's own
- *  listing then arbitrates whether the session truly went, and the wrapper
- *  is removed only after it did. */
 const sessionRemover = (adapter: {
   program: string
   runner: CommandRunner
@@ -315,10 +272,6 @@ const sessionRemover = (adapter: {
   removeSessionWrapper(adapter.environmentDirectory, id, cleanupFailure)
 }
 
-/** A session-owned executable carrying only its environment. The path, never
- *  the contents, enters a terminal's launch metadata. It deliberately persists
- *  with the accepted session so daemon retirement does not strip credentials;
- *  kill/revive/retired spawn remove it after the terminal proves absence. */
 const createPrivateWrapper = (
   directory: string,
   id: string,
@@ -391,7 +344,6 @@ const createPrivateWrapper = (
       try {
         fs.closeSync(fd)
       } catch {
-        // Unlinking the closed descriptor's path is still the safety boundary.
       }
       try {
         wrapper.remove()
@@ -430,14 +382,11 @@ const privateEnvironmentLaunch = (
   ],
 })
 
-/* ————— zellij ————— */
 
 export const MINIMUM_ZELLIJ_VERSION = "0.44.1"
 
 const kdlString = (value: string): string => JSON.stringify(value)
 
-/** One borderless pane. With env, zellij serializes only a private wrapper's
- *  path; the credential never enters its KDL or process argv. */
 const launchLayout = (launch: Launch, wrapperPath?: string): string => {
   const command = privateEnvironmentLaunch(launch, wrapperPath)
   const attributes = [
@@ -510,7 +459,6 @@ export const SHIPPED_TERMINAL_PROGRAMS: Readonly<Record<string, ProgramRequireme
 /** The zellij adapter — sessions live in `/tmp/tend-zellij-<uid>`. */
 export const zellij = (options: {
   runner?: CommandRunner
-  /** Test/copy seam; production uses its fixed private Tend directory. */
   environmentDirectory?: string
 } = {}): Terminal => {
   const socketEnvironment = { ZELLIJ_SOCKET_DIR: `/tmp/tend-zellij-${userId()}` }
@@ -520,8 +468,6 @@ export const zellij = (options: {
 
   const listSessions = async (): Promise<Map<string, boolean>> => {
     const result = await runner.run(["zellij", "list-sessions", "--no-formatting"])
-    /* "No active zellij sessions found." answers on stderr with exit 1 —
-       an empty universe, not a failure. */
     if (
       result.exitCode === 1 &&
       result.stdout.trim().length === 0 &&
@@ -547,9 +493,6 @@ export const zellij = (options: {
     )
   }
 
-  /* The daemon asks alive for every session each poll wave; one listing
-     answers all the askers that arrive while it runs. A removal still asks
-     fresh, so a kill is never answered from a listing taken before it. */
   let sharedListing: Promise<Map<string, boolean>> | undefined
   const listSessionsShared = (): Promise<Map<string, boolean>> => {
     if (sharedListing === undefined) {
@@ -560,8 +503,6 @@ export const zellij = (options: {
     return sharedListing
   }
 
-  /* Stop it, then forget it: kill-session leaves a corpse only
-     delete-session forgets. */
   const removeSession = sessionRemover({
     program: "zellij",
     runner,
@@ -601,8 +542,6 @@ export const zellij = (options: {
             throw error
           }
           if (created.exitCode !== 0) {
-            /* Clean up whatever half-arrived, then say what actually happened —
-               an old zellij by its version, anything else by its own words. */
             let wrapperCleanupFailure: unknown
             try {
               wrapper?.remove()
@@ -634,12 +573,10 @@ export const zellij = (options: {
   }
 }
 
-/* ————— tmux ————— */
 
 /** The tmux adapter — sessions live on the `tend-<uid>` socket. */
 export const tmux = (options: {
   runner?: CommandRunner
-  /** Test/copy seam; production uses its fixed private Tend directory. */
   environmentDirectory?: string
 } = {}): Terminal => {
   const socketName = `tend-${userId()}`
@@ -649,8 +586,6 @@ export const tmux = (options: {
   const tmuxArgv = (...rest: string[]): string[] => ["tmux", "-L", socketName, ...rest]
 
   const alive = async (id: TerminalSessionId): Promise<boolean> => {
-    /* `=` pins the target to an exact name — without it tmux prefix-matches
-       and a stranger session can answer for ours. */
     const result = await runner.run(tmuxArgv("has-session", "-t", `=${id}`))
     if (result.exitCode === 0) return true
     if (result.exitCode === 1) return false

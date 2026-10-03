@@ -1,11 +1,3 @@
-/**
- * A2a: a worker proposes its goal; Brian approves. A worker Day stamped
- * proposes a north for its block's scope; the proposal stands until Brian
- * agrees it (the north written through agreeNorth, the history keeping who
- * proposed it), edits it, or dismisses it. A ticket it suggests is filed only
- * on Brian's press, through the publisher's inbox. The proposal record, its
- * states and the approval are code; only the words are the worker's.
- */
 
 import { describe, expect, test } from "bun:test"
 

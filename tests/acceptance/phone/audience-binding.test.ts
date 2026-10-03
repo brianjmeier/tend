@@ -1,30 +1,4 @@
 import { testClock } from "../../../packages/protocol/src/test-clock"
-/**
- * D038 as amended by LD-10a: a phone keeps ONE device key, and every session
- * proof it signs names its audience — the route (the home, or a machine's
- * route id) and that route's seal fingerprint, both taken from the door that
- * pinned the line. Each gateway opens a session only for a proof naming its
- * own route and its own seal, so a proof made for one route opens no other,
- * not even through a nonce one gateway relays from another. A proof from
- * before the audience existed (version 1) is refused as outdated everywhere,
- * and the phone keeps its key. A device secret names no audience, so it
- * opens the home's doors and no machine's.
- *
- * What this suite does NOT prove, and why D038's gate stays closed: every
- * route's page shares one browser origin and the one key in it, and each
- * gateway serves that page's scripts. The page here is the honest app. A
- * machine that serves its own script instead can sign for any route, and
- * the proof it makes is a genuine proof for that route (see D038's
- * amendment in docs/decisions.md).
- *
- * Everything is real except the one edge the native shell owns: a relay,
- * three gateways (the home and machines A and B, each with its own seal
- * key), their sealed lines, the page's credential and session port over
- * real WebCrypto. The door in front of each line is played here the way
- * `native/tend-shell/src/connection/proxy.rs` plays it: every answer is
- * stamped with the audience of the line that carried it, and whatever the
- * gateway said about its audience is dropped.
- */
 
 import { afterAll, beforeAll, expect, test } from "bun:test"
 
@@ -45,8 +19,6 @@ import {
 } from "../../../packages/renderer/src/shell/device-credential"
 import type { FetchLike } from "../../../packages/renderer/src/shell/pairing"
 
-/* The door's word and the gateway's refusal, spelled out rather than
-   imported: this suite is the contract they are held to. */
 const AUDIENCE_HEADER = "tend-line-audience"
 const OUTDATED_CODE = "session-proof-outdated"
 
@@ -54,14 +26,12 @@ const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const ROUTE_A = "cdefghijklmnopqrstuvwxyzab"
 const ROUTE_B = "defghijklmnopqrstuvwxyzabc"
 const PHONE = "phone-1"
-/* A LAN browser's phone: plain http has no WebCrypto, so it holds a secret. */
 const LAN_PHONE = "lan-phone"
 const LAN_SECRET = "5".repeat(48)
 
 type Route = {
   readonly name: "home" | "A" | "B"
   readonly gateway: PhoneGateway
-  /** What the door stamps: `<route>.<seal fingerprint>`. */
   readonly stamp: string
   readonly audience: { readonly route: string; readonly fingerprint: string }
   readonly line: SealedLine
@@ -88,14 +58,12 @@ const eventually = async (ready: () => boolean): Promise<void> => {
   }
 }
 
-/** The routes behind every door: they answer as the phone the door resolved. */
 const routesNamed = (name: string) => ({
   health: () => Response.json({ status: "ready" }),
   wire: async (_request: Request, pathname: string, phone: { readonly deviceId: string }) =>
     Response.json({ route: name, pathname, deviceId: phone.deviceId }),
 })
 
-/** The native door's half, over one pinned line. */
 const doorOver = (line: SealedLine, stamp: string): FetchLike => async (path, init) => {
   const carried = await line.fetch(path, {
     method: init?.method ?? "GET",
@@ -245,11 +213,6 @@ test("the page's own session port opens each route through the door that pinned 
 })
 
 test("the honest app on B's line signs for B, so a home nonce B's gateway relays opens nothing at home", async () => {
-  /* The page is the app's own code; only B's answers are hostile: B hands
-     the page a nonce it fetched from the home over its own line, then
-     carries the proof home. The door names B, so the proof names B, and the
-     home will not open it. This holds only while the code that signs is
-     not B's own — a script B serves signs whatever audience it likes. */
   const relayedByB: FetchLike = async (path, init) => {
     const toHome = doorOver(home.line, machineB.stamp)
     return toHome(path, init)
@@ -288,8 +251,6 @@ test("a version 1 proof is refused as outdated on every route, and the phone kee
       ),
     ).toString("base64url")
     const answer = await offer(route.line, { kind: "signature", nonce, ts, signature })
-    /* 426, not 401 or 403: a page from before the audience reads it as a
-       dropped line, never as an unpaired device, so it forgets nothing. */
     expect({ route: route.name, status: answer.status }).toEqual({ route: route.name, status: 426 })
     expect(await codeOf(answer)).toBe(OUTDATED_CODE)
     const again = await createSessionPort({ fetch: doorOver(route.line, route.stamp), credential, device }).open()

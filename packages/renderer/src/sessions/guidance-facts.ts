@@ -1,33 +1,14 @@
-/**
- * Which guidance this program registered — derived from the program's own
- * palette when it keeps one in its description's `detail` (pi: the
- * `get_commands` answer with each command's `location` / `sourceInfo`).
- * This is the one tolerant read Tend makes inside a program's `detail`,
- * and it proves only what it says. Pure: it never throws on a stranger.
- *
- * What it proves is narrow and stated in its own line: a listed skill was
- * supplied to and accepted by the process (registration). It says nothing
- * about whether a model read or followed it — that is a separate behavioral
- * demonstration, never inferred here. It never claims the shipped default:
- * an answer without skills reads as none registered.
- */
 
 export type GuidanceFact = {
-  /** Skill names Pi registered from Tend's private launch files (the `pi({guidance})` selection). */
   readonly supplied: readonly string[]
-  /** Skill names Pi registered through its own discovery (user, project or path skills). */
   readonly discovered: readonly string[]
-  /** The one line the command picker prints. */
   readonly line: string
 }
 
-/* The current native skill layout and earlier flat launch files both belong
-   to the conversation's private source custody. */
 const SUPPLIED_SKILL = /[\\/]sess-[A-Za-z0-9-]+(?:\.launch-files(?:[\\/]|$)|[\\/]tend-skills[\\/]skills[\\/])/
 
 const PROOF = "registration only, not proof a model read or followed it"
 
-/** Every string in a value tree, bounded so a cyclic or huge `sourceInfo` cannot run away. */
 const stringsOf = (value: unknown, depth = 3, seen = new Set<object>()): string[] => {
   if (typeof value === "string") return [value]
   if (depth === 0 || typeof value !== "object" || value === null || seen.has(value)) return []
@@ -38,7 +19,6 @@ const stringsOf = (value: unknown, depth = 3, seen = new Set<object>()): string[
 
 const skillNameOf = (name: string) => (name.startsWith("skill:") ? name.slice("skill:".length) : name)
 
-/** The fact, or null when the answer is not a `get_commands` shape at all. */
 export const guidanceFactOf = (answer: unknown): GuidanceFact | null => {
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null
   const commands = (answer as { commands?: unknown }).commands

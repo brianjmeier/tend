@@ -98,7 +98,6 @@ describe("foreignPromise", () => {
     const reason = (closed as PromiseRejectedResult).reason
     expect(reason).toBeInstanceOf(ForeignWorkUnjoinedError)
     expect((reason as Error).message).toContain("5000 ms")
-    // The late settlement stays observed and changes nothing.
     lateResolve()
     await settle()
   })

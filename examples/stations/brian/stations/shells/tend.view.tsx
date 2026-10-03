@@ -14,12 +14,6 @@ import {
 
 import { useSessionRename } from "./lib/session-rename";
 
-/**
- * Shells on the Stage 2 kit (h5): every session is a terminal, one row each
- * (dot · name · word · age · hover verbs); 'Open shell' is an intake like
- * every other + — its action takes no fields, so the card shows the one
- * fact it acts on (the machine) and its press opens the shell.
- */
 
 type ShellSession = RegionProps["sessions"][number];
 
@@ -28,7 +22,6 @@ const stateOf = (session: ShellSession) => (session.alive ? ("settled" as const)
 export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 	const now = useNow();
 	const rename = useSessionRename(sessions);
-	/* The empty state's + opens the same intake (h8, ledger 140). */
 	const [openRequest, setOpenRequest] = useState(0);
 	return (
 		<>

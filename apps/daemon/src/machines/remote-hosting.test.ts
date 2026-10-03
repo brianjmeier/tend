@@ -63,10 +63,6 @@ export default defineStation({
 })
 `
 
-/** Node's open, rename and listing as the controller calls them, with one
- *  hook each a test arms to race or fail that exact step. It is handed to
- *  the controller, never installed on the process, so nothing else — and no
- *  later test — sees it. */
 const interposedFilesystem = () => {
   const hooks: {
     open?: typeof fsPromises.open
@@ -107,7 +103,6 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   return { root, stateDirectory, stationsRoot, writer, host, controller, machineId, changes, hooks, filesystem }
 }
 
-/** A second controller over the same durable world, as after a daemon restart. */
 const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
   startRemoteHostingController({ runtime,
     stateDirectory: world.stateDirectory,
@@ -204,7 +199,6 @@ describe("remote host.sync + host.activate", () => {
     expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)
     const maximumFiles = 8
     const { controller, machineId, stateDirectory, stationsRoot, host, writer } = await openWorld(undefined, maximumFiles)
-    /* Neither transfer bound can be raised past the product's. */
     for (const raised of [{ maximumFiles: DEFAULT_MAXIMUM_HOSTED_FILES + 1 }, { maximumBytes: DEFAULT_MAXIMUM_HOSTED_BYTES + 1 }]) {
       expect(() => startRemoteHostingController({ runtime, stateDirectory, stationsRoot, machineId, hosting: host, writer, ...raised }))
         .toThrow("A hosted transfer bound may only reduce the product's.")
@@ -254,11 +248,6 @@ describe("remote host.sync + host.activate", () => {
 
   test("sync refuses a transfer one byte past its inclusive aggregate byte bound, 64 MiB by default, before decoding past it, in either order, and writes nothing", async () => {
     expect(DEFAULT_MAXIMUM_HOSTED_BYTES).toBe(64 * 1024 * 1024)
-    /* A three-byte bound: one three-byte file fills it exactly; a second
-       file is past it, whichever comes first. The decoder is Node's own,
-       counting what it produces, so the test reads how many bytes the
-       controller materialized: never more than the bound, even when the
-       overflowing file is a mebibyte of valid base64. */
     let produced = 0
     const countingDecoder: HostedDecoder = (encoded) => {
       const bytes = Buffer.from(encoded, "base64")
@@ -782,8 +771,6 @@ describe("remote host.sync + host.activate", () => {
           revision: expect.any(Number),
         })
       } else {
-        // The real host cannot admit a compiler once the root is stopping.
-        // The accepted transaction still finishes its rollback before disposal.
         await expect(activating).rejects.toThrow()
         expect(await readdir(world.stationsRoot)).toEqual([])
         expect((await readdir(stagingRoot)).filter(name => /^[0-9a-f]{64}$/.test(name))).toHaveLength(1)
@@ -1303,9 +1290,6 @@ test("a station the size of a shipped one — two hundred files, the owner's rea
   const shipped = { destinationName: "workers", sourceDigest: "b".repeat(64),
     manifest: { version: 1 as const, files: files.map((file) => { const bytes = Buffer.from(file.contents, "base64"); return { path: file.path, byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") } }) } }
   expect(JSON.stringify(shipped).length).toBeGreaterThan(8_192)
-  /* The owner's change log rides beside the tree: a full window of entries,
-     each naming a shipped-size delta, lands in the hosting daemon's log and
-     never in the manifest. */
   const history = Array.from({ length: stationChangeLimits.recent + 1 }, (_, index) => ({
     at: new Date(Date.UTC(2026, 8, 18, 12, 0, 0) - index * 60_000).toISOString(), requestId: `replace-${index}`, stationId: "workers",
     from: "a".repeat(64), to: "b".repeat(64), files: { added: [], changed: names.slice(0, stationChangeLimits.listedPaths), removed: [], omitted: names.length - stationChangeLimits.listedPaths },
@@ -1337,8 +1321,6 @@ test("a history the host cannot write refuses the transfer before the tree lands
   expect(await world.changes.history(input.stationId)).toEqual(history)
   await world.controller.activate(activationInput(input))
   expect(world.writer.current().stations[0]?.title).toBe("Remote workers")
-  /* The activation reloaded the hosted tree; only the owner records a reload,
-     so the hosting daemon's log is still exactly what the owner shipped. */
   const next = syncInput(world.machineId, "fp-history-two", "Remote workers again")
   await world.controller.sync({ ...next, history })
   await world.controller.activate(activationInput(next))
@@ -1371,8 +1353,6 @@ test("publication authority gate inventories active manifests, excludes unaccept
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
   const gated = world.controller.withPublicationAuthorityGate!(async references => {
     try {
-      // The host's own tree fingerprint is machine-specific and never a grant
-      // generation; only the manifest's transferred fingerprint is referenced.
       expect(world.host.publicationGeneration(active.stationId)?.fingerprint).not.toBe(active.fingerprint)
       expect(references.filter(reference => reference.stationId === active.stationId)).toEqual([{ stationId: active.stationId, generation: active.fingerprint }])
       expect(references).not.toContainEqual({ stationId: staged.stationId, generation: staged.fingerprint })

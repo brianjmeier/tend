@@ -1,4 +1,3 @@
-/** Internal transport metadata; never an authored SDK argument or authority. */
 export type DiagnosticContextV1 = { readonly schemaVersion: 1; readonly traceparent: string }
 export type DiagnosticDropReason = "invalid" | "unsupported-version" | "oversized"
 export type DiagnosticOutcome =
@@ -20,7 +19,6 @@ const contextFor = (traceparent: unknown): DiagnosticOutcome => {
     : dropped("invalid")
 }
 
-// Stop as soon as rejection is known; never encode an oversized incoming string.
 const stringBytes = (value: string, json: boolean): number => {
   let bytes = json ? 2 : 0
   for (const character of value) {
@@ -57,13 +55,6 @@ export const decodeNativeDiagnosticContext = (value: unknown): DiagnosticOutcome
   return contextFor(traceparent)
 }
 
-/** Decides the carrier from the header list as it was handed over — every
- *  `[name, value]` pair, a `Headers` object included. A name that appears
- *  twice is Tend's own refusal, decided here rather than left to how a
- *  runtime joins or collapses repeats before `get` (Bun 1.3.5 comma-joined a
- *  repeated request header; 1.3.11 keeps its last value and hands over one
- *  pair, leaving nothing here to refuse). Values are exact: a joined
- *  `1, 1` is not a version, and surrounding whitespace is not stripped. */
 export const decodeDiagnosticHeaders = (headers: Iterable<readonly [string, string]>): DiagnosticOutcome => {
   let version: string | null = null
   let parent: string | null = null

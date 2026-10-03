@@ -1,27 +1,4 @@
 import type { CompletionIo } from "./file-authoring/typescript-completion"
-/**
- * The pairing file backend, root-agnostic (docs/pairing-on-workers.md).
- *
- * The shipped example's backend moved here and asked one question of its
- * owner instead of a configured list: `rootFor(sessionId, ctx)` — a Worker's
- * managed clone or shared checkout, or `null` for a session with no
- * workspace here. Everything else is the same policy
- * as before: public station/session facts for authority, the copy-owned
- * file-authoring helpers for the disk, revision-checked saves, one cue per
- * session set by that session's own agent, and completion through a
- * TypeScript server configured per root (`typescriptFor`).
- *
- * Authority is the station's, not `'local'` literally: the session must be
- * on this station's board AND stand on this activation’s canonical execution machine —
- * Workers on the devbox read the devbox's files, the Mac's read the Mac's.
- * The platform guard is the helper's own `isVerifiedPlatform` (Darwin arm64
- * and Linux x64); completion additionally refuses where owned process-group
- * retirement is unproven (Linux today), with the helper's reason, and the
- * files stay usable there.
- *
- * The backend draws nothing itself: the owner folds `filesEntry(root)` and
- * `reveals(ctx)` into its own draw and is told (`cued`) when a cue changes.
- */
 
 import { createHash } from "node:crypto"
 import { lstat } from "node:fs/promises"
@@ -65,35 +42,22 @@ import type {
   DeskReveal,
 } from "./desk-types"
 
-/** A root the owner answers for a session: the key every action takes, the
- *  word people see, and where it is on this station's machine. */
 export type DeskRoot = { readonly name: string; readonly label: string; readonly absolutePath: string }
 
-/** What the owner says about completion for one root: a configuration to
- *  run a server with, or the reason there is none (printed, never pretended). */
 export type DeskTypeScript = { readonly configuration: TypeScriptConfiguration } | { readonly reason: string }
 
 export type DeskBackendConfiguration = {
-  /** The session's root, or `null` when it has none here. The preview's
-   *  static roots are the one case that answers several: the first is the
-   *  session's own, the rest are what its tree may switch to. A refusal
-   *  with a reason of the owner's is thrown here (a foreign checkout). */
   rootFor(
     sessionId: string,
     ctx: StationProps,
   ): Promise<DeskRoot | readonly DeskRoot[] | null> | DeskRoot | readonly DeskRoot[] | null
-  /** Where the TypeScript server for a root lives, when it does. */
   typescriptFor?(root: DeskRoot): DeskTypeScript
-  /** A cue changed: the owner redraws from `reveals(ctx)`. */
   cued?(ctx: StationProps): Promise<void>
-  /** What runs git for `status`, `index` and `grep` — the managed runner
-   *  over `tend` unless a harness hands its own. */
   commands: ManagedCommandRunner
   runtime: CompletionIo
 }
 
 export type RevealInput = {
-  /** Absent: the caller's own root (a Worker's one workspace). */
   root?: string
   path: string
   note?: string
@@ -119,15 +83,11 @@ const answer = <A>(value: A): A => {
 }
 const off = (reason: string): DeskLsp => ({ kind: "off", reason })
 
-/** ISO stamps that only grow: the desk compares each with the last it saw,
- *  so two in one millisecond must still differ or the second would be silent. */
 const strictlyLaterStamps = (now: () => number) => {
   let last = 0
   return { next: (): string => new Date((last = Math.max(now(), last + 1))).toISOString() }
 }
 
-/** What a map keyed by session id still holds once the sessions that left
- *  the board are dropped from it. */
 const keptFor = <V>(held: Map<string, V>, sessions: readonly { readonly id: string }[]): Record<string, V> => {
   const onBoard = new Set(sessions.map((session) => session.id))
   for (const id of held.keys()) if (!onBoard.has(id)) held.delete(id)
@@ -136,10 +96,6 @@ const keptFor = <V>(held: Map<string, V>, sessions: readonly { readonly id: stri
 
 type Editor = { version: number; text: string; request: symbol; active: number }
 
-/** The editors this backend serves, each at the version it last asked with
- *  (backend-contract.md, filesComplete): a lower version, or an equal one
- *  carrying different text, is stale; at most sixteen are kept, an idle one
- *  making room for a new one. */
 const editorsOf = () => {
   const editors = new Map<string, Editor>()
   return {
@@ -160,18 +116,13 @@ const editorsOf = () => {
   }
 }
 
-/** git's own words for a root that is not a repository, whichever way it
- *  says them. Any other refusal is thrown as it came. */
 const NOT_A_REPOSITORY = /not a git repository|fatal: this operation must be run in a work tree/i
 
-/** A command's refusal, in its own words. */
 const refused = (what: string, ran: { exitCode: number; stderr: string }): Error =>
   new Error(`${what} exited with status ${ran.exitCode}. ${ran.stderr.trim().slice(0, 500)}`)
 
 const isGiven = (point: number | undefined): point is number => point !== undefined
 
-/** The lines a reveal points at: none, or all four corners — a cue with a
- *  corner missing is refused rather than guessed. */
 const rangeOfReveal = (input: RevealInput): DeskReveal["range"] => {
   const points = [input.startLine, input.startColumn, input.endLine, input.endColumn]
   if (!points.some(isGiven)) return undefined
@@ -180,28 +131,19 @@ const rangeOfReveal = (input: RevealInput): DeskReveal["range"] => {
 }
 
 export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: DeskBackendConfiguration) {
-  /* One server per configuration, however many times the owner spells it. */
   const completions = new Map<string, ReturnType<typeof createTypeScriptCompletion>>()
   let serial = Promise.resolve()
   let queued = 0
   let nextDocumentVersion = 0
   const editors = editorsOf()
   const reveals = new Map<string, DeskReveal>()
-  /* When an agent last said it moved a Worker's working tree (DK-12). Kept
-     beside the cues because it is the same kind of fact: something the
-     agent tells the desk, drawn per session, meaningless to Tend core. */
   const treesMoved = new Map<string, string>()
   const movedStamps = strictlyLaterStamps(configuration.runtime.clock.now)
   const cueStamps = strictlyLaterStamps(configuration.runtime.clock.now)
   const commands = configuration.commands
-  /* No optional locks: a poll must never hold the index against the
-     person's own git in a terminal, which is exactly when it runs. */
   const git = (args: readonly string[], cwd: string, source: string) =>
     commands.run(["git", "--no-optional-locks", ...args], { cwd, timeoutMs: 15_000, source })
 
-  /** Completion for one root, decided in the order the proofs stack: a
-   *  configured server, on a platform whose file ABI is verified, whose
-   *  process-group retirement is proven. */
   const completionOf = (root: DeskRoot): { lsp: DeskLsp; configuration?: TypeScriptConfiguration } => {
     if (configuration.typescriptFor === undefined) return { lsp: off("No TypeScript language server is configured.") }
     const decided = configuration.typescriptFor(root)
@@ -212,9 +154,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     return { lsp: { kind: "on" }, configuration: decided.configuration }
   }
 
-  /** The one language server for a root — started the first time anything
-   *  asks, kept for the backend's life — or the LSP's own reason there is
-   *  none. */
   const serverFor = (rootName: string, configured: Readonly<Record<string, string>>) => {
     const decided = completionOf({ name: rootName, label: rootName, absolutePath: configured[rootName]! })
     if (decided.configuration === undefined) throw new Error(decided.lsp.kind === "off" ? decided.lsp.reason : "No TypeScript language server is configured.")
@@ -227,7 +166,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     return server
   }
 
-  /** The roots a session may name, in the owner's order; null = none here. */
   const rootsOf = async (sessionId: string, ctx: StationProps): Promise<readonly DeskRoot[] | null> => {
     const answered = await configuration.rootFor(sessionId, ctx)
     if (answered === null) return null
@@ -242,8 +180,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     return roots
   }
 
-  /** The stable half of the one authority rule, checked before asking the
-   * owner for any workspace mapping. */
   const sessionAuthority = (input: { sessionId: string; machine?: string; path: string }, ctx: ActionProps): string => {
     const machineId = ctx.machine
     if (typeof machineId !== "string" || machineId.length === 0) throw new Error("The station’s execution machine is unavailable")
@@ -266,8 +202,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     return configured
   }
 
-  /** The one authority rule: on this board, on this machine, a root this
-   *  session has. Answers the roots to open. */
   const authority = async (input: FilesListInput & { machine?: string }, ctx: ActionProps): Promise<Record<string, string>> => {
     sessionAuthority(input, ctx)
     return configuredFor(input.root, await rootsOf(input.sessionId, ctx))
@@ -296,16 +230,12 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
   }
 
   return {
-    /** The draw's entry for a session standing on `root`. */
     filesEntry(root: DeskRoot): DeskFiles {
       return { root: root.name, label: root.label, lsp: completionOf(root).lsp }
     },
-    /** The cues still standing, for the sessions still on the board. */
     reveals(sessions: readonly { readonly id: string }[]): Record<string, DeskReveal> {
       return keptFor(reveals, sessions)
     },
-    /** When each Worker's tree was last said to have moved (DK-12), for the
-     *  owner's draw. Dropped with the session, like a cue. */
     treesMoved(sessions: readonly { readonly id: string }[]): Record<string, string> {
       return keptFor(treesMoved, sessions)
     },
@@ -319,9 +249,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       }
     },
     read,
-    /** What git says about the root right now (branch, head, changes),
-     *  under the same authority as a listing. A root that is no repository
-     *  answers `none` with git's reason; a git that fails otherwise throws. */
     async status(input: FilesStatusInput, ctx: ActionProps): Promise<FilesStatusAnswer> {
       const configured = await authority({ ...input, path: "" }, ctx)
       const ran = await git(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], configured[input.root]!, "desk.filesStatus")
@@ -330,17 +257,12 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
         throw refused("git status", ran)
       }
       const read = parseGitStatus(ran.stdout)
-      /* Git lists which files changed, not what is in them: a file already
-         changed and written again leaves the list as it was. Each one's
-         size and mtime move the fingerprint instead. */
       const root = configured[input.root]!
       const stamps = await Promise.all(
         read.changes.map((change) => lstat(join(root, change.path), { bigint: true }).then((stat) => `${stat.size}:${stat.mtimeNs}`, () => "-")),
       )
       return answer({ ...read, fingerprint: createHash("sha256").update(read.fingerprint).update(stamps.join("\0")).digest("hex") })
     },
-    /** A bounded walk of actual entries, including empty and ignored
-     *  directories, through the same root-bound lister used for browsing. */
     async index(input: FilesIndexInput, ctx: ActionProps): Promise<FilesIndexAnswer> {
       const configured = await authority({ ...input, path: "" }, ctx)
       const roots = openRoots(configured)
@@ -351,9 +273,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
         roots.close()
       }
     },
-    /** The lines under the root holding `query` as plain text: git's grep
-     *  over tracked and untracked files in a repository, grep -r outside
-     *  one. Case matters only when the query has a capital. */
     async grep(input: FilesGrepInput, ctx: ActionProps): Promise<FilesGrepAnswer> {
       const configured = await authority({ ...input, path: "" }, ctx)
       boundedString(input.query, "Search query", 512)
@@ -361,15 +280,12 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       const cwd = configured[input.root]!
       const caseless = caselessQuery(input.query)
       const ran = await git(["grep", "-z", "-n", "-I", "--column", "--untracked", ...(caseless ? ["-i"] : []), "-F", "-e", input.query, "--"], cwd, "desk.filesGrep")
-      /* git grep exits 1 for no match, with nothing on stderr. */
       if (ran.exitCode === 0 || (ran.exitCode === 1 && ran.stderr.trim().length === 0)) return answer(parseGitGrep(ran.stdout))
       if (!NOT_A_REPOSITORY.test(ran.stderr)) throw refused("git grep", ran)
       const plain = await commands.run(["grep", "-r", "-n", "-I", "--exclude-dir=node_modules", "--exclude-dir=.git", ...(caseless ? ["-i"] : []), "-F", "-e", input.query, "."], { cwd, timeoutMs: 15_000, source: "desk.filesGrep" })
       if (plain.exitCode > 1) throw refused("grep", plain)
       return answer(parseGrep(plain.stdout, input.query, caseless))
     },
-    /** What the language server knows by that name across the workspace.
-     *  Off, in the LSP's words, where completion is. */
     async symbols(input: FilesSymbolsInput, ctx: ActionProps): Promise<FilesSymbolsAnswer> {
       const configured = await authority({ ...input, path: input.anchorPath ?? "" }, ctx)
       boundedString(input.query, "Symbol query", 200)
@@ -405,7 +321,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       queued++
       const run = async (): Promise<FilesCompleteAnswer> => {
         if (editor.request !== request) throw new Error("Completion is stale")
-        // Browser versions are per editor; one real URI has one LSP version.
         const version = ++nextDocumentVersion
         const reply = await server.complete({ reference: { root: input.root, path: input.path }, version, text: input.text }, { line: input.line, column: input.column })
         if (editor.request !== request) throw new Error("Completion is stale")
@@ -421,8 +336,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       )
       return result
     },
-    /** The agent's cue for its own session — never another's: the session
-     *  is the caller's, whatever the input says. */
     async reveal(input: RevealInput, ctx: ActionProps): Promise<FileCueReceipt> {
       if (ctx.caller.kind !== "agent") throw new Error("A reveal is the agent’s cue.")
       const sessionId = ctx.caller.sessionId
@@ -452,14 +365,6 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       }
     },
 
-    /** The agent says it moved its own working tree (DK-12) — a checkout,
-     *  most often, after a card it drew turned out to name something not on
-     *  disk. Tend watches no filesystem, so this word is the only way the
-     *  desk hears about it: the file tree lists its folders again and the
-     *  cards it had written off are given back their chance.
-     *
-     *  It reads nothing and changes nothing. Only the agent's own session
-     *  can be said to have moved, exactly as only its own can be cued. */
     async moved(ctx: ActionProps): Promise<{ sessionId: string; at: string }> {
       if (ctx.caller.kind !== "agent") throw new Error("Only an agent says its own tree moved.")
       const sessionId = ctx.caller.sessionId

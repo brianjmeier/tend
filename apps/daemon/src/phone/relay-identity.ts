@@ -1,4 +1,3 @@
-/** Shared generation for opaque relay routes; documents own their authority. */
 
 import { randomBytes } from "node:crypto"
 

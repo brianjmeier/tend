@@ -1,4 +1,3 @@
-/* A copy of PR #307's fake agent program (packages/tend/src/testing.ts @ f89f42e9), for the isolated visual tour only: a running context may not import tend/testing. */
 import type {
   AgentProgram,
   ChildTransport,
@@ -20,22 +19,7 @@ const speakably: (message: string) => never = (message) => {
   throw new Error(message)
 }
 
-// ---------------------------------------------------------------------------
-// The fake agent — the second program (SDK-03).
-// ---------------------------------------------------------------------------
 
-/** The fake agent's child, shipped as a program file so the daemon's own
- *  launch-file custody puts it on disk: a plain script that speaks a wire
- *  deliberately unlike pi's. Scripted prompts: "ask me" blocks on a
- *  permission ask whose verdicts are three, in the program's own words,
- *  the refusal listed FIRST (so nothing that resolves a verdict by position
- *  can pass); "choose" on a select that also takes the person's words;
- *  "write" on a text ask; "whisper" on a secret with a sign-in address;
- *  "sleep" never settles; "quit" exits 3; anything else streams a thinking
- *  fold and a text answer. A cue is read from the message's last line, so
- *  history a message carries ahead of the person's words scripts nothing;
- *  the answer echoes the whole message. `--old` refuses the probe, `--mute` never
- *  acknowledges anything, `--deaf` answers the probe alone. */
 const FAKE_AGENT_SCRIPT = `// The fake agent: a deterministic child that speaks a wire deliberately
 // unlike pi's, far enough for Tend's conversation machinery to be proven
 // against a second program. Argv: --session <file> [--old] [--mute] [--deaf] [--quiet-boot]
@@ -243,15 +227,9 @@ input.on("line", (line) => {
 input.on("close", () => process.exit(0))
 `
 
-/* \`tend/testing\` is shipped to contexts as one self-contained module, so it
-   carries its own reader rather than importing the adapters' helpers. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** The file the fake agent opens: the one it last asked Tend to remember,
- *  by its NAME inside the state directory (a fork moved it to a file beside
- *  the first; the directory itself is Tend's and may have moved), else the
- *  directory's own `fake-agent.jsonl`. */
 export const fakeSessionFileOf = (stateDir: string, resume?: unknown): string => {
   const named = isRecord(resume) && typeof resume.session === "string" ? resume.session : undefined
   const name = named?.slice(named.lastIndexOf("/") + 1)
@@ -288,8 +266,6 @@ const fakeDecode: ChildTransport["decode"] = (frame, memo) => {
     if (isRecord(frame.paint.open)) {
       return one({ kind: "delta", delta: { part, op: "open", body: frame.paint.open as ConversationPart } }, [...open.filter(index => index !== part), part])
     }
-    /* A paint on a part that was never opened is dropped — the fold is
-       what knows, which is why decode carries a memo. */
     if (!open.includes(part)) return keep
     if (typeof frame.paint.add === "string") return one({ kind: "delta", delta: { part, op: "append", text: frame.paint.add } })
     if (frame.paint.close === true) return one({ kind: "delta", delta: { part, op: "close" } }, open.filter(index => index !== part))
@@ -342,9 +318,6 @@ const fakeEncode: ChildTransport["encode"] = (request, { commandId }) => {
   }
 }
 
-/** The fake agent's transport alone — for a test that drives `encode` and
- *  `decode` by hand. Pure: the same frame and memo always answer the same
- *  events and memo. */
 export const fakeAgentTransport = (): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
@@ -368,14 +341,6 @@ export const fakeAgentTransport = (): ChildTransport => Object.freeze({
   decode: fakeDecode,
 })
 
-/**
- * A second agent program, written from the published interface alone: a
- * real child whose wire shares no word with pi's. Options:
- * - `executable`: what runs the script (default `"bun"`, on PATH).
- * - `args`: extra argv for the script — `"--old"` plays a program that
- *   refuses the probe, `"--mute"` one that never acknowledges a request,
- *   `"--deaf"` one that answers the probe and then nothing else.
- */
 export const fakeAgent = (options?: { executable?: string; args?: string[] }): AgentProgram => {
   const executable = options?.executable ?? "bun"
   const extra = options?.args ?? []
@@ -390,8 +355,6 @@ export const fakeAgent = (options?: { executable?: string; args?: string[] }): A
     command: ({ stateDir, files: prepared, resume }: Parameters<AgentProgram["command"]>[0]) => {
       const script = prepared?.["fake-agent.mjs"]
       if (script === undefined) speakably("fakeAgent() needs its prepared program files; launch it through the daemon's launch-file custody.")
-      /* The one transcript path: the child is told to write where the
-         transport says a resting read will look, so the two cannot disagree. */
       return { executable, args: [script!, "--session", transport.transcript!.file(stateDir, resume), ...extra] }
     },
     transport,

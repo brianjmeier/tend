@@ -1,4 +1,3 @@
-/** Opaque configuration identity is authored presentation, never daemon data. */
 export type StationConfigurationTarget = {
   readonly stationId: string
   readonly key: string

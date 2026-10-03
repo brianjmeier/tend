@@ -26,9 +26,6 @@ const session = (id: string, parentId?: string): TendBoardSession => ({
 
 const related = (sessionId: string, parent: string): RelatedSession => ({ id: `slot-${sessionId}`, parent, sessionId, title: sessionId, state: "working", live: true })
 
-/** A lead with three sub-Workers, one of them leading one of its own; a
- *  peer beside it; and a sub-Worker the roster relates to the lead whose
- *  seat the wire never tethered. */
 const workers = (sessions: readonly TendBoardSession[]): TendBoardStation => presentFixtureStation({
   id: "crew",
   title: "Crew",

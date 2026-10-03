@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test"
 
-/**
- * The ratchet the rebuild must carry (§12): `wire-vocabulary.ts` imports
- * nothing. It is read from both worlds — the daemon builds schemas from it,
- * the renderer keys decoders off it — and it is only safe to import from both
- * while it drags neither world along.
- */
 describe("wire-vocabulary", () => {
   test("imports nothing", async () => {
     const source = await Bun.file(

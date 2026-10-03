@@ -1,4 +1,3 @@
-//! One native shell, with platform composition and shared connection ownership.
 pub mod connection;
 mod request_limits;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

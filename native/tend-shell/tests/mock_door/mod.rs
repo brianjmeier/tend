@@ -1,11 +1,3 @@
-//! An in-process home for the native line — a WebSocket pipe door on
-//! loopback speaking the home's half of the seal — that can be told to
-//! fail the way a relay or a home fails in the field (Zed's
-//! `transport/mock.rs` pattern): drop every socket and refuse the next
-//! dial, take a request and never answer its head, answer the head and
-//! then fall silent, accept the socket and never say welcome, or move to
-//! another address. Nothing of the line is re-implemented here: the real
-//! `SealedLine`, `LineKeeper` and their deadlines are what the tests drive.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test support reports by panicking")]
 
@@ -22,24 +14,16 @@ use tokio_tungstenite::tungstenite::Message;
 
 use tend_native::connection::seal::{decode_plain, encode_control, HomeSeal, Plain};
 
-/// How the door answers a request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Behaviour {
-    /// A head, one chunk naming the path, and the end.
     Answer,
-    /// The request is taken and its head never comes.
     StallHead,
-    /// The head and a first chunk come; then silence, the answer never ended.
     StallBody,
-    /// The socket is accepted, the hello read, and no welcome is ever sent.
     DropHello,
 }
 
 enum Command {
-    /// Drop the socket without a close frame: the carrier went away.
     Drop,
-    /// Stop reading and answering — pings included — with the socket open:
-    /// a home paused, or a phone roamed onto a route that swallows everything.
     Pause,
 }
 
@@ -59,8 +43,6 @@ struct Shared {
 pub struct MockDoor {
     shared: Arc<Shared>,
     address: SocketAddr,
-    /// The address the door moves to on `change_address`; bound from the
-    /// start so a keeper can be given both doors, nearest first.
     next: Option<(TcpListener, SocketAddr)>,
     stop: Option<oneshot::Sender<()>>,
 }
@@ -89,7 +71,6 @@ impl MockDoor {
         format!("ws://{}/pipe", self.address)
     }
 
-    /// Where the door will be after `change_address`.
     pub fn next_url(&self) -> String {
         let (_, address) = self.next.as_ref().expect("the door has already moved");
         format!("ws://{}/pipe", address)
@@ -111,8 +92,6 @@ impl MockDoor {
         self.shared.counters.aborts.load(Ordering::SeqCst)
     }
 
-    /// Every socket goes without a close frame, and the door stops
-    /// listening: the next dial is refused until `restore`.
     pub fn simulate_disconnect(&mut self) {
         if let Some(stop) = self.stop.take() {
             #[allow(clippy::let_underscore_must_use, reason = "the listener may already be gone")]
@@ -121,7 +100,6 @@ impl MockDoor {
         self.drop_sockets();
     }
 
-    /// Listen again at the same address.
     pub async fn restore(&mut self) {
         if self.stop.is_some() {
             return;
@@ -130,7 +108,6 @@ impl MockDoor {
         self.stop = Some(serve(listener, self.shared.clone()));
     }
 
-    /// The door moves: the old address refuses, the next one answers.
     pub async fn change_address(&mut self) {
         let (listener, address) = self.next.take().expect("the door has already moved");
         self.simulate_disconnect();
@@ -138,7 +115,6 @@ impl MockDoor {
         self.stop = Some(serve(listener, self.shared.clone()));
     }
 
-    /// Every open socket stops answering anything, pings included.
     pub fn pause(&self) {
         for socket in self.shared.sockets.lock().unwrap().iter() {
             #[allow(clippy::let_underscore_must_use, reason = "a socket already gone needs no pausing")]
@@ -160,7 +136,6 @@ impl Drop for MockDoor {
     }
 }
 
-/// Accept sockets until told to stop; dropping the listener is what refuses later dials.
 fn serve(listener: TcpListener, shared: Arc<Shared>) -> oneshot::Sender<()> {
     let (stop, mut stopped) = oneshot::channel::<()>();
     tokio::spawn(async move {
@@ -184,7 +159,6 @@ async fn door(stream: TcpStream, shared: Arc<Shared>) {
     let (commands, mut command) = mpsc::unbounded_channel::<Command>();
     shared.sockets.lock().unwrap().push(commands);
 
-    /* The hello, and a welcome — unless the door is told to keep quiet. */
     let hello = loop {
         tokio::select! {
             next = source.next() => match next {
@@ -201,7 +175,6 @@ async fn door(stream: TcpStream, shared: Arc<Shared>) {
     };
     shared.counters.hellos.fetch_add(1, Ordering::SeqCst);
     if *shared.behaviour.lock().unwrap() == Behaviour::DropHello {
-        /* Hold the socket open, saying nothing, until it is dropped. */
         loop {
             tokio::select! {
                 next = source.next() => if next.is_none() { return },
@@ -269,12 +242,10 @@ async fn door(stream: TcpStream, shared: Arc<Shared>) {
     }
 }
 
-/// Paused: read nothing, answer nothing, until the socket is dropped.
 async fn park(command: &mut mpsc::UnboundedReceiver<Command>) {
     while let Some(Command::Pause) = command.recv().await {}
 }
 
-/// A body chunk frame: `[1][id BE][data]`, as `seal.ts` frames one.
 fn chunk(id: u32, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(5 + data.len());
     out.push(1);

@@ -78,9 +78,6 @@ import {
   type TestHostingOptions,
 } from "../test-support/test-daemon"
 type HostingOptions = TestHostingOptions
-/** The one way this suite starts station hosting: the shared test factory
- *  (discovery in process, no background poll unless a case asks for one)
- *  on the test's runtime; everything else is the case's own. */
 const startHosting = (options: Omit<TestHostingOptions, "runtime">) => startTestHosting({ runtime, ...options })
 import { writeStationSourceBundle } from "../../../../tooling/build/station-source-bundle"
 import { temporaryDirectories } from "../test-support/temporary-directories"
@@ -95,11 +92,9 @@ afterEach(async () => {
     await host.stop()
     await writer.close()
   }
-  /* Only once every hosted station has stopped: a loop tick reads XDG_STATE_HOME afresh. */
   for (const restore of restores.splice(0)) restore()
 })
 
-/** Point the state root at a private directory until this test's hosts have stopped. */
 const privateStateHome = (path: string) => {
   const previous = process.env.XDG_STATE_HOME
   process.env.XDG_STATE_HOME = path
@@ -289,7 +284,6 @@ const openFaultWorld = async () => {
   }
 }
 
-/** A working station whose loop draws a mark every pass. */
 const stationSource = (id: string, title: string, mark: string) => `
 import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
@@ -521,12 +515,10 @@ test("remote transfer preparation failure keeps a local activation until a valid
   await world.host.tick()
   expect(syncs).toBe(1)
   expect(world.host.declaredFacts("changing")).toBeUndefined()
-  // Assert the completed handoff; this cap only bounds a stalled runner.
 }, 30_000)
 
 test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which; an unchanged tree is read once across ticks, a changed one again", async () => {
   const shipped: Array<{ directoryName: string; source?: { destinationName: string; sourceDigest: string; manifest: { files: readonly { path: string }[] } } }> = []
-  /* The real adapter, counting whole-tree readings. */
   let treeReads = 0
   const countingFilesystem = (): StationSourceFilesystem => {
     const real = openStationSourceFilesystem()
@@ -551,7 +543,6 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
     source: { sourceDigest: shipped.find(s => s.directoryName === "plain")!.source!.sourceDigest } })
   expect(await world.host.inspectSource({ stationId: "linked" })).toMatchObject({ status: "unavailable", reason: expect.stringContaining("is not publishable") })
   expect(await world.host.inspectSource({ stationId: "nobody" })).toEqual({ status: "unavailable", reason: 'no running station "nobody"' })
-  /* The reading is taken once per fingerprint: another tick ships the same reading without touching the plain tree — the one read is the linked tree, unpublishable and tried again; a rewrite reads plain again. */
   const readsAfterFirstTick = treeReads
   shipped.splice(0)
   await world.host.tick()
@@ -570,9 +561,6 @@ test("the sync carries the station's change log bounded to what a hosting daemon
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
   const paths = (prefix: string) => Array.from({ length: stationChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   const manifestOf = (prefix: string, sha: string) => ({ version: 1 as const, files: [...paths(prefix), "tend.station.ts"].map(path => ({ path, byteLength: 1, sha256: sha.repeat(64) })) })
-  /* A full window plus the first entry, every entry at its per-entry
-     bounds, adopted in one write — the entries `record` would have written
-     one by one (the log's own windowing is station-change-log.test's). */
   const files = stationChangeFiles(manifestOf("before", "a"), manifestOf("after", "b"))
   const newestFirst = Array.from({ length: stationChangeLimits.recent + 1 }, (_, index): StationChange => {
     const ordinal = stationChangeLimits.recent - index
@@ -1010,8 +998,6 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     await closeWorld(host, writer)
-    /* What a version bump leaves on disk: the same files, and a receipt from
-       the Tend that is gone (ledger 292). */
     const pinPath = join(stateDirectory, "station-pins", "workers", "pin.json")
     const pin = JSON.parse(await readFile(pinPath, "utf8"))
     await writeFile(pinPath, JSON.stringify({ ...pin, buildId: "0.0.0-other" }))
@@ -1019,8 +1005,6 @@ describe("the walking skeleton", () => {
     const restarted = await restartWorld({ stationsRoot, stateDirectory })
     await restarted.host.tick()
 
-    /* The boot activates the disk pair and writes this build's receipt for
-       it, so the frame it published speaks for that one pass. */
     expect(JSON.parse(await readFile(pinPath, "utf8"))).toMatchObject({
       buildId: TEND_BUILD_ID,
       fingerprint: pin.fingerprint,
@@ -1072,7 +1056,6 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     const fingerprint = stationsOf(writer)[0].view!.fingerprint
-    /* A receipt another Tend left behind under the pair that is running. */
     const pinPath = join(stateDirectory, "station-pins", "workers", "pin.json")
     const pin = JSON.parse(await readFile(pinPath, "utf8"))
     await writeFile(pinPath, JSON.stringify({ ...pin, buildId: "0.0.0-other" }))
@@ -1289,7 +1272,6 @@ describe("the walking skeleton", () => {
     await host.tick()
     const pendingFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
     const standingRevision = writer.current().revision
-    // Block the replacement destination, independent of temporary filenames.
     const documentPath = join(stateDirectory, STATE_DOCUMENT_FILENAME)
     await rename(documentPath, `${documentPath}.saved`)
     await mkdir(documentPath)
@@ -2098,9 +2080,6 @@ describe("the walking skeleton", () => {
     const alphaReload = host.reload("alpha")
     await rm(alpha, { recursive: true })
     const discovering = host.tick()
-    /* The removal pass has an async directory read before it retires alpha.
-       Yield through that read without using early view disappearance as the
-       signal: the published href must remain serviceable until commit. */
     await Bun.sleep(0)
     expect(host.views.get("alpha", pending)).toBeDefined()
 
@@ -2445,11 +2424,6 @@ describe("the walking skeleton", () => {
 
   test("a station declaring an agent records it on the board with its face, and a start through its action binds the conversation it spawns to the picked program from the machine's catalog (AG-03)", async () => {
     const { stationsRoot, writer, host, sessions } = await openWorld()
-    /* An authored program as the station's agent, with its own name and
-       mark: the board carries both, so the start picker wears them before
-       any read (the same face a conversation on it would wear). The
-       action prepares something before it spawns — as Workers prepares a
-       workspace — so a refused start must refuse before the action runs. */
     const prepared = Symbol.for("ag03-prepared")
     Reflect.set(globalThis, prepared, 0)
     try {
@@ -2494,8 +2468,6 @@ describe("the walking skeleton", () => {
       expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1", selectedProgram: null })
       expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2", selectedProgram: "codex" })
       expect(Reflect.get(globalThis, prepared)).toBe(2)
-      /* A program the station does not offer refuses before the action
-         prepares anything: nothing runs, nothing spawns. */
       await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(/does not offer the agent "kimi"/)
       expect(Reflect.get(globalThis, prepared)).toBe(2)
       expect(spawned).toEqual(["acme-agent", "codex"])
@@ -2954,7 +2926,6 @@ describe("the walking skeleton", () => {
     expect(station.conditions[0].detail).toBe(
       'The station "shared" has duplicate declarations.',
     )
-    /* Neither activated: no loop, no draw — give a would-be loop a moment. */
     await Bun.sleep(50)
     expect(station.draw).toBeNull()
   })
@@ -3059,7 +3030,6 @@ describe("the walking skeleton", () => {
       `,
     )
     await host.tick()
-    /* v1's first run is now mid-sleep. Reload to v2 before it wakes. */
     await writeFile(
       join(directory, "tend.station.ts"),
       stationSource("pr-babysitters", "V2", "v2-live"),
@@ -3069,13 +3039,11 @@ describe("the walking skeleton", () => {
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2-live" })
     })
-    /* Let v1's straggler wake, try to draw, and be refused. */
     await Bun.sleep(250)
     expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2-live" })
     expect(stationsOf(writer)[0].title).toBe("V2")
   })
 
-  /** A station whose loop the daemon refuses with the given sentence. */
   const refusedLoopSource = (id: string, title: string, refusal: string) => `
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
@@ -3677,11 +3645,6 @@ describe("the walking skeleton", () => {
     expect(host.declaredFacts("shared")).toBeDefined()
   })
 
-  /** A host's poll timers on the shared test clock, with every arm counted
-   *  as it happens: `arms()` is how many polls were ever armed, which a
-   *  cleared handle cannot take back (the poll wait clears its own timer
-   *  when stop interrupts it), while `clock.armed()` says what is still
-   *  pending. A test that says "no later poll" needs both. */
   const pollTimers = (clock: ReturnType<typeof testClock>) => {
     let arms = 0
     const timers: Timers = {
@@ -3815,9 +3778,6 @@ describe("the walking skeleton", () => {
     expect(clock.armed()).toBe(1)
   })
 
-  /** A polled host on the shared test clock: its poll arms there and fires
-   *  only when the test says so, so the cadence is observable one turn at
-   *  a time. `polls()` is every arm so far; `fire()` is the next one. */
   const openPolledWorld = async (
     remote: Partial<NonNullable<HostingOptions["remoteStations"]>> = {},
   ) => {
@@ -3872,7 +3832,6 @@ describe("the walking skeleton", () => {
     release.resolve()
     await disposing
     expect(reconciliations).toBe(1)
-    // The joined pass ends the cadence; shutdown arms nothing behind it.
     expect(polls()).toBe(1)
   })
 
@@ -3890,7 +3849,6 @@ describe("the walking skeleton", () => {
     await Bun.sleep(0)
     expect(reported).toEqual([])
     release.resolve()
-    // Disposal owns no handle on the pass: the report is its only witness.
     await disposing
     expect(reported).toEqual([failure])
   })
@@ -3901,7 +3859,6 @@ describe("the walking skeleton", () => {
     const { host, writer, polls, fire, reported } = await openPolledWorld({
       reconcileSources: async () => { entered.resolve(); await release.promise; throw failure },
     })
-    // The remote-machine shape: shutdown stops hosting through the hosting layer.
     runtime.own(() => host.stop(), "hosting")
     expectedRuntimeCleanupFailure = failure
     host.startPolling()
@@ -3916,7 +3873,6 @@ describe("the walking skeleton", () => {
     expect(error).toBeInstanceOf(AggregateError)
     expect((error as AggregateError).errors).toContain(failure)
     expect(reported).toEqual([failure])
-    // stop() already settled with the failure; the fixture must not re-await it.
     running.pop()
     await writer.close()
   })
@@ -3936,14 +3892,12 @@ describe("the walking skeleton", () => {
     await host.reconcileBeforeServing()
     await failed.promise
     await Bun.sleep(0)
-    // The background convergence failed before anything owned polling: held, not lost.
     expect(reported).toEqual([])
     host.startPolling()
     await eventually(() => expect(reported).toEqual([failure]))
     expect(polls()).toBe(1)
     await fire()
     await eventually(() => expect(polls()).toBe(2))
-    // A clean pass reports nothing: the latch was cleared, not re-read.
     expect(reported).toEqual([failure])
     failNext = true
     failed = Promise.withResolvers<void>()
@@ -3968,7 +3922,6 @@ describe("the walking skeleton", () => {
     expect(reconciliations).toBe(1)
     release.resolve()
     await polling
-    // The poll re-arms only once the pass it joined has settled.
     await eventually(() => expect(polls()).toBe(2))
     expect(reconciliations).toBe(1)
   })
@@ -4075,8 +4028,6 @@ describe("the walking skeleton", () => {
       await host.tick()
 
       expect(coordinator.clientForStation("workers")).toBeUndefined()
-      /* The typed state (CS-03) narrates the failed admission after the
-         sentence: `Reconnect attempt 1 failed: the connection dropped.` */
       expect(merger.current().stations).toEqual([
         expect.objectContaining({
           id: "workers",
@@ -5765,8 +5716,6 @@ describe("the walking skeleton", () => {
 
   test("a duplicate standoff over a dormant record keeps its sessions (§11)", async () => {
     const { stationsRoot, writer, host } = await openWorld()
-    /* A record with sessions whose directory is gone — the daemon knows it
-       only from the document (a restart, or a removed dir). */
     await writer.write((document) => ({
       ...document,
       stations: [
@@ -5847,7 +5796,6 @@ describe("the walking skeleton", () => {
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
     })
-    /* The broken edit must not blank what the working version drew. */
     await writeFile(
       join(directory, "tend.station.ts"),
       `throw new Error("busted")\nexport default {}`,
@@ -5871,7 +5819,6 @@ describe("the walking skeleton", () => {
     await host.tick()
 
     expect(boardsOf(writer, "workers")).toEqual(drawn)
-    /* Nothing changed, so the pass publishes nothing. */
     expect(writer.current().revision).toBe(revision)
   })
 
@@ -5905,8 +5852,6 @@ describe("the walking skeleton", () => {
     const declarations: Array<ReadonlyMap<string, string>> = []
     const released: string[] = []
     let pinnedRemotely = true
-    /* The pin outlives an unreachable machine: removal keeps failing, which
-       is exactly the standoff the release verb exists to end. */
     const host = startHosting({
       stationsRoot,
       stateDirectory,
@@ -5961,8 +5906,6 @@ describe("the walking skeleton", () => {
     expect(declarations.at(-1)).toEqual(new Map([["roamer", "dev-brian"]]))
     expect(stationsOf(writer)).toEqual([])
 
-    /* The definition comes home while the pin cannot be handed back. The
-       board now carries both names — that disagreement is the whole point. */
     await writeFile(
       join(directory, "tend.station.ts"),
       roamer(`local({ terminal })`),
@@ -6018,11 +5961,9 @@ describe("native stations from the shipped root", () => {
 
   test("a fresh install's Workers, bundled with its shipped settings, reaches its first draw with no frame failure (LD-09)", async () => {
     const world = await openWorld({ native: true })
-    /* The resource the app ships: the bundle writer's own tree and settings.json. */
     const resource = join(world.stateDirectory, "..", "resource")
     await writeStationSourceBundle(join(import.meta.dir, "../../../.."), resource)
     await cp(join(resource, "native", "workers"), join(world.nativeStationsRoot, "workers"), { recursive: true })
-    /* Workers keeps its roster, asks and requests under the state root: a private one. */
     privateStateHome(join(world.stateDirectory, "..", "xdg-state"))
     await world.host.tick()
     const workers = () => stationsOf(world.writer).find((station) => station.id === "workers")
@@ -6192,8 +6133,6 @@ describe("native stations from the shipped root", () => {
     await expect(world.host.customizeStation("mine")).rejects.toThrow(
       'The station "mine" is not a shipped station.',
     )
-    /* An entry lands at the destination without a pass seeing it: the state
-       still says native, but a written station now stands there. */
     await writeStationDirectory(
       world.stationsRoot,
       "alpha",
@@ -6324,8 +6263,6 @@ export default defineStation({
 `
   const writeSettings = (stationsRoot: string, name: string, values: object) =>
     writeFile(join(stationsRoot, name, "settings.json"), JSON.stringify(values))
-  /* A station declaring its own agent program, so a spawn into it can be
-     told apart from one that got the daemon's repair program. */
   const agentSettingsSource = (executable: string) => `
 import { defineStation, local, setting, type Terminal } from "tend"
 import { pi } from "tend/agents"
@@ -6343,14 +6280,8 @@ export default defineStation({
   settings: { login: setting.text({ title: "Login", default: "me" }) },
 })
 `
-  /* The conversation host's custody, recording what the session verbs
-     hand it: where the conversation spawns, which program runs, what it is
-     told first and where it stands. Nothing launches. */
   const recordRepairSpawns = (sessions: SessionHost) => {
     const spawned: Array<{ stationId: string; displayName: string; executable: string; prompt?: string; cwd?: string }> = []
-    /* Only the verb a repair reaches, typed against the real custody so its
-       signature cannot drift; a spawn path that reached any other member
-       would fail here as an undefined call. */
     const custody: Pick<ConversationCustody, "spawnInto"> = {
       spawnInto: async (stationId, input) => {
         spawned.push({
@@ -6383,9 +6314,6 @@ export default defineStation({
       kind: "reload-failing",
       detail: refusal,
     })
-    /* The schema the refused definition declared still reaches the row and
-       the configure verb: a station refused by its settings is exactly the
-       one the sheet and an agent must be able to fill in. */
     expect(host.stations()).toEqual([
       {
         name: "alpha",
@@ -6938,7 +6866,6 @@ export default defineStation({
       launch: { executable: "sh" },
     })
 
-    /* A newer version takes over before the session is ever archived. */
     await writeFile(
       join(directory, "tend.station.ts"),
       keeperSource(log, "v2"),
@@ -6948,8 +6875,6 @@ export default defineStation({
 
     await sessions.userVerbs().archive(id)
 
-    /* v2's hook ran, and its props were the owner's own — the one session
-       it still had while the disposition waited. */
     expect((await Bun.file(log).text()).trim()).toBe("v2:archive:1:Quiet identity:ticket/TEN-1:TEN-1")
   })
 
@@ -7003,9 +6928,6 @@ export default defineStation({
     await sessions.userVerbs().move(id, "parkers")
     await sessions.userVerbs().archive(id)
 
-    /* "keepers" ran the hook although the session now sits in "parkers" —
-       and its props are its OWN sessions, which no longer include it. The
-       event carries the session it is being asked to release. */
     expect((await Bun.file(log).text()).trim()).toBe("v1:archive:0:Quiet identity")
   })
 })
@@ -7020,8 +6942,6 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }`
-  /** A station whose actions front `tend.stations.host` and `release` — the
-   *  way an owner reaches the verbs, since neither is a wire verb. */
   const ownerSource = (id: string) => `
 import { defineStation, local, type Terminal } from "tend"
 ${fakeTerminalSource}
@@ -7101,7 +7021,6 @@ export default defineStation({
   }
 
   const openOwnerWorld = async (hosting: Pick<HostingOptions, "ownedStationsPerOwner"> = {}) => {
-    /* The machine each definition names, as the pins hear it. */
     let declaredMachines: ReadonlyMap<string, string> = new Map()
     const world = await openWorld({ ...hosting, grants: true, machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
     await writeStationDirectory(world.stationsRoot, "owner", ownerSource("owner"))
@@ -7153,7 +7072,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
 `)
       return directory
     }
-    /* A node declares where it runs, and that is where its owner runs. */
     await expect(world.host.invokeAction("teacher", "activate", { directory: await nodeTree("wf-elsewhere", "other-terminal"), session, stationId: "wf-elsewhere" }))
       .rejects.toThrow('its owner "teacher" runs local with fake')
     await world.host.invokeAction("teacher", "activate", { directory: await nodeTree("wf-taught", "fake"), session, stationId: "wf-taught" })
@@ -7163,7 +7081,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(world.host.agentProgram("wf-taught")?.label).toBe("Taught")
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toEqual(world.host.agentPrograms("teacher").map(program => program.id))
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")
-    /* Its agent layers are its owner's too: the owner's override is the one a spawn in it wears. */
     expect(world.host.resolvesAs("wf-taught")).toBe("teacher")
     expect(world.host.resolvesAs("teacher")).toBe("teacher")
   })
@@ -7182,20 +7099,16 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(node.conditions).toEqual([])
     expect(projectSnapshot(world.writer.current()).stations.find(station => station.id === "wf-review")?.ownerSessionId).toBe(world.session)
     expect(await world.records()).toMatchObject([{ stationId: "wf-review", owner: { session: world.session, stationId: "owner" } }])
-    /* The record is the daemon's own file: owner-only, replaced whole, no staging copy left beside it. */
     expect((await stat(join(world.stateDirectory, "owned-stations-v1.json"))).mode & 0o777).toBe(0o600)
     expect((await readdir(world.stateDirectory)).filter(name => name.startsWith("owned-stations-v1.json"))).toEqual(["owned-stations-v1.json"])
 
     await world.host.tick()
     await world.host.tick()
     expect(world.stationOf("wf-review")?.ownerSessionId).toBe(world.session)
-    /* Kept through the pass like a declared directory, and its machine — its owner's — declared with the others. */
     expect(world.declaredMachines().get("wf-review")).toBe("local")
     expect(await world.host.invokeAction("wf-review", "ping", {})).toEqual({ mark: "one" })
     expect(world.host.declaredFacts("wf-review")).toEqual({ machine: "local", terminal: "fake" })
 
-    /* Its own agent sees the node's actions; the owner's agent sees no
-       export from it — `all` is served as `station`. */
     expect(world.host.actionTools({ kind: "agent", stationId: "wf-review" }).map(({ name }) => name).sort())
       .toEqual(["actions.wf-review.nest", "actions.wf-review.peek", "actions.wf-review.ping", "actions.wf-review.shared", "actions.wf-review.spawn"])
     expect(world.host.actionTools({ kind: "agent", stationId: "owner" }).map(({ name }) => name))
@@ -7205,12 +7118,9 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     await expect(world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, stationId: "owner" }))
       .rejects.toThrow("cannot reach that procedure")
 
-    /* The owned handle spawns nothing and hosts nothing. */
     await expect(world.host.invokeAction("wf-review", "spawn", {})).rejects.toThrow("A session-owned station spawns no sessions; delegate from its owner.")
     await expect(world.host.invokeAction("wf-review", "nest", {})).rejects.toThrow("A session-owned station has no stations.* verbs; its owner hosts, loads and releases for it.")
 
-    /* It reads its own requests and no other station's — no wider than the
-       session that owns it may read. */
     await world.sessions.requests.open({ to: "wf-review", kind: "note", input: 1, id: "to-node" }, { kind: "user" })
     await world.sessions.requests.open({ to: "owner", kind: "note", input: 2, id: "to-owner" }, { kind: "user" })
     expect(((await world.host.invokeAction("wf-review", "peek", {})) as { requests: Array<{ id: string }> }).requests.map(({ id }) => id))
@@ -7219,7 +7129,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
       .toEqual(["to-node"])
     await expect(world.host.invokeAction("wf-review", "peek", { stationId: "owner" })).rejects.toThrow(OWNED_REQUEST_SCOPE_MESSAGE)
 
-    /* The user may reload nothing here: the tree is the owner's, not the root's. */
     await expect(world.host.reload("wf-review")).rejects.toThrow("has no update ready to reload")
   })
 
@@ -7283,9 +7192,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
   })
 
   test("one session owns at most its bound of stations, sixteen by default, which a caller may only reduce", async () => {
-    /* The daemon's bound is pinned, and no caller can raise it; the refusal
-       is reached at a bound of two stood over the host, so the case
-       activates three trees, not seventeen. */
     expect(OWNED_STATIONS_PER_OWNER).toBe(16)
     const world = await openOwnerWorld({ ownedStationsPerOwner: 2 })
     expect(() => startHosting({ stationsRoot: world.stationsRoot, stateDirectory: world.stateDirectory, writer: world.writer, ownedStationsPerOwner: OWNED_STATIONS_PER_OWNER + 1 }))
@@ -7314,7 +7220,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(world.stationOf("wf-gone")?.sessions.map(({ id }) => id)).toEqual([inside])
     expect(await world.records()).toEqual([])
     await expect(world.host.invokeAction("wf-gone", "ping", {})).rejects.toThrow('The station "wf-gone" is not running.')
-    /* The retirement is final across passes: nothing seeds it back. */
     await world.host.tick()
     expect(world.stationOf("wf-gone")?.conditions).toMatchObject([{ kind: "station-unavailable" }])
   })
@@ -7341,7 +7246,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(await world.records()).toEqual([])
     await expect(world.host.invokeAction("wf-done", "ping", {})).rejects.toThrow('The station "wf-done" is not running.')
 
-    /* Released is released: nothing to say twice, nothing seeded back by a pass, and the owner may host again. */
     expect(await world.release("wf-done")).toEqual({})
     expect(await world.release("wf-never")).toEqual({})
     await world.host.tick()
@@ -7381,7 +7285,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     await restarted.host.tick()
     expect(stationsOf(restarted.writer).find(station => station.id === "wf-boot")?.ownerSessionId).toBe(world.session)
 
-    /* A tree that no longer builds comes back as reload-failing, owner kept. */
     await closeWorld(restarted.host, restarted.writer)
     await writeFile(join(directory, "tend.station.ts"), nodeSource("wf-boot", "y", loopSource))
     const failing = await restartWorld(world)
@@ -7391,7 +7294,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(kept?.conditions).toMatchObject([{ kind: "reload-failing", detail: expect.stringContaining("declares no loop") }])
     expect(await world.records()).toMatchObject([{ stationId: "wf-boot" }])
 
-    /* The owner leaves while the daemon is down: the record goes, the tree stays. */
     await closeWorld(failing.host, failing.writer)
     const editor = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
     await editor.write(document => ({
@@ -7462,7 +7364,6 @@ test("station code never holds the person's draft: not in its props' glance, not
     }),
   }))
   const person = { kind: "user" } as const
-  /* The sent batch is spoken into the lane; this lane only listens. */
   sessions.wireConversations({ deliverMail: async () => {} } as never)
   await sessions.boards.patch({ session: "sess-plan", board: "review", create: true, ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] }, person)
   await sessions.boardComments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 5, y: 5 } }, body: "sent words" }, person)
@@ -7478,7 +7379,6 @@ test("station code never holds the person's draft: not in its props' glance, not
 })
 
 describe("the first-run check on a station's programs (LD-02)", () => {
-  /** A PATH holding only what a test installs, standing in for the daemon's. */
   const fakePath = async () => {
     const directory = await temporary.create("tend-hosting-path-")
     return {
@@ -7539,9 +7439,6 @@ export default defineStation({
         detail: `zellij is not on PATH: install zellij ${MINIMUM_ZELLIJ_VERSION} or newer (https://zellij.dev/documentation/installation). Tend checks again when a changed station reloads or the daemon restarts.`,
       })
     })
-    /* The frame is the check's, and only the check's: the record is real and
-       unframed by hosting itself. A missing configured agent is no global
-       problem, and the declared fact still carries it. */
     expect(stationsOf(writer).find((c) => c.id === "first-run")?.conditions).toHaveLength(1)
     expect(host.declaredFacts("first-run")).toEqual({ machine: "local", terminal: "zellij", agent: "pi" })
   })
@@ -7552,8 +7449,6 @@ export default defineStation({
     const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
-    /* stop joins the forked `check().then(narrate)` chain, so the answer has
-       been heard before the frame is read. */
     await host.stop()
     expect(frameOf(writer)).toBeUndefined()
     expect(host.declaredFacts("first-run")).toEqual({ machine: "local", terminal: "zellij", agent: "pi" })
@@ -7623,10 +7518,6 @@ export default defineStation({
     await host.reload("first-run")
     await eventually(() => expect(stationsOf(writer).find((c) => c.id === "first-run")?.title).toBe("Second run"))
     release("an obsolete answer")
-    /* The replaced activation's scope joins its forked check — the whole
-       `check().then(narrate)` chain — before it drains, and hosting's stop
-       drains every retired scope. Awaiting it is awaiting the late answer's
-       narration, wherever the machine's clock stood. */
     await host.stop()
     expect(frameOf(writer)).toBeUndefined()
     expect(answers).toHaveLength(0)
@@ -7641,8 +7532,6 @@ export default defineStation({
 
     await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
     await host.tick()
-    /* What the frame's last sentence promises, and no more: with the source
-       unchanged there is nothing to reload, and the frame stands. */
     expect(await host.reload("first-run").catch((error) => error.message)).toBe(
       'The station "first-run" has no update ready to reload.',
     )

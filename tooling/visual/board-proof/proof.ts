@@ -1,7 +1,3 @@
-/** One scenario played on one profile: the browser context with its video,
- *  the drivers a scenario steers (a mouse, a finger, a pen, the keys), the
- *  board read back through the DOM, the step screenshots, the facts it
- *  prints and the checks that decide its exit code. */
 import { mkdir, rename, writeFile } from "node:fs/promises"
 import type { Browser, BrowserContext, CDPSession, Locator, Page } from "playwright"
 import type { Profile } from "./args"
@@ -12,12 +8,10 @@ import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPag
 export type Point = { readonly x: number; readonly y: number }
 export type Box = { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 
-/** A shape's geometry in board units, read from the SVG. */
 export type Geometry = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly selected: string | null }
 
 export class ProofFailed extends Error {}
 
-/** The camera the canvas holds, read back from its viewBox: board units to screen pixels. */
 export type Camera = { readonly scale: number; readonly origin: Point; readonly box: Box }
 
 export type Mouse = {
@@ -29,15 +23,8 @@ export type Mouse = {
   readonly wheel: (deltaX: number, deltaY: number) => Promise<void>
 }
 
-/** One finger's contact: which finger (`id`, 1 unless several are down) and how wide it presses. */
 export type TouchOptions = { readonly id?: number; readonly radius?: number }
 
-/** A finger, through CDP `Input.dispatchTouchEvent`. `down`, `move` and `up`
- *  are the primitives, so a scenario can read the board mid-drag or land a
- *  pen while a finger holds; `tap`, `drag`, `pinch` and `rest` are made of
- *  them. A touchStart and a touchMove carry every finger that is down, as a
- *  screen reports its whole contact set; a touchEnd carries the finger that
- *  lifts, since Chromium releases the points a touchEnd lists. */
 export type Finger = {
   readonly down: (at: Point, options?: TouchOptions) => Promise<void>
   readonly move: (to: Point, options?: TouchOptions) => Promise<void>
@@ -45,50 +32,36 @@ export type Finger = {
   readonly tap: (at: Point) => Promise<void>
   readonly drag: (from: Point, to: Point, options?: { readonly steps?: number; readonly holdMs?: number }) => Promise<void>
   readonly pinch: (centre: Point, fromDistance: number, toDistance: number, options?: { readonly steps?: number; readonly shift?: Point }) => Promise<void>
-  /** A wide contact: a resting palm, down for `ms`. */
   readonly rest: (at: Point, radius: number, ms: number) => Promise<void>
 }
 
 export type PenOptions = { readonly force?: number; readonly tiltX?: number; readonly tiltY?: number }
 
-/** A pen, through CDP `Input.dispatchMouseEvent` with `pointerType: "pen"`, force and tilt. */
 export type Pen = {
   readonly hover: (at: Point, options?: PenOptions) => Promise<void>
   readonly down: (at: Point, options?: PenOptions) => Promise<void>
   readonly move: (to: Point, options?: PenOptions) => Promise<void>
   readonly up: (at: Point, options?: PenOptions) => Promise<void>
-  /** A still press and lift. `clicks: 2` is the second tap of a double-tap:
-   *  Chromium counts clicks only as told, and fires the dblclick on it. */
   readonly tap: (at: Point, options?: PenOptions & { readonly clicks?: 1 | 2 }) => Promise<void>
-  /** A stroke through the points; `forceAt(t)` shapes the pressure along it (0…1). */
   readonly stroke: (points: readonly Point[], options?: PenOptions & { readonly forceAt?: (t: number) => number }) => Promise<void>
 }
 
 export type BoardReader = {
-  /** Opens the whiteboard fixture's board through the sidebar, as a person would on this profile. */
   readonly open: () => Promise<void>
-  /** Presses a tool in the strip by its title (Select, Pencil…) and drops focus back on the page. */
   readonly tool: (title: string) => Promise<void>
   readonly svgBox: () => Promise<Box>
   readonly camera: () => Promise<Camera>
   readonly toScreen: (point: Point) => Promise<Point>
-  /** A shape's on-screen box, or null when the board does not hold it. */
   readonly shapeBox: (id: string) => Promise<Box | null>
   readonly geometry: (id: string) => Promise<Geometry | null>
-  /** A path's stroke width as drawn (its pressure), or null when the shape carries none or is not there. */
   readonly strokeWidth: (id: string) => Promise<number | null>
   readonly shapeIds: () => Promise<readonly string[]>
   readonly selectedIds: () => Promise<readonly string[]>
-  /** A shape's label as painted, its lines joined by "\n"; null when it wears none. */
   readonly label: (id: string) => Promise<string | null>
-  /** The shape editor's value while one is open; null otherwise. */
   readonly editor: () => Promise<string | null>
-  /** The on-screen box of a selection's corner handle — the square drawn — or null when none is drawn. */
   readonly handleBox: (corner: "nw" | "ne" | "sw" | "se") => Promise<Box | null>
-  /** The on-screen box of the invisible zone a corner handle is grabbed by (BD-10), or null when it wears none. */
   readonly handleZone: (corner: "nw" | "ne" | "sw" | "se") => Promise<Box | null>
   readonly currentTool: () => Promise<string | null>
-  /** The harness's mount counter (BD-01): how many times visual.tsx evaluated. */
   readonly mounts: () => Promise<number>
 }
 
@@ -100,19 +73,12 @@ export type Proof = {
   readonly finger: Finger
   readonly pen: Pen
   readonly keys: Page["keyboard"]
-  /** Waits for the board to settle after an input. */
   readonly settle: (ms?: number) => Promise<void>
-  /** A step screenshot: `<profile>--NN-<label>.png` under the scenario's folder. */
   readonly shot: (label: string) => Promise<string>
-  /** A fact the run prints and writes to facts.json. */
   readonly fact: (name: string, value: unknown) => void
-  /** A check that decides the exit code; the message names what was expected. */
   readonly check: (condition: boolean, message: string) => void
-  /** The frame timing since the last take, printed as a fact. */
   readonly timing: { readonly reset: () => Promise<void>; readonly take: (label: string) => Promise<TimingSummary> }
-  /** The pointer events the page received since the last take (their kind, pressure, tilt, contact), printed as a fact. */
   readonly pointers: { readonly reset: () => Promise<void>; readonly take: (label: string) => Promise<PointerSummary> }
-  /** Console messages the page printed so far, errors first. */
   readonly consoleErrors: () => readonly string[]
 }
 
@@ -123,9 +89,6 @@ export type Scenario = {
   readonly run: (proof: Proof) => Promise<void>
 }
 
-/** What a run left, as facts.json holds it: `video` and `shots` are file
- *  names beside it, so the folder still describes itself once it is copied
- *  into a ticket's evidence. */
 export type RunOutcome = {
   readonly profile: Profile["name"]
   readonly ok: boolean
@@ -136,7 +99,6 @@ export type RunOutcome = {
 }
 
 export const centreOf = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
-/** Whether two readings agree within a tolerance (1 by default). */
 export const near = (a: number, b: number, within = 1): boolean => Math.abs(a - b) <= within
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
 
@@ -163,20 +125,13 @@ const mouseOf = (page: Page): Mouse => ({
   wheel: (deltaX, deltaY) => page.mouse.wheel(deltaX, deltaY),
 })
 
-/** One contact as CDP `Input.dispatchTouchEvent` takes it. */
 export type TouchPoint = Point & { readonly id: number; readonly radiusX?: number; readonly radiusY?: number }
 
 export type TouchEventType = "touchStart" | "touchMove" | "touchEnd"
 
-/** What the finger sends the screen: each event with the points it carries. */
 export type TouchDispatch = (type: TouchEventType, touchPoints: readonly TouchPoint[]) => Promise<void>
 
-/** The finger's contacts and what each event carries, over the dispatch
- *  and the wait it is handed: CDP and Playwright's clock in a run, a
- *  recording and no wait in a test. */
 export const fingerOf = (dispatch: TouchDispatch, wait: (ms: number) => Promise<void>): Finger => {
-  /* The fingers on the screen now, by id. A touchStart and a touchMove
-     name every one of them; a touchEnd names the one that lifts. */
   const held = new Map<number, TouchPoint>()
   const sendHeld = (type: Exclude<TouchEventType, "touchEnd">): Promise<void> => dispatch(type, [...held.values()])
   const finger: Finger = {
@@ -369,8 +324,6 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
   return board
 }
 
-/** Plays the scenario on the profile against the served harness, writing
- *  the video, the screenshots and facts.json under `outDir`. */
 export const runScenario = async (
   browser: Browser,
   scenario: Scenario,
@@ -419,7 +372,6 @@ export const runScenario = async (
       shotCount += 1
       const name = `${profile.name}--${String(shotCount).padStart(2, "0")}-${label}.png`
       const path = `${outDir}/${name}`
-      /* The pointer marker is for the video; a step's screenshot shows the board alone. */
       await page.evaluate(() => {
         document.documentElement.dataset.boardProofMarker = "hidden"
       })

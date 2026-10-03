@@ -4,7 +4,6 @@ import { expect, test } from "bun:test"
 import { fromPreRenameSpelling, toPreRenameSpelling } from "./pre-rename-spelling"
 import { decodePublicationProvision, publicationHash } from "../machines/remote-source-publication-protocol"
 
-/* What a build before the station rename hashed and stored, byte for byte. */
 const preRenameHash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex")
 const preRenameBinding = {
   ownerId: "owner", peerMachineId: "brian@devbox", contextId: "workers", generation: "a".repeat(64),

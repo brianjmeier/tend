@@ -1,9 +1,3 @@
-/**
- * Decision 8 (backlog/pantry/design.md): a PRs reviewer leases its database
- * through the same Workers tool a Worker does — the database verbs are
- * published across station owners like delegate, and Workers' own lanes hold
- * them with the rest of Workers' actions.
- */
 
 import { expect, test } from "bun:test";
 

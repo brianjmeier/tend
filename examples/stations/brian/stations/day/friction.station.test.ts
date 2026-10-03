@@ -1,16 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * DAY-06 at Day's boundary: the agents in Day's flows — the assistant, a
- * double, a meeting's reader, a Worker Day started for a block or a night
- * — note friction, attaching the facts Day holds
- * as evidence when they judge them relevant, and no other agent may; the
- * assistant alone proposes a retrospective, which waits in Needs you under
- * the station it is about; Brian's Take asks the Retrospective through a
- * `retrospect` request with the records in full; its answer is heard, logged
- * and forgotten, a refusal coming back as a row; what the Retrospective
- * found stands under the station's group with a hop to the finding.
- */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"

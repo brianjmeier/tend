@@ -1,4 +1,3 @@
-/** BD-25's long label as a real agent board patch, fitted on desk and iPad. */
 import { readFileSync } from "node:fs"
 import type { Scenario } from "../board-proof/proof"
 

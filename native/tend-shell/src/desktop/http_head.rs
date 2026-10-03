@@ -1,16 +1,6 @@
-//! One reader of an HTTP/1.1 response head over the daemon's socket. The
-//! unary bridge (`uds.rs`) and the stream pump (`board_stream.rs`) each
-//! parsed the status line and the three framing headers by hand; the
-//! parsing is here, the policy (which framings are admitted, which media
-//! type is expected) stays with each caller.
-//!
-//! Hostile on purpose: a status outside 100–599, a non-empty header line
-//! without a colon, a repeated framing header or an unparsable length is a
-//! daemon talking nonsense, not a value to shrug at.
 
 pub const HEADER_TERMINATOR: &[u8] = b"\r\n\r\n";
 
-/// The index just past the blank line that ends the head, if it has arrived.
 pub fn header_end(bytes: &[u8]) -> Option<usize> {
     bytes
         .windows(HEADER_TERMINATOR.len())
@@ -24,15 +14,12 @@ pub struct ResponseHead {
     pub content_type: Option<String>,
     pub content_length: Option<u64>,
     pub transfer_encoding: Option<String>,
-    /// Where the body begins in the bytes handed to the parser.
     pub body_start: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MalformedHead;
 
-/// Parse the head at the start of `bytes`, which must already contain the
-/// terminator (`header_end` says whether it does).
 pub fn parse_response_head(bytes: &[u8]) -> Result<ResponseHead, MalformedHead> {
     let body_start = header_end(bytes).ok_or(MalformedHead)?;
     let head = std::str::from_utf8(&bytes[..body_start]).map_err(|_| MalformedHead)?;

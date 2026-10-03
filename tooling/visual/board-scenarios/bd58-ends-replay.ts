@@ -1,21 +1,3 @@
-/** bd58-ends (BD-58): every head at each end and the dash, drawn by the
- *  real BoardCanvas in the app's shell, and the island's Ends control
- *  changing a selected arrow.
- *
- *  Desk (1440×1000, mouse, the conversation panel open): the BD-58 board
- *  in light and in dark; then the Ends control on a bound arrow selected
- *  alone — it must show, and the island must stay inside the sheet — a
- *  head picked and taken back with ⌘Z pressed where focus stays, a head at
- *  each end, the dash and the swap, each undone with ⌘Z, and a selection
- *  of two lines set together and undone in one step.
- *
- *  iPad (1366×1024, finger): the same arrow picked with a tap, every key
- *  of the control measured at 44 px or more, heads, the dash and the swap
- *  chosen with the finger, and the strip's Undo tapped; then the phone
- *  (390×844) in light and in dark.
- *
- *  What a head is, is read back from the canvas: `data-head` on each end
- *  of the shape's drawing. Exits non-zero when any check fails. */
 import type { Page } from "playwright"
 import { centreOf, type Proof, type Scenario } from "../board-proof/proof"
 
@@ -30,7 +12,6 @@ const goTo = async ({ page, board, finger }: Proof, state: string): Promise<void
     await board.open()
     return
   }
-  /* The phone: one screen at a time — the station's list, its session, then the board it holds. */
   const visible = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true }).first()
   const tap = async (text: string) => {
     await visible(text).waitFor({ state: "visible" })
@@ -49,7 +30,6 @@ const goTo = async ({ page, board, finger }: Proof, state: string): Promise<void
   await page.waitForTimeout(400)
 }
 
-/** A point on the shape's painted shaft, half-way along it, in page px. */
 const onShaft = (page: Page, id: string): Promise<Point> =>
   page.evaluate((shape) => {
     const shaft = document.querySelector(`[data-shape="${shape}"] > line, [data-shape="${shape}"] > polyline:not([data-arrowhead]):not([data-arrowtail])`) as SVGGeometryElement | null
@@ -59,7 +39,6 @@ const onShaft = (page: Page, id: string): Promise<Point> =>
     return { x: at.x * matrix.a + at.y * matrix.c + matrix.e, y: at.x * matrix.b + at.y * matrix.d + matrix.f }
   }, id)
 
-/** The heads the canvas draws for a shape now: `from`, `to` and whether its shaft is dashed. */
 const drawnEnds = (page: Page, id: string): Promise<{ from: string; to: string; dash: boolean }> =>
   page.evaluate((shape) => {
     const g = document.querySelector(`[data-shape="${shape}"]`)
@@ -71,7 +50,6 @@ const drawnEnds = (page: Page, id: string): Promise<{ from: string; to: string; 
     }
   }, id)
 
-/** What the control reads: each select's value ("" is Mixed) and the dash's pressed state. */
 const controlReads = (page: Page): Promise<string | null> =>
   page.evaluate(() => {
     const group = document.querySelector('[role="group"][aria-label="Ends"]')
@@ -80,7 +58,6 @@ const controlReads = (page: Page): Promise<string | null> =>
     return [...selects, `Dash=${group.querySelector('[aria-label="Dash"]')?.getAttribute("aria-pressed")}`].join(" · ")
   })
 
-/** The island inside the sheet: its box, the sheet's box, and whether every key sits inside the island's pill. */
 const islandFit = (page: Page) =>
   page.evaluate(() => {
     const island = document.querySelector("[data-island]")
@@ -106,7 +83,6 @@ const heads = async (proof: Proof, theme: "light" | "dark", layout: "desktop" | 
   await goTo(proof, `${layout === "phone" ? "ends-phone" : "ends"}${theme === "dark" ? "-dark" : ""}`)
   await settle(600)
   if (layout === "phone") {
-    /* The window was narrowed in place from the iPad's; fit the drawing to the phone's sheet as a person would. */
     await proof.finger.tap(centreOf((await page.getByRole("button", { name: "Fit the drawing" }).boundingBox())!))
     await settle(600)
   }
@@ -131,7 +107,6 @@ const endsWithMouse = async (proof: Proof): Promise<void> => {
   const { page, board, mouse, keys, shot, fact, check, settle } = proof
   await goTo(proof, "ends")
   await board.tool("Select")
-  /* A bound arrow (Arrow ─▷ Shape), selected alone, its boxes not. */
   await mouse.click(await onShaft(page, "r-arrow"))
   await settle(500)
   fact("selected", await board.selectedIds())
@@ -143,7 +118,6 @@ const endsWithMouse = async (proof: Proof): Promise<void> => {
   check(fit !== null && fit.inside && fit.keysInPill, "the island and every key stay inside the sheet and the pill (it wraps when its row is wider)")
   await shot("bound-arrow-alone-ends-control")
 
-  /* A head picked with the select, then ⌘Z pressed where focus stays. */
   const from = page.getByRole("combobox", { name: "From end" })
   await from.focus()
   await from.selectOption("filled-diamond")
@@ -158,7 +132,6 @@ const endsWithMouse = async (proof: Proof): Promise<void> => {
   check(same(undone, { from: "none", to: "triangle", dash: false }), "⌘Z pressed on the focused select undoes the pick")
   await shot("cmd-z-on-the-select")
 
-  /* A head at each end, the dash and the swap. */
   await page.getByRole("combobox", { name: "From end" }).selectOption("diamond")
   await settle(400)
   await page.getByRole("combobox", { name: "To end" }).selectOption("filled-diamond")
@@ -186,7 +159,6 @@ const endsWithMouse = async (proof: Proof): Promise<void> => {
   }
   await shot("undone-to-start")
 
-  /* Two lines of the matrix together: mixed, then one choice sets both, one ⌘Z takes both back. */
   await keys.press("Escape")
   await mouse.click(await onShaft(page, "m-none-to"))
   await settle(300)

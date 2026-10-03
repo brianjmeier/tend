@@ -7,7 +7,6 @@ import { grantEpochOf, TICKET_DOORS, type DoubleClaimBook, type DoubleSignal } f
 
 export const DOUBLE_REF_KIND = "double-for"
 
-/** Whether a session Day holds is the double for that Worker. */
 export const isDoubleOf = (sessions: readonly SessionSummary[], doubleId: string, workerId: string): boolean =>
   sessions.some((session) => session.id === doubleId && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND && ref.id === workerId))
 
@@ -15,16 +14,10 @@ type DoublePorts = {
   readonly dayId: string
   readonly workersId: string
   readonly sessions: readonly SessionSummary[]
-  /** Spawn with an empty first prompt and a double-for ref. The grant must
-   * exist before any words reach the conversation. */
   spawn(workerId: string): Promise<{ id: string }>
   rememberDouble(workerId: string, epoch: string, doubleId: string): Promise<void>
-  /** `epoch` is the AFK window's, checked open; `grantEpoch` labels the grant itself — the window's for a question, the claim's own for a ticket. */
   mint(input: { sessionId: string; workerId: string; epoch: string; grantEpoch: string; resources: string[]; operations: string[] }): Promise<{ id: string } | null>
-  /** Serialize the final rail check and mail commit with Back. A false result
-   * means Back won that order and no message was committed. */
   sendWhileOpen(epoch: string, input: { id: string; body: string; requestId: string; tags: string[] }): Promise<boolean>
-  /** Avoid spawning or minting after an already completed Back. */
   isOpen(epoch: string): Promise<boolean>
 }
 
@@ -43,13 +36,11 @@ const readingDoors = (ports: Pick<DoublePorts, "dayId" | "workersId">): string[]
   `actions.${ports.workersId}.readWorkerTranscript`,
 ]
 
-/** A question opens Workers' answer doors on the Worker; a suggested ticket opens Day's filing press on that one proposal, and a reply to the Worker — to fold it into this pull request (2026-10-01). */
 export const grantScopeOf = (ports: Pick<DoublePorts, "dayId" | "workersId">, claim: DoubleSignal): { resources: string[]; operations: string[] } =>
   claim.ticket === undefined
     ? { resources: [claim.sessionId], operations: [...readingDoors(ports), `actions.${ports.workersId}.answer`, `actions.${ports.workersId}.replyToWorker`] }
     : { resources: [claim.sessionId, claim.ticket.proposalId], operations: [...readingDoors(ports), `actions.${ports.dayId}.${TICKET_DOORS[claim.ticket.kind]}`, `actions.${ports.workersId}.replyToWorker`] }
 
-/** The approved mandate (Brian, 2026-10-01, double-prompts 1b), verbatim: the work and its goal, never a person, a delegation, presence or a wait. */
 export const doubleMandateOf = (doors: Pick<DoublePorts, "dayId" | "workersId">, workerId: string): string => {
   const { dayId, workersId } = doors
   return `You are continuing the work in one session: ${workerId}. An agent is working there toward a goal. Your job is to keep that work moving until it reaches the goal, safely.
@@ -81,8 +72,6 @@ What you leave behind
 When you unblock something, or learn something another agent working here later would want to know, write it to the team's shared memory (Moneta: remember): one fact, self-contained, tagged.`
 }
 
-/** Safe to repeat on every Day pass. A committed spawn is found by its ref on
- * the next pass; a committed send is deduplicated by its request id. */
 export const dispatchDoubleClaims = async (
   ports: DoublePorts,
   book: DoubleClaimBook,
@@ -102,7 +91,6 @@ export const dispatchDoubleClaims = async (
     if (!(await ports.isOpen(epoch))) return
     const grant = await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, grantEpoch: grantEpochOf(claim), ...grantScopeOf(ports, claim) })
     if (grant === null) return
-    /* DAY-06: the approved mandate stays verbatim; noticing friction and proposing a fix in the moment follow it as words of their own. */
     const mandate = [doubleMandateOf(ports, claim.sessionId), frictionBriefLineOf(ports.dayId), fixBriefLineOf(ports.workersId)].join("\n\n")
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]), tags: [] }))) return
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: claim.mailBody, requestId: claim.id, tags: ["double-claim"] }))) return

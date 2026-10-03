@@ -90,8 +90,6 @@ describe("the person's board comments port", () => {
   })
 })
 
-/* The desk a session was left on (DK-08): the shell's job is to carry the
-   desk's bytes to the daemon and read none of them. */
 describe("the desk a session was left on", () => {
   test("goes to the daemon exactly as the desk wrote it, and null forgets it", async () => {
     const calls: Array<{ name: string; body: object }> = []
@@ -299,8 +297,6 @@ describe("the user's hand on stations", () => {
   })
 
   test("decodes the shipped Workers schema itself, whose two switches carry no default, and a switch that carries one (ST-27)", async () => {
-    /* The schema as Workers declares it: gcloudAuth and tunnels are switches
-       without a default. Beside it, one with a default set. */
     const settings = {
       schema: { ...WORKERS_SETTINGS, telemetry: { kind: "switch" as const, title: "Telemetry", default: true } },
       values: { machine: "local", repositories: [] },
@@ -487,7 +483,6 @@ describe("the requests read (SDK-08)", () => {
     })
     await ports.refuseRequest("workers", "req-1", "No machine is free this week.")
     expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", stationId: "workers", refusal: "No machine is free this week." } }])
-    /* The daemon's refusal is the rejection, word for word. */
     await expect(wireVerbs(async () => { throw new Error('Request "req-1" is already refused; a request is answered once.') }).refuseRequest("workers", "req-1", "Later."))
       .rejects.toThrow('Request "req-1" is already refused; a request is answered once.')
   })

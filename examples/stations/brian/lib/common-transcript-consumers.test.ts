@@ -1,11 +1,3 @@
-/**
- * The common transcript is the contract every adapter speaks. These are the
- * behaviours the Worker diagnostics and the conversation namer must keep when
- * the rows carry no pi metadata at all: outcome stays honest unknown rather
- * than being guessed from prose, the common `aborted` note still cancels, the
- * described program's reserved settings supply model and effort, and the
- * namer reads speech and tool markers from common parts.
- */
 
 import { describe, expect, test } from "bun:test";
 import type { ConversationItem, ConversationTranscriptRow, ProgramDescription } from "tend";

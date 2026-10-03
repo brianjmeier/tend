@@ -1,12 +1,3 @@
-/**
- * Land: Brian asks, from Day, for one PR of his — or a stack from its bottom
- * PR up — to be merged in order. PRs turns auto merge on for the bottom PR;
- * each PR above lands once the one below merged and its rebase onto main is
- * done. A land ends by itself — Landed, or Held with the reason — and keeps
- * the PRs it merged listed as Merged until Brian clears it. Nothing lands
- * that Brian did not ask for. Phrased over the world
- * (`testing/world.ts`) and the running station (`testing/tend.ts`).
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 
@@ -42,13 +33,11 @@ const land = (tend: Tend, number: number) => {
 	if (row === undefined) throw new Error(`#${number} is not on the page.`);
 	return row.land;
 };
-/** GitHub merges the bottom PR and moves the one above onto main, as it does when the merged branch is deleted. */
 const mergeBase = (tend: Tend) => {
 	tend.github(1, { isMerged: true });
 	tend.github(2, { base: "main" });
 };
 
-/** #1 merges under the land; #2 and #3, both stacked on it, are rebased onto main in the same pass — #2 green, #3 failing CI. */
 const siblingsRebased = async (tend: Tend) => {
 	await tend.tick();
 	tend.github(1, { isMerged: true });

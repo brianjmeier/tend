@@ -1,4 +1,3 @@
-/** Desktop and iPad-size BoardCanvas screenshots, native beside legacy. */
 import { readFile } from "node:fs/promises"
 import { extname, join, resolve } from "node:path"
 import { chromium } from "playwright"

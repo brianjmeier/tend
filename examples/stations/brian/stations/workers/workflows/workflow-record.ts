@@ -1,8 +1,3 @@
-// workflow-record.ts — the durable record of one orchestrator's workflow: the
-// nodes it defined off boxes on its board (each an owned station), the
-// sub-Workers that stood in each, and the arrows between them. One file per
-// orchestrator; deleted with its
-// node trees and handoffs when the orchestrator leaves.
 import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,15 +7,11 @@ import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/d
 import { quietly } from "../lib/errors";
 import { sessionDirectoryName, stateRoot } from "../lib/private-state";
 
-/** What a node hands on: a named text, one file, or a set of files. */
 export type ArtefactKind = "text" | "file" | "files";
 export type Artefact = { readonly name: string; readonly kind: ArtefactKind; readonly description: string };
 
-/** What an arrow carries: the artefact its source produces, and — for files —
- *  where in the receiver's own checkout they land. */
 type EdgeHandoff = { readonly name: string; readonly path?: string };
 
-/** One sub-Worker's stay in a node; open while `leftAt` is absent. */
 export type Stay = {
 	readonly session: string;
 	readonly enteredAt: string;
@@ -28,16 +19,13 @@ export type Stay = {
 	readonly outcome?: string;
 };
 
-/** A shape Workers adds for the workflow: drawn, or the person's word that it stays gone. */
 export type OwnShape = "drawn" | "removed";
 
 export type WorkflowNode = {
 	readonly id: string;
 	readonly title: string;
 	readonly shape: string;
-	/** The node's standing brief: what any sub-Worker does here. */
 	readonly prompt: string;
-	/** The program a sub-Worker delegated here starts on, unless the delegation names one. */
 	readonly program?: string;
 	readonly model?: string;
 	readonly thinkingLevel?: string;
@@ -49,7 +37,6 @@ export type WorkflowEdge = {
 	readonly from: string;
 	readonly to: string;
 	readonly shape: string;
-	/** The person's or the agent's arrow read off the board at `define`, or one Workers drew for a hop nobody drew. */
 	readonly drawn: "board" | "workers";
 	readonly handoff?: EdgeHandoff;
 	readonly taken: readonly { readonly session: string; readonly at: string }[];
@@ -58,7 +45,6 @@ export type WorkflowEdge = {
 export type WorkflowRecord = {
 	readonly owner: string;
 	readonly board: string;
-	/** The board sheet's name, else `define`'s; absent reads as `workflow`. */
 	readonly name?: string;
 	readonly nodes: readonly WorkflowNode[];
 	readonly edges: readonly WorkflowEdge[];
@@ -73,29 +59,23 @@ export const NODE_ID = /^[a-z][a-z0-9-]{0,23}$/;
 
 export const sessionHash = (owner: string): string => createHash("sha256").update(owner).digest("hex").slice(0, 8);
 
-/** `wf-<sessionHash>-<node>`: unique across Workers; the same node id in two workflows never collides. */
 export const nodeStationId = (owner: string, node: string): string => `wf-${sessionHash(owner)}-${node}`;
 
 export const workflowName = (record: Pick<WorkflowRecord, "name">): string => record.name ?? "workflow";
 
 const isOpen = (stay: Stay): boolean => stay.leftAt === undefined;
 
-/** Who stands in a node now, oldest stay first. */
 export const occupantsOf = (node: WorkflowNode): string[] => node.stays.filter(isOpen).map((stay) => stay.session);
 
 export const nodeOf = (record: WorkflowRecord, id: string): WorkflowNode | null => record.nodes.find((node) => node.id === id) ?? null;
 
 export const edgeOf = (record: WorkflowRecord, from: string, to: string): WorkflowEdge | undefined => record.edges.find((edge) => edge.from === from && edge.to === to);
 
-/** The node a session stands in, or null when it is home. */
 export const standingIn = (record: WorkflowRecord, session: string): WorkflowNode | null =>
 	record.nodes.find((node) => node.stays.some((stay) => stay.session === session && isOpen(stay))) ?? null;
 
 export type NodeState = "pending" | "working" | "done" | "failed";
 
-/** A node has no state of its own past what its stays say: working while
- *  someone stands in it, failed when its last closed stay's outcome says so,
- *  done once every stay closed, pending until someone enters. */
 export const nodeState = (node: Pick<WorkflowNode, "stays">): NodeState => {
 	if (node.stays.some(isOpen)) return "working";
 	const last = node.stays.at(-1);
@@ -115,7 +95,6 @@ export const left = (node: WorkflowNode, session: string, at: string, outcome: s
 	stays: node.stays.map((stay) => (stay.session === session && isOpen(stay) ? { ...stay, leftAt: at, ...opt("outcome", outcome) } : stay)),
 });
 
-/** The arrow `from → to` marked taken by a session; an arrow nobody drew is Workers' own. */
 export const withTaken = (record: WorkflowRecord, from: string, to: string, session: string, at: string, drawnShape: string): WorkflowRecord => {
 	const standing = edgeOf(record, from, to);
 	const taken = { session, at };
@@ -125,8 +104,6 @@ export const withTaken = (record: WorkflowRecord, from: string, to: string, sess
 
 const decodeRecord = (path: string) => (value: unknown): File | null => {
 	if (!isRecord(value) || !isRecord(value.workflow)) throw new Error(`${path} does not read as a workflow record.`);
-	/* A record written by the node-station workflows (version 1) is not this
-	   shape; it reads as none, and the next define writes over it. */
 	if (value.version !== VERSION) return null;
 	return { version: VERSION, workflow: value.workflow as unknown as WorkflowRecord };
 };
@@ -135,8 +112,6 @@ const loadRecord = (path: string): Promise<DurableFileLoad<File | null>> => load
 
 export type WorkflowRecords = ReturnType<typeof workflowRecords>;
 
-/** Every orchestrator's record under one root; writes replace a record whole,
- *  and `remove` takes its node trees and handoffs with it. */
 export const workflowRecords = ({ root }: { root: string }) => {
 	const path = (owner: string): string => join(root, `${sessionDirectoryName(owner)}.json`);
 	const trees = (owner: string): string => join(root, sessionDirectoryName(owner));
@@ -165,8 +140,6 @@ export const workflowRecords = ({ root }: { root: string }) => {
 			if (record === null) throw new Error(`No workflow record for session "${owner}".`);
 			return write(change(record));
 		},
-		/** Every record under the root, owner order; one that will not read costs
-		 *  only itself, and a version-1 record is let go, its tree with it. */
 		all: async (): Promise<WorkflowRecord[]> => {
 			const names = await quietly(readdir(root));
 			if (names === undefined) return [];

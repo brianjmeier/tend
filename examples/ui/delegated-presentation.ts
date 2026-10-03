@@ -6,7 +6,6 @@ const boardIntake: NonNullable<ReturnType<StationPresenter>["boardIntake"]> = ({
       link: { session, board, shape: shape.id },
     })
 
-/** The roster vocabulary belongs to the view that publishes it. */
 export const presentWorkers: StationPresenter = ({ draw }) => {
   const workers = (draw as { workers?: Worker[] } | null)?.workers
   const states: Record<string, LifeState> = { running: "working", returned: "returned", pending: "queued", failed: "broken", departed: "gone" }

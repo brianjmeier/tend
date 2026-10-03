@@ -1,9 +1,3 @@
-//! Window-owned stream readers, generic over how a reader is addressed: the
-//! board reader is one per window (keyed by label), a conversation reader
-//! one per pane (keyed by label and stream id). Both need the same four
-//! fences — replace-and-cancel the previous, adopt only what registration
-//! installed, forget only your own generation, cancel by key or by window —
-//! and `desktop/mod.rs` carried both as separate hand-written maps.
 use std::{
     collections::HashMap,
     hash::Hash,
@@ -28,14 +22,9 @@ impl<Key> Default for StreamSlots<Key> {
 
 impl<Key: Eq + Hash> StreamSlots<Key> {
     fn locked(&self) -> std::sync::MutexGuard<'_, HashMap<Key, Slot>> {
-        /* A panic while one slot was being handled leaves the map itself
-        whole; refusing every later reader over it would be the worse fault. */
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Install a reader under `key`, cancelling whichever it replaces. The
-    /// attempt id fences delayed stops; pointer identity fences a retiring
-    /// worker's final `finish`.
     pub fn begin(&self, key: Key, stream_id: &str) -> Arc<AtomicBool> {
         let cancellation = Arc::new(AtomicBool::new(false));
         let next = Slot { stream_id: stream_id.to_owned(), cancellation: Arc::clone(&cancellation) };
@@ -45,8 +34,6 @@ impl<Key: Eq + Hash> StreamSlots<Key> {
         cancellation
     }
 
-    /// The reader a registration installed, if a stop has not removed it in
-    /// between — a stream that starts after its stop must not start at all.
     pub fn registered(&self, key: &Key, stream_id: &str) -> Option<Arc<AtomicBool>> {
         self.locked()
             .get(key)
@@ -54,7 +41,6 @@ impl<Key: Eq + Hash> StreamSlots<Key> {
             .map(|slot| Arc::clone(&slot.cancellation))
     }
 
-    /// Stop the reader under `key` only when it is still the named attempt.
     pub fn cancel_attempt(&self, key: &Key, stream_id: &str) {
         let mut slots = self.locked();
         if slots.get(key).is_some_and(|slot| slot.stream_id == stream_id)
@@ -64,8 +50,6 @@ impl<Key: Eq + Hash> StreamSlots<Key> {
         }
     }
 
-    /// Forget a reader that ended on its own, without erasing a newer
-    /// generation that reused its key while the old worker was unwinding.
     pub fn finish(&self, key: &Key, cancellation: &Arc<AtomicBool>) {
         let mut slots = self.locked();
         if slots.get(key).is_some_and(|slot| Arc::ptr_eq(&slot.cancellation, cancellation)) {
@@ -73,14 +57,12 @@ impl<Key: Eq + Hash> StreamSlots<Key> {
         }
     }
 
-    /// Stop whatever reader is under `key`.
     pub fn cancel(&self, key: &Key) {
         if let Some(slot) = self.locked().remove(key) {
             slot.cancellation.store(true, Ordering::Release);
         }
     }
 
-    /// Stop and forget every reader `gone` selects.
     pub fn cancel_where(&self, mut gone: impl FnMut(&Key) -> bool) {
         self.locked().retain(|key, slot| {
             if gone(key) {

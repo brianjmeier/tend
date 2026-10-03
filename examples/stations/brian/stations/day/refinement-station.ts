@@ -1,4 +1,3 @@
-// refinement-station.ts — the backlog refinement as Day's station runs it (DAY-03): what Backlog published read each draw, Brian's Start prep asked of Backlog through `prepare-refinement` and its answers heard, and the presenting agent's action points, asked of Day through `propose-action-points`, filed as Later proposals by Day's own code. station.ts wires these in; the decisions are refinement.ts's. Imports refinement, refinement-store, lib/*.
 
 import type { StationRequest } from "tend"
 
@@ -15,17 +14,14 @@ import type { Instant, PlanningClock } from "./time"
 
 export type RefinementWorld = {
   backlogId: string
-  /** Day's title setting for the meeting. */
   title: string
   asksPath: string
   feed: () => Promise<Refinement>
   now: () => Instant
   clock: PlanningClock
-  /** Files each point as a Later proposal in Day's own store, answering how many. */
   fileLater: (points: readonly { title: string; reason: string }[]) => Promise<number>
 }
 
-/** Where the meeting is read from: Day's calendar as it stands. */
 export type CalendarView = { occurrences: readonly CalendarOccurrence[]; selectedCalendarIds: readonly string[] }
 
 const askerOf = (request: Pick<StationRequest, "from">): string => (request.from.kind === "station" ? request.from.stationId : "")
@@ -36,7 +32,6 @@ export const refinementStation = (world: RefinementWorld) => {
   const current = async (): Promise<Refinement> => (await quietly(world.feed())) ?? NO_REFINEMENT
   const meetingOf = (calendar: CalendarView, at: Instant): Meeting | null => nextRefinementOf(calendar.occurrences, calendar.selectedCalendarIds, pattern, at)
 
-  /** Needs you's refinement rows and the blocks' progress, for one draw. */
   const drawing = async (calendar: CalendarView, items: Items, stations: { day: DrawnNeedStation; backlog: DrawnNeedStation }, talkToDay: (compose: string) => Hop): Promise<{ rows: NeedRow[]; block: (drawn: DrawnBlock) => DrawnBlock }> => {
     const at = world.now()
     const refinement = await current()
@@ -44,7 +39,6 @@ export const refinementStation = (world: RefinementWorld) => {
     return { rows, block: refinementDrawnOf(pattern, refinement) }
   }
 
-  /** Brian's Start prep on the reminder, with the projects he picked: saved, then asked of Backlog; a meeting no longer ahead is refused saying so. */
   const prepare = async (tend: RequestPass["tend"], calendar: CalendarView, input: { id: string; projects: readonly string[] }): Promise<{ asked: readonly string[] }> => {
     const at = world.now()
     const meeting = meetingOf(calendar, at)
@@ -55,7 +49,6 @@ export const refinementStation = (world: RefinementWorld) => {
     return { asked: asked.opening.input.projects }
   }
 
-  /** Backlog's answers to what Day asked, read in and forgotten; an ask the daemon lost is asked again. */
   const hear = async (pass: RequestPass): Promise<void> => {
     const held = pass.ctx.asked.filter((request) => request.to === world.backlogId && request.kind === PREPARE_REFINEMENT)
     const heard = heardPreps(await asks.read(), new Map(held.map((request) => [request.id, request.outcome])), world.now())
@@ -64,7 +57,6 @@ export const refinementStation = (world: RefinementWorld) => {
     for (const opening of reopeningsOf(heard.asks, new Set(held.map((request) => request.id)))) await quietly(pass.tend.requests.open({ to: world.backlogId, ...opening }))
   }
 
-  /** The presenting agent's action points, from Backlog alone: each a Later proposal Brian takes or drops. */
   const answerActionPoints = async (request: Pick<StationRequest, "from" | "input">): Promise<Answer<unknown>> => {
     if (askerOf(request) !== world.backlogId) return { refusal: `Only ${world.backlogId} proposes a meeting's action points to Day.` }
     const asked = decodeProposeActionPoints(request.input)

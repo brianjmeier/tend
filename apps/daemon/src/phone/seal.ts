@@ -1,70 +1,25 @@
-/**
- * The seal: end-to-end privacy between a phone and its home, above whatever
- * carries the bytes. A relay, a LAN, a public IPv6 door — every one of them
- * sees the same thing through the seal: nothing.
- *
- * The home holds one static P-256 key, minted at first run and kept with the
- * gateway document. Its FINGERPRINT (32 base32 letters — the first 20 bytes
- * of SHA-256 over the raw public point) rides the pairing QR beside the code,
- * and is the only thing a phone must remember to recognise its home again:
- * a relay that hands the phone another home, or a network that plays one,
- * cannot produce a welcome under that fingerprint.
- *
- * The handshake is one round trip, Noise XK in spirit with the static key
- * pinned by fingerprint:
- *
- *   phone → home   hello    = [1][phone's ephemeral point][fingerprint the phone expects]
- *   home  → phone  welcome  = [1][home's static point][home's ephemeral point][a sealed empty frame]
- *
- * The phone checks the static point against the fingerprint it holds before
- * it derives anything. Two agreements — the phone's ephemeral against the
- * home's static key (so only the fingerprint's holder can open the line)
- * and the phone's ephemeral against the home's ephemeral (so a static key
- * stolen later opens no past line) — feed HKDF-SHA256 salted with the
- * transcript; out come one AES-256-GCM key per direction. Each direction
- * counts its frames from zero into the nonce, so a replayed, dropped, or
- * reordered frame breaks the seal instead of passing. The welcome's sealed
- * empty frame is the home proving it derived the same keys; the phone opens
- * it before it trusts anything else. The phone is not authenticated here —
- * that is the device session's job (device-sessions.ts), which rides inside.
- *
- * What rides inside is the relay's own vocabulary (relay/frames.ts): a
- * control frame is a JSON envelope, a chunk is `[4-byte id][bytes]`. Here a
- * one-byte kind in front tells them apart, since everything through the
- * seal is binary.
- *
- * Pure WebCrypto: the same file runs in the daemon, in the phone's page, and
- * serves as the reference for a native port — the Rust launcher proxy is the
- * named next step. No node imports.
- */
 
 import { REQUEST_FRAME_BOUND } from "../../../../packages/protocol/src/request-limits"
 
 export const SEAL_VERSION = 1
-/** The fingerprint as it rides a QR: 20 bytes as 32 base32 letters. */
 export const SEAL_FINGERPRINT_BYTES = 20
 export const SEAL_FINGERPRINT_PATTERN = /^[a-z2-7]{32}$/
-/** A raw, uncompressed P-256 point: 0x04, x, y. */
 const POINT_BYTES = 65
 const TAG_BYTES = 16
 const HELLO_BYTES = 1 + POINT_BYTES + SEAL_FINGERPRINT_BYTES
 const WELCOME_BYTES = 1 + POINT_BYTES + POINT_BYTES + TAG_BYTES
-/** One bounded AEAD message, including base64 upload request controls. */
 export const SEAL_FRAME_BOUND = REQUEST_FRAME_BOUND
 
 const ECDH = { name: "ECDH", namedCurve: "P-256" } as const
 const HKDF_INFO = "tend seal v1"
 
 export type SealKey = {
-  /** The private half — JWK with `d`; the gateway document keeps it. */
   readonly privateJwk: JsonWebKey
   readonly publicJwk: JsonWebKey
 }
 
-/** Both ends of an open line: seal what you send, open what you hear. */
 export type Seal = {
   seal(plain: Uint8Array): Promise<Uint8Array>
-  /** Throws `SealBroken` on anything but the next frame from the other end. */
   open(sealed: Uint8Array): Promise<Uint8Array>
 }
 
@@ -122,7 +77,6 @@ const concat = (...parts: Uint8Array[]): Uint8Array => {
   return out
 }
 
-/** A fresh Uint8Array over its own ArrayBuffer — what WebCrypto wants. */
 const own = (bytes: Uint8Array): Uint8Array<ArrayBuffer> => {
   const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength))
   copy.set(bytes)
@@ -143,7 +97,6 @@ export const mintSealKey = async (subtle: Subtle): Promise<SealKey> => {
   }
 }
 
-/** The public half of a stored key, as the document may carry it. */
 export const decodeSealKey = (value: unknown): SealKey | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { privateJwk, publicJwk } = value as { privateJwk?: unknown; publicJwk?: unknown }
@@ -162,7 +115,6 @@ export const decodeSealKey = (value: unknown): SealKey | undefined => {
 const fingerprintBytes = async (subtle: Subtle, point: Uint8Array): Promise<Uint8Array> =>
   new Uint8Array(await subtle.digest("SHA-256", own(point))).subarray(0, SEAL_FINGERPRINT_BYTES)
 
-/** The fingerprint a QR carries for this key. */
 export const sealFingerprint = async (subtle: Subtle, publicJwk: JsonWebKey): Promise<string> => {
   const key = await subtle.importKey("jwk", publicJwk, ECDH, true, [])
   return base32Encode(await fingerprintBytes(subtle, await rawPoint(subtle, key)))
@@ -187,8 +139,6 @@ const nonceFor = (counter: bigint): Uint8Array<ArrayBuffer> => {
 const rawAead = (subtle: Subtle, raw: Uint8Array, use: KeyUsage): Promise<CryptoKey> =>
   subtle.importKey("raw", own(raw), "AES-GCM", false, [use])
 
-/** Both directions' keys from the agreements and the transcript, each
- *  imported for the one use this end has for it. */
 const keysFor = async (
   subtle: Subtle,
   role: "home" | "phone",
@@ -240,10 +190,8 @@ const createSeal = (subtle: Subtle, keys: { readonly send: CryptoKey; readonly h
 
 export type HomeSealOutcome =
   | { readonly kind: "opened"; readonly welcome: Uint8Array; readonly seal: Seal }
-  /** The hello was not one, or named another home's key. */
   | { readonly kind: "refused"; readonly why: string }
 
-/** The home's half: read a hello, answer a welcome, hold the line. */
 export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array): Promise<HomeSealOutcome> => {
   if (hello.byteLength !== HELLO_BYTES || hello[0] !== SEAL_VERSION) {
     return { kind: "refused", why: "not a hello this seal knows" }
@@ -279,12 +227,9 @@ export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array):
 
 export type PhoneHello = {
   readonly hello: Uint8Array
-  /** Throws `SealBroken` unless the welcome came from the fingerprint's holder. */
   finish(welcome: Uint8Array): Promise<Seal>
 }
 
-/** The phone's half: say hello to the home behind `fingerprint`, then
- *  finish with its welcome. */
 export const phoneHello = async (subtle: Subtle, fingerprint: string): Promise<PhoneHello> => {
   const expected = base32Decode(fingerprint)
   if (
@@ -332,9 +277,6 @@ export const phoneHello = async (subtle: Subtle, fingerprint: string): Promise<P
   }
 }
 
-// ---------------------------------------------------------------------------
-// What rides inside: the relay's frames, kinded.
-// ---------------------------------------------------------------------------
 
 const KIND_CONTROL = 0
 const KIND_CHUNK = 1
@@ -372,11 +314,8 @@ export const decodePlain = (frame: Uint8Array): PlainFrame | undefined => {
 
 export type SealedRead =
   | { readonly kind: "frame"; readonly frame: PlainFrame }
-  /** The line ends: the seal would not open it, or what opened is not a
-   *  frame. Both ends say the same thing, so it is said once. */
   | { readonly kind: "broken"; readonly why: string }
 
-/** Open the next frame from the other end and read what rides inside. */
 export const readSealed = async (seal: Seal, sealed: Uint8Array): Promise<SealedRead> => {
   let plain: Uint8Array
   try {

@@ -2,20 +2,11 @@ import { writeFileSync } from "node:fs";
 import { PH,phone_bar,phone_frame,phone_prs,psection,PW,tbtn } from "./gen_mobile";
 import { composer,H,pane,pane_tab,para,session_head,sidebar,trace,worker_row } from "./gen_s2";
 import { chip,ci_mark,dot,FOOT,HAND,head,ibtn,icon,kbd,lookup,MONO,press,S2_DARK,S2_LIGHT,type Palette } from "./lib";
-/** The gap round (handoff page 5). Screens the handoff never drew, in the
-Stage 2 language: the phone pages h7 left to the ledger (Inbox, Archive,
-Settings, the desk, the context ⋯ as a sheet, the intake as a form), the
-terminal pane (h8), Settings and its Keyboard section, the frame words
-(ledger 32) as a decidable sheet, and the desktop Archive and desk as the
-references the built screens are reviewed against. Same tokens, same
-pieces; every value is lib.ts's or a page-1/page-3 generator's. */
 export const PLATE_H_PHONE = 36;
 export function pplate(t: Palette, label: string, n: string | number, open_ = true) {
-    /** h1's plate (chevron · 12px/500 sentence case · mono count) at touch height. */
     return `<div style="display:flex; align-items:center; gap:8px; height:${PLATE_H_PHONE}px; padding:0 16px; margin-top:6px; font-size:12px; font-weight:500; color:${t["muted"]};"><span style="color:${t["faint"]};">${icon(open_ ? "chevron_d" : "chevron_r", 12)}</span>${label}<span style="font-family:${MONO}; font-size:11px; color:${t["faint"]};">${n}</span></div>`;
 }
 export function ppress(t: Palette, label: string, kind = "quiet", icon_name: string | null = null) {
-    /** The kit press at touch height (36px, 14px/500, radius 8). */
     let styles = lookup({
         "primary": `background:${t["ink"]}; color:${t["paper"]}; border:1px solid transparent;`, "quiet": `background:${t["surface"]}; color:${t["ink"]}; border:1px solid ${t["line_strong"]}; box-shadow:${t["shadow"]};`, "ghost": `background:transparent; color:${t["muted"]}; border:1px solid transparent;`, "danger": `background:transparent; color:${t["red"]}; border:1px solid ${t["line_strong"]};`
     }, kind);
@@ -26,7 +17,6 @@ export function pswitch(t: Palette, on: boolean) {
     return `<span style="position:relative; display:inline-block; width:40px; height:24px; border-radius:12px; background:${on ? t["accent"] : t["line_strong"]};"><span style="position:absolute; top:2px; left:${on ? 18 : 2}px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / 20%);"></span></span>`;
 }
 export function prow_plain(t: Palette, left: string | number, right = "", chevron = true, height = 44, pad = 16) {
-    /** A 44px settings/fact row: label · value · chevron. */
     let ch = chevron ? `<span style="color:${t["faint"]};">${icon("chevron_r", 14)}</span>` : "";
     return `<div style="display:flex; align-items:center; gap:10px; height:${height}px; padding:0 ${pad}px; font-size:15px; color:${t["ink"]};">${left}<span style="flex:1;"></span>${right}${ch}</div>`;
 }
@@ -56,7 +46,6 @@ export function phone_settings(t: Palette) {
     return phone_frame(t, bar + `<div style="flex:1; overflow:hidden;">${body}</div>`);
 }
 export function pcomposer_verb(t: Palette, placeholder: string, verb: string) {
-    /** The desk's composer on the phone: the pill, the primary press is the verb. */
     return `<div style="padding:8px 12px 10px; background:${t["paper"]}; border-top:1px solid ${t["line"]};"><div style="display:flex; align-items:center; gap:4px; min-height:48px; padding:4px 6px 4px 14px; border-radius:24px; border:1px solid ${t["line_strong"]}; background:${t["card"]};"><span style="flex:1; font-size:15px; color:${t["faint"]};">${placeholder}</span>${ibtn(t, "paperclip", 18, undefined, undefined, "width:40px; height:40px;")}<button type="button" style="display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px 0 10px; border:0; border-radius:18px; background:${t["ink"]}; color:${t["paper"]}; font-size:14px; font-weight:500;">${icon("bolt", 14)}${verb}</button></div></div>`;
 }
 export function phone_desk(t: Palette) {
@@ -86,7 +75,6 @@ export function phone_intake(t: Palette) {
     return phone_frame(t, bar + `<div style="flex:1; overflow:hidden;">${body}</div>`);
 }
 export function sidebar_shells(t: Palette) {
-    /** The page-1 sidebar with the Shells section open on one live shell. */
     let side = sidebar(t, "");
     let closed = `<div style="display:flex; align-items:center; gap:7px; height:28px; margin-top:6px; padding:0 8px 0 8px; border-radius:6px; font-size:12.5px; font-weight:600; color:${t["ink"]};"><span style="color:${t["faint"]};">${icon("chevron_r", 12)}</span><span style="color:${t["muted"]};">${icon("terminal", 14)}</span><span style="flex:1;">Shells</span><span style="font-family:${MONO}; font-size:10px; color:${t["faint"]};">dev-brian</span><span style="font-family:${MONO}; font-size:11px; font-weight:400; color:${t["faint"]};">0</span><span style="color:${t["faint"]};">${icon("plus", 12)}</span></div>`;
     if (!side.includes(closed))
@@ -99,7 +87,6 @@ export function term_head(t: Palette, state: readonly [
     string,
     string
 ] = ["settled", "live"] as const) {
-    /** session_head without the sheet toggle: a shell has no board. */
     let h = session_head(t, "zsh · ~/dev/michiadas", "Shells · dev-brian · 12m", state[0], state[1]);
     let toggle = ibtn(t, "shapes", 15, "Board · B");
     if (!h.includes(toggle))
@@ -107,13 +94,11 @@ export function term_head(t: Palette, state: readonly [
     return h.replace(toggle, () => "");
 }
 export function term_body(t: Palette, dim = false) {
-    /** dim: the last scrollback stays, in muted/faint ink (h8: the last board dimmed). */
     let p = (s: string) => `<span style="color:${dim ? t["faint"] : t["muted"]};">${s}</span>`;
     let lines = [p("brian@dev-brian ~/dev/michiadas %") + " git status -sb", p("## claude/stage2-redesign...origin/claude/stage2-redesign [ahead 3]"), p(" M tend/ui/src/shell/Shell.tsx"), p(" M tend/ui/src/kit/rows.tsx"), p("?? tend/ui/src/sheet/"), p("brian@dev-brian ~/dev/michiadas %") + " bun test ui/", p("bun test v1.3.0 (a1b2c3d)"), p(""), p(" 412 pass"), p(" 0 fail"), p(" Ran 412 tests across 61 files. [4.21s]"), p("brian@dev-brian ~/dev/michiadas %") + (!dim ? ` <span style="display:inline-block; width:8px; height:15px; background:${t["ink"]}; vertical-align:-3px;"></span>` : "")];
     return `<div style="flex:1; min-height:0; overflow:hidden; padding:12px 20px; background:${t["paper"]}; font-family:${MONO}; font-size:12.5px; line-height:1.5; color:${dim ? t["muted"] : t["ink"]}; white-space:pre;">` + lines.join("\n") + "</div>";
 }
 export function banner(t: Palette, text: string, tone = "lost", retry = true, detail: string | null = null) {
-    /** The kit Banner (overlays.tsx): paper-deep row, icon · sentence · Retry. */
     return `<div style="padding:6px 12px; background:${t["paper_deep"]}; border-bottom:1px solid ${t["line"]}; font-size:12.5px; color:${t["ink"]};"><div style="display:flex; align-items:center; gap:10px; min-height:24px;"><span style="color:${tone === "lost" ? t["red"] : t["amber"]};">${icon(tone === "lost" ? "x" : "clock", 14)}</span><span style="flex:1;">${text}</span>` + (retry ? press(t, "Retry", "quiet", null, "sm") : "") + "</div>" + (detail ? `<div style="margin-top:4px; padding-left:24px; font-family:${MONO}; font-size:11px; color:${t["muted"]};">${detail}</div>` : "") + "</div>";
 }
 export function terminal(t: Palette, lost = false) {
@@ -278,7 +263,6 @@ export function wordmark(t: Palette, size = 22) {
     return `<span style="font-family:${HAND}; font-size:${size}px; font-weight:600; line-height:1; color:${t["ink"]};">Tend</span>`;
 }
 export function leaf_as_t(t: Palette, size = 22) {
-    /** B: the leaf stands where the T stands — the stem is the T's stroke. */
     return `<span style="display:inline-flex; align-items:flex-end; gap:0; color:${t["ink"]};">${icon("leaf", Math.round(size * 1.05), 1.9, "margin-bottom:-2px; margin-right:-3px;")}<span style="font-family:${HAND}; font-size:${size}px; font-weight:600; line-height:1;">end</span></span>`;
 }
 export function mark_sidebar(t: Palette, option: string) {
@@ -306,7 +290,6 @@ export function mark_sheet(t: Palette) {
     return head(t) + `<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">${eyebrow("The mark — the leaf and the wordmark (ledger 173), ink only")}${head_row}${body}</div>` + FOOT;
 }
 export function mark_home_sidebar(t: Palette, variant: string) {
-    /** The 244px sidebar top: inset · brand row · Jump to · the nav rows the variant keeps. */
     let chip5 = chip(t, "5", "accent");
     let active = variant === "A";
     let brand = `<div style="display:flex; align-items:center; gap:8px; height:44px; margin:0 8px; padding:0 4px 0 10px; border-radius:6px; background:${active ? t["selected"] : "transparent"};"><span style="color:${t["ink"]};">${icon("leaf", 18, 1.75)}</span>${wordmark(t)}<span style="flex:1;"></span>` + ((["A", "B"] as const).some(item => item === variant) ? chip5 : "") + `${ibtn(t, "panel_left", 15, "Collapse")}</div>`;
@@ -353,13 +336,11 @@ export function mark_home_sheet(t: Palette) {
 }
 export const OPEN_ICON_X = 42;
 export function rail_cells(t: Palette, w: number, leaf_top: number, guide = true, extra_top = 0) {
-    /** A rail column w px wide: the leaf, search, Inbox (dot), Home, two contexts; a dashed guide at the open sidebar's icon column. */
     let cell = (ic: string, dot_ = false, active = false) => `<span style="position:relative; display:inline-flex;">${ibtn(t, ic, 18, undefined, active, "width:40px; height:40px;")}` + (dot_ ? `<span style="position:absolute; top:6px; right:6px; width:7px; height:7px; border-radius:50%; background:${t["accent"]};"></span>` : "") + "</span>";
     let g = guide ? `<span style="position:absolute; top:0; bottom:0; left:${OPEN_ICON_X}px; border-left:1px dashed ${t["accent"]}; opacity:.6;"></span>` : "";
     return `<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:${w}px; flex:none; padding-top:${leaf_top}px; background:${t["paper_deep"]}; border-right:1px solid ${t["line"]};">${g}<span style="display:inline-grid; place-items:center; width:40px; height:28px; color:${t["ink"]};">${icon("leaf", 20, 1.75)}</span>${cell("search")}<span style="width:24px; height:1px; margin:4px 0; background:${t["line"]};"></span>${cell("inbox", true)}${cell("map")}${cell("users", undefined, true)}${cell("git")}</div>`;
 }
 export function rail_lights_row(t: Palette, option: string) {
-    /** Rail top + the first pane's tab strip beside it, at real size; 420×230. */
     let tab = pane_tab(t, "Extract Sprint Grooming…", "session", true, "live");
     let strip = (left: string | number, top = 0) => `<div style="position:absolute; left:${left}px; right:0; top:${top}px; display:flex; align-items:flex-end; gap:2px; height:40px; padding:8px 8px 0 8px; background:${t["paper"]}; border-bottom:1px solid ${t["line"]};">${tab}${ibtn(t, "plus", 13, undefined, undefined, "height:26px; width:26px; margin-bottom:3px;")}</div><div style="position:absolute; left:${left}px; right:0; top:${top + 40}px; height:50px; border-bottom:1px solid ${t["line"]}; background:${t["surface"]};"></div>`;
     let body = "";
@@ -422,7 +403,6 @@ export function home_phone(t: Palette, variant: string) {
     return `<div style="width:390px; background:${t["paper"]}; border:1px solid ${t["line"]}; border-radius:8px; overflow:hidden;">${bar}${search}${inbox}${psection(t, "Workers", 6, "dev-brian", "users")}</div>`;
 }
 export function home_result(t: Palette, variant: string) {
-    /** What the mark's click shows, as a 300px pane sketch. */
     let tabrow = (label: string, ic: string) => `<div style="display:flex; align-items:flex-end; gap:2px; height:32px; padding:6px 6px 0; background:${t["paper"]}; border-bottom:1px solid ${t["line"]};"><div style="display:flex; align-items:center; gap:6px; height:26px; padding:0 8px; border-radius:6px 6px 0 0; border:1px solid ${t["line"]}; border-bottom-color:${t["surface"]}; background:${t["surface"]}; font-size:11.5px; font-weight:500; color:${t["ink"]};"><span style="color:${t["muted"]};">${icon(ic, 12)}</span>${label}</div></div>`;
     let prow_ = (ic: string, l: string, s = "") => `<div style="display:flex; align-items:center; gap:8px; height:26px; padding:0 8px; font-size:11.5px; color:${t["ink"]};"><span style="color:${t["muted"]};">${icon(ic, 12)}</span><span>${l}</span><span style="color:${t["faint"]}; font-size:10.5px;">${s}</span></div>`;
     let eyebrow = (s: string) => `<div style="padding:6px 8px 2px; font-size:9.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:${t["faint"]};">${s}</div>`;
@@ -495,7 +475,6 @@ export function menu_sheet(t: Palette) {
     return head(t) + body + FOOT;
 }
 export function nav_arrows(t: Palette, back = true, fwd = false, tip: string | null = null, box = 24, size = 14) {
-    /** The one primitive: two IconButtons; disabled at the ends (40%); hover tooltip = the destination. */
     let b = ibtn(t, "chevron_l", size, "Back · ⌘[", undefined, `width:${box}px; height:${box}px;` + (back ? "" : " opacity:.4;"));
     let f = ibtn(t, "chevron_r", size, "Forward · ⌘]", undefined, `width:${box}px; height:${box}px;` + (fwd ? "" : " opacity:.4;") + (tip ? ` background:${t["hover"]};` : ""));
     let tip_html = tip ? `<span style="position:absolute; left:${box + 2}px; top:${box + 6}px; padding:4px 8px; border-radius:6px; background:${t["ink"]}; color:${t["paper"]}; font-size:11.5px; white-space:nowrap; z-index:5;">${tip}</span>` : "";
@@ -539,7 +518,6 @@ export function wash(hex_: string, pct = 10) {
     return `rgb(${r} ${g} ${b} / ${pct}%)`;
 }
 export function sub_card(t: Palette, name: string, state: string, word: string, age: string, last: string, hover = false, w = 800, ring = false, emph: string | null = null) {
-    /** emph (G22c): None · 'rail' (2px left rail) · 'chip' (the word on its wash, first) · 'ground' (amber wash for needs you) · 'wordfirst' (13/600 word in the colour, first). */
     let col = lookup({ "live": t["green"], "needs": t["amber"], "rest": t["faint"] }, state);
     let chips = chip(t, "Kimi K3") + chip(t, "xhigh");
     let state_html = `<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:${state === "needs" ? t["amber"] : t["muted"]};">` + (word === "returned" ? icon("check", 12, 2.2, "color:" + t["green"]) : dot(col, 7, state === "rest")) + ` ${word}</span>`;
@@ -571,7 +549,6 @@ export function sub_card(t: Palette, name: string, state: string, word: string, 
     return `<div style="width:${w}px; max-width:100%; margin:6px 0; padding:8px 12px 10px; border-radius:8px; border:1px solid ${t["line"]}; background:${hover ? t["hover"] : t["surface"]}; cursor:pointer; ${ringcss} ${extra}">${head_row}${last_html}</div>`;
 }
 export function sub_frames(t: Palette) {
-    /** The sequence: the card at rest in the parent's pane → dragged to the right edge → the split with the child full screen. */
     let [FW, FH] = [1044, 400] as const;
     let lines_parent = (ring = false) => para(t, "Delegated both. I'll keep the summary here and fold their results in when they return.") + sub_card(t, "rank worker", "live", "working", "14m", "reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor", undefined, 9999, ring) + sub_card(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?", undefined, 9999);
     let parent = (ring = false, single = true) => pane(t, [
@@ -643,7 +620,6 @@ export function section_panel(t: Palette, name: string) {
     return keyboard_body(t);
 }
 export function settings_nav_a(t: Palette) {
-    /** A: a 200px section column at the pane's left, one panel at the right. */
     let nav = SECTIONS.map((s) => `<div style="display:flex; align-items:center; height:28px; padding:0 10px; border-radius:6px; font-size:12.5px; background:${s === "Phone" ? t["selected"] : "transparent"}; color:${s === "Phone" ? t["ink"] : t["muted"]};">${s}</div>`).join("");
     let body = page_head(t, "Settings", "Phone") + `<div style="display:grid; grid-template-columns:200px 1fr; flex:1; min-height:0;"><div style="padding:8px; border-right:1px solid ${t["line"]}; background:${t["paper"]};">${nav}</div><div style="padding:12px 8px; overflow:hidden;">${section_panel(t, "Phone")}</div></div>`;
     let one = pane(t, [
@@ -654,7 +630,6 @@ export function settings_nav_a(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t, "")}${stage}</div>` + FOOT;
 }
 export function settings_pages_b(t: Palette) {
-    /** B: a Settings index of rows; each section is a page tab of its own (Settings › Phone beside it). */
     let facts: Record<string, string> = {
         "Appearance": "Light", "Contexts": "~/.config/tend/contexts", "Phone": "on · 2 devices", "Machines": "2", "Keyboard": "44"
     };
@@ -676,7 +651,6 @@ export function settings_pages_b(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t, "")}${stage}</div>` + FOOT;
 }
 export function settings_rail_c(t: Palette) {
-    /** C: one long page; a sticky rail of section names at the left follows the scroll (Phone in view). */
     let rail_ = SECTIONS.map((s) => `<div style="display:flex; align-items:center; gap:8px; height:24px; font-size:12px; color:${s === "Phone" ? t["ink"] : t["muted"]};"><span style="width:2px; height:14px; border-radius:1px; background:${s === "Phone" ? t["accent"] : "transparent"};"></span>${s}</div>`).join("");
     let sections = ["Phone", "Machines", "Keyboard"].map((s) => plate(t, s, !(["Machines", "Keyboard"] as const).some(item => item === s) ? "" : s === "Machines" ? 2 : 44) + section_panel(t, s)).join("");
     let body = page_head(t, "Settings") + `<div style="display:grid; grid-template-columns:160px 1fr; flex:1; min-height:0;"><div style="padding:12px 8px 0 20px;">${rail_}</div><div style="padding:0 8px 4px; overflow:hidden;">${sections}</div></div>`;
@@ -688,7 +662,6 @@ export function settings_rail_c(t: Palette) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t, "")}${stage}</div>` + FOOT;
 }
 export function phone_settings_index(t: Palette) {
-    /** A/B on the phone: the section list, one screen deep to each section. */
     let facts: Record<string, string> = {
         "Appearance": "Light", "Contexts": "~/.config/tend/contexts", "Phone": "on · 2 devices", "Machines": "2", "Keyboard": "44"
     };
@@ -703,7 +676,6 @@ export function phone_settings_section(t: Palette) {
     return phone_frame(t, bar + `<div style="flex:1; overflow:hidden; padding-top:6px;">${body}</div>`);
 }
 export function phone_settings_rail(t: Palette) {
-    /** C on the phone: one long page, a sticky strip of section chips under the bar. */
     let bar = phone_bar(t, "Settings", "Home");
     let strip = `<div style="display:flex; gap:4px; padding:8px 16px; border-bottom:1px solid ${t["line"]}; background:${t["paper"]}; overflow:hidden; white-space:nowrap;">` + SECTIONS.map((s) => `<span style="display:inline-flex; align-items:center; height:32px; padding:0 12px; border-radius:16px; font-size:13px; font-weight:500; background:${s === "Phone" ? t["selected"] : "transparent"}; color:${s === "Phone" ? t["ink"] : t["muted"]};">${s}</span>`).join("") + "</div>";
     let val = (s: string) => `<span style="font-family:${MONO}; font-size:12px; color:${t["faint"]};">${s}</span>`;

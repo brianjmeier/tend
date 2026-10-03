@@ -1,16 +1,3 @@
-/**
- * The conversation stream's payloads (SDK-03): Tend's reading vocabulary,
- * with no program's words in it. `snapshot{state}` carries a
- * `ConversationSnapshot` — the daemon's own state plus the pager's page —
- * and `progress{event}` carries a `ConversationProgressEvent`: the paint
- * and the coarse moves, exact-decoded here the way every other wire line
- * is checked. The tolerance the old wire enjoyed existed only because its
- * payload was somebody else's protocol; that exemption is over.
- *
- * What stays opaque stays opaque: an item's `detail`, an ask's `detail`, a
- * tool part's `input` and `detail`. Tend ships them and reads nothing in
- * them; a program-supplied view may.
- */
 
 import type {
   ConversationAskRequest,
@@ -45,28 +32,18 @@ import {
 
 export type { ConversationPreview, ConversationTranscriptRow }
 
-/** The base liveness the stream carries; `waiting` is the glance's, derived
- *  from the pending asks, and `busy` carries the program's own word for an
- *  operation that refuses new words. */
 export type ConversationWireStatus = "starting" | "idle" | "running" | "exited"
 
-/** A chip as the SDK shapes it: printed words, and the optional reserved
- *  `id` (`context`) that names the one chip Tend reads. */
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 export type ConversationQueued = { readonly mode?: string; readonly message: string }
 export type ConversationMode = { readonly id: string; readonly label: string; readonly queued?: true }
 export type ConversationExit = { readonly code: number | null; readonly reason?: string }
 
-/** The conversation snapshot as the stream carries it, whole. Every field
- *  a snapshot omits is wiped renderer-side (M0's lesson); the pager may
- *  defer an oversized control field through `page.details`. */
 export type ConversationSnapshot = {
-  /** The stream source's mark: this snapshot stands in for dropped paint. */
   readonly progressInterrupted?: boolean
   readonly epoch: number
   readonly revision: number
   readonly draft: string
-  /** The person's sent words, oldest first: the composer's ↑ / ↓. */
   readonly sent: readonly string[]
   readonly status: ConversationWireStatus
   readonly busy: string | null
@@ -79,16 +56,10 @@ export type ConversationSnapshot = {
   readonly modes: readonly ConversationMode[]
   readonly program: ProgramDescription
   readonly exit: ConversationExit | null
-  /** The usage limit the program last reported, until a turn settles
-   *  without reporting one. */
   readonly limit?: UsageLimit
   readonly page?: ConversationPage
 }
 
-/** What rides `progress{event}`: the live paint (`item`, `delta`), the run
- *  pill, the coarse moves a consumer must not wait a settle for, and Tend's
- *  own `interrupted` mark. Everything else the daemon folds is snapshot
- *  truth and arrives as one. */
 export type ConversationProgressEvent =
   | { readonly kind: "status"; readonly status: "idle" | "running" | "exited"; readonly busy?: string }
   | { readonly kind: "settled"; readonly cursor?: string }
@@ -101,8 +72,6 @@ export type ConversationProgressEvent =
   | { readonly kind: "draft"; readonly text: string }
   | { readonly kind: "queue"; readonly queued: readonly ConversationQueued[] }
   | { readonly kind: "exited"; readonly code: number | null; readonly reason?: string }
-  /** Paint past the preview budget was dropped: the transcript is dark
-   *  until the next whole item or snapshot restores its footing. */
   | { readonly kind: "interrupted"; readonly reason: string }
 
 export const CONVERSATION_PROGRESS_KINDS = Object.freeze([
@@ -115,11 +84,9 @@ const TOOL_STATES = Object.freeze(["running", "done", "failed"] as const)
 const NOTE_KINDS = Object.freeze(["compaction", "system", "aborted", "error"] as const)
 const DELTA_OPS = Object.freeze(["open", "append", "close"] as const)
 
-/** The string under `key`, when the record carries one. */
 export const optionalString = (record: Record<string, unknown>, key: string, where: string, refuse: Refuse): string | undefined =>
   Object.hasOwn(record, key) ? expectString(record[key], `${where}.${key}`, refuse) : undefined
 
-/** `{ [key]: value }`, or nothing when the value is absent. */
 export const spread = <Key extends string, Value>(key: Key, value: Value | undefined): { [K in Key]?: Value } =>
   (value === undefined ? {} : { [key]: value }) as { [K in Key]?: Value }
 
@@ -136,7 +103,6 @@ const decodeSwitchSide = (value: unknown, where: string, refuse: Refuse): Progra
   }
 }
 
-/** Tend's switch note's facts (`ConversationSwitch`), read hostile. */
 export const decodeConversationSwitch = (value: unknown, where: string, refuse: Refuse): ConversationSwitch => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["from", "to", "caveats"], [], where, refuse)
@@ -231,9 +197,6 @@ export const decodeConversationDelta = (value: unknown, where: string, refuse: R
   }
 }
 
-/** One ask, whole — the desk's card and the composer read it; the program's
- *  `detail` rides opaque. A `questions` ask carries its questions and none
- *  of a single ask's own fields; a single ask carries no questions. */
 export const decodeConversationAskRequest = (value: unknown, where: string, refuse: Refuse): ConversationAskRequest => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["requestId", "kind"], ["title", "message", "options", "lean", "placeholder", "allowFreeform", "multiple", "open", "expiresAt", "detail", "questions"], where, refuse)
@@ -313,8 +276,6 @@ export const decodeQueued = (value: unknown, where: string, refuse: Refuse): Con
   })
 }
 
-/** A usage limit, read hostile: a named window, a reset moment Date can
- *  read, a non-negative utilization, and the program's sentence. */
 export const decodeUsageLimit = (value: unknown, where: string, refuse: Refuse): UsageLimit => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["window", "exhausted", "detail"], ["resetsAt", "utilization"], where, refuse)
@@ -332,8 +293,6 @@ export const decodeUsageLimit = (value: unknown, where: string, refuse: Refuse):
   }
 }
 
-/** One progress payload, exactly — a stranger is a protocol refusal, the
- *  same verdict a malformed envelope gets. */
 export const decodeConversationProgress = (value: unknown, where: string, refuse: Refuse): ConversationProgressEvent => {
   const record = expectRecord(value, where, refuse)
   const kind = expectOneOf(record.kind, CONVERSATION_PROGRESS_KINDS, `${where}.kind`, refuse)
@@ -386,18 +345,11 @@ export const decodeConversationProgress = (value: unknown, where: string, refuse
   }
 }
 
-/** The text of an item's text parts, joined — what a user turn says, what
- *  a witness is taken of. */
-/** The program's setting with this id, when its description names one. */
 export const settingOf = (program: ProgramDescription, id: string): ProgramSetting | undefined =>
   program.settings.find(setting => setting.id === id)
 
-/** A catalog row's route: the id alone for a program that names its models
- *  by a bare id, else the provider beside it. */
 export type ModelRoute = { readonly id: string } | { readonly provider: string; readonly id: string }
 
-/** The reserved `model` setting's value is spelt `provider/id`, split at
- *  its first slash; a bare value is an id with no provider. */
 export const splitModelValue = (value: string): ModelRoute => {
   const slash = value.indexOf("/")
   return slash > 0 && slash < value.length - 1
@@ -408,17 +360,11 @@ export const splitModelValue = (value: string): ModelRoute => {
 export const textOfItem = (item: ConversationItem): string =>
   item.parts.flatMap(part => (part.kind === "text" ? [part.text] : [])).join("")
 
-/** A program's effort words: a list of non-empty strings. */
 export const decodeEfforts = (value: unknown, where: string, refuse: Refuse): readonly string[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
   return (value as unknown[]).map((effort, index) => expectNonEmptyString(effort, `${where}[${index}]`, refuse))
 }
 
-/** `sessions.programs`'s answer, read hostile: the current program and
- *  every candidate row exactly — its id, label, state, whether it can be
- *  chosen, and the sentence it shows. `available` must agree with the
- *  state (only `ready` and `installed` can be chosen), so a row can never
- *  say one thing and do another. */
 export const decodeConversationProgramsAnswer = (value: unknown, where: string, refuse: Refuse): ConversationProgramsAnswer => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["currentProgram", "programs"], [], where, refuse)

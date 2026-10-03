@@ -1,13 +1,3 @@
-/**
- * The proof script's plain parts, held without a browser: its arguments,
- * the three profiles, the recording's size, where Chromium is looked for,
- * the timing summary a scenario prints, the sampler that gathers it in the
- * page (held to count the work an input causes, in its handler and in the
- * task React defers to, up to the frame that paints it), the finger's
- * contacts as each touch event carries them, the pointer witness and
- * marker, and the shape a scenario file must have. The drivers themselves
- * are proven by `--scenario smoke`, which is not part of `bun test`.
- */
 import { describe, expect, test } from "bun:test"
 
 import { findChromium, parseArgs, PROFILES, videoSize } from "./board-proof/args"
@@ -103,15 +93,12 @@ describe("the timing summary", () => {
 })
 
 describe("the sampler in the page", () => {
-  /* The event comes from the window it is dispatched on (test-dom.ts). */
   const WindowEvent = (window as unknown as { Event: typeof Event }).Event
   const busyFor = (ms: number): void => {
     const until = performance.now() + ms
     while (performance.now() < until) {
-      /* the frame's work */
     }
   }
-  /** The samples the frame after `send` leaves, once it has been answered. */
   const sampled = async (send: () => void) => {
     send()
     for (;;) {
@@ -148,11 +135,6 @@ describe("the sampler in the page", () => {
     }
   })
 
-  /* The loop a browser runs, played by hand: `frame()` runs the frame's
-     callbacks (its style, layout and paint follow), `task()` the task the
-     sampler queued after it. A change the DOM takes between the two is
-     what React's scheduler commits in its message task: on screen only
-     with the next frame. */
   const loopByHand = () => {
     const frames: Array<() => void> = []
     const tasks: Array<() => void> = []
@@ -162,7 +144,6 @@ describe("the sampler in the page", () => {
     }
     return { source, frame: () => runAll(frames), task: () => runAll(tasks) }
   }
-  /** The mutation observer's delivery is a microtask after the change. */
   const delivered = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
   const changeTheDom = () => {
     document.body.dataset.boardProofAnswer = String(Number(document.body.dataset.boardProofAnswer ?? "0") + 1)
@@ -256,7 +237,6 @@ describe("the sampler in the page", () => {
 })
 
 describe("the finger", () => {
-  /** A finger over a screen that records what it is sent, with no wait. */
   const recording = () => {
     const sent: Array<{ type: TouchEventType; points: readonly TouchPoint[] }> = []
     const finger = fingerOf(
@@ -318,8 +298,6 @@ describe("the pointer witness in the page", () => {
       window.dispatchEvent(new WindowEvent("pointermove", { pointerType: "pen", pressure: 0.9, tiltX: 30, tiltY: 10 }))
       window.dispatchEvent(new WindowEvent("pointerup", { pointerType: "pen", pressure: 0, tiltX: 30, tiltY: 10 }))
       window.dispatchEvent(new WindowEvent("pointerdown", { pointerType: "touch", pressure: 0.5, width: 44, height: 44 }))
-      /* The dblclick a browser makes of two taps: a MouseEvent, no pointer
-         type of its own, counted apart from the pointer events. */
       window.dispatchEvent(new WindowMouseEvent("dblclick", { detail: 2 }))
       const seen = takePointersFromPage()
       expect(seen.map((event) => [event.type, event.pointerType, event.pressure])).toEqual([
@@ -347,7 +325,6 @@ describe("the pointer marker in the page", () => {
   const WindowEvent = (window as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
   const marks = () => Array.from(document.querySelectorAll("[data-board-proof-mark]")) as HTMLElement[]
 
-  /* What the screen shows of each mark: nothing while hidden, else its opacity. */
   const shown = () => marks().map((mark) => (getComputedStyle(mark).visibility === "hidden" ? "hidden" : mark.style.opacity))
 
   test("a dot follows each pointer, hides for a screenshot and comes back, and a lifted finger's disc goes", () => {

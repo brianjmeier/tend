@@ -29,9 +29,6 @@ const firstFailure = (
 export const isDaemonStartupInterrupted = (error: unknown): error is DaemonStartupInterrupted =>
   error instanceof DaemonStartupInterrupted
 
-/** Capture the exact filesystem object published at an endpoint, then remove
- * only that object. Both rollback and final shutdown retain this same token;
- * a successor rename is therefore never mistaken for the retiring daemon. */
 export const createPublishedEndpointOwner = (path: string) => {
   let identity: { readonly device: number; readonly inode: number } | undefined
   let captured: Promise<void> | undefined
@@ -64,9 +61,6 @@ export const createPublishedEndpointOwner = (path: string) => {
   }
 }
 
-/** Hold every resource created during boot until startup is fully committed.
- * A partial failure closes all component admission, drains those owners, then
- * removes either filesystem endpoint even when its creator failed midway. */
 export const bootDaemonWithRollback = async <Value>(options: {
   readonly runtime: DaemonRuntime
   readonly start: () => Promise<Value>
@@ -76,7 +70,6 @@ export const bootDaemonWithRollback = async <Value>(options: {
   try {
     return await options.runtime.boot(options.start)
   } catch (startupFailure) {
-    // Every owner drains before either endpoint goes; the endpoints go together.
     const outcomes = [
       await observe(options.runtime.dispose),
       ...await Promise.all([observe(options.removeLock), observe(options.removeSocket)]),
@@ -90,23 +83,9 @@ export const bootDaemonWithRollback = async <Value>(options: {
   }
 }
 
-/** How long the owner drain may hold the process after a signal. Long enough
- * for every well-behaved owner to settle its work; short enough that admitted
- * station code blocking forever cannot turn SIGTERM into a hang. */
 const OWNER_DRAIN_GRACE_MS = 5_000
 
-/** One signal owner shared by SIGTERM and SIGINT. Component ownership closes
- * and drains once; lock/socket removal is then fully joined in stable order;
- * only that complete aggregate is allowed to choose the process outcome.
- *
- * The drain itself is bounded: the daemon admits code it does not control,
- * and a signal is a promise to the operating system, not a request to that
- * code. An owner still busy when the grace runs out is abandoned — reported,
- * counted as an unclean shutdown, and left behind while the endpoints are
- * removed and the process exits anyway. */
 export type DaemonShutdown = (
-  /** Present when a fatal error, not a signal, is what ends the daemon: the
-   *  drain runs the same way, and the exit status is 1 whatever it finds. */
   fatal?: { readonly reason: unknown; readonly origin: string },
 ) => Promise<void>
 
@@ -149,24 +128,9 @@ export const createDaemonShutdown = (options: {
 
 export type FatalReporter = (reason: unknown, origin: string) => void
 
-/** The one process-level owner of "something nobody caught".
- *
- * An unhandled rejection and an uncaught exception are the same event: a
- * defect the daemon cannot reason about, in a process that admits code it
- * does not control. Bun's default for either is to exit 1 on the spot, which
- * skips the drain — the socket and lock stay behind and the writer never
- * settles. This routes both through the memoized shutdown instead, so a fatal
- * error ends the daemon exactly as a signal does, except that the exit status
- * says it was fatal. The returned reporter is the same path for a defect a
- * module detects itself (the state writer's publication handoff).
- *
- * A second fatal while the drain is already running is logged and otherwise
- * ignored: the first one owns the exit. */
 export const installFatalHandlers = (options: {
   readonly process: Pick<NodeJS.Process, "on">
   readonly log: (message: string, detail?: unknown) => void
-  /** Absent until bootstrap has built the shutdown: a fatal before that can
-   *  only log and leave. */
   readonly shutdown: () => DaemonShutdown | undefined
   readonly exit: (code: number) => void
 }): FatalReporter => {
@@ -184,8 +148,6 @@ export const installFatalHandlers = (options: {
       return
     }
     options.log(`Fatal ${origin}; draining the daemon and exiting 1.`, reason)
-    /* The drain reports its own owner failures; a rejection here means it
-       could not run at all, which is still this owner's to log (rule B). */
     void shutdown({ reason, origin }).catch((failure: unknown) => {
       options.log("Shutdown after a fatal error did not run.", failure)
     })

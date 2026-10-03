@@ -25,15 +25,6 @@ const WORKERS: readonly RelatedSession[] = [
 
 type FixtureItem = { role: string; parts: unknown[] }
 
-/** The programs the fixture cycles through (`?program=<id>` picks one):
- *  every shipped mark, one custom program with its own and one without
- *  (`house-agent`, which wears the neutral glyph with its initial) — the
- *  faces Brian asked to see (2026-09-23). The model and effort are the
- *  glance's kept labels, as a resting conversation carries them, and the
- *  live program describes itself with the same ones. Two labels are the
- *  hard ones: pi's is Brian's own — a Kimi model on a regional endpoint,
- *  spelled the way pi spells a litellm route — and OpenCode's is a long
- *  model id, so the phone's line is seen to hold it. */
 const FACES = [
   { program: "pi", programLabel: "Pi", model: "Kimi K3 US Modal (litellm)", thinkingLevel: "xhigh" },
   { program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" },
@@ -47,7 +38,6 @@ const modelNameOf = (model: string) => model.slice(model.indexOf("/") + 1)
 const FACE_QUERY = new URLSearchParams(window.location.search).get("program")
 const FIRST_FACE = Math.max(0, FACES.findIndex((face) => face.program === FACE_QUERY))
 
-/** Interactive, credential-free QA using the real controller and session host. */
 export function ConfigurableChatFixture() {
   const [appearance, setAppearance] = useState("light")
   const [authored, setAuthored] = useState(false)
@@ -66,9 +56,6 @@ export function ConfigurableChatFixture() {
     const responses: Array<{ requestId: string; answer: unknown }> = []
     let widgets: Array<{ key: string; placement: "aboveEditor" | "belowEditor"; lines: string[] }> = []
     const items: Array<{ item: FixtureItem; cursor?: string }> = []
-    /* The live program describes itself as the current face: the model and
-       effort beside the trigger agree with the glance and with the switch
-       note's destination. */
     const program = () => {
       const face = FACES[faceRef.current]!
       return {
@@ -96,8 +83,6 @@ export function ConfigurableChatFixture() {
       transcript: async () => ({ ...state(), held: true }),
       configure: async () => {}, abort: async () => { status = "idle"; publish() },
       respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); pendingRequests = pendingRequests.filter(request => request.requestId !== requestId); publish() }, fork: async () => ({ cancelled: true, text: "" }),
-      /* Every availability state the Provider menu draws (C8): the rows'
-         sentences are the daemon's shape, invented here. */
       programs: async () => ({ currentProgram: FACES[faceRef.current]!.program, programs: [
         { id: "pi", label: "Pi", state: "ready", available: true },
         { id: "claude-code", label: "Claude Code", state: "installed", available: true },
@@ -118,8 +103,6 @@ export function ConfigurableChatFixture() {
       run() { ready = true; status = "running"; items.push({ item: { role: "agent", parts: [{ kind: "text", text: "The same conversation keeps its draft while its presentation changes." }] } }); publish() },
       freeform() { ready = true; pendingRequests = [{ requestId: `choice-${revision}`, kind: "select", title: "Choose scope", options: [{ value: "one", label: "One file" }], allowFreeform: true }]; publish() },
       input() { pendingRequests = [{ requestId: `input-${revision}`, kind: "text", title: "Review this input" }]; publish() },
-      /* A provider's own requests (C7): a permissions request with its
-         grants, and a URL elicitation whose address opens on the press. */
       permissions() { ready = true; pendingRequests = [
         { requestId: `grant-${revision}`, kind: "permission", title: "Grant more permissions", message: "Network access on\nWrite: /home/brian/work\n\nTo fetch the dependency index.\n\nIn /home/brian/work", options: [
           { value: "turn", label: "Allow for this turn" },
@@ -131,9 +114,6 @@ export function ConfigurableChatFixture() {
           { value: "decline", label: "Decline" },
         ] },
       ]; publish() },
-      /* A group of questions answered each on its own: a choice, a pick of
-         several, and a masked secret whose sign-in page opens on the press —
-         the rows and presses a finger answers on the phone (375 px). */
       groupAsk() { ready = true; pendingRequests = [
         { requestId: `group-${revision}`, kind: "questions", title: "Before I start", questions: [
           { id: "scope", kind: "select", title: "Which scope?", options: [{ value: "dashboard", label: "Dashboard only" }, { value: "shared", label: "Shared with the notifications worker" }] },
@@ -141,10 +121,6 @@ export function ConfigurableChatFixture() {
           { id: "code", kind: "secret", title: "Paste the sign-in code", open: "https://auth.example.test/device?code=ABCD" },
         ] },
       ]; publish() },
-      /* What a program switch leaves on the transcript (C1): Tend's own line.
-         The conversation has already switched: the note runs from the
-         program before the current one to the current one, so its
-         destination is what the trigger wears. */
       switched() {
         ready = true
         const from = FACES[(faceRef.current + FACES.length - 1) % FACES.length]!
@@ -152,8 +128,8 @@ export function ConfigurableChatFixture() {
         const name = (of: typeof from) => ("programLabel" in of ? of.programLabel : of.program)
         const caveats = "The earlier history is long: the most recent part rides inline and all of it is in /state/conversations/fixture/tend-history.md. 1 image is carried as a description only."
         items.push({ item: { role: "note", parts: [{ kind: "note", note: "system", text: `Switched from ${name(from)} to ${name(to)}. ${name(to)} gets this conversation's earlier history with your next message. ${caveats}`, switched: {
-          from: { program: from.program, label: name(from), ...("programIcon" in from ? { icon: from.programIcon } : {}), /* The label as the daemon keeps it — the route stays on the wire;
-             the renderer shortens it. */
+          from: { program: from.program, label: name(from), ...("programIcon" in from ? { icon: from.programIcon } : {}),
+
           model: from.model, effort: from.thinkingLevel },
           to: { program: to.program, label: name(to), ...("programIcon" in to ? { icon: to.programIcon } : {}) },
           caveats,
@@ -190,8 +166,6 @@ export function ConfigurableChatFixture() {
       epoch() { epoch++; widgets = []; for (const listener of listeners) listener.onLine({ kind: "hello", epoch }); publish() },
     }
   })
-  /* The conversation's glance wears the chosen program; a worker child on
-     the snapshot wears the next one, so a card shows the mark too. */
   const session: TendBoardSession = { ...held.session, conversation: { ...held.session.conversation!, ...face } }
   const next = FACES[(faceIndex + 1) % FACES.length]!
   const child: TendBoardSession = { id: "w-linkage-session", displayName: "Linkage seam — org-mismatch rejection", subtitle: "Ranked separately", alive: true, machine: "local", terminal: "pi", parentId: session.id, createdAt: new Date(Date.now() - 14 * 60_000).toISOString(), mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { ...next, status: "running", revision: 1, epoch: 1, pendingRequests: 0, statusLine: "ranking by project now" } }

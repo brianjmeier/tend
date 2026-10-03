@@ -1,34 +1,3 @@
-/**
- * Board comments, the verbs: what the person says about a board, kept with
- * the board through the one writer so it reaches every device the person
- * holds and outlives a restart.
- *
- * A comment is generic board speech — words pinned to a shape, or to one
- * element inside an HTML shape. Tend reads none of it. What it enforces is
- * who may do what, and that nothing the person has not sent is shown to a
- * hand that is not the person's:
- *
- * - The person (the socket's user, or a paired phone) drafts, rewrites,
- *   sends and deletes. A draft is on the board — so the stream carries it to
- *   the person's devices — and on no read an agent or a station can reach:
- *   `list` never answers one, `board.read` answers the drawing alone, and a
- *   credentialed stream is served without them (daemon-server.ts).
- * - `send` is one commit: the drafts turn `sent` and ONE message lands in
- *   the recipient's mailbox together, so a refusal (a recipient that is not
- *   there, a message over the mail bound, a full mailbox) leaves every draft
- *   a draft. Delivery from the mailbox is the daemon's own (mail-delivery.ts).
- * - Any hand that may draw on the board lists sent comments, replies under
- *   them and resolves them. To a hand that is not the person's a draft does
- *   not exist: its id answers exactly as an id nobody wrote. The person's
- *   own reply is also mailed to the session the comment was sent to, in the
- *   same commit — the thread is a conversation both ways.
- * - The one place a draft's existence (never its words) shows to another
- *   hand is a refused close: no hand but the person's drops a board over
- *   the person's unsent drafts (session-boards.ts).
- *
- * Comments never move the drawing's revision. The bounds (board-comments.ts
- * in packages/boards) refuse speakably and whole.
- */
 
 import {
   BOARD_COMMENT_MAX_CHARS,
@@ -72,17 +41,11 @@ import type { Clock } from "../runtime/timers"
 type CallOptions = { assertLive?: () => void }
 
 export type BoardComments = {
-  /** Read: sent comments, open by default. Never a draft. */
   list(input: unknown, caller: BoardCaller): Promise<BoardCommentsListAnswer>
-  /** Verb, the person's: start a draft, or rewrite one's words. */
   draft(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<BoardCommentDraftAnswer>
-  /** Verb, the person's: drafts to one session as one message, one commit. */
   send(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<BoardCommentsSendAnswer>
-  /** Verb: a reply under a sent comment, in the caller's hand. */
   reply(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
-  /** Verb: resolve a sent comment, or open it again. */
   resolve(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
-  /** Verb, the person's: delete a comment of any state. */
   delete(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
 }
 
@@ -98,7 +61,6 @@ const ownerOf = (holder: BoardHolder): BoardOwnerRef =>
 const boardsOf = (holder: BoardHolder): Record<string, BoardRecord> =>
   (holder.kind === "station" ? holder.station.boards : holder.run.boards) ?? {}
 
-/** The scope rule the patch keeps, for the board this holder names. */
 const assertMayUse = (
   document: StateDocument,
   holder: BoardHolder,
@@ -124,7 +86,6 @@ const boardIn = (holder: BoardHolder, boardId: string): BoardRecord => {
   return board
 }
 
-/** One board replaced in the document, wherever its holder keeps it. */
 const withBoard = (
   document: StateDocument,
   holder: BoardHolder,
@@ -154,10 +115,6 @@ const withBoard = (
   }
 }
 
-/** The board with its comment list replaced; an empty list spells none.
- *  What the writer commits is exactly what every decoder admits: the list
- *  is read back through the shared decoder before it is kept, so no write
- *  can leave a document the next boot refuses. */
 const withComments = (board: BoardRecord, comments: readonly BoardComment[], boardId: string): BoardRecord => {
   const { comments: _standing, ...drawing } = board
   if (comments.length === 0) return drawing
@@ -171,7 +128,6 @@ const withComments = (board: BoardRecord, comments: readonly BoardComment[], boa
   return { ...drawing, comments: [...comments] }
 }
 
-/** Words as the writer keeps them: trimmed, never empty, bounded. */
 const wordsOf = (value: unknown, what: string): string => {
   const words = typeof value === "string" ? value.trim() : ""
   if (words.length === 0) speakably(`${what} needs words.`)
@@ -181,8 +137,6 @@ const wordsOf = (value: unknown, what: string): string => {
   return words
 }
 
-/** A comment by id, as this caller may know it: to a hand that is not the
- *  person's, a draft is exactly as absent as an id nobody wrote. */
 const commentIn = (board: BoardRecord, boardId: string, id: string, caller: BoardCaller): BoardComment => {
   const comment = board.comments?.find((candidate) => candidate.id === id)
   if (comment === undefined || (comment.state === "draft" && !isPerson(caller))) {
@@ -194,33 +148,25 @@ const commentIn = (board: BoardRecord, boardId: string, id: string, caller: Boar
 const replaceComment = (board: BoardRecord, next: BoardComment): BoardComment[] =>
   (board.comments ?? []).map((comment) => (comment.id === next.id ? next : comment))
 
-/** A box as a pressing hand measured it: finite, and — for a shape —
- *  with area; an element may measure empty. */
 const isMeasuredBox = (box: BoardCommentBox, withArea: boolean): boolean =>
   [box.x, box.y, box.w, box.h].every(Number.isFinite) && (withArea ? box.w > 0 && box.h > 0 : box.w >= 0 && box.h >= 0)
 
 const quoted = (text: string): string => JSON.stringify(text)
 
-/** How a message names a board's holder: the call's address fields and
- *  the words for it. */
 const holderWords = (owner: BoardOwnerRef): { address: BoardOwnerRef; holder: string } =>
   "station" in owner
     ? { address: { station: owner.station }, holder: `station ${owner.station}` }
     : { address: { session: owner.session }, holder: `session ${owner.session}` }
 
-/** A comment's shape as a message names it: its kind, or `removed`. */
 const shapeKindOf = (board: BoardRecord, shapeId: string): string =>
   board.shapes.find((candidate) => candidate.id === shapeId)?.kind ?? "removed"
 
-/** A comment's words as a reply message recalls them: one line, bounded. */
 const REPLY_RECALL_CHARS = 160
 const recalled = (body: string): string => {
   const line = body.replace(/\s+/g, " ").trim()
   return line.length <= REPLY_RECALL_CHARS ? line : `${line.slice(0, REPLY_RECALL_CHARS - 1)}…`
 }
 
-/** The hand a reply or a resolution is stamped with — from the caller's
- *  credential, never from input. A paired phone is the person. */
 const authorOf = (caller: BoardCaller): BoardCommentAuthor =>
   caller.kind === "agent"
     ? { session: caller.sessionId }
@@ -228,10 +174,6 @@ const authorOf = (caller: BoardCaller): BoardCommentAuthor =>
       ? { station: caller.stationId }
       : "user"
 
-/** The one message a sent batch arrives as: compact, and enough to act on
- *  without a read — the board, each comment's id, the shape, the element's
- *  selector and the words it showed, and the drawing's revision then and
- *  now. */
 export const commentBatchMessage = (options: {
   readonly owner: BoardOwnerRef
   readonly boardId: string
@@ -260,9 +202,6 @@ export const commentBatchMessage = (options: {
   return lines.join("\n\n")
 }
 
-/** The one message the person's reply in a thread arrives as: the
- *  comment's address, what it was about, and the person's words — enough
- *  to answer in the same thread without a read. */
 export const commentReplyMessage = (options: {
   readonly owner: BoardOwnerRef
   readonly boardId: string
@@ -288,11 +227,8 @@ export const commentReplyMessage = (options: {
 
 export const createBoardComments = (options: {
   writer: StateWriter
-  /** The clock every stamp (`createdAt`, `sentAt`, a reply's `at`) reads. */
   clock: Clock
-  /** A fresh comment id; unique within its board is the writer's to check. */
   mintId: () => string
-  /** A fresh mail message id. */
   mintMessageId: () => string
 }): BoardComments => {
   const { writer } = options
@@ -399,11 +335,6 @@ export const createBoardComments = (options: {
       if (standing.some((comment) => comment.id === id)) {
         speakably(`The comment id "${id}" is already on the board "${boardId}"; try again.`)
       }
-      /* The hand measured the point against the shape it painted — ahead
-         of the committed one (a move still in flight) or behind it
-         (another device's move not yet streamed in). The stored point and
-         box are ONE geometry: the point's place in the painted box,
-         carried onto the committed one. */
       const box = boardShapeBox(shape)
       const comment: BoardComment = {
         id,
@@ -447,7 +378,6 @@ export const createBoardComments = (options: {
       const chosen = new Set(named ?? standing.filter((comment) => comment.state === "draft").map((comment) => comment.id))
       const batch = standing.filter((comment) => chosen.has(comment.id))
       if (batch.length === 0) speakably(`The board "${boardId}" holds no draft to send.`)
-      /* The recipient, judged in the document the batch commits in. */
       if (findLive(document, to) === undefined) {
         if (document.archived.some((entry) => entry.session.id === to)) {
           speakably(`The session "${to}" is archived; comments are sent to a session on the board. Your drafts are kept.`)
@@ -503,12 +433,6 @@ export const createBoardComments = (options: {
         replies: [...replies, { author: authorOf(caller), body, at }],
       }
       const drawn = withBoard(document, holder, boardId, withComments(board, replaceComment(board, next), boardId))
-      /* The person's reply is for the session the comment was sent to: it
-         lands in that mailbox in the same commit, so a refusal (a message
-         over the bound, a full mailbox) keeps the thread as it was. A
-         recipient no longer live has nobody to tell; the thread keeps the
-         words. An agent's or a station's reply is on the board alone — the
-         person sees it there, live. */
       const to = comment.to
       if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn
       const message = commentReplyMessage({ owner: ownerOf(holder), boardId, board, comment, body })
@@ -534,8 +458,6 @@ export const createBoardComments = (options: {
       if (comment.state === "draft") {
         speakably(`The comment "${id}" is still a draft; send it before resolving it.`)
       }
-      /* Asking for the state a comment already stands in changes nothing —
-         not even who resolved it or when. */
       if ((comment.state === "resolved") === resolved) return undefined
       const { resolvedAt: _at, resolvedBy: _by, ...open } = comment
       const next: BoardComment = resolved

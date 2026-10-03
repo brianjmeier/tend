@@ -3,15 +3,6 @@ import { listShapeOf } from "./private-list";
 import { createPrivateList } from "./worker-roster";
 import type { MonitorPrevious, MonitorRun, MonitorStatus } from "./monitor-runtime";
 
-/**
- * The monitors a Worker keeps: private, atomic, validated state beside the
- * roster (docs/worker-monitors.md).
- *
- * A monitor is a Worker's own small check, compiled at add time and run by
- * the Workers loop while the Worker may be resting. This file is the record
- * and its store; the loop's runner and the actions' gate read it. A corrupt
- * file refuses with its own sentence so the loop can say so once and go on.
- */
 
 export type MonitorNotify = "change" | "alert" | "never";
 
@@ -26,13 +17,9 @@ export type MonitorLast = {
 
 export type MonitorRecord = {
 	id: string;
-	/** The owning Worker's roster slot — its durable identity. */
 	slot: string;
-	/** The owning session: the mail target, refreshed from the roster each
-	 *  tick when the slot re-adopted a session. */
 	sessionId: string;
 	name: string;
-	/** What it watches, in the agent's words. */
 	description?: string;
 	source: string;
 	timeoutSeconds: number;
@@ -42,7 +29,6 @@ export type MonitorRecord = {
 	updatedAt: string;
 	runs: number;
 	consecutiveFailures: number;
-	/** Auto-paused after three consecutive errors; enabling again clears it. */
 	paused?: { at: string; reason: string };
 	last?: MonitorLast;
 };
@@ -50,9 +36,7 @@ export type MonitorRecord = {
 export interface MonitorStore {
 	list(): Promise<MonitorRecord[]>;
 	forSlot(slot: string): Promise<MonitorRecord[]>;
-	/** Refuses a sixth monitor or a duplicate name for the slot. */
 	add(record: MonitorRecord): Promise<void>;
-	/** Rewrite one record in place. An unknown id changes nothing. */
 	patch(id: string, change: (record: MonitorRecord) => MonitorRecord): Promise<void>;
 	remove(id: string): Promise<void>;
 	removeForSlot(slot: string): Promise<void>;
@@ -76,8 +60,6 @@ export const validMonitorName = (value: unknown): value is string =>
 export const isMonitorNotify = (value: unknown): value is MonitorNotify =>
 	value === "change" || value === "alert" || value === "never";
 
-/** The sentence a crowded or duplicated add refuses with, or null. Read
- *  before the dry run and again inside the atomic add. */
 export const refusalToAdd = (
 	records: readonly MonitorRecord[],
 	slot: string,
@@ -91,7 +73,6 @@ export const refusalToAdd = (
 	return null;
 };
 
-/** The last run as the next one sees it. */
 export const previousOf = (record: Pick<MonitorRecord, "last">): MonitorPrevious | undefined =>
 	record.last === undefined
 		? undefined
@@ -102,8 +83,6 @@ export const previousOf = (record: Pick<MonitorRecord, "last">): MonitorPrevious
 				at: record.last.at,
 			};
 
-/** A run as the record keeps it: the report's status and summary, its data
- *  when it carried any, its log when it wrote one. */
 export const lastOf = (at: string, { report, log, durationMs }: MonitorRun): MonitorLast => ({
 	at,
 	status: report.status,
@@ -177,7 +156,6 @@ const exactMonitor = (value: unknown): MonitorRecord => {
 
 const exactMonitors = listShapeOf("monitors", exactMonitor, (monitor) => monitor.id, SHAPE_ERROR);
 
-/** The store over `<root>/monitors.json`, `root` the roster's own. */
 export const createMonitorStore = ({ root }: { root: string }): MonitorStore => {
 	const list = createPrivateList({
 		root,

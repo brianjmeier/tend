@@ -1,4 +1,3 @@
-/** Retained-generation boundary proof; no journal or canonical publisher. */
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -69,7 +68,6 @@ const sourceFiles = {
 const view = 'import { title } from "./lib"; export default function View() { return <div className="p-[37px]">{title}</div> }'
 const prepare = (source: CapturedStationSource, stateDirectory: string) => prepareTestSource({ runtime, source, stateDirectory })
 const fingerprints = (paths: string[]) => fingerprintTestDirectories(paths, runtime)
-/** A daemon (re)start over the same state; every host is stopped by afterEach. */
 type HostOverrides = Pick<TestHostingOptions, "sessions" | "loadStation">
 const startHost = (paths: { stationsRoot: string; stateDirectory: string }, writer: StateWriter, options: { machineId?: string; remoteStations?: RemoteStationDelegate } & HostOverrides = {}) => {
   const host = startTestHosting({ runtime, writer, ...options, stationsRoot: paths.stationsRoot, stateDirectory: paths.stateDirectory })
@@ -77,7 +75,6 @@ const startHost = (paths: { stationsRoot: string; stateDirectory: string }, writ
   return host
 }
 const stationRecord = (writer: StateWriter, id = "generation") => writer.current().stations.find(station => station.id === id)
-/** The title the running controller answers with: which code/view pair is live. */
 const activeTitle = async (host: StationHost, id = "generation") => (await host.invokeAction(id, "version", {}) as { title: string }).title
 const builtSource = (prepared: { view: StationPinView }) => {
   if (prepared.view.status !== "built") throw new Error("the fixture view did not build")
@@ -97,8 +94,6 @@ test.each(["absent", "built", "failed"] as const)("retained %s view evidence sur
   expect((await stat(paths.stage, { bigint: true })).ino).not.toBe((await stat(paths.canonical, { bigint: true })).ino)
   expect(prepared.sourceDigest).toBe(source.sourceDigest)
 
-  // Model an existing historical pin through its public owner. This proves
-  // retained artifact restoration, not a new same-process installation API.
   const viewSource = prepared.view.status === "built" ? prepared.view.source : null
   await writeStationPin({ stateDirectory: paths.stateDirectory, directoryName: "destination",
     fingerprint: canonical!.whole, activationFingerprint: canonical!.activation,
@@ -181,8 +176,6 @@ test("the shared lib/ reaches an ordinary build but not the captured one; a sibl
   expect(retained.view.source).toContain("37px")
   expect(retained.view.source).not.toContain("9876px")
   expect(retained.view.source).not.toContain("5432px")
-  /* A station's sheet is compiled from its own files and the shared lib/,
-     never from another station's (ledger 288). */
   expect(ordinary).not.toContain("9876px")
   expect(ordinary).toContain("5432px")
   expect(await fingerprints([paths.canonical])).toEqual([before!])
@@ -298,7 +291,6 @@ test("prepared SSH creation publishes canonical bytes and requires the declared 
   expect(receipt).toEqual({ fingerprint, revision: 83, machine: "brian@dev.internal", viewStatus: "failed" })
   await expect(setup.host.invokeAction("generation", "version", {})).rejects.toThrow()
 }, 30_000)
-/** A create whose publication parks until the test releases it. */
 const heldInstall = (setup: InstallWorld) => {
   const entered = Promise.withResolvers<void>(), released = Promise.withResolvers<void>()
   const install = setup.host.installPreparedCreate({ ...setup.input, publishSource: async () => {
@@ -307,7 +299,6 @@ const heldInstall = (setup: InstallWorld) => {
   } })
   return { install, entered, released }
 }
-/** The ordinary publication, recording whether it was ever reached. */
 const observedPublish = (setup: InstallWorld) => {
   const seen = { called: false }
   return { seen, publishSource: async () => { seen.called = true; return setup.input.publishSource() } }
@@ -360,8 +351,6 @@ test.each(["absent", "failed"] as const)("prepared %s view keeps its outcome on 
 test("later edits build and reload under ordinary view rules", async () => {
   const setup = await installWorld({ ...sourceFiles, "tend.view.tsx": view })
   const first = await setup.host.installPreparedCreate(setup.input)
-  /* The shared lib/ is in the station's own scan (ledger 288); a sibling
-     station's file would not be. */
   await mkdir(join(setup.paths.stationsRoot, "lib"), { recursive: true })
   await writeFile(join(setup.paths.stationsRoot, "lib", "styles.tsx"), 'const candidates = "p-[9876px]"')
   await writeFile(join(setup.paths.canonical, "tend.view.tsx"), view.replace("37px", "41px"))
@@ -469,8 +458,6 @@ test("custody arriving during the final destination probe refuses publication", 
     openRoot: path => {
       const root = setup.filesystem.openRoot(path)
       if (claimsRead && !custodyArrived) {
-        // The next real lstat yields after this root inspection. Deliver the
-        // remote ownership update during that final absence probe.
         custodyArrived = true
         queueMicrotask(() => claims.push({ stationId: "generation", sourceName: "destination", host: "dev-box" }))
       }
@@ -553,7 +540,6 @@ test("a view edited while stopped can reload immediately after pin restoration w
 const publicationClaim = (setup: InstallWorld, directoryName = "destination", stationId = "generation", requestKey = "a".repeat(64)) => ({
   directoryName, stationId, requestKey, parentIdentity: setup.input.expectedParentIdentity,
 })
-/** A claim-free delegate that records every machine-pin release it is asked for. */
 const releaseRecorder = () => {
   const released: string[] = []
   const delegate = claimDelegate([])

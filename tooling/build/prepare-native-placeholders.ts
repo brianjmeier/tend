@@ -1,18 +1,3 @@
-/** Stand-ins for the sidecar artifacts the native shell's build script asks
- * for. `native/tend-shell/build.rs` runs tauri-build, which refuses to
- * configure the crate unless every `bundle.externalBin` entry (suffixed with
- * the host triple), every `bundle.resources` entry and the `frontendDist`
- * directory in `tauri.conf.json` exist on disk — so a `cargo check` or
- * `cargo test` on a clean checkout fails before it compiles a line. The real
- * artifacts come from `bun run build:sidecar` (Bun, the mobile web build, a
- * minute or more); a test job that never launches the shell only needs the
- * paths to exist. This writes the smallest file that satisfies each, reads
- * the set from the config rather than naming it twice, and never replaces a
- * real artifact: a path that already holds bytes is left alone.
- *
- *   bun run prepare:native-placeholders            # the host's triple
- *   bun run prepare:native-placeholders <triple>   # another
- */
 import { mkdir, stat, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 
@@ -28,7 +13,6 @@ export type PlaceholderReport = {
   readonly kept: ReadonlyArray<string>
 }
 
-/** The parts of `tauri.conf.json` the build script resolves against disk. */
 export type TauriPlaceholderConfig = {
   readonly build?: { readonly frontendDist?: unknown }
   readonly bundle?: {
@@ -48,8 +32,6 @@ const externalBins = (config: TauriPlaceholderConfig): ReadonlyArray<string> => 
   return bins
 }
 
-/** Resources are a list of source paths or a map from source path to bundle
- * path; only the source side exists in the checkout. */
 const resourceSources = (config: TauriPlaceholderConfig): ReadonlyArray<string> => {
   const resources = config.bundle?.resources
   if (resources === undefined) {
@@ -70,8 +52,6 @@ const resourceSources = (config: TauriPlaceholderConfig): ReadonlyArray<string> 
 const kindOfResource = (path: string): PlaceholderKind =>
   path.endsWith(".json") ? "json" : "empty"
 
-/** Every path the build script requires, resolved from the crate directory
- * (where `tauri.conf.json` lives, and what its relative paths are against). */
 export const nativePlaceholders = (
   config: TauriPlaceholderConfig,
   targetTriple: string,
@@ -110,8 +90,6 @@ const holdsBytes = async (path: string): Promise<boolean> => {
   }
 }
 
-/** Writes the placeholders that are missing or empty; a path that already
- * holds bytes is a real artifact (or somebody's own stand-in) and is kept. */
 export const preparePlaceholders = async (
   placeholders: ReadonlyArray<Placeholder>,
 ): Promise<PlaceholderReport> => {
@@ -131,7 +109,6 @@ export const preparePlaceholders = async (
   return { created, kept }
 }
 
-/** The host triple as `build-sidecar.ts` finds it, from rustc. */
 export const hostTargetTriple = (): string => {
   const result = Bun.spawnSync({ cmd: ["rustc", "--print", "host-tuple"], stdout: "pipe", stderr: "pipe" })
   const triple = result.exitCode === 0 ? result.stdout.toString().trim() : ""

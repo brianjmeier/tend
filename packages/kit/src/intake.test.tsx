@@ -1,7 +1,3 @@
-/**
- * The intake card (h5), a row's inline rename and the empty state (h8):
- * behaviour, not pixels — the pixel check is the harness.
- */
 
 import "../../renderer/test-support/test-dom"
 

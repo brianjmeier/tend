@@ -3,12 +3,10 @@ import type { SessionSummary } from "tend"
 import { grantEpochOf, type DoubleClaimBook, type DoubleSignal } from "./claims"
 import { doubleFor } from "./dispatch"
 
-/** Answer 3 (Brian, 2026-10-01): a double still holding an undecided claim at Back keeps its grant this long after Back, then the question waits on Brian. */
 export const HANDOVER_GRACE_MS = 10 * 60_000
 
 type ClosePorts = {
   readonly sessions: readonly SessionSummary[]
-  /** When the epoch's window ended — Back, Day, or Night's hour; none while it is open. */
   closedAt(epoch: string): Promise<number | undefined>
   now(): number
   isOpen(epoch: string): Promise<boolean>
@@ -37,11 +35,6 @@ const hasUnfinishedMail = async (
   return false
 }
 
-/** Back admits no new claim. A present double with delivered mail keeps its
- * grant until handover, and never past Back + 10 minutes. An archived or moved double cannot finish that handover,
- * so Back revokes its remembered grant before closing the epoch — the window's
- * grant and each ticket claim's own. A claim is handed over once the double
- * accounted for it or its answer reached the worker (`answered`). */
 export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook, answered: ReadonlySet<string> = new Set()): Promise<void> => {
   const decided = new Set([...book.decisions.map((decision) => decision.claimId), ...answered])
   const closed = new Set(book.closedEpochs.map((entry) => epochKey(entry.workerId, entry.epoch)))

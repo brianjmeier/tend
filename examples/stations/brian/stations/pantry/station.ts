@@ -13,15 +13,6 @@ import type { PantryDraw } from "./view";
 const projectInput = { project: { type: "string", description: "The Supabase project id of a stack Pantry did not start." } } as const;
 const leaseInput = { lease: { type: "string", description: "The lease to let go now." } } as const;
 
-/**
- * Pantry keeps the databases Workers eat from (backlog/pantry/design.md):
- * Supabase stacks it starts from its own workdirs, leased to Workers'
- * sessions through requests, and put away when nobody holds them. It runs
- * on the machine Workers runs on — a request reaches only stations on the
- * same daemon — and starts nothing on its own: a database exists because a
- * lease asked for it.
- */
-/** What Pantry reads from outside itself, bound by `tend.station.ts`. */
 export type PantryIo = {
 	readonly now: () => number;
 	readonly newId: () => string;
@@ -33,7 +24,6 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 	const root = stateRoot(io.environment, "pantry");
 	const pool = poolSettingsOf(settings);
 	let pantry: Pantry | null = null;
-	/** One pool per activation: its background starts belong to the handle that began them. */
 	const pantryOf = (tend: Tend<PantryDraw>): Pantry => {
 		if (pantry !== null) return pantry;
 		pantry = createPantry({

@@ -1,9 +1,3 @@
-/**
- * The draft stash (h3 ⌘S): a message parked per session in local storage,
- * surviving reloads; one conversation's parked thought never surfaces in
- * another's composer. ⌘S with words parks them; ⌘S on an empty composer
- * pops the latest back. Pure over a storage.
- */
 
 const keyFor = (sessionId: string): string => `tend.chat.stash.${sessionId}`
 
@@ -21,11 +15,9 @@ export const saveStash = (sessionId: string, stash: readonly string[], storage: 
   try {
     storage?.setItem(keyFor(sessionId), JSON.stringify(stash))
   } catch {
-    /* a full or absent storage only costs persistence */
   }
 }
 
-/** ⌘S: park the draft, or with nothing drafted take the latest back. */
 export const stashToggle = (
   draft: string,
   stash: readonly string[],
@@ -36,7 +28,6 @@ export const stashToggle = (
   return latest === undefined ? { draft, stash } : { draft: latest, stash: stash.slice(0, -1) }
 }
 
-/** A chip's restore swaps a non-empty draft in rather than clobbering it. */
 export const stashRestore = (
   draft: string,
   stash: readonly string[],

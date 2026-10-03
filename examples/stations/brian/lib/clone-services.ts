@@ -1,11 +1,3 @@
-/* What a Worker started in its clone and left running outside its process
-   group: Docker containers that bind-mount something inside the slot. A
-   project label is not an owner — Supabase's `project_id` and Compose's
-   default name repeat across clones — so a project goes whole (containers,
-   volumes, network) only when none of its containers binds a path under the
-   home directory outside this clone; otherwise only the containers that
-   reach into the clone go, and the project's volumes and network go once
-   nothing labelled with it is left. */
 import { runChecked, type ManagedCommandRunner } from "./managed-command";
 
 const PROJECT_LABELS = ["com.docker.compose.project", "com.supabase.cli.project"] as const;
@@ -26,8 +18,6 @@ const binds = (container: Inspected): string[] =>
 const projectOf = (container: Inspected): string | undefined =>
 	container.Config?.Labels?.[PROJECT_LABELS[0]] ?? container.Config?.Labels?.[PROJECT_LABELS[1]];
 
-/* `docker inspect` exits 1 when a container it was named has gone between
-   the listing and the inspect, and still prints the ones that stand. */
 const inspectAll = async (runner: ManagedCommandRunner): Promise<Inspected[]> => {
 	try {
 		const listed = await runner.run(["docker", "ps", "-aq"], { source: "workers.clone-services" });
@@ -43,10 +33,6 @@ const inspectAll = async (runner: ManagedCommandRunner): Promise<Inspected[]> =>
 const dockerOf = (runner: ManagedCommandRunner) => (...argv: string[]) =>
 	runChecked(runner, ["docker", ...argv], { source: "workers.clone-services" });
 
-/** Stops what runs in `directory`. `stopped` names the projects removed
- *  whole and the container ids removed alone; `dataOf` the projects with
- *  nothing labelled left standing, whose volumes and network are now this
- *  clone's alone to drop. */
 export const stopServicesIn = async (
 	runner: ManagedCommandRunner,
 	directory: string,
@@ -73,7 +59,6 @@ export const stopServicesIn = async (
 	return { stopped: [...stopped, ...loose], dataOf };
 };
 
-/** Drops the volumes and network each named project left behind. */
 export const dropServiceData = async (runner: ManagedCommandRunner, projects: readonly string[]): Promise<void> => {
 	const docker = dockerOf(runner);
 	for (const project of projects) {

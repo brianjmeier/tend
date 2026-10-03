@@ -3,23 +3,6 @@ import { decodeStationRefusal } from "../../../protocol/src/station-refusals"
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response"
-/**
- * The HTTP client: the daemon's `/v1` routes over plain `fetch` from a page
- * the daemon (or the dev server's socket proxy) served — same origin,
- * relative paths, the wire decoders the app trusts.
- *
- * Two doors share it. The live harness rides the dev server's unix-socket
- * proxy with no credential (the socket holder is the user). The phone rides
- * the daemon's network arm, where the rule inverts: every `/v1` request
- * carries the session cookie the daemon set (HttpOnly — this code never
- * sees it, it only asks `fetch` to include it), a 401 `session-expired`
- * is quietly answered by proving the device again through the session
- * port, and a 401 `device-unpaired` means the daemon no longer knows this
- * device — the pairing screen's cue, never a retry's.
- *
- * Settings are the browser's guess. Terminal attachments stream a PTY held
- * by the daemon; the page only renders its output and forwards input.
- */
 
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import {
@@ -45,24 +28,15 @@ import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 import type { Timers } from "../../../protocol/src/timers"
 
-/** The daemon's own view route — the only address the credential rides to. */
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 export interface PageTendClientOptions {
-  /** Native machine shell: keep authored source out of this key origin. */
   readonly isolateMachineViews?: boolean
-  /** The session the network arm demands, renewed through here; absent on
-   *  the socket proxy. */
   readonly session?: SessionPort
-  /** Every route rides it: the page's own `fetch` at the root. */
   readonly fetch: FetchLike
-  /** The reopen ladder, the heal and the renewal wait on these. */
   readonly timers: Timers
-  /** What a renewal and a stream's elapsed time are measured against. */
   readonly now: () => number
-  /** Each terminal attachment's lease id (`randomLeaseId` at the root). */
   readonly leaseId: () => string
-  /** Connection metadata only: never credentials, URLs or conversation text. */
   readonly report?: (event: PageConnectionEvent) => void
 }
 
@@ -74,25 +48,14 @@ export type PageConnectionEvent = {
   readonly httpStatus?: number
 }
 
-/** The arm's 401 bodies, re-exported for existing client consumers. */
 export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE, SESSION_PROOF_OUTDATED_CODE }
-/** What the phone says when its app signs a proof older than the daemon
- *  accepts (LD-10a). Never "pair again": the key and the pairing stand. */
 export const OUTDATED_SENTENCE = SESSION_PROOF_OUTDATED_SENTENCE
-/** A session is renewed this long before the daemon would end it. */
 export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
 
-/** The quiet re-opens after a stream ends while a bearer is held — one rung
- *  per ending, in order, before the ending is reported. Long enough to ride
- *  through a Mac reinstall (the daemon is down for a few seconds), short
- *  enough that a phone with a dead Mac still hears about it. */
 export { REOPEN_LADDER_MS }
 
-/** How long a quietly re-opened stream must stay up before the ladder
- *  starts over from its first rung. */
 export const REOPEN_HEAL_MS = 30_000
 
-/** The one refusal a phone must treat as "pair again", not "try again". */
 export class DeviceUnpairedError extends Error {
   constructor(message = "This device is not paired with Tend.") {
     super(message)
@@ -114,8 +77,6 @@ const isDeviceUnpaired = (status: number, text: string): boolean =>
 const isSessionExpired = (status: number, text: string): boolean =>
   refusalCode(status, text) === SESSION_EXPIRED_CODE
 
-/** Feeds a response body to a byte consumer until it ends or the caller
- *  loses interest — the one pump both streams ride. */
 const pump = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
   consumer: { readonly receive: (bytes: Uint8Array) => void | Promise<void> },
@@ -141,11 +102,9 @@ export const createPageTendClient = (
   const session = options.session
   const report = (event: PageConnectionEvent): void => {
     try { (options.report ?? (event => console.info("[tend connection]", event)))(event) }
-    catch { /* Diagnostics never change connection behavior. */ }
+    catch {  }
   }
 
-  /* The page has no settings document of its own: it follows the OS until
-     a choice is made through this client (`updateSettings` below). */
   let settings: TendSettings = {
     appearance: "system",
     stationsDirectory: "~/.config/tend/stations",
@@ -160,9 +119,6 @@ export const createPageTendClient = (
   let boardAbort: AbortController | undefined
   let cancelBoardConsumer = () => {}
 
-  /* This app's proof is older than the daemon accepts: nothing opens until
-     the app is updated, which relaunches the page. Without a session every
-     route answers device-unpaired, and that is no verdict on this device. */
   let outdated = false
   const onOutdated = (): void => {
     if (outdated) return
@@ -180,8 +136,6 @@ export const createPageTendClient = (
     })
   }
 
-  /** Any authenticated route answering device-unpaired unpairs the whole
-   *  client, not just the one call. */
   const onUnpaired = (): void => {
     if (outdated) return
     if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) return
@@ -196,7 +150,6 @@ export const createPageTendClient = (
     })
   }
 
-  /** Every route rides here so the cookie can never be forgotten. */
   const request = (
     path: string,
     init: {
@@ -208,8 +161,6 @@ export const createPageTendClient = (
   ): Promise<Response> => doFetch(path, { ...init, credentials: "include" })
 
   const timers = options.timers
-  /* One renewal at a time: every caller that meets an ended session waits
-     on the same proof rather than racing the daemon with several. */
   let renewing: Promise<boolean> | undefined
   let renewTimer: unknown
   const scheduleRenewal = (expiresAt: number): void => {
@@ -220,8 +171,6 @@ export const createPageTendClient = (
       void renew()
     }, wait)
   }
-  /** Prove the device again; true when a fresh session is set. A daemon
-   *  that no longer knows the device unpairs the client here. */
   const renew = (): Promise<boolean> => {
     if (session === undefined || outdated) return Promise.resolve(false)
     if (renewing !== undefined) return renewing
@@ -291,14 +240,12 @@ export const createPageTendClient = (
         if (typeof parsed.error?.message === "string") message = parsed.error.message
         if (typeof parsed.error?.code === "string") code = parsed.error.code
       } catch {
-        // The status line above already speaks.
       }
       throw decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }
 
-  /* The verbs every transport speaks the same way, over `rpc`. */
   const ports = wireVerbs(rpc)
 
   const attachmentRequest = async (path: string, body: object, signal?: AbortSignal, renewed = false): Promise<Response> => {
@@ -315,9 +262,6 @@ export const createPageTendClient = (
   }
   const attachment = createPageAttachments(attachmentRequest, options.leaseId)
 
-  /** The conversation surface over the same `/v1` routes the board rides —
-   *  which is exactly the phone's proof: a page speaks the whole chat with
-   *  zero new transport. */
   const chatPort: TendChatPort = {
     ...ports.chatVerbs,
     subscribe: (sessionId, handlers) => {
@@ -366,7 +310,6 @@ export const createPageTendClient = (
           }
           reader = response.body.getReader()
           if (cancelled) {
-            /* The unsubscribe raced the fetch: close what just opened. */
             await reader.cancel().catch(() => {})
             return
           }
@@ -389,13 +332,7 @@ export const createPageTendClient = (
     },
   }
 
-  /* Each open() belongs to a generation; whatever an older stream says after
-     a newer one started is ignored, so a retry's cancel never doubles up. */
   let generation = 0
-  /* Quiet re-opens climb a ladder: a revoked phone learns it is unpaired
-     from the next answer, a reinstall's gap heals itself, and only an
-     ending past the last rung is reported. After that the last rung keeps
-     trying quietly. A stream that stays up resets the ladder. */
   let rung = 0
   let reportedUnavailable = false
   let reopenPending: unknown
@@ -483,8 +420,6 @@ export const createPageTendClient = (
         if (kind === "truncated") {
           ended(publishFailure, "truncated")
         } else {
-          // A complete invalid envelope stays a labeled refusal. Only a
-          // transport ending mid-record is treated as an ordinary disconnect.
           finished = true
           clearReopen()
           abort.abort()
@@ -526,15 +461,11 @@ export const createPageTendClient = (
           throw new DeviceUnpairedError()
         }
         if (isSessionExpired(response.status, text)) {
-          /* The session ended (an hour passed, or the daemon restarted):
-             prove again and open the same stream, this generation. */
           if (await renew()) {
             if (epoch !== generation) return
             generation -= 1
             return open()
           }
-          /* `renew` already moved a refused or forgotten device to the
-             unpaired state. An unreachable proof is only a dropped stream. */
           if (!live()) return
           throw new Error("the stream closed")
         }
@@ -558,8 +489,6 @@ export const createPageTendClient = (
     }
   }
 
-  // pageshow, visibilitychange and online can arrive together on iPadOS.
-  // Fence the old stream before any await and share the replacement attempt.
   let retrying: Promise<void> | undefined
   const retry = (): Promise<void> => {
     if (outdated) return Promise.resolve()
@@ -573,9 +502,6 @@ export const createPageTendClient = (
     clearReopen()
     rung = 0
     reportedUnavailable = false
-    // Resume uses this same entry point as the Retry button. A routine refresh
-    // of a healthy page must not invent an outage while headers are pending.
-    // Existing failures stay visible until a fresh snapshot establishes recovery.
     if (state.status !== "ready") {
       setState(snapshot === undefined ? { status: "connecting", settings } : disconnectedState(snapshot))
     }
@@ -587,8 +513,6 @@ export const createPageTendClient = (
   }
 
   const fetchViewBundleRaw = async (href: string, renewed = false): Promise<string> => {
-    /* A snapshot names the bundle; only the daemon's own route may ride
-       the session cookie — an href pointing anywhere else is refused. */
     if (!VIEW_ROUTE.test(href)) {
       throw new Error("the view bundle's address is not the daemon's")
     }
@@ -617,9 +541,6 @@ export const createPageTendClient = (
       return () => listeners.delete(listener)
     },
     start: async () => {
-      /* A phone proves itself before its first request; the socket proxy
-         has nothing to prove. A proof that cannot reach the daemon still
-         lets the stream try — its ladder reports honestly. */
       if (session !== undefined) await renew()
       void open()
     },

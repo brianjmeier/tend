@@ -1,12 +1,3 @@
-/**
- * The wait while Tend opens (UX-10, TDA-26/27): the leaf and 'Opening
- * Tend…', one meaning, one announcement. On the desktop's first connect,
- * the detached board window and the phone's credential check it is the
- * full page — the L leaf, centred, shown at once: there is nothing behind
- * a full page to flash over. On the phone's Home (Loaders row 02) the bar
- * stands, so the wait is a row under it — the M leaf, the same words, the
- * same one status.
- */
 
 import { Wait } from "../../../kit/src/loader"
 

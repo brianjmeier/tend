@@ -1,8 +1,3 @@
-/**
- * The verbs an agent recovers a Worker with — inspect, logs, cancel, wait,
- * retry — each behind one ownership rule: a supervisor reaches only its own
- * direct background child, the user reaches every visible Worker.
- */
 import { partsTextOf } from "./conversation-naming";
 import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
@@ -14,15 +9,11 @@ import type { WorkerLaunches } from "./worker-launch";
 import type { WorkerState, WorkerSummary, WorkersProjection } from "./worker-projection";
 import type { WorkerSession, WorkerStation, WorkerTend } from "./worker-tend";
 
-/** A transcript whose turn is over: idle, or the process exited. */
 const hasSettled = (snapshot: Pick<WorkerTranscript, "status">): boolean =>
 	snapshot.status === "idle" || snapshot.status === "exited";
 
 type LogWindow = { version: string; limit: number; start: number; end: number };
 
-/** The slice of a transcript one logs read answers with: the newest `limit`
- *  items, or the page a cursor names — nothing when the cursor names a
- *  transcript that has since changed. */
 const logWindowOf = (
 	snapshot: WorkerTranscript,
 	input: { cursor?: string; limit?: number },
@@ -40,7 +31,6 @@ const logWindowOf = (
 	return { version, limit, start, end: Math.min(start + limit, snapshot.items.length) };
 };
 
-/** One transcript item as the logs verb prints it: who spoke and what, redacted. */
 const logLineOf = (row: unknown): { role: unknown; text: string } => {
 	const item = itemOf(row);
 	return {
@@ -117,8 +107,6 @@ export const createWorkerRecovery = ({
 				(input.sessionId === undefined || worker.sessionId === input.sessionId) &&
 				(input.root === undefined || worker.root === input.root),
 		);
-		// Mail is only readable for a session that is still here; a departed
-		// or archived Worker is answered honestly without a mail join.
 		const enriched = async (worker: WorkerSummary, sessionId: string): Promise<WorkerSummary> => {
 			const withMail = { ...worker, mail: await mailSummary(tend, sessionId) };
 			if (worker.state !== "returned" && worker.state !== "resting") return withMail;
@@ -127,7 +115,6 @@ export const createWorkerRecovery = ({
 					worker.result ?? resultFromTranscript(await tend.sessions.transcript({ id: sessionId }), now());
 				return { ...withMail, result, ...(result.error ? { lastError: result.error } : {}) };
 			} catch {
-				/* Existing result and identity remain usable during runtime outages. */
 				return withMail;
 			}
 		};
@@ -161,7 +148,6 @@ export const createWorkerRecovery = ({
 		};
 	};
 
-	/** Resolve one durable identity and enforce supervision before any runtime access. */
 	const ownedWorker = async (
 		ctx: WorkerStation,
 		workerId: string,
@@ -342,7 +328,6 @@ export const createWorkerRecovery = ({
 			);
 		const model = input.model ?? recipe.model;
 		const level = input.thinkingLevel ?? recipe.thinkingLevel;
-		// Keep the prior workspace intact. A retry is a linked new attempt, never cleanup.
 		const accepted = await admitted(
 			tend,
 			ctx,

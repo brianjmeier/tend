@@ -1,4 +1,3 @@
-/** The pending-auth attachment codec and the serialized Durable Object alarm. */
 import { describe, expect, test } from "bun:test"
 
 import {
@@ -92,8 +91,6 @@ describe("the Worker alarm clock", () => {
     clock.schedule(2_000)
     clock.schedule(1_000)
     await clock.settled()
-    /* The later schedule's earlier deadline is the one written; the older
-       later deadline never lands after it. */
     expect(recording.calls).toEqual([1_000, 1_000])
     expect(recording.calls).not.toContain(2_000)
     expect(recording.maxInFlight()).toBe(1)

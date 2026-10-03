@@ -22,7 +22,6 @@ export type PublicationInput = {
   readonly source: { readonly machine: string; readonly directory: string; readonly expectedManifest: StationSourceManifest }
   readonly destinationName: string
   readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedStationId: string; readonly expectedSourceDigest: string }
-  /** A replacement's commit message, its author stamped by the daemon that saw the caller. */
   readonly change?: StampedStationChange
 }
 export type PublicationRequest = {
@@ -78,7 +77,6 @@ const destination = (value: unknown) => {
 }
 const fingerprint = (value: unknown) => isVersionFingerprint(value) ? value : invalid()
 
-/** Decoding checks shape and scope; only the trusted caller verifies a grant. */
 export const decodePublicationGrant = (value: unknown): PublicationGrant => {
   const record = exact(value, ["ownerId", "grantId", "peerMachineId", "stationId", "generation", "sourceRoot", "destinationScope", "operations"])
   const destinationScope = exact(record.destinationScope, ["kind"])
@@ -98,7 +96,6 @@ export const decodePublicationInput = (value: unknown, grant: PublicationGrant):
   const kind = (record.operation as Record<string, unknown>).kind
   if (kind !== "create" && kind !== "replace" || !grant.operations.includes(kind)) return invalid()
   const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedStationId", "expectedSourceDigest"])
-  /* A replacement stored before change messages existed carries none; the SDK decoder demands one of new input. */
   if (kind === "create" && carriesChange) return invalid()
   const change = carriesChange ? decodeStampedStationChange(record.change) : undefined
   if (change !== undefined && change.author.kind === "session" && change.author.machine !== grant.peerMachineId) return invalid()
@@ -140,7 +137,6 @@ export const decodePublicationSettlement = (value: unknown, request: Publication
   } else if (status === "completed") {
     const completed = exact(record.outcome, ["status", "receipt"]), receipt = exactWithOptional(completed.receipt, ["requestId", "stationId", "sourceDigest", "destinationName", "activation", "viewStatus"], ["change"])
     const activation = exact(receipt.activation, ["machine", "fingerprint", "revision"])
-    // The receipt's change entry rides the settlement when the owner wrote one (WC-08); a settlement from before the record carries none.
     const change = receipt.change === undefined ? {} : { change: decodeStationChange(receipt.change) }
     if (receipt.requestId !== request.input.requestId || receipt.sourceDigest !== request.sourceDigest || receipt.destinationName !== request.input.destinationName ||
         !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1 ||
@@ -151,9 +147,7 @@ export const decodePublicationSettlement = (value: unknown, request: Publication
   return Object.freeze({ version: 1, key: request.key, inputDigest: request.inputDigest, outcome })
 }
 
-/** Carried only by the private managed hosting channel, never SDK input. */
 export type PublicationProvision = {
-  /** Absent only for a strictly decoded legacy authority record. */
   readonly version?: 2
   readonly issuanceOrdinal?: number
   readonly grant: PublicationGrant

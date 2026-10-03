@@ -1,19 +1,3 @@
-/**
- * The board document on disk.
- *
- * The shell keeps the board-preferences document as a file in the app's own
- * data directory, next to the daemon's socket — a place nothing evicts,
- * unlike WebKit's storage, which is the webview's to keep or to lose. The
- * port is read once, before the first frame, so the first paint already
- * stands in the remembered appearance and the remembered tabs; every later
- * write lands on the in-memory copy first and is offered to the file in
- * order, one write after the other, so a burst of edits can never rename
- * past each other on the way to disk.
- *
- * The first launch with the file finds it empty and the browser's storage
- * holding the document a previous Tend left there: that document is taken
- * once and written to the file. The browser's copy is left alone.
- */
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import { legacyStoredDocument, type BoardStorePort } from "../../../../packages/renderer/src/boards/board-preferences"
@@ -38,8 +22,6 @@ export const createTauriBoardStorePort = async (
   } catch {
     document = null
   }
-  /* Writes queue behind one another; a refused write is forgotten for the
-     next launch, never for this one — the snapshot already stands. */
   let pending: Promise<void> = Promise.resolve()
   const offer = (next: string): void => {
     pending = pending

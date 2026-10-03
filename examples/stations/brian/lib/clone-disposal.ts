@@ -5,18 +5,8 @@ import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-works
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import type { CleanupQueue, WorkerRoster } from "./worker-roster";
 
-/** A clone a record owns, where it lives — the managed root it stands under and its slot there — and what it checked out where. */
 export type OwnedClone = { workspaces: ManagedWorkspaces; slot: string; cwd: string; repository: string; branch: string };
 
-/**
- * How a Worker's clone leaves the disk and its record settles: the intent
- * queued first, the clone removed and proven gone — or kept, with the
- * sentence that says why on the record — and the intent forgotten last.
- * Every hook and verb of the lifecycle is one of these sentences in order.
- * A record owns at most one clone (ADR 2026-10-01, one owner per clone): the
- * one it provisioned under this station's root, or one it took over, under
- * the root it lives in.
- */
 export const createCloneDisposal = <Handle>({
 	roster,
 	cleanup,
@@ -30,14 +20,12 @@ export const createCloneDisposal = <Handle>({
 	workspacesAt(tend: Handle, namespace: string): ManagedWorkspaces;
 	now: () => string;
 }) => {
-	/** The clone a record owns, where it lives; none for a record that owns no clone. */
 	const ownedClonesOf = (tend: Handle, entry: RosterEntry): OwnedClone[] => {
 		const workspace = entry.workspace;
 		if (workspace?.mode === "isolated") return [{ workspaces: isolatedWorkspaces(tend), slot: entry.slot, cwd: workspace.cwd, repository: workspace.repository, branch: workspace.branch }];
 		if (workspace?.mode === "inherited") return [{ workspaces: workspacesAt(tend, workspace.clone.namespace), slot: workspace.clone.slot, cwd: workspace.cwd, repository: workspace.repository, branch: workspace.branch }];
 		return [];
 	};
-	/** Remove the clone and prove it is gone before the intent may be dropped. */
 	const removedAndGone = async (
 		clone: OwnedClone,
 		how: { discardLocalWork: true } | undefined,
@@ -48,7 +36,6 @@ export const createCloneDisposal = <Handle>({
 	};
 	const reclaim = (clone: OwnedClone): Promise<void> =>
 		removedAndGone(clone, undefined, `The managed clone for worker ${clone.slot} is still on disk.`);
-	/** Local work and all. */
 	const discard = (clone: OwnedClone): Promise<void> =>
 		removedAndGone(clone, { discardLocalWork: true }, "The clone is still on disk.");
 
@@ -58,8 +45,6 @@ export const createCloneDisposal = <Handle>({
 			result: undefined,
 		}));
 
-	/* The record carries the sentence and its fragment together (R7), so a
-	   row never has to look the sentence back up. */
 	const settle = async (slot: string, retained?: CloneRetention): Promise<CloneRetention | undefined> => {
 		await roster.patch(slot, (entry) => ({
 			...omit(entry, "cloneRetention", "serviceData"), archived: true,
@@ -69,7 +54,6 @@ export const createCloneDisposal = <Handle>({
 		return retained;
 	};
 
-	/** A failed proof or cleanup preserves the clone without trapping the session. */
 	const reclaimOrRetain = async (tend: Handle, entry: RosterEntry): Promise<CloneRetention | undefined> => {
 		let retained: CloneRetention | undefined;
 		for (const clone of ownedClonesOf(tend, entry)) {
@@ -90,21 +74,12 @@ export const createCloneDisposal = <Handle>({
 		}));
 	};
 
-	/** What the Worker started in its clone and left running stops before the
-	 *  clone is touched — services follow the clone. Answers the projects
-	 *  whose volumes and network are now the clone's alone. */
 	const stopServices = async (tend: Handle, entry: RosterEntry): Promise<string[]> => {
 		const stopped: string[] = [];
 		for (const clone of ownedClonesOf(tend, entry)) stopped.push(...((await clone.workspaces.stopServices?.(clone.slot)) ?? []));
 		return stopped;
 	};
 
-	/**
-	 * The clone goes with the record, local work included: permanent
-	 * deletion of the archived record, with the service data its archive
-	 * kept. Nothing here refuses: a removal that fails is recorded as
-	 * could-not-verify, and the record still goes.
-	 */
 	const discardOrKeep = async (tend: Handle, entry: RosterEntry): Promise<CloneRetention | undefined> => {
 		let retained: CloneRetention | undefined;
 		for (const clone of ownedClonesOf(tend, entry)) {

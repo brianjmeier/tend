@@ -187,10 +187,6 @@ describe("the archive surface", () => {
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Archive it first."))
   })
 
-  /* Ledger 300 (5): the stamp is what decides which listing may paint. A
-     refusal claims one too, so a listing that was already in the air when
-     the delete failed cannot land on top of its sentence with a clean
-     "ready" and leave the person with no idea the delete refused. */
   test("a listing already in the air cannot overwrite a failed delete", async () => {
     let hold: (() => void) | undefined
     let holding = false
@@ -208,7 +204,6 @@ describe("the archive surface", () => {
     const hook = renderHook(() => useArchive(client, client.getState().snapshot))
     await waitFor(() => expect(hook.result.current.surface.phase).toBe("ready"))
 
-    /* A reread starts — the shell's own, off a snapshot that just changed. */
     holding = true
     let reread: Promise<void> | undefined
     act(() => {

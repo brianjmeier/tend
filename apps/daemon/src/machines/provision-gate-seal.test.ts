@@ -40,19 +40,9 @@ import {
   waitForPath,
 } from "./test-support/provision-fence"
 
-/* The Linux cases run the real provision shell scripts, and every process
-   they fork is real time on a loaded machine: a script forks once per
-   `stat`, and the observer alone forks a few dozen times. So each case runs
-   the script its behaviour needs, once, on a topology stood by hand. The
-   hand-stood retired fence is the one the real publisher is held to
-   (expectRetiredFence), every topology the observer is asked about in
-   passing is a row of its own table below, and a script's own last proof
-   before it prints (`[ "$(observe)" = sealed-v1 ]`) is not run again
-   beside it. */
 
 const linux = process.platform === "linux"
 
-/** Every directory a case makes, removed once the case ends. */
 const made: string[] = []
 afterEach(async () => {
   await Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true })))
@@ -64,7 +54,6 @@ const madeDirectory = async (label: string): Promise<string> => {
   return directory
 }
 
-/** A fresh private legacy provision root, named for `token`. */
 const fenceRoot = async (label: string, token: string): Promise<LegacyFence> =>
   legacyFence(await madeDirectory(label), token)
 
@@ -161,7 +150,6 @@ const publicInodes = async (fence: LegacyFence) => ({
   lock: (await stat(fence.lock)).ino,
 })
 
-/** Only the permanent public pair stands, on the inodes it had before. */
 const expectPublicPair = async (
   fence: LegacyFence,
   inodes: Awaited<ReturnType<typeof publicInodes>>,
@@ -172,9 +160,7 @@ const expectPublicPair = async (
   expect(await readFile(fence.lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
 }
 
-/* Topology writers: each stands one part of a crash-visible fence. */
 
-/** A holder's ownership line; a drained holder's pid is any it once had. */
 const holderLine = (fence: LegacyFence, pid: number): string =>
   `${fence.token} ${pid} ${fence.uid}\n`
 
@@ -187,7 +173,6 @@ const writeIncomingGate = (fence: LegacyFence, body = PROVISION_GATE_SEAL_V1) =>
 const writeIncomingLock = (fence: LegacyFence) =>
   writeFile(fence.lockIncoming, PROVISION_LOCK_SEAL_V1, { mode: 0o600 })
 
-/** A holder's candidate linked as the lock, and its closing marker. */
 const writeHolderPair = async (
   fence: LegacyFence,
   pid: number,
@@ -200,15 +185,12 @@ const writeHolderPair = async (
 
 const anchorGate = (fence: LegacyFence) => link(fence.gate, fence.anchor)
 
-/** The two public tombstones: the permanent retired pair. */
 const writeTombstones = (fence: LegacyFence) =>
   Promise.all([
     writeFile(fence.gate, PROVISION_GATE_SEAL_V1, { mode: 0o600 }),
     writeFile(fence.lock, PROVISION_LOCK_SEAL_V1, { mode: 0o600 }),
   ])
 
-/** What a drained holder leaves under the tombstones: the retired anchor,
- *  its candidate, and — if it was closing — its closing marker. */
 const writeDrainedResidue = async (
   fence: LegacyFence,
   pid: number,
@@ -221,7 +203,6 @@ const writeDrainedResidue = async (
   ])
 }
 
-/** Whether `path` is held exclusively: a shared lock on it is refused. */
 const heldExclusively = async (path: string): Promise<boolean> => {
   while (Bun.spawnSync(["flock", "-n", "-s", path, "true"]).exitCode === 0) {
     await Bun.sleep(5)
@@ -229,8 +210,6 @@ const heldExclusively = async (path: string): Promise<boolean> => {
   return true
 }
 
-/** A reader of the persistent gate that holds it shared until its input
- *  ends; resolves once it holds it. */
 const blockPersistentGate = async (persistentGate: string, ready: string) => {
   const blocker = Bun.spawn(
     [
@@ -249,8 +228,6 @@ const blockPersistentGate = async (persistentGate: string, ready: string) => {
   return blocker
 }
 
-/** A legacy root and a separate persistent root, each private with its
- *  empty gate, as the publisher and the cleanup meet them. */
 const publicationFixture = async (label: string, token: string) => {
   const directory = await madeDirectory(label)
   const fence = legacyFence(join(directory, "legacy"), token)
@@ -266,8 +243,6 @@ const publicationFixture = async (label: string, token: string) => {
   return { directory, fence, persistentGate }
 }
 
-/** SEAL_LEGACY_PROVISION_GATE with its two gates inherited on 9 and 8, as
- *  exclusive admission hands them over. */
 const publisherArgv = (fence: LegacyFence, persistentGate: string): string[] => [
   "/bin/sh",
   "-c",
@@ -306,8 +281,6 @@ describe.skipIf(!linux)("the observer", () => {
   const holder = 999998
   type Stand = (fence: LegacyFence) => Promise<unknown>
 
-  /* Every exact boundary, each on its own root: the answer, and the root
-     untouched. */
   const exact: ReadonlyArray<readonly [string, Stand, string]> = [
     ["a root with no gate", async () => {}, "missing-v1\n"],
     ["the empty legacy gate", writeEmptyGate, "legacy-v1\n"],
@@ -362,7 +335,6 @@ describe.skipIf(!linux)("the observer", () => {
     })
   }
 
-  /* Every conflict fails closed: no answer, and the root untouched. */
   const conflicts: ReadonlyArray<readonly [string, Stand]> = [
     ["a gate tombstone without its lock tombstone", (fence) =>
       writeFile(fence.gate, PROVISION_GATE_SEAL_V1, { mode: 0o600 })],
@@ -853,9 +825,6 @@ test.skipIf(!linux)(
       }
       holderInput.end()
       await waitForPath(closing)
-      /* The closing marker is the holder's event before it asks for the
-         legacy gate. The completer still owns that gate exclusively while
-         the persistent blocker stands, so the holder cannot finish yet. */
       expect(completer.exitCode).toBeNull()
       expect(holder.exitCode).toBeNull()
       expect(Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode).not.toBe(0)
@@ -890,9 +859,6 @@ test.skipIf(!linux)(
       expect(await readFile(closing, "utf8")).toBe(
         await readFile(candidate, "utf8"),
       )
-      /* What the closing holder leaves under the tombstones: its anchor,
-         candidate and closing marker, which the observer answers sealed-v1
-         and the cleanup converges (both tables stand exactly this). */
       expect((await readdir(root)).sort()).toEqual([
         `provision.closing-${token}`,
         "provision.gate",
@@ -917,9 +883,6 @@ describe.skipIf(!linux)("retired-fence cleanup of crash residue", () => {
   const otherToken = "c".repeat(32)
   const drained = 999997
 
-  /* A drained holder's residue under the tombstones converges to the public
-     pair, whose inodes it never touches. (The anchor alone, and running
-     again over the public pair, are the real holder's case below.) */
   for (const [label, closing] of [
     ["anchor and candidate", false],
     ["anchor, candidate and closing marker", true],
@@ -983,7 +946,6 @@ describe.skipIf(!linux)("persistent authority's reconstruction of the retired pa
   })
 
   test("normalizes its own linked residue and repairs a missing gate, keeping the lock", async () => {
-    /* The pair as reconstruction stands it (the case above holds it to that). */
     const fence = await fenceRoot("reconstruct-residue", "0".repeat(32))
     await writeTombstones(fence)
     const first = await publicInodes(fence)
@@ -1127,8 +1089,6 @@ exec /bin/sh -c "$publisher" tend-test-invalid-seal-fds "$@"`,
           ],
           { stdout: "ignore", stderr: "ignore" },
         )
-        /* The shared legacy gate is still held. Invalid descriptors must
-           refuse before trying to take it; exit is the progress event. */
         expect(await invalid.exited).not.toBe(0)
         expect(blocker.exitCode).toBeNull()
         invalid = undefined
@@ -1163,8 +1123,6 @@ test.skipIf(!linux)(
 
     try {
       const publisher = Bun.spawn(publisherArgv(fence, persistentGate), { stdout: "pipe", stderr: "pipe" })
-      /* Legacy taken exclusively, the publisher waits on the persistent
-         gate and has published nothing. */
       expect(await heldExclusively(fence.gate)).toBe(true)
       expect(await readFile(fence.gate, "utf8")).toBe("")
       expect(await readFile(fence.lock, "utf8")).not.toBe(PROVISION_LOCK_SEAL_V1)
@@ -1223,8 +1181,6 @@ test.skipIf(!linux)(
       expect(cleanRetiredFence(fence).exitCode).not.toBe(0)
       expect(await flatFileSnapshot(fence.root)).toEqual(retired)
 
-      /* Set outside the root, where no inventory counts it: the live
-         holder alone must stop the cleanup. */
       const setAside = join(directory, "set-aside-candidate")
       await rename(fence.candidate, setAside)
       const withoutCandidate = await flatFileSnapshot(fence.root)

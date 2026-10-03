@@ -1,13 +1,4 @@
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * A clone moves from Workers to PRs with its session (a babysitter stands in
- * the Worker's own clone), and a PRs lane leases through Workers' tool, so
- * Workers' configure wrote Pantry's keys into the lane's clone. When the lane
- * is archived or retired, PRs' remove hook puts the clone's env back from
- * Workers' record — reading it only — before its clone cleanup decides, so a
- * clean clone is reclaimed; Workers, the record's one writer, gives the lease
- * back and forgets the record on its next pass.
- */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { conversationTestKit, requestTestKit } from "tend/testing";
@@ -48,7 +39,6 @@ afterEach(async () => {
 	await rm(scratch, { recursive: true, force: true });
 });
 
-/** Git for real; Docker answers that nothing runs. */
 const runner: ManagedCommandRunner = {
 	run: async (argv, options = {}) => {
 		if (argv[0] === "docker") return { exitCode: 0, stdout: "", stderr: "" };

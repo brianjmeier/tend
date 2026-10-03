@@ -286,8 +286,6 @@ const options = (
   }
 }
 
-/** A clock the readiness bounds are judged on: every sleep is instant and
- *  advances it by what was asked, so a bound passes in test time. */
 const fakeClock = () => {
   let clock = 0
   return {
@@ -789,8 +787,6 @@ test("persistent health timeout after candidate state write keeps candidate and 
     () => { throw new Error("deploy must fail") },
     (error: unknown) => error,
   )
-  /* Still the machine-unavailable class the supervisor keeps converging on,
-     with the readiness bound and the remote log tail in the message (CS-04). */
   expect(failure).toBeInstanceOf(RemoteDaemonNotReady)
   expect(failure).toBeInstanceOf(MachineUnavailable)
   expect((failure as Error).message).toContain(
@@ -861,7 +857,6 @@ test("a higher standing version is adopted, not replaced, until the downgrade is
     },
   )
 
-  /* The channel carries the choice's path, so the board can name it. */
   await expect(provisioner.deploy()).resolves.toEqual({
     machineId: "brian@dev.internal",
     socketPath: "/tmp/tend-ssh-501/remote.sock",
@@ -936,8 +931,6 @@ test.each(["ready", "failed"] as const)(
   "the chosen downgrade replaces a higher version with %s candidate health",
   async (candidateHealth) => {
     const log = recordingLog()
-    /* The choice is spent before the first remote mutation, whether the
-       candidate then proves healthy or retains fail-forward custody. */
     const consumedBefore: string[] = []
     const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
       candidateHealth,
@@ -2754,9 +2747,6 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
           return startReturned ? result(0, health()) : result(7)
         }
         if (argv[3] === "tend-start") {
-          /* Nohup/fork/gate custody is covered by the launcher suites. This
-             fixture executes the captured login-shell tail and observes the
-             environment the daemon process itself receives. */
           const launched = Bun.spawnSync(argv.slice(4), {
             env: remoteEnvironment,
             stdout: "pipe",
@@ -3007,7 +2997,6 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
     expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(true)
-    /* Spent by the attempt: the next reconnect finds no standing choice. */
     expect(consumed).toBe(1)
   })
 
@@ -3056,7 +3045,6 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       message: 'The remote Tend daemon on "brian@dev.internal" did not become ready within 120 s.',
       detail: "2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
     })
-    /* The failed start is still retired exactly. */
     expect(fake.calls.some((call) => call.argv[3] === "tend-start-retire")).toBe(true)
   })
 

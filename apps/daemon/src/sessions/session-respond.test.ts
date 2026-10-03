@@ -40,8 +40,6 @@ const world = async () => {
     }],
   }))
   const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
-  /* A hand-written custody that keeps what it was handed: the answer the
-     wire decoded is what the conversation host would relay. */
   const relayed: Array<{ id: string; requestId: string; answer: ConversationAnswer }> = []
   host.wireConversations({
     respond: (id: string, requestId: string, answer: ConversationAnswer) => {

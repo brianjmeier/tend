@@ -15,11 +15,6 @@ let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 
-/**
- * Mail metadata through a hosted station (docs/adr/2026-10-01-mail-metadata.md):
- * an action's declared `mail.tags`, the station's `mail.relations`, and the
- * author a send is signed with all come from what ran, never from input.
- */
 
 const COURIER = `
 import { defineStation, local, type Terminal } from "tend"

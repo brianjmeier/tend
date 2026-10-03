@@ -1,10 +1,3 @@
-/**
- * ⌘K lists each pull request once (CK-02) and a category word does not
- * fan out across every row (CK-01). The catalog used to shadow every `pr:`
- * row with a `filter-pr:` twin and to stamp "PR" / "PRs" / "pull requests"
- * on every row's keywords, so "review" returned the board twice and
- * "pull requests" returned all twelve authors.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -19,8 +12,6 @@ const records: readonly PrSearchRecord[] = [
 	{ number: 3402, title: "chore: bump deps", author: "alan", status: "Review" },
 ];
 
-/** The palette's own rule (packages/renderer/src/shell/search-match.ts):
- *  every term must occur in the title, the subtitle, or a keyword. */
 const clean = (text: string): string => text.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[@#]/g, "");
 const matches = (query: string, row: { title: string; subtitle?: string; keywords?: readonly string[] }): boolean => {
 	const haystack = clean([row.title, row.subtitle ?? "", ...(row.keywords ?? [])].join("\n"));
@@ -35,7 +26,6 @@ describe("prSearchCatalog", () => {
 	test("each pull request appears once — no filter-pr twin", () => {
 		expect(allRows.filter((row) => row.id.startsWith("filter-pr:"))).toEqual([]);
 		expect(rowsOf("Pull requests").map((row) => row.id)).toEqual(["pr:3394", "pr:3401", "pr:3402"]);
-		// A title word reaches exactly the PRs that carry it, not a second copy.
 		expect(allRows.filter((row) => matches("review", row)).map((row) => row.id)).toEqual(["pr:3394", "pr:3402", "status:Review"]);
 	});
 
@@ -60,7 +50,6 @@ describe("prSearchCatalog", () => {
 		for (const word of ["alan", "acme/repo", "review-bot", "feat/review-bot", "review"]) expect(matches(word, row)).toBe(true);
 	});
 
-	/* CK-03: the row says its state and age where ⌘K prints them. */
 	test("a row carries the author as its subtitle, its state word, dot, age and presses; a record without a word says its plate", () => {
 		const [row] = prSearchCatalog([{
 			number: 3467, title: "test(dashboard,gru): …", author: "example-user", status: "Market",
@@ -84,11 +73,6 @@ describe("prSearchCatalog", () => {
 	});
 });
 
-/* The page's rows into search records (CK-03 / CK-04; redesign ruling 24):
-   one fact for the state — the row's own word, `needs you` under Needs
-   you, else the headline's first fact — the dot from the row's tone, the
-   wait as an age, the press as a verb, the plate as the status facet, and
-   the fact card's Next · Landing · Stack as fields. */
 describe("prSearchRecords", () => {
 	const world: World = {
 		prs: [
@@ -112,7 +96,6 @@ describe("prSearchRecords", () => {
 		expect(of(2).word).toBe("reviewing");
 		expect(of(3).word).toBe("fixing");
 		expect(of(7).word).toBe("ready — turn auto merge on");
-		/* A row with nothing to say has no word — the catalog prints its plate. */
 		expect(of(4).word).toBeUndefined();
 		expect(of(5).word).toBe("draft");
 		expect(prStateWord({ plate: "volunteers", headline: "" })).toBeUndefined();
@@ -145,13 +128,11 @@ describe("prSearchRecords", () => {
 			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Merge ◐"],
 			["Stack", "lands after #6"],
 		]);
-		/* A market row carries no Next and no bar (ruling 12). */
 		expect(card(8)?.map(([label]) => label)).toEqual(["Review", "Author", "Status", "Repository"]);
 	});
 
 	test("the dot is the sidebar's; the age the wait, in minutes, hours, then days", () => {
 		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "needs"], [8, "needs"], [6, "needs"], [7, "working"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
-		/* Days from 24h (ruling 11): the 30-hour wait is '1d', not '30h'. */
 		expect(records.map((record) => record.age)).toEqual(["30m", "1d", "1d", "1d", "3h", "2d", "1d", "1h"]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();

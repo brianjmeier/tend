@@ -1,6 +1,3 @@
-/** The desktop update channel: `latest.json` on the rolling `updates` release,
- * written only when one tag's eight signed desktop artifacts all exist and
- * verify against the public key the shell was built with. */
 import { createHash, verify } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -35,7 +32,6 @@ export type Manifest = {
 const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex")
 const keyLine = (text: string) => text.split("\n").map(line => line.trim()).find(line => line && !line.startsWith("untrusted comment:"))
 
-/** The key as the shell carries it: base64 of the minisign public-key file. */
 export function minisignPublicKey(encoded: string): { id: Buffer; key: Buffer } {
   const line = keyLine(Buffer.from(encoded, "base64").toString("utf8"))
   const raw = line ? Buffer.from(line, "base64") : Buffer.alloc(0)
@@ -43,9 +39,6 @@ export function minisignPublicKey(encoded: string): { id: Buffer; key: Buffer } 
   return { id: raw.subarray(2, 10), key: raw.subarray(10) }
 }
 
-/** A `.sig` as tauri writes it: base64 of the minisign signature file. Both
- * the file signature and the global signature over its trusted comment must
- * hold, the same rule the plugin applies before installing. */
 export function verifyMinisign(data: Buffer, encodedSignature: string, publicKey: { id: Buffer; key: Buffer }): boolean {
   const lines = Buffer.from(encodedSignature, "base64").toString("utf8").split("\n").map(line => line.trim())
   const [, signatureLine, trustedLine, globalLine] = lines
@@ -65,9 +58,6 @@ const identifiers = (version: string) => {
   return { main: main!.split(".").map(Number), prerelease: prerelease?.split(".") }
 }
 
-/** Semver precedence for the versions `releaseVersion` admits: a release
- * outranks its own prereleases, identifiers compare numerically when both
- * are numbers and by text otherwise. */
 export function compareVersions(a: string, b: string): number {
   const left = identifiers(a)
   const right = identifiers(b)
@@ -97,9 +87,6 @@ export type ReleaseFacts = {
   assets: ReadonlySet<string>
 }
 
-/** Every one of the eight artifacts and its signature must be on the tagged
- * release, and every signature must verify against the shell's key; one
- * missing or wrong entry withholds the whole manifest. */
 export async function buildManifest(
   release: ReleaseFacts,
   publicKey: { id: Buffer; key: Buffer },
@@ -119,9 +106,6 @@ export async function buildManifest(
   return { version: release.version, notes: release.notes, pub_date: release.publishedAt, platforms }
 }
 
-/** Whether the channel may move from what it points at now to `next`. A
- * rerun of the same tag republishes; an older tag finishing after a newer
- * one must not roll the channel back. */
 export function admitManifest(current: Manifest | undefined, next: Manifest): void {
   if (current && compareVersions(current.version, next.version) > 0) {
     throw new Error(`The update channel already points at ${current.version}, newer than ${next.version}; leaving it`)

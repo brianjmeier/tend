@@ -1,15 +1,7 @@
-/**
- * A station's requests as its page lists them (SDK-08): the renderer names
- * the party on the other end and dates the row; the kind, the input and the
- * answer pass through untouched. Nothing here reads a kind — there is no
- * per-kind path. The one verb on a row, the person's Refuse on a pending
- * one, is the kit's `RequestList` and the page's hand, never this module's.
- */
 
 import { ageOf, type RequestListRow } from "../../../kit/src/index"
 import type { TendStationRequest, TendMessageAuthor } from "../../../protocol/src/client"
 
-/** How the page names a station or a session it may not hold itself. */
 export type RequestNames = {
   readonly station: (id: string) => string | undefined
   readonly session: (id: string) => string | undefined
@@ -21,9 +13,6 @@ export const authorName = (author: TendMessageAuthor, names: RequestNames): stri
   return names.station(author.stationId) ?? author.stationId
 }
 
-/** One row per request, in the daemon's order (oldest first). A request
- *  waiting for this station names who sent it; one it asked names where it
- *  went. */
 export const requestRowsFor = (
   requests: readonly TendStationRequest[],
   stationId: string,
@@ -49,11 +38,8 @@ export const requestRowsFor = (
         : {}),
   }))
 
-/** The header's neutral count: what waits for the station, and what it
- *  asked. Empty when both are zero. */
 export const requestCountWords = (
   counts: { readonly waiting: number; readonly asked: number } | undefined,
-  /** The phone's bar: the counts without the noun. */
   length: "long" | "short" = "long",
 ): string => {
   if (counts === undefined) return ""

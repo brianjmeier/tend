@@ -1,4 +1,3 @@
-// store.ts — Day's one durable file: loaded once, saved whole, read back the same after a restart. Imports lib/durable-file and memory.
 
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { decodeState, EMPTY_STATE, encodeState, STATE, type State } from "./memory"

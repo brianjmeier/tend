@@ -1,4 +1,3 @@
-// withdraw.ts — how Backlog answers `withdraw-ticket`: only the one station whose undo it carries (Day) asks, and only for a ticket the filed record says Backlog filed for that station; the ticket is removed from the source once, the spec conversation on it closed, and the answer names it. Asked again, it answers the same and removes nothing twice. Imports filed, lib/published-items, lib/request-pass.
 
 import type { StationRequest } from "tend"
 
@@ -7,7 +6,6 @@ import { decodeWithdrawTicket, type Withdrawn } from "./lib/published-items"
 import type { Answer } from "./lib/request-pass"
 
 export type WithdrawWorld = {
-  /** The one station whose undo a withdraw carries. */
   asker: string
   filed: FiledRecord
   remove: (key: string) => Promise<void>

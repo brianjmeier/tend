@@ -229,7 +229,6 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")
 })
 
-/* ————— archiving a Worker ————— */
 
 import { WorkspacePreservedError } from "./managed-workspaces"
 
@@ -245,7 +244,6 @@ const rosterOf = (initial: any[]) => {
 		},
 	}
 }
-/** Clones that each hold work of their own: the ordinary reclaim keeps them, a discard removes them. */
 const clonesOf = (slots: string[]) => {
 	const onDisk = new Set(slots)
 	const discarded: string[] = []
@@ -281,7 +279,6 @@ const standing = (entries: any[]) => {
 	})
 	const isOnBoard = (entry: { sessionId?: string; archived?: boolean }) => entry.sessionId !== undefined && entry.archived !== true
 	const ctx = { sessions: entries.filter(isOnBoard).map((entry) => glance(entry.sessionId)) as never[] }
-	/* The daemon's archive: it runs the owner's remove hook before it commits. */
 	const sessions = new Proxy({
 		archive: async (id: string) => { await delegation.remove(tend, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx) },
 		messages: async () => ({ messages: [], revision: 0 }),
@@ -342,8 +339,6 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	expect(spawned).toHaveLength(2)
 })
 
-/* The log regression over common rows: speech, notices, and failed tool markers
-   in order — notices included and redacted, never cut at the namer's line. */
 test("a Worker's log keeps speech, notices, and failed tool markers in order — notices included, redacted, and never cut at the namer's 400-char line", async () => {
 	let entries: any[] = [worker("a", "sess-a")]
 	const roster = {
@@ -382,7 +377,6 @@ test("a Worker's log keeps speech, notices, and failed tool markers in order —
 	expect(answer.items[2]!.text).not.toContain("sk-secret")
 })
 
-/* ————— one request is one worker, across a restart (WC-13) ————— */
 
 test("a delegate request replayed after the process dropped between admission and its answer answers with the slot that request already started: one slot, one session (WC-13)", async () => {
 	const { roster, read } = rosterOf([])
@@ -394,7 +388,6 @@ test("a delegate request replayed after the process dropped between admission an
 	const launches: Promise<unknown>[] = []
 	const tend = { sessions, manage: (work: () => { result: Promise<unknown> }) => { const launch = work().result; launches.push(launch); return launch } } as unknown as WorkerTend
 	let slots = 0
-	/* Each activation is a fresh controller over the same durable roster: nothing held in memory survives the drop. */
 	const activation = () => createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
@@ -413,7 +406,6 @@ test("a delegate request replayed after the process dropped between admission an
 	expect(read().map((entry) => [entry.slot, entry.requestId, entry.sessionId])).toEqual([[first.slot, "start-b-1-a", "sess-1"]])
 	expect(spawned).toHaveLength(1)
 
-	/* Another request is another worker. */
 	const other = await activation().enqueue(tend, ctx, { ...asked, requestId: "start-b-2-a" })
 	expect(other.slot).not.toBe(first.slot)
 })

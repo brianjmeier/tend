@@ -22,7 +22,6 @@ import {
   type CommandRunner,
 } from "./terminals"
 
-/** A runner that answers from a script and records every argv it saw. */
 const fakeRunner = (
   answer: (argv: readonly string[]) => Partial<CommandResult> | undefined = () =>
     undefined,
@@ -266,8 +265,6 @@ describe("zellij", () => {
     expect(argv).toContain("--create-background")
     expect(argv[argv.length - 1]).toBe(id)
     const layout = argv[argv.indexOf("--layout-string") + 1]
-    /* KDL persists only a private wrapper path: neither the credential nor
-       `/usr/bin/env KEY=value` enters argv/resurrection state. */
     expect(layout).not.toContain("/usr/bin/env")
     expect(layout).not.toContain("GH_PAGER")
     expect(layout).not.toContain(secret)
@@ -823,7 +820,6 @@ describe("tmux", () => {
   })
 })
 
-/* ————— the real thing, where a binary stands ————— */
 
 const tmuxPath = Bun.which("tmux")
 const tmuxPresent = tmuxPath !== null

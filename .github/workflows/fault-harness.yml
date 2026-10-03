@@ -1,7 +1,4 @@
 name: Fault harness
-# The reconnect and restart harness (CS-07): the smoke variant on every
-# pull request, the long variant by hand for PERF-04's soak. What each case
-# proves is in tooling/verification/fault-harness.md.
 on:
   pull_request:
   push:
@@ -26,9 +23,6 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      # The mock transport, the Unix-socket stand-in over a real daemon, and
-      # the named cases. The loopback OpenSSH variant skips itself here with
-      # its reason printed: GitHub's runner has no sshd answering.
       - run: bun test tooling/verification/fault-harness
   native:
     runs-on: ubuntu-24.04
@@ -44,11 +38,6 @@ jobs:
       - name: Prepare toolchain
         run: bash tooling/release/setup.sh linux-x64
       - run: bun install --frozen-lockfile
-      # tauri-build (build.rs) refuses to configure the crate unless every
-      # sidecar binary and resource named in tauri.conf.json, and the
-      # frontend's dist, exist on disk. Nothing here launches the shell, so
-      # the smallest files that satisfy it stand in for the real artifacts
-      # (`bun run build:sidecar` is a full Bun and mobile web build).
       - run: bun run prepare:native-placeholders
       - uses: actions/cache@v4
         with:
@@ -57,9 +46,6 @@ jobs:
             ~/.cargo/git
             .cache/cargo
           key: fault-harness-cargo-${{ runner.os }}-${{ hashFiles('native/tend-shell/Cargo.lock') }}
-      # The native line against its in-process mock door, and the loopback
-      # Bun home the interop tests already run. The target directory is the
-      # repository's (.cargo/config.toml), as the release workflow sets it.
       - run: cargo test --test fault_harness --test interop
         working-directory: native/tend-shell
         env:
@@ -67,7 +53,6 @@ jobs:
   soak:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.soak_minutes != '0'
     runs-on: ubuntu-24.04
-    # A hosted runner's ceiling; a longer soak runs on a self-hosted runner.
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -77,8 +62,6 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      # The long variant: the daemon, the master and the forward killed in
-      # turn, over and over, with the worst frame and clear times printed.
       - run: bun test tooling/verification/fault-harness/real-socket.test.ts
         env:
           TEND_FAULT_HARNESS_SOAK_MINUTES: ${{ github.event.inputs.soak_minutes }}

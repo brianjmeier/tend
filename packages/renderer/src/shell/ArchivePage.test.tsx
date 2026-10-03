@@ -1,8 +1,3 @@
-/**
- * The Archive page with a machine out of reach (h8, ledger 148): the rows
- * the daemon could list stand and restore; the machine it could not reach
- * is one banner row with Retry — never an empty page.
- */
 
 import "../../test-support/test-dom"
 

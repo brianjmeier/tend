@@ -1,17 +1,4 @@
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * The Workers station's five pairing actions (docs/pairing-on-workers.md),
- * driven the way the daemon drives them — through `actions.<name>.run` with
- * the testing kit's sessions and an explicit caller — over a real roster
- * under a temp state root and real temp clones. What is proven: the roster
- * is the one record of where a Worker's Files stand (isolated → its clone,
- * shared → the checkout, foreign → refused, unrostered → no workspace yet);
- * the user reads, lists and saves, and only the user; an agent cues only
- * its own session, and the cue and the files entries ride the draw; the
- * declared machine, not `'local'`, is the authority; completion is off with
- * the reason where nothing serves it. Every other Workers action is
- * untouched and still there.
- */
 
 import { testClock } from "../../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -49,19 +36,14 @@ const temp = (prefix: string): string => {
   garbage.push(path)
   return path
 }
-/** The instant every station in this suite reads as now. */
 const START = Date.parse("2026-10-02T12:00:00.000Z")
-/** The environment the station is handed: each test's own state root, never the machine's. */
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(() => { environment = { XDG_STATE_HOME: temp("tend-state-") } })
-/** No Worker in this suite reaches the network: a monitor's fetch is refused by name. */
 const noFetch = (async () => { throw new Error("The Workers suite makes no HTTP call.") }) as unknown as typeof fetch
 const io = () => ({ ...stationIoFixture().io, environment })
 
 const work = (): WorkflowProfile => createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
 
-/** The station over a private state root, the kit's sessions on its board,
- *  and the roster it reads — seeded the way delegation would have left it. */
 const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal") => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
   const stationIo = io()
@@ -70,7 +52,6 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
   const cards = new Map<string, WorkerCard>()
-  /* The daemon's mail — every body sent, in order. */
   const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }[] = []
   const transcriptReads: unknown[] = []
   const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }) => {
@@ -119,9 +100,6 @@ test("the five actions stand beside every Workers action that was there, with th
   }
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("station")
-  // DK-28: generic parentId does not hold a managed clone or bind cwd at
-  // process materialization. Keep the launcher closed until both invariants
-  // in the ticket are implemented and tested with a live fake terminal.
   expect(actions).not.toHaveProperty("openTerminal")
   expect(actions.claudeCode?.access).toBe("station")
   expect(actions.claudeCode?.description).toContain("usage-limit")
@@ -435,9 +413,7 @@ test("a fresh install's Workers draws: with the shipped settings (no login, no r
   expect(drawn).not.toHaveProperty("login")
   expect(drawn).not.toHaveProperty("defaultRepository")
   expect(drawn).toMatchObject({ workers: [], repositories: [], machine: "local" })
-  /* The daemon's own paint: it refuses an explicit undefined, and must not refuse this draw. */
   expect(toJsonPaint(drawn, "draw")).toEqual(JSON.parse(JSON.stringify(drawn)))
-  /* A configured login still rides the draw. */
   const configured = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" }), stationIoFixture().io), io())
   await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)).toMatchObject({ login: "brian", defaultRepository: "tend" })
@@ -464,13 +440,10 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
       { questionId: "why", answer: { kind: "text", text: "because" } },
     ] } },
   ])
-  /* `confirmed` names no verdict of a program's: refused, and nothing is sent. */
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })).rejects.toThrow("has no confirmed")
   expect(f.kit.get(f.isolated.id).responses).toHaveLength(5)
-  /* One shape per answer, and always one. */
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r6" })).rejects.toThrow("Answer with")
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r6", value: "a", text: "b" })).rejects.toThrow("Answer with")
-  /* A session not on the board is the daemon's refusal, not a swallowed one. */
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r7", answer: { kind: "choice", value: "a" } })).rejects.toThrow("not on the board")
 })
 
@@ -582,17 +555,13 @@ test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answe
   expect(f.station.actions?.ask?.access).toBe("all")
   const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, { kind: "agent", sessionId: f.isolated.id })) as { id: string; words: string }
   expect(asked.words).toContain("End your turn")
-  /* Drawn the moment it lands: the region carries the open ask. */
   const drawn = f.draws.at(-1)!
   expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
-  /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
   await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
   expect(f.mail).toMatchObject([{ id: f.isolated.id, body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
-  /* A second answer to the same ask is refused with the accepted one. */
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "No" } })).rejects.toThrow("already answered: Yes")
-  /* Workers delivers to no ticket: a builder asks the ticket through the backlog station. */
   await expect(f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "?" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("Workers delivers no ask to a ticket")
 })
 
@@ -603,7 +572,6 @@ nativeTest("rootFor answers from the roster: an isolated Worker's clone, a share
   expect(listed.entries.map((entry) => entry.name)).toEqual(["a.ts"])
   expect(((await f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))) as { text: string }).text).toBe("iso\n")
   expect(((await f.invoke("filesRead", f.file(f.shared.id, "worker:shr"))) as { text: string }).text).toBe("shr\n")
-  /* A Worker's root is its own: naming another's is refused. */
   await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:shr"))).rejects.toThrow("not this session’s")
   await expect(f.invoke("filesRead", f.file(f.foreign.id, "worker:frn"))).rejects.toThrow(FOREIGN_WORKSPACE)
   await expect(f.invoke("filesRead", f.file(f.unrostered.id, "worker:none"))).rejects.toThrow(NO_WORKSPACE)
@@ -618,7 +586,6 @@ nativeTest("a save lands at the expected revision and conflicts at a stale one; 
   const stale = await f.invoke("filesSave", { ...f.file(f.isolated.id, "worker:iso"), expectedRevision: source.revision, text: "again\n" })
   expect(stale).toMatchObject({ kind: "conflict", saved: { text: "edited\n" } })
   expect(readFileSync(join(f.clone, "a.ts"), "utf8")).toBe("edited\n")
-  /* No server where the profile says, or no tsserver in the clone: off, with the reason, never pretended. */
   await expect(f.invoke("filesComplete", { ...f.file(f.isolated.id, "worker:iso"), editorId: "e", version: 1, text: "edited\n", line: 1, column: 0 })).rejects.toThrow("completion is off")
 })
 
@@ -630,13 +597,11 @@ nativeTest("filesReveal is the Worker's own cue: the user is refused, an agent c
   const drawn = f.draws.at(-1)!
   expect(drawn.reveal?.[f.isolated.id]).toMatchObject({ root: "worker:iso", path: "a.ts", by: "agent", note: "start here" })
   expect(drawn.reveal?.[f.shared.id]).toBeUndefined()
-  /* The files entries: one per Worker with a root, none for the foreign or unrostered session. */
   expect(drawn.files?.[f.isolated.id]).toMatchObject({ root: "worker:iso", label: "tend · main", lsp: { kind: "off" } })
   expect(drawn.files?.[f.shared.id]).toMatchObject({ root: "worker:shr", label: `${f.checkout.slice(f.checkout.lastIndexOf("/") + 1)} · shared` })
   expect(drawn.files?.[f.foreign.id]).toBeUndefined()
   expect(drawn.files?.[f.unrostered.id]).toBeUndefined()
   expect(drawn.workers.map((worker) => worker.slot)).toEqual(["iso", "shr", "frn"])
-  /* A foreign Worker's agent and an unrostered one cannot cue; another Worker's root is not theirs. */
   await expect(f.invoke("filesReveal", { path: "a.ts" }, { kind: "agent", sessionId: f.foreign.id })).rejects.toThrow(FOREIGN_WORKSPACE)
   await expect(f.invoke("filesReveal", { path: "a.ts" }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow(NO_WORKSPACE)
   await expect(f.invoke("filesReveal", { root: "worker:shr", path: "a.ts" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("not this session’s")
@@ -645,14 +610,12 @@ nativeTest("filesReveal is the Worker's own cue: the user is refused, an agent c
 nativeTest("the authority is the canonical hosting machine: an SSH alias accepts its resolved sessions and refuses historical local sessions", async () => {
   const f = await fixture(work(), "brian@dev.internal", "local")
   expect(f.station.machine.transport).toBe("ssh")
-  /* Historical local sessions remain local even when the station now runs remotely. */
   await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this station’s machine (brian@dev.internal)")
   const resolved = await fixture(work(), "brian@dev.internal", "brian@dev.internal")
   expect(resolved.station.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
   expect(await resolved.invoke("filesRead", resolved.file(resolved.isolated.id, "worker:iso"))).toMatchObject({ text: "iso\n" })
 })
 
-/* ————— done: the Worker says its work is finished, and Brian decides what becomes of it ————— */
 
 nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it on the Worker", async () => {
   const f = await fixture()
@@ -666,7 +629,6 @@ nativeTest("a Worker says it is done: only its own session may say so, the roste
   expect(entry.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
   const drawn = f.draws.at(-1)!
   expect(drawn.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
-  /* Said again, the later word stands; with no PR, none is named. */
   await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
   expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
   expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
@@ -688,12 +650,10 @@ test("a background Worker is refused done: its word goes to its supervisor as ma
 
 test("a builder the Backlog asked for through Workers' requests is launched by the loop as this station's own — a frontline Worker of the Backlog's, wearing the ticket ref — and the request is answered with its slot", async () => {
   const f = await fixture()
-  /* The daemon's requests: the Backlog opens two, Workers' loop answers them. */
   const requests = requestTestKit({ stations: ["backlog", "workers"] })
   const ref = { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } }
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Build ticket THE-1: the thing.\nThe plan is the last spec comment.", refs: [ref], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } }, id: "start-the-1-a" })
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, id: "start-the-2-a" })
-  /* The launch itself is managed work the loop hands off; here it is never run, so no clone is made. */
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
   await f.station.loop!.run(tend, ctx())
@@ -708,9 +668,7 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
     role: "frontline", origin: { kind: "station", stationId: "backlog", goal: "Build ticket THE-1: the thing." }, supervisor: null,
     launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, refs: [ref] },
   })
-  /* A launch this profile cannot accept is refused with the reason, and the loop goes on. */
   expect(asked("start-the-2-a").outcome).toMatchObject({ state: "refused", refusal: "The repository is not managed here: nowhere." })
-  /* The next loop launches nothing twice. */
   await f.station.loop!.run(tend, ctx())
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(1)
 })
@@ -739,7 +697,6 @@ test("a delegate request Workers admitted but never answered — the process dro
   await requests.handle("day").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, id: "start-b-wire-a" })
   const tendWith = (verbs: ReturnType<RequestTestKit["handle"]>) => ({ draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: verbs }) as unknown as Tend<WorkerRegion, WorkerCard>
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
-  /* The Worker is admitted, then the daemon is gone before the answer lands: the request still waits. */
   const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }
   await f.station.loop!.run(tendWith(dropped), ctx())
   expect(requests.props("workers").requests.map((request) => request.id)).toEqual(["start-b-wire-a"])
@@ -757,12 +714,10 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   expect(f.station.actions?.babysit?.description).toContain("The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself.")
   expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready after its self-review, never you")
   await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
-  /* The handoff itself needs a PR GitHub answers for; what is proven here is the ref, which rides only once the request is accepted. */
   await expect(f.invoke("babysit", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
 
-/** A Worker's workflow with one node its sub-Worker stands in, and a daemon that moves and archives through the owner door — Workers reaches the stations it hosts, no other — running the hook before it commits. */
 const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
   await f.roster.mutate((entries) => ({
@@ -821,7 +776,6 @@ test("archiving a sub-Worker that stands in a workflow node archives it where it
   expect((await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
 })
 
-/* ————— message: retired; words between sessions are sessions.send ————— */
 
 test("message: the retired action refuses for one alpha, saying what replaced it, and sends nothing", async () => {
   const f = await fixture()
@@ -877,7 +831,6 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   const drawn = f.draws.at(-1)!
   expect(drawn.workers.some((worker) => worker.slot === answer.slot)).toBe(false)
   expect(drawn.drafts).toEqual([{ slot: answer.slot, workspace: { mode: "conversation" } }])
-  /* Asking again with the same draft id answers the same draft. */
   expect(await f.invoke("prestart", { requestId: "draft-1", workspace: { mode: "conversation" } })).toMatchObject({ slot: answer.slot })
 
   await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
@@ -1070,7 +1023,6 @@ test("a draft stepped away from rests and stands again when its screen is back; 
   expect(fresh.slot).not.toBe(slot)
 })
 
-/* ————— Day keeps Workers organized (rulings 9, 10 — 2026-09-30): folders are Workers' collaboration with Day, the destructive acts proposals Brian confirms ————— */
 
 test("the shelf's verbs keep the access they had before Day, with no granted twins; the tidy rows are the person's and delegable (everything the UI does, an agent can be granted)", async () => {
   const { station } = await fixture()

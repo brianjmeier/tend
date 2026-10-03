@@ -1,30 +1,11 @@
-/**
- * The rules of a request (§5, SDK-08), as pure transitions over a list.
- *
- * The daemon applies these inside its one writer's commit; the request test
- * kit (`tend/testing`) applies the very same functions to an array. There is
- * one statement of who may open, settle, forget and read, of every bound,
- * and of every refusal's words, so a userland test refuses exactly what the
- * daemon would.
- *
- * Each transition answers the next list, or `undefined` when nothing
- * changes; a refusal throws a speakable `Error`. Nothing here reads `kind`,
- * `input` or `result`: they are carried as JSON under a size bound.
- */
 
 import { decodeTendToolInput } from "./catalogue"
 import type { StationRequest, StationRequestOutcome, MessageAuthor, RequestListInput } from "./handle"
 import { sameJsonPaint, toJsonPaint } from "./json-paint"
 
-/** An input or a result is at most 16 KiB of JSON. */
 export const REQUEST_MAX_BODY_BYTES = 16 * 1024
-/** A station holds at most this many requests waiting for it. */
 export const REQUEST_MAX_PENDING_PER_RECEIVER = 256
-/** One sender holds at most this many of the requests waiting for one
- *  station — a quarter of its room, so one sender never fills it for the
- *  others. */
 export const REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER = 64
-/** A sender holds at most this many requests it has not forgotten. */
 export const REQUEST_MAX_STANDING_PER_SENDER = 256
 
 export const REQUEST_SETTLED_BY_RECEIVER_MESSAGE =
@@ -38,13 +19,9 @@ export const requestReceiverGoneRefusal = (to: string): string =>
 export const requestUnroutableMessage = (to: string): string =>
   `No station ${to} on this daemon; a request reaches only stations this daemon holds.`
 
-/** What a transition needs to know of the world at the commit. */
 export type RequestWorld = {
-  /** A station record stands for this id. */
   holdsStation(stationId: string): boolean
-  /** The station whose board a session stands on right now, if any. */
   holdingStationOf(sessionId: string): string | undefined
-  /** Nothing the author could answer as still stands. */
   senderGone(from: MessageAuthor): boolean
 }
 
@@ -68,7 +45,6 @@ const describeAuthor = (author: MessageAuthor): string =>
       ? `station ${author.stationId}`
       : "the person"
 
-/** Copy an opaque JSON value as the JSON it travels as, and bound it. */
 const carried = (value: unknown, what: string): unknown => {
   const copy = toJsonPaint(value, what)
   const bytes = encoder.encode(JSON.stringify(copy) ?? "null").length
@@ -78,9 +54,6 @@ const carried = (value: unknown, what: string): unknown => {
   return copy
 }
 
-// ---------------------------------------------------------------------------
-// Decoding a call: the catalogue's schema, then JSON and the size bound.
-// ---------------------------------------------------------------------------
 
 export type RequestOpenCall = { to: string; kind: string; id: string | undefined; input: unknown }
 export type RequestAnswer = { refusal: string } | { result: unknown }
@@ -120,17 +93,10 @@ export const decodeRequestList = (input: unknown): RequestListInput => {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The transitions.
-// ---------------------------------------------------------------------------
 
 const find = <T extends StationRequest>(requests: readonly T[], id: string): T | undefined =>
   requests.find((request) => request.id === id)
 
-/** Open `call` in `from`'s name under `id`. The same sender reopening the
- *  same id with the same receiver, kind and input changes nothing; any
- *  difference is refused, naming what stands, so a caller never mistakes a
- *  request it did not open for its own. */
 export const openRequest = <T extends StationRequest>(
   requests: readonly T[],
   call: RequestOpenCall & { id: string },
@@ -178,22 +144,17 @@ export const openRequest = <T extends StationRequest>(
   return [...requests, request]
 }
 
-/** Whether station code `stationId` opened this request. */
 export const openedByStation = (request: Pick<StationRequest, "from">, stationId: string): boolean =>
   request.from.kind === "station" && request.from.stationId === stationId
 
-/** Whether a request is addressed to `stationId` or was opened by it. */
 const touches = (request: StationRequest, stationId: string): boolean =>
   request.to === stationId || openedByStation(request, stationId)
 
-/** Who may answer a request: its receiver's own code, a session its
- *  receiver holds, or the person. */
 const mayAnswer = (by: MessageAuthor, request: StationRequest, world: RequestWorld): boolean =>
   by.kind === "user" ||
   (by.kind === "station" && by.stationId === request.to) ||
   (by.kind === "agent" && world.holdingStationOf(by.sessionId) === request.to)
 
-/** Answer a pending request once. The outcome names who answered it. */
 export const settleRequest = <T extends StationRequest>(
   requests: readonly T[],
   call: RequestSettleCall,
@@ -203,8 +164,6 @@ export const settleRequest = <T extends StationRequest>(
 ): T[] => {
   const { id, answer } = call
   const standing = find(requests, id) ?? fail(`No request "${id}" stands on this daemon.`)
-  /* A caller that read the request among one station's names it: an id
-     another station chose the same key for is never the one answered. */
   if (call.stationId !== undefined && !touches(standing, call.stationId)) {
     fail(`Request "${id}" is neither addressed to nor opened by ${call.stationId}.`)
   }
@@ -217,17 +176,11 @@ export const settleRequest = <T extends StationRequest>(
   const outcome: StationRequestOutcome = "refusal" in answer
     ? { state: "refused", refusal: answer.refusal, at, by }
     : { state: "settled", result: answer.result, at, by }
-  /* A sender that has gone will never collect the answer: the request
-     leaves in the same commit that answers it. */
   return world.senderGone(standing.from)
     ? requests.filter((request) => request.id !== id)
     : requests.map((request) => (request.id === id ? { ...request, outcome } : request))
 }
 
-/** Drop a request. Its sender forgets it once it is answered; the person
- *  forgets any request, pending or not — the hand that clears a request
- *  nobody will answer. Forgetting an id that stands nowhere changes
- *  nothing. */
 export const forgetRequest = <T extends StationRequest>(
   requests: readonly T[],
   id: string,
@@ -246,17 +199,12 @@ export const forgetRequest = <T extends StationRequest>(
   return requests.filter((request) => request.id !== id)
 }
 
-/** `ctx.requests`: what still waits for this station, oldest first. */
 export const pendingFor = <T extends StationRequest>(requests: readonly T[], stationId: string): T[] =>
   requests.filter((request) => request.to === stationId && request.outcome.state === "pending")
 
-/** `ctx.asked`: what this station opened, in any state, oldest first. */
 export const askedBy = <T extends StationRequest>(requests: readonly T[], stationId: string): T[] =>
   requests.filter((request) => openedByStation(request, stationId))
 
-/** The requests within the reader's reach, oldest first. The person reads
- *  every one; station code its own by default and any station by name; a
- *  session those of the station that holds it and the ones it opened. */
 export const readableRequests = <T extends StationRequest>(
   requests: readonly T[],
   input: RequestListInput,
@@ -281,16 +229,9 @@ export const readableRequests = <T extends StationRequest>(
     (input.id === undefined || request.id === input.id))
 }
 
-/** Keep the list honest as stations and sessions come and go: refuse what
- *  waits for a receiver that left; drop what a gone sender can no longer
- *  collect. A session that has gone takes every request it opened with it,
- *  pending ones included, so what it asked never holds a receiver's room for
- *  good; a station's pending requests wait for it, since a station comes back
- *  under its id. Undefined when there is nothing to do. */
 export const sweptRequests = <T extends StationRequest>(
   requests: readonly T[],
   world: RequestWorld,
-  /** Read only when a refusal is written. */
   at: () => string,
 ): T[] | undefined => {
   let changed = false

@@ -37,10 +37,8 @@ describe("the keyboard owns the selection until the mouse moves (CK-06)", () => 
     const view = render(<PaletteHarness ran={[]} />)
     const input = view.getByRole("combobox", { name: "Jump to" })
     const list = view.getByRole("listbox")
-    /* The mouse had moved over the list earlier; typing takes the selection back. */
     fireEvent.pointerMove(list, { clientX: 300, clientY: 200 })
     fireEvent.keyDown(input, { key: "r" })
-    /* The scroll-induced move on the row under the resting pointer. */
     fireEvent.pointerMove(document.getElementById("palette-filler-3")!, { clientX: 300, clientY: 200 })
     expect(selectedId()).toBe("palette-split-right")
 

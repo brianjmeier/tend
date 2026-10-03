@@ -1,4 +1,3 @@
-// focus.ts — whether a running block is in today's plan or has left its focus. Back-burner on a block whose worker Workers accepted stamps it `back-burner` with the instant it left focus; Bring back takes the stamp away, and a block with no stamp is planned. Each press is one entry in the edit history; the block, its worker and its span stay as they were. A back-burner block past one day stands on the closure list, in the order each left focus, kept in the store for the planner to word — the list is a rule, never a model's. Imports block, lib/decode, log, start, time, undo; types from memory. No Tend import; nothing here reaches node.
 
 import { titleOf, type Block } from "./block"
 import { cutByPlus, hasLength, type Span } from "./cutting"
@@ -10,9 +9,7 @@ import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { acted } from "./undo"
 
 export type FocusState = "planned" | "back-burner"
-/** Where a block stands against today's focus: `leftFocusAt` is the instant Back-burner was pressed. */
 export type FocusStamp = { block: string; focusState: FocusState; leftFocusAt: Instant }
-/** A back-burner block on the closure list: when it left focus, and when it was listed. */
 export type Closing = { block: string; leftFocusAt: Instant; listedAt: Instant }
 
 export const PLANNED: FocusStamp = { block: "", focusState: "planned", leftFocusAt: 0 }
@@ -63,7 +60,6 @@ const byLeavingFocus = (left: FocusStamp, right: FocusStamp): number => left.lef
 const isSameList = (left: readonly Closing[], right: readonly Closing[]): boolean =>
   left.length === right.length && left.every((entry, index) => entry.block === right[index]!.block && entry.listedAt === right[index]!.listedAt)
 
-/** The closure list as the rule stands it now: every back-burner block still in the day that left focus more than a day ago, each newly listed logged. The same state when nothing changed. */
 export const closedState = (state: State, now: Instant): State => {
   const inDay = new Set(state.blocks.map((block) => block.id))
   const listed = new Map(state.closure.map((entry) => [entry.block, entry]))

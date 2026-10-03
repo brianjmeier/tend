@@ -23,9 +23,6 @@ const COMPONENT_GAP = NODE_GAP * 2
 const MIN_W = 96
 const MIN_H = 44
 
-/** Two independent FNV-1a lanes keep pair keys compact enough for Board IDs.
- * The ordered pair and its occurrence, rather than source offset, identifies a
- * relation through unrelated insertions. */
 export function classRelationKey(from: string, to: string, occurrence: number): string {
   const pair = `${from.length}:${from}${to.length}:${to}`
   let a = 0x811c9dc5, b = 0x9e3779b9
@@ -47,8 +44,6 @@ const reserveOver = (taken: readonly string[]): ((id: string) => string) => {
   }
 }
 
-/** Members are records rather than prose: size each class for its longest
- * authored line, then let the board's own fit helper determine its height. */
 const sizeOf = (node: ClassGraph["nodes"][number]): { w: number; h: number } => {
   const w = Math.max(MIN_W, Math.ceil(boardTextWidth(node.text) + BOARD_BOX_TEXT_INSET_PX * 2))
   const fitted = fitBoxToText({ id: node.id, kind: "rect", x: 0, y: 0, w, h: MIN_H, text: node.text })
@@ -75,9 +70,6 @@ function diagram(graph: ClassGraph, prefix: string, origin: Point, reserve: (id:
     vertical: isVertical(graph.direction), reversed: graph.direction === "BT" || graph.direction === "RL",
     gaps: { rank: RANK_GAP, node: NODE_GAP, component: COMPONENT_GAP },
   })
-  // Geometry alone cannot distinguish BT from TB (or RL from LR) when a
-  // cycle's edge votes cancel or classes are disconnected. The direction is
-  // native shape identity, not a sidecar source snapshot.
   const direction = graph.direction === "TD" ? "TB" : graph.direction
   const nodeId = (id: string) => `${prefix}:class:${direction}:${id}`
   const boxes = new Map(graph.nodes.map(node => {
@@ -111,9 +103,6 @@ function diagram(graph: ClassGraph, prefix: string, origin: Point, reserve: (id:
   return { shapes: [...boxes.values(), ...arrows], extent: extentOf([...boxes.values()], bends) }
 }
 
-/** Native class diagram insertion, with a source-wide refusal before a patch
- * can be returned. The layout shares ranks, text fitting and collision search
- * with the flowchart converter; no application action is changed here. */
 export function mermaidClass(source: string, input: FlowchartInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point; unsaid: string[]
 } {

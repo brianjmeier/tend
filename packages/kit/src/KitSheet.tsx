@@ -1,9 +1,3 @@
-/**
- * Page 2 of the handoff canvas — the design-system sheet — rendered from
- * the kit itself, in the composition and order of gen_s2kit.py, so one
- * screenshot beside the artboard is the pixel check
- * (`visual.html?state=kit` / `state=kit-dark`, 1240×2560).
- */
 
 import { useEffect, useState, type ReactNode } from "react"
 
@@ -60,7 +54,6 @@ import { Segmented } from "./primitives"
 
 const W = 1240
 
-/** A revive refusal in the program's own words, long enough to wrap (UX-19). */
 const LONG_REFUSAL =
   'Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it; the conversation was not revived and its session is kept for the next try.'
 
@@ -93,10 +86,6 @@ function Line({
   )
 }
 
-/** The wait's whole life, on demand: press, and a 2.4 s wait runs — the
- *  leaf appears after the 300 ms delay, ends mid-gust, settles 900 ms
- *  from that pose and leaves. The word follows the truth, the leaf the
- *  phase — a browser can watch the join. */
 function WaitDemo() {
   const [busy, setBusy] = useState(false)
   const timers = useTimers()
@@ -528,9 +517,9 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           </Line>
           <Toast rest standsMs={null}>{LONG_REFUSAL}</Toast>
           <Line gap={24}>
-            {/* The phone's window to the pixel: a 390px content box (the
-                border sits outside it) with the pill centred in it, so the
-                cap leaves the 358px it leaves on the phone. */}
+            {
+
+}
             <div className="flex w-[390px] box-content justify-center rounded-card border border-line bg-paper px-0 py-4" data-phone-frame="">
               <Toast rest standsMs={null}>{LONG_REFUSAL}</Toast>
             </div>
@@ -631,8 +620,8 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             <SubagentCard name="deadline worker" state="needs" word="needs you" age="41m" chips={["Kimi K3", "xhigh"]} last="two scopes for THE-4335 — which one?" />
             <SubagentCard name="spike worker" state="returned" word="returned" age="3h" chips={["Kimi K3", "xhigh"]} last="the SIGTERM test went green · 2 files · report in the child" />
           </div>
-          {/* The deck the cards ride in: two columns at 800, one at 420,
-              and the fold that gives the screen back. */}
+          {
+}
           <div className="w-[800px]">
             <SubagentDeck count={3} states={DECK_STATES} open trailing={<span className="font-mono text-fact text-faint">Tending…</span>}>
               <SubagentCard name="rank worker" state="working" word="working" age="14m" chips={["Kimi K3", "xhigh"]} last="three of the five boxes depend on the supervisor" />

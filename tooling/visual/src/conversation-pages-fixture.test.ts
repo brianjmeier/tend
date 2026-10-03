@@ -28,8 +28,6 @@ test("the fixture carries a board-attached prompt head-first, in the author's ow
   expect(text.startsWith("I think we should list the tickets")).toBe(true)
   expect(text).not.toContain("Content deferred")
   expect(prompt.preview!.omitted!.bytes).toBeGreaterThan(0)
-  // Several boards ride it, so the trace summary is long enough to push a
-  // bubble out of its column when nothing bounds it.
   expect(text).toContain("board release checklist @2")
   const reference = recent.page.entries[at]!.content!
   const answer = await fixture.chat.transcript("synthetic-paged-session", { read: "content", contentId: reference.id, offset: 0 })

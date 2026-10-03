@@ -1,11 +1,3 @@
-/**
- * The line grammar a conversation widget is read with. An extension speaks
- * in terminal marks — a state glyph before a word, a clock before an event,
- * a first line that names the widget and counts it — and Tend prints each
- * in its own vocabulary. The grammar is glyph-deep only: no widget key,
- * extension or workflow is known here, and a line that fits nothing prints
- * as it came.
- */
 
 import type { DotState } from "./primitives"
 
@@ -28,8 +20,6 @@ export type WidgetReading = {
   readonly body: readonly string[]
 }
 
-/** The terminal marks and the dot each one is (h1: working pulses, settled
- *  is still, queued is the one hollow, needs you is amber, broken is red). */
 const DOT_OF_GLYPH: Readonly<Record<string, DotState>> = {
   "◉": "working",
   "●": "settled",
@@ -42,8 +32,6 @@ const DOT_OF_GLYPH: Readonly<Record<string, DotState>> = {
   "⚠": "needs",
 }
 
-/* Bounded before any backtracking pattern sees it: a line may legally be
-   64 KiB, and a heading is a short line by nature. */
 const HEADING_MAX_LENGTH = 512
 const HEADING = /^(.+?)\s*\((\d+)\s+([^()]+)\)$/u
 const STATE = /^([◉●○◯✓✔✗✘⚠])\s+(\S+)(?:\s+(.*))?$/u

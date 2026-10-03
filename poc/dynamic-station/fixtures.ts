@@ -1,9 +1,3 @@
-/**
- * Eight worlds, in the shapes the PRs station's own tests speak (its
- * `testing/world.ts` and `page.test.ts`), rewritten here as plain facts —
- * nothing in a fixture says where a row goes. What a person would expect
- * to see travels beside them, for the eval to score against.
- */
 
 import type { LifeState } from "../../packages/protocol/src/presentation"
 
@@ -34,8 +28,6 @@ export type PrFact = {
   readonly openThreads?: readonly { readonly by: string; readonly asks: string; readonly isResolved: boolean }[]
 }
 
-/** More than one answer is right where a person would allow more than one.
- *  A `verbs` list containing "none" allows a row that leads with nothing. */
 export type Expectation = {
   readonly plates: readonly PlateKind[]
   readonly states: readonly LifeState[]

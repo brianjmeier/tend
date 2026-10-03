@@ -3,7 +3,6 @@ import type { ManagedCommandRunner } from "./lib/managed-command";
 import { type MailboxLine, NOT_A_REQUEST, takeMailbox } from "./devbox-mailbox";
 import { createTunnelScript, type Tunnel, type TunnelScriptOptions } from "./tunnel-script";
 
-/** What one mailbox line became: the tunnel it asked for, or why it was refused. */
 export type TunnelOutcome = {
 	readonly request: string;
 	readonly result: "opened" | "closed" | "refused";
@@ -13,31 +12,23 @@ export type TunnelOutcome = {
 
 export type TunnelsDraw = {
 	tunnels: readonly Tunnel[];
-	/** The last mailbox outcomes, newest first, at most `OUTCOME_HISTORY`. */
 	outcomes: readonly TunnelOutcome[];
-	/** The mailbox poll's standing: `unreachable` until `retryAt`, when the loop tries again. */
 	remote: { readonly kind: "polling" } | { readonly kind: "unreachable"; readonly message: string; readonly retryAt: string };
 	checkedAt: string;
 	error?: string;
 };
 
 export type TunnelsControllerOptions = TunnelScriptOptions & {
-	/** The mailbox path on the devbox, relative to its HOME. */
 	readonly mailbox: string;
-	/** The instant, in epoch milliseconds; the station root binds the wall clock. */
 	readonly now: () => number;
 };
 
-/** After a failed poll the devbox is left alone this long: the IAP handshake
- *  is not free, and an expired gcloud login does not fix itself in a minute. */
 const MAILBOX_RETRY_MS = 10 * 60_000;
 const OUTCOME_HISTORY = 20;
 export const DEFAULT_REMOTE_HOST = "dev-example";
 
 const POLLING = { kind: "polling" } as const;
 
-/** The loop's keeper: serves the devbox mailbox through the tunnel script,
- *  remembers what each request became and how the last poll went. */
 export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	const script = createTunnelScript(options);
 	let outcomes: TunnelOutcome[] = [];
@@ -65,7 +56,6 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 		}
 	};
 
-	/** Serve every request the devbox mailed since the last poll. */
 	const serveMailbox = async (runner: ManagedCommandRunner): Promise<void> => {
 		const current = new Date(options.now());
 		if (isLeavingDevboxAlone(current)) return;
@@ -94,7 +84,6 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 		close: script.close,
 		list: script.list,
 		draw,
-		/** The loop: serve the mailbox, then draw what is up. */
 		reconcile: async (runner: ManagedCommandRunner): Promise<TunnelsDraw> => {
 			await serveMailbox(runner);
 			return draw(runner);

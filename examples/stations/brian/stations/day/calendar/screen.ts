@@ -1,4 +1,3 @@
-// Day's calendar words and timed bands, derived from its saved snapshot.
 
 import { allDayEventsOn, calendarFreshness, eligibleMeetings, occurrenceKeyOf } from "./occurrence"
 import type { CalendarMemory } from "./state"
@@ -16,7 +15,6 @@ export type MeetingBand = {
   calendarAgeMinutes: number | null
 }
 
-/** A countdown prompt carries its wait, ms, and what is left of it when drawn. */
 export type MeetingPromptDraw = { key: string; title: string; calendarStale: boolean } & (
   | { mode: "countdown"; ms: number; leftMs: number }
   | { mode: "manual" }
@@ -34,7 +32,6 @@ export const NO_CALENDAR_SCREEN: CalendarScreen = {
   selectedCalendarIds: [], allDay: [], meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
 }
 
-/** The header says whether a selected calendar is fresh, stale or unsynced. */
 export const calendarSourceOf = (calendar: CalendarMemory, screen: CalendarScreen): string[] => {
   if (calendar.selectedCalendarIds.length === 0) return []
   if (screen.freshness.syncedAt === null) return ["Calendar not synced"]
@@ -61,7 +58,6 @@ const promptOf = (calendar: CalendarMemory, now: Instant, stale: boolean): Meeti
   return { ...identity, mode: "countdown", ms: pending.expiresAt - pending.meetingStart, leftMs: Math.max(0, pending.expiresAt - now) }
 }
 
-/** Selected, accepted timed meetings on today's rail; skipped ones remain visible. */
 export const calendarScreenOf = (calendar: CalendarMemory, clock: PlanningClock, now: Instant): CalendarScreen => {
   const today = clock.dayOf(now)
   const day = clock.boundsOf(today)

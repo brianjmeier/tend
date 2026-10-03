@@ -1,5 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 05 branching from an earlier message: the person's second message offers "Fork from here"; the branch opens as its own conversation on the same program. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   await h.open("Branch tour")

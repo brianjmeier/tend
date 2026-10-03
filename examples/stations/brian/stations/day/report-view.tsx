@@ -70,7 +70,6 @@ function ChangeEditor({ change, onChange, onRemove, disabled }: {
 	)
 }
 
-/** Night's record (slice 8), listed by Day above the sweep's recap: what waits first, then what ran. */
 function LastNight({ lines }: { readonly lines: readonly string[] }) {
 	if (lines.length === 0) return null
 	return (

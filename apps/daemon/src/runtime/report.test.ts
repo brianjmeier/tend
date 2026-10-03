@@ -6,8 +6,6 @@ import { join } from "node:path"
 import { createDaemonLog, daemonLog } from "./daemon-log"
 import { report, reportFailure, reporterOf } from "./report"
 
-/* The process-wide log is bound to a private file for one test and handed
-   back to its stderr default afterwards, with the file removed. */
 const roots: string[] = []
 afterEach(async () => {
   daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))

@@ -1,14 +1,3 @@
-/**
- * The Backlog's page and desk, drawn from a world (`testing/world.ts`):
- * what Linear says, what Tend remembers, what Brian sees, what happened.
- * Four plates by status, one 40px line per ticket with the situation's
- * lead, sub-issues inside their root, the two rails, the chips readout;
- * sorting as a write — a drop into another plate is a status, a drop into
- * a band the priority, the ghost saying so; keys that file and step; the
- * Backlog's own ⌘K; the phone's two-line rows. The desk: the crumb, the
- * state word, the Next card per situation, the crew strip, the spec
- * conversation or the composer whose verb is Spec or Start.
- */
 
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
@@ -51,7 +40,6 @@ type Happened =
 	| { kind: "deskOpened"; station: string; desk: string; how?: string }
 	| { kind: "centerOpened"; title: string };
 
-/** A stage that remembers what the view asked of it, and the last ⌘K mode it opened. */
 const stageOf = (happened: Happened[], key: string | null = null) => {
 	let mode: CommandCenterMode | null = null;
 	const stage: RegionStage = {
@@ -69,7 +57,6 @@ function FakeConversation({ sessionId, head }: { readonly sessionId: string; rea
 	return <div data-conversation={sessionId}>{head}</div>;
 }
 
-/* One ticket per situation. */
 const tickets: WorldTicket[] = [
 	{ id: "THE-1", title: "Stream the board", status: "inProgress", priority: "medium", project: "Tend", updatedHoursAgo: 3, remembered: { specced: true, sessions: { spec: { id: "spec-1", state: "resting" } }, spec: { body: "## Spec\nStream it.", hoursAgo: 2 } } },
 	{ id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { id: "ask-2", from: "builder-2", question: "Keep the old name as an alias?", kind: "confirm" } } },
@@ -89,7 +76,6 @@ const tickets: WorldTicket[] = [
 ];
 const world: World = { now: NOW, switches: { speccing: "on", starting: "off" }, tickets };
 
-/** The shell's title slot, as StationPage lends it: the header's actions portal in. */
 const slotOf = () => {
 	const slot = document.createElement("span");
 	slot.setAttribute("data-title-slot", "");
@@ -295,8 +281,6 @@ describe("the Backlog page", () => {
 		expect(root.querySelector("[data-ticket='THE-12']")).toBeNull();
 		const chip = within(lineOf(view, "THE-10")).getByLabelText("Fold 1 inside");
 		expect(chip.textContent).toBe("1 inside");
-		/* What hides the chip under 640px lays nothing out itself — another station's plain
-		   `.inline-flex` in the same layer would beat the container-scoped hidden. */
 		expect(chip.className.split(" ")).toContain("inline-flex");
 		const hider = chip.closest('[class*="@max-[640px]/backlog:hidden"]') as HTMLElement;
 		expect(hider).not.toBe(chip);
@@ -352,7 +336,6 @@ describe("spec conversations", () => {
 	});
 });
 
-/* ————— sorting is a write ————— */
 
 const carry = (view: ReturnType<typeof render>, id: string, onto: string | null, plate: string) => {
 	const grip = within(lineOf(view, id)).getByLabelText(`Carry ${id}`);
@@ -393,7 +376,6 @@ describe("sorting is a write", () => {
 
 	test("between two bands the drop takes the upper one; a drop into the row's own band writes nothing, and the ghost says `stays Low`", () => {
 		const { view, happened } = mount(drawOf(world));
-		/* Now, bottom up: THE-10 (None) with its child THE-11, above them THE-13 (Low). A drop above the child lands in None; a drop above THE-10 sits under THE-13, in Low — THE-9's own band. */
 		carry(view, "THE-9", "THE-11", "now");
 		expect(view.container.querySelector("[data-carry-ghost]")?.textContent).toContain("Low → None · stays in Now");
 		fireEvent.pointerUp(window, {});
@@ -415,7 +397,6 @@ describe("sorting is a write", () => {
 	});
 });
 
-/* ————— keys ————— */
 
 describe("the keys", () => {
 	test("↑↓ rove the rows, ↵ opens, ⌘↵ opens beside, Esc leaves", () => {
@@ -481,7 +462,6 @@ describe("the keys", () => {
 	});
 });
 
-/* ————— the Backlog's own ⌘K ————— */
 
 describe("the Backlog's ⌘K", () => {
 	test("the Filters press opens the authored mode with the ruled sections, a Filters section per clause; a choice narrows its one clause and dispatches every clause as it stood", () => {
@@ -524,7 +504,6 @@ describe("the Backlog's ⌘K", () => {
 	});
 });
 
-/* ————— the phone ————— */
 
 describe("the phone", () => {
 	test("draws two-line rows — the title, then headline · age — with no lead and no grip; a tap opens", () => {
@@ -541,7 +520,6 @@ describe("the phone", () => {
 	});
 });
 
-/* ————— the desk ————— */
 
 const mountDesk = (staged: string, over: Partial<World> = {}, happened: Happened[] = []) => {
 	const { stage } = stageOf(happened);
@@ -617,7 +595,6 @@ describe("the ticket desk", () => {
 		const card = specced.view.container.querySelector("[data-next]") as HTMLElement;
 		expect(card.querySelector("[data-detail]")?.textContent).toBe("one screen, the ticket named the file");
 		expect(within(card).getByText("Start")).toBeDefined();
-		/* A state alone carries no detail line. */
 		expect(mountDesk("THE-1").view.container.querySelector("[data-next] [data-detail]")).toBeNull();
 	});
 

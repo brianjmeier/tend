@@ -49,11 +49,8 @@ const profileNamespace = (name: string): string => {
 	return validNamespace(name);
 };
 
-/** The catalog programs a station may name as the one its sessions start on. */
 export const WORKFLOW_PROGRAMS = Object.freeze(SHIPPED_AGENT_CATALOG.map((program) => program.id));
 
-/** This setup's pi: its model-discovery extension on a devbox, plus the
- *  tool extensions its composition explicitly supplied. */
 const configuredPi = (liveCatalog: LiteLLMCatalogCache | undefined, extensions: Readonly<Record<string, string>>): AgentProgram => {
 	const configured = pi({
 		...(liveCatalog === undefined ? {} : { args: ["--workflow-profile", "tend"] }),
@@ -62,14 +59,11 @@ const configuredPi = (liveCatalog: LiteLLMCatalogCache | undefined, extensions: 
 	return liveCatalog === undefined ? configured : { ...withPinnedModelDiscovery(configured), modelCatalog: liveCatalog.read };
 };
 
-/** Shared stations receive no Workers-only tools. */
 export const createWorkflowProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile => profileOf(settings, {}, io);
 
-/** Workers' composition alone opts into its Google Cloud sign-in tools. */
 export const createWorkersProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile =>
 	profileOf(settings, settings.gcloudAuth ? { "worker-gcloud-auth.ts": GCLOUD_AUTH_EXTENSION_SOURCE } : {}, io);
 
-/** The one installed workflow dependency bundle, built from the station's settings. */
 const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<string, string>>, io: StationIo): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
@@ -81,8 +75,6 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 	});
 	const programs = agentProgramsFor({ agent: configuredPi(liveCatalog, extensions) })
 		.map((program) => shell === undefined ? program : inShell(program, shell));
-	/* Named once, so a program the catalog does not have is refused when
-	   the station loads, not at its first spawn. */
 	const selected = settings.program === undefined || settings.program === "" ? "pi" : settings.program;
 	const agent = programs.find((program) => program.id === selected);
 	if (agent === undefined) throw new Error(`Workers runs on ${WORKFLOW_PROGRAMS.join(", ")}; "${selected}" is none of them.`);

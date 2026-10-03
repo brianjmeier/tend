@@ -1,4 +1,3 @@
-/** Repeat the ER parser's stored-board score and agent-image proof. */
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 

@@ -193,9 +193,6 @@ test("the inventory contains only safe public UTF-8 source paths", async () => {
   expect(bundle.files.some((file) => file.path === "guidance/guidance.test.ts")).toBe(true)
 })
 
-/** Real compiler, canonical public load and hosting; no live provider or session launch.
- * The initial-copy case mirrors manifest configuration substitution; native
- * publication itself is covered by the native initial_sources suite. */
 test.each(["prepared", "initial-copy"] as const)(
   "%s source loads through the public user service and creates a selected draft without changing prior copies",
   async (delivery) => {

@@ -59,29 +59,22 @@ describe("tab ids", () => {
     expect([HOME_TAB, ARCHIVE_TAB, SETTINGS_TAB]).toEqual(["p:home", "p:archive", "p:settings"])
   })
 
-  /* DK-09: one way in — a session's place is its own station's desk. */
   test("a session's place is its station's desk, keyed by the session", () => {
     expect(sessionDeskTab("workers", "w1")).toBe("d:workers/session:w1")
     expect(decodeTab(sessionDeskTab("workers", "w1"))).toEqual({ kind: "desk", stationId: "workers", key: "session:w1" })
     expect(sessionOfKey(sessionKey("w1"))).toBe("w1")
-    /* A key of the view's own is not a session, whatever it spells. */
     expect(sessionOfKey("3075")).toBeNull()
     expect(sessionOfKey("sessions:w1")).toBeNull()
   })
 
   test("a tab stands for a session as a desk, and as the session tab an older tree holds", () => {
     expect(sessionOfTab(sessionDeskTab("workers", "w1"))).toBe("w1")
-    /* Criterion: a pane tree saved before DK-09 still decodes and still
-       names its session — nothing migrates it. */
     expect(sessionOfTab("s:w1")).toBe("w1")
     expect(sessionOfTab("t:sh1")).toBe("sh1")
     expect(sessionOfTab("d:prs/3075")).toBeNull()
     expect(sessionOfTab("workers")).toBeNull()
   })
 
-  /* The mechanism the ticket deletes, pinned: a session tab is decoded and
-     closed, never made. A new caller here is a second destination coming
-     back, so it fails this test rather than a person's report. */
   test("nothing makes a session tab any more: `sessionTab` has no caller that opens one", () => {
     const root = join(import.meta.dir, "../../../..")
     const sources: string[] = []
@@ -100,7 +93,6 @@ describe("tab ids", () => {
       "packages/renderer/src/shell/tab-id.test.ts",
       "packages/renderer/src/shell/tab-id.ts",
     ])
-    /* The shell's one mention closes a tab an older tree still holds. */
     const shell = readFileSync(join(root, "packages/renderer/src/shell/Shell.tsx"), "utf8")
     expect([...shell.matchAll(/\bsessionTab\(/g)]).toHaveLength(2)
     expect(shell).toContain("open.has(sessionTab(session.id)) ? sessionTab(session.id) : null")
@@ -114,8 +106,6 @@ describe("tab ids", () => {
     expect(tabIsLive(sessionTab("sess-9"), live)).toBe(false)
     expect(tabIsLive(deskTab("workers", "k"), live)).toBe(true)
     expect(tabIsLive(deskTab("gone", "k"), live)).toBe(false)
-    /* A session's own desk leaves with the session (DK-13); a tree saved
-       with the bare id keeps the station rule. */
     expect(tabIsLive(sessionDeskTab("workers", "sess-1"), live)).toBe(true)
     expect(tabIsLive(sessionDeskTab("workers", "sess-9"), live)).toBe(false)
     expect(tabIsLive(deskTab("workers", "sess-9"), live)).toBe(true)

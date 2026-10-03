@@ -1,9 +1,7 @@
-// linear-filter.ts — the saved filter as Linear's filter object: `and: [team, or: [clause…]]`, each clause an `and` of the facets it names. Pure. Imports contract.
 
 import type { AssigneeChoice, Clause, CycleChoice, Filter, Status } from "./contract"
 
 export type LinearFilter = Record<string, unknown>
-/** The team's states as the filter needs them: which of them read as each status. */
 export type StateOfStatus = readonly { id: string; status: Status }[]
 
 const ASSIGNEE_CLAUSE: Readonly<Record<Exclude<AssigneeChoice, { id: string }>, LinearFilter[]>> = {
@@ -26,10 +24,8 @@ const cycleClause = (choice: CycleChoice): LinearFilter[] =>
 const statusClause = (statuses: readonly Status[], states: StateOfStatus): LinearFilter[] =>
   statuses.length === 0 ? [] : [{ state: { id: { in: states.filter((state) => statuses.includes(state.status)).map((state) => state.id) } } }]
 
-/** Projects are named, as the facets list them and the chips draw them. */
 const projectClause = (projects: readonly string[]): LinearFilter[] => (projects.length === 0 ? [] : [{ project: { name: { in: [...projects] } } }])
 
-/** The facets a clause names, each as Linear says it. */
 const facetsOf = (clause: Clause, states: StateOfStatus): LinearFilter[] => [
   ...assigneeClause(clause.assignee),
   ...cycleClause(clause.cycle),
@@ -39,7 +35,6 @@ const facetsOf = (clause: Clause, states: StateOfStatus): LinearFilter[] => [
 
 const isUnconstrained = (facets: LinearFilter[]): boolean => facets.length === 0
 
-/** The whole team narrowed by the filter: a clause naming nothing widens the union to the team, and no clause at all is the team. */
 export const filterOf = (filter: Filter, team: string, states: StateOfStatus): LinearFilter => {
   const teamClause: LinearFilter = { team: { key: { eq: team } } }
   const clauses = filter.clauses.map((clause) => facetsOf(clause, states))

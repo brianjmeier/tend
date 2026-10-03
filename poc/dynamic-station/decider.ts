@@ -1,8 +1,3 @@
-/**
- * The port. A station hands a brief and its facts to whoever decides the
- * render: a model over JSON, a rules baseline, or one day Jev answering
- * the same questions one at a time.
- */
 
 import type { Question } from "./questions"
 import type { Render } from "./render-schema"
@@ -73,7 +68,6 @@ const balanced = (raw: string): string | null => {
   return null
 }
 
-/** The JSON inside whatever a model wrote around it. */
 export const jsonOf = (raw: string): unknown => {
   const inFence = fenced.exec(raw)
   const candidates = [inFence ? inFence[1]! : null, balanced(inFence ? inFence[1]! : raw), raw.trim()]
@@ -88,7 +82,6 @@ export const jsonOf = (raw: string): unknown => {
   return null
 }
 
-/** No answer inside the contract, after every attempt the caller allowed. */
 export class Undecided extends Error {
   readonly attempts: readonly Attempt[]
   constructor(attempts: readonly Attempt[]) {

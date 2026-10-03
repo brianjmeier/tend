@@ -1,5 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 01 the composer's provider control for each program; 02 the provider menu's availability states; 03 the model and effort pickers. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   for (const [name, slug] of [["Pi chat", "pi"], ["Claude chat", "claude-code"], ["Codex chat", "codex"], ["OpenCode chat", "opencode"], ["Fake chat", "fake-agent"], ["Acme chat", "acme-agent"]]) {

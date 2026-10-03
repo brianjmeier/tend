@@ -1,4 +1,3 @@
-/** Inert destination with the same local terminal identity as the request fixture. */
 import { defineStation, local } from "tend"
 
 export default defineStation({

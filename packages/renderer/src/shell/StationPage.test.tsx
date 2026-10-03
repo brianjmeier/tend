@@ -1,10 +1,3 @@
-/**
- * The station page's header state slot (UX-09, TDA-01; D-17): the frame is
- * the station's runtime state, so it stands in the header — the word and
- * the machine, the daemon's sentence behind the word — with the verb that
- * really runs: Reload while a version waits, Retry otherwise, nothing while
- * the frame is in motion. Never a banner row, never a red heading (h8).
- */
 
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
@@ -82,8 +75,6 @@ describe("the station page's frame in the header state slot", () => {
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Reload" }))
     expect(retries).toBe(1)
-    /* No banner row under the header: the slot in the header is the one
-       alert on the page, the whole treatment (h8). */
     expect(view.getAllByRole("alert")).toEqual([slot()!])
     expect(view.getByText("the body")).toBeDefined()
   })
@@ -106,12 +97,10 @@ describe("the station page's frame in the header state slot", () => {
     })
 
     const press = view.getByRole("button", { name: "Fix with an agent" })
-    /* The same press Settings › Stations carries: the sparkles glyph beside the word. */
     expect(press.querySelector("svg.lucide-sparkles")).not.toBeNull()
     expect(view.getByRole("button", { name: "Retry" }).querySelector("svg")).toBeNull()
     fireEvent.click(press)
     expect(fixes).toEqual([1])
-    /* The sentence stays the daemon's own detail, never doubled. */
     expect(sentenceOf()).toBe("The build did not finish.")
   })
 
@@ -145,9 +134,6 @@ describe("the station page's frame in the header state slot", () => {
     expect(slot()).toBeNull()
   })
 
-  /* UX-09-3: the reload the person pressed lands — the frame clears and
-     the slot with it, the press under their hand included. The focus is
-     handed to the page's title, never dropped to the body. */
   test("a frame that clears under the person's hand hands the focus to the page's title", () => {
     const failed = {
       frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
@@ -209,9 +195,6 @@ describe("the station ⋯'s History (WC-08)", () => {
     expect(document.querySelector("[data-station-change-detail]")).toBeNull()
   })
 
-  /* UX-20's general case: on the phone the ⋯ is a sheet portaled to the
-     body, past the page's menuRef — a finger on one of its rows must not
-     read as a press outside the menu (use-dismiss), so the row runs. */
   test("on the phone, a tap on the ⋯ sheet's History row opens the history instead of dismissing the sheet", async () => {
     setScreenWidth(390)
     try {
@@ -274,7 +257,6 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(rows[0]!.textContent).toContain("14m")
     expect(rows[0]!.querySelector("[data-request-full='input']")?.hasAttribute("open")).toBe(false)
     expect(rows[1]!.textContent).toContain("from you")
-    /* Nothing is decoded; the one verb on a row is the person's Refuse. */
     expect([...document.querySelector("[data-request-list]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Refuse", "Refuse"])
     expect(document.body.textContent!.toLowerCase()).not.toContain("inbox")
     fireEvent.click(count)
@@ -303,7 +285,6 @@ describe("the requests a station holds (SDK-08)", () => {
     await view.findByText("from you")
     expect(reads).toBe(1)
 
-    /* One is answered: the count moves, and the rows follow it. */
     answer = [requests[0]!]
     view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
     expect(document.querySelectorAll("[data-request-list] [data-request]")).toHaveLength(2)
@@ -313,7 +294,6 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(await view.findByText("from Backlog")).toBeTruthy()
     expect(view.queryByText("from you")).toBeNull()
 
-    /* A snapshot that moves nothing here reads nothing. */
     view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8, title: "Renamed" }))
     expect(reads).toBe(2)
   })
@@ -353,14 +333,12 @@ describe("the requests a station holds (SDK-08)", () => {
     const field = view.getByRole("textbox", { name: "Why not, in one line" })
     fireEvent.input(field, { target: { value: "PRs is not taking hand-offs today." } })
     fireEvent.keyDown(field, { key: "Enter" })
-    /* The settle names the station whose rows these are: it goes where the station is held. */
     expect(refusals).toEqual([["prs", "req-1", "PRs is not taking hand-offs today."]])
     await view.findByText("refused by you")
     const row = document.querySelector('[data-request="req-1"]')!
     expect(row.getAttribute("data-request-state")).toBe("refused")
     expect(row.textContent).toContain("PRs is not taking hand-offs today.")
     expect(row.querySelectorAll("button")).toHaveLength(0)
-    /* The other pending row still offers its Refuse; the list stayed open. */
     expect(view.getByRole("button", { name: "Refuse x-unheard-of from you" })).toBeDefined()
   })
 
@@ -417,7 +395,6 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(document.activeElement).toBe(refuse)
     fireEvent.keyDown(refuse, { key: "Escape" })
     expect(document.querySelector("[data-request-list]")).toBeNull()
-    /* The list leaves with focus inside it: focus goes back to the count that opened it, never to the page's top. */
     expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
   })
 

@@ -1,4 +1,3 @@
-// held.tsx — the call on a PR's desk where work needs Brian: the rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one waits with Undo, a hairline shrinking over the wait, before it runs), the worker's reason — and the review Post would say. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo.
 
 import { useState } from "react";
 import { Chip, controlKey, type Controls, OptionCard, Press, StateWord, TimeLeft } from "tend/kit";
@@ -14,7 +13,6 @@ const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red" } as const;
 const LETTERS = ["A", "B", "C", "D"] as const;
 const keyOf = (row: Row, choice: Choice): string => controlKey(`held-${choice.id}`, String(row.number));
 
-/** The verdict, the head, the body and the findings of a review — what Post would say. */
 export function ReviewBody({ draft, title }: { readonly draft: Review; readonly title: string }) {
 	return (
 		<>
@@ -38,7 +36,6 @@ export function ReviewBody({ draft, title }: { readonly draft: Review; readonly 
 	);
 }
 
-/** The words that answer a question no choice fits, and resume the worker. */
 function AnswerField({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
 	const [answer, setAnswer] = useState("");
 	const key = `answer:${row.number}`;
@@ -62,7 +59,6 @@ function AnswerField({ row, controls }: { readonly row: Row; readonly controls: 
 	);
 }
 
-/** The rail: the eyebrow, the question, what answering needs, the way to the board's section on it, the choices — one click each, the hard-to-reverse ones held with Undo while a hairline shrinks — then what Post would say, or the field for an answer in words. */
 export function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls; readonly seeOnBoard: (() => void) | null }) {
 	const { counting, start, undo } = useUndoable();
 	const choose = (choice: Choice) => {

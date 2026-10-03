@@ -60,11 +60,8 @@ const temporary = temporaryDirectories()
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
-/** The deterministic pi as an executable, run by `pi()` itself. */
 const FAKE_PI_BIN = new URL("../../../../tests/acceptance/agents/fake-pi", import.meta.url).pathname
 
-/** fake-pi under pi's transport: the deterministic pi, spoken to exactly as
- *  the real one is. */
 const piProgram = (id: string, ...extra: string[]): AgentProgramSpawn => ({
   id,
   transport: piTransport(),
@@ -84,7 +81,7 @@ const handDrivenPiChild = () => {
   let finish = (): void => {}
   const stdout = new ReadableStream<Uint8Array>({ start(controller) {
     emit = (bytes) => { controller.enqueue(bytes) }
-    finish = () => { try { controller.close() } catch { /* already closed */ } }
+    finish = () => { try { controller.close() } catch {  } }
   } })
   const stderr = new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
   const exit = Promise.withResolvers<number>()
@@ -115,9 +112,6 @@ const handDrivenPiChild = () => {
   }
 }
 
-/** A pi child a test drives frame by frame. It answers every command at once
- *  except the `get_state` proof read behind a `respond`, which it holds until
- *  `release`/`refuse` — so the acknowledgement seam can be observed. */
 const controlledPiChild = () => {
   const encoder = new TextEncoder()
   let emit = (_bytes: Uint8Array): void => {}
@@ -159,10 +153,6 @@ const controlledPiChild = () => {
   }
 }
 
-/** An executable that is present on every machine these tests run on: a
- *  program whose child the test hands in through the injected spawn still
- *  names one, because a spawn refuses a program that is not installed (C2).
- *  The injected spawn never runs it. */
 const PRESENT = process.execPath
 
 const controlledProgram = (id: string): AgentProgramSpawn => ({
@@ -171,8 +161,6 @@ const controlledProgram = (id: string): AgentProgramSpawn => ({
   command: () => ({ executable: PRESENT, args: [] }),
 })
 
-/** pi, but a `respond` is accepted the moment it is encoded: the completion
- *  is then a microtask the test can order against a restart. */
 const immediateAckProgram = (id: string): AgentProgramSpawn => {
   const pi = piTransport()
   const transport: ConversationTransport = {
@@ -199,7 +187,6 @@ test("widget refusal diagnostics are fixed, bounded and throttled per conversati
   expect(lines.join(" ")).not.toContain("widget-secret")
 })
 
-/** A pi whose compaction finishes only once the test writes `release`. */
 const heldCompactProgram = (release: string): AgentProgramSpawn =>
   piProgram("fake-pi-held-compact", "--compact-release", release)
 describe("answerOf resolves the program's own options", () => {
@@ -209,7 +196,6 @@ describe("answerOf resolves the program's own options", () => {
   test("a choice names exactly one option's value; a duplicate label over distinct values is no ambiguity", () => {
     const duplicateLabels = ask({ options: [{ value: "a", label: "Same" }, { value: "b", label: "Same" }] })
     expect(answerOf(duplicateLabels, { kind: "choice", value: "b" })).toEqual({ kind: "choice", value: "b" })
-    /* A label is what the program printed, never what it answers to. */
     expect(() => answerOf(duplicateLabels, { kind: "choice", value: "Same" })).toThrow(/takes one of its options/)
   })
 
@@ -242,16 +228,12 @@ describe("answerOf resolves the program's own options", () => {
   test("a select that takes several takes choices alone, each an exact option once", () => {
     const multiple = ask({ kind: "select", multiple: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] })
     expect(answerOf(multiple, { kind: "choices", values: ["b", "a"] })).toEqual({ kind: "choices", values: ["b", "a"] })
-    /* A single choice is never silently a one-value multi. */
     expect(() => answerOf(multiple, { kind: "choice", value: "a" })).toThrow(/takes one or more of its options/)
-    /* An unknown value, a repeated value, or an empty list refuses. */
     expect(() => answerOf(multiple, { kind: "choices", values: ["a", "zzz"] })).toThrow(/takes one of its options/)
     expect(() => answerOf(multiple, { kind: "choices", values: ["a", "a"] })).toThrow(/names the option "a" twice/)
     expect(() => answerOf(multiple, { kind: "choices", values: [] })).toThrow(/takes one or more of its options/)
-    /* A select that takes several still lets its words through where it takes them. */
     const freeformMultiple = ask({ kind: "select", multiple: true, allowFreeform: true, options: [{ value: "a", label: "A" }] })
     expect(answerOf(freeformMultiple, { kind: "text", text: "my own" })).toEqual({ kind: "text", text: "my own" })
-    /* A select that takes one refuses choices. */
     expect(() => answerOf(ask({ kind: "select", options: [{ value: "a", label: "A" }] }), { kind: "choices", values: ["a"] })).toThrow(/takes one of its options/)
   })
 
@@ -262,7 +244,6 @@ describe("answerOf resolves the program's own options", () => {
       { id: "why", kind: "text" },
       { id: "code", kind: "secret" },
     ] }
-    /* The same labels, different values: only the value answers. */
     expect(answerOf(group, { kind: "answers", answers: [
       { questionId: "code", answer: { kind: "text", text: "s3cret" } },
       { questionId: "why", answer: { kind: "text", text: "because" } },
@@ -274,14 +255,12 @@ describe("answerOf resolves the program's own options", () => {
       { questionId: "why", answer: { kind: "text", text: "because" } },
       { questionId: "code", answer: { kind: "text", text: "s3cret" } },
     ] })
-    /* A label is not a value. */
     expect(() => answerOf(group, { kind: "answers", answers: [
       { questionId: "scope", answer: { kind: "choice", value: "Scope" } },
       { questionId: "lanes", answer: { kind: "choices", values: ["a"] } },
       { questionId: "why", answer: { kind: "text", text: "because" } },
       { questionId: "code", answer: { kind: "text", text: "s3cret" } },
     ] })).toThrow(/question "scope" takes one of its options/)
-    /* Missing, extra, duplicate and partial answers refuse before any send. */
     const complete = [
       { questionId: "scope", answer: { kind: "choice" as const, value: "shared" } },
       { questionId: "lanes", answer: { kind: "choices" as const, values: ["a"] } },
@@ -291,16 +270,12 @@ describe("answerOf resolves the program's own options", () => {
     expect(() => answerOf(group, { kind: "answers", answers: complete.slice(0, 3) })).toThrow(/asks 4 questions; answer each one/)
     expect(() => answerOf(group, { kind: "answers", answers: [...complete, { questionId: "extra", answer: { kind: "text", text: "x" } }] })).toThrow(/asks no question "extra"/)
     expect(() => answerOf(group, { kind: "answers", answers: [...complete, complete[0]!] })).toThrow(/answers the question "scope" more than once/)
-    /* A multiple question's values are each validated, and a single question refuses choices. */
     expect(() => answerOf(group, { kind: "answers", answers: complete.map((entry) => entry.questionId === "lanes" ? { questionId: "lanes", answer: { kind: "choices", values: ["a", "zzz"] } } : entry) })).toThrow(/question "lanes" takes one of its options/)
     expect(() => answerOf(group, { kind: "answers", answers: complete.map((entry) => entry.questionId === "scope" ? { questionId: "scope", answer: { kind: "choices", values: ["shared"] } } : entry) })).toThrow(/question "scope" takes one of its options/)
     expect(() => answerOf(group, { kind: "answers", answers: complete.map((entry) => entry.questionId === "why" ? { questionId: "why", answer: { kind: "choice", value: "because" } } : entry) })).toThrow(/question "why" takes one of its options/)
-    /* The group is cancelled whole — a leaf is never a cancel, and the
-       single-ask shapes are refused for a group. */
     expect(answerOf(group, { kind: "cancelled" })).toEqual({ kind: "cancelled" })
     expect(() => answerOf(group, { kind: "choice", value: "shared" })).toThrow(/asks its questions; answer each one/)
     expect(() => answerOf(group, { kind: "text", text: "words" })).toThrow(/asks its questions; answer each one/)
-    /* And a group answer is refused for a single ask. */
     expect(() => answerOf(ask({ kind: "select", options: [{ value: "a", label: "A" }] }), { kind: "answers", answers: [] })).toThrow(/asks one question; answer it alone/)
   })
 })
@@ -316,8 +291,6 @@ const fixtureDirectory = (prefix: string) => {
 
 const worlds: { host: ConversationHost; writer: StateWriter; runtime: DaemonRuntime }[] = []
 
-/** The host's own writes, redirected while a test sets one: the host holds
- *  this writer, the test keeps the real one for its own reads and writes. */
 type WriterFaults = {
   write?: StateWriter["write"]
   writeIfChanged?: StateWriter["writeIfChanged"]
@@ -338,17 +311,11 @@ const world = async (fileOptions: {
   temporaryLeaseMs?: number
   spawnProcess?: Parameters<typeof createConversationHost>[0]["spawnProcess"]
   replayBudget?: Parameters<typeof createConversationHost>[0]["replayBudget"]
-  /** The internal seam the live on-disk transcript read runs on. */
   transcriptFileOps?: Parameters<typeof createConversationHost>[0]["transcriptFileOps"]
-  /** Place a private program-adapter bin directory, so the PATH policy runs. */
   adapterBin?: boolean
-  /** The daemon's inherited PATH, when a test must pin it above the ambient. */
   inheritedPath?: string
-  /** Where the host reports a failure with no caller left. */
   report?: Report
-  /** The daemon's working directory, as the host reads it at each launch. */
   cwd?: () => string
-  /** The agent policy a usage limit is handed to. */
   policy?: ConversationPolicy
 } = {}): Promise<{
   host: ConversationHost
@@ -357,8 +324,6 @@ const world = async (fileOptions: {
   owner: DaemonScope
   directory: string
   files: MachineFileStore
-  /** A write the host makes goes here instead, while set: a test fails or
-   *  interleaves the host's own commits without touching the real writer. */
   faults: WriterFaults
 }> => {
   const directory = fixtureDirectory("tend-conversation-")
@@ -409,10 +374,8 @@ const world = async (fileOptions: {
   return { host, writer, runtime, owner, directory, files, faults }
 }
 
-/** The boot every host in this suite runs under. */
 const HOST_BOOT = 1_000_000
 
-/** Reopen the same state directory as a fresh daemon would. */
 const rebootedWorld = async (
   directory: string,
   report?: Report,
@@ -451,21 +414,12 @@ const runOf = (writer: StateWriter, id: string) => {
   return record.run
 }
 
-/** The rows a record's handoff carried, read back from its state directory
- *  as text — the state document keeps only the file's pins. */
 const carriedText = async (writer: StateWriter, id: string): Promise<string> => {
   const run = runOf(writer, id)
   if (run.handoff === undefined || run.stateDir === undefined) return ""
   return JSON.stringify(await readHandoffRows(run.stateDir, run.handoff.prefix))
 }
 
-/** One turn, watched on the host from before it starts. It resolves once
- *  the settle's own reconcile has replaced the transcript — the first
- *  snapshot after `settled` whose items are not the ones the stream last
- *  showed (no progress or facts fold replaces them without a progress
- *  line of its own) — the lane still stands at exactly that revision, and
- *  the durable summary carries it. The summary alone lags the lane, and
- *  that reconcile rewrites it once more after the turn settles. */
 const settledTurn = async (host: ConversationHost, writer: StateWriter, id: string, act: () => Promise<unknown>, expected: string): Promise<void> => {
   let isSettled = false
   let seenItems = host.transcript(id)?.items
@@ -490,24 +444,17 @@ const settledTurn = async (host: ConversationHost, writer: StateWriter, id: stri
   } finally { unsubscribe() }
 }
 
-/** A promptless spawn, then its first word as a watched turn: a spawn's
- *  own first prompt can settle before a watch could stand. */
 const spawnSettled = async (host: ConversationHost, writer: StateWriter, input: Omit<Parameters<ConversationHost["spawnInto"]>[1], "prompt">, prompt: string): Promise<{ id: string }> => {
   const { id } = await host.spawnInto("workers", input)
   await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: prompt }), `You said: ${prompt}`)
   return { id }
 }
 
-/** Tend's own system notes on a transcript, in order. */
 const notesOf = (rows: readonly ConversationRow[] | undefined): string[] =>
   (rows ?? []).flatMap(row => row.item.role === "note" ? row.item.parts.flatMap(part => part.kind === "note" && part.note === "system" ? [part.text] : []) : [])
 
-/** The first message a fake program was handed: its own file's first line. */
 const handedOf = (stateDir: string): string => readFileSync(fakeSessionFileOf(stateDir), "utf8").trim().split("\n")[0]!
 
-/** A fake agent's own file, written the way the program writes it:
- *  `count` alternating user and agent lines of `size` characters, and an
- *  image on the first user line of every `imageEvery` pairs. */
 const seedFakeHistory = (stateDir: string, count: number, size: number, imageEvery = 0): void => {
   const lines = Array.from({ length: count }, (_, index) => JSON.stringify({ n: index + 1, who: index % 2 === 0 ? "user" : "agent", parts: [
     { kind: "text", text: `${index % 2 === 0 ? "asked" : "answered"} ${String(index).padStart(5, "0")} ${"x".repeat(size)}` },
@@ -516,18 +463,15 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
   writeFileSync(fakeSessionFileOf(stateDir), `${lines.join("\n")}\n`)
 }
 
-/** The transcript as text — the program's own objects ride each row. */
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
 
 const rows = (host: ConversationHost, id: string): number => host.transcript(id)?.items.length ?? 0
 
-/** pi's session file for a record: its state directory's, or the forked one its resume names. */
 const sessionFileOf = (writer: StateWriter, id: string): string => {
   const run = runOf(writer, id)
   return piSessionFileOf(run.stateDir!, run.resume)
 }
 
-/** A legacy record's raw launch, for the tests that still assert on its argv. */
 const rawLaunchOf = (writer: StateWriter, id: string) => {
   const launch = recordOf(writer, id)!.launch
   if (!("executable" in launch)) throw new Error("expected a raw launch record")
@@ -683,13 +627,11 @@ describe("the conversation host", () => {
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     await host.prompt(id, { recall: null, message: "queued answer", mode: "followUp" })
     expect(said(host, id)).not.toContain("You said: queued answer")
-    /* The queue is snapshot state, in the program's own mode. */
     expect(host.transcript(id)?.queue).toEqual([{ mode: "followUp", message: "queued answer" }])
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     await until(() => said(host, id).includes("You said: queued answer") ? true : undefined, "queued execution")
     await host.prompt(id, { recall: null, message: "idle follow-up", mode: "followUp" })
     await until(() => said(host, id).includes("You said: idle follow-up") ? true : undefined, "idle execution")
-    /* A mode the program never declared is refused before a byte is written. */
     await expect(host.prompt(id, { recall: null, message: "how?", mode: "sideways" })).rejects.toThrow(/no delivery mode "sideways"/)
   })
 
@@ -780,7 +722,6 @@ describe("the conversation host", () => {
     expect(await Bun.file(active).exists()).toBe(false)
   })
 
-  /* CS-08: a conversation's processes are one group the daemon can end. */
   test("a spawned conversation notes its process group beside its launch files; rest ends the group and forgets the note", async () => {
     const { host, directory } = await world()
     const conversations = join(directory, "conversations")
@@ -800,8 +741,6 @@ describe("the conversation host", () => {
     const { directory } = await world()
     const conversations = join(directory, "conversations")
     mkdirSync(conversations, { recursive: true })
-    /* What the previous daemon left: a detached leader with a backgrounded
-       loop, and the note it wrote for it before dying. */
     const group = await spawnDetachedGroup()
     detachedGroups.push(group)
     await processGroupLedger(conversations, "sess-dead-daemon", HOST_BOOT).record(group.leader)
@@ -875,9 +814,6 @@ describe("the conversation host", () => {
     })
     expect(supplied).toBeString()
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
-    /* Only the author's explicit session override is durable; the program's
-       derived environment — here a prepared-file path — never lands on the
-       record. */
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "spawn" } })
     expect(JSON.stringify(recordOf(writer, id))).not.toContain("PROGRAM_SOURCE")
     sources["instructions.md"] = "later station edit"
@@ -886,9 +822,6 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const restarted = await rebootedWorld(directory)
     await restarted.host.bootReconcile()
-    /* A fresh daemon revives with the program at hand — the session host
-       hands it over from the station — and the launch is derived again
-       from the pinned files, never from the edited source. */
     await restarted.host.revive(id, { program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
       ({ ...fakeProgram.command({ stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
@@ -997,13 +930,9 @@ describe("the conversation host", () => {
     expect(record?.terminal).toBe("fake-pi")
     expect(record?.terminalSessionId).toBeNull()
     if (record?.run?.kind !== "conversation") throw new Error("unreachable")
-    /* A private directory per conversation; the program keeps its file inside. */
     expect(record.run.stateDir).toBe(join(directory, "conversations", id))
     expect(record.run).not.toHaveProperty("sessionFile")
-    /* The new shape records only the program id and the author's explicit
-       overrides — no derived executable, argv or environment. */
     expect(record.launch).toEqual({ kind: "configured-agent", skills: {} })
-    /* The credential is in the record and never in the launch. */
     expect(JSON.stringify(record.launch)).not.toContain(record.token)
 
     await until(
@@ -1017,10 +946,6 @@ describe("the conversation host", () => {
     )
     expect(said(host, id)).toContain("You said: hello there")
     expect(await Bun.file(join(record.run.stateDir!, "session.jsonl")).exists()).toBe(true)
-    /* The program's description stands: its reserved settings dress the
-       glance — and the context reading is the one taken AFTER the turn (three
-       entries on file: the declared prompt, the words, the answer), not the
-       spawn probe's zero. */
     expect(summarizeConversation(host.transcript(id)!)).toMatchObject({ model: "Fake Pi", thinkingLevel: "high", contextPercent: 3 })
   })
 
@@ -1081,16 +1006,10 @@ describe("the conversation host", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const run = runOf(rebooted.writer, id)
-    /* No station declares the program and this daemon has seen none: the
-       read is empty, not a failure (design §9.19). */
     expect(await rebooted.host.readRestingTranscript(run, undefined)).toEqual([])
-    /* With the program at hand the read is shaped by its transport; once a
-       spawn has taught the daemon the program's transport, a read without
-       the program at hand is shaped through it. */
     expect(JSON.stringify(await rebooted.host.readRestingTranscript(run, piTransport()))).toContain("You said: remember me")
     await rebooted.host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
     expect(JSON.stringify(await rebooted.host.readRestingTranscript(run, undefined))).toContain("You said: remember me")
-    /* A program id this daemon has never seen still reads empty. */
     expect(await rebooted.host.readRestingTranscript({ ...run, program: "never-seen" }, undefined)).toEqual([])
   })
 
@@ -1227,8 +1146,6 @@ describe("the conversation host", () => {
     expect(await fileOf(spawned.root, "day-assistant")).toBe(assistant)
     expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
     await host.rest(id)
-    /* The program's skills were pinned at spawn: a later edit of the
-       program reaches the next conversation, not this one. */
     await host.revive(id, { program: watching({ ...first, skills: { "first-own": skill("first-own", "Edited since.") } }) })
     expect(handed.at(-1)).toEqual({ program: fakeProgram.id, skills: spawned })
     expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
@@ -1548,8 +1465,6 @@ describe("the conversation host", () => {
     expect(forked.text).toBe("second attempt")
     expect(forked.id).toBeTruthy()
     expect(forked.id).not.toBe(id)
-    /* The source record and its live transcript are unchanged, and no
-       provider-native branch was asked for: no new epoch, no hello. */
     expect(JSON.stringify({ program: runOf(writer, id).program, stateDir: runOf(writer, id).stateDir, epoch: runOf(writer, id).summary.epoch })).toBe(sourceBefore)
     expect(said(host, id)).toContain("You said: first attempt")
     expect(said(host, id)).toContain("You said: second attempt")
@@ -1563,10 +1478,7 @@ describe("the conversation host", () => {
     expect(created.handoff?.from).toBe("fake-agent")
     expect((await carriedText(writer, forked.id!))).toContain("first attempt")
     expect((await carriedText(writer, forked.id!))).not.toContain("second attempt")
-    /* No prompt went to the new program yet. */
     expect(existsSync(fakeSessionFileOf(created.stateDir!))).toBe(false)
-    /* The new session's display is the prefix alone — nothing from the
-       selected message onward. */
     const newTranscript = await until(
       () => {
         const current = host.transcript(forked.id!)
@@ -1602,8 +1514,6 @@ describe("the conversation host", () => {
     expect(waiting.summary.ask).toEqual({ requestId: expect.any(String), kind: "permission", options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] })
 
     const request = host.transcript(id)!.pendingRequests[0]!
-    /* The program's own request object rides the ask, for the wire that
-       still reads it — and back to the program on the answer. */
     expect(request.detail as object).toMatchObject({ method: "confirm", id: request.requestId })
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     expect(host.transcript(id)?.pendingRequests).toEqual([])
@@ -1612,7 +1522,6 @@ describe("the conversation host", () => {
       "the answered settle",
     )
     expect(said(host, id)).toContain("You said yes.")
-    /* Answering a dialog the program no longer holds is a refusal, not a shrug. */
     await expect(host.respond(id, request.requestId, { kind: "choice", value: "yes" })).rejects.toThrow(
       /not pending/,
     )
@@ -1672,7 +1581,6 @@ describe("the conversation host", () => {
       program: fakeProgram,
       link: { session: planner, board: "plan", shape: "w" },
     })
-    /* One accept: the revision that carries the record carries the link. */
     const accepted = writer.current()
     expect(recordOf(writer, id)).toBeDefined()
     expect(boardOf()?.shapes[0]?.link).toEqual({ session: id })
@@ -1681,7 +1589,6 @@ describe("the conversation host", () => {
     await writer.write((document: StateDocument) => unlinkSessionInDocument(document, id))
     expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
 
-    /* A child that never stands takes its record AND its link back. */
     await expect(
       host.spawnInto("workers", {
         displayName: "Stillborn",
@@ -1732,10 +1639,6 @@ describe("the conversation host", () => {
     await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
   })
 
-  /* Ledger 300 (2): the transcript is destroyed only inside Tend's own
-     store — a state directory directly under the conversations directory
-     that stands on a real directory, or an older record's file directly
-     inside it; never a name that stands on a link out of it. */
   test("permanent deletion refuses a home outside the store, or a name standing on a link", async () => {
     const { host, directory } = await world()
     const conversations = join(directory, "conversations")
@@ -1746,7 +1649,6 @@ describe("the conversation host", () => {
     symlinkSync(elsewhere, join(conversations, "sess-link"))
     await expect(host.deleteArchived("sess-link", { stateDir: join(conversations, "sess-link") })).rejects.toThrow(/not a directory/)
     expect(existsSync(elsewhere)).toBe(true)
-    /* A home already gone is a successful deletion. */
     await expect(host.deleteArchived("sess-gone", { stateDir: join(conversations, "sess-gone") })).resolves.toBeUndefined()
     await Bun.write(join(conversations, "sess-old.jsonl"), "")
     await expect(host.deleteArchived("sess-old", { sessionFile: join(conversations, "sess-old.jsonl") })).resolves.toBeUndefined()
@@ -1754,10 +1656,6 @@ describe("the conversation host", () => {
   })
 
   test("a daemon upgrade drains its child rather than orphaning it, and the next boot reports the session gone", async () => {
-    /* CS-04: the remote unit keeps `KillMode=process`, so systemd signals
-       only the daemon; the daemon's own drain is what stops its child.
-       A child that survived the drain would run on with nobody reading its
-       stdio — the silent loss the audit found. */
     const children: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
     const { host, writer, directory } = await world({ spawnProcess: input => {
       const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env,
@@ -1778,15 +1676,12 @@ describe("the conversation host", () => {
     expect(child.exitCode).toBeNull()
     expect(recordOf(writer, id)?.alive).toBe(true)
 
-    /* SIGTERM to the old daemon: the drain, then the writer. */
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
-    /* The child is reaped, not orphaned. */
     expect(await child.exited).not.toBeNull()
     expect(() => process.kill(child.pid, 0)).toThrow()
 
-    /* The new build boots on the same state and says the session is gone. */
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const resting = recordOf(rebooted.writer, id)
@@ -1794,8 +1689,6 @@ describe("the conversation host", () => {
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
     expect(resting.run.restedByDaemon).toBe(true)
-    /* And revive brings it back whole, from the state directory — the
-       product consequence: an in-flight turn is lost, the conversation is not. */
     await rebooted.host.revive(id, { program: fakeProgram })
     await until(
       () => (recordOf(rebooted.writer, id)?.alive === true ? true : undefined),
@@ -1821,7 +1714,6 @@ describe("the conversation host", () => {
     const before = recordOf(writer, id)!
     expect(before.alive).toBe(true)
 
-    /* The daemon dies: children go with it, the document stays. */
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
@@ -1833,24 +1725,16 @@ describe("the conversation host", () => {
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
     expect(resting.run.summary.pendingRequests).toBe(0)
-    /* The record remembers it was the daemon that rested it — the boot
-       sweep's whole evidence. */
     expect(resting.run.restedByDaemon).toBe(true)
-    /* Resting means unreachable for verbs that need a child. */
     await expect(
       rebooted.host.prompt(id, { recall: null, message: "anyone home?" }),
     ).rejects.toThrow(/resting/)
 
-    /* But the transcript is durable (D5): the fresh daemon reads it off
-       the program's own file, shaped by its transport, with no child and no
-       model call. */
     const restingRows = await rebooted.host.readRestingTranscript(resting.run, piTransport())
     expect(JSON.stringify(restingRows)).toContain("You said: remember this line")
     expect(restingRows.some((row) => row.cursor !== undefined)).toBe(true)
     expect(restingRows.find((row) => row.item.role === "user")?.item.parts).toEqual([{ kind: "text", text: "remember this line" }])
 
-    /* A configured record without its matching program refuses before any
-       mutation, and the record rests as any failed revive does. */
     await expect(rebooted.host.revive(id)).rejects.toThrow(/unavailable; restore its station\/adapter to resume/)
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
     expect(recordOf(rebooted.writer, id)?.inputRevision ?? 0).toBe(resting.inputRevision ?? 0)
@@ -1861,10 +1745,8 @@ describe("the conversation host", () => {
     expect(revived?.token).not.toBe(before.token)
     if (revived?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(revived.run.summary.epoch).toBe(2)
-    /* The transcript came back from the program's file, no model involved. */
     expect(said(rebooted.host, id)).toContain("You said: remember this line")
 
-    /* And the revived child still answers. */
     await rebooted.host.prompt(id, { recall: null, message: "again" })
     await until(
       () => said(rebooted.host, id).includes("You said: again") ? true : undefined,
@@ -1887,12 +1769,8 @@ describe("the conversation host", () => {
     }
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [older] } : station) }))
 
-    /* At rest: read from the recorded file, shaped by the transport. */
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("written by the old daemon")
 
-    /* Revived without its program (a transport for its id already seen):
-       the recorded launch runs verbatim, the file stays where it was, and
-       the record keeps its old shape. */
     await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
     await host.revive(id)
     expect(runOf(writer, id).sessionFile).toBe(sessionFile)
@@ -1900,8 +1778,6 @@ describe("the conversation host", () => {
     expect(said(host, id)).toContain("written by the old daemon")
     await host.rest(id)
 
-    /* Revived with the program at hand: one rename into the directory the
-       daemon now owns, the launch derived again, the record rewritten. */
     await host.revive(id, { program: fakeProgram })
     const migrated = runOf(writer, id)
     expect(migrated.stateDir).toBe(join(conversations, id))
@@ -1966,8 +1842,6 @@ describe("the conversation host", () => {
     expect(summarizeConversation(host.transcript(id)!)).toMatchObject({ model: "fancy", thinkingLevel: "low" })
     expect(record.run.summary).toMatchObject({ model: "fancy", thinkingLevel: "low" })
 
-    /* The daemon dies; the revived lane wears the same clothes — never the
-       profile default a fresh child boots with. */
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
@@ -1989,25 +1863,20 @@ describe("the conversation host", () => {
       program: fakeProgram,
       prompt: "hello",
     })
-    /* A person rests the sleeper before the daemon goes: not the daemon's
-       doing, so no mark — the next boot leaves it be. */
     await host.rest(sleeper)
     expect(runOf(writer, sleeper).restedByDaemon).toBeUndefined()
 
-    /* A graceful stop reconciles too: the survivor was alive, so it is marked. */
     await host.stop()
     expect(runOf(writer, survivor).restedByDaemon).toBe(true)
     expect(runOf(writer, sleeper).restedByDaemon).toBeUndefined()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
 
-    /* The next daemon's reconcile changes nothing about either. */
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBe(true)
     expect(runOf(rebooted.writer, sleeper).restedByDaemon).toBeUndefined()
 
-    /* Reviving clears it; so does resting again afterwards (nothing to clear). */
     await rebooted.host.revive(survivor, { program: fakeProgram })
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
     expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
@@ -2106,12 +1975,10 @@ describe("the conversation host", () => {
       "the settle",
     )
     await host.rest(id)
-    /* The lane is resting: the change lands on the record alone. */
     await host.configure(id, { setting: "model", value: "fake/later" })
     expect(runOf(writer, id).configured).toEqual({
       model: { provider: "fake", modelId: "later" },
     })
-    /* Compaction needs a live child, and says so. */
     await expect(host.configure(id, { setting: "compact", value: null })).rejects.toThrow(
       /resting/,
     )
@@ -2135,10 +2002,7 @@ describe("the conversation host", () => {
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
 
-    /* Pi holds the compaction until the test has looked; the window is
-       the test's, not a timer's. */
     const compact = host.configure(id, { setting: "compact", value: null })
-    /* Observed here too, so a failed assertion below cannot leave it unheard. */
     void compact.catch(() => undefined)
     let waiting: Promise<void> = Promise.resolve()
     try {
@@ -2146,8 +2010,6 @@ describe("the conversation host", () => {
         () => (host.transcript(id)?.busy === "compacting" ? true : undefined),
         "the compacting state",
       )
-      /* The durable record follows the live state; while pi holds the
-         compaction it must come to say so too. */
       await until(() => {
         const during = recordOf(writer, id)
         return during?.run?.kind === "conversation" && during.run.summary.status === "compacting" ? true : undefined
@@ -2158,7 +2020,6 @@ describe("the conversation host", () => {
             line.type === "snapshot" && line.state.busy === "compacting",
         ),
       ).toBe(true)
-      /* A message sent meanwhile waits for the compaction and goes after it. */
       waiting = host.prompt(id, { recall: null, message: "sent while compacting" })
       void waiting.catch(() => undefined)
     } finally {
@@ -2192,9 +2053,6 @@ describe("the conversation host", () => {
       },
       "the prompt and queued follow-up after compaction",
     )
-    /* The follow-up's words reach the transcript before pi says its turn
-       has ended, and the durable record follows the live state after that:
-       the record coming back to idle is waited for, not read at once. */
     await until(() => {
       const after = recordOf(writer, id)
       return after?.run?.kind === "conversation" && after.run.summary.status === "idle" ? true : undefined
@@ -2246,18 +2104,14 @@ describe("the conversation host", () => {
     })
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     host.subscribe(id, (line) => lines.push(line))
-    /* The scripted crash: mid-turn, no settle, no goodbye. */
     await host.prompt(id, { recall: null, message: "die now" })
     await until(
       () => (recordOf(writer, id)?.alive === false ? true : undefined),
       "the crash to land on the record",
     )
     expect(runOf(writer, id).summary.status).toBe("exited")
-    /* The last snapshot carries the program's last words as the exit's reason. */
     const last = [...lines].reverse().find((line) => line.type === "snapshot")
     expect(last?.type === "snapshot" ? last.state.exit : undefined).toMatchObject({ code: 3, reason: expect.stringContaining("dying on request") })
-    /* The transcript is not retained past exit: the durable record and the
-       program's file serve later readers, and the daemon's memory stays flat. */
     expect(host.transcript(id)).toBeUndefined()
   })
 
@@ -2285,7 +2139,6 @@ describe("the conversation host", () => {
       "the reconcile snapshot",
     )
     expect(lines).toContain("progress")
-    /* Progress is Tend's own event — the paint — never the program's frame. */
     expect(frames.some((frame) => (frame as { kind?: string }).kind === "delta")).toBe(true)
     expect(frames.every((frame) => typeof (frame as { kind?: string }).kind === "string" && !("type" in (frame as object)))).toBe(true)
     unsubscribe()
@@ -2386,10 +2239,6 @@ describe("the conversation host", () => {
     await until(() => said(host, id).includes("You said: change course") ? true : undefined, "the steered mail's turn")
   })
 
-  /* A move commits through its own writer write, not this session's gate, so
-     the source captured before a fork can move under it. The fork re-judges
-     the source at the target record's own commit; a fork whose source moved
-     there refuses and leaves only the moved source. */
   test("a fork whose source moves before its record commits refuses and leaves only the moved source", async () => {
     const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
     const { host, writer, faults } = await world({
@@ -2433,8 +2282,6 @@ describe("the conversation host", () => {
     }
     await expect(host.fork(id, point.cursor!, { program: fakeProgram })).rejects.toThrow(/changed while it was being forked/)
     delete faults.write
-    /* No fork record and no fork child: the moved source is the only session,
-       its record byte-identical, and it still runs under its new owner. */
     const sessions = writer.current().stations.flatMap(station => station.sessions)
     expect(sessions.map(session => session.id)).toEqual([id])
     expect(sessions.some(session => session.displayName.endsWith("(fork)"))).toBe(false)
@@ -2447,8 +2294,6 @@ describe("the conversation host", () => {
 
   test("a pi from before get_entries describes itself and then refuses the history probe: it does not speak the transport, and never stands", async () => {
     const { host, writer } = await world()
-    /* Being described by the first probe is no evidence the second one was
-       understood: the capability it proves is exactly what this pi lacks. */
     await expect(host.spawnInto("workers", { displayName: "Old", program: piProgram("fake-pi-old", "--old") }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: get_entries\)\.$/)
     expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
@@ -2465,51 +2310,38 @@ describe("the second program through the same host", () => {
     expect(runOf(writer, id).stateDir).toBe(join(directory, "conversations", id))
     expect(await Bun.file(join(directory, "conversations", id, "fake-agent.jsonl")).exists()).toBe(true)
     expect(runOf(writer, id).summary.model).toBe("Fake 1")
-    /* The program's chips are the glance's context, when it has one — it has none. */
     expect(Object.hasOwn(runOf(writer, id).summary, "contextPercent")).toBe(false)
 
     await host.prompt(id, { recall: null, message: "ask me now" })
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     expect(ask).toMatchObject({ kind: "permission", title: "May I?", lean: "permit", detail: { text: "ask me now" } })
     expect(ask.options?.map(option => option.value)).toEqual(["refuse", "permit", "permit-always"])
-    /* The glance lands on the record with the coarse write behind the ask,
-       carrying the verdicts as the program worded them, clipped to a row. */
     await until(() => runOf(writer, id).summary.status === "waiting" ? true : undefined, "the waiting glance")
     expect(runOf(writer, id).summary).toMatchObject({ status: "waiting", question: "May I?", ask: { requestId: ask.requestId, kind: "permission" } })
     const printed = runOf(writer, id).summary.ask!.options!
     expect(printed[0]!.label).toBe("Refuse")
     expect(printed[2]!.label.length).toBe(140)
     expect(printed[2]!.label.endsWith("…")).toBe(true)
-    /* No verdict is Tend's: a yes that names none of the program's options
-       is refused, never resolved onto whichever verdict is listed first. */
     await expect(host.respond(id, ask.requestId, { kind: "choice", value: "yes" })).rejects.toThrow(/takes one of its options/)
     expect(host.transcript(id)?.pendingRequests).toHaveLength(1)
-    /* The glance's clipped label is not the option's value: only the value
-       answers, and the program hears its own detail back, so an answer from
-       anywhere encodes the same. */
     await expect(host.respond(id, ask.requestId, { kind: "choice", value: printed[2]!.label })).rejects.toThrow(/takes one of its options/)
     expect(host.transcript(id)?.pendingRequests).toHaveLength(1)
     expect(printed[2]!.value).toBe(ask.options![2]!.value)
     await host.respond(id, ask.requestId, { kind: "choice", value: printed[2]!.value })
     await until(() => said(host, id).includes("You chose: permit-always about ask me now") ? true : undefined, "the answered turn")
 
-    /* configure: accepted and refused, in the program's own words. */
     await host.configure(id, { setting: "model", value: "fake-2" })
     expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" } })
     await until(() => runOf(writer, id).summary.model === "Fake 2" ? true : undefined, "the model on the glance")
     await expect(host.configure(id, { setting: "model", value: "fake-9" })).rejects.toThrow(/no model "fake-9"/)
     await expect(host.configure(id, { setting: "effort", value: "low" })).rejects.toThrow(/no setting "effort"/)
     expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" } })
-    /* A setting the program declared `worn` is recorded by its id and
-       replayed at revive; one it refused is not recorded. */
     await host.configure(id, { setting: "permissionMode", value: "careful" })
     expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" }, settings: { permissionMode: "careful" } })
     await expect(host.configure(id, { setting: "permissionMode", value: "trusting" })).rejects.toThrow(/no permission mode "trusting"/)
     expect(runOf(writer, id).configured?.settings).toEqual({ permissionMode: "careful" })
-    /* agentInfo is the program's description, in the wire's shape. */
     expect(await host.agentInfo(id)).toMatchObject({ models: { models: [{ id: "fake-1", name: "Fake 1" }, { id: "fake-2", name: "Fake 2" }] }, commands: { commands: [{ name: "compact" }] } })
 
-    /* Mail mid-turn through the program's queued mode. */
     await host.prompt(id, { recall: null, message: "ask me again" })
     await until(() => host.transcript(id)?.pendingRequests[0], "the second ask")
     await host.deliverMail(id, "mail for later")
@@ -2518,9 +2350,6 @@ describe("the second program through the same host", () => {
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "cancelled" })
     await until(() => said(host, id).includes("You said: mail for later") ? true : undefined, "the queued mail")
 
-    /* A resting read, then a revive from the program's own file — wearing
-       every recorded setting again: the fresh child boots on its default
-       permission mode and is told the one the lane wears. */
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello fake")
     await host.revive(id, { program })
@@ -2533,7 +2362,6 @@ describe("the second program through the same host", () => {
     expect(wornMode).toMatchObject({ value: "careful" })
     expect(host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
 
-    /* The exit, with the program's last words. */
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     host.subscribe(id, (line) => lines.push(line))
     await host.prompt(id, { recall: null, message: "quit" })
@@ -2566,7 +2394,6 @@ describe("the second program through the same host", () => {
         : undefined,
       "the fork point",
     )
-    /* A cursor that is not one of the program's user lines is refused in its own words. */
     await expect(host.fork(id, "999", { program })).rejects.toThrow(/not a message/)
 
     const forked = await host.fork(id, point.cursor!, { program })
@@ -2678,9 +2505,6 @@ describe("program availability through the host", () => {
         transport: fakeProgram.transport,
         command: () => ({ executable: "peer-ghost", args: [], env: { PATH: bin } }),
       },
-      /* A program that ships launch files is judged like any other: the
-         file paths are only named, under a session-shaped name no session
-         wears, and nothing is prepared. */
       {
         id: "guided",
         label: "Guided",
@@ -2768,8 +2592,6 @@ describe("an answer's acknowledgement", () => {
     const { host, writer, sessionId } = await spawnAsk("held-ack", child, "ask-1")
     const answer = host.respond(sessionId, "ask-1", { kind: "choice", value: "yes" })
     await Bun.sleep(20)
-    /* The proof read is held: the program has not acknowledged, so the ask
-       is still pending — the daemon did not clear it optimistically. */
     expect(host.transcript(sessionId)?.pendingRequests.map(ask => ask.requestId)).toEqual(["ask-1"])
     expect(runOf(writer, sessionId).summary.pendingRequests).toBe(1)
     child.release()
@@ -2808,14 +2630,10 @@ describe("an answer's acknowledgement", () => {
     await until(() => host.transcript(id)?.pendingRequests.some(ask => ask.requestId === "ask-1") ? true : undefined, "the pending ask")
     const lines: ConversationStreamLine[] = []
     host.subscribe(id, line => lines.push(line))
-    /* The restart is queued first; the answer is encoded to an immediate
-       accepted, so its completion lands after the running entry is gone. */
     const rest = host.rest(id)
     const answer = host.respond(id, "ask-1", { kind: "choice", value: "yes" })
     await rest
     await answer
-    /* The late completion neither cleared nor broadcast a stale snapshot:
-       the only exit-less snapshot is the one the subscription opened on. */
     const snapshots = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot")
     expect(snapshots.filter(line => line.state.exit === null)).toHaveLength(1)
     expect(runOf(writer, id).summary.epoch).toBe(1)
@@ -2952,7 +2770,6 @@ describe("conversation scope ownership", () => {
     expect(outcome.accepted).toBe(false)
     if (!outcome.accepted) expect(String(outcome.error)).toMatch(loss === "move" ? /own sessions|belongs/ : /retired activation/)
     expect(runOf(writer, id).configured).toBeUndefined()
-    // The current owner can still configure after the old request was refused.
     const currentStationId = loss === "move" ? "destination" : "workers"
     const currentHandle = makeTendHandle({ running: STATION_CLOSURE, stationId: currentStationId, writer,
       sessionVerbs: lease => sessions.verbsFor(currentStationId, lease) })
@@ -3045,10 +2862,6 @@ describe("the startup window between a transport's probe and the host's first su
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value)
 
-  /** A transport whose probe is answered, then whose decoded frames flood
-   *  past a small replay budget. `onProbe` fires inside the decode of the
-   *  acknowledgement — the seam a test uses to slip the flood into the
-   *  window between the probe and the host's first subscription. */
   const floodingTransport = (onProbe?: () => void, onFloodEnd?: () => void): ConversationTransport => ({
     kind: "child",
     framing: "ndjson",
@@ -3072,11 +2885,6 @@ describe("the startup window between a transport's probe and the host's first su
     command: ({ stateDir }) => { handlers.onLaunch?.(stateDir); return { executable: PRESENT, args: ["flood-agent"] } },
   })
 
-  /** A hand-driven child under the flooding transport. `scheduleFlood` waits
-   *  a fixed number of microtasks — no wall clock — so the frames land after
-   *  the driver's last replay check and before the host subscribes. Its exit
-   *  can be made to fail, which is how a joined-scope cleanup failure is
-   *  forced. */
   const floodingChild = (options: { frames?: number; delay?: number } = {}) => {
     const encoder = new TextEncoder()
     const flood = Array.from({ length: options.frames ?? 200 }, (_, index) => JSON.stringify({ n: index })).join("\n") + "\n"
@@ -3139,7 +2947,6 @@ describe("the startup window between a transport's probe and the host's first su
     expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
     expect(child.killed()).toBe(true)
-    /* The runtime holds no child once the host has drained. */
     await host.stop()
     expect(owner.activeChildren).toBe(0)
   })
@@ -3165,7 +2972,6 @@ describe("the startup window between a transport's probe and the host's first su
     const rejected = await host.revive(id, { program }).then(() => undefined, (error: unknown) => error)
     expect(rejected).toBeInstanceOf(ReplayRefusal)
     expect((rejected as Error).message).toMatch(/8192-byte bound/)
-    /* The existing record is rested in place, never removed. */
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(runOf(writer, id).program).toBe("fake-pi")
     expect(runOf(writer, id).draft).toBe("an unfinished thought")
@@ -3174,7 +2980,6 @@ describe("the startup window between a transport's probe and the host's first su
     expect(host.transcript(id)).toBeUndefined()
     expect(spawned).toHaveLength(1)
     expect(spawned[0]!.killed()).toBe(true)
-    /* No revival ever reached the board's subscribers. */
     expect(lines.some((line) => line.type === "hello")).toBe(false)
   })
 
@@ -3187,11 +2992,8 @@ describe("the startup window between a transport's probe and the host's first su
     const failures = (rejected as AggregateError).errors
     expect(failures.some((error) => error instanceof ReplayRefusal)).toBe(true)
     expect(failures.some((error) => /fixture exit observation failed/.test((error as Error).message))).toBe(true)
-    /* The remaining rollback still ran: the provisional record and every
-       artifact it left are gone. */
     expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
-    /* The failed child scope poisons this runtime's drain; own it here. */
     await runtime.dispose().catch(() => {})
     worlds.splice(worlds.findIndex((entry) => entry.runtime === runtime), 1)
     await writer.close()
@@ -3206,8 +3008,6 @@ describe("a live history read under one overall deadline", () => {
 
   type Page = { readonly items: readonly ConversationRow[]; readonly next?: string }
 
-  /** A pure fake provider: `history` requests carry their command id; every
-   *  other request is acknowledged. No real process stands. */
   const historyTransport = (): ConversationTransport => ({
     kind: "child",
     framing: "ndjson",
@@ -3245,9 +3045,6 @@ describe("a live history read under one overall deadline", () => {
     command: () => ({ executable: PRESENT, args: [] }),
   })
 
-  /** A hand-driven child: the first `history` request (the seed) answers at
-   *  once unless `seeds` is false; every later request is recorded and
-   *  answered only when the test says so. */
   const historyChild = (seed: Page, seeds = true) => {
     const encoder = new TextEncoder()
     let emit = (_bytes: Uint8Array): void => {}
@@ -3256,7 +3053,7 @@ describe("a live history read under one overall deadline", () => {
     const stdout = new ReadableStream<Uint8Array>({
       start(controller) {
         emit = (bytes) => { if (!closed) controller.enqueue(bytes) }
-        finish = () => { try { controller.close() } catch { /* already closed */ } }
+        finish = () => { try { controller.close() } catch {  } }
       },
       cancel() { closed = true },
     })
@@ -3306,8 +3103,6 @@ describe("a live history read under one overall deadline", () => {
     readonly now: () => number
   }
 
-  /** A manual clock whose reading can move without running its waits: the
-   *  withheld-delivery case the injected timer seam must not paper over. */
   const observedClock = (clock: ReturnType<typeof manualTimers>) => {
     let skew = 0
     return {
@@ -3319,8 +3114,6 @@ describe("a live history read under one overall deadline", () => {
     }
   }
 
-  /** A spawned lane whose seed has already landed; the live read begins on
-   *  the first prompt's settle. */
   const lane = async (child: ReturnType<typeof historyChild>, clock: HostClock, report?: Report) => {
     const { host, runtime, owner, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostClock: clock, ...(report === undefined ? {} : { report }) })
     const { id } = await host.spawnInto("workers", { displayName: "History", program: historyProgram() })
@@ -3345,7 +3138,6 @@ describe("a live history read under one overall deadline", () => {
     clock.advance(30_000)
     await until(() => seen.some((message) => message.includes("no history page arrived")) ? true : undefined, "the expiry diagnostic")
     expect(said(host, id)).toContain("seeded")
-    /* A page arriving after the deadline cannot settle the finished read. */
     child.page(live!.id, { items: [transcriptRow("late", "late-1")] })
     await Bun.sleep(20)
     expect(said(host, id)).not.toContain("late")
@@ -3377,7 +3169,6 @@ describe("a live history read under one overall deadline", () => {
     child.ack(live!.id)
     await Bun.sleep(20)
     expect(clock.pending()).toEqual([30_000])
-    /* The reading reaches the deadline without the wait running. */
     clock.advanceNow(30_000)
     child.page(live!.id, { items: [transcriptRow("late", "late-1")] })
     await until(() => seen.some((message) => message.includes("no history page arrived")) ? true : undefined, "the withheld-deadline diagnostic")
@@ -3414,8 +3205,6 @@ describe("a live history read under one overall deadline", () => {
     const live = await liveRead(host, child, id)
     child.ack(live!.id)
     await Bun.sleep(20)
-    /* The page is enqueued, then the parent's stop aborts the read in the
-       same tick — before the page can win the continuation. */
     child.page(live!.id, { items: [transcriptRow("stale", "stale-1")] })
     void runtime.dispose().catch(() => {})
     await Bun.sleep(50)
@@ -3482,9 +3271,6 @@ describe("a live history read under one overall deadline", () => {
     await runtime.dispose().catch(() => {})
   })
 
-  /** The source's pages for a carry past the row bound: `extra` rows more
-   *  than one read admits, oldest first, 1,000 to a page; the carry's tail
-   *  read keeps the most recent and counts the rest. */
   const pastTheBound = async (child: ReturnType<typeof historyChild>, first: { readonly id: string }, extra: number): Promise<void> => {
     const total = TRANSCRIPT_MAX_ROWS + extra
     const name = (index: number): string => `row-${String(index).padStart(5, "0")}`
@@ -3501,8 +3287,6 @@ describe("a live history read under one overall deadline", () => {
     }
   }
 
-  /** A lane on the hand-driven child whose later launches are real: a switch
-   *  target stands as its own process, and a fork's lane gets `forkChild`. */
   const carryLane = async (child: ReturnType<typeof historyChild>, clock: HostClock, forkChild?: ReturnType<typeof historyChild>) => {
     let launched = 0
     const { host, runtime, owner, writer } = await world({
@@ -3525,7 +3309,6 @@ describe("a live history read under one overall deadline", () => {
     const { host, runtime, writer, id } = await carryLane(child, clock)
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     const switched = host.switchProgram(id, target)
-    /* The switch reads the standing source live: the request after the seed. */
     const first = await until(() => child.history.length >= 2 ? child.history[1] : undefined, "the carry's live read")
     await pastTheBound(child, first!, 10)
     await switched
@@ -3534,8 +3317,6 @@ describe("a live history read under one overall deadline", () => {
     const [note] = notesOf(host.transcript(id)?.items)
     expect(note).toContain("Switched from history-fixture to fake-b.")
     expect(note).toContain("The source's history is longer than one read admits (50,000 entries or 64 MiB): its oldest 10 entries could not be read and are not carried; all of it is still in the program's own store.")
-    /* The carried rows are the newest the read kept, within this lane's own
-       bound; the file holds every row read, and none of the 10 it let go. */
     const carried = await carriedText(writer, id)
     expect(carried).toContain(`row-${String(TRANSCRIPT_MAX_ROWS + 9).padStart(5, "0")}`)
     expect(carried).not.toContain("row-00009")
@@ -3559,8 +3340,6 @@ describe("a live history read under one overall deadline", () => {
     const forked = await forking
     expect(forked.text).toBe(`row-${String(last).padStart(5, "0")}`)
     const created = runOf(writer, forked.id!)
-    /* Every read row before the selected one (the bound's rows less the
-       selected line itself), then the note that ends them. */
     expect(created.handoff?.prefix.rows).toBe((TRANSCRIPT_MAX_ROWS - 1) + 1)
     const carried = await carriedText(writer, forked.id!)
     expect(carried).toContain("row-00010")
@@ -3689,7 +3468,6 @@ test.each(["success", "fail", "abort"])("extension-triggered compaction publishe
   await until(() => said(host, id).includes("resume after compaction") ? true : undefined, "resumed prompt")
 })
 
-/** Every file under `root`, so a canary can scan generated session state. */
 const filesUnder = (root: string): string[] => {
   if (!existsSync(root)) return []
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) =>
@@ -3731,10 +3509,8 @@ describe("configured agent launch storage", () => {
       const { host, writer, directory } = await world({ report, spawnProcess: spawnCapturing((input) => launches.push(input)) })
       const { id } = await host.spawnInto("workers", { displayName: "Secret keeper", program, env: { SELECTED: "authored" } })
 
-      /* In memory the child received exactly the derived secret... */
       expect(launches[0]!.env!.PROVIDER_API_KEY).toBe(secret)
       expect(launches[0]!.args).toContain(secret)
-      /* ...while the record keeps only the author's explicit override. */
       expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "authored" } })
       expect(JSON.stringify(writer.current())).not.toContain(secret)
       expect(readFileSync(join(directory, "state-document.json"), "utf8")).not.toContain(secret)
@@ -3934,8 +3710,6 @@ describe("configured agent launch storage", () => {
     expect(runOf(writer, id).skills).toEqual({ "legacy-own": createHash("sha256").update(source).digest("hex") })
     expect(await Bun.file(join(stateDir, "tend-skills", "skills", "legacy-own", "SKILL.md")).text()).toBe(source)
     const record = recordOf(writer, id)!
-    /* The recorded legacy env is preserved exactly — no newly derived secret
-       is merged into it — while the child still runs with it in memory. */
     expect(record.launch).toEqual({ executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } })
     expect(JSON.stringify(record)).not.toContain("derived-secret")
     expect(launches.at(-1)!.env!.PROGRAM_HOME).toBe("/old/home")
@@ -3960,7 +3734,6 @@ describe("configured agent launch storage", () => {
     expect(refused.token).toBe(resting.token)
     expect(refused.launch).toEqual(launch)
     expect(runOf(writer, id).summary.epoch).toBe(run.summary.epoch)
-    /* The draft, history and resume survive the refusal for the retry. */
     expect(runOf(writer, id).draft).toBe("half a thought")
     expect(runOf(writer, id).resume).toEqual(run.resume)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toBe(history)
@@ -3982,7 +3755,6 @@ describe("configured agent launch storage", () => {
     const program: AgentProgram = {
       ...fakeProgram,
       command: (input) => {
-        /* The adapter closes over the caller's own object and mutates it. */
         enved.SELECTED = "mutated-by-command"
         enved.INJECTED = "mutated-by-command"
         const derived = fakeProgram.command(input)
@@ -3992,11 +3764,8 @@ describe("configured agent launch storage", () => {
     const pending = host.spawnInto("workers", { displayName: "Frozen env", program, env: enved })
     enved.SELECTED = "mutated-by-caller"
     const { id } = await pending
-    /* The recorded authored overrides are the captured version... */
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "authored" } })
-    /* ...the adapter's base was the same captured version... */
     expect(launches[0]!.args).toContain("--selected=authored")
-    /* ...and the child's own environment carries neither mutation. */
     expect(launches[0]!.env!.SELECTED).toBe("authored")
     expect(launches[0]!.env!.INJECTED).toBeUndefined()
     await host.rest(id)
@@ -4014,14 +3783,11 @@ describe("configured agent launch storage", () => {
         spawnProcess: spawnCapturing((input) => launches.push(input)),
       })
       const bin = join(directory, "adapter-bin")
-      /* No authored PATH, no derived PATH: the explicit option wins over the
-         captured ambient PATH. */
       const explicit = await host.spawnInto("workers", { displayName: "Explicit path", program: fakeProgram })
       expect(launches[0]!.env!.PATH).toBe(`${bin}:${bunDirectory}:/explicit/bin`)
       expect(launches[0]!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/explicit/bin`)
       expect(launches[0]!.env!.TEND_SOCKET).toBe(join(directory, "daemon.sock"))
       expect(launches[0]!.env!.TEND_SESSION_TOKEN).toBe(recordOf(writer, explicit.id)!.token)
-      /* A program that derives its own PATH outranks the explicit option. */
       const derived: AgentProgram = { ...fakeProgram, command: (input) => ({ ...fakeProgram.command(input), env: { PATH: `${bunDirectory}:/derived/bin` } }) }
       const { id } = await host.spawnInto("workers", { displayName: "Derived path", program: derived })
       expect(launches.at(-1)!.env!.PATH).toBe(`${bin}:${bunDirectory}:/derived/bin`)
@@ -4052,7 +3818,6 @@ describe("configured agent launch storage", () => {
       const { host, writer, directory } = await world({ report, spawnProcess: spawnCapturing((input) => launches.push(input)) })
       const { id } = await host.spawnInto("workers", { displayName: "Archive canary", program })
       await host.rest(id)
-      /* Archived exactly as the verb leaves it: off the board, record whole. */
       await writer.write((document) => {
         const station = document.stations.find((candidate) => candidate.id === "workers")!
         const session = station.sessions.find((candidate) => candidate.id === id)!
@@ -4063,7 +3828,6 @@ describe("configured agent launch storage", () => {
         }
       })
       expect(JSON.stringify(writer.current())).not.toContain(secret)
-      /* Restored whole, dead, ready to revive. */
       await writer.write((document) => {
         const entry = document.archived.find((candidate) => candidate.session.id === id)!
         return {
@@ -4215,12 +3979,9 @@ describe("legacy launch storage", () => {
     }
     await host.revive(id, { program })
     const child = launches.at(-1)!
-    /* The child runs the derived command, secret and all... */
     expect(child.args).toContain(secret)
     expect(child.env!.LEGACY_SECRET).toBe(secret)
     expect(child.env!.PROGRAM_HOME).toBe("/old/home")
-    /* ...while the durable launch keeps the recorded env exactly and never
-       gains the derived executable, argv or secret. */
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
     expect(JSON.stringify(writer.current())).not.toContain(secret)
     expect(readFileSync(join(directory, "state-document.json"), "utf8")).not.toContain(secret)
@@ -4231,8 +3992,6 @@ describe("legacy launch storage", () => {
     await host.rest(id)
   })
 
-  /** A pi session as main's daemon left it: pi's own v3 lines in the file
-   *  the record names. */
   const MAIN_PI_SESSION = [
     { type: "session", version: 3, id: "0f0f0f0f-0000-4000-8000-000000000000", timestamp: "2026-08-19T16:56:28.250Z", cwd: "/work" },
     { type: "model_change", id: "a1a1a1a1", parentId: null, timestamp: "2026-08-19T16:56:29.028Z", provider: "openai-codex", modelId: "gpt-5.6-terra" },
@@ -4240,9 +3999,6 @@ describe("legacy launch storage", () => {
     { type: "message", id: "b2c3d4e5", parentId: "a1b2c3d4", timestamp: "2026-08-19T16:56:30.794Z", message: { role: "assistant", content: [{ type: "text", text: "imported answer: the shelf holds three books" }], api: "openai-codex-responses", provider: "openai-codex", model: "gpt-5.6-terra", stopReason: "stop", timestamp: 1787158590794 } },
   ].map(line => JSON.stringify(line)).join("\n") + "\n"
 
-  /** The record main's daemon wrote for a pi conversation: the raw launch
-   *  with pi's derived guidance flag beside the author's own env, and the
-   *  session file at the store root. */
   const mainPiRecord = async (directory: string, id: string, cwd: string) => {
     const conversations = join(directory, "conversations")
     mkdirSync(conversations, { recursive: true, mode: 0o700 })
@@ -4285,7 +4041,6 @@ describe("legacy launch storage", () => {
     await host.switchProgram(id, target, { source })
 
     const switched = recordOf(writer, id)!
-    /* pi's own derived flag is told apart by asking pi; the author's stays. */
     expect(switched.launch).toEqual({ kind: "configured-agent", skills: {}, cwd, env: { AUTHORED_FLAG: "kept" } })
     expect(switched.alive).toBe(true)
     const run = runOf(writer, id)
@@ -4294,9 +4049,7 @@ describe("legacy launch storage", () => {
     expect(dirname(run.stateDir!)).toBe(join(directory, "conversations"))
     expect(await carriedText(writer, id)).toContain("imported question about the shelf")
     expect(notesOf(host.transcript(id)?.items)).toEqual(["Switched from Pi to fake-b. fake-b gets this conversation's earlier history with your next message."])
-    /* The source's own file stays until the conversation is deleted. */
     expect(readFileSync(sessionFile, "utf8")).toBe(MAIN_PI_SESSION)
-    /* The target runs in the recorded directory on the authored env alone. */
     const child = launches.at(-1)!
     expect(child.cwd).toBe(cwd)
     expect(child.env!.AUTHORED_FLAG).toBe("kept")
@@ -4315,8 +4068,6 @@ describe("legacy launch storage", () => {
       ...document,
       stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
     }))
-    /* This daemon has seen pi's transport (a primer ran on it), but the
-       record's program is not handed to the revive or the switch. */
     await host.spawnInto("workers", { displayName: "Primer", program: source })
     await host.revive(id)
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("imported answer") ? true : undefined, "the verbatim revive")
@@ -4358,8 +4109,6 @@ describe("legacy launch storage", () => {
           }
         : station),
     }))
-    /* A transport for the record's program id, but no program handed to the
-       revive: the raw launch is the whole command. */
     await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
     await host.revive(id)
     const child = launches.at(-1)!
@@ -4408,8 +4157,6 @@ describe("forks through the reserved action", () => {
     const beforeItems = JSON.stringify(host.transcript(id)?.items ?? [])
     const beforeRun = JSON.stringify(runOf(writer, id))
     const beforeLaunch = JSON.stringify(recordOf(writer, id)!.launch)
-    /* Any write the refused fork attempted would fail it with these words
-       instead of its own; none may be attempted at all. */
     const revisionBefore = writer.current().revision
     faults.write = async () => { throw new Error("the refused fork wrote the document") }
     faults.writeIfChanged = async () => { throw new Error("the refused fork wrote the document") }
@@ -4432,8 +4179,6 @@ describe("forks through the reserved action", () => {
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** The fake agent, but its transcript lives under an external root the
- *  program declares and pins — the shape a provider home takes. */
 const externalFakeProgram = (id: string, root: string): AgentProgramSpawn => {
   const base = fakeAgent()
   const namedFile = (resume: unknown, base0 = root): string => {
@@ -4445,8 +4190,6 @@ const externalFakeProgram = (id: string, root: string): AgentProgramSpawn => {
   const transport: ConversationTransport = {
     ...base.transport,
     transcript: {
-      /* The daemon hands canonical intended roots; the adapter names its file
-         under the first, never under its own possibly-aliased declaration. */
       file: (_stateDir, resume, roots) => namedFile(resume, roots?.[0]),
       select: base.transport.transcript!.select,
     },
@@ -4466,8 +4209,6 @@ const externalFakeProgram = (id: string, root: string): AgentProgramSpawn => {
   }
 }
 
-/** The external fake agent whose declared root moves between incarnations,
- *  so a revive can capture a different subtree than its predecessor. */
 const shiftingExternalFakeProgram = (id: string, rootOf: () => string): AgentProgramSpawn => {
   const base = fakeAgent()
   const namedFile = (resume: unknown, at = rootOf()): string => {
@@ -4545,8 +4286,6 @@ describe("transcript access", () => {
       command: (input) => {
         commands += 1
         if (commands === 1) return base.command(input)
-        /* Present, so the revive passes the install check and writes its
-           incarnation; it exits before speaking, so it fails after. */
         return { executable: "/bin/sh", args: ["-c", "exit 3"] }
       },
     }
@@ -4558,8 +4297,6 @@ describe("transcript access", () => {
     await host.rest(id)
     await expect(host.revive(id, { program })).rejects.toThrow()
     const after = runOf(writer, id)
-    /* The record wore the new epoch while the failed incarnation stood; the
-       standing grant returns bound to that resting epoch, never widened. */
     expect(after.summary.epoch).toBe(prior!.epoch + 1)
     expect(after.transcriptAccess).toEqual({ ...prior!, epoch: after.summary.epoch })
     expect(recordOf(writer, id)!.alive).toBe(false)
@@ -4928,7 +4665,6 @@ describe("transcript access", () => {
     } finally {
       delete faults.write
     }
-    /* The source record, child and history are untouched. */
     expect(JSON.stringify({ program: runOf(writer, id).program, stateDir: runOf(writer, id).stateDir, epoch: runOf(writer, id).summary.epoch, access: runOf(writer, id).transcriptAccess, launch: recordOf(writer, id)!.launch })).toBe(before)
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(host.transcript(id)).toBeDefined()
@@ -5099,8 +4835,6 @@ describe("the fourth program through the same host: Codex", () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Codex", program, prompt: "hello codex" })
     await settledOnRecord(host, writer, id, "You said: hello codex")
-    /* The thread id and the rollout rode `resume`; the resting read is
-       granted the captured `sessions` subtree of the program's own home. */
     const resume = await until(() => runOf(writer, id).resume as { threadId: string; rollout: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ threadId: expect.stringMatching(/^thr_/), rollout: expect.stringMatching(/^sessions\/\d{4}\/\d{2}\/\d{2}\/rollout-.*\.jsonl$/) })
     const run = runOf(writer, id)
@@ -5111,8 +4845,6 @@ describe("the fourth program through the same host: Codex", () => {
     expect(host.transcript(id)?.program.label).toBe("Codex")
     expect(runOf(writer, id).summary.model).toBe("gpt-5.3-codex")
 
-    /* A command approval is an ask whose decisions are the program's; the
-       settle re-reads the thread, where the call is done. */
     await host.prompt(id, { recall: null, message: "ask me now" })
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the command approval")
     expect(ask).toMatchObject({ kind: "permission", title: "Run a command", message: "echo ask me now\n\nEcho the words" })
@@ -5128,18 +4860,12 @@ describe("the fourth program through the same host: Codex", () => {
     }, "the settle re-read from the thread")
     expect(rows.map(row => row.item.role)).toEqual(["user", "agent", "agent", "user", "agent", "tool", "agent"])
 
-    /* configure: the worn effort and the provider's own policy are
-       recorded and replayed; a model the program does not list is refused
-       in the adapter's words; a fork is an independent new session. */
     await host.configure(id, { setting: "effort", value: "high" })
     expect(runOf(writer, id).configured).toEqual({ thinkingLevel: "high" })
     await expect(host.configure(id, { setting: "model", value: "no-such-model" })).rejects.toThrow(/Codex lists no model "no-such-model"/)
     await host.configure(id, { setting: "permissionMode", value: "never" })
     const approvals = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "permissionMode"), "the reported approvals setting")
     expect(approvals).toMatchObject({ value: "never" })
-    /* Fork: the reserved action makes an independent new session holding
-       the prefix before the selected message, leaving the source and its
-       history untouched and waiting for an explicit turn. */
     const sourceBefore = JSON.stringify({ program: runOf(writer, id).program, stateDir: runOf(writer, id).stateDir, epoch: runOf(writer, id).summary.epoch })
     const userRows = host.transcript(id)!.items.filter(row => row.item.role === "user")
     const point = userRows[userRows.length - 1]!.cursor!
@@ -5156,7 +4882,6 @@ describe("the fourth program through the same host: Codex", () => {
     expect(created.handoff?.from).toBe("codex")
     expect((await carriedText(writer, forked.id!))).toContain("hello codex")
     expect((await carriedText(writer, forked.id!))).not.toContain("ask me now")
-    /* No automatic turn: the new session shows its prefix alone. */
     const branched = await until(() => {
       const current = host.transcript(forked.id!)
       return current !== undefined && current.items.length > 0 ? current : undefined
@@ -5166,8 +4891,6 @@ describe("the fourth program through the same host: Codex", () => {
     await host.rest(forked.id!)
     expect(runOf(writer, id).configured).toEqual({ thinkingLevel: "high", settings: { permissionMode: "never" } })
 
-    /* A resting read from the rollout, then a revive resuming the thread
-       and wearing the effort again. */
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello codex")
     await host.revive(id, { program })
@@ -5200,19 +4923,12 @@ describe("the fourth program through the same host: Codex", () => {
     const run = runOf(writer, id)
     const rollout = program.transport.transcript!.file(run.stateDir!, resume, intendedTranscriptRoots(run.transcriptAccess!, run.stateDir!))
     await host.rest(id)
-    /* The rollout is taken away behind the program's back: the thread is
-       gone, for all a resume can tell. */
     const aside = `${rollout}-aside`
     renameSync(rollout, aside)
-    /* The whole sentence is Codex's refusal as a revive: no transport
-       mismatch, though the models answered before the thread did. */
     expect(resume.threadId).toMatch(/^thr_[0-9a-f]+$/)
     await expect(host.revive(id, { program })).rejects.toThrow(new RegExp(`^Codex could not resume its thread \\(Thread not found: ${resume.threadId}\\); the conversation was not revived and its thread is kept for the next try\\.$`))
-    /* No new thread was started behind the person's back: the record still
-       names the thread, resting. */
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(runOf(writer, id).resume).toEqual(resume)
-    /* With the rollout back, a retry resumes the same thread, history and all. */
     renameSync(aside, rollout)
     await host.revive(id, { program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the resumed history")
@@ -5252,8 +4968,6 @@ describe("the fourth program through the same host: Codex", () => {
 describe("the third program through the same host: Claude Code", () => {
   const FAKE_CLAUDE = new URL("../../../../tests/acceptance/agents/fake-claude", import.meta.url).pathname
   const program = claudeCode({ executable: FAKE_CLAUDE })
-  /* A temporary home, so the child and its transcript never touch the real
-     provider config. */
   const CLAUDE_CONFIG = temporary.createSync("tend-claude-config-")
   const priorClaudeConfigDir = TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR
   beforeAll(() => { TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
@@ -5262,17 +4976,12 @@ describe("the third program through the same host: Claude Code", () => {
     else TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
   })
 
-  /** The session's transcript, under the captured grant when it has one and
-   *  the legacy private-home locator otherwise. */
   const transcriptFileOf = (writer: StateWriter, id: string): string => {
     const run = runOf(writer, id)
     const intended = run.transcriptAccess === undefined ? undefined : intendedTranscriptRoots(run.transcriptAccess, run.stateDir!)
     return program.transport.transcript!.file(run.stateDir!, run.resume, intended)
   }
 
-  /** The settle, on the record: the turn's words are on the transcript and
-   *  the durable summary has caught up with the state that holds them — a
-   *  glance still showing the spawn's idle would pass a status check alone. */
   const settledOnRecord = (host: ConversationHost, writer: StateWriter, id: string, text: string) =>
     until(() => {
       const summary = runOf(writer, id).summary
@@ -5283,8 +4992,6 @@ describe("the third program through the same host: Claude Code", () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: "hello claude" })
     await settledOnRecord(host, writer, id, "You said: hello claude")
-    /* The program's identity rode `resume`, and its transcript is under the
-       captured home, inside this session's declared project root alone. */
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string; cwd: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/), cwd: expect.any(String) })
     const file = transcriptFileOf(writer, id)
@@ -5293,9 +5000,6 @@ describe("the third program through the same host: Claude Code", () => {
     expect(host.transcript(id)?.program.label).toBe("Claude Code")
     expect(runOf(writer, id).summary.model).toBe("Sonnet")
 
-    /* A permission request is an ask whose verdicts are the program's;
-       once answered and settled, the transcript is the FILE's reading: the
-       tool call the live fold saw running is done there. */
     await host.prompt(id, { recall: null, message: "ask me now" })
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     expect(ask).toMatchObject({ kind: "permission", title: "Bash", message: "Echo the words" })
@@ -5312,10 +5016,6 @@ describe("the third program through the same host: Claude Code", () => {
     }, "the settle re-read from the program's file")
     expect(rows.map(row => row.item.role)).toEqual(["user", "agent", "user", "agent", "tool", "agent"])
 
-    /* configure: the worn mode is recorded and replayed; a model the
-       program lacks is refused in its words; an explicitly chosen mode —
-       bypass included — is relayed as the program's own value, never
-       replaced by an implicit default. */
     await host.configure(id, { setting: "permissionMode", value: "acceptEdits" })
     expect(runOf(writer, id).configured).toEqual({ settings: { permissionMode: "acceptEdits" } })
     await expect(host.configure(id, { setting: "model", value: "no-such-model" })).rejects.toThrow(/Model 'no-such-model' not found/)
@@ -5346,8 +5046,6 @@ describe("the third program through the same host: Claude Code", () => {
     expect(JSON.stringify(branched.items)).not.toContain("You said: ask me now")
     await host.rest(forked.id!)
 
-    /* A resting read, then a revive resuming the program's own session
-       and wearing the mode again. */
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello claude")
     await host.revive(id, { program })
@@ -5366,12 +5064,8 @@ describe("the third program through the same host: Claude Code", () => {
       .rejects.toThrow(/does not speak the transport/)
   })
 
-  /** The glance as the snapshot projects it. */
   const glanceOf = (current: StateWriter, id: string) => projectSnapshot(current.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
 
-  /** The summaries the writer committed for the records `of` picks, in
-     order, from the moment this is called: what the snapshot showed at
-     each paint. */
   const summariesWritten = (current: StateWriter, of: (sessionId: string) => boolean): { readonly seen: ConversationSummary[]; readonly stop: () => void } => {
     const seen: ConversationSummary[] = []
     const stop = current.subscribe((document) => {
@@ -5389,14 +5083,11 @@ describe("the third program through the same host: Claude Code", () => {
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     expect(glanceOf(writer, id)).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
-    /* A launch that names no effort shows none: nothing is guessed. */
     const bare = await host.spawnInto("workers", { displayName: "Claude plain", program, prompt: "hello plain" })
     await settledOnRecord(host, writer, bare.id, "You said: hello plain")
     expect(Object.hasOwn(runOf(writer, bare.id).summary, "thinkingLevel")).toBe(false)
     await host.rest(bare.id)
 
-    /* The daemon dies with the conversation standing; the next boot rests
-       it with the facts it last kept. */
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
@@ -5404,11 +5095,6 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
-    /* Revived: the record's first write of the new incarnation — the first
-       paint — wears the labels the record kept. Then the program lists its
-       models and names none (its next turn's init will; this launch names
-       none), and the kept model leaves the glance rather than stand for a
-       model this child may not run; the effort is the launch's own. */
     const written = summariesWritten(rebooted.writer, (sessionId) => sessionId === id)
     await rebooted.host.revive(id, { program: launched })
     written.stop()
@@ -5421,9 +5107,6 @@ describe("the third program through the same host: Claude Code", () => {
     expect(glanceOf(rebooted.writer, id)).toMatchObject({ thinkingLevel: "high" })
     expect(Object.hasOwn(glanceOf(rebooted.writer, id), "model")).toBe(false)
 
-    /* The next turn's init names the model the program runs — the
-       description now values it — and the glance reads the program's own
-       word, the effort still the launch's. */
     await rebooted.host.prompt(id, { recall: null, message: "after the revive" })
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     const namedSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
@@ -5446,11 +5129,6 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Opus" })
 
-    /* The station's program now launches bare: no `--model`, and no worn
-       model on the record to re-apply. The child runs whatever the program
-       defaults to, which it says only at the init, so once it has listed
-       its models and named none the glance shows none — not the "Opus"
-       the record kept from a launch this child did not get. */
     await rebooted.host.revive(id, { program })
     const modelSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
     expect(modelSetting?.kind === "choice" ? modelSetting.options.length : 0).toBeGreaterThan(0)
@@ -5458,7 +5136,6 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "idle", epoch: 2 })
     expect(Object.hasOwn(runOf(rebooted.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(rebooted.writer, id), "model")).toBe(false)
-    /* The init names what this child runs. */
     await rebooted.host.prompt(id, { recall: null, message: "after the revive" })
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Sonnet" })
@@ -5479,17 +5156,11 @@ describe("the third program through the same host: Claude Code", () => {
     await first.host.revive(id, { program })
     expect(Object.hasOwn(runOf(first.writer, id).summary, "model")).toBe(false)
 
-    /* The person picks opus. The program accepts and answers nothing (its
-       next init names what runs), the pick is worn on the record — and
-       the glance does not fall back to the label the record kept from the
-       incarnation before: that model is not what the child was just told. */
     await first.host.configure(id, { setting: "model", value: "opus" })
     expect(runOf(first.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(first.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(first.writer, id), "model")).toBe(false)
 
-    /* Another restart: at rest the record reads no model, since none was
-       named this incarnation — never the stale one. */
     await first.host.stop()
     await first.writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
@@ -5498,9 +5169,6 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(second.writer, id).summary).toMatchObject({ status: "exited" })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
 
-    /* The revive re-applies the worn opus over the launch's nothing; the
-       glance still shows no model until the init, and then the program's
-       own word — the one the person picked. */
     await second.host.revive(id, { program })
     expect(runOf(second.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
@@ -5522,14 +5190,8 @@ describe("the third program through the same host: Claude Code", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    /* At rest the record still reads what the last incarnation ran at. */
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
-    /* The station's program changed: it now launches on opus and names no
-       effort. The child's own describe values the launch's model — the
-       kept label is not read over the program's word — and lists no
-       effort, so the kept "high" leaves: this child was not launched at
-       it, and the last launch's is not carried. */
     await rebooted.host.revive(id, { program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }) })
     const settings = rebooted.host.transcript(id)!.program.settings
     expect(settings.find(setting => setting.id === "model")).toMatchObject({ kind: "choice", value: "opus" })
@@ -5539,7 +5201,6 @@ describe("the third program through the same host: Claude Code", () => {
     const glance = projectSnapshot(rebooted.writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
     expect(glance).toMatchObject({ model: "Opus" })
     expect(Object.hasOwn(glance, "thinkingLevel")).toBe(false)
-    /* The turn's init agrees, and still names no effort. */
     await rebooted.host.prompt(id, { recall: null, message: "after the revive" })
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Opus" })
@@ -5557,11 +5218,6 @@ describe("the third program through the same host: Claude Code", () => {
       () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("first words")),
       "the fork point",
     )
-    /* Forked into the same launch: the branch's record wears the source's
-       model and effort from its first write — the first paint — and then
-       the branch lists its models and names none (no turn yet, and the
-       launch names none), so the kept model leaves rather than stand for
-       what this child may not run; the effort is its own launch's. */
     const branchWrites = summariesWritten(writer, (sessionId) => sessionId !== id)
     const branch = (await host.fork(id, point.cursor!, { program: launched })).id!
     branchWrites.stop()
@@ -5571,9 +5227,6 @@ describe("the third program through the same host: Claude Code", () => {
     expect(Object.hasOwn(branchModel!, "value")).toBe(false)
     expect(runOf(writer, branch).summary).toMatchObject({ status: "idle", thinkingLevel: "high" })
     expect(Object.hasOwn(runOf(writer, branch).summary, "model")).toBe(false)
-    /* Forked into the program launched bare: the source's model and effort
-       are on the first write and both leave at the describe — this launch
-       names neither, so this branch shows neither until its init. */
     const plainWrites = summariesWritten(writer, (sessionId) => sessionId !== id && sessionId !== branch)
     const plain = (await host.fork(id, point.cursor!, { program })).id!
     plainWrites.stop()
@@ -5592,14 +5245,10 @@ describe("the third program through the same host: Claude Code", () => {
     await settledOnRecord(host, writer, id, "You said: hello claude")
     const run = runOf(writer, id)
     const resume = run.resume as { sessionId: string; cwd: string }
-    /* The old locator, inside the state directory, names a file that stands
-       on nothing; the captured grant names the real one. */
     const legacyFile = claudeSessionFileOf(run.stateDir!, resume)
     expect(legacyFile).toBe(join(run.stateDir!, "claude", "projects", claudeProjectSlug(resume.cwd), `${resume.sessionId}.jsonl`))
     expect(await Bun.file(legacyFile).exists()).toBe(false)
     expect(await Bun.file(transcriptFileOf(writer, id)).exists()).toBe(true)
-    /* With the grant stripped, the same record reads the legacy locator: an
-       absent file is an empty transcript, never a refusal. */
     const { transcriptAccess: _grant, ...rest } = run
     expect(await host.readRestingTranscript(rest, program.transport)).toEqual([])
   })
@@ -5611,18 +5260,14 @@ describe("the third program through the same host: Claude Code", () => {
     await until(() => runOf(writer, id).resume, "the program's resume on the record")
     const file = transcriptFileOf(writer, id)
     const before = statSync(file).size
-    /* Past the 64 MiB budget: the reader judges the file's bytes before it
-       loads a line, so the padding is blank lines it would otherwise skip. */
     appendFileSync(file, Buffer.alloc(64 * 1024 * 1024 + 1 - before, "\n"))
     const budgetNote = "Tend can no longer re-read this conversation's transcript: Conversation history exceeds its 67108864-byte source-file budget The card shows what was read last."
     const notes = () => (host.transcript(id)?.items ?? []).filter(row => row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.text === budgetNote))
     await host.prompt(id, { recall: null, message: "past the budget" })
     await until(() => said(host, id).includes("You said: past the budget") && notes().length === 1 ? true : undefined, "the budget note")
-    /* The next settle says nothing new: the same words are not repeated. */
     await host.prompt(id, { recall: null, message: "still past it" })
     await until(() => said(host, id).includes("You said: still past it") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the second settle")
     expect(notes()).toHaveLength(1)
-    /* The file within budget again: the read's rows replace the note. */
     truncateSync(file, before)
     await host.prompt(id, { recall: null, message: "within it" })
     await until(() => {
@@ -5663,8 +5308,6 @@ describe("Claude live transcript custody", () => {
     uuid: `late-${String(index)}`, sessionId: "00000000-0000-4000-8000-000000000001", cwd: "/s",
   }))
 
-  /** Inject the filesystem seam only; the live reader, its owned scope, its
-   *  exit subscription and its deadline are the real ones. */
   const gatedTranscript = (seed: readonly string[]) => {
     let opens = 0
     let closes = 0
@@ -5723,8 +5366,6 @@ describe("Claude live transcript custody", () => {
       closes: () => closes,
       fdCloses: () => fdCloses,
       held: () => held,
-      /** The stream is inside the reader's joined stream read, abort
-       *  listener registered: the boundary a real cancellation strikes. */
       adopted: () => held !== undefined && held.listenerCount("error") >= 2,
       destroyEntered: destroyEntered.promise,
       failFdClose: (error: Error) => { fdFailure = error },
@@ -5785,10 +5426,6 @@ describe("Claude live transcript custody", () => {
   })
 
   test("a settle read that finds no transcript file keeps the rows the conversation has already shown", async () => {
-    /* The file is not where Tend looks (a project directory the program
-       names differently, say): every look answers "absent". An absence at
-       the first seed is an empty history; once the lane has shown rows of
-       its own, it says nothing about them, and they stay. */
     let looks = 0
     const absent: TranscriptFileOps = {
       lstat: async () => { looks += 1; throw Object.assign(new Error("no such file"), { code: "ENOENT" }) },
@@ -6016,8 +5653,6 @@ describe("live transcript custody", () => {
     parts: [{ kind: "text", text: `LATE-ROW-${String(index)}` }],
   }))
 
-  /** Inject the filesystem seam only; the live reader, its owned scope, its
-   *  exit subscription and its deadline are the real ones. */
   const gatedTranscript = (seed: readonly string[]) => {
     let opens = 0
     let closes = 0
@@ -6076,8 +5711,6 @@ describe("live transcript custody", () => {
       closes: () => closes,
       fdCloses: () => fdCloses,
       held: () => held,
-      /** The stream is inside the reader's joined stream read, abort
-       *  listener registered: the boundary a real cancellation strikes. */
       adopted: () => held !== undefined && held.listenerCount("error") >= 2,
       destroyEntered: destroyEntered.promise,
       failFdClose: (error: Error) => { fdFailure = error },
@@ -6321,9 +5954,6 @@ describe("live transcript custody", () => {
   })
 })
 
-/** A real child whose working directory is proven at the OS level: the
- *  wrapper records `pwd -P` for the directory the daemon spawned it in, then
- *  execs the program under test there. */
 const cwdReportingSpawns = () => {
   const calls: ChildSpawn[] = []
   const reports: string[] = []
@@ -6706,7 +6336,6 @@ describe("a program this machine does not have (C2)", () => {
     expect(JSON.stringify(runOf(writer, id))).toBe(before)
     expect(conversationDirs(directory)).toEqual(dirs)
     expect(host.transcript(id)?.status).toBe("idle")
-    /* A resting source is not woken to be refused. */
     await host.rest(id)
     const resting = JSON.stringify(runOf(writer, id))
     await expect(host.switchProgram(id, absent("fake-b"))).rejects.toThrow(SENTENCE)
@@ -6766,10 +6395,6 @@ describe("a program switch", () => {
     catch { return [] }
   }
 
-  /** The switch targets a conversation has left in the store: direct child
-   *  directories named from the session id and a daemon-minted nonce only,
-   *  never a program id. Process-group notes share the `${id}-` prefix and
-   *  are excluded by their suffix. */
   const switchTargets = (directory: string, id: string): string[] => {
     try {
       return readdirSync(join(directory, "conversations"))
@@ -6841,7 +6466,6 @@ describe("a program switch", () => {
     await host.switchProgram(id, a)
     const third = runOf(writer, id).stateDir!
     expect(runOf(writer, id).retired).toEqual([first, second])
-    /* While it stands, every earlier place is kept. */
     expect([first, second, third].map(path => existsSync(path))).toEqual([true, true, true])
     await host.rest(id)
   })
@@ -6874,7 +6498,6 @@ describe("a program switch", () => {
     const abandoned = join(directory, "conversations", `${id}-0123456789ab`)
     mkdirSync(abandoned)
     writeFileSync(join(abandoned, "left.txt"), "a crash between the stand and the record")
-    /* A directory whose record left the board is not the sweep's. */
     const goneOwner = join(directory, "conversations", "sess-gone0000-0000-fedcba987654")
     mkdirSync(goneOwner)
     await host.bootReconcile()
@@ -7022,9 +6645,6 @@ describe("a program switch", () => {
     const { host, writer, files } = await world()
     const a = namedFakeAgent("fake-a")
     const base = namedFakeAgent("fake-b")
-    /* Claude Code's and OpenCode's rule: a prompt carries at most four
-       images, refused at encode — before anything reaches the program —
-       while the host lets up to eight attachments through. */
     const b: AgentProgram = {
       ...base,
       transport: {
@@ -7043,8 +6663,6 @@ describe("a program switch", () => {
     const pictures = await Promise.all(Array.from({ length: 5 }, (_, index) =>
       files.upload({ machine: "local", name: `shot-${String(index)}.png`, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==" })))
     await expect(host.prompt(id, { recall: null, message: "look at these", attachments: pictures })).rejects.toThrow(/refused its retained history: .*at most four images/)
-    /* Nothing reached the program, so nothing is uncertain: the lane stays
-       open and the history still waits for the next message. */
     expect(runOf(writer, id).handoff?.lifecycle).toBe("pending")
     await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "just words" }), "just words")
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
@@ -7057,8 +6675,6 @@ describe("a program switch", () => {
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Long lane", program: a }, "first attempt")
     await host.rest(id)
-    /* An earlier switch left this lane carrying a history one row short of
-       what a transcript read admits; its own turn comes after it. */
     const stateDir = runOf(writer, id).stateDir!
     const earlier = Array.from({ length: TRANSCRIPT_MAX_ROWS - 1 }, (_, index) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text: `old row ${String(index).padStart(5, "0")}` }] } }))
     const prefix = await writeHandoffFiles(stateDir, earlier)
@@ -7073,8 +6689,6 @@ describe("a program switch", () => {
     }))
     await host.switchProgram(id, b)
     const run = runOf(writer, id)
-    /* The lane shows what a transcript read admits: the oldest rows are not
-       on it, and the note names how many and where they are. */
     const shown = said(host, id)
     expect(shown).not.toContain("old row 00000")
     expect(shown).toContain("You said: first attempt")
@@ -7082,8 +6696,6 @@ describe("a program switch", () => {
     const history = join(run.stateDir!, HANDOFF_HISTORY_FILE)
     expect(JSON.stringify(note)).toMatch(/The oldest \d+ entries are beyond what this transcript shows/)
     expect(JSON.stringify(note)).toContain(history)
-    /* Nothing was left behind: the file the program reads holds every row,
-       the oldest included, then the lane's own turn and the note. */
     const text = readFileSync(history, "utf8")
     expect(text).toContain("old row 00000")
     expect(text).toContain(`old row ${String(TRANSCRIPT_MAX_ROWS - 2).padStart(5, "0")}`)
@@ -7125,8 +6737,6 @@ describe("a program switch", () => {
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Live echo", program: a }, "first attempt")
     await host.switchProgram(id, b)
-    /* "sleep" holds the turn open: what shows is the live echo, not a
-       settled read. */
     await host.prompt(id, { recall: null, message: "carry this, then sleep" })
     const users = (): string[] => (host.transcript(id)?.items ?? [])
       .filter(row => row.item.role === "user")
@@ -7229,8 +6839,6 @@ describe("a program switch", () => {
     await expect(host.switchProgram(id, tooMany)).rejects.toThrow(/simple filenames and UTF-8 source strings/)
     const tooBig = { ...namedFakeAgent("fake-d"), files: { "big.mjs": "x".repeat(256 * 1024 + 1) } }
     await expect(host.switchProgram(id, tooBig)).rejects.toThrow(/simple filenames and UTF-8 source strings/)
-    /* Nothing was written: the source's record and its prepared files stand
-       exactly as they did, no target directory exists, and it still runs. */
     expect(JSON.stringify(runOf(writer, id))).toBe(before)
     expect(readdirSync(launchFiles).sort()).toEqual(preparedBefore)
     expect(switchTargets(directory, id)).toEqual([])
@@ -7238,8 +6846,6 @@ describe("a program switch", () => {
     await host.rest(id)
   })
 
-  /** A fake program that keeps every prompt it was handed, attachments and
-   *  all: what the program received, observed at its own transport. */
   const receivingFakeAgent = (id: string) => {
     const base = fakeAgent({ executable: process.execPath })
     const received: Extract<Parameters<ChildTransport["encode"]>[0], { kind: "prompt" }>[] = []
@@ -7269,23 +6875,17 @@ describe("a program switch", () => {
       "Switched from fake-a to fake-b. fake-b gets this conversation's earlier history with your next message. " +
         "The 5 images you attached go with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open.",
     ])
-    /* The next message attaches one image of its own: three of the five
-       fit beside it (four inline images to a message), the newest three,
-       oldest first, ahead of the person's own. */
     const own = await upload("mine.png")
     await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "what changed?", attachments: [own] }), "what changed?")
     const [first] = received.filter(request => request.message.includes("what changed?"))
     expect(first!.attachments!.map(attachment => attachment.name)).toEqual(["three.png", "four.png", "five.png", "mine.png"])
     for (const attachment of first!.attachments!) expect(attachment.base64).toBe("UE5HIQ==")
     expect(first!.attachments!.slice(0, 3).map(attachment => attachment.path)).toEqual(paths.slice(2))
-    /* Every kept image is named by its file; the two not attached can be
-       opened by path. */
     expect(first!.message).toContain(`- one.png (image/png, 4 bytes): ${paths[0]!}\n`)
     expect(first!.message).toContain(`- two.png (image/png, 4 bytes): ${paths[1]!}\n`)
     expect(first!.message).toContain(`- five.png (image/png, 4 bytes): ${paths[4]!} (attached to this message)`)
     expect(first!.message).not.toContain("mine.png")
     expect(first!.message).toContain("Attached to this message ahead of the person's own attachments: 3 of these images")
-    /* The rows keep the image where it stood. */
     expect(first!.message).toContain("[image image/png]")
     await host.rest(id)
   })
@@ -7312,7 +6912,6 @@ describe("a program switch", () => {
     expect(run.program).toBe("fake-b")
     expect(run.handoff?.prefix.rows).toBe(5_001)
     expect(run.handoff!.prefix.bytes).toBeGreaterThan(8 * 1024 * 1024)
-    /* The rows ride a file of the target's state directory, never the document. */
     expect(statSync(join(directory, "state-document.json")).size).toBeLessThan(256 * 1024)
     const historyFile = join(run.stateDir!, "tend-history.md")
     const [note] = notesOf(host.transcript(id)?.items)
@@ -7320,7 +6919,6 @@ describe("a program switch", () => {
 
     await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "after the long switch" }), "after the long switch")
     const handed = handedOf(run.stateDir!)
-    /* The prompt inlines the most recent part and names the file that holds all of it. */
     expect(handed).toContain(historyFile)
     expect(handed).toContain("answered 04999")
     expect(handed).not.toContain("asked 00000")
@@ -7355,8 +6953,6 @@ describe("a program switch", () => {
     const [note] = notesOf(host.transcript(id)?.items)
     expect(note).toContain("Switched from fake-a to fake-b.")
     expect(note).toContain(`The source's history is longer than one read admits (50,000 entries or 64 MiB): its oldest 10 entries could not be read and are not carried; all of it is still in ${resolve(fakeSessionFileOf(sourceDir))}.`)
-    /* The carry itself keeps within the transcript's bounds too, and names
-       the file that holds every row it read. */
     expect(note).toContain(`The oldest 1 entry is beyond what this transcript shows`)
     const whole = readFileSync(historyFile, "utf8")
     expect(whole).not.toContain("asked 00000 ")
@@ -7392,9 +6988,6 @@ describe("a program switch", () => {
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Graceful", program: a }, "first attempt")
     await host.switchProgram(id, b)
-    /* What this answers: host.stop() itself stamps a standing, switched
-       conversation. Whether the daemon's SIGTERM drain reaches host.stop()
-       before its children exit is CS-15's question, not this test's. */
     await host.stop()
     expect(runOf(writer, id).restedByDaemon).toBe(true)
     expect(recordOf(writer, id)!.alive).toBe(false)
@@ -7452,13 +7045,9 @@ describe("a program switch", () => {
     const run = runOf(writer, id)
     expect(run.program).toBe("custom/provider")
     expect(run.stateDir).toBeDefined()
-    /* The target directory is a direct child named from daemon-minted values
-       alone: the id's separator creates no nesting, and `..` could not climb
-       out. */
     expect(dirname(run.stateDir!)).toBe(conversations)
     expect(run.stateDir).not.toBe(sourceDir)
     expect(existsSync(join(conversations, "custom"))).toBe(false)
-    /* The source's own directory and history are intact. */
     expect(existsSync(sourceDir)).toBe(true)
     expect(said(host, id)).toContain("You said: first attempt")
     await host.rest(id)
@@ -7552,7 +7141,6 @@ describe("a program switch", () => {
     expect(notesOf(host.transcript(forked.id!)?.items)).toEqual([
       "fake-a gets this branch's earlier history with your next message. The 1 image you attached goes with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open.",
     ])
-    /* The branch holds the file itself: it outlives its source. */
     await host.rest(id)
     expect((await files.claimedBy(forked.id!)).map(entry => entry.path)).toEqual([path])
     await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { recall: null, message: "second attempt" }), "second attempt")
@@ -7568,7 +7156,6 @@ describe("a program switch", () => {
     await host.rest(id)
     const sourceDir = runOf(writer, id).stateDir!
     seedFakeHistory(sourceDir, 5_000, 1_800, 1_000)
-    /* The last user line: n 4999, the 4998 lines before it carried. */
     const forked = await host.fork(id, "4999", { program: a })
     expect(forked.text.startsWith("asked 04998 ")).toBe(true)
     const branch = runOf(writer, forked.id!)
@@ -7599,7 +7186,6 @@ describe("a program switch", () => {
     const point = rows.find(row => row.item.role === "user" && JSON.stringify(row.item).includes("second attempt"))!
     const forked = await host.fork(id, point.cursor!, { program: a })
     expect(forked.text).toBe("second attempt")
-    /* The source is untouched: still resting, no child stood for it. */
     expect(JSON.stringify(recordOf(writer, id))).toBe(before)
     expect(host.transcript(id)).toBeUndefined()
     const carried = await carriedText(writer, forked.id!)
@@ -7623,8 +7209,6 @@ describe("a program switch", () => {
 })
 
 describe("a conversation moves as it is (Brian 2026-09-23)", () => {
-  /** A catalog program whose launches are written down by id — the proof of
-   *  which program a revive derived its launch through. */
   const recorded = (id: string, label: string, launched: string[]): AgentProgram => {
     const base = fakeAgent({ executable: process.execPath })
     return Object.freeze({
@@ -7638,8 +7222,6 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     })
   }
 
-  /** Two stations on one machine: "workers" declares Fake A, "destination"
-   *  declares Fake C; each offers the programs listed for it. */
   const stations = async (destinationOffers: readonly string[]) => {
     const { host, writer, runtime, directory } = await world()
     const launched: string[] = []
@@ -7694,13 +7276,10 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     await host.rest(id)
     launched.length = 0
     await sessions.userVerbs().revive(id)
-    /* The revive derived its launch through the conversation's own program,
-       never the station's declared one. */
     expect(launched).toEqual(["fake-b"])
     expect(runOf(writer, id).program).toBe("fake-b")
     expect(faceOf(writer, id)).toEqual({ program: "fake-b", programLabel: "Fake B" })
     await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "after the move" }), "after the move")
-    /* The Provider menu there reads the conversation's own program as current. */
     expect((await sessions.userVerbs().programs({ id })).currentProgram).toBe("fake-b")
     await host.rest(id)
   })
@@ -7713,12 +7292,8 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Faces", program: marked }, "first words")
     const glance = () => projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
     expect([glance().program, glance().programLabel, glance().programIcon]).toEqual(["fake-a", "House Agent", MARK])
-    /* The switch's target supplied no mark and no name: neither survives
-       from the program before it — the glance names it by its id. */
     await host.switchProgram(id, { ...base, id: "fake-b" })
     expect([glance().program, glance().programLabel, Object.hasOwn(glance(), "programIcon")]).toEqual(["fake-b", "fake-b", false])
-    /* The switch note names both programs as facts beside its words: the
-       one it left with the model and effort it wore, the one taking it. */
     const switched = (host.transcript(id)?.items ?? []).flatMap(row => row.item.parts).flatMap(part => part.kind === "note" && part.switched !== undefined ? [part.switched] : [])
     expect(switched).toEqual([{
       from: { program: "fake-a", label: "House Agent", icon: MARK, model: "Fake 1" },
@@ -7726,7 +7301,6 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       caveats: "",
     }])
     expect(Object.hasOwn(runOf(writer, id), "programLabel")).toBe(false)
-    /* A revive with its program at hand wears that program's face now. */
     await host.rest(id)
     await host.revive(id, { program: { ...base, id: "fake-b", label: "Renamed B" } })
     expect(glance().programLabel).toBe("Renamed B")
@@ -7767,7 +7341,6 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
 describe("the fourth program through the same host: OpenCode, read from its events alone", () => {
   const FAKE_OPENCODE = new URL("../../../../tests/acceptance/agents/fake-opencode", import.meta.url).pathname
 
-  /** The program's own store lives inside the world, never in a home. */
   const programIn = (directory: string, extra: string[] = []) => opencode({ executable: FAKE_OPENCODE, args: ["--home", join(directory, "fake-opencode"), ...extra] })
 
   const settledOnRecord = (host: ConversationHost, writer: StateWriter, id: string, text: string) =>
@@ -7781,21 +7354,15 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const program = programIn(directory)
     const { id } = await host.spawnInto("workers", { displayName: "OpenCode", program, prompt: "hello opencode" })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
-    /* The identity is the session id the program minted in the handshake,
-       persisted as the resume; there is no transcript file. */
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^ses_/) })
     expect(program.transport.transcript).toBeUndefined()
     expect(host.transcript(id)?.program.label).toBe("OpenCode")
-    /* The program echoes nothing: the person's words are Tend's own user
-       item, under the request's id, before the program's answer. */
     const rows = host.transcript(id)!.items
     expect(rows.map(row => `${row.item.role}:${row.item.parts.map(part => (part.kind === "text" ? part.text : part.kind)).join("")}`)).toEqual(["user:hello opencode", "agent:You said: hello opencode"])
     expect(rows[0]!.cursor).toMatch(/^tend-cmd-/)
     expect(rows[1]!.cursor).toMatch(/^msg_/)
 
-    /* A permission request is an ask whose verdicts are the program's;
-       the tool's output lands on the item once answered. */
     await host.prompt(id, { recall: null, message: "ask me now" })
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     expect(ask).toMatchObject({ kind: "permission", title: "OpenCode wants to run a command", message: "printf ask me now" })
@@ -7808,15 +7375,10 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const call = host.transcript(id)!.items.find(row => row.item.parts.some(part => part.kind === "tool"))!
     expect(call.item.parts.find(part => part.kind === "tool")).toMatchObject({ kind: "tool", name: "bash", state: "done", output: "ask me now" })
 
-    /* configure: the worn mode is recorded and replayed; a model the
-       program lacks is refused in its words. */
     await host.configure(id, { setting: "permissionMode", value: "plan" })
     expect(runOf(writer, id).configured).toEqual({ settings: { permissionMode: "plan" } })
     await expect(host.configure(id, { setting: "model", value: "nope/nope" })).rejects.toThrow(/model not found: nope\/nope/)
 
-    /* At rest there is no file to read; the revive loads the program's own
-       session, whose replay is the whole transcript — Tend's prompts
-       included, spoken back by the program this time — and wears the mode. */
     await host.rest(id)
     expect(await host.readRestingTranscript(runOf(writer, id), program.transport)).toEqual([])
     await host.revive(id, { program })
@@ -7840,20 +7402,12 @@ describe("the fourth program through the same host: OpenCode, read from its even
     await settledOnRecord(host, writer, id, "You said: hello")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the resume")
     await host.rest(id)
-    /* The program's store is taken away behind its back — as good as busy
-       or gone, for all a load can tell. */
     const store = join(directory, "fake-opencode")
     const aside = `${store}-aside`
     renameSync(store, aside)
-    /* OpenCode speaks the transport and declined the load for a reason of
-       its own: the refusal is that reason alone, not a transport mismatch. */
     await expect(host.revive(id, { program })).rejects.toThrow(/^OpenCode could not load its session \(.+\); the conversation was not revived and its session is kept for the next try\.$/)
-    /* No new session was started behind the person's back: the record still
-       names the session, resting, and nothing was said on its transcript. */
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(runOf(writer, id).resume).toEqual(resume)
-    /* Once the program can open it again, a retry loads the same session,
-       history and all. */
     renameSync(aside, store)
     await host.revive(id, { program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the replayed history")
@@ -7868,14 +7422,11 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const { id } = await host.spawnInto("workers", { displayName: "OpenCode switch", program, prompt: "hello opencode" })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     await host.rest(id)
-    /* At rest the program keeps no file Tend reads: carrying that as the
-       history would carry nothing. */
     expect(await host.readRestingTranscript(runOf(writer, id), program.transport)).toEqual([])
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target, { source: program })
     const run = runOf(writer, id)
     expect(run.program).toBe("fake-b")
-    /* The spawn, the source's revive, then the switch's target. */
     expect(run.summary.epoch).toBe(3)
     expect(recordOf(writer, id)!.alive).toBe(true)
     const carried = await carriedText(writer, id)
@@ -7895,8 +7446,6 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the resume")
     await host.rest(id)
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
-    /* No source program at hand: the history lives only inside it, and the
-       revive that would read it refuses. The switch is not refused (C1). */
     await host.switchProgram(id, target)
     const run = runOf(writer, id)
     expect(run.program).toBe("fake-b")
@@ -7914,15 +7463,11 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const earlier = { ...fakeAgent({ executable: process.execPath }), id: "fake-a" }
     const { id } = await host.spawnInto("workers", { displayName: "Into OpenCode", program: earlier, prompt: "before opencode" })
     await settledOnRecord(host, writer, id, "You said: before opencode")
-    /* An earlier switch into OpenCode: Tend holds those rows itself. */
     await host.switchProgram(id, program, { source: earlier })
     await host.prompt(id, { recall: null, message: "on opencode" })
-    /* The program echoes the whole message, the carried envelope first. */
     await settledOnRecord(host, writer, id, "End Tend portable history")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the OpenCode resume")
     await host.rest(id)
-    /* OpenCode's store is gone (or held by the person's own opencode): it
-       cannot load the session, so the history inside it cannot be read. */
     renameSync(join(directory, "fake-opencode"), join(directory, "fake-opencode-aside"))
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target, { source: program })
@@ -7931,7 +7476,6 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const carried = await carriedText(writer, id)
     expect(carried).toContain("before opencode")
     expect(carried).toContain("You said: before opencode")
-    /* What was said on OpenCode lives only inside it, and is not carried. */
     expect(carried).not.toContain('"text":"on opencode"')
     const notes = notesOf(host.transcript(id)?.items)
     const note = notes.at(-1)!
@@ -7992,9 +7536,6 @@ describe("a usage limit", () => {
 
   const plainAgent = (id: string, args: string[] = []): AgentProgram => ({ ...fakeAgent({ executable: process.execPath, args }), id })
 
-  /** A fake whose program reports `limit` on the turn the cue starts, its
-   *  window `contextPercent` full; a spent limit refuses that turn unless
-   *  `isTurnRefused` says otherwise. */
   const limitedAgent = (id: string, limit: UsageLimit, isTurnRefused = limit.exhausted, contextPercent = 40, cues: readonly string[] = [CUE]): AgentProgram => {
     const base = plainAgent(id)
     const decode: ChildTransport["decode"] = (frame, memo) => {
@@ -8022,8 +7563,6 @@ describe("a usage limit", () => {
     return { policy, marks }
   }
 
-  /** The host's clock and waits, both turned by hand: it reads `startsAt`
-   *  until the test advances `clock`. */
   const turnedBy = (clock: ManualTimers, startsAt: number) =>
     ({ hostTimers: clock.timers, hostClock: { now: () => startsAt + clock.now() } })
 
@@ -8033,8 +7572,6 @@ describe("a usage limit", () => {
     await writer.write(document => ({ ...document, agents: { fallback: { rungs: fallback, rules: STAYING }, ...(handoff === undefined ? {} : { handoff }) } }))
   }
 
-  /** A watched turn once the move a limit started has finished: the
-   *  target's last line can land before the host has let go of the move. */
   const settledAfterMove = async (host: ConversationHost, writer: StateWriter, id: string, message: string): Promise<void> => {
     const deadline = Date.now() + 8_000
     for (;;) {
@@ -8045,7 +7582,6 @@ describe("a usage limit", () => {
     }
   }
 
-  /** The target's own session file, entry by entry: who spoke and what. */
   const sessionLinesOf = (writer: StateWriter, id: string, program: string, count: number) =>
     until(() => {
       const run = runOf(writer, id)
@@ -8415,8 +7951,6 @@ describe("a usage limit", () => {
     const HOUR = 60 * 60 * 1000
     const RESET_AT = Date.parse(RESETS)
 
-    /** A conversation a spent limit moved from fake-a to fake-b, an hour
-     *  before fake-a's limit resets, on a clock the test turns by hand. */
     const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
       const clock = manualTimers()
       const target = plainAgent("fake-b")
@@ -8428,7 +7962,6 @@ describe("a usage limit", () => {
       await sessionLinesOf(writer, id, "fake-b", 5)
       await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
       await clock.whenPending(pending => pending.includes(HOUR))
-      /** Turns the clock past the reset, running the wait armed for it. */
       const passReset = () => { clock.advance(HOUR + 1_000) }
       return { host, writer, id, target, marks, passReset, clock }
     }

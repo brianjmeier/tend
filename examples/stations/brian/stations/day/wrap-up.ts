@@ -1,4 +1,3 @@
-// wrap-up.ts — the day's end, once per planning day, on Brian's press or in the hour after the scheduled Wrap up time. A later return leaves the choice to Brian on Day. Unfinished blocks without a running Worker go to Later; running work stays, and so does a block on tonight's list (slice 8). No Tend import.
 
 import { isNameDone, overlaps, titleOf, type Block } from "./block"
 import { laterRowOf } from "./later"
@@ -16,12 +15,10 @@ export const SKIPPED_TONIGHT = "wrap-up-skipped"
 export const WRAPPED_UP = "wrapped up"
 export const SKIPPED_REASON = "Tonight's Wrap up is already skipped."
 
-/** What Wrap up left: the day after it, and the blocks it took out of the day for the calendar to drop. */
 export type WrappedUp = { state: State; dropped: Block[] }
 
 export const NO_WRAP_UP_LINE: LogLine = lineOf(0, "")
 
-/** The Log line Wrap up wrote on a planning day, or none. */
 export const wrapUpLineOf = (state: State, clock: PlanningClock, day: PlanningDay): LogLine =>
   state.log.filter((line) => line.what.startsWith(`${WRAPPED_UP} · `) && clock.dayOf(line.at) === day).at(-1) ?? NO_WRAP_UP_LINE
 

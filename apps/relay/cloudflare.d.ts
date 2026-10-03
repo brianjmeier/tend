@@ -1,8 +1,3 @@
-/**
- * The slice of Cloudflare's Workers runtime this relay touches, declared
- * here so the repo's type check needs no extra package. Shapes follow
- * developers.cloudflare.com/durable-objects (the Hibernation API).
- */
 
 declare module "cloudflare:workers" {
   export class DurableObject<Env = unknown> {

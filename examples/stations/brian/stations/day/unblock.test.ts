@@ -1,10 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * Removing a blocker (the refusal audit): Day never touches the tracker. On
- * Brian's word — his own press, or a proposal of the assistant he took — it
- * asks Backlog to `unblock`, and undoing that act asks Backlog to `reblock`.
- */
 
 import { describe, expect, test } from "bun:test"
 

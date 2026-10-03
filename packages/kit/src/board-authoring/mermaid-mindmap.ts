@@ -1,7 +1,3 @@
-/** Mermaid mindmap's editable subset. A mindmap is one rooted tree; source
- * indentation selects the nearest earlier node at a shallower column. This
- * reader refuses semantic features the board cannot round-trip instead of
- * silently flattening them into labels. */
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
@@ -18,12 +14,10 @@ import { occupiedBy } from "./occupied-space"
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
 type NodeShape = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" }> | Extract<Shape, { kind: "text" }>
 export type MindmapNode = {
-  /** Source order, also the stable parent index in this parse. */
   text: string
   explicitId?: string
   parent?: number
   kind: NodeShape["kind"]
-  /** Explicit ID, or the full path of labels from the root. */
   key: string
 }
 export type Mindmap = { nodes: MindmapNode[]; unsaid: string[] }
@@ -39,14 +33,10 @@ const CIRCLE = new RegExp(`^(${ID})\\(\\(([^()]+)\\)\\)$`)
 const ROUNDED = new RegExp(`^(${ID})\\(([^()]+)\\)$`)
 const CONTROL = /[\x00-\x1f\x7f]/
 
-/** The one identity rule shared by insert and eventual read-back/revision. */
 export function mindmapNodeKey(explicitId: string | undefined, labelsFromRoot: readonly string[]): string {
   return explicitId === undefined ? `path:${JSON.stringify(labelsFromRoot)}` : `id:${explicitId}`
 }
 
-/** Explicit Mermaid IDs stay readable in the native ID so read-back can
- * recover them. A stable hash keeps bare-label paths within Board's limit;
- * those paths can be reconstructed from the text nodes and bound lines. */
 export function mindmapShapeId(namespace: string, key: string): string {
   if (key.startsWith("id:")) return `${namespace}:node:i:${key.slice(3)}`
   let value = 0xcbf29ce484222325n
@@ -76,8 +66,6 @@ function nodeOf(line: string): Pick<MindmapNode, "text" | "kind" | "explicitId">
   return { text: line, kind: "text" }
 }
 
-/** Read one Mermaid mindmap without drawing. Comments are the sole lossy
- * syntax and are reported in `unsaid`; all other unmatched syntax refuses. */
 export function readMindmap(source: string): Mindmap {
   if (source.length === 0 || source.length > MAX_SOURCE) refuse(`source must hold 1–${MAX_SOURCE} characters.`)
   const nodes: MindmapNode[] = [], unsaid: string[] = []
@@ -143,8 +131,6 @@ function sizeOf(node: MindmapNode): { w: number; h: number } {
   return { w: fitted.w, h: fitted.h }
 }
 
-/** One whole insertion. Native IDs depend on source identity, not position;
- * later revisions can preserve a hand-moved node while adding its sibling. */
 export function mermaidMindmap(source: string, input: MindmapInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point; unsaid: string[]
 } {

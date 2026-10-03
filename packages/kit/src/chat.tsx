@@ -1,8 +1,3 @@
-/**
- * The conversation: user block, traces, prose, option cards (the card IS
- * the answer) and the composer with its print line. Values from gen_s2.py
- * user / trace / para / composer and lib.py option_card.
- */
 
 import {
   useState,
@@ -52,9 +47,7 @@ export function Trace({
   readonly kind: TraceKind
   readonly label: string
   readonly arg?: string
-  /** A last word on the row — 'running', 'failed', '+12 −3'. */
   readonly word?: ReactNode
-  /** failed = the word and the rule in red. */
   readonly tone?: "error"
   readonly open?: boolean
   readonly children?: ReactNode
@@ -68,9 +61,6 @@ export function Trace({
         aria-expanded={foldable ? open === true : undefined}
         tabIndex={foldable ? 0 : undefined}
         className={cx(
-          /* min-w-0: a truncating child's own text is its min-content
-             width, and a flex item refuses to shrink below that — the row
-             would push its whole column wider than the pane. */
           "flex h-6 min-w-0 items-center gap-2 rounded-chip text-meta text-muted",
           foldable && "cursor-pointer",
           FOCUS_RING,
@@ -82,8 +72,8 @@ export function Trace({
           onToggle()
         }}
       >
-        {/* Only the arg gives ground: the mark, the icon and the verb keep
-            their own width, or a squeezed row breaks the word itself. */}
+        {
+}
         <span className="shrink-0 text-faint">
           <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
         </span>
@@ -141,14 +131,10 @@ export function UserTurn({
   onFork,
 }: {
   readonly children: ReactNode
-  /** Submitted, not read: steer = after the current tool call; follow-up =
-   *  once the turn settles. */
   readonly queued?: "steer" | "follow-up"
-  /** Sent, not yet echoed by the daemon. */
   readonly pending?: boolean
   readonly delivery?: UserTurnDelivery
   readonly deliveryError?: string
-  /** Sends a failed message again. */
   readonly onRetry?: () => void
   readonly onFork?: () => void
 }) {
@@ -171,8 +157,6 @@ export function UserTurn({
       <div className="flex min-w-0 max-w-[88%] flex-col items-end">
         <div
           className={cx(
-            /* The turn's own ground (TDA-31): paper-deep in light; in dark a
-               lifted grey, since paper-deep sinks under the paper there. */
             "max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch",
             inFlight && "opacity-60",
           )}
@@ -190,10 +174,6 @@ export function UserTurn({
   )
 }
 
-/** The line under a turn: a send's own progress (a reason under it means
- *  an attempt failed and the next is coming), or the queue's caption once
- *  it is in the daemon's hands. An accepted send with nothing queued says
- *  nothing. */
 function TurnCaption({
   queued,
   delivery,
@@ -256,12 +236,9 @@ export function OptionCard({
   readonly letter: string
   readonly title: string
   readonly body?: string
-  /** The agent's lean wears a chip. */
   readonly lean?: boolean
   readonly chosen?: boolean
-  /** Another card was chosen. */
   readonly faded?: boolean
-  /** The keyboard's card among its siblings (↑↓, a letter). */
   readonly focused?: boolean
   readonly id?: string
   readonly onAnswer?: () => void
@@ -356,63 +333,39 @@ export function Composer({
   bare,
   footer,
 }: {
-  /** 'Message…' everywhere; 'Answer, or steer…' while the session needs
-   *  you; 'Steer <child>…' on a subagent's own line (h3). */
   readonly placeholder?: string
   readonly value?: string
   readonly onChange?: (value: string) => void
   readonly model: string
   readonly level: string
-  /** A verb in place of the send circle (the desk's Fix). */
   readonly primary?: string
   readonly running?: boolean
   readonly disabled?: boolean
-  /** Optional when a surrounding header already owns the session state. */
   readonly state?: DotState
   readonly word?: string
-  /** The print line's session facts: station/cost … */
   readonly facts?: readonly string[]
-  /** Above the card: the sheet's selection chip. */
   readonly above?: ReactNode
-  /** Inside the card, above the words: attachment and stash chips. */
   readonly chips?: ReactNode
-  /** What floats over the card's top edge: a menu, the slider, the slash
-   *  rows, the fork picker. */
   readonly float?: ReactNode
   readonly textareaRef?: Ref<HTMLTextAreaElement>
   readonly modelOpen?: boolean
-  /** The supplied provider control contains the model trigger too. */
   readonly modelInProvider?: boolean
   readonly levelOpen?: boolean
-  /** The program's own label for its model and effort settings, as the
-   *  presses' titles — "Model (next turn)" where a program applies a change
-   *  from the next turn on. Printed as given; "Model" / "Thinking" without. */
   readonly modelLabel?: string
   readonly levelLabel?: string
-  /** The program control. With `modelInProvider`, it also opens the model
-   *  catalog and replaces the separate model press. */
   readonly provider?: ReactNode
   readonly onSend?: () => void
-  /** ⌘↵ while a run is live: queue the draft for after the turn (h3). */
   readonly onFollowUp?: () => void
   readonly onStop?: () => void
   readonly onAttach?: () => void
-	/** A draft before a session exists has no attachment destination yet. */
 	readonly attachable?: boolean
   readonly onModel?: () => void
   readonly onLevel?: () => void
-  /** The field's keys, when the caller owns them (the session surface). */
   readonly onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   readonly onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
-  /** The room around the card; the pane's default is 16px sides. */
   readonly padding?: string
-  /** The phone's composer (page 3 M4): a 48px pill — words · attach ·
-   *  send — with the model and thinking chips under it; the OS keyboard
-   *  pushes it up (the root reads dvh). */
   readonly phone?: boolean
-  /** The sheet's chat drawer (M5, ledger 245): the pill alone, no print line. */
   readonly bare?: boolean
-  /** Replace the print line; undefined uses its default, null hides it. */
   readonly footer?: ReactNode
 }) {
   const [draft, setDraft] = useState("")
@@ -533,7 +486,6 @@ export function Composer({
   )
 }
 
-/** The composer's existing print line, independent of draft and transport. */
 export type ComposerFooterProps = {
   readonly phone?: boolean
   readonly bare?: boolean
@@ -543,25 +495,16 @@ export type ComposerFooterProps = {
   readonly state?: DotState
   readonly word?: string
   readonly modelOpen?: boolean
-  /** The supplied provider control contains the model trigger too. */
   readonly modelInProvider?: boolean
   readonly levelOpen?: boolean
-  /** The program's own labels for the model and effort presses (see
-   *  `Composer`); "Model" / "Thinking" without. */
   readonly modelLabel?: string
   readonly levelLabel?: string
-  /** The program's control, first in the phone's print line (see `Composer`). */
   readonly provider?: ReactNode
-  /** The program's usage limit and the now it reads against; null, none to mark. */
   readonly usage: UsageReading | null
   readonly onModel?: () => void
   readonly onLevel?: () => void
 }
 
-/** The effort on the line when there is nothing to pick — a program that
- *  takes it at launch and names it as a text fact (Claude Code's
- *  `--effort`): the same place and size as the press, read, never pressed.
- *  A press with nothing behind it would open an empty picker. */
 function LevelFact({ level, label, className }: { readonly level: string; readonly label?: string; readonly className?: string }) {
   return (
     <span className={cx("inline-flex h-6 items-center whitespace-nowrap rounded-press px-2 text-ui font-medium text-muted", className)} title={label ?? "Effort"} data-level-fact="">
@@ -574,8 +517,8 @@ export function ComposerFooter({ phone, bare, model, level, facts = [], state, w
   if (phone) return <>
         {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
-          {/* The provider control may contain the model. The effort keeps
-              its own press, and the facts use the remaining room. */}
+          {
+}
           {provider}
           {model === "" || modelInProvider ? null : (
             <Press kind="ghost" size="sm" onClick={onModel} className={cx("min-w-0 max-w-[33%] shrink-0", modelOpen && "bg-selected")} title={modelLabel ?? "Model"}>

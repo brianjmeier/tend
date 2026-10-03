@@ -1,36 +1,3 @@
-/**
- * The program chooser's shared parts. A program is identified by its MARK
- * (Brian, 2026-09-23: the way T3 Code does it, never by its name — the
- * name is the trigger's tooltip and accessible name, and the row's text),
- * and there is one list of programs wherever one is chosen: the existing
- * conversation's Provider menu (the renderer's `provider-menu.tsx`) and the
- * picker a session starts from (AG-03, `RegionIntake`) both draw the
- * trigger and the rows from here, so they never drift apart.
- *
- * On the phone the rows stand in a bottom sheet (h7: every menu on the
- * phone is one), the same rows at the sheet's 48px; anywhere else they are
- * a popover anchored to the trigger.
- *
- * Rows come from a read (`sessions.programs` for a conversation,
- * `stations.programs` for a session not yet started): each carries where
- * the program stands on the machine — ready, installed, not signed in, not
- * installed, unavailable. Installed rows with no further fact stay one line;
- * refused rows print the daemon's short reason under the name (C8). A row that cannot be chosen
- * is blocked with `aria-disabled`, never `disabled`: it stays in the Tab
- * order and under a finger, so the reason is reachable by keyboard and
- * touch as well as by hover (A6, T3).
- *
- * The read happens only while the menu is open and its surface is active:
- * one immediately, then one five seconds after each settlement, never
- * overlapping. Closing, unmounting, hiding the surface or changing what the
- * rows are for aborts the read and clears its timer, and a late answer is
- * dropped rather than painted.
- *
- * The open menu keeps the overlays' focus contract (`use-dismiss.ts`): a
- * pick or Esc that leaves focus on nothing hands it back to the trigger
- * that opened the menu, so the keyboard never drops to the body inside an
- * intake; a press elsewhere keeps the focus it took.
- */
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -76,7 +43,6 @@ type Availability = {
   readonly rows: readonly ConversationProgram[]
   readonly currentProgram: string | null
   readonly error: string | null
-  /** True until this key's first read settles. */
   readonly loading: boolean
 }
 
@@ -91,8 +57,6 @@ export type ProgramAvailability = Availability & {
 export const useProgramAvailability = (input: {
   readonly open: boolean
   readonly active: boolean
-  /** What the rows are for — a session's id, or a station's for a session
-   *  not yet started. A change clears the rows and drops the old answer. */
   readonly key: string
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs: number
@@ -177,9 +141,7 @@ export function ProgramTrigger({
   readonly face: ProgramIdentity
   readonly open: boolean
   readonly blocked?: boolean
-  /** Use the native disabled state when the control should leave the tab order. */
   readonly disabled?: boolean
-  /** The id of the visible text saying why the trigger is blocked. */
   readonly describedBy?: string
   readonly onPress: () => void
   readonly row?: boolean
@@ -220,8 +182,6 @@ export function ProgramTrigger({
   )
 }
 
-/** Where the open menu stands: above its trigger on a composer, below it
- *  in a card, or as the phone's bottom sheet. */
 export type ProgramMenuPlacement = "above" | "below" | "sheet"
 
 /** The open menu: one row per program the machine offers, the current one
@@ -242,11 +202,8 @@ export function ProgramMenu({
 }: {
   readonly rows: readonly ConversationProgram[]
   readonly currentId: string
-  /** The first read is still in flight; an empty result is reported separately. */
   readonly loading?: boolean
-  /** A failed read has its own explanation below the rows. */
   readonly failed?: boolean
-  /** Every row is blocked (a turn runs, a choice is in flight). */
   readonly blocked?: boolean
   readonly placement?: ProgramMenuPlacement
   readonly onChoose: (row: ConversationProgram) => void
@@ -256,9 +213,6 @@ export function ProgramMenu({
   const sharedReasonId = useId()
   const sharedReason = rows.length > 1 && rows[0]?.state === "installed" && rows[0].reason !== undefined &&
     rows.every(row => row.state === "installed" && row.reason === rows[0]!.reason) ? rows[0].reason : null
-  /* Leaving with focus on nothing (a chosen row unmounted, Esc from a row)
-     hands it back to the trigger that opened the menu; the sheet's frame
-     speaks that contract itself. */
   useRestoreFocus(!sheet)
   const empty = rows.length === 0 && !failed ? <div className={sheet ? "px-5 py-3 text-[15px] text-muted" : "px-[10px] py-2 text-ui text-muted"}>{loading ? "Loading programs…" : "No programs"}</div> : null
   const list = rows.map((row) => {
@@ -315,9 +269,6 @@ export function ProgramMenu({
         {children}
       </SheetFrame>
     )
-    /* A bottom sheet is `fixed`; it leaves for the body so no transformed
-       or scrolling ancestor (the intake screen's column) holds it
-       (ledger 283). */
     return typeof document === "undefined" ? frame : createPortal(frame, document.body)
   }
   return (
@@ -357,26 +308,18 @@ export function ProgramPicker({
   blocked,
 }: {
   readonly stationId: string
-  /** The station's declared agent — the default — with its face. */
   readonly agent: ProgramIdentity
-  /** The picked program, or null for the default. */
   readonly value: string | null
   readonly onPick: (program: string) => void
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs: number
-  /** A submitted intake keeps the program it sent; its picker cannot change until that answer settles. */
   readonly blocked: boolean
-  /** A phone form's row: the picker is the whole 44px line — the field's
-   *  word, the mark, a chevron — as every other choice row of the form. */
   readonly row: boolean
 }) {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   useEffect(() => { if (blocked) setOpen(false) }, [blocked])
   const container = useRef<HTMLDivElement | null>(null)
-  /* On the phone the rows stand in a bottom sheet, as every menu of the
-     intake screen's other rows does (h7); the sheet lives on the body, and
-     a press on it or on its scrim is the picker's by use-dismiss's rule. */
   const phone = useScreen().kind === "phone"
   const availability = useProgramAvailability({
     open: open && !blocked,
@@ -392,9 +335,6 @@ export function ProgramPicker({
     () => setOpen(false),
   )
   const currentId = value ?? agent.program
-  /* The face the trigger wears: the read's row for the current program
-     once there is one; before any read, the station's agent as the
-     snapshot names it, or a pick by its id alone. */
   const face =
     value === null && availability.rows.every((candidate) => candidate.id !== currentId)
       ? agent

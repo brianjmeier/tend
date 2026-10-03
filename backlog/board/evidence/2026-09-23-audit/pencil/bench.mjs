@@ -43,7 +43,6 @@ const lastPath = (page) => page.evaluate(() => {
   return g ? { id: g.getAttribute("data-shape"), points: pl.getAttribute("points").split(" ").length, strokeWidth: pl.style.strokeWidth || "(default 1.5)" } : null
 })
 
-/* CDP pen: a real input-pipeline pen event, as Chromium would deliver one. */
 const pen = async (cdp, type, x, y, { force = 0.5, tiltX = 0, tiltY = 0, buttons = 1 } = {}) =>
   cdp.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && buttons === 0 ? "none" : "left", buttons, clickCount: 1, force, tiltX, tiltY, pointerType: "pen" })
 
@@ -55,7 +54,6 @@ const penStroke = async (cdp, pts, opts = {}) => {
 const wave = (x0, y0, w, n, amp = 40) => Array.from({ length: n }, (_, i) => ({ x: x0 + (w * i) / (n - 1), y: y0 + Math.sin(i / 6) * amp }))
 
 const scenarios = {
-  /* A. The pencil tool under a pen: what it draws, how it looks mid-stroke and after. */
   async "pen-stroke"() {
     const it = await open("pen-stroke")
     await tool(it.page, "Pencil")
@@ -76,7 +74,6 @@ const scenarios = {
     await it.close()
   },
 
-  /* B. Pressure: a stroke from feather to full. */
   async "pen-pressure"() {
     const it = await open("pen-pressure")
     await tool(it.page, "Pencil")
@@ -94,18 +91,15 @@ const scenarios = {
     await it.close()
   },
 
-  /* C. Palm rejection: a finger lands while the pen is down, then a finger lands BEFORE any pen was seen. */
   async "palm"() {
     const it = await open("palm")
     await tool(it.page, "Pencil")
     const before = await shapeCount(it.page)
-    /* 1. A palm BEFORE the first pen touch of this page load. */
     await it.cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: it.svg.x + 400, y: it.svg.y + 600, radiusX: 30, radiusY: 40, force: 0.3, id: 1 }] })
     for (let i = 1; i <= 20; i++) await it.cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: it.svg.x + 400 + i * 3, y: it.svg.y + 600 + i * 2, radiusX: 30, radiusY: 40, force: 0.3, id: 1 }] })
     await it.cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
     await it.page.waitForTimeout(200)
     const afterPalmFirst = await shapeCount(it.page)
-    /* 2. Pen down, then a palm lands and drags, then the pen finishes. */
     const vb0 = await viewBox(it.page)
     const pts = wave(it.svg.x + 120, it.svg.y + 480, 400, 80)
     await pen(it.cdp, "mousePressed", pts[0].x, pts[0].y)
@@ -121,7 +115,6 @@ const scenarios = {
     await it.page.waitForTimeout(300)
     const afterPen = await shapeCount(it.page)
     const vb1 = await viewBox(it.page)
-    /* 3. Palm lands first, THEN the pen comes down (the common way a hand arrives). */
     await it.cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: it.svg.x + 500, y: it.svg.y + 800, radiusX: 30, radiusY: 40, force: 0.3, id: 3 }] })
     for (let i = 1; i <= 10; i++) await it.cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: it.svg.x + 500 + i * 4, y: it.svg.y + 800 + i * 3, radiusX: 30, radiusY: 40, force: 0.3, id: 3 }] })
     const vb2 = await viewBox(it.page)
@@ -134,7 +127,6 @@ const scenarios = {
     await it.close()
   },
 
-  /* D. Hover, eraser, marquee under a pen, and a pen with the select tool. */
   async "pen-tools"() {
     const it = await open("pen-tools")
     await tool(it.page, "Pencil")
@@ -147,7 +139,6 @@ const scenarios = {
     })
     await it.page.screenshot({ path: `${OUT}/pen-hover.png`, clip: { x: it.svg.x + 200, y: it.svg.y + 420, width: 260, height: 200 } })
     await pen(it.cdp, "mouseMoved", it.svg.x + 320, it.svg.y + 520, { buttons: 0, force: 0 })
-    /* Draw one stroke, then erase it with the pen. */
     await penStroke(it.cdp, wave(it.svg.x + 120, it.svg.y + 560, 400, 80))
     await it.page.waitForTimeout(150)
     const drawn = await shapeCount(it.page)
@@ -155,7 +146,6 @@ const scenarios = {
     await penStroke(it.cdp, [{ x: it.svg.x + 300, y: it.svg.y + 500 }, { x: it.svg.x + 305, y: it.svg.y + 540 }, { x: it.svg.x + 310, y: it.svg.y + 580 }, { x: it.svg.x + 315, y: it.svg.y + 620 }])
     await it.page.waitForTimeout(150)
     const erased = await shapeCount(it.page)
-    /* Select tool + pen on empty sheet: a rubber band, not a lasso. */
     await tool(it.page, "Select")
     const lasso = [{ x: 100, y: 150 }, { x: 300, y: 120 }, { x: 420, y: 250 }, { x: 350, y: 420 }, { x: 150, y: 400 }, { x: 90, y: 260 }]
       .map((p) => ({ x: it.svg.x + p.x + 200, y: it.svg.y + p.y + 40 }))
@@ -167,7 +157,6 @@ const scenarios = {
     await pen(it.cdp, "mouseReleased", lasso.at(-1).x, lasso.at(-1).y, { force: 0, buttons: 0 })
     await it.page.waitForTimeout(150)
     const selected = await it.page.evaluate(() => [...document.querySelectorAll("[data-selected]")].map((n) => n.getAttribute("data-shape")))
-    /* Select tool + pen on a shape: the pen MOVES it (it never draws). */
     const sup = await it.page.evaluate(() => { const r = document.querySelector('[data-shape="intake"]')?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })
     if (sup) {
       await pen(it.cdp, "mousePressed", sup.x, sup.y)
@@ -181,7 +170,6 @@ const scenarios = {
     await it.close()
   },
 
-  /* E. Smart draw under a pen: a rough box becomes a rect; a rough scribble stays ink. */
   async "smart-pen"() {
     const it = await open("smart-pen")
     await tool(it.page, "Smart draw")
@@ -198,8 +186,6 @@ const scenarios = {
     await it.close()
   },
 
-  /* F. The stream at 120 / 240 Hz: synthetic pen events dispatched k per frame from inside the page,
-     each timed, with spies on the coalesced/predicted APIs and pointerrawupdate. */
   async "stream"() {
     const it = await open("stream", { video: false })
     await tool(it.page, "Pencil")
@@ -269,17 +255,14 @@ const scenarios = {
     await it.close()
   },
 
-  /* G. Portrait iPad: a pen stroke and the ink close up (2x zoom via the camera). */
   async "portrait-closeup"() {
     const it = await open("portrait-closeup", { width: 1024, height: 1366 })
     await tool(it.page, "Pencil")
-    /* A short deliberate word-like squiggle. */
     const pts = []
     for (let i = 0; i < 140; i++) pts.push({ x: it.svg.x + 80 + i * 3, y: it.svg.y + 900 + Math.sin(i / 4) * 18 + Math.cos(i / 15) * 10 })
     await penStroke(it.cdp, pts, { forceAt: (t) => 0.3 + 0.6 * Math.abs(Math.sin(t * 6)) })
     await it.page.waitForTimeout(300)
     await it.page.screenshot({ path: `${OUT}/portrait-ink.png`, clip: { x: it.svg.x + 40, y: it.svg.y + 850, width: 520, height: 120 } })
-    /* Zoom in on it with a ctrl+wheel, then shoot again. */
     await it.page.mouse.move(it.svg.x + 250, it.svg.y + 900)
     for (let i = 0; i < 6; i++) await it.page.mouse.wheel(0, -100)
     await it.page.waitForTimeout(300)

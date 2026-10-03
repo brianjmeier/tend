@@ -1,5 +1,3 @@
-/** The shipped program catalog. Each program's adapter owns its launch
- *  and how it reads instructions; callers use only AgentProgram. */
 
 import type { AgentProgram, MachineDeclaration } from "./machines"
 import { speakably } from "./refusals"

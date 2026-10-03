@@ -6,7 +6,6 @@ import { probeDaemon, type DaemonProbeReport } from "./packaged-daemon"
 const directories: string[] = []
 afterEach(async () => { for (const directory of directories.splice(0)) await rm(directory, { recursive: true }) })
 
-// Real child processes exercise the gate's lifecycle, not native signing or FFI.
 const fixture = async (mode: string) => {
   const root = await mkdtemp("/private/tmp/tend-probe-fixture-"); directories.push(root)
   const path = join(root, "daemon.ts")
@@ -140,7 +139,6 @@ test.each(["wss://example.com/hosts", "ws://localhost:49152/hosts", "ws://127.0.
 })
 
 
-// Native/Xcode are an explicit boundary here; the daemon lifecycle remains a real process.
 const pairingScenario = async (failure?: "native" | "enrollment" | "relay-cleanup") => {
   const { runPairedFixture } = await import("./native-ui/paired-fixture")
   const parent = await mkdtemp("/private/tmp/tend-paired-behavior-"); directories.push(parent)
@@ -251,7 +249,6 @@ setInterval(() => {}, 1000)
       catch (error) { nativeFailure = error as AggregateError; throw error }
     } },
   })
-  // Attach the rejection handler immediately; cancellation remains the expected primary outcome.
   const outcome = exercise.then(() => undefined, error => error as { report: DaemonProbeReport })
   let state: NativeFixtureState | undefined
   try {
@@ -271,7 +268,6 @@ setInterval(() => {}, 1000)
     expect(() => process.kill(state!.cleanup!, 0)).toThrow()
   } finally {
     abort.abort()
-    // The red run deliberately exposes premature parent death. Retire only recorded fixture PIDs.
     try { state = JSON.parse(await readFile(statePath, "utf8")) } catch {}
     for (const pid of [state?.cleanup, state?.parent]) {
       if (pid) { try { process.kill(pid, "SIGKILL") } catch {} }

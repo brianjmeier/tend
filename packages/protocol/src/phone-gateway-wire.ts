@@ -1,12 +1,3 @@
-/**
- * What the desktop, the phone and the daemon say to each other about the
- * phone gateway — the shapes, and the exact decoders both renderers read
- * them through (architecture.md §2: no cast survives the wire).
- *
- * Pure: no node, no I/O. The gateway (`phone-gateway.ts`) speaks these; a
- * page or the shell decodes them; the refusal codes are the words the
- * gateway's door answers with when it says no.
- */
 
 import { decoderWith } from "./decode"
 import { decodeConnectionState, type ConnectionState } from "./connection-state"
@@ -15,11 +6,8 @@ import { isRecord,
   isIsoStamp,
 } from "./wire-vocabulary"
 
-/** The ordinary request limit; machines.upload has its own larger bound. */
 export { REQUEST_BODY_BOUND as GATEWAY_REQUEST_BODY_BOUND } from "./request-limits"
 
-/** The two doors a phone comes through: `home` is the arm's private
- *  address, `away` whatever forwards to it from outside. */
 export type GatewayDoor = "home" | "away"
 export const GATEWAY_DOORS: readonly GatewayDoor[] = ["home", "away"]
 
@@ -29,12 +17,8 @@ export type GatewayAddress = {
 }
 export const GATEWAY_ADDRESS_KINDS: readonly GatewayAddress["kind"][] = ["tailscale", "lan", "ipv6"]
 
-/** A LINE: one way a phone's sealed pipe reaches this Mac — its own door
- *  on the LAN or a public IPv6 address, or the relay's pipe door. A phone
- *  tries them nearest first; every one carries the same seal. */
 export type GatewayLine = {
   readonly kind: "lan" | "ipv6" | "relay"
-  /** `ws://…/pipe` or `wss://…/pipe`. */
   readonly url: string
 }
 export const GATEWAY_LINE_KINDS: readonly GatewayLine["kind"][] = ["lan", "ipv6", "relay"]
@@ -47,27 +31,17 @@ export type PairingCode = {
 export type HomeLinkState = "off" | "connecting" | "connected" | "failed"
 export const HOME_LINK_STATES: readonly HomeLinkState[] = ["off", "connecting", "connected", "failed"]
 
-/** The home link as the desktop draws it: where a phone reaches this home
- *  from anywhere while connected, and how the line stands. */
 export type HomeLinkStatus = {
   readonly state: HomeLinkState
-  /** The typed connection state behind `state` — the same union the desk
-   *  reads for a machine (`connection-state.ts`); absent while `off`. */
   readonly connection?: ConnectionState
-  /** When the relay last greeted this home. */
   readonly since?: string
-  /** Where a phone reaches this home while connected (`https://…/h/<id>`). */
   readonly url: string | null
   readonly relay: string
-  /** What the relay said it was in its last hello: its build
-   *  (`<version>+<deploy stamp>`) and the doors it offers, from
-   *  `RELAY_DOORS`. Absent until a hello, and for a relay too old to say. */
   readonly relayBuild?: string
   readonly relayDoors?: readonly RelayDoor[]
   readonly detail?: string
 }
 
-/** A paired phone as the desktop lists it — never its credential. */
 export type PairedPhoneView = {
   readonly id: string
   readonly name: string
@@ -79,53 +53,31 @@ export type PairedPhoneView = {
 
 export type GatewayStatus = {
   readonly enabled: boolean
-  /** Whether a local listener is bound. Relay-only remains false while its
-   *  away link is connected. */
   readonly listening: boolean
   readonly port: number
   readonly address: string | null
   readonly url: string | null
   readonly addresses: readonly GatewayAddress[]
-  /** The home link; null on a daemon without one. */
   readonly away: HomeLinkStatus | null
   readonly devices: readonly PairedPhoneView[]
-  /** `url` is what the QR carries: the away link while it is connected —
-   *  a phone is never handed a private address — else null. The fragment
-   *  carries the code and the seal's fingerprint (`#pair=…&key=…`). */
   readonly code: (PairingCode & { readonly url: string | null }) | null
-  /** The seal key's fingerprint — what a phone pins this Mac by. */
   readonly fingerprint: string | null
-  /** Where a sealed pipe reaches this Mac right now, nearest first. */
   readonly lines: readonly GatewayLine[]
-  /** The relay the person chose, or null for the app's default — the
-   *  effective one is `away.relay`. */
   readonly relayUrl: string | null
 }
 
-/** `GET /v1/lines`: what a paired phone asks to learn today's doors. */
 export type LinesAnswer = {
-  /** Null on a door that owns no key: its pipes are refused unopened. */
   readonly fingerprint: string | null
   readonly lines: readonly GatewayLine[]
 }
 
-// ---------------------------------------------------------------------------
-// The session proof and its audience (D038, amended by LD-10a).
-// ---------------------------------------------------------------------------
 
-/** The route a proof is for: the installation's home, or one machine's
- *  route id. Each gateway door serves exactly one. */
 export const HOME_ROUTE = "home"
 const MACHINE_ROUTE = /^[a-z2-7]{26}$/
 const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
 
-/** Who a proof is for: a route and that route's seal fingerprint. The
- *  phone learns it from the native door that pinned the line it rides —
- *  never from the gateway answering on that line. */
 export type LineAudience = { readonly route: string; readonly fingerprint: string }
 
-/** The header the door stamps on the session nonce's answer, and no other:
- *  `<route>.<fingerprint>`. The door drops whatever a gateway put there. */
 export const LINE_AUDIENCE_HEADER = "tend-line-audience"
 
 export const isProofRoute = (value: unknown): value is string =>
@@ -136,7 +88,6 @@ export const isSealFingerprint = (value: unknown): value is string =>
 export const encodeLineAudience = (audience: LineAudience): string =>
   `${audience.route}.${audience.fingerprint}`
 
-/** The door's word, only whole: anything else is no audience at all. */
 export const decodeLineAudience = (value: string | null | undefined): LineAudience | undefined => {
   if (typeof value !== "string") return undefined
   const dot = value.indexOf(".")
@@ -146,13 +97,8 @@ export const decodeLineAudience = (value: string | null | undefined): LineAudien
   return isProofRoute(route) && isSealFingerprint(fingerprint) ? { route, fingerprint } : undefined
 }
 
-/** The proof format a gateway accepts; the version is signed, too. */
 export const SESSION_PROOF_VERSION = 2
 
-/** What a signature covers: the nonce binds it to one challenge, the device
- *  id to one device, the stamp to one moment, and the audience to one route
- *  and the seal that route answered with. The leading version keeps any
- *  signature over an older shape from ever verifying as this one. */
 export const sessionProofMessage = (
   nonce: string,
   deviceId: string,
@@ -161,7 +107,6 @@ export const sessionProofMessage = (
 ): string =>
   `tend-session/${SESSION_PROOF_VERSION}.${nonce}.${deviceId}.${ts}.${audience.route}.${audience.fingerprint}`
 
-/** The proof a session opens with — what `POST /v1/session` takes. */
 export type SessionProof =
   | { readonly kind: "secret"; readonly secret: string }
   | {
@@ -171,24 +116,16 @@ export type SessionProof =
       readonly ts: number
       readonly route: string
       readonly fingerprint: string
-      /** base64url of the raw r||s ECDSA signature WebCrypto produces. */
       readonly signature: string
     }
 
-/** `POST /v1/pair`'s answer: `token` only for a secret-holding phone. */
 export type PairAnswer = { readonly deviceId: string; readonly token?: string }
-/** `POST /v1/session`'s answer; the session itself rides the cookie. */
 export type SessionAnswer = { readonly deviceId: string; readonly expiresAt: string }
 
-/** The door's refusal codes — what a page branches on. */
 export const DEVICE_UNPAIRED_CODE = "device-unpaired"
 export const SESSION_EXPIRED_CODE = "session-expired"
 export const SESSION_REFUSED_CODE = "session-refused"
-/** A signed proof in a format older than the current one: the phone's Tend
- *  app needs updating. Its key and its pairing stand. */
 export const SESSION_PROOF_OUTDATED_CODE = "session-proof-outdated"
-/** What the gateway and the phone both say for that refusal. Never "pair
- *  again": the key and the pairing stand. */
 export const SESSION_PROOF_OUTDATED_SENTENCE =
   "This phone's Tend app is out of date. Update Tend on this phone, then open it again."
 export const PAIR_REFUSED_CODE = "pair-refused"

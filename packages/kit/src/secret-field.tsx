@@ -18,7 +18,6 @@ export function SecretField({
   readonly label: string
   readonly busy: boolean
   readonly autoFocus?: boolean
-  /** Answers whether the words were taken; a refusal keeps them. */
   readonly onSend: (words: string) => Promise<boolean>
 }) {
   const [draft, setDraft] = useState("")

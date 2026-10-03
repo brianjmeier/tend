@@ -1,8 +1,3 @@
-/**
- * The Worker's folders, listed once each and kept (`useListings`), and the
- * tree in the file region that folds them — the tree and ⌘P's door are two
- * views of one filesystem and read the one listing.
- */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -15,29 +10,17 @@ import type { FileChange, FileChangeKind, FilesIndexRow, FilesListAnswer } from 
 
 type Dispatch = (action: string, input: object) => Promise<object>
 
-/** Length-preserving ASCII fold for the filter. */
 export const fold = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 
 type Listing = Standing<FilesListAnswer>
 
-/**
- * The Worker's folders, listed once each and kept — read by the tree in the
- * file region AND by ⌘P's door, which are two views of one filesystem and
- * must not disagree about what is in it or ask for it twice. A folder is
- * asked for the first time something looks at it; `refresh` starts over.
- */
 export function useListings(
   sessionId: string,
   root: string | null,
   dispatchRef: { readonly current: Dispatch },
-  /** Whether anything on this desk is looking at the tree. False on a
-   *  Worker whose desk is a conversation alone, and then the root itself
-   *  is never asked for (DK-08). */
   wanted: boolean,
 ) {
   const [listings, setListings] = useState<ReadonlyMap<string, Listing>>(() => new Map())
-  /* One generation per root: a listing answered for the root before lands
-     nowhere. */
   const generation = useRef(0)
 
   const list = useCallback(
@@ -64,9 +47,6 @@ export function useListings(
     [sessionId, root, dispatchRef],
   )
 
-  /* A new root is a new tree: what was listed for the one before is not
-     this one's, and the root itself is asked for again — the first time
-     something on the desk looks at it, and not before. */
   useEffect(() => {
     generation.current += 1
     setListings(new Map())
@@ -83,7 +63,6 @@ export function useListings(
     [list],
   )
 
-  /** Ask for a folder nobody has looked at yet. */
   const reach = useCallback(
     (path: string) => {
       setListings((held) => {
@@ -98,12 +77,9 @@ export function useListings(
 }
 
 
-/** A row of the tree: 28px, 44 under a finger — the stylesheet's rule. */
 const ROW = "h-7 touch:h-auto touch:min-h-11 touch:py-2"
-/** How many files the tree's filter lists. */
 const FILTER_ROWS = 50
 
-/** A change's mark on its row: git's own letter, in the tone it means. */
 export const CHANGE_MARK: Readonly<Record<FileChangeKind, { readonly letter: string; readonly tone: string; readonly word: string }>> = {
   modified: { letter: "M", tone: "text-amber", word: "modified" },
   renamed: { letter: "R", tone: "text-amber", word: "renamed" },
@@ -113,7 +89,6 @@ export const CHANGE_MARK: Readonly<Record<FileChangeKind, { readonly letter: str
   conflict: { letter: "C", tone: "text-red", word: "in conflict" },
 }
 
-/** The short form of a revision, as the eyebrow prints a detached head. */
 const shortRevision = (revision: string): string => revision.slice(0, 7)
 
 function ChangeMark({ change }: { readonly change: FileChange | undefined }) {
@@ -138,53 +113,32 @@ export function FileTree({
   onAsk,
   touch,
 }: {
-  /** The Worker's own root name, or null while it has no workspace here. */
   readonly root: string | null
-  /** The word for that root, as the draw labels it. */
   readonly rootLabel: string
-  /** The open file's path under this root, or null. */
   readonly current: string | null
   readonly onOpen: (path: string) => void
   readonly listings: ReturnType<typeof useListings>
-  /** Changes when an agent says it moved the tree (DK-12): the same folders
-   *  are listed again, the open ones included. Undefined until one does. */
   readonly moved?: string
-  /** What git says about the tree — null until it has answered. */
   readonly status: TreeStatus | null
-  /** Every path under the root, for the filter to search the whole tree
-   *  rather than the folders that happen to be open. */
   readonly index: ReturnType<typeof useFileIndex>
-  /** Ask git again now, with the folders: the refresh press's. */
   readonly onAsk: () => void
-  /** A finger presses these rows: a phone's or an iPad's (DK-06). */
   readonly touch: boolean
 }) {
   const { listings: folders, list, reach, refresh } = listings
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const [filter, setFilter] = useState("")
-  /* Which folds are open, read by the re-list above without making it run
-     again every time one is turned. */
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
 
-  /* What the fold below has already followed, and what is listed right now:
-     both read from a ref, so following a file never depends on — and never
-     re-runs with — the listings that answer while it happens. */
   const listingsRef = useRef(folders)
   listingsRef.current = folders
   const followed = useRef<string | null>(null)
 
-  /* A new root is a new tree: the folds it had were the tree before's. */
   useEffect(() => {
     followed.current = null
     setExpanded(new Set())
   }, [root])
 
-  /* An agent moved the tree (DK-12). The folds stand — they are where the
-     person was looking, and a checkout does not change that — but what is
-     IN them is asked for again, the open ones included. `moved` is
-     undefined until an agent first says so, and the effect that runs on
-     mount for that undefined does nothing but list what is already listed. */
   const first = useRef(true)
   useEffect(() => {
     if (first.current) {
@@ -194,12 +148,6 @@ export function FileTree({
     refresh([...expandedRef.current])
   }, [moved, refresh])
 
-  /* The tree follows the open file: whichever way it was opened — a press
-     here, the filter, the cue's Reveal — the folders it lives in unfold, so
-     the wash on its row is where the eye can find it. Once per newly opened
-     file, never again: a fold the human closed afterwards is theirs, and no
-     later listing (or any other press) may reopen it. Folders already listed
-     (or being listed) are never asked for twice. */
   useEffect(() => {
     if (current === null || followed.current === current) return
     followed.current = current
@@ -304,8 +252,6 @@ export function FileTree({
   const repoWord = repoWordOf(rootLabel)
 
   const needle = filter.trim()
-  /* The whole tree once the index has answered; until then, the folders
-     that happen to be listed — and the note says which. */
   const indexed = index.index?.kind === "loaded" ? index.index.answer : null
   const { matches, listed } = useMemo(() => {
     if (needle === "") return { matches: null, listed: 0 }
@@ -354,9 +300,9 @@ export function FileTree({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-desk-tree="">
       <div className="flex h-6 flex-none items-center gap-2 px-2 touch:h-11">
-        {/* The reference's tree head: the Worker's root as an eyebrow —
-            and, once git has answered, the branch it is on NOW rather than
-            the one it was cloned on, with how much of it has changed. */}
+        {
+
+}
         {git === null ? (
           <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
             {rootLabel}

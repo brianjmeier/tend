@@ -1,13 +1,3 @@
-/**
- * A Worker's database, from Workers' side. The Worker calls `database`;
- * Workers asks Pantry with a `lease` request and waits. Pantry asks back
- * with `configure` once the database is up, and Workers — the clone's owner
- * — writes the clone's env through its repository's adapter, then Pantry
- * answers the lease. Workers renews the leases of every holder still
- * standing, gives back an archived Worker's, and mails a holder whose
- * answer came after its call stopped waiting. Pantry is played by hand
- * here; the requests are Tend's (tend/testing's kit).
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
@@ -50,7 +40,6 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	let standing = [...rostered];
 	const reported: string[] = [];
 	const store = createDatabaseWrites({ root: state });
-	/** What Pantry does while the Worker waits: one step per poll. */
 	let pantryStep: (kit: RequestTestKit) => Promise<void> = async () => {};
 	let whileReadingHolders = async () => {};
 	let minted = 0;
@@ -74,7 +63,6 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		await databases.ask(tend.requests, "worker-a", "shared");
 	};
 	const env = () => readFile(join(clone, ".env"), "utf8");
-	/** Pantry's configure for `lease`, answered on the next tick. */
 	let configures = 0;
 	const configured = async (lease: string, connect: DatabaseConnect = CONNECT) => {
 		const id = `configure-${lease}-${++configures}`;
@@ -96,7 +84,6 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; } };
 };
 
-/** Pantry's two moves: ask Workers to configure, then answer the lease with what Workers wrote. */
 const pantryServes = (session: string, leaseId = "l-1") => {
 	let asked = false;
 	return async (kit: RequestTestKit) => {

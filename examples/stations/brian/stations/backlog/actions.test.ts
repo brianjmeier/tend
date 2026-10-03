@@ -1,11 +1,3 @@
-/**
- * The agents' verbs over the world: what a worker is told back, what reached
- * Linear, what waits for Brian on the desk, what the row says. A write lands
- * at once; a spec worker or a builder that holds one (`hold`, its reason)
- * proposes it and Brian posts or discards; Brian, PRs' babysitter and any
- * session of no lane of ours have no ticket to hold on and write straight
- * through.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -36,7 +28,6 @@ const ticket = (given: Given): Ticket => {
   }
 }
 
-/** A Backlog over a fake Linear and fake workers, with a spec worker started on a ticket the moment a test asks for one. */
 const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, Mode>> = {}, everywhere: Given[] = []) => {
   let now = NOW
   let listed = tickets.map(ticket)
@@ -120,13 +111,11 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   }
   return {
     world, happened, spoken, tick, row,
-    /** The worker ended its turn, as the brief tells it to after proposing. */
     rests: (caller: Caller) => {
       if (caller.kind !== "agent") return
       const live = roster.get(caller.sessionId)
       if (live !== undefined) roster.set(caller.sessionId, { ...live, running: false })
     },
-    /** The spec worker on the ticket, started through the lane: the switch on, or a press. */
     specWorker: async (id: string): Promise<Caller> => {
       if (store.read().switches.speccing !== "on") await store.actions.spec(id)
       await tick()
@@ -134,7 +123,6 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
       if (session === undefined) throw new Error(`No spec worker on ${id}.`)
       return { kind: "agent", sessionId: session.id }
     },
-    /** The builder Workers launched for the ticket: Brian's press of Start with the switch off, the lane's own start with it on once the ticket is specced. */
     builder: async (id: string): Promise<Caller> => {
       if (store.read().switches.starting === "on") {
         await store.actions.spec(id)
@@ -219,7 +207,6 @@ describe("a spec worker that holds a write", () => {
     await tend.post("THE-1")
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-9", body: "Duplicate of THE-1 — closing there." }])
     expect(tend.row("THE-1")).toMatchObject({ draft: { kind: "update", patch: { priority: "high" } }, isSpecced: false })
-    /* The worker hears what became of it, and goes on. */
     expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "A person posted your comment on THE-1; it is on Linear · THE now." })
     await tend.discard("THE-1")
     expect(tend.row("THE-1")).toMatchObject({ draft: null, stacked: [] })

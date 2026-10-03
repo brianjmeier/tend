@@ -1,7 +1,6 @@
 #!/bin/bash
-# Runs every remaining frame of the #307 tour, one after another.
 SP=/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad; cd $SP/t7
-run() { # frame scheme tour [ENV=..]
+run() {
   local frame=$1 scheme=$2 tour=$3; shift 3
   echo "=== $frame-$scheme $tour $*"
   env FRAME=$frame SCHEME=$scheme "$@" timeout 400 node drv7.mjs $SP/t7/out/$frame-$scheme $SP/t7/$tour.mjs 2>&1 | grep -v '^shot' | tail -12

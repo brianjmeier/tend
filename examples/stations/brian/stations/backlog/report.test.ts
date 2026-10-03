@@ -1,9 +1,3 @@
-/**
- * What a worker's last word decodes to, and what is refused by name: a spec
- * without its body, its land or its why, a done without its summary or its
- * why, a ready without its branch, a nothing or failed without its reason,
- * an unclear without a question.
- */
 
 import { describe, expect, test } from "bun:test"
 

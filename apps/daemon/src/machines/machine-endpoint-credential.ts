@@ -1,4 +1,3 @@
-/** One private, machine-bound relay credential installed on a remote machine. */
 
 import type { Stats } from "node:fs"
 import { lstat } from "node:fs/promises"
@@ -95,7 +94,6 @@ export const encodeMachineEndpointCredential = (
 type ReadMachineEndpointCredentialOptions = {
   readonly stateDirectory: string
   readonly expectedMachineId: string
-  /** Test seam for proving owner mismatch; production always uses getuid. */
   readonly currentUid?: () => number | undefined
 }
 

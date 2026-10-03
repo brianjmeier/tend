@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
   credentialDeclarationsOf,
@@ -24,12 +24,8 @@ const station = (credentials: unknown) =>
     credentials: credentials as never,
   })
 
-// @ts-expect-error Reading a provider credential is trusted station code's alone — no wire verb, no agent tool.
-const readIsNotAVerb: TendVerbName = "credentials.read"
-void readIsNotAVerb
-// @ts-expect-error Writing one back is handle-only too.
-const writeIsNotAVerb: TendVerbName = "credentials.write"
-void writeIsNotAVerb
+expectTypeOf<"credentials.read">().not.toExtend<TendVerbName>()
+expectTypeOf<"credentials.write">().not.toExtend<TendVerbName>()
 
 describe("declaring credentials on defineStation", () => {
   test("a name alone is read-only; an object may say writable", () => {

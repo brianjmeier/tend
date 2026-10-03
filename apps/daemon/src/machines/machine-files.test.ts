@@ -133,7 +133,6 @@ describe("a machine's uploaded files", () => {
     const second = await upload("second.png")
     const other = await upload("other.png")
     const unclaimed = await upload("unclaimed.png")
-    /* Claimed out of upload order: the listing is by upload. */
     await files.claim("session-1", second)
     await files.claim("session-1", first)
     await files.claim("session-2", other)
@@ -143,7 +142,6 @@ describe("a machine's uploaded files", () => {
     expect((await files.claimedBy("session-2")).map(entry => entry.file.name)).toEqual(["other.png"])
     expect(await files.claimedBy("session-3")).toEqual([])
     expect((await files.claimedBy("session-1")).some(entry => entry.file.id === unclaimed.id)).toBe(false)
-    /* A file whose bytes are gone is not listed; a released session lists nothing. */
     await rm(await files.resolve(second))
     expect((await files.claimedBy("session-1")).map(entry => entry.file.name)).toEqual(["first.png"])
     await files.releaseSession("session-1")

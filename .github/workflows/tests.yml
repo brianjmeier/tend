@@ -1,13 +1,4 @@
 name: Tests
-# The sharded suite (REL-02) on every pull request: core, stations, machines,
-# ui and examples, one runner each, so "green" means the suites and not only the
-# fault harness and the streaming benchmark. The full gate (real binaries,
-# sidecars and bounds; `bun run test:gate`) also runs on every pull request, in
-# gate.yml, and additionally on main, on every tag, nightly and by hand. The
-# whole pipeline targets under five minutes with a seven-minute ceiling; that
-# timing is not yet verified. Membership is total: tooling/test-shards.ts refuses
-# (exit 2) when a test file belongs to no shard and is not in the gate, and
-# the membership job proves that on its own.
 on:
   pull_request:
   push:

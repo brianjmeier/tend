@@ -1,4 +1,3 @@
-// spec.ts — a ticket specced with Backlog from Day (slice 5, 2026-09-30). Day never files a ticket: it opens Backlog's `file-and-spec` request (tend.requests) — from the assistant's verb, or Brian's press on a row of Later — and Backlog files the ticket and opens a spec conversation with Brian. When it answers, Day keeps the ticket's key and that conversation's session, and a Log line that opens it beside the page; a row of Later becomes the ticket filed, as File as a ticket makes it. Imports block, lib/decode, lib/item-shapes, log, names, stable-id; types from asked, lib/request-pass, memory and time. No Tend import; nothing here reaches node.
 
 import type { Asked, Opening } from "./asked"
 import { titleOf, type BlockName } from "./block"
@@ -11,9 +10,7 @@ import { nameOfItem } from "./names"
 import { stableIdOf } from "./stable-id"
 import { writtenOf, type Instant } from "./time"
 
-/** `withdrawing` once Brian undid the Take that asked it: Backlog is asked to take the ticket back as soon as it names one, and Day forgets the spec once it has. */
 export type SpecState = "asked" | "speccing" | "refused" | "withdrawing"
-/** One `file-and-spec` Day opened: its request id, the title asked, the Later row it came from ("" for the assistant's), where it stands, and — once Backlog answered — the ticket's key and the conversation's session, or the refusal. */
 export type SpecAsk = { id: string; title: string; later: string; state: SpecState; key: string; sessionId: string; reason: string; at: Instant }
 
 const STORE = "day.json"
@@ -30,7 +27,6 @@ export const WITHDRAWING = "Backlog is taking it back; ask again once it has."
 
 const standingSpec = (state: State, id: string): SpecAsk | undefined => state.specs.find((spec) => spec.id === id)
 
-/** The request to open with Backlog and the day with it asked; a spec asked again while Backlog has not answered reopens the same request, and one already specced is refused, saying where it is. Open `request`, then save `state`. */
 export const askSpec = (state: State, ask: FileAndSpec & { id: string; later: string }, at: Instant): { state: State; request: Opening } => {
   const input = fileAndSpecOf(ask)
   const standing = standingSpec(state, ask.id)
@@ -44,7 +40,6 @@ export const askSpec = (state: State, ask: FileAndSpec & { id: string; later: st
   }
 }
 
-/** A spec from a row of Later: the row's words as the title. */
 export const askRowSpec = (state: State, rowId: string, at: Instant): { state: State; request: Opening } => {
   const row = state.later.find((each) => each.id === rowId) ?? refuse(`There is no row ${rowId} in Later.`)
   if (row.purpose === "afk") return refuse("An AFK break is not a ticket idea.")
@@ -52,7 +47,6 @@ export const askRowSpec = (state: State, rowId: string, at: Instant): { state: S
   return askSpec(state, { id: specRequestOfRow(row.id), title: row.name.line, later: row.id }, at)
 }
 
-/** What one answer made: the spec after it, its Log line, and — for a row of Later Backlog filed — the ticket the row becomes. */
 type Heard = { spec: SpecAsk; line: LogLine; renamed: BlockName | null }
 
 const NOTHING_FILED = "Backlog answered with no ticket and no conversation."
@@ -69,7 +63,6 @@ const heardOf = (spec: SpecAsk, outcome: Exclude<Outcome<unknown>, { state: "pen
   }
 }
 
-/** An answer to a spec Brian already took back: the key it filed kept for the withdraw, or — refused — nothing left to take back. */
 const heardWithdrawingOf = (spec: SpecAsk, outcome: Exclude<Outcome<unknown>, { state: "pending" }>, at: Instant): Heard => {
   const filed = outcome.state === "settled" ? decodeFiledAndSpeccing(outcome.result) : null
   if (filed === null || filed.item === null) return { spec: { ...spec, key: "", sessionId: "" }, line: lineOf(at, `Backlog filed nothing for · ${spec.title}`), renamed: null }
@@ -78,7 +71,6 @@ const heardWithdrawingOf = (spec: SpecAsk, outcome: Exclude<Outcome<unknown>, { 
 
 const isAnswerable = (spec: SpecAsk): boolean => spec.state === "asked" || (spec.state === "withdrawing" && spec.key === "" && spec.reason === "")
 
-/** One tick's reading of Backlog's answers: each spec it answered stands specced with its key and conversation, or refused with Backlog's words; a row of Later it came from becomes the ticket filed. Save the state, then forget `heard`. */
 export const heardSpecs = (state: State, asked: Asked, at: Instant): { state: State; heard: string[] } => {
   const answers = state.specs.filter(isAnswerable).flatMap((spec) => {
     const outcome = asked.get(spec.id) ?? { state: "pending" as const }
@@ -99,7 +91,6 @@ export const heardSpecs = (state: State, asked: Asked, at: Instant): { state: St
   }
 }
 
-/** Needs-you rulings: the specs a step took back — each asked of Backlog to withdraw once it names a ticket; one Backlog refused was never filed, and is forgotten at once. */
 export const withdrawingSpecs = (specs: readonly SpecAsk[], ids: readonly string[]): SpecAsk[] =>
   specs.flatMap((spec) => {
     if (!ids.includes(spec.id)) return [spec]
@@ -107,11 +98,9 @@ export const withdrawingSpecs = (specs: readonly SpecAsk[], ids: readonly string
     return [{ ...spec, state: "withdrawing" as const, reason: "" }]
   })
 
-/** What Day asks Backlog this tick to take back: every spec withdrawing with a key, by a request id the spec keeps. */
 export const withdrawOpeningsOf = (state: State): Opening[] =>
   state.specs.filter((spec) => spec.state === "withdrawing" && spec.key !== "").map((spec) => ({ id: withdrawRequestOf(spec.id), kind: WITHDRAW_TICKET, input: { key: spec.key } }))
 
-/** Backlog's answers to the withdraws: the spec forgotten once it withdrew — Day's record dropped — or, refused, left withdrawing with Backlog's words in Log and on the row. Save, then forget `heard`. */
 export const heardWithdraws = (state: State, asked: Asked, at: Instant): { state: State; heard: string[] } => {
   const answered = state.specs.filter((spec) => spec.state === "withdrawing" && spec.key !== "").flatMap((spec) => {
     const outcome = asked.get(withdrawRequestOf(spec.id)) ?? { state: "pending" as const }
@@ -127,12 +116,10 @@ export const heardWithdraws = (state: State, asked: Asked, at: Instant): { state
   }
 }
 
-/** The spec asked from a row of Later, or none. */
 export const specOfRow = (specs: readonly SpecAsk[], rowId: string): SpecAsk | undefined => specs.find((spec) => spec.id === specRequestOfRow(rowId))
 
 export const isSpecced = (spec: SpecAsk, items: Items): boolean => items.items.some((item) => item.kind === "ticket" && item.key === spec.key && item.spec === "specced")
 
-/** The specs as the assistant reads them, one a line; once Backlog publishes the ticket specced (ruling 6), it says so. */
 export const specLinesOf = (specs: readonly SpecAsk[], items: Items = NO_ITEMS): string[] => specs.map((spec) => {
   if (spec.state === "speccing" && isSpecced(spec, items)) return `${spec.key} · ${spec.title} · Specced`
   if (spec.state === "speccing") return `${spec.key} · ${spec.title} · Backlog's spec conversation ${spec.sessionId} is open with Brian`

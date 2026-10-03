@@ -86,11 +86,9 @@ test("a short viewport reveals the focused input after layout without waiting fo
     await settle()
     expect(root.scrollTop).toBe(105)
     expect(root.style.getPropertyValue("--phone-layout-min-height")).toBe("240px")
-    // A second viewport event must not move an already visible editor.
     viewport.dispatchEvent(new window.Event("scroll"))
     await settle()
     expect(root.scrollTop).toBe(105)
-    // Teardown cancels a pending reveal as well as removing event listeners.
     root.scrollTop = 0
     viewport.dispatchEvent(new window.Event("resize"))
     stop()

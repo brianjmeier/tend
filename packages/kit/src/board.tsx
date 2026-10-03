@@ -1,9 +1,3 @@
-/**
- * Board chrome — floating islands on the sheet: boards, zoom, the selection
- * island, presence, the tool strip with key hints. Values from gen_board.py
- * sheet_chrome / sheet and gen_s2kit.py island. Presentational: what a
- * press does is the sheet's (packages/renderer/src/boards/BoardCanvas.tsx).
- */
 
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 
@@ -14,7 +8,6 @@ import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, IconButton } from "./primitives"
 import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
 
-/* ——— the selection island and its parts ——— */
 
 export function Island({
   children,
@@ -25,10 +18,6 @@ export function Island({
   readonly children: ReactNode
   readonly className?: string
   readonly label?: string
-  /** The island's height follows what it holds — keys sized for a finger,
-   *  or a row wrapped onto two — instead of the one 32px row. A prop, not a
-   *  class laid over `h-8`: which of two height utilities wins is the order
-   *  of the sheets on the page, and a station view's sheet can come later. */
   readonly tall?: boolean
 }) {
   return (
@@ -131,7 +120,6 @@ export function IslandVerb({
 }: {
   readonly children: ReactNode
   readonly danger?: boolean
-  /** The primary verb (L1: 'Open beside', 'Delegate…' at 600). */
   readonly strong?: boolean
   readonly label?: string
   readonly onPress?: () => void
@@ -153,7 +141,6 @@ export function IslandVerb({
   )
 }
 
-/* ——— the tool strip ——— */
 
 export const TOOLS: ReadonlyArray<readonly [ToolName, string]> = [
   ["select", "V"],
@@ -193,7 +180,6 @@ export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
  *  tap on it from any tool). */
 export const PHONE_STRIP_TOOLS: readonly ToolName[] = ["select", "hand", "smart", "rect", "arrow", "pencil", "comment"]
 export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "text", "eraser"]
-/** Long-press on the phone's rect / arrow: the shapes behind them (h7). */
 const LONG_PRESS_ALT: Partial<Record<ToolName, readonly ToolName[]>> = { rect: ["diamond", "ellipse"], arrow: ["line"] }
 const LONG_PRESS_MS = 450
 /** Where the phone's strip stands: above the chat drawer (M5). */
@@ -219,22 +205,13 @@ export function ToolStrip({
   badges,
 }: {
   readonly active: ToolName
-  /** A count a tool wears at its corner (the Comment tool's unsent
-   *  drafts); absent or 0 draws nothing. */
   readonly badges?: Partial<Record<ToolName, number>>
-  /** The phone's strip has no redo (slice 5). */
   readonly redo?: boolean
-  /** The touch companion the strip serves, as a mark for the harness. */
   readonly companion?: string
-  /** The tools shown, in order — the strip's eleven when absent. */
   readonly tools?: readonly ToolName[]
-  /** 40px cells, no key letters (tablet, phone). */
   readonly touch?: boolean
-  /** Key hints print only when a hardware keyboard is present. */
   readonly keys?: boolean
-  /** The colour the next shape takes — the well. */
   readonly colour?: SwatchName
-  /** The well's swatches, open above it. */
   readonly coloursOpen?: boolean
   readonly canUndo?: boolean
   readonly canRedo?: boolean
@@ -243,23 +220,17 @@ export function ToolStrip({
   readonly onRedo?: () => void
   readonly onColour?: () => void
   readonly onPickColour?: (colour: SwatchName) => void
-  /** Its distance from the sheet's bottom edge, px. */
   readonly bottom?: number
 }) {
   const phone = companion === "phone"
   const cell = phone ? "w-11 h-11 pt-0" : touch ? "w-10 h-10 pt-0" : "w-[34px] h-9 pt-1"
-  /* The phone's strip is its seven tools and a ⋯ sheet (h7) unless the
-     caller names its own; the desktop's is every tool. */
   const shownTools = tools ?? (companion === "phone" ? PHONE_STRIP_TOOLS : undefined)
   const shown = shownTools === undefined ? TOOLS : TOOLS.filter(([tool]) => shownTools.includes(tool))
   const [more, setMore] = useState(false)
   const [alt, setAlt] = useState<ToolName | null>(null)
-  /* The hold runs on the kit's timers (clock.ts). */
   const timers = useTimers()
   const hold = useRef<unknown>(null)
   const fired = useRef(false)
-  /* The ⋯ sheet closes on its scrim and on Esc (ledger 285 #25); a press
-     inside the sheet is the sheet's own (use-dismiss). */
   const closeMore = useCallback(() => setMore(false), [])
   useDismiss(more, nothingBesidesTheSheet, closeMore)
   const pressTool = (tool: ToolName) => {
@@ -269,7 +240,6 @@ export function ToolStrip({
   }
   const badgeOf = (tool: ToolName): number => badges?.[tool] ?? 0
   if (phone) {
-    /* A ⋯ row's fact: whether the tool is on, and what waits on it. */
     const factOf = (tool: ToolName): string | undefined => {
       const words = [...(tool === active ? ["on"] : []), ...(badgeOf(tool) > 0 ? [`${badgeOf(tool)} draft${badgeOf(tool) === 1 ? "" : "s"}`] : [])]
       return words.length === 0 ? undefined : words.join(" · ")
@@ -293,8 +263,6 @@ export function ToolStrip({
         data-companion={companion}
       >
         {shown.map(([tool]) => {
-          /* The shapes behind this cell, and whether one of them stands in
-             for it: the cell then wears that shape's glyph, pressed. */
           const behind = LONG_PRESS_ALT[tool]
           const standing = behind?.includes(active) ?? false
           return (
@@ -322,7 +290,6 @@ export function ToolStrip({
                 onPointerUp={releaseHold}
                 onPointerLeave={releaseHold}
                 onClick={() => {
-                  /* The click after a long press is the press's tail (codex #8). */
                   if (fired.current) {
                     fired.current = false
                     return
@@ -450,7 +417,6 @@ export function ToolStrip({
   )
 }
 
-/* ——— zoom: fit · % · menu ——— */
 
 export function ZoomPill({
   zoom,
@@ -459,11 +425,9 @@ export function ZoomPill({
   onActual,
   onMenu,
 }: {
-  /** The camera's scale, 1 = 100%. */
   readonly zoom: number
   readonly menuOpen?: boolean
   readonly onFit?: () => void
-  /** The % press: 1:1 (⇧0). */
   readonly onActual?: () => void
   readonly onMenu?: (anchor: HTMLElement) => void
 }) {
@@ -506,7 +470,6 @@ export function ZoomPill({
   )
 }
 
-/* ——— boards: name pills · + ——— */
 
 export type BoardPill = {
   readonly id?: string
@@ -527,22 +490,13 @@ export function BoardTabs({
   className,
 }: {
   readonly boards: readonly BoardPill[]
-  /** Under a finger the pills stand 40px (h7). */
   readonly touch?: boolean
-  /** The pill whose name is a field (double-click; Enter saves, Esc cancels). */
   readonly renaming?: { readonly id: string; readonly value: string; readonly onInput: (value: string) => void; readonly onCommit: () => void; readonly onCancel: () => void }
   readonly onSelect?: (id: string) => void
   readonly onAdd?: () => void
-  /** Double-click on a pill: rename it. */
   readonly onRename?: (id: string) => void
-  /** The pill's ⋯ (right-click, or the ⋯ that appears beside the island on
-   *  hover): archive lives there. */
   readonly onMore?: (id: string, at: { readonly x: number; readonly y: number }) => void
-  /** The active pill's menu stands open: the ⋯ stays, pressed (the rows'
-   *  rule, ledger 272). */
   readonly menuOpen?: boolean
-  /** The island under the hand: the sheet may carry it to the window's
-   *  edge (h4 detach). */
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
   readonly className?: string
 }) {
@@ -610,11 +564,6 @@ export function BoardTabs({
       )}
       <IconButton name="plus" label="New board" size={13} box={touch ? 40 : 24} onClick={onAdd} />
       {active === undefined || onMore === undefined ? null : (
-        /* The pill's ⋯: beside the island on hover, so the island keeps its
-           drawn width; right-click on a pill opens the same menu. The 4px of
-           air is PADDING inside the hovered box, never a margin outside it —
-           a gap the pointer crossed lost the hover and the ⋯ with it
-           (ledger 272); while the menu stands the ⋯ stays, pressed. */
         <span
           data-boards-more=""
           className={cx(
@@ -640,7 +589,6 @@ export function BoardTabs({
   )
 }
 
-/* ——— the agent's hand label on the shape it is editing, in its ring's colour ——— */
 
 export function Presence({
   children,
@@ -665,7 +613,6 @@ export function Presence({
   )
 }
 
-/* ——— the dock: the 40px strip that stands for a detached sheet ——— */
 
 export function Dock({
   name,

@@ -1,7 +1,3 @@
-/**
- * Terminals and machines (§10): the adapter interface anyone can implement,
- * and where a station runs — written explicitly in every station.
- */
 
 import { validSkills, type LaunchSkills, type Skills } from "./skills"
 import type { Launch, UsageLimit } from "./handle"
@@ -96,9 +92,6 @@ export type ProgramStatus = {
   readonly signIn?: string
 }
 
-/** Public model facts a program may publish while none of its conversation
- *  children is standing. Credentials and endpoint configuration never cross
- *  this boundary. The daemon projects only these fields onto the wire. */
 type AgentModelCatalogRowFacts = {
   readonly name: string
   readonly provider?: string
@@ -107,7 +100,6 @@ type AgentModelCatalogRowFacts = {
   readonly contextWindow?: number
   readonly maxTokens?: number
   readonly reasoning?: boolean
-  /** Provider-declared upgrade/deprecation, never inferred from its name. */
   readonly legacy?: boolean
   readonly input?: readonly ("text" | "image")[]
 }
@@ -234,12 +226,6 @@ export interface AgentProgram {
   readonly transport: ConversationTransport
 }
 
-// ---------------------------------------------------------------------------
-// The conversation transport (SDK-03) — the daemon owns the child, the
-// framing, the ids, the deadlines, the bounds, the state document and
-// revival; the transport owns vocabulary and is pure. Its one fold is
-// `decode`'s memo, and even that is data the daemon never reads.
-// ---------------------------------------------------------------------------
 
 /** An attachment the daemon has already claimed to a path the child can
  *  read. `base64` is filled by the daemon, inside its own bound, so a pure
@@ -284,12 +270,8 @@ export type ConversationRequest =
       readonly detail?: unknown
     }
   | { readonly kind: "configure"; readonly setting: string; readonly value: unknown }
-  /** Answers the transcript's `program` slot. */
   | { readonly kind: "describe" }
-  /** A STANDING child pages its own transcript; a resting one is read from
-   *  its `transcript` file. */
   | { readonly kind: "history"; readonly cursor?: string }
-  /** One declared probe, riding the same encode path as any request. */
   | { readonly kind: "probe"; readonly probe: ProbeRequest }
 
 /** One side of a program switch, as Tend's switch note names it: the
@@ -328,11 +310,6 @@ export type ConversationPart =
       readonly output?: string
       readonly detail?: unknown
     }
-  /** A line that is nobody's words: a compaction boundary, a system
-   *  notice, the mark of a turn the person stopped (`aborted` — printed
-   *  muted, never as the program's error sentence), or the program's error
-   *  that ended its turn (`error` — the session reads failed until its next
-   *  turn starts). */
   | {
       readonly kind: "note"
       readonly text: string
@@ -341,9 +318,6 @@ export type ConversationPart =
        *  renderer can show each as its mark, model and effort. */
       readonly switched?: ConversationSwitch
     }
-  /** An image the person attached, one part per image. The bytes stay in
-   *  the item's `detail`: a transcript of screenshots weighs its words, and
-   *  the renderer's "n images attached" is a count of these. */
   | { readonly kind: "image"; readonly mimeType?: string }
 
 /** One transcript item. The program's own object rides opaque in `detail`
@@ -435,8 +409,6 @@ export type ProgramSetting =
       readonly options: readonly { readonly value: string; readonly label: string; readonly description?: string }[]
     }
   | { readonly id: string; readonly label: string; readonly kind: "text"; readonly value?: string; readonly worn?: boolean }
-  /** A setting with no value — compaction, a slash command. `configure`
-   *  sends it with `value: null`. */
   | { readonly id: string; readonly label: string; readonly kind: "action" }
 
 /** What `describe` answers: the composer's pickers and the slash-command
@@ -466,23 +438,13 @@ export type ProgramDescription = {
  *  named apart on purpose: `commandId` is TEND's id for a request Tend
  *  sent; `requestId` is the PROGRAM's id for a question the program asked. */
 export type ConversationEvent =
-  /** The run pill. `waiting` is derived by the daemon from the pending asks
-   *  and is never sent by a transport. `busy` is the program's own word for
-   *  an operation that refuses new words; Tend prints it and never matches
-   *  on it. */
   | { readonly kind: "status"; readonly status: "idle" | "running" | "exited"; readonly busy?: string }
-  /** The durable record is complete past `cursor` and a re-read is
-   *  worthwhile. Separate from `status` on purpose. */
   | { readonly kind: "settled"; readonly cursor?: string }
   | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string }
   | { readonly kind: "delta"; readonly delta: ConversationDelta }
   | { readonly kind: "request"; readonly ask: ConversationAskRequest }
-  /** That ask is no longer pending — answered, withdrawn, timed out by the
-   *  program, or its asking tool ended. Never "the program replied". */
   | { readonly kind: "answered"; readonly requestId: string }
-  /** The agent's hand line. */
   | { readonly kind: "statusLine"; readonly text: string | null }
-  /** The whole current chip set, replace-whole. */
   | { readonly kind: "chips"; readonly chips: readonly ConversationChip[] }
   | {
       readonly kind: "widget"
@@ -492,8 +454,6 @@ export type ConversationEvent =
     }
   | { readonly kind: "draft"; readonly text: string }
   | { readonly kind: "queue"; readonly queued: readonly { readonly mode?: string; readonly message: string }[] }
-  /** `commandId` present = the answer to a `describe`; absent = the program
-   *  volunteering that its facts moved. Merged by top-level key. */
   | { readonly kind: "described"; readonly program: Partial<ProgramDescription>; readonly commandId?: string }
   | {
       readonly kind: "history"
@@ -501,22 +461,11 @@ export type ConversationEvent =
       readonly next?: string
       readonly commandId?: string
     }
-  /** Persist this opaque value on the record and hand it back at the next
-   *  launch. Bounded, never read. */
   | { readonly kind: "resume"; readonly resume: unknown }
-  /** The outcome of one request Tend sent. A refusal is the program's own
-   *  sentence and is spoken to the user verbatim. A program that says how
-   *  it took a prompt answers with its `disposition`. */
   | { readonly kind: "accepted"; readonly commandId: string }
   | { readonly kind: "accepted"; readonly commandId: string; readonly disposition: PromptDisposition }
   | { readonly kind: "refused"; readonly commandId: string; readonly message: string }
-  /** A usage limit the program reported, replace-whole. Decoded from
-   *  structured frames only; `exhausted` is the program refusing turns, and
-   *  `isTurnRefused` says the program refused the turn it arrived in — a
-   *  snapshot that crosses the limit after a turn completed never does. */
   | { readonly kind: "limit"; readonly limit: UsageLimit; readonly isTurnRefused?: boolean }
-  /** Minted by the daemon from the observed exit; an adapter may also decode
-   *  one to supply `reason` before the pipe closes. */
   | { readonly kind: "exited"; readonly code: number | null; readonly reason?: string }
 
 /** How a program took a prompt it accepted: something of its own consumed
@@ -631,14 +580,10 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   const modesOk = transport?.modes === undefined || (Array.isArray(transport.modes) &&
     transport.modes.every(mode => typeof mode === "object" && mode !== null && typeof mode.id === "string" && mode.id !== "" && typeof mode.label === "string" &&
       (mode.queued === undefined || mode.queued === true)))
-  /* At least one probe: the rule is that a spawn proves the child speaks
-     this transport, and an empty list would prove nothing. */
   const probeOk = Array.isArray(transport?.probe) && transport.probe.length > 0 && transport.probe.every(probe =>
     typeof probe === "object" && probe !== null && (probe.kind === "describe" || probe.kind === "history"))
   const transcriptOk = transport?.transcript === undefined || (typeof transport.transcript === "object" && transport.transcript !== null &&
     typeof transport.transcript.file === "function" && typeof transport.transcript.select === "function")
-  /* A standing child read from its file needs a file to be read from; one
-     read from its events alone keeps no file for a resting read. */
   const liveHistoryOk = transport?.liveHistory === undefined || transport.liveHistory === "history" ||
     (transport.liveHistory === "transcript" && transport.transcript !== undefined) ||
     (transport.liveHistory === "events" && transport.transcript === undefined)
@@ -653,9 +598,6 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   return transport
 }
 
-// ---------------------------------------------------------------------------
-// Machines (§10) — where a station runs, written explicitly in every station.
-// ---------------------------------------------------------------------------
 
 /** One already-reached daemon: local socket or the private local end of an
  *  SSH tunnel. Wire callers do not need to know which. */
@@ -709,8 +651,6 @@ const isAgentProgram = (value: unknown): value is AgentProgram =>
 
 const MACHINE_KEYS = ["terminal", "agent", "agents"]
 
-/* A machine is proven by where it was made, not by what it looks like:
-   only local() and ssh() mint one. */
 const declaredMachines = new WeakSet<object>()
 
 const declare = (machine: MachineDeclaration): MachineDeclaration => {

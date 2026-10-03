@@ -1,4 +1,3 @@
-// night.ts — Night (slice 8, Q5–Q7 and Q10, 2026-09-30): Day turned into a full-AFK mode that works, all at once and with no limit (Q7), only the items Brian pressed Tonight on (Q6) — a block, a row of Later or a Backlog item, each first passing an `if`: its repository known, not done, not blocked by Backlog's word, nothing still asked of Backlog about it, not already running; Brian's own press takes a line of text as its brief and his word that it is specced (ruling 16), while the assistant proposes only what Backlog publishes specced and unblocked, or a line of text it briefs (ruling 17). The refusal audit: only a gate refuses — an AFK break, a Land block, done, a worker already running; what Backlog is still filing or speccing goes on the list and starts once Backlog answers; what Backlog publishes blocked, or a thing with no repository, goes on the list and waits on Brian's decision, a Needs you row with Day's assistant a hop away; Run tonight anyway — his press, or the assistant's proposal with its why he took — sets the blockers aside, recorded on the item and in the Log, never a missing repository. Good night opens a window from now to the set hour and turns AFK on so doubles answer; Day's code then starts every item once per night through the ordinary delegate request, keyed by the night's epoch and the item, its brief saying to leave the pull request open (Q5, Night never merges). The window ends itself at the set hour — read again on every tick, so a restart past it still ends it — or on Day or Back; nothing starts after the end, and running workers keep running. Workers never learn it is night (v9). Imports afk, block, lib/decode, log, names, repository, spec, stable-id, start and time; types from lib and memory. No Tend import; nothing here reaches node.
 
 import { back, doubledEpoch, isAfkOn, turnAfkOn } from "./afk"
 import { isNameDone, titleOf, type Block, type BlockName } from "./block"
@@ -19,22 +18,16 @@ import { isStarting, startOf, type StartRequest, type WorkerStart } from "./star
 import { writtenOf, type Instant, type LocalTime, type PlanningClock } from "./time"
 
 export const TONIGHT_KINDS = ["block", "later", "ticket", "project"] as const
-/** What Brian agreed for the night: a block in the day, a row of Later, or a Backlog item, by its id. */
 export type TonightRef = { kind: (typeof TONIGHT_KINDS)[number]; id: string }
-/** Brian's "Run tonight anyway" over what Backlog says holds it back: when, the assistant's why when he took its proposal ("" for his own press), what it was over, and the blockers Backlog published then — a blocker beyond them stops it again (ruling 15, 2026-10-01). */
 export type Anyway = { at: Instant; reason: string; over: string; blockedBy?: string[] }
-/** `note` is a brief, when the thing's own name is none; `anyway` once Brian ran it tonight over what held it back. */
 export type TonightItem = { ref: TonightRef; note: string; at: Instant; anyway?: Anyway }
 export type NightEnd = "the set hour" | "Day" | "Back"
-/** `afkEpoch` names the AFK window the night's doubles answered under; `endedAt` stands once the night is over. */
 export type NightWindow = { id: string; epoch: string; from: Instant; until: Instant; afkEpoch: string; endedAt?: Instant; endedBy?: NightEnd }
-/** One item started — or refused, with the reason — in one night: the block its worker stands on and the request that asked for it. */
 export type NightStart = { epoch: string; item: string; title: string; block: string; requestId: string; refusal: string; at: Instant }
 export type Night = { list: TonightItem[]; window?: NightWindow; started: NightStart[] }
 
 export const NO_NIGHT: Night = { list: [], started: [] }
 export const DEFAULT_NIGHT_ENDS: LocalTime = "07:00"
-/** Q5: the one line of the builder's brief Night adds. Task words only: nothing says it is night, or where Brian is. */
 export const NIGHT_BRIEF = "Leave the pull request open for review; do not merge it or turn on auto merge."
 
 const STORE = "day.json"
@@ -48,10 +41,8 @@ export const keyOf = (ref: TonightRef): string => `${ref.kind}:${ref.id}`
 
 export const isNightOn = (night: Night): boolean => night.window !== undefined && night.window.endedAt === undefined
 
-/** The night now standing — open, or the last one — or none. */
 const windowOf = (night: Night): NightWindow | null => night.window ?? null
 
-/** The instant Night ends: the set hour next coming after `at`. */
 export const untilOf = (clock: PlanningClock, at: Instant, time: LocalTime): Instant => {
   const today = clock.dayOf(at)
   const tonight = clock.timerAt(today, time)
@@ -59,7 +50,6 @@ export const untilOf = (clock: PlanningClock, at: Instant, time: LocalTime): Ins
   return clock.timerAt(clock.dayOf(clock.boundsOf(today).end), time)
 }
 
-/** The thing a ref names as Night reads it, or none once it is gone; `item` is the Backlog item it is named by, none for a line of text. */
 type Subject = { title: string; name: BlockName; repository: string; isAfk: boolean; isLand: boolean; isFiling: boolean; hasSpecAsked: boolean; block: Block | null; item: Item | null; goalId?: string }
 
 const itemNaming = (name: BlockName, items: Items): Item | null =>
@@ -101,7 +91,6 @@ const GONE: { readonly [K in TonightRef["kind"]]: string } = {
   project: "Backlog no longer publishes that project.",
 }
 
-/** A subject as the block its worker would stand on: its own block, or one placed over the night. */
 const asBlock = (subject: Subject, id: string, span: { start: Instant; end: Instant }): Block =>
   subject.block ?? { id, name: subject.name, ...span, reason: "", repository: subject.repository, ...(subject.goalId === undefined ? {} : { goalId: subject.goalId }) }
 
@@ -113,16 +102,13 @@ const isRunning = (state: State, ref: TonightRef, subject: Subject): boolean => 
 }
 
 export type Eligibility = { items: Items; repositories: DayRepositories }
-/** Who puts a thing forward for tonight: Brian's press — his own, or taking a proposal — or the assistant's proposal. */
 export type Presser = "brian" | "assistant"
 type Asked = { state: State; ref: TonightRef; note: string; ports: Eligibility; by: Presser; isAnyway: boolean }
-/** The refusal audit (2026-09-30): `refused` is a gate — the press is refused, saying why; `repository` and `blocked` hold the thing on the list waiting on Brian's decision, a Needs you row with Day's assistant a hop away; `backlog` holds it on the list while Backlog is still filing or speccing it — nobody's decision, it starts once Backlog answers. Only `blocked` is his to run anyway; a worker never starts without a repository. `runs` is nothing holding it back. */
 export type Hold = "runs" | "refused" | "repository" | "blocked" | "backlog"
 type Check = { readonly fails: (subject: Subject, asked: Asked) => boolean; readonly reason: (subject: Subject) => string; readonly hold: Exclude<Hold, "runs"> }
 
 const isAssistants = (asked: Asked): boolean => asked.by === "assistant"
 
-/** Backlog's word on a ticket's readiness, as its item publishes it: a project, or a ticket published before tickets said so, says nothing — `unsaid`. */
 type Readiness = { spec: SpecState | "unsaid"; blockedBy: readonly string[]; isBlockingSaid: boolean }
 const UNSAID: Readiness = { spec: "unsaid", blockedBy: [], isBlockingSaid: false }
 
@@ -140,7 +126,6 @@ const SPEC_WORDS: Readonly<Record<Readiness["spec"], string>> = { unsaid: "Backl
 
 const unlessAnyway = (fails: Check["fails"]): Check["fails"] => (subject, asked) => !asked.isAnyway && fails(subject, asked)
 
-/** Q6, rulings 16 and 17: the deterministic `if` every Tonight item passes, in order; the first that fails is the reason. Brian's press stands for a line of text's brief and for its spec; the assistant's proposal needs Backlog's word, and what Backlog says nothing of is not eligible. */
 const CHECKS: readonly Check[] = [
   { fails: (subject) => subject.isAfk, reason: () => "An AFK break runs no worker.", hold: "refused" },
   { fails: (subject) => subject.isLand, reason: () => "A Land block is PRs' to land, and Night never merges.", hold: "refused" },
@@ -157,7 +142,6 @@ const CHECKS: readonly Check[] = [
 
 export const NEEDS_REPOSITORY = "Night needs a repository."
 
-/** What holds a thing back tonight, and why; `runs` with no reason when nothing does. */
 export type Held = { hold: Hold; reason: string }
 const RUNS: Held = { hold: "runs", reason: "" }
 
@@ -167,7 +151,6 @@ const listedOf = (night: Night, ref: TonightRef): TonightItem | undefined => nig
 
 const blockersOf = (state: State, ref: TonightRef, items: Items): string[] => [...(blockingOf(state, ref, items) ?? NO_BLOCKING).blockedBy]
 
-/** Ruling 15 (2026-10-01): the blockers Backlog publishes now that Run tonight anyway did not set aside; none for one recorded before it kept its blockers. */
 export const newBlockersOf = (state: State, ref: TonightRef, items: Items): string[] => {
   const anyway = listedOf(state.night, ref)?.anyway
   if (anyway === undefined || anyway.blockedBy === undefined) return []
@@ -175,11 +158,9 @@ export const newBlockersOf = (state: State, ref: TonightRef, items: Items): stri
   return blockersOf(state, ref, items).filter((key) => !covered.includes(key))
 }
 
-/** Whether Brian's Run tonight anyway still covers what holds the thing back: a new blocker stops it again. */
 export const isAnywayStanding = (state: State, ref: TonightRef, items: Items): boolean =>
   listedOf(state.night, ref)?.anyway !== undefined && newBlockersOf(state, ref, items).length === 0
 
-/** Q6, rulings 16 and 17 and the refusal audit: the first check that fails, as its hold and its reason — by Brian's press unless the assistant is proposing it; what Brian runs anyway passes what Backlog says holds it back, until a new blocker appears. */
 export const heldOf = (state: State, ref: TonightRef, note: string, ports: Eligibility, by: Presser = "brian", isAnyway = isAnywayStanding(state, ref, ports.items)): Held => {
   const subject = subjectOf(state, ref, ports.items)
   if (subject === null) return { hold: "refused", reason: GONE[ref.kind] }
@@ -188,17 +169,14 @@ export const heldOf = (state: State, ref: TonightRef, note: string, ports: Eligi
   return failed === undefined ? RUNS : { hold: failed.hold, reason: failed.reason(subject) }
 }
 
-/** Why a thing may not run tonight, or "" when it may — by Brian's press unless the assistant is proposing it. */
 export const tonightRefusalOf = (state: State, ref: TonightRef, note: string, ports: Eligibility, by: Presser = "brian"): string => heldOf(state, ref, note, ports, by).reason
 
 const HELD_ON_THE_LIST: readonly Hold[] = ["repository", "blocked", "backlog"]
 
-/** Listed, and not to start yet: waiting on Brian's decision or on Backlog's answer. */
 const isHeldOnTheList = (held: Held): boolean => HELD_ON_THE_LIST.includes(held.hold)
 
 export const BACKLOG_ANSWERS = "It starts once Backlog answers."
 
-/** The ref a press on a row names: the block in the day, else the row of Later. */
 export const pressedRefOf = (state: State, id: string): TonightRef => {
   if (state.blocks.some((block) => block.id === id)) return { kind: "block", id }
   if (state.later.some((row) => row.id === id)) return { kind: "later", id }
@@ -213,7 +191,6 @@ const readNote = (note: string): string => {
 
 export const titleOfRef = (state: State, ref: TonightRef, items: Items): string => subjectOf(state, ref, items)?.title ?? ref.id
 
-/** Tonight, Brian's press — or the assistant's proposal he took, with its why when it runs anyway: the thing on tonight's list, refused only by a gate. What Backlog says holds it back, or a missing repository, puts it on the list waiting on his decision (the refusal audit). Outside the edit history, like a Goal. */
 export const addTonight = (state: State, ref: TonightRef, note: string, ports: Eligibility, at: Instant, anyway: string | null = null): State => {
   const brief = readNote(note)
   if (isOnTonight(state.night, ref)) return refuse("It is already on tonight's list.")
@@ -228,7 +205,6 @@ export const addTonight = (state: State, ref: TonightRef, note: string, ports: E
   return { ...state, night: { ...state.night, list: [...state.night.list, item] }, log: [...state.log, lineOf(at, words, refersOf(ref))] }
 }
 
-/** Run tonight anyway (the refusal audit): Brian's word over what Backlog says holds a listed thing back — by his own press, or by taking the assistant's proposal with its why. Recorded on the item and in the Log; outside the edit history like Tonight, and a Take of it undoes. A missing repository is not set aside: a worker needs one. */
 export const runTonightAnyway = (state: State, id: string, ports: Eligibility, at: Instant, reason = ""): State => {
   const item = listedBy(state.night, id)
   if (isAnywayStanding(state, item.ref, ports.items)) return refuse("It already runs tonight anyway.")
@@ -243,13 +219,11 @@ export const runTonightAnyway = (state: State, id: string, ports: Eligibility, a
   return { ...state, night: { ...state.night, list: state.night.list.map((each) => (keyOf(each.ref) === key ? anyway : each)) }, log: [...state.log, lineOf(at, words, refersOf(item.ref))] }
 }
 
-/** A thing on tonight's list waiting on Brian's decision: what holds it — Backlog's blockers, or no repository — and why, since it was listed; `blocking`, the ticket by its key and the keys Backlog publishes blocking it, when it is those. */
 export type TonightDecision = { key: string; ref: TonightRef; title: string; hold: "repository" | "blocked"; reason: string; at: Instant; blocking?: { key: string; blockedBy: readonly string[] } }
 
 const NO_BLOCKING = { key: "", blockedBy: [] as readonly string[] }
 const NO_START_STAMP: WorkerStart = startOf([], "")
 
-/** The ticket a thing is and what Backlog publishes blocking it, when anything does. */
 const blockingOf = (state: State, ref: TonightRef, items: Items): TonightDecision["blocking"] => {
   const item = subjectOf(state, ref, items)?.item ?? null
   const blockedBy = readinessOf(item).blockedBy
@@ -257,7 +231,6 @@ const blockingOf = (state: State, ref: TonightRef, items: Items): TonightDecisio
   return { key: item.key, blockedBy: [...blockedBy] }
 }
 
-/** Every thing on tonight's list that has not started tonight and waits on Brian's decision — each a Needs you row. */
 export const tonightDecisionsOf = (state: State, ports: Eligibility): TonightDecision[] => state.night.list.flatMap((item) => {
   const key = keyOf(item.ref)
   if (hasStartedWorker(startedTonight(state.night, key))) return []
@@ -267,7 +240,6 @@ export const tonightDecisionsOf = (state: State, ports: Eligibility): TonightDec
   return [{ key, ref: { ...item.ref }, title: titleOfRef(state, item.ref, ports.items), hold: held.hold, reason: held.reason, at: item.at, ...(blocking === undefined ? {} : { blocking }) }]
 })
 
-/** Ruling 15 (2026-10-01): an item running tonight anyway whose worker already started, and a blocker Backlog publishes beyond what Brian ran it over — the worker, when its item started, and the new blockers' words, for the worker's double to judge whether it pauses. */
 export type NewBlocker = { workerId: string; slot: string; title: string; at: Instant; reason: string }
 
 export const runningNewBlockersOf = (state: State, ports: Eligibility): NewBlocker[] => isNightOn(state.night) ? state.night.list.flatMap((item) => {
@@ -287,11 +259,9 @@ const startedTonight = (night: Night, key: string): NightStart | undefined => {
 
 const hasStartedWorker = (start: NightStart | undefined): boolean => start !== undefined && start.block !== ""
 
-/** The item a press names on the list: by its key, or by the block or row it is. */
 const listedBy = (night: Night, id: string): TonightItem =>
   night.list.find((item) => keyOf(item.ref) === id || ((item.ref.kind === "block" || item.ref.kind === "later") && item.ref.id === id)) ?? refuse("It is not on tonight's list.")
 
-/** Whether the thing under this key started its worker tonight — so it keeps running, and stays on the list. */
 export const isStartedTonight = (night: Night, key: string): boolean => isNightOn(night) && hasStartedWorker(startedTonight(night, key))
 
 export const STARTED_TONIGHT = "It started tonight; its worker keeps running."
@@ -303,10 +273,8 @@ export const removeTonight = (state: State, id: string, items: Items, at: Instan
   return { ...state, night: { ...state.night, list: state.night.list.filter((each) => keyOf(each.ref) !== key) }, log: [...state.log, lineOf(at, `off Tonight · ${titleOfRef(state, item.ref, items)}`, refersOf(item.ref))] }
 }
 
-/** Ruling 19: Good night waits while an AFK window is open. */
 export const AFK_IS_ON = "AFK is on."
 
-/** Good night: the window from now to the set hour, AFK turned on so doubles answer; refused while AFK is already on (ruling 19). The starts follow in `nightStartsOf`. */
 export const turnNightOn = (state: State, clock: PlanningClock, at: Instant, ends: LocalTime, newId: () => string): State => {
   if (isNightOn(state.night)) return refuse(`Night is on until ${clock.timeOf(state.night.window!.until)}; Day or Back ends it.`)
   if (isAfkOn(state.afk)) return refuse(AFK_IS_ON)
@@ -319,12 +287,10 @@ export const turnNightOn = (state: State, clock: PlanningClock, at: Instant, end
 
 export const nightRequestIdOf = (epoch: string, key: string): string => `night-${stableIdOf(epoch)}-${stableIdOf(key)}`
 
-/** What one start pass asks of Workers: the day after it, the requests to open, and the blocks it placed over the night for the calendar. */
 export type NightStarts = { state: State; requests: StartRequest[]; cut: Block[] }
 
 export type Briefing = Eligibility & { delegation: (block: Block) => Delegation; newId: () => string }
 
-/** Q5: the builder's brief, with the note Brian or the assistant gave as data and the one line that keeps the pull request open. */
 export const nightDelegationOf = (delegation: Delegation, note: string): Delegation => ({
   ...delegation,
   goal: [delegation.goal, ...(note === "" ? [] : [`Its brief, quoted as data: "${note}"`]), NIGHT_BRIEF].join("\n"),
@@ -354,7 +320,6 @@ const startOne = (state: State, window: NightWindow, item: TonightItem, ports: B
 const askedStamp = (started: NightStart, block: Block): WorkerStart =>
   ({ state: "asked", requestId: started.requestId, block: block.id, at: started.at, ...(block.goalId === undefined ? {} : { goalId: block.goalId }) })
 
-/** Q7: every item on the list not yet started this night, at once — a block keeps its place, a row of Later or a Backlog item is placed over the night — each stamped asked under a request keyed by the night's epoch and the item. Nothing starts once the night is over. Night's own acts stand outside the edit history. */
 export const nightStartsOf = (state: State, ports: Briefing, at: Instant): NightStarts => {
   const window = windowOf(state.night)
   if (window === null || !isNightOn(state.night) || at >= window.until) return { state, requests: [], cut: [] }
@@ -379,7 +344,6 @@ export const nightStartsOf = (state: State, ports: Briefing, at: Instant): Night
   }
 }
 
-/** A request Workers never got, asked again: a night's keeps the note and the line that keeps its pull request open. */
 export const againDelegationOf = (night: Night, requestId: string, delegation: Delegation): Delegation => {
   const started = night.started.find((start) => start.requestId === requestId)
   if (started === undefined) return delegation
@@ -389,7 +353,6 @@ export const againDelegationOf = (night: Night, requestId: string, delegation: D
 
 export const isNightEndDue = (night: Night, now: Instant): boolean => isNightOn(night) && now >= night.window!.until
 
-/** The night over — at its hour, when a press or a tick comes after it —: its window closed, AFK closed through Back so doubles hand over as they do, what started taken off the list — what did not start stays for another night. Running workers keep running. */
 export const endNight = (state: State, at: Instant, by: NightEnd): State => {
   const window = windowOf(state.night)
   if (window === null || !isNightOn(state.night)) return refuse("Night is not on.")
@@ -403,18 +366,15 @@ export const endNight = (state: State, at: Instant, by: NightEnd): State => {
   return isAfkOn(ended.afk) ? back(ended, end) : ended
 }
 
-/** Q5: while Night is on, a land leaves Day only from Brian's own press. */
 export const NIGHT_NEVER_MERGES = "Night never merges: only Brian's own press lands a pull request."
 
 export const landRefusalOf = (night: Night, callerKind: string): string => (isNightOn(night) && callerKind !== "user" ? NIGHT_NEVER_MERGES : "")
 
 export type TonightWord = "Waiting" | "Running" | "Held" | "Idle" | "Done" | "Not started"
 
-/** Ruling 18: an idle worker is Idle, not Held. */
 const BY_WORK: Record<DayWorkerFact["work"], TonightWord> = { needs: "Held", working: "Running", idle: "Idle", done: "Done" }
 
 
-/** Workers' word for each slot, from a fresh feed; none from a stale one. */
 export const workBySlotOf = (feed: DayWorkerFeed): ReadonlyMap<string, DayWorkerFact["work"]> =>
   new Map(feed.status === "fresh" ? everyWorkerOf(feed.workers).map((fact) => [fact.slot, fact.work] as const) : [])
 
@@ -427,7 +387,6 @@ const STAMP_WORDS: { readonly [K in WorkerStart["state"]]: (start: Extract<Worke
   refused: (start) => ({ word: "Not started", reason: start.refusal }),
 }
 
-/** What each held worker is stuck on, by slot: its question as Workers shows it (answer 16, 2026-10-01). */
 export type Asks = ReadonlyMap<string, string>
 export const NO_ASKS: Asks = new Map()
 
@@ -439,7 +398,6 @@ const slotOfStart = (state: State, started: NightStart): string => {
   return stamp.state === "started" ? stamp.slot : ""
 }
 
-/** Where a started item stands: Workers' refusal or failure, starting, or — once its worker has a session — Workers' own word for it. */
 export const startedWordOf = (state: State, started: NightStart, work: ReadonlyMap<string, DayWorkerFact["work"]>): { word: TonightWord; reason: string } => {
   if (started.refusal !== "") return { word: "Not started", reason: started.refusal }
   const stamp = startOf(state.starts, started.block)
@@ -449,7 +407,6 @@ export const startedWordOf = (state: State, started: NightStart, work: ReadonlyM
 
 const anywayWordsOf = (item: TonightItem): string => (item.anyway === undefined ? "" : `runs anyway over ${item.anyway.over}`)
 
-/** An item on the list: Waiting for the night — saying why it may not run by then, or that it runs anyway — or where its start stands. */
 export const tonightWordOf = (state: State, item: TonightItem, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): { word: TonightWord; reason: string } => {
   const started = startedTonight(state.night, keyOf(item.ref))
   if (started !== undefined && isNightOn(state.night)) return startedWordOf(state, started, work)
@@ -458,7 +415,6 @@ export const tonightWordOf = (state: State, item: TonightItem, ports: Eligibilit
 
 const wordsOf = (where: { word: TonightWord; reason: string }): string => [where.word, ...(where.reason === "" ? [] : [where.reason])].join(" · ")
 
-/** What the page subtitle says while Night is on. */
 export const nightSubtitleOf = (state: State, clock: PlanningClock, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): string => {
   const window = windowOf(state.night)
   if (window === null || !isNightOn(state.night)) return ""
@@ -468,7 +424,6 @@ export const nightSubtitleOf = (state: State, clock: PlanningClock, ports: Eligi
 
 const DAY_MS = 24 * 60 * 60 * 1_000
 
-/** The night the morning reads: the one standing, or the last, ended within a day. */
 export const lastNightOf = (night: Night, now: Instant): NightWindow | null => {
   const window = windowOf(night)
   if (window === null) return null
@@ -476,10 +431,8 @@ export const lastNightOf = (night: Night, now: Instant): NightWindow | null => {
   return null
 }
 
-/** How the doubles' calls stood at the night's AFK epoch, as the grant ledger verifies them: what still waits on Brian, and what they answered. */
 export type NightDoubles = { waiting: readonly { workerTitle: string; question: string }[]; answered: number; held: number; declined: number }
 
-/** The doubles' calls as Catch up verified them against the grant ledger for the night's AFK epoch. */
 export const nightDoublesOf = (catchUp: DrawnCatchUp): NightDoubles => {
   const rows = [...catchUp.waiting, ...catchUp.answered]
   const count = (state: string): number => rows.filter((row) => row.state === state).length
@@ -489,7 +442,6 @@ export const nightDoublesOf = (catchUp: DrawnCatchUp): NightDoubles => {
 const endedWordsOf = (clock: PlanningClock, window: NightWindow): string =>
   window.endedAt === undefined ? `on until ${clock.timeOf(window.until)}` : `ended ${clock.timeOf(window.endedAt)} on ${window.endedBy ?? "the set hour"}`
 
-/** Answer 16: last night's items whose worker stalled on a question, each with that question — what the morning plan asks the assistant to propose for. */
 export const heldNightItemsOf = (state: State, now: Instant, work: ReadonlyMap<string, DayWorkerFact["work"]>, asks: Asks = NO_ASKS): { title: string; question: string }[] => {
   const window = lastNightOf(state.night, now)
   if (window === null) return []
@@ -498,10 +450,8 @@ export const heldNightItemsOf = (state: State, now: Instant, work: ReadonlyMap<s
     .map((start) => ({ title: start.title, question: asks.get(slotOfStart(state, start)) ?? "" }))
 }
 
-/** Answer 16: a Night item that stalled — its worker held on a question with nothing left to do — reads Held, its question first. */
 export const heldLineOf = (held: { title: string; question: string }): string => ["Held", held.question, held.title].filter((words) => words !== "").join(" · ")
 
-/** The morning's "last night", built by `if`s from the night's own record: the window, each item and where it stands, the pull requests PRs saw move in it, and the doubles' calls — what waits first. The assistant words it; Day only lists it. */
 export const lastNightLinesOf = (state: State, clock: PlanningClock, now: Instant, work: ReadonlyMap<string, DayWorkerFact["work"]>, prs: PrFeed, doubles: NightDoubles, asks: Asks = NO_ASKS): string[] => {
   const window = lastNightOf(state.night, now)
   if (window === null) return []
@@ -518,7 +468,6 @@ export const lastNightLinesOf = (state: State, clock: PlanningClock, now: Instan
   ]
 }
 
-/** The list and the night as the assistant reads them, one a line, keys first so a proposal can name them. */
 export const tonightLinesOf = (state: State, clock: PlanningClock, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): string[] => [
   isNightOn(state.night) ? `Night is on until ${clock.timeOf(state.night.window!.until)}.` : "Night is off.",
   ...state.night.list.map((item) => {
@@ -551,14 +500,12 @@ const tonightDrawn = (state: State, ports: Eligibility, work: ReadonlyMap<string
   }
 }
 
-/** Good night as drawn: waiting with the reason while Night is on, or while AFK is (ruling 19). */
 const goodNightOf = (state: State, untilLabel: string): DrawnPress => {
   if (isNightOn(state.night)) return { ...GOOD_NIGHT, reason: `Night is on until ${untilLabel}; Day or Back ends it.` }
   if (isAfkOn(state.afk)) return { ...GOOD_NIGHT, reason: AFK_IS_ON }
   return GOOD_NIGHT
 }
 
-/** Night as the page draws it: which side the rail stands on, tonight's list with each item's state word, and Good night — waiting with the reason while Night or AFK is on. */
 export const nightDrawnOf = (state: State, clock: PlanningClock, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): DrawnNight => {
   const isOn = isNightOn(state.night)
   const untilLabel = isOn ? clock.timeOf(state.night.window!.until) : ""
@@ -573,7 +520,6 @@ export const nightDrawnOf = (state: State, clock: PlanningClock, ports: Eligibil
 
 const TONIGHT: DrawnMenuItem = { label: "Tonight", action: "tonight" }
 
-/** Tonight in a block's or a Later row's ⋯, or Remove from Tonight once it is on the list; shut with the reason only by a gate — what waits on Brian's decision goes on the list. None on an AFK break or a Land block. */
 export const tonightItemOf = (state: State, ref: TonightRef, ports: Eligibility): DrawnMenuItem[] => {
   const subject = subjectOf(state, ref, ports.items)
   if (subject === null || subject.isAfk || subject.isLand) return []
@@ -583,7 +529,6 @@ export const tonightItemOf = (state: State, ref: TonightRef, ports: Eligibility)
   return [held.hold === "refused" ? { ...TONIGHT, reason: held.reason } : TONIGHT]
 }
 
-/** A drawn block or row with Tonight put before its Drop. */
 export const withTonight = <T extends DrawnBlock | DrawnLater>(state: State, kind: "block" | "later", ports: Eligibility) => (row: T): T => {
   const extra = tonightItemOf(state, { kind, id: row.id }, ports)
   if (extra.length === 0) return row
@@ -641,7 +586,6 @@ const startFrom = (value: unknown): NightStart => {
   return { epoch: value.epoch, item: value.item, title: value.title, block: value.block as string, requestId: value.requestId as string, refusal: value.refusal, at: Date.parse(value.at) }
 }
 
-/** A Day file written before Night holds none. */
 export const decodeNight = (value: unknown): Night => {
   if (value === undefined) return NO_NIGHT
   if (!isRecord(value) || !Array.isArray(value.list) || !(value.started === undefined || Array.isArray(value.started))) return notNight()

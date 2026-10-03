@@ -1,4 +1,3 @@
-/** A bounded, reviewable replay of *revive verbs*, never old prompts. */
 
 import type { StateDocument, SessionRecord } from "../../apps/daemon/src/state/state-document"
 import type { DeferredPiRevive, PiMigrationEntry } from "./pi-program-migration"

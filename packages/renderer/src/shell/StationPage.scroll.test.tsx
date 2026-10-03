@@ -1,9 +1,3 @@
-/**
- * The page's one scroll box remembers where each station was left (ledger
- * 322): a tab switch or a remount brings the page back at that scroll, and
- * a redraw that empties the page for a beat — the box clamps to the top
- * while the rows are away — does not lose it.
- */
 
 import "../../test-support/test-dom"
 
@@ -42,7 +36,6 @@ const page = (id: string, rows: number) => (
 
 const boxOf = () => document.querySelector("div.overflow-y-auto") as HTMLDivElement
 
-/** happy-dom lays nothing out: the box is told how tall its rows stand. */
 const holding = (scrollHeight: number, clientHeight = 400) => {
   const box = boxOf()
   Object.defineProperty(box, "scrollHeight", { configurable: true, get: () => scrollHeight })

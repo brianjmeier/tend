@@ -6,7 +6,6 @@ import { planningClockOf } from "./time"
 const utc = (iso: string): number => Date.parse(iso)
 
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
-/** Monday 21 September 2026, 15:00 in Buenos Aires. */
 const NOW = utc("2026-09-21T18:00:00Z")
 
 const LOG = [

@@ -6,15 +6,12 @@ const encoder = new TextEncoder()
 
 export type TreeIndexAnswer = {
   readonly rows: readonly FilesIndexRow[]
-  /** File-only compatibility projection, included in the byte accounting. */
   readonly paths: readonly string[]
   readonly partialReasons: readonly FilesIndexPartialReason[]
   readonly truncated: boolean
   readonly source: "walk"
 }
 
-/** Walk only through the supplied root-bound lister. It never follows links;
- *  every supported traversal bound is represented in the answer. */
 export function indexRootTree(
   list: (path: string) => { readonly entries: readonly FilesListEntry[]; readonly truncated: boolean },
   options: { readonly limits?: TreeIndexLimits } = {},
@@ -52,8 +49,6 @@ export function indexRootTree(
     const listing = list(path)
     if (listing.truncated) addReason({ kind: "directory-list-limit", path })
     for (const entry of listing.entries) {
-      // Git metadata is implementation detail rather than searchable source.
-      // Skipping it is intentional and does not make the user tree partial.
       if (entry.name === ".git") continue
       if (entry.kind !== "file" && entry.kind !== "directory") continue
       const child = path === "" ? entry.name : `${path}/${entry.name}`

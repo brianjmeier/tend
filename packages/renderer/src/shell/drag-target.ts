@@ -1,9 +1,3 @@
-/**
- * Where a carried row or tab would land (h2): near a pane's edge = split
- * there; on a pane's tab strip = add as tab (before the tab under the
- * pointer, or at the end); over the body = add as tab at the end. Pure
- * geometry — the shell measures, this decides.
- */
 
 import type { SplitEdge } from "../boards/workspace-layout"
 
@@ -19,7 +13,6 @@ export type PaneGeometry = {
   readonly rect: Rect
   readonly strip: Rect
   readonly tabs: readonly { readonly id: string; readonly rect: Rect }[]
-  /** The pane's tabs, so a pane cannot split its own only tab out. */
   readonly tabIds: readonly string[]
 }
 
@@ -33,7 +26,6 @@ const inside = (point: { readonly x: number; readonly y: number }, rect: Rect): 
   point.y >= rect.top &&
   point.y < rect.top + rect.height
 
-/** The edge band: 22% of the pane's smaller side, between 24 and 80px. */
 export const edgeThreshold = (rect: Rect): number =>
   Math.min(80, Math.max(24, Math.min(rect.width, rect.height) * 0.22))
 
@@ -63,16 +55,12 @@ export const dropTargetAt = (
     { edge: "bottom" as SplitEdge, distance: rect.top + rect.height - point.y },
   ].sort((a, b) => a.distance - b.distance)[0]!
   const onlyTab = pane.tabIds.length === 1 && pane.tabIds[0] === draggedId
-  /* The edge band paints whatever the pane's width: a split the floor
-     refuses is refused at the drop with a toast, like ⌘\ — the gesture is
-     never quietly turned into another verb (ledger 44). */
   if (nearest.distance <= edgeThreshold(rect) && !onlyTab) {
     return { kind: "edge", path: pane.path, edge: nearest.edge, rect }
   }
   return { kind: "strip", path: pane.path, rect }
 }
 
-/** The wash an edge target paints: the half the tab would take. */
 export const washRectOf = (target: Extract<DropTarget, { kind: "edge" }>): Rect => {
   const { left, top, width, height } = target.rect
   const row = target.edge === "left" || target.edge === "right"
@@ -84,7 +72,6 @@ export const washRectOf = (target: Extract<DropTarget, { kind: "edge" }>): Rect 
   }
 }
 
-/** The label's one verb (h2): 'Split right' / 'Split left' / 'Split up' / 'Split down'. */
 export const splitWord = (edge: SplitEdge): string => {
   switch (edge) {
     case "top":

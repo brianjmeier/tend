@@ -1,10 +1,3 @@
-/**
- * A week of both ledgers, as the retrospective reads them: what the prs and
- * Backlog lanes landed and held around `now`, one too young to judge and
- * one too old to be in the window. The records are the shape lib/ledger.ts
- * writes; the tests lean on this file, never on the ledgers under a real
- * state root.
- */
 
 import type { LedgerRecord } from "../lib/ledger"
 
@@ -15,7 +8,6 @@ const hoursAgo = (now: number, hours: number): number => now - hours * HOUR_MS
 
 export type FixtureRecord = LedgerRecord & { window: "inside" | "tooYoung" | "tooOld" }
 
-/** Oldest first: a held build, a landed fix, a held review, a landed spec — then the one filed last night and the one from the week before. */
 export const fixtureLedger = (now: number = Date.parse(NOW)): FixtureRecord[] => [
   { window: "tooOld", at: hoursAgo(now, 9 * 24), station: "backlog", lane: "spec", subject: { id: "THE-4260", url: "https://linear.app/the/issue/THE-4260", title: "Rename the relay" }, stamp: "t-4260", land: true, why: "one-line rename, the ticket named the file", session: "sess-old" },
   { window: "inside", at: hoursAgo(now, 6 * 24), station: "backlog", lane: "start", subject: { id: "THE-4290", url: "https://linear.app/the/issue/THE-4290", title: "Fold the sidebar" }, stamp: "t-4290", land: false, why: "touches the auth middleware", session: "sess-4290" },

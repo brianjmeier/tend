@@ -86,8 +86,6 @@ test("failed start preparation disposes its candidate without running authored c
       prepareStart: () => { throw new Error("preparation refused") },
     }),
   })).toThrow("preparation refused")
-  // The refused candidate drains on its own and detaches from its parent;
-  // nobody has to be handed the drain to see it finish.
   expect(parent.activeChildren).toBe(1)
   for (let attempt = 0; attempt < 50 && parent.activeChildren > 0; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 0))

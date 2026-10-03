@@ -53,8 +53,6 @@ test("the documented ER examples become editable entities and bound solid or das
 })
 
 test("all 25 mermaid-example fences from the exact Mermaid 12.0.0 ER docs convert or refuse by construct", () => {
-  // Extracted from the official mermaid@12.0.0 tag; the fixture records its
-  // source SHA-256 and each fence's heading and line for a repeatable audit.
   expect(docsExamples.provenance).toContain("mermaid@12.0.0")
   expect(docsExamples.sha256).toBe("0be2f34ff578b2d86d0429ce288e8681ef46a27d645841a5162c78d501e5441b")
   const refusal = new Map<number, string>([

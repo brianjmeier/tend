@@ -1,8 +1,3 @@
-/**
- * The page's half of the iPad edit menu (DK-06): what crosses to the Swift
- * side, what comes back, and that nothing at all happens where there is no
- * native menu to join.
- */
 
 import { afterEach, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
@@ -51,20 +46,17 @@ test("what crosses is an id and a title; the verb stays here and only its id com
       ],
     },
   ])
-  /* Nothing executable went over: the item's `run` is not in the message. */
   expect(JSON.stringify(posted)).not.toContain("run")
 
   const chose = Reflect.get(globalThis, EDIT_MENU_CHOSE) as (id: unknown) => void
   chose("share")
   expect(ran).toBe(1)
-  /* An id nobody offered, or one that is not an id at all, does nothing. */
   chose("open-a-shell")
   chose(42)
   expect(ran).toBe(1)
 
   host!.withdraw()
   expect(posted.at(-1)).toEqual({ items: [] })
-  /* A verb withdrawn cannot be run by a late press from the native side. */
   chose("share")
   expect(ran).toBe(1)
   uninstall?.()

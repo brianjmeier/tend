@@ -10,21 +10,18 @@ const short = (id: string): string => id.slice(0, 8);
 type LeaseRow = DrawnLease & { readonly isReleasing: boolean };
 type StrayRow = Stray & { readonly isStopping: boolean };
 
-/** Release: the lease shows releasing at once, until the daemon draws it gone. */
 const releasing = (input: object): Projection<LeaseRow> => ({
 	subject: (input as { lease: string }).lease,
 	project: (row) => ({ ...row, isReleasing: true }),
 	isSettled: (row) => row === undefined,
 });
 
-/** Stop: the stray shows stopping at once, until nothing of it runs. */
 const stopping = (input: object): Projection<StrayRow> => ({
 	subject: (input as { project: string }).project,
 	project: (row) => ({ ...row, isStopping: true }),
 	isSettled: (row) => row === undefined || row.running === 0,
 });
 
-/** One row per database: its state, its schema, who holds it; strays below with Stop. */
 export default function PantryView({ draw, dispatch }: RegionProps<PantryDraw>) {
 	const drawn = draw ?? NOT_YET_DRAWN;
 	const leaseRows = useMemo(() => drawn.instances.flatMap((instance) => instance.leases.map((lease) => ({ ...lease, isReleasing: false }))), [drawn.instances]);

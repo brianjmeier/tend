@@ -1,7 +1,6 @@
 import { EmptyState, Press, Refusal, RegionActions, useControls, type RegionProps } from "tend/kit"
 import { SessionRows } from "@ui/session-rows"
 
-/** One verb in the page's header — Open shell — and the shells as rows. */
 export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
   const controls = useControls(dispatch)
   const open = controls.state("open-shell")

@@ -1,9 +1,3 @@
-/**
- * What the file actions answer, checked before it is believed: the desk
- * dispatches `filesList` / `filesRead` / `filesSave` / `filesComplete` /
- * `filesStatus` / `filesIndex` / `filesGrep` / `filesSymbols` and trusts
- * nothing of the reply's shape (backend-contract.md).
- */
 
 import { isRecord, isStringArray } from "../lib/decode"
 import type {
@@ -31,8 +25,6 @@ const refuse = (action: string, why: string): never => {
   throw new Error(`The ${action} answer ${why}`)
 }
 
-/** The record-with-a-list prologue every answer shares: the record, the
- *  array under `key`, and each item as a record — or the refusal. */
 const itemsOf = (value: unknown, action: string, key: string): { readonly answer: Record<string, unknown>; readonly items: readonly Record<string, unknown>[] } => {
   if (!isRecord(value) || !Array.isArray(value[key])) refuse(action, `has no ${key}`)
   const answer = value as Record<string, unknown>

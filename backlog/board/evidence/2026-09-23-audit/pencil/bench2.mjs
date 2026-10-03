@@ -90,7 +90,6 @@ const streamRun = (page, hz, seconds, x0, y0) => page.evaluate(async ({ hz, seco
 }, { hz, seconds, x0, y0 })
 
 const scenarios = {
-  /* The eraser: a slow dense drag across a stroke vs a fast sparse one (a real pen at 60 Hz sample spacing). */
   async "eraser"() {
     const it = await open("eraser")
     await tool(it.page, "Pencil")
@@ -100,21 +99,17 @@ const scenarios = {
     await it.page.waitForTimeout(150)
     const drawn = await shapeCount(it.page)
     await tool(it.page, "Eraser")
-    /* Fast: 30px between samples (a 1800 px/s swipe at 60 Hz). */
     await penStroke(it.cdp, line({ x: it.svg.x + 300, y: it.svg.y + 500 }, { x: it.svg.x + 310, y: it.svg.y + 620 }, 5))
     await it.page.waitForTimeout(150)
     const afterFast = await shapeCount(it.page)
-    /* Slow: 3px between samples. */
     await penStroke(it.cdp, line({ x: it.svg.x + 400, y: it.svg.y + 600 }, { x: it.svg.x + 410, y: it.svg.y + 680 }, 30))
     await it.page.waitForTimeout(150)
     const afterSlow = await shapeCount(it.page)
-    /* Partial erase: does a stroke through the middle of a line take the whole line? */
     await it.page.screenshot({ path: `${OUT}/eraser.png`, clip: { x: it.svg.x, y: it.svg.y + 440, width: 700, height: 300 } })
     results.eraser = { drawn, afterFastSwipeAcrossFirst: afterFast, afterSlowDragAcrossSecond: afterSlow, errors: it.errors }
     await it.close()
   },
 
-  /* The stream on a board that has grown: 120 rects added by clicks, then 120 Hz and 240 Hz strokes. */
   async "stream-heavy"() {
     const it = await open("stream-heavy", { video: false })
     await tool(it.page, "Pencil")
@@ -137,7 +132,6 @@ const scenarios = {
     await it.close()
   },
 
-  /* Portrait iPad: handwriting-sized ink, then zoomed in to see the polyline. */
   async "portrait"() {
     const it = await open("portrait", { width: 1024, height: 1366 })
     await tool(it.page, "Pencil")

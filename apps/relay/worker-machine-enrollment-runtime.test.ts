@@ -1,6 +1,5 @@
 import { afterEach } from "bun:test"
 import { createDaemonRuntime } from "../daemon/src/runtime/daemon-runtime"
-/** Actual Worker routing parity for the private enrollment control plane. */
 
 import { afterAll, beforeAll, expect, test } from "bun:test"
 

@@ -144,7 +144,6 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
   const marker = join(directory, "term-observed")
   const ready = Promise.withResolvers<number>()
   let output = ""
-  /* The grace runs on a test clock; the child, its signals and its reaping are real. */
   const clock = testClock()
   const process = createAttachmentPty({ sleep: clock.wait })({
     command: { argv: [globalThis.process.execPath, "-e", `
@@ -168,8 +167,6 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
     const stopping = process.stop()
     expect(process.stop()).toBe(stopping)
     void stopping.then(() => { stopped = true })
-    /* TERM is sent and the grace armed; the child answers TERM by writing
-       its marker and staying alive. */
     while (!(await Bun.file(marker).exists())) await new Promise(resolve => setImmediate(resolve))
     expect(clock.pending()).toEqual([5_000])
     await clock.advance(4_999)

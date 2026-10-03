@@ -1,4 +1,3 @@
-/** Embed compressed raster assets in both compiled and bundled daemons. */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"

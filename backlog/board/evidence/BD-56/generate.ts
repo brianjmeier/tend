@@ -1,4 +1,3 @@
-/** Repeat the BD-56 native score and agent-image proof from its source fixture. */
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"

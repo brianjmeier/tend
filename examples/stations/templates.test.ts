@@ -24,27 +24,16 @@ const templates = [
   ["station-builder", "Station builder"],
 ] as const
 
-/* The two templates that run no external command: Shells opens a terminal,
-   the Station builder's only child is the bundler in `compile.ts`. */
 const withoutCommand: ReadonlySet<string> = new Set(["shells", "station-builder"])
 
-/* The reactive templates' one call to action each (§13). `access: "user"` is
-   the same declaration the hosting projection reads to keep an action out of
-   every agent's tools and to refuse a session credential at the boundary. */
 const userOnlyActions: Readonly<Record<string, string>> = {
   planner: "plan",
   "pr-babysitters": "babysit",
   "pr-reviewers": "review",
 }
 
-/* The shared component layer these templates import as `@ui/…`: the `ui`
-   directory beside this stations root, the same derivation the view build
-   makes (`apps/daemon/src/stations/station-view.ts`). */
 const sharedUi = join(import.meta.dir, "../ui")
 
-/* Browser tests import CSS as an asset. Bun caches that value even when the
-   daemon compiler later asks for text. A child preserves the real separation
-   between those runtimes, including the compiler's actual stylesheet output. */
 const buildTemplateView = async (viewPath: string): Promise<string> => {
   const child = Bun.spawn({
     cmd: [process.execPath, join(import.meta.dir, "../test-support/build-template-view.ts"), viewPath],
@@ -73,9 +62,6 @@ afterEach(async () => {
 
 describe("the copied station templates", () => {
   test("the Station builder lists this directory under each template's declared title", async () => {
-    /* The builder reads titles from source, not from a build: the title it
-       shows for a shipped template must be the one `defineStation` declares
-       — never a card word an entry happens to spell first. */
     const rows = await listTemplates(import.meta.dir)
     const titles = new Map(rows.map((row) => [row.id, row.title]))
     for (const [id, title] of templates) expect(titles.get(id)).toBe(title)
@@ -83,11 +69,6 @@ describe("the copied station templates", () => {
   })
 
   test("template views are built from the design system, never the app's private classes", async () => {
-    /* The app stylesheet's class names are not authored surface: a view that
-       reaches for one is depending on pixels the design system never
-       promised, and it drifts the day the app changes. Everything a template
-       looks like must come through tend/ui — that is what makes the shipped
-       stations one coherent board and the kit worth copying. */
     const privateClassPrefixes = [
       "artifact-",
       "session-card",
@@ -109,10 +90,6 @@ describe("the copied station templates", () => {
       "quiet-link",
       "action-button",
     ]
-    /* The shipped shared layer is swept with them (2026-08-13): a workflow
-       policy that moved out of the kit into `@ui/…` is still source we hand
-       the user, so it composes tend/ui exactly as a template does — it draws
-       through the kit's components and names no class of its own. */
     const swept = [...templates.map(([id]) => join(import.meta.dir, id)), sharedUi]
     for (const directory of swept) {
       const sources = await Array.fromAsync(
@@ -143,9 +120,6 @@ describe("the copied station templates", () => {
         recursive: true,
       })
     }
-    /* The loops declare seconds-long cadences and defer their first run, so
-       hosting these real templates activates them without letting a loop
-       reach GitHub or Linear inside this test. */
     const { writer, sessions, host } = await bootTestHosting({
       runtime,
       stationsRoot,
@@ -167,8 +141,6 @@ describe("the copied station templates", () => {
         host.actionTools({ kind: "agent", stationId: id }).map((tool) => tool.name),
       ).toEqual([])
     }
-    /* Every template is built and hosted for real: four seconds alone,
-       past the default five beside the rest of the tree. */
   }, 30_000)
 
   for (const [id, title] of templates) {
@@ -177,11 +149,6 @@ describe("the copied station templates", () => {
         join(tmpdir(), `tend-template-${id}-`),
       )
       try {
-        /* The copy stands in the layout a user's own stations have — the
-           station one level under a stations root, the shared components in
-           `ui` beside that root — because `@ui/…` resolves off exactly that
-           shape, and a template that imports the shared layer has to build
-           where it really lands. */
         const copiedDirectory = join(isolated, "stations", id)
         const stateDirectory = join(isolated, "state")
         await cp(join(import.meta.dir, id), copiedDirectory, { recursive: true })
@@ -193,9 +160,6 @@ describe("the copied station templates", () => {
             stateDirectory,
           })
         ).config
-        /* A view is optional (§8): a template that draws the default region
-           shape ships none, and the default view is its face. When one
-           exists it must build through the real pipeline. */
         const viewPath = join(copiedDirectory, "tend.view.tsx")
         const view = existsSync(viewPath)
           ? await buildTemplateView(viewPath)
@@ -211,9 +175,6 @@ describe("the copied station templates", () => {
           entrypoints: testFiles,
           outdir: join(isolated, "test-build"),
           target: "bun",
-          /* A template's own tests reach the shared layer through the same
-             alias its view does, so they compile against the real files
-             beside the stations root — never a stub. */
           plugins: [sharedUiResolvePlugin(sharedUiProbeRootsFor(copiedDirectory))],
           external: [
             "bun:test",

@@ -1,15 +1,5 @@
 import { testClock } from "../../../packages/protocol/src/test-clock"
 import { STREAM_RECORD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
-/**
- * The production client under a fake shell.
- *
- * Every native command is answered by hand, every wait is handed back already
- * resolved, and the board stream is a channel this file pushes lines into —
- * so nothing here touches Tauri and nothing here waits on a real timer. What
- * is under test is almost entirely failure: which sentence a person is shown,
- * how many times Tend tries again before showing it, and what it refuses to
- * show them while it is still quietly trying.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -25,9 +15,6 @@ import {
   type NativeInvoke,
 } from "./tauri-client"
 
-// ---------------------------------------------------------------------------
-// What the shell and the daemon say
-// ---------------------------------------------------------------------------
 
 const settings: TendSettings = {
   appearance: "light",
@@ -112,30 +99,19 @@ const transportBytes = (bytes: Iterable<number>) => ({
 const transportChunk = (text: string) =>
   transportBytes(new TextEncoder().encode(text))
 
-// ---------------------------------------------------------------------------
-// The harness
-// ---------------------------------------------------------------------------
 
 interface FakeStream {
   readonly channel: NativeBoardChannel
   readonly settled: Promise<unknown>
-  /** One daemon wire line, framed as the native shell's byte chunk. */
   readonly emit: (line: unknown) => void
-  /** The native close marker followed by the stream command resolving. */
   readonly close: () => void
-  /** The stream command rejecting — the stream never opened. */
   readonly fail: () => void
 }
 
 interface HarnessOptions {
-  /** Answers `native_bootstrap`; throw to make the command reject. */
   readonly bootstrap?: () => unknown
   readonly settingsUpdate?: (settings: unknown) => unknown
-  /** Throw to make `native_attachment_attach` reject. */
   readonly attach?: () => void
-  /** Answers `native_daemon_request`; the default answers every procedure
-   *  200 — sessions.attach with a plain argv. `rawBody` answers bytes as
-   *  they are (a view bundle is JavaScript, not JSON); `body` is JSON. */
   readonly daemonRequest?: (request: {
     method?: string
     path: string
@@ -152,9 +128,6 @@ const createHarness = (options: HarnessOptions = {}) => {
   const streamRetries: number[] = []
   const recoveryWaits: number[] = []
   const states: TendClientState[] = []
-  /* Time only matters for the spawned daemon's readiness grace, and it has to
-     move or that grace never expires — slow enough here that the grace
-     outlives the three-start cap, fast enough that it always expires. */
   let clock = 0
 
   const createChannel = (): NativeBoardChannel => {
@@ -180,7 +153,6 @@ const createHarness = (options: HarnessOptions = {}) => {
     return channel
   }
 
-  /* Replaceable after the fact: a test changes what the shell answers next. */
   let invokeBootstrap: () => unknown = options.bootstrap ?? bootstrapPayload
   const invoke: NativeInvoke = async (command, args) => {
     calls.push({ command, ...(args === undefined ? {} : { args }) })
@@ -271,7 +243,6 @@ const createHarness = (options: HarnessOptions = {}) => {
   }
 }
 
-/** Enough microtask turns for the client's own awaits to come around. */
 const settle = async () => {
   for (let turn = 0; turn < 24; turn += 1) await Promise.resolve()
 }
@@ -290,7 +261,6 @@ const settingsOf = (state: TendClientState): TendSettings => {
   return state.settings
 }
 
-/** A client that has bootstrapped, with its first stream command in flight. */
 const connected = async (options: HarnessOptions = {}) => {
   const world = createHarness(options)
   await world.client.start()
@@ -298,7 +268,6 @@ const connected = async (options: HarnessOptions = {}) => {
   return world
 }
 
-/** A client that has been shown one board. */
 const started = async (options: HarnessOptions = {}) => {
   const world = await connected(options)
   world.streams[0].emit(helloLine())
@@ -599,7 +568,6 @@ describe("createTauriTendClient", () => {
     await settle()
     const verdict = harness.client.getState()
     expect(verdict.status).toBe("unavailable")
-    /* The condemned stream keeps talking; the verdict must stand. */
     stream.emit(statusLine())
     stream.emit(snapshotLine(board(1), 2))
     await settle()
@@ -656,8 +624,6 @@ describe("createTauriTendClient", () => {
       await settle()
     }
 
-    /* A joined daemon gets three starts; one Tend just spawned keeps trying
-       until the grace runs out, and then stops. */
     expect(world.streams.length).toBeGreaterThan(3)
     expect(world.streamRetries).toContain(3)
     expect(issueOf(world.client.getState()).code).toBe("daemon-unavailable")
@@ -673,7 +639,6 @@ describe("createTauriTendClient", () => {
     expect(world.recoveryWaits).toEqual([1])
     expect(world.bootstraps()).toBe(2)
     expect(world.streams.length).toBe(2)
-    /* The whole point of the silent recovery: nobody was shown an outage. */
     expect(world.statuses()).toEqual(["connecting", "ready"])
     expect(world.client.getState().status).toBe("ready")
 
@@ -722,7 +687,6 @@ describe("createTauriTendClient", () => {
       code: "daemon-unavailable",
       message: "Tend lost its local service connection. Retry to reconnect.",
     })
-    /* The board survives the outage — the banner stands in front of it. */
     expect(state.snapshot?.revision).toBe(3)
   })
 
@@ -737,8 +701,6 @@ describe("createTauriTendClient", () => {
     })
     await settle()
 
-    /* The recovery already in flight is the retry — no second bootstrap, and
-       the caller waits on the one answer. */
     expect(world.bootstraps()).toBe(2)
     expect(joined).toBe(false)
 
@@ -811,8 +773,6 @@ describe("createTauriTendClient", () => {
     await world.client.updateSettings(chosen)
     expect(settingsOf(world.client.getState()).appearance).toBe(appearance)
 
-    /* A snapshot arrives on every board tick. Republishing the settings the
-       stream opened with is how a chosen appearance used to snap back. */
     world.streams[0].emit(snapshotLine(board(4), 3))
     await settle()
 
@@ -940,8 +900,6 @@ describe("the native conversation bridge", () => {
 })
 
 describe("the tauri attachment port", () => {
-  /* The one sentence the port is allowed to say when anything goes wrong —
-     no native detail reaches the person under any of them. */
   const failed: TendAttachmentEvent = {
     kind: "failed",
     issue: {
@@ -1477,10 +1435,6 @@ describe("explicit reload", () => {
 })
 
 describe("the explicit diagnostic carrier", () => {
-  /* Synthetic parents establish transport behaviour only: no production
-     caller in the adapter supplies one, and the fake bridge proves nothing
-     about native framing, authority or persistence. The shared decoder's
-     own corpus lives with the decoder; these are representative forms. */
   const PARENT_A = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
   const PARENT_B = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
   const parentOf = (traceparent: string) => ({ schemaVersion: 1, traceparent })
@@ -1793,7 +1747,6 @@ describe("the shell's respawn verdicts", () => {
     const connecting = world.client.getState()
     expect(connecting).toMatchObject({ status: "connecting", recovery: "daemon-restarted" })
     expect(connecting.snapshot).toBeDefined()
-    /* The restarted daemon keeps the spawn grace: more than three starts. */
     world.streams[1].fail()
     await settle()
     world.streams[2].fail()
@@ -1824,7 +1777,6 @@ describe("the shell's respawn verdicts", () => {
       code: "daemon-unavailable",
       message: crashed.issue.message,
     })
-    /* One verdict, not two automatic attempts: the reason is final until Retry. */
     expect(world.recoveryWaits).toEqual([1])
     expect(world.calls.filter((call) => call.command === "native_bootstrap").map((call) => call.args)).toEqual([
       undefined,

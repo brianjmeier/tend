@@ -1,7 +1,3 @@
-/**
- * Windows of their own: a station tab carried out of the main window, a
- * worker's board the same — and the way back.
- */
 
 import "../../test-support/test-dom"
 
@@ -87,8 +83,6 @@ const gathered = (ids: readonly string[], extra: Record<string, unknown> = {}) =
     ...extra,
   })
 
-/** A shell that opens windows on paper, knows where they stand, carries
- *  words between them, and can be told one closed. */
 const aWindowShell = () => {
   const opened: { subject: DetachedSubject; frame: WindowFrame }[] = []
   const closedListeners = new Set<(label: string) => void>()
@@ -191,7 +185,6 @@ describe("a station's own window", () => {
     expect(view.queryByRole("button", { name: "Close Reviewers" })).toBeNull()
     expect(view.queryByRole("button", { name: "Add a station" })).toBeNull()
     expect(view.getByRole("button", { name: "Return to the board" })).toBeDefined()
-    /* The main window's tree is not this window's to rewrite. */
     expect(readBoardPreferences().workspace?.tree).toEqual({
       kind: "tile",
       tabs: ["workers", "reviewers", "planner"],
@@ -215,7 +208,6 @@ describe("a station's own window", () => {
         />,
       )
       const strip = view.getByRole("button", { name: "Return to the board" }).parentElement as HTMLElement
-      /* 76 × 168 CSS px × 0.5 = the lights' 38 × 84 physical px. */
       expect(strip.style.height).toBe("76px")
       expect(strip.style.paddingLeft).toBe("168px")
     } finally {
@@ -262,7 +254,6 @@ describe("carrying a tab out", () => {
       ],
     })
     const view = render(<TendApp client={createFakeTendClient(threeStations())} />)
-    /* Remembered from the last run: reopened at boot. */
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     expect(tabIds(view.container)).toEqual(["workers", "planner"])
 
@@ -360,12 +351,10 @@ describe("the sheet in a window of its own (h4)", () => {
       frame: { x: window.screenX + 120, y: window.screenY + 120, width: 900, height: 640 },
     })
     expect(readBoardPreferences().detached?.[0]?.subject).toEqual(shell.opened[0]!.subject)
-    /* The main pane is the chat with the dock; the sheet's workspace is put away. */
     await waitFor(() => expect(view.queryByRole("region", { name: "Board" })).toBeNull())
     expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true)
     expect(sheetOut(view)).toBe(true)
     expect(view.container.querySelector("[data-dock]")).not.toBeNull()
-    /* The window closes (Bring back, ×, or the OS): the sheet is back, nothing asked. */
     shell.close(detachedWindowLabel(shell.opened[0]!.subject))
     await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
     expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
@@ -385,7 +374,6 @@ describe("the sheet in a window of its own (h4)", () => {
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     const label = detachedWindowLabel(shell.opened[0]!.subject)
     const dock = await view.findByRole("button", { name: "print layout · in its own window · click to bring back" })
-    /* The window reports its display: the tooltip says where. */
     await shell.port.tellMonitor("Display 2")
     await view.findByRole("button", { name: "print layout · Display 2 · click to bring back" })
     fireEvent.click(view.getByRole("button", { name: "print layout · Display 2 · click to bring back" }))
@@ -420,9 +408,7 @@ describe("the sheet in a window of its own (h4)", () => {
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     expect(shell.opened[0]!.subject).toEqual({ kind: "boards", id: "w1", boards: [b1] })
     await waitFor(() => expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true))
-    /* The window asks for a session in the main window's focused pane. */
     await shell.port.openSession("ses_2", "replace")
-    /* Its place, like every other way in (DK-09): the session's own desk. */
     await waitFor(() => expect(tabIds(view.container)).toContain("d:workers/session:ses_2"))
   })
 

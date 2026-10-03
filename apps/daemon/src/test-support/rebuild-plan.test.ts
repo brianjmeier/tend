@@ -28,23 +28,17 @@ test("the amended law admits the 2026-08-12 collaboration contract", async () =>
     new URL("../../../../docs/rebuild-plan.md", import.meta.url),
   ).text()
 
-  // actions replace station commands publicly — no alias survives.
   expect(plan).toContain("`actions.<stationId>.<action>`")
   expect(plan).toMatch(/pre-amendment `commands:` key receives one\s+targeted load error/)
-  // authenticated action caller and user-only actions.
   expect(plan).toContain('access: "user"')
   expect(plan).toContain("ActionCaller")
-  // the mail surface: one verb, two reads, bounded projection.
   expect(plan).toContain("sessions.messages")
   expect(plan).toContain("sessions.await")
   expect(plan).toContain("mail: { revision, count }")
-  // generic station-owned session lifecycle dispatch.
   expect(plan).toContain("SessionLifecycleOwner")
   expect(plan).toContain("sessionLifecycle")
-  // one implementation behind every projection.
   expect(plan).toMatch(
     /no\s+caller-specific archive, restore, or cleanup paths/,
   )
-  // Worker semantics stay out of core.
   expect(plan).toContain("Roles are userland")
 })

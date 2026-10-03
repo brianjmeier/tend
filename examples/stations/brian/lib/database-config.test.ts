@@ -1,10 +1,3 @@
-/**
- * A Worker's clone points at a Pantry database through its repository's
- * adapter, and nothing of that pointing may reach a commit: the env file is
- * rewritten in place, keeping every line it does not own, and `done` reads the
- * diff for a local `project_id`/port in `supabase/config.toml` or a changed
- * adapter key in a tracked file.
- */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -50,7 +43,6 @@ const applyDatabaseConfig = async (...args: Parameters<typeof planDatabaseConfig
 
 const CONFIG = `project_id = "monorepo"\n\n[api]\nenabled = true\nport = 54321\n\n[db]\nport = 54322\n\n[auth]\nsite_url = "http://127.0.0.1:3000"\n`;
 
-/** A clone of a repository with `supabase/config.toml`, standing on main. */
 const clone = async (files: Record<string, string> = {}) => {
 	const directory = await scratch();
 	const origin = join(directory, "origin");

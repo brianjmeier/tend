@@ -1,9 +1,3 @@
-/**
- * The file editor's model, tested the way a daemon and a store meet it:
- * a fake transport whose answers the test settles by hand, a store that
- * keeps or refuses, and the state read back after each step. Behaviour
- * only — no DOM, no CodeMirror.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -26,7 +20,6 @@ import {
   type SavedFile,
 } from "./file-editor-model"
 
-/* ————— fakes ————— */
 
 type Deferred<T> = { readonly promise: Promise<T>; resolve: (value: T) => void; reject: (failure: unknown) => void }
 const deferred = <T,>(): Deferred<T> => {
@@ -44,8 +37,6 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const focus: FileEditorResource = { machine: "dev-brian", root: "monorepo", path: "apps/focus.ts" }
 const prefetch: FileEditorResource = { machine: "dev-brian", root: "monorepo", path: "apps/prefetch.ts" }
 
-/** A daemon stand-in: files by path, loads that answer at once unless held,
- *  saves and completions the test settles. */
 function fakeTransport({ lsp = true, holdLoads = false }: { readonly lsp?: boolean; readonly holdLoads?: boolean } = {}) {
   const files = new Map<string, SavedFile>([
     [focus.path, { revision: "rev-1", text: "const scope = 1\n" }],
@@ -83,7 +74,6 @@ function fakeTransport({ lsp = true, holdLoads = false }: { readonly lsp?: boole
   return { files, loads, saves, completions, transport }
 }
 
-/** A store that refuses every write until told otherwise. */
 function refusingStore(): DraftStore & { refuse: boolean } {
   const inner = memoryDraftStore()
   const store = {
@@ -105,7 +95,6 @@ const open = async (options: { readonly transport: FileEditorTransport; readonly
   return { controller, outcome }
 }
 
-/* ————— positions ————— */
 
 describe("positions (1-based lines, UTF-16 columns)", () => {
   const text = "a😀b\r\nsecond\nthird"
@@ -139,7 +128,6 @@ describe("positions (1-based lines, UTF-16 columns)", () => {
   })
 })
 
-/* ————— editing and the draft ————— */
 
 describe("editing", () => {
   test("opening reads the saved copy; typing bumps the version, stores the draft, and typing back is clean again", async () => {
@@ -227,7 +215,6 @@ describe("editing", () => {
     expect(state.base).toEqual({ revision: "rev-1", text: "const scope = 1\n" })
     expect(state.conflict).toEqual({ revision: "rev-2", text: "const scope = 1 // agent\n" })
     expect(describeState(state).saved.word).toBe("Conflict")
-    /* A save against the old base is refused by the daemon, never blind. */
     void second.controller.save()
     await tick()
     expect(fake.saves[fake.saves.length - 1]?.input.expectedRevision).toBe("rev-1")
@@ -245,7 +232,6 @@ describe("editing", () => {
   })
 })
 
-/* ————— saving ————— */
 
 describe("saving", () => {
   test("a save carries the base revision; typing during it stays dirty over the new base", async () => {
@@ -269,7 +255,6 @@ describe("saving", () => {
     expect(state.save).toEqual({ kind: "idle" })
     expect((await store.read(draftKey("s:w-extract", focus)))?.baseRevision).toBe("rev-2")
 
-    /* The next save expects the revision the daemon just answered. */
     void controller.save()
     expect(fake.saves[1]?.input.expectedRevision).toBe("rev-2")
     fake.saves[1]!.answer.resolve({ kind: "saved", revision: "rev-3" })
@@ -317,7 +302,6 @@ describe("saving", () => {
   })
 })
 
-/* ————— completion ————— */
 
 describe("completion", () => {
   const cursor = { line: 1, column: 15 }
@@ -405,7 +389,6 @@ describe("completion", () => {
   })
 })
 
-/* ————— switching, reconnecting ————— */
 
 describe("switching files and reconnecting", () => {
   test("switching away from a stored draft keeps it; switching back restores it; a late load for the old file is ignored", async () => {
@@ -424,7 +407,6 @@ describe("switching files and reconnecting", () => {
     expect(controller.getState().phase).toBe("loading")
     const third = controller.open(focus)
     await tick()
-    /* The old file's load lands after the newer open began: nothing applies. */
     fake.loads[1]!.answer.resolve(fake.files.get(prefetch.path)!)
     expect(await second).toEqual({ kind: "failed", message: "Superseded" })
     fake.loads[2]!.answer.resolve(fake.files.get(focus.path)!)
@@ -456,18 +438,13 @@ describe("switching files and reconnecting", () => {
     controller.edit("const scope = 5\n")
     await tick()
     expect(await controller.open(prefetch)).toEqual({ kind: "refused", reason: "Unsaved changes to apps/focus.ts are not stored: save or discard them first" })
-    /* The withdrawal, with the draft still standing: refused, and read nothing. */
     expect(await controller.open(focus)).toEqual({ kind: "refused", reason: "Unsaved changes to apps/focus.ts are not stored: save or discard them first" })
     expect(fake.loads.map((load) => load.resource.path)).toEqual([focus.path])
-    /* The withdrawal again, and the draft dropped while it waits on the
-       store's queue: the file is held and read already, so it is not
-       read again, whichever settles first. */
     const withdrawn = controller.open(focus)
     await controller.discardDraft()
     expect(await withdrawn).toEqual({ kind: "opened" })
     expect(fake.loads.map((load) => load.resource.path)).toEqual([focus.path])
     expect(controller.getState().buffer.text).toBe("const scope = 1\n")
-    /* A clean held file asked for by hand: the same rule. */
     expect(await controller.open(focus)).toEqual({ kind: "opened" })
     expect(fake.loads).toHaveLength(1)
   })
@@ -501,7 +478,6 @@ describe("switching files and reconnecting", () => {
   })
 })
 
-/* ————— the share and the web store ————— */
 
 describe("sharing and storage", () => {
   test("a share carries the exact text of the buffer and honest provenance: saved when clean, unsaved with its base when not", async () => {
@@ -537,11 +513,7 @@ describe("sharing and storage", () => {
   })
 })
 
-/* ————— the store's order, a refresh's order, a closed editor, a save under a discard ————— */
 
-/** A store whose every write and removal waits for the test to release it,
- *  committing to the backing store only when released — so the test can
- *  land them in any order the world might. */
 function heldStore() {
   const inner = memoryDraftStore()
   const writes: Array<{ readonly key: string; readonly record: Parameters<DraftStore["write"]>[1]; readonly answer: Deferred<void> }> = []
@@ -580,7 +552,6 @@ describe("the store is written in the buffer's order", () => {
     controller.edit("const scope = 2\n")
     controller.edit("const scope = 3\n")
     await tick()
-    /* The world answers newest-first, as an async store may. */
     while (held.writes.length > 0) {
       const pending = held.writes.splice(0)
       for (const write of pending.reverse()) write.answer.resolve()
@@ -598,7 +569,6 @@ describe("the store is written in the buffer's order", () => {
     await tick()
     controller.edit("const scope = 1\n")
     await tick()
-    /* Whatever the store was asked, removals land first and the old write last. */
     for (const removal of held.removes.splice(0)) removal.answer.resolve()
     await tick()
     for (const write of held.writes.splice(0)) write.answer.resolve()
@@ -636,7 +606,6 @@ describe("a refresh answers only the file it was asked about", () => {
     expect(fake.loads).toHaveLength(2)
     controller.edit("const scope = 2\n")
     const saving = controller.save()
-    /* The stale read lands while the save is in flight: nothing moves. */
     fake.loads[1]!.answer.resolve({ revision: "rev-1", text: "const scope = 1\n" })
     await refreshing
     expect(controller.getState().buffer.text).toBe("const scope = 2\n")
@@ -648,7 +617,6 @@ describe("a refresh answers only the file it was asked about", () => {
     expect(controller.getState().base).toEqual({ revision: "rev-2", text: "const scope = 2\n" })
     expect(controller.getState().dirty).toBe(false)
 
-    /* A read from before a save, landing after it, is just as stale. */
     const late = controller.refresh()
     await tick()
     controller.edit("const scope = 3\n")
@@ -692,8 +660,6 @@ describe("the store's word belongs to the newest intent", () => {
     const saving = controller.save()
     controller.edit("const scope = 3\n")
     await tick()
-    /* The v3 write over rev-1 is in flight when the save lands and queues
-       the v3 write over rev-2 behind it. */
     expect(held.writes.map((write) => write.record.baseRevision)).toEqual(["rev-1"])
     fake.saves[0]!.answer.resolve({ kind: "saved", revision: "rev-2" })
     await saving
@@ -829,8 +795,6 @@ describe("a switch waits for every store call the buffer made", () => {
     await tick()
     controller.edit("const scope = 3\n")
     await tick()
-    /* The first write lands; the second, queued behind it, is still held:
-       the switch must not have started a load yet. */
     held.writes[0]!.answer.resolve()
     await tick()
     await tick()
@@ -904,7 +868,6 @@ describe("a closed editor", () => {
   })
 })
 
-/* ————— another transport under the same buffer ————— */
 
 describe("a transport swapped under an open buffer", () => {
   const cursor = { line: 1, column: 15 }
@@ -930,18 +893,14 @@ describe("a transport swapped under an open buffer", () => {
     expect(state.draft).toEqual({ kind: "failed", message: "Quota exceeded" })
     expect(state.completion).toEqual({ kind: "unconfigured" })
     expect(describeState(state).completion.word).toBe("LSP off")
-    /* The old service's request is cancelled; its late reply lands nowhere. */
     expect(first.completions[0]!.signal.aborted).toBe(true)
     first.completions[0]!.answer.resolve({ version: 2, items: [{ label: "late", text: "late", start: cursor, end: cursor }] })
     expect(await asked).toBeNull()
     expect(controller.getState().completion).toEqual({ kind: "unconfigured" })
-    /* Nothing is asked of a transport without a service. */
     expect(await controller.complete(cursor)).toBeNull()
     expect(first.completions).toHaveLength(1)
-    /* Nothing was read again: the buffer is the one typed. */
     expect(first.loads).toHaveLength(1)
     expect(off.loads).toHaveLength(0)
-    /* The store's refusal still guards the switch. */
     expect(await controller.open(prefetch)).toEqual({ kind: "refused", reason: "Unsaved changes to apps/focus.ts are not stored: save or discard them first" })
     expect(controller.getState().buffer.text).toBe("const scope = 2\n")
 
@@ -953,7 +912,6 @@ describe("a transport swapped under an open buffer", () => {
     expect(again.completions[0]?.request).toEqual({ resource: focus, version: 2, text: "const scope = 2\n", position: cursor })
     again.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 1, column: 6 }, end: { line: 1, column: 11 } }] })
     expect((await served)?.map((item) => item.label)).toEqual(["scope"])
-    /* A save goes through the transport that stands now. */
     void controller.save()
     expect(first.saves).toHaveLength(0)
     expect(again.saves).toHaveLength(1)

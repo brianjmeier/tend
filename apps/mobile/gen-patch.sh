@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Thin launchers shared by local mobile builds, release automation and native QA.
-# Idempotent project edits live in tooling/build/mobile-project.ts.
 set -euo pipefail
 
 TEND_MOBILE_PATCHER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/tooling/build/mobile-project.ts"

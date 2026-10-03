@@ -13,8 +13,6 @@
 			</array>
 		</dict>
 	</array>
-	<!-- The Mac's phone gateway is plain http on the LAN or the overlay
-	     (100.64/10 is not "local networking" to ATS), so arbitrary loads. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

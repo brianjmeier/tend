@@ -1,5 +1,3 @@
-// Drives headless Chromium as the phone through the LD-10a live harness.
-// usage: node drive.mjs <out-dir> <shots-dir>
 import { readFileSync, writeFileSync } from "node:fs"
 import { chromium } from "/home/user/wt-ld10a/node_modules/playwright/index.mjs"
 
@@ -33,7 +31,6 @@ const waitText = async (pattern, label, ms = 30_000) => {
   }
 }
 
-// 1. Pair at home, through the door on the home line.
 const pairing = await ctl("/pair-code")
 const code = typeof pairing.code === "string" ? pairing.code : pairing.code?.code
 await page.goto(`${DOOR}/#pair=${encodeURIComponent(code)}&key=${state.HOME_FINGERPRINT}`, { waitUntil: "load" })
@@ -42,7 +39,6 @@ await page.waitForTimeout(1500)
 await shoot("01-home-signed-in")
 results.devices = await ctl("/devices")
 
-// 2. The same phone key, the machine's line: the page signs for the machine.
 await ctl("/start-machine")
 await ctl("/select?line=machine")
 await page.goto(`${DOOR}/`, { waitUntil: "load" })
@@ -50,7 +46,6 @@ await waitText(/Devbox shells/, "machine route: signed in with the same key (pro
 await page.waitForTimeout(1500)
 await shoot("02-machine-signed-in")
 
-// 3. A proof for the home, offered on the machine's line; then one for the machine.
 const s = await ctl("/state")
 const harness = `${DOOR}/__harness/cross-route?hfp=${s.HOME_FINGERPRINT}&route=${s.ROUTE}&mfp=${s.MACHINE_FINGERPRINT}`
 await page.goto(harness, { waitUntil: "load" })
@@ -58,14 +53,12 @@ await page.waitForFunction(() => document.body.dataset.done !== undefined, null,
 results["machine line: home proof"] = await page.evaluate(() => document.body.dataset.done)
 await shoot("03-machine-line-refuses-home-proof")
 
-// 4. The other direction: a machine proof offered on the home's line.
 await ctl("/select?line=home")
 await page.goto(harness, { waitUntil: "load" })
 await page.waitForFunction(() => document.body.dataset.done !== undefined, null, { timeout: 20_000 })
 results["home line: machine proof"] = await page.evaluate(() => document.body.dataset.done)
 await shoot("04-home-line-refuses-machine-proof")
 
-// 5. A door from before LD-10a names no audience: the page signs nothing.
 await ctl("/select?line=machine&stamp=no")
 await page.goto(`${DOOR}/`, { waitUntil: "load" })
 await waitText(/out of date/, "old door: the app asks for an update, never a code")
@@ -73,7 +66,6 @@ await page.waitForTimeout(800)
 await shoot("05-old-door-app-out-of-date")
 results["key kept after outdated"] = await page.evaluate(() => localStorage.getItem("tend.device") !== null)
 
-// 6. Updated again: the same key opens the machine route.
 await ctl("/select?line=machine")
 await page.goto(`${DOOR}/`, { waitUntil: "load" })
 await waitText(/Devbox shells/, "after update: the same key signs in again, no re-pairing")

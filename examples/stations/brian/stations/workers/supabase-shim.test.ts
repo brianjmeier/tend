@@ -1,10 +1,3 @@
-/**
- * Workers keep off `supabase start`: the `supabase` every Worker program
- * finds first refuses the verbs that make or read a local stack, in one
- * sentence naming the database tool, and runs the real CLI — with itself off
- * the PATH — for everything else. A script that calls `supabase start`
- * (`bun run db:start`) inherits the same PATH and meets the same refusal.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";

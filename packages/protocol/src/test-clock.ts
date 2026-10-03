@@ -1,55 +1,22 @@
-/**
- * The one controllable clock for tests, beside the one injected seam
- * (`timers.ts`). An owner takes `now: () => number`, `wait: (ms, signal)`
- * or a `Timers` and defaults to the wall clock in production; a test hands
- * it this clock instead and moves time by hand. Nothing here touches a
- * global: no timer mock, no patched `setTimeout`, no system time. Time
- * moves only through `advance`, and a `wait` or an armed timer settles the
- * moment `now` reaches its deadline — so a suite that used to sleep through
- * a heartbeat, a grace or a close bound now just says how far to go.
- *
- * Between fires the clock yields one turn of the event loop, so a
- * callback's own follow-up — a re-armed heartbeat, the continuation after
- * an awaited `wait` — is armed before the next deadline is looked for and
- * fires inside the same `advance` when it falls within it. Imports nothing
- * but the seam's type.
- */
 
 import type { Timers } from "./timers"
 
 export type TestClock = {
-  /** The instant, in milliseconds; moves only through `advance`. */
   readonly now: () => number
-  /** Resolves once `now` has reached `now() + ms`; rejects with the
-   *  signal's reason if it aborts first. The shape owners take as their
-   *  injected `wait`. A non-positive or non-finite delay is due on the
-   *  next `advance`, like `setTimeout(fn, 0)`. */
   readonly wait: (ms: number, signal?: AbortSignal) => Promise<void>
-  /** The seam: a `setTimeout` that fires from `advance`, never on its own. */
   readonly timers: Timers
-  /** Move `now` forward by `ms`, firing every timer whose deadline falls
-   *  within, earliest first (ties in arming order). Ends with `now` at the
-   *  target even when nothing was armed. */
   advance(ms: number): Promise<void>
-  /** Jump to the earliest deadline and fire it; `false` when nothing is
-   *  armed. */
   next(): Promise<boolean>
-  /** How many timers (and waits) are armed. */
   readonly armed: () => number
-  /** Each armed deadline as a delay from `now`, earliest first. */
   readonly pending: () => number[]
 }
 
 type Armed = { readonly at: number; readonly order: number; readonly fire: () => void }
 
-/** One turn of the event loop: enough for a callback's promise chain to
- *  run and arm what it arms next. */
 const yieldTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export const testClock = (options: {
-  /** Where `now` starts; zero unless a test needs wall-clock-shaped stamps. */
   readonly now?: number
-  /** What the clock awaits between fires; one event-loop turn unless given. */
   readonly settle?: () => Promise<void>
 } = {}): TestClock => {
   let now = options.now ?? 0

@@ -52,7 +52,6 @@ const installation = (): Roots & { readonly root: string } => {
   return { root, setup, config, appState }
 }
 
-/** Every entry under a directory: file bytes and mode, or a link's target. */
 const inventory = (directory: string): Record<string, string> => {
   const entries: Record<string, string> = {}
   const walk = (path: string) => {

@@ -11,7 +11,6 @@ final class PairingSmoke: XCTestCase {
         XCTAssertTrue(identifier.hasPrefix("dev.tend.qa."))
         XCTAssertTrue(formFactor == "phone" || formFactor == "tablet")
         let app = XCUIApplication(bundleIdentifier: identifier)
-        // Match the launcher harness: avoid Tauri/Xcode's stderr mirroring loop.
         app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
         app.launch()
         defer { app.terminate() }
@@ -21,7 +20,6 @@ final class PairingSmoke: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 30))
         field.tap()
         field.typeText(code)
-        // Pair through the real launcher; no injected credential or dev page bypass.
         assertEmptyHome(app, formFactor: formFactor, phase: "Before relaunch")
 
         app.terminate()
@@ -33,7 +31,6 @@ final class PairingSmoke: XCTestCase {
         let settings = app.buttons["Settings"].firstMatch
         XCTAssertTrue(settings.isHittable)
         settings.tap()
-        // Observe Settings without guessing how WebKit exposes the appearance radios.
         let appearance = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch
         XCTAssertTrue(appearance.waitForExistence(timeout: 30))
         XCTAssertFalse(app.textFields["Pairing code"].exists)
@@ -105,7 +102,6 @@ final class PairingSmoke: XCTestCase {
                 guard app.state == .runningForeground, systemSelected() else { return false }
                 sampledSurface = self.centralSurface(app)
                 guard let rgba = sampledSurface, rgba[3] == 255 else { return false }
-                // Allow two sRGB levels for screenshot colour conversion, not another palette.
                 return zip(rgba.prefix(3), expected).allSatisfy { abs(Int($0.0) - $0.1) <= 2 }
             }, object: app)
             let outcome = XCTWaiter.wait(for: [settled], timeout: 10)
@@ -141,7 +137,6 @@ final class PairingSmoke: XCTestCase {
             sidebar.tap()
         }
         XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 30))
-        // The Inbox left the shell on 2026-09-13 (#173): no entry may come back.
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Inbox")).firstMatch.exists)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "\(phase) — paired empty Home — \(formFactor)"

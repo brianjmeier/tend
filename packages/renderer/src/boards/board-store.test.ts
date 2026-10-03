@@ -4,7 +4,6 @@ import { describe, expect, test } from "bun:test"
 
 import { createTauriBoardStorePort, type BoardStoreInvoke } from "../../../../apps/desktop/src/adapters/board-store"
 
-/** A shell whose file holds `held`, recording every write it is offered. */
 const shell = (held: string | null, options: { refuse?: boolean } = {}) => {
   const writes: string[] = []
   const invoke = ((command: string, args?: { document: string }) => {

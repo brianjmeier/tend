@@ -1,10 +1,3 @@
-/**
- * One read-only checkout per repository, kept by the station itself (Q8):
- * the first ask clones it behind the answer, a later one past its age
- * catches it up to the default branch's head, a fresh one runs no git at
- * all, and a failure is logged and waits out the same age — never a crash,
- * never a half checkout left standing.
- */
 
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";

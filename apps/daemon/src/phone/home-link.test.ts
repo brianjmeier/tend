@@ -1,7 +1,3 @@
-/**
- * The home link through the real relay, in process: dial, greet, redial,
- * and pairing-code publication.
- */
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -47,8 +43,6 @@ const manualTimers = () => {
     timers,
     now: () => time,
     waits: () => pending.map((entry) => entry.ms),
-    /** Fires the timer due soonest — a heartbeat armed earlier but due
-     *  later never jumps the clock past a poll. */
     fire: () => {
       const entry = [...pending].sort((a, b) => a.due - b.due)[0]
       if (entry === undefined) return
@@ -89,8 +83,6 @@ const relaySocket = (bufferedAmount?: () => number | undefined) => {
 }
 
 const relayOn = () => {
-  /* Stamped as a literal, so what the link reports is checked against what
-     the relay was configured to say, not against the constant behind it. */
   const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", build: "0.0.1-test+home-link" })
   running.push(relay)
   return relay
@@ -145,10 +137,6 @@ describe("the home link", () => {
     expect(link.status().relayDoors).toBeUndefined()
     expect(logged).toEqual(["The relay link is up: wss://relay.test/hosts (build unknown, doors unknown)."])
 
-    /* What a pasted relay says is read through the vocabulary and nothing
-       else: a door that is not one of the three words is dropped, a list
-       that names none is absent (the daemon is inside a door as it reads
-       it), a build must be shaped like one and is bounded like one. */
     const hello = (said: Record<string, unknown>) =>
       relayFactsOf({ t: "hello", origin: "o", base: "b", ...said } as Extract<RelayControl, { t: "hello" }>)
     expect(hello({ version: "", doors: ["hosts", 7, "pipe"] })).toEqual({ doors: ["hosts", "pipe"] })
@@ -236,8 +224,6 @@ describe("the home link", () => {
     running.push(link)
     link.connect()
     await until(() => link.status().state === "connected")
-    /* The relay dies: the link notices, waits the first rung, dials again
-       once a relay is back on the same door. */
     const port = relay.port
     await relay.stop()
     running.splice(running.indexOf(relay), 1)
@@ -277,8 +263,6 @@ describe("the home link", () => {
       connection: { kind: "reconnect-failed", attempt: 1, reason: "deadline" },
     })
     expect(reported).toEqual(["[tend home] the relay did not greet in time"])
-    /* The greeting deadline is a born-bounded reconnect, never an
-       immediate retry. */
     expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
     void link.stop()
   })
@@ -327,7 +311,6 @@ describe("the home link", () => {
       report: (message) => { reported.push(message) },
     })
     running.push(link)
-    /* The relay says the same thing every dial: same address, same build. */
     const hello = {
       t: "hello",
       origin: "https://relay.test/h/home",
@@ -342,7 +325,6 @@ describe("the home link", () => {
     link.connect()
     greet(0)
     expect(link.status().state).toBe("connected")
-    /* The relay drops; the ladder dials the same address again. */
     dialed[0]!.emit("close", { code: 1006, reason: "dropped" })
     expect(link.status().state).toBe("failed")
     clock.fire()
@@ -353,7 +335,6 @@ describe("the home link", () => {
       "The relay link is up: wss://relay.test/hosts (build 0.0.1-test+home-link, doors hosts, pipe).",
       "The relay link is up: wss://relay.test/hosts (build 0.0.1-test+home-link, doors hosts, pipe).",
     ])
-    /* Diagnostic lines, never a notification. */
     expect(reported).toEqual([])
   })
 
@@ -422,12 +403,10 @@ describe("the live code on the link", () => {
       hostId: HOME,
       secret: "0".repeat(64),
     })
-    /* Stored before the greeting: nothing rides a connecting socket. */
     link.setCode("d1".repeat(32), 1_000)
     expect(fake.sent).toHaveLength(1)
     fake.emit("message", { data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/x", base: "/h/x" }) })
     expect(JSON.parse(String(fake.sent[1]))).toEqual({ t: "code", digest: "d1".repeat(32), expiresAt: 1_000 })
-    /* A new code is told the moment it exists; a cleared one clears. */
     link.setCode("d2".repeat(32), 2_000)
     expect(JSON.parse(String(fake.sent[2]))).toEqual({ t: "code", digest: "d2".repeat(32), expiresAt: 2_000 })
     link.setCode(null)

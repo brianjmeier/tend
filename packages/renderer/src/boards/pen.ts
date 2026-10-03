@@ -1,30 +1,3 @@
-/**
- * The pen: the whiteboard's gestures as pure logic.
- *
- * A gesture is pointer down → moves → up. This module holds what the
- * canvas would otherwise tangle into event handlers: which tool the press
- * starts, what the preview looks like mid-drag, and — at the up — the ONE
- * `board.patch` the gesture is worth. Never a stream: a drawn rect is one
- * `add`, a moved selection is one patch of `set`s, a stroke is one `add`
- * with its points simplified, an erase is one patch of `remove`s. The
- * canvas maps pointer events to board coordinates, feeds them here, and
- * applies what comes back.
- *
- * A still press on a shape picks it in every drawing tool, with a mouse or
- * a finger, and the tool stays what it was; the pen in an ink tool
- * (pencil, smart, eraser) always inks, so its still press is a dot (BD-04).
- *
- * The tools and their keys are Excalidraw's, where they fit: select (V/1),
- * hand (H), rect (R/2), diamond (D/3), ellipse (O/4), arrow (A/5), line
- * (L/6), pencil (P/7), text (T/8), smart pencil (S/9), eraser (E), and
- * comment (N) — the one tool that draws nothing: the canvas picks the shape
- * under its press itself, and on the bare sheet it pans. Shift constrains a
- * new box to a square and a line to 45°, and holds a resized box or group
- * to its own ratio.
- *
- * Everything is in board units (the camera is the canvas's business), so a
- * test drives a gesture with plain numbers and reads the op it produces.
- */
 
 import {
   BOARD_MAX_PATH_POINTS,
@@ -74,9 +47,6 @@ export const TOOLS: readonly Tool[] = [
   "comment",
 ]
 
-/** Each tool's keys: a letter and, for the drawing tools, Excalidraw's
- *  digit. The sheet's keys (sheet-keys.ts) read every one; the strip
- *  prints the letter. */
 export const TOOL_KEYS: Record<Tool, readonly string[]> = {
   select: ["v", "1"],
   hand: ["h"],
@@ -92,53 +62,31 @@ export const TOOL_KEYS: Record<Tool, readonly string[]> = {
   comment: ["n"],
 }
 
-/** A click without a drag: the box a rect, diamond or ellipse gets. */
 export const DEFAULT_BOX = { w: 160, h: 60 } as const
-/** A press that travels less than this, in board units, is a click. */
 export const CLICK_SLOP = 3
-/** A stroke keeps a point only when it is at least this far from the last
- *  kept one — the wobble a pointer reports is not the line the hand drew. */
 export const PATH_MIN_STEP = 2
-/** What pressed, as the PointerEvent names it. */
 export type Pointer = "mouse" | "touch" | "pen"
-/** A PointerEvent's `pointerType` as one of the three; a mouse when unsaid
- *  or unknown. */
 export const pointerOf = (type: string | undefined): Pointer => (type === "pen" ? "pen" : type === "touch" ? "touch" : "mouse")
-/** The room a pointer has to be near a line to be on it, in SCREEN pixels
- *  (BD-10): a mouse is precise, a fingertip and a pencil tip are not. Text
- *  is reached half as far. */
 export const REACH_PX: Readonly<Record<Pointer, number>> = { mouse: 6, touch: 12, pen: 12 }
-/** A handle's click slop, in board units, at the camera's scale: CLICK_SLOP
- *  read as screen pixels, so a small drag at a high zoom is still a drag. */
 export const slopAt = (scale: number): number => screenToBoard(CLICK_SLOP, scale)
-/** How far an arrow's end travels on SCREEN before it lets go of what it
- *  is bound to (BD-08): CLICK_SLOP for a mouse; a fingertip and a pencil
- *  tip wobble further on a press that meant only to pick. */
 export const END_SLOP_PX: Readonly<Record<Pointer, number>> = { mouse: CLICK_SLOP, touch: 10, pen: 10 }
-/** A pointer's reach, in board units, at the camera's scale. */
 export const reachFor = (pointer: Pointer, scale: number): number => screenToBoard(REACH_PX[pointer], scale)
-/** What a duplicate is offset by. */
 export const DUPLICATE_OFFSET = { x: 10, y: 10 } as const
 export type Corner = "nw" | "ne" | "sw" | "se"
 
 export type Box = { x: number; y: number; w: number; h: number }
 type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
-/** A shape with a frame the hand resizes by its corners: the three boxes
- *  and a Mermaid diagram (BD-53), whose box is the drawing's room. */
 type FramedShape = BoxShape | Extract<BoardShape, { kind: "html" | "mermaid" }>
 type LineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
 export type Ends = { from: BoardPoint; to: BoardPoint }
 
-/** The shape-level readings of the kind guards. */
 export const isBox = (shape: BoardShape): shape is BoxShape => isBoxKind(shape.kind)
 export const isResizable = (shape: BoardShape): shape is FramedShape => isBox(shape) || shape.kind === "html" || shape.kind === "mermaid"
 export const isFramed = isResizable
 export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shape.kind)
 
-/** A fresh shape id, client-side, in the same voice as a board's. */
 export const newShapeId = (mint: () => string): string => idWithPrefix("s", mint)
 
-/* ————— geometry ————— */
 
 export const normalizeBox = (from: BoardPoint, to: BoardPoint): Box => ({
   x: Math.min(from.x, to.x),
@@ -147,8 +95,6 @@ export const normalizeBox = (from: BoardPoint, to: BoardPoint): Box => ({
   h: Math.abs(to.y - from.y),
 })
 
-/** Shift on a box: a square, grown to the longer side, in the drag's
- *  direction. */
 export const squareBox = (from: BoardPoint, to: BoardPoint): Box => {
   const side = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y))
   const x = to.x >= from.x ? from.x : from.x - side
@@ -156,7 +102,6 @@ export const squareBox = (from: BoardPoint, to: BoardPoint): Box => {
   return { x, y, w: side, h: side }
 }
 
-/** Shift on a line: the end snapped to the nearest 45° from the start. */
 export const snapAngle = (from: BoardPoint, to: BoardPoint): BoardPoint => {
   const dx = to.x - from.x
   const dy = to.y - from.y
@@ -177,7 +122,6 @@ const distanceToSegment = (p: BoardPoint, a: BoardPoint, b: BoardPoint): number 
   return distance(p, { x: a.x + t * dx, y: a.y + t * dy })
 }
 
-/** Whether a point is inside a box shape, by the shape's own outline. */
 export const insideBox = (shape: BoxShape, point: BoardPoint): boolean => {
   const rx = shape.w / 2
   const ry = shape.h / 2
@@ -200,11 +144,6 @@ const connectorLabelBounds = (shape: LineShape, route: readonly BoardPoint[], sh
   return { x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 }
 }
 
-/** The shape under a point, topmost first — the same order the drawing
- *  paints them in reverse. `ends` resolves arrows and lines the way the
- *  canvas draws them, so a hit on one is a hit on the line actually shown.
- *  `reach` is in board units: `reachFor` the pointer at the camera's scale;
- *  unsaid, a mouse's at 100 %. Text is reached half as far. */
 export const hitShape = (
   shapes: readonly BoardShape[],
   point: BoardPoint,
@@ -223,7 +162,6 @@ export const hitShape = (
       case "html":
       case "file":
       case "mermaid":
-        /* A card is a rect to the finger (DK-04); so is a diagram's box. */
         if (point.x >= shape.x && point.x <= shape.x + shape.w && point.y >= shape.y && point.y <= shape.y + shape.h) return shape
         break
       case "text": {
@@ -254,9 +192,6 @@ export const hitShape = (
   return undefined
 }
 
-/** A stroke's points, kept sparse: a point closer than PATH_MIN_STEP to
- *  the last kept one is the pointer's wobble; over the store's cap, the
- *  stroke is thinned evenly rather than cut off. */
 export const simplifyPath = (points: readonly BoardPoint[]): BoardPoint[] => {
   const kept: BoardPoint[] = []
   for (const point of points) {
@@ -268,9 +203,6 @@ export const simplifyPath = (points: readonly BoardPoint[]): BoardPoint[] => {
   return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => kept[Math.round(index * step)]!)
 }
 
-/** A one-stroke arrow: a straight or curved shaft reaches the tip, then
- *  the hand draws two short wings on opposite sides and returns through
- *  the tip. A curved shaft keeps its intermediate route points. */
 const arrowStroke = (points: readonly BoardPoint[], id: string): LineShape | undefined => {
   if (points.length < 5) return undefined
   const from = points[0]!
@@ -344,8 +276,6 @@ const bendCount = (points: readonly BoardPoint[]): number => {
   return bends
 }
 
-/** Round an intentional open multi-bend stroke, retaining the first and
- *  last point and thinning only if the board's path bound requires it. */
 const smoothCurve = (points: readonly BoardPoint[]): BoardPoint[] | undefined => {
   if (points.length < 6 || bendCount(points) < 3) return undefined
   const traveled = points.slice(1).reduce((total, point, index) => total + distance(points[index]!, point), 0)
@@ -355,8 +285,6 @@ const smoothCurve = (points: readonly BoardPoint[]): BoardPoint[] | undefined =>
   return smoothBoardPoints(points)
 }
 
-/** A confidently straight stroke, or nothing. Both a small maximum wobble
- *  and little backtracking are required, so a loose sketch remains ink. */
 const straightStroke = (points: readonly BoardPoint[], id: string): LineShape | undefined => {
   const from = points[0]
   const to = points[points.length - 1]
@@ -437,8 +365,6 @@ const closedShape = (
   return best === undefined ? undefined : { id, kind: best.kind, ...box }
 }
 
-/** What the smart pencil can say with confidence. An uncertain stroke is
- *  still the freehand line the person drew. */
 export const recognizeSmartStroke = (points: readonly BoardPoint[], id: string): BoardShape => {
   const arrow = arrowStroke(points, id)
   if (arrow !== undefined) return arrow
@@ -451,7 +377,6 @@ export const recognizeSmartStroke = (points: readonly BoardPoint[], id: string):
   return { id, kind: "path", points: curve ?? [...points] }
 }
 
-/** The corners of a box, for a single selected box shape's handles. */
 export const cornersOf = (box: Box): Record<Corner, BoardPoint> => ({
   nw: { x: box.x, y: box.y },
   ne: { x: box.x + box.w, y: box.y },
@@ -461,22 +386,13 @@ export const cornersOf = (box: Box): Record<Corner, BoardPoint> => ({
 
 const OPPOSITE: Readonly<Record<Corner, Corner>> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
 
-/** The way a corner grows from its opposite: NE is +x and −y. */
 const GROWS: Readonly<Record<Corner, BoardPoint>> = { nw: { x: -1, y: -1 }, ne: { x: 1, y: -1 }, sw: { x: -1, y: 1 }, se: { x: 1, y: 1 } }
 
-/** A box with one corner dragged to a point, the opposite corner held. */
 export const resizeBox = (box: Box, corner: Corner, to: BoardPoint): Box => {
   const corners = cornersOf(box)
   return normalizeBox(corners[OPPOSITE[corner]], to)
 }
 
-/** Shift on a resize or a group scale: the box keeps its own ratio,
- *  anchored at the corner opposite the dragged one. The axis whose
- *  change is the larger, relative to the side it changes — grown or
- *  shrunk, so a drag straight inward along one side shrinks the box —
- *  drives; the other follows the ratio. A drag pulled through the anchor
- *  flips the box, as without shift; a box with no area has no ratio to
- *  keep. */
 export const keepAspect = (box: Box, corner: Corner, to: BoardPoint): Box => {
   const anchor = cornersOf(box)[OPPOSITE[corner]]
   if (box.w === 0 || box.h === 0) return normalizeBox(anchor, to)
@@ -491,16 +407,10 @@ export const keepAspect = (box: Box, corner: Corner, to: BoardPoint): Box => {
   return { x: sx > 0 ? anchor.x : anchor.x - w, y: sy > 0 ? anchor.y : anchor.y - h, w, h }
 }
 
-/** The points on an arrow that are the hand's own. An auto-routed arrow's
- *  are the daemon's, recomputed around the shapes on every patch that moves
- *  one, so a move or a scale carries nothing of them. */
 const ownPoints = (
   shape: Extract<BoardShape, { kind: "arrow" }>,
 ): readonly BoardPoint[] | undefined => (shape.route === "auto" ? undefined : shape.points)
 
-/** What moving a shape by (dx, dy) sets: boxes, text and an evidence card
- *  move by their origin; a path by every point; an arrow or line by its point anchors —
- *  one held at both ends by shapes has nothing of its own to move. */
 export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | undefined => {
   if (dx === 0 && dy === 0) return undefined
   const shift = (anchor: BoardAnchor): BoardAnchor =>
@@ -541,21 +451,15 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
   }
 }
 
-/** The shape moved, as the drawing would show it — the preview's reading
- *  of `moveOp`. */
 export const movedShape = (shape: BoardShape, dx: number, dy: number): BoardShape => {
   const op = moveOp(shape, dx, dy)
   return op === undefined || op.op !== "set" ? shape : ({ ...shape, ...op.fields } as BoardShape)
 }
 
-/** A hand-routed self-loop has one bound owner. Its control points belong to
- *  that box's local drawing when the box moves; ordinary and auto edges keep
- *  their existing independent routes. */
 const followsMovedBox = (shape: BoardShape, ids: ReadonlySet<string>): boolean =>
   shape.kind === "arrow" && shape.route === "hand" && shape.points !== undefined &&
   typeof shape.from === "string" && shape.from === shape.to && ids.has(shape.from)
 
-/** The selection nudged by one step: one set per shape that can move. */
 export const nudgeOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>, dx: number, dy: number): BoardOp[] =>
   shapes.flatMap((shape) => {
     if (!ids.has(shape.id) && !followsMovedBox(shape, ids)) return []
@@ -563,9 +467,6 @@ export const nudgeOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>
     return op === undefined ? [] : [op]
   })
 
-/** The selection duplicated: fresh ids, offset, anchors between duplicated
- *  shapes re-pointed at the copies, a link never copied (a shape stands for
- *  one session). One patch of adds, then the copies selected. */
 export const duplicateOps = (
   shapes: readonly BoardShape[],
   ids: ReadonlySet<string>,
@@ -576,8 +477,6 @@ export const duplicateOps = (
   }
   const copies = new Map<string, string>()
   for (const shape of shapes) if (ids.has(shape.id)) copies.set(shape.id, id())
-  /* A group duplicated whole or in part is a fresh group of the copies;
-     a lone copy is no group. */
   const copiedPerGroup = new Map<string, number>()
   for (const shape of shapes) {
     if (copies.has(shape.id) && shape.group !== undefined) copiedPerGroup.set(shape.group, (copiedPerGroup.get(shape.group) ?? 0) + 1)
@@ -635,8 +534,6 @@ export const duplicateOps = (
   return { ops, ids: [...copies.values()] }
 }
 
-/** The extent of some shapes: boxes by their box, text by its wrapped
- *  footprint, paths by their points, connectors by their route and label. */
 export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undefined => {
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
@@ -693,7 +590,6 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
 const overlaps = (a: Box, b: Box): boolean =>
   a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
 
-/** The shapes a marquee touches — any overlap, Excalidraw's reading. */
 export const marqueeHits = (world: PenWorld, band: Box): string[] =>
   world.shapes
     .filter((shape) => {
@@ -702,9 +598,6 @@ export const marqueeHits = (world: PenWorld, band: Box): string[] =>
     })
     .map((shape) => shape.id)
 
-/** A group scaled from one box to another: every shape's geometry mapped
- *  through the same affine — boxes by their corners, text by its origin,
- *  paths by every point, lines by their point anchors. */
 export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, to: Box): BoardOp[] => {
   const sx = from.w === 0 ? 1 : to.w / from.w
   const sy = from.h === 0 ? 1 : to.h / from.h
@@ -722,8 +615,6 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
         return [{ op: "set", id: shape.id, fields: { x: origin.x, y: origin.y, w: shape.w * sx, h: shape.h * sy } }]
       }
       case "mermaid": {
-        /* A diagram's box has room inside it or the decoder refuses it:
-           never flipped, never under one board unit. */
         const a = map({ x: shape.x, y: shape.y })
         const b = map({ x: shape.x + shape.w, y: shape.y + shape.h })
         return [{ op: "set", id: shape.id, fields: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(1, Math.abs(b.x - a.x)), h: Math.max(1, Math.abs(b.y - a.y)) } }]
@@ -754,7 +645,6 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
   })
 }
 
-/* ————— the gesture ————— */
 
 export type Gesture = (
   | { kind: "idle" }
@@ -769,34 +659,14 @@ export type Gesture = (
       toShape?: string
       shift: boolean
     }
-  /** Ink in flight. `pen` marks a Pencil's press: in an ink tool the pen
-   *  always inks, so a still press of it is a dot where a finger's or a
-   *  mouse's is a pick. */
   | { kind: "stroke"; points: BoardPoint[]; pen: boolean }
-  /** The text tool's press: where it landed, so a still one on a shape
-   *  picks it and one on the bare sheet places the editor. */
   | { kind: "text"; from: BoardPoint }
   | { kind: "erase"; ids: string[] }
   | { kind: "move"; ids: readonly string[]; pressed: string; from: BoardPoint; to: BoardPoint; additive: boolean }
-  /** A corner handle dragged. `grab` is the handle's point less the press:
-   *  a handle is grabbed anywhere in its zone (BD-10), and the corner
-   *  follows the pointer's travel from there rather than jumping to it.
-   *  `from` is the press, so a handle pressed and let go without travel
-   *  changes nothing. */
   | { kind: "resize"; id: string; corner: Corner; box: Box; from: BoardPoint; to: BoardPoint; grab: BoardPoint; shift: boolean }
-  /** One waypoint of a routed arrow dragged: from here the route is the
-   *  hand's own, and the daemon stops re-routing it. */
   | { kind: "waypoint"; id: string; index: number; points: readonly BoardPoint[]; from: BoardPoint; to: BoardPoint; grab: BoardPoint }
-  /** A drag on empty space with the select tool: the rubber band. */
   | { kind: "marquee"; from: BoardPoint; to: BoardPoint }
-  /** A corner of a multi-selection's box dragged: the selection scales. */
   | { kind: "selection-box"; ids: readonly string[]; corner: Corner; box: Box; from: BoardPoint; to: BoardPoint; grab: BoardPoint; shift: boolean }
-  /** One end of the selected arrow or line dragged (BD-08). It stays bound
-   *  until the pointer has travelled `slop` board units from the press (the
-   *  pointer's END_SLOP_PX on screen); from then on the end stands at `to`,
-   *  and `target` is the shape it would bind to there, if any. `refused`
-   *  while `to` is over the shape the other end holds: the release will
-   *  leave the arrow as it is, so it is drawn as it is. */
   | {
       kind: "endpoint"
       id: string
@@ -813,9 +683,6 @@ export type Gesture = (
 
 export const IDLE: Gesture = { kind: "idle" }
 
-/** What a finished gesture asks the canvas to do. `pan` is handled by the
- *  canvas mid-gesture (it is the camera, not the board); the rest is one
- *  patch, a selection, or an editor to open. */
 export type PenEffect =
   | { kind: "patch"; ops: BoardOp[]; select?: string[] }
   | { kind: "select"; ids: string[] }
@@ -826,21 +693,11 @@ export type PenWorld = {
   readonly shapes: readonly BoardShape[]
   readonly selection: ReadonlySet<string>
   readonly ends: (line: LineShape) => Ends | undefined
-  /** How near a line the pointer must come to be on it, in board units:
-   *  the canvas gives `reachFor` the pointer at its camera's scale (BD-10).
-   *  Unsaid, a mouse's at 100 %. */
   readonly reach?: number
-  /** How far, in board units, a handle must travel before its press is a
-   *  drag: the canvas gives `slopAt` its camera's scale. Unsaid, CLICK_SLOP
-   *  (the slop at 100 %). */
   readonly slop?: number
-  /** Candidate bounds are captured once per board revision, outside the
-   *  pointer frame. Unsaid in pure pen tests means no alignment snapping. */
   readonly snap?: { readonly targets: readonly SnapTarget[]; readonly scale: number }
 }
 
-/** The original extent of a selected move, from the board revision's cached
- * candidate bounds. Excluded ids never act as their own guides. */
 const snapExtent = (targets: readonly SnapTarget[], ids: readonly string[]): Box | undefined => {
   const selected = new Set(ids)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -858,9 +715,6 @@ const snapped = (at: BoardPoint, delta: BoardPoint, guides: readonly SnapGuide[]
   to: { x: at.x + delta.x, y: at.y + delta.y }, guides, bypass,
 })
 
-/** A square or aspect-held resize has one degree of freedom. Match the edge
- * the constrained box actually draws, then choose one axis; showing two
- * independent guides would promise an alignment the ratio cannot keep. */
 const constrainedSnap = (
   anchor: BoardPoint,
   point: BoardPoint,
@@ -885,16 +739,10 @@ const constrainedSnap = (
   return { to: { x: anchor.x + sx * width, y: anchor.y + sy * height }, guides: axis === "x" ? [x!] : [y!], bypass }
 }
 
-/** The shape under a point, as far as the world's pointer reaches. */
 export const hitIn = (world: PenWorld, at: BoardPoint): BoardShape | undefined => hitShape(world.shapes, at, world.ends, world.reach)
 
-/** What a press reaches (BD-22): the shape, and the unit it stands for —
- *  the shape alone, or every member of its group. Every pick, move and
- *  erase reaches shapes as units; only a double press asks `hitIn` for the
- *  bare member. */
 type PickedUnit = { readonly shape: BoardShape; readonly ids: readonly string[] }
 
-/** The units the ids reach, as one list of ids in board order. */
 const unitsOf = (world: PenWorld, ids: Iterable<string>): string[] => withGroups(world.shapes, ids)
 const unitOf = (world: PenWorld, shape: BoardShape): PickedUnit => ({ shape, ids: unitsOf(world, [shape.id]) })
 const unitAt = (world: PenWorld, at: BoardPoint): PickedUnit | undefined => {
@@ -906,8 +754,6 @@ const unitById = (world: PenWorld, id: string): PickedUnit | undefined => {
   return shape === undefined ? undefined : unitOf(world, shape)
 }
 
-/** An erase's ids with the unit under `at` taken too: a grouped shape
- *  takes its whole group. */
 const erasedAt = (ids: readonly string[], world: PenWorld, at: BoardPoint): string[] => {
   const unit = unitAt(world, at)
   return unit === undefined ? [...ids] : [...new Set([...ids, ...unit.ids])]
@@ -916,36 +762,24 @@ const erasedAt = (ids: readonly string[], world: PenWorld, at: BoardPoint): stri
 export type Press = {
   readonly at: BoardPoint
   readonly shift: boolean
-  /** What pressed, as the PointerEvent names it; a mouse when unsaid. */
   readonly pointerType?: Pointer
-  /** A handle under the pointer, when the canvas drew one there. */
   readonly handle?: { id: string; corner: Corner }
-  /** A corner of the multi-selection's box under the pointer. */
   readonly group?: Corner
-  /** A waypoint handle of the one selected arrow under the pointer. */
   readonly waypoint?: { id: string; index: number }
-  /** An end handle of the one selected arrow or line under the pointer. */
   readonly endpoint?: { id: string; end: End }
 }
 
-/** Which end of a line. */
 export type End = "from" | "to"
 const OTHER_END: Readonly<Record<End, End>> = { from: "to", to: "from" }
 
-/** The line whose ends wear handles (BD-08): the one selected shape, when
- *  it is an arrow or a line. */
 export const endpointLineOf = (shapes: readonly BoardShape[], selection: ReadonlySet<string>): LineShape | undefined => {
   const only = onlySelected(shapes, selection)
   return only !== undefined && isLine(only) ? only : undefined
 }
 
-/** The one selected shape, when exactly one is selected. */
 const onlySelected = (shapes: readonly BoardShape[], selection: ReadonlySet<string>): BoardShape | undefined =>
   selection.size === 1 ? shapes.find((shape) => selection.has(shape.id)) : undefined
 
-/** The line `line` and every line bound to it, or to a line bound to it:
- *  binding `line`'s end to one of them would make a loop that resolves to
- *  nothing. One pass per link of the chain. */
 const boundTo = (shapes: readonly BoardShape[], line: string): ReadonlySet<string> => {
   const bound = new Set([line])
   for (let grew = true; grew; ) {
@@ -961,11 +795,6 @@ const boundTo = (shapes: readonly BoardShape[], line: string): ReadonlySet<strin
   return bound
 }
 
-/** What an end of `line` would bind to at `at` (BD-08): the shape under
- *  it — the line itself and any line bound to it left out — or the bare
- *  sheet; `refused` when the shape is the one the other end is bound to.
- *  `line` is undefined for a line still being drawn, whose other end is
- *  `other`. */
 export type BindAt = { readonly kind: "shape"; readonly id: string } | { readonly kind: "sheet" } | { readonly kind: "refused" }
 export const bindAt = (world: PenWorld, at: BoardPoint, line: string | undefined, other: BoardAnchor | undefined): BindAt => {
   const loops = line === undefined ? undefined : boundTo(world.shapes, line)
@@ -974,9 +803,6 @@ export const bindAt = (world: PenWorld, at: BoardPoint, line: string | undefined
   return typeof other === "string" && other === under.id ? { kind: "refused" } : { kind: "shape", id: under.id }
 }
 
-/** The arrow whose waypoints wear handles: the one selected shape, when it
- *  is an arrow that carries a route of its own. Both an auto-routed arrow
- *  and one already the hand's own are grabbable. */
 export const waypointArrowOf = (
   shapes: readonly BoardShape[],
   selection: ReadonlySet<string>,
@@ -985,23 +811,17 @@ export const waypointArrowOf = (
   return only?.kind === "arrow" && only.points !== undefined && only.points.length > 0 ? only : undefined
 }
 
-/** The arrow's points with one of them moved — what the drag paints and,
- *  at the up, what the `set` carries. */
 const movedWaypoints = (
   gesture: Extract<Gesture, { kind: "waypoint" }>,
   to: BoardPoint,
 ): BoardPoint[] => gesture.points.map((point, index) => (index === gesture.index ? to : point))
 
-/** Where a handle stands for a pointer at `at`: the press's offset from
- *  the handle kept. */
 const grabbed = (gesture: { readonly grab: BoardPoint }, at: BoardPoint): BoardPoint => ({ x: at.x + gesture.grab.x, y: at.y + gesture.grab.y })
 const offset = (handle: BoardPoint, at: BoardPoint): BoardPoint => ({ x: handle.x - at.x, y: handle.y - at.y })
 
 type HandleGesture = Extract<Gesture, { kind: "resize" | "waypoint" | "selection-box" }>
 type EndGesture = Extract<Gesture, { kind: "endpoint" }>
 
-/** The endpoint gesture with the pointer at `at`: still bound until it has
- *  travelled its slop, then at the pointer, over what it would bind to. */
 const endMoved = (gesture: EndGesture, world: PenWorld, at: BoardPoint): EndGesture => {
   const detached = gesture.detached || distance(gesture.from, at) >= gesture.slop
   if (!detached) return gesture
@@ -1013,12 +833,6 @@ const endMoved = (gesture: EndGesture, world: PenWorld, at: BoardPoint): EndGest
   return { ...rest, to, detached, ...over }
 }
 
-/** The line with the dragged end where the gesture stands: bound to its
- *  target, or at the free point. An auto-routed arrow sheds its old route
- *  (it is routed again for where it now goes); so does one the release
- *  will hand to the router — between two shapes with no points and no say
- *  about its route, as the daemon reads it. A hand route keeps its
- *  points. */
 const endRepointed = (line: LineShape, gesture: EndGesture): LineShape => {
   const moved = { ...line, [gesture.end]: gesture.target ?? gesture.to } as LineShape
   if (moved.kind !== "arrow") return moved
@@ -1029,24 +843,15 @@ const endRepointed = (line: LineShape, gesture: EndGesture): LineShape => {
   const routed = moved.route === undefined && moved.points === undefined && typeof moved.from === "string" && typeof moved.to === "string"
   return routed ? { ...moved, route: "auto" } : moved
 }
-/** The box a dragged corner makes with that corner at `to`, keeping the
- *  aspect under shift. */
 const cornerDragged = (gesture: Extract<Gesture, { kind: "resize" | "selection-box" }>, to: BoardPoint): Box =>
   gesture.shift ? keepAspect(gesture.box, gesture.corner, to) : resizeBox(gesture.box, gesture.corner, to)
-/** Whether a handle's press, with the pointer at `at`, has stayed within the
- *  slop on SCREEN (BD-10): a tap sends nothing, but any drag the eye can see
- *  counts, however far the camera is zoomed in. */
 const handleStill = (gesture: HandleGesture, world: PenWorld, at: BoardPoint): boolean =>
   distance(gesture.from, at) < (world.slop ?? CLICK_SLOP)
-/** Where a standing handle's preview puts it: at the pointer once it has
- *  travelled, and where it stood until then, so what the drag shows is what
- *  the release commits. */
 const previewHandle = (gesture: HandleGesture, world: PenWorld): BoardPoint => {
   const pointer = { x: gesture.to.x - gesture.grab.x, y: gesture.to.y - gesture.grab.y }
   return handleStill(gesture, world, pointer) ? grabbed(gesture, gesture.from) : gesture.snap?.to ?? gesture.to
 }
 
-/** Whether a press went anywhere: past the click slop it is a drag, under it a still press. */
 export const traveled = (from: BoardPoint, to: BoardPoint): boolean => distance(from, to) >= CLICK_SLOP
 
 const boxOf = (gesture: Extract<Gesture, { kind: "box" }>, to: BoardPoint): Box =>
@@ -1055,13 +860,10 @@ const boxOf = (gesture: Extract<Gesture, { kind: "box" }>, to: BoardPoint): Box 
 const lineEnd = (gesture: Extract<Gesture, { kind: "line" }>, to: BoardPoint): BoardPoint =>
   gesture.shift && gesture.fromShape === undefined ? snapAngle(gesture.from, to) : to
 
-/** Pointer down: which gesture the tool starts. */
 export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
   const { at } = press
   switch (tool) {
     case "hand":
-    /* The comment tool is the canvas's: a press on a shape opens the
-       composer before the pen is asked; the bare sheet pans. */
     case "comment":
       return { kind: "pan", from: at }
     case "rect":
@@ -1100,8 +902,6 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
         const ends = line === undefined || line.id !== press.endpoint.id ? undefined : world.ends(line)
         if (line !== undefined && ends !== undefined) {
           const point = ends[press.endpoint.end]
-          /* The slop is the pointer's, on screen: world.slop is CLICK_SLOP
-             at the camera's scale, so the ratio carries the zoom. */
           const slop = ((world.slop ?? CLICK_SLOP) * END_SLOP_PX[press.pointerType ?? "mouse"]) / CLICK_SLOP
           return { kind: "endpoint", id: line.id, end: press.endpoint.end, from: at, to: point, grab: offset(point, at), slop, detached: false }
         }
@@ -1132,18 +932,13 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
         }
       }
       const unit = unitAt(world, at)
-      /* Empty space under the select tool is the rubber band; the hand,
-         the space bar and the middle button pan. */
       if (unit === undefined) return { kind: "marquee", from: at, to: at }
-      /* A press on a selected shape moves the whole selection; on another,
-         just its unit. Shift keeps the press a toggle, never a move. */
       const ids = world.selection.has(unit.shape.id) && !press.shift ? [...world.selection] : unit.ids
       return { kind: "move", ids, pressed: unit.shape.id, from: at, to: at, additive: press.shift }
     }
   }
 }
 
-/** Pointer move: the gesture advanced to a point. */
 export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift?: boolean, bypass = false): Gesture => {
   switch (gesture.kind) {
     case "idle":
@@ -1166,8 +961,6 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
       return { ...gesture, to: at, ...(shift === undefined ? {} : { shift }), ...(snap === undefined ? {} : { snap: { ...snap, from: anchor, guides } }) }
     }
     case "line": {
-      /* The shape under the end is the one it would bind to, and is
-         outlined; never the shape the line starts from (BD-08). */
       const bind = bindAt(world, at, undefined, gesture.fromShape)
       const { toShape: _old, ...rest } = gesture
       return {
@@ -1214,8 +1007,6 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
   }
 }
 
-/** Modifier keys can change while a captured pointer stands still. Revisit
- * the last raw point so the preview, guides and release all tell one story. */
 export const penResnap = (gesture: Gesture, world: PenWorld, bypass: boolean): Gesture => {
   switch (gesture.kind) {
     case "box":
@@ -1230,11 +1021,6 @@ export const penResnap = (gesture: Gesture, world: PenWorld, bypass: boolean): G
   }
 }
 
-/** A still press on a shape: it and every member of its group become the
- *  selection. Under the select tool, a press on what is already picked —
- *  the whole group, or the one member a double press picked — has nothing
- *  to say; a drawing tool holds no selection of its own (picking the tool
- *  clears it), so its pick is always said. */
 const pickOf = (tool: Tool, world: PenWorld, unit: PickedUnit): PenEffect => {
   const isPicked =
     (world.selection.size === 1 && world.selection.has(unit.shape.id)) ||
@@ -1242,24 +1028,14 @@ const pickOf = (tool: Tool, world: PenWorld, unit: PickedUnit): PenEffect => {
   return tool === "select" && isPicked ? { kind: "none" } : { kind: "select", ids: [...unit.ids] }
 }
 
-/** A double press on a shape (BD-22): inside a group, until that member is
- *  the selection alone, it picks the member; after that, and on a shape in
- *  no group, it opens the editor. */
 export const doublePressOf = (world: PenWorld, shape: BoardShape): "select" | "edit" =>
   shape.group !== undefined && !(world.selection.size === 1 && world.selection.has(shape.id)) ? "select" : "edit"
 
-/** Whether a stroke stayed within the click slop of where it landed: a
- *  finger's tap reports a move or two, and is still a tap. */
 const stillStroke = (points: readonly BoardPoint[], at: BoardPoint): boolean => {
   const first = points[0]
   return first !== undefined && !traveled(first, at) && points.every((point) => !traveled(first, point))
 }
 
-/** The shape a still press landed on, when the standing gesture is one
- *  that picks at its up: a plain press under the select tool, or a mouse's
- *  or a finger's still stroke (the pen in an ink tool is a dot). The one
- *  reading of "still" the canvas shares with `penUp`, so what it opens (a
- *  file card, DK-04) is what the pen would have picked. */
 export const stillPressedShape = (gesture: Gesture, world: PenWorld, at: BoardPoint): BoardShape | undefined => {
   switch (gesture.kind) {
     case "move":
@@ -1271,7 +1047,6 @@ export const stillPressedShape = (gesture: Gesture, world: PenWorld, at: BoardPo
   }
 }
 
-/** Pointer up: the one thing the gesture was worth. */
 export const penUp = (
   tool: Tool,
   gesture: Gesture,
@@ -1284,15 +1059,10 @@ export const penUp = (
     case "pan":
       return { kind: "none" }
     case "text": {
-      /* A still press on a shape picks it (BD-04). Elsewhere the text tool
-         places with a click: the add happens when the editor commits, so
-         an abandoned editor costs the board nothing. */
       const unit = traveled(gesture.from, at) ? undefined : unitAt(world, gesture.from)
       return unit === undefined ? { kind: "edit", at } : pickOf(tool, world, unit)
     }
     case "box": {
-      /* A still press on a shape picks it (BD-04); on empty sheet it places
-         the default box. */
       const still = !traveled(gesture.from, at)
       const unit = still ? unitAt(world, gesture.from) : undefined
       if (unit !== undefined) return pickOf(tool, world, unit)
@@ -1310,7 +1080,6 @@ export const penUp = (
       const under = hitIn(world, at)
       const from: BoardAnchor = gesture.fromShape ?? gesture.from
       const to: BoardAnchor = under?.id ?? lineEnd(gesture, at)
-      /* A line from a shape to itself is no line. */
       if (typeof from === "string" && from === to) return { kind: "none" }
       const made = id()
       return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, from, to } }], select: [made] }
@@ -1318,9 +1087,6 @@ export const penUp = (
     case "stroke": {
       if (stillStroke(gesture.points, at)) {
         const first = gesture.points[0]!
-        /* The pen in an ink tool always inks: its still press is a dot
-           (BD-04). A finger's or a mouse's picks the shape under it, and
-           on empty sheet is nothing. */
         if (gesture.pen) return { kind: "patch", ops: [{ op: "add", shape: { id: id(), kind: "path", points: [first, at] } }] }
         const under = stillPressedShape(gesture, world, at)
         return under === undefined ? { kind: "none" } : pickOf(tool, world, unitOf(world, under))
@@ -1339,8 +1105,6 @@ export const penUp = (
     }
     case "move": {
       if (!traveled(gesture.from, at)) {
-        /* A still press is a pick: shift toggles the shape's unit in the
-           selection, plain makes it the selection. */
         const unit = unitById(world, gesture.pressed)
         if (unit === undefined) return { kind: "none" }
         if (!gesture.additive) return pickOf(tool, world, unit)
@@ -1355,10 +1119,6 @@ export const penUp = (
       const ops = nudgeOps(world.shapes, new Set(gesture.ids), dx, dy)
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
-    /* A handle pressed and let go where it was pressed is a tap, not a
-       drag: nothing changes, so nothing is sent and nothing lands on the
-       undo stack (BD-10: a handle's zone is wide enough to be tapped by
-       a hand that meant no resize). */
     case "resize": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
       const fields = cornerDragged(gesture, gesture.snap?.to ?? grabbed(gesture, at))
@@ -1367,18 +1127,13 @@ export const penUp = (
     }
     case "waypoint": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
-      /* A grabbed waypoint hands the route to the person: the points are
-         theirs from here, and the daemon leaves the arrow alone. */
       return {
         kind: "patch",
         ops: [{ op: "set", id: gesture.id, fields: { points: movedWaypoints(gesture, grabbed(gesture, at)), route: "hand" } }],
       }
     }
     case "endpoint": {
-      /* A press that never travelled past the slop only picks: the arrow is
-         already the selection, so nothing changes (BD-08). */
       const standing = endMoved(gesture, world, at)
-      /* Onto the shape the other end holds: refused, the arrow unchanged. */
       if (!standing.detached || standing.refused) return { kind: "none" }
       const line = world.shapes.find((shape) => shape.id === gesture.id)
       if (line === undefined || !isLine(line)) return { kind: "none" }
@@ -1387,8 +1142,6 @@ export const penUp = (
       return { kind: "patch", ops: [{ op: "set", id: line.id, fields: { [gesture.end]: anchor } }] }
     }
     case "marquee": {
-      /* A still press on empty space clears the selection; a band takes
-         what it touches. */
       if (!traveled(gesture.from, at)) return world.selection.size === 0 ? { kind: "none" } : { kind: "select", ids: [] }
       return { kind: "select", ids: unitsOf(world, marqueeHits(world, normalizeBox(gesture.from, at))) }
     }
@@ -1401,37 +1154,22 @@ export const penUp = (
   }
 }
 
-/** The gestures that edit shapes the board holds: while one stands, its
- *  preview IS those shapes, under their own ids, at the live geometry
- *  (BD-06) — drawn solid, with their lines following. Every other preview
- *  is a shape still to be made, drawn dashed. */
 export const isLiveEdit = (gesture: Gesture): gesture is Extract<Gesture, { kind: "move" | "resize" | "selection-box" | "waypoint" | "endpoint" }> =>
   gesture.kind === "move" || gesture.kind === "resize" || gesture.kind === "selection-box" || gesture.kind === "waypoint" || gesture.kind === "endpoint"
 
-/** A diagram's box always has room inside it: a drag that closes it
- *  leaves one board unit, so the decoder never refuses the drag (BD-53). */
 const roomed = (box: Box): Box => ({ ...box, w: Math.max(1, box.w), h: Math.max(1, box.h) })
 
-/** Shift on a group resize: the box stays square from the held corner. */
 const squareResizeBox = (box: Box, corner: Corner, to: BoardPoint): Box => {
   const corners = cornersOf(box)
   const opposite: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
   return squareBox(corners[opposite[corner]], to)
 }
 
-/** The shape a standing gesture's end would bind to, outlined on the
- *  sheet (BD-08): a re-pointed end's target, or a new line's. */
 export const bindTargetOf = (gesture: Gesture): string | undefined =>
   gesture.kind === "endpoint" ? gesture.target : gesture.kind === "line" ? gesture.toShape : undefined
 
-/** Pointer cancelled — Esc mid-drag: the gesture ends and its release
- *  sends nothing. */
 export const penCancel = (_gesture: Gesture): Gesture => IDLE
 
-/** The preview a gesture paints while it stands: the shape as it would be
- *  added (id "preview"), or the selection moved, the box resized, the group
- *  scaled, the route re-pointed (each under its own id). Nothing for a
- *  pick, a pan or an erase (the erase dims what it will take, by id). */
 export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
   switch (gesture.kind) {
     case "box":
@@ -1463,15 +1201,11 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
     case "waypoint": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || shape.kind !== "arrow") return []
-      /* Drawn as the hand's own already: what the drag shows is what the
-         `set` at the up will make it. */
       return [{ ...shape, points: movedWaypoints(gesture, previewHandle(gesture, world)), route: "hand" }]
     }
     case "endpoint": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isLine(shape)) return []
-      /* Still bound, or over the shape the other end holds (refused): the
-         arrow as it stands, which is what the release leaves. */
       return [gesture.detached && gesture.refused === undefined ? endRepointed(shape, gesture) : shape]
     }
     case "resize": {
@@ -1493,7 +1227,6 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
   }
 }
 
-/** The ids a standing erase will take — the canvas dims them. */
 export const erasingOf = (gesture: Gesture): ReadonlySet<string> =>
   new Set(gesture.kind === "erase" ? gesture.ids : [])
 

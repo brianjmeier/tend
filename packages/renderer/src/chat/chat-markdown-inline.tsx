@@ -1,4 +1,3 @@
-/** React rendering for inline marks and already-classified chat links. */
 
 import type { ReactNode } from "react"
 
@@ -19,10 +18,6 @@ import {
   type ResolvedChatLink,
 } from "./chat-markdown-links"
 
-/* Code, then marks, then an authored destination, then an address the prose
-   merely happens to contain. Order is the precedence: a match that starts
-   earlier wins, and at the same place the earlier alternative wins — so a
-   URL inside a code span or inside `[label](…)` is never a second anchor. */
 const INLINE_PATTERN = new RegExp(
   [
     "(`[^`\\n]*`)",
@@ -33,14 +28,8 @@ const INLINE_PATTERN = new RegExp(
   ].join("|"),
 )
 
-/* Ledger 297: a file link is not a web link. It keeps the link's voice
-   (ledger 322) and wears the mono fact voice behind a file glyph, so the
-   path reads as a path and the press reads as "this opens an editor",
-   without a new drawing. */
 const FILE_LINK_VOICE = "font-mono text-fact"
 
-/** The one anchor: an authored `[label](…)` and an address found in prose
- *  reach exactly the same doors, so neither can open what the other cannot. */
 const ChatAnchor = ({
   link,
   words,
@@ -66,10 +55,6 @@ const ChatAnchor = ({
       data-file-link=""
       className={`text-accent-text ${FILE_LINK_VOICE}`}
       onClick={(event) => {
-        /* A file link is the shell's to open, never the browser's: a
-           renderer without a native port (the phone, the harness)
-           leaves the click inert instead of navigating to the path —
-           and says where the file does open (ledger 299). */
         event.preventDefault()
         if (!openMachineFileLink(file, notice)) {
           notice?.(
@@ -99,13 +84,9 @@ export const renderMarkdownInline = (
   let last = 0
   let match: RegExpExecArray | null
   let count = 0
-  /* A local instance: inline rendering recurses for bold/italic, and a
-     shared global regex's lastIndex would be clobbered mid-loop. */
   const pattern = new RegExp(INLINE_PATTERN.source, "g")
   while ((match = pattern.exec(text)) !== null) {
     const token = match[0]
-    /* One number per match found, whether or not it becomes a node: the
-       same text always numbers the same way, which is all a key owes. */
     const key = `${keyPrefix}-i${(count += 1)}`
     if (token.startsWith("`")) {
       if (match.index > last) nodes.push(text.slice(last, match.index))
@@ -142,9 +123,6 @@ export const renderMarkdownInline = (
         />,
       )
     } else {
-      /* An address the prose merely contains. What the policy refuses stays
-         prose: the scan steps one character on rather than swallowing it, so
-         a good address behind a bad one is still found. */
       const auto = startsAutolink(text, match.index, token)
         ? resolveAutolink(token, machine)
         : null
@@ -171,9 +149,6 @@ export const renderMarkdownInline = (
   return nodes
 }
 
-/** Prose that is not Markdown at all — a person's own words — where an
- *  address is still an address. Only addresses are found here: `**stars**`
- *  a person typed stay the stars they typed. */
 export const renderProseAutolinks = (
   text: string,
   keyPrefix: string,

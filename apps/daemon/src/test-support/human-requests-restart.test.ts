@@ -1,5 +1,3 @@
-/** Recovery over fully settled RPCs and actual daemon process replacement.
- * Does not claim resumption of a provider call or multi-generation fencing. */
 import { expect, test } from "bun:test"
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -87,9 +85,6 @@ test("a pending request survives reload and separate daemon processes, then reco
     } finally { await reader.cancel() }
   }
 
-  /* The request as the station's own draw carries it: the board is where the
-     person sees it. `undefined` is no answer yet, and a station that has not
-     drawn never reads as either state. */
   const drawn = async (question: string) => {
     const draw = (await snapshot()).stations.find((station) => station.id === "human-requests")?.draw as
       { requests?: Array<{ question: string; response?: string }> } | undefined
@@ -153,8 +148,6 @@ test("a pending request survives reload and separate daemon processes, then reco
     await start()
     await expectDrawn(request.question, undefined)
     expect(await rpc("actions.human-requests.result", { requestId: request.requestId }, token)).toEqual({ status: 200, body: pending })
-    // Opt-in wall-clock run proves an unanswered record beyond Pi/CLI's 60s
-    // patience; no transport or provider invocation is held during the wait.
     if (process.env.TEND_HR_LONG_WAIT === "1") await Bun.sleep(61_000)
     expect(await rpc("actions.human-requests.reply", { requestId: request.requestId, version: 1, response: "preview", invocationId: "reply" })).toEqual({ status: 200, body: accepted })
     await stop()

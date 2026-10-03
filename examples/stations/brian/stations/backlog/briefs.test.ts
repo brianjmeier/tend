@@ -1,10 +1,3 @@
-/**
- * What a spec worker and a builder are told when they start: the verbs by
- * name, whom to ask and how, the Slack channel and its permission, the
- * landing judgment and what landing and holding is for their lane, `hold`
- * on a write, and the report as the completion boundary. No brief names a
- * person.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -89,7 +82,6 @@ describe("the build brief", () => {
     expect(brief).toContain('to: {kind: "ticket", id: "THE-4335"}')
     expect(brief).toContain("brian/the-4335")
     expect(brief).toContain("actions.workers.babysit {pr}")
-    /* The draft handoff rule (WC-05): the builder opens a draft and hands it over; PRs marks it ready. */
     expect(brief).toContain("opening the pull request as a draft: open it with `gh pr create --draft`")
     expect(brief).toContain("PRs' self-review lane reviews it and marks it ready — never `gh pr ready`, never mark it ready yourself.")
     expect(brief).toContain("you then open it as a draft, babysit it and file `done`")
@@ -118,7 +110,6 @@ describe("the build brief", () => {
 })
 
 describe("a build brief rides a delegate request, whose input is at most 16 KiB", () => {
-  /** Open the brief as Backlog's builders do: a delegate request to Workers, under the daemon's own rules and bounds. */
   const delegated = async (brief: string) => {
     const kit = requestTestKit({ stations: ["backlog", "workers"] })
     await kit.handle("backlog").open({
@@ -127,7 +118,6 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
     })
     return (kit.props("workers").requests[0]!.input as { goal: string }).goal
   }
-  /* Quotes, line breaks and wide characters weigh more as JSON than as text. */
   const LONG_BODY = Array.from({ length: 900 }, (_, index) => `Step ${index}: "keep" the ✓ deadline\n`).join("")
 
   test("a short ticket's brief carries its body whole", () => {

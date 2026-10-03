@@ -1,18 +1,3 @@
-/**
- * The discovery worker without its process boundary. The daemon runs every
- * discovery job — fingerprints, snapshots, builds — in a disposable Bun child
- * (`stations/station-discovery-worker-client.ts`), which costs a process spawn
- * and a fresh module graph per job. A test about hosting, loading or the
- * journal is not a test of that boundary, so it hands this worker in instead.
- *
- * It answers through the very entry the child runs, over the same private
- * request and response files, and settles the response the way the client
- * does: the value a consumer sees, and the refusal it raises, are the child's.
- * What it leaves out is only the boundary itself — the deadline, the kill and
- * the memory release — which `station-discovery-worker.test.ts`,
- * `station-source-build.test.ts` and every real-daemon test keep proving on a
- * real child.
- */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

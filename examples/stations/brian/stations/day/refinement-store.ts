@@ -1,4 +1,3 @@
-// refinement-store.ts — what Day asked Backlog of a refinement prep (refinement.ts), one durable file beside Day's store. A file that does not read is none asked. Imports refinement (types), lib/decode, lib/durable-file.
 
 import { isRecord } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"

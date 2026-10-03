@@ -1,8 +1,3 @@
-/**
- * Optimistic by default: a press shows the state the person asked for at
- * once, the snapshot settles it, a refusal rolls it back with a word, and a
- * second press on the same row composes over the first.
- */
 
 import "../../renderer/test-support/test-dom"
 

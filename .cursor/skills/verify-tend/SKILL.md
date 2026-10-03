@@ -60,9 +60,9 @@ removes its dependency link. No installed app or default socket is involved.
 The repository's ordinary commands are `bun run dev` (desktop Vite on :5173),
 `bun run tauri:dev` (native app) and `bun run dev:mobile` (mobile page). Do not
 use them as substitutes for this isolated launch: the desktop entry needs
-native adapters and the default socket proxy selects the daily app. The stale
-`live.html` comment in the desktop Vite config is not a runnable entry in this
-checkout; the skill supplies its own browser entry.
+native adapters and the default socket proxy selects the daily app. The desktop
+Vite config proxies `/v1`, but `live.html` is absent in this checkout; the skill
+supplies its own browser entry.
 
 ## Doctor
 

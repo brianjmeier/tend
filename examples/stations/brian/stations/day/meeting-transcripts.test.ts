@@ -1,11 +1,3 @@
-/**
- * DAY-04 on Day's side (Brian's flow, 2026-10-01): a meeting that ended is a
- * suggestion — "Check the transcript?" — never a start; on his yes Day asks
- * Workers for a reader whose brief is the shared one; a recurring meeting
- * then asks "Do you want me to do this automatically for all <meeting>?" each
- * time, and a yes is a per-meeting setting Day keeps and he can revoke; a
- * meeting set so is read when it ends, with no suggestion.
- */
 
 import { describe, expect, test } from "bun:test"
 

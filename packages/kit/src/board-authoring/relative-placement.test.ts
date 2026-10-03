@@ -28,7 +28,6 @@ test("the answer spreads into an add shape as the docs show: geometry and the re
     alignment: "center", size: { w: 120, h: 80 } })
   expect(basedOnRevision).toBe(7)
   expect(Object.keys(geometry).sort()).toEqual(["h", "w", "x", "y"])
-  /* The side it landed on is placeBeside's to say, beside the same geometry. */
   expect(placeBeside(board(), { anchor: "plan", relation: "below", gap: 30, alignment: "center", size: { w: 120, h: 80 } }))
     .toEqual({ ...geometry, side: "below", basedOnRevision })
 })
@@ -78,14 +77,11 @@ test("refuses invalid spacing, bounds, revisions and overflowing coordinates wit
   expect(() => relativePlacement(huge, input)).toThrow("finite")
 })
 
-/* ————— BD-31: beside avoids every shape on the board, ink included ————— */
 
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
 type Shape = FullBoard["shapes"][number]
 const destination = { session: "agent", board: "b" } as const
 
-/** The audit's fixture 11: the user's box, ellipse, the arrow between them
- *  and a freehand zig-zag just right of the box. */
 const sketch = (): FullBoard => ({ revision: 3, shapes: [
   { id: "u1", kind: "rect", x: 0, y: 0, w: 180, h: 70, text: "my idea" },
   { id: "u2", kind: "ellipse", x: 0, y: 160, w: 180, h: 70, text: "ship friday" },
@@ -93,8 +89,6 @@ const sketch = (): FullBoard => ({ revision: 3, shapes: [
   { id: "scribble", kind: "path", points: [{ x: 210, y: 60 }, { x: 230, y: 40 }, { x: 260, y: 80 }, { x: 290, y: 30 }, { x: 320, y: 70 }] },
 ] })
 
-/** `boardFlowchart` with an anchor, as `board-actions.ts` resolves it: lay
- *  the diagram out alone to learn its extent, place that, then insert. */
 const flowBeside = (board: FullBoard, source: string, namespace: string, anchor: string, relation: "below" | "rightOf") => {
   const measured = mermaidFlowchart(source, { destination, board: { revision: board.revision, shapes: [] }, namespace, origin: { x: 0, y: 0 } }).extent
   const placed = placeBeside(board, { anchor, relation, gap: 60, alignment: "start", size: { w: measured.w, h: measured.h } })
@@ -106,7 +100,6 @@ const flowBeside = (board: FullBoard, source: string, namespace: string, anchor:
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
-/** Every existing shape's bounds, arrows by their painted route. */
 const footprints = (board: FullBoard) => board.shapes.map(shape => ({
   id: shape.id,
   bounds: boardDrawingBounds(shape.kind === "arrow" || shape.kind === "line" ? board.shapes : [shape])!,
@@ -126,10 +119,6 @@ test("fixture 11: a diagram placed right of the user's box clears the scribble, 
   r -->|yes| f[flag it]
   f --> s`, "risk", "u1", "rightOf")
   for (const { id, bounds } of footprints(start)) expect({ id, overlaps: overlaps(risk.plan.extent, bounds) }).toEqual({ id, overlaps: false })
-  /* It stays right of the box and top-aligned with it, as asked, past the
-     zig-zag's right end (320, and half its stroke) by the gap, on a whole
-     unit. Sliding down past the zig-zag's foot is as near, but would sit
-     level with the ellipse instead and read as beside that. */
   expect(risk.placed).toMatchObject({ side: "rightOf", x: Math.ceil(320 + 0.625 + 60), y: 0 })
   const ink = boardDrawingBounds([start.shapes[3]!])!
   expect(risk.plan.extent.x).toBeGreaterThanOrEqual(ink.x + ink.w + 60)
@@ -137,7 +126,6 @@ test("fixture 11: a diagram placed right of the user's box clears the scribble, 
   q{who reviews?} -->|agent| a[critic worker]
   q -->|human| h[Brian]`, "who", "u2", "below")
   for (const { id, bounds } of footprints(risk.board)) expect({ id, overlaps: overlaps(who.plan.extent, bounds) }).toEqual({ id, overlaps: false })
-  /* Straight below the ellipse, exactly the gap asked for. */
   expect(who.placed).toMatchObject({ side: "below", x: 0, y: 160 + 70 + 60 })
 })
 
@@ -149,7 +137,6 @@ test("free text and file cards are in the way like boxes are, and the answer is 
   ] }
   const before = structuredClone(board)
   const right = placeBeside(board, { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 120, h: 80 } })
-  /* The note sits right of the plan: the box moves up past it, the nearest clear place. */
   const note = boardDrawingBounds([board.shapes[1]!])!
   expect(right).toMatchObject({ side: "rightOf", x: 300 + 20, y: note.y - 20 - 80 })
   const below = placeBeside(board, { anchor: "plan", relation: "below", gap: 20, alignment: "start", size: { w: 120, h: 80 } })
@@ -164,11 +151,9 @@ test("an arrow's painted route is in the way like a shape is", () => {
     { id: "far", kind: "rect", x: 600, y: 0, w: 100, h: 100 },
     { id: "wire", kind: "arrow", from: "plan", to: "far" },
   ] }
-  /* The arrow runs along y = 50 right of the plan: a box beside it would sit on it. */
   const right = placeBeside(board, { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 60 } })
   expect(right).toMatchObject({ side: "rightOf", x: 120, y: 50 - 20 - 60 })
   expect(overlaps(right, { x: 100, y: 49, w: 500, h: 2 })).toBe(false)
-  /* Below the plan the arrow is nowhere near. */
   expect(placeBeside(board, { anchor: "plan", relation: "below", gap: 20, alignment: "start", size: { w: 80, h: 60 } }))
     .toMatchObject({ side: "below", x: 0, y: 120 })
 })
@@ -178,11 +163,8 @@ test("with the side asked for walled off, the nearest clear side wins, and says 
     { id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 100 },
     { id: "wall", kind: "rect", x: 110, y: -1000, w: 2000, h: 2000 },
   ] }
-  /* Past the wall is 2,120 px from where it was asked for; above the plan is
-     144, below it 170 and left of it 220. */
   const placed = placeBeside(board, { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 60 } })
   expect(placed).toEqual({ x: 0, y: -80, w: 80, h: 60, side: "above", basedOnRevision: 1 })
-  /* With the top taken too, the next nearest is below. */
   const roofed: FullBoard = { ...board, shapes: [...board.shapes, { id: "roof", kind: "rect", x: -1000, y: -500, w: 1110, h: 480 }] }
   expect(placeBeside(roofed, { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 60 } }))
     .toEqual({ x: 0, y: 120, w: 80, h: 60, side: "below", basedOnRevision: 1 })
@@ -191,15 +173,10 @@ test("with the side asked for walled off, the nearest clear side wins, and says 
 test("sliding along the anchor's side stops while it still shares the anchor's span", () => {
   const board: FullBoard = { revision: 1, shapes: [
     { id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 60 },
-    /* A long shelf right of the plan, ending just below its foot. Sliding
-       down past it is only 90 px, but the box would then sit wholly below
-       the plan's height and read as beside nothing; past its right end is
-       300 px. Straight below the plan, 144 px away, is nearer than that. */
     { id: "shelf", kind: "rect", x: 130, y: -200, w: 270, h: 270 },
   ] }
   const placed = placeBeside(board, { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 60 } })
   expect(placed).toEqual({ x: 0, y: 80, w: 80, h: 60, side: "below", basedOnRevision: 1 })
-  /* With a shorter shelf, sliding down 50 px still shares the plan's height. */
   const shorter: FullBoard = { ...board, shapes: [board.shapes[0]!, { id: "shelf", kind: "rect", x: 130, y: -200, w: 270, h: 230 }] }
   expect(placeBeside(shorter, { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 60 } }))
     .toEqual({ x: 120, y: 50, w: 80, h: 60, side: "rightOf", basedOnRevision: 1 })
@@ -211,8 +188,6 @@ test("the nearest clear place may require moving both out and along the anchor",
     { id: "shelf", kind: "rect", x: 110, y: 0, w: 100, h: 20 },
     { id: "column", kind: "rect", x: 110, y: 0, w: 20, h: 200 },
   ] }
-  /* Walking only right jumps past the shelf to x=220. Moving right and
-     down together clears both obstacles while still facing the plan. */
   expect(placeBeside(source, { anchor: "plan", relation: "rightOf", gap: 10, alignment: "start", size: { w: 80, h: 80 } }))
     .toEqual({ x: 140, y: 30, w: 80, h: 80, side: "rightOf", basedOnRevision: 1 })
 })

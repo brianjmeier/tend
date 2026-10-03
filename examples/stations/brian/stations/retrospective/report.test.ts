@@ -1,10 +1,3 @@
-/**
- * What the retrospective worker's last word decodes to, and what is refused
- * by name: a report without one of its three lists, a finding without its
- * question, subject, what, since or severity, an edit without its
- * criterion, current, proposed or cases, a fact without its tags or its
- * sentence. Three empty lists are a report: there was nothing to find.
- */
 
 import { describe, expect, test } from "bun:test"
 

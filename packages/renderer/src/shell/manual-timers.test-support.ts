@@ -2,14 +2,11 @@ import type { Timers } from "../../../protocol/src/timers"
 
 export type ManualTimers = {
   readonly timers: Timers
-  /** The stamp the last fired callback ran at. */
   readonly now: () => number
   readonly pending: () => number[]
   readonly fire: () => Promise<void>
 }
 
-/** A deterministic clock for the page client's reconnect ladder. `fire()`
- * advances to the earliest pending callback and then lets its consumer settle. */
 export const manualTimers = (
   settle: () => Promise<unknown> = async () => {},
 ): ManualTimers => {

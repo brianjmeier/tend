@@ -72,7 +72,6 @@ describe("the boot revive sweep", () => {
     await clock.advance(800)
     const result = await sweeping
     expect(result).toEqual({ attempted: ["a", "c", "d"], failed: [] })
-    /* The first start is free; every later start waits for its gap. */
     expect(revived).toEqual([{ id: "a", at: 0 }, { id: "c", at: 400 }, { id: "d", at: 800 }])
   })
 

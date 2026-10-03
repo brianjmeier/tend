@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Toolchain provisioning for disposable GitHub-hosted runners only.
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == "true" ]] || { echo "Provisioning is only for GitHub Actions runners" >&2; exit 1; }
 case "${1:-}" in

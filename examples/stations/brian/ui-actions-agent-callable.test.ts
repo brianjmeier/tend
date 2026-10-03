@@ -13,9 +13,6 @@ import { daySettingsOf } from "./stations/day/settings"
 let testIds = stationIoFixture().io.newId;
 resetIds(() => { testIds = stationIoFixture().io.newId; });
 
-/* Brian, 2026-10-01: everything a station's UI can do, an agent can do — once
-   the person grants it. */
-/** A wait that never ends: no timer Day arms fires inside these tests unless one says so. */
 const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "day"] as const
@@ -23,7 +20,6 @@ const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shel
 type Station = (typeof STATIONS)[number]
 type Reasons = Readonly<Record<string, string>>
 
-/** A name the view's source spells that is not a dispatch of that action. */
 const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	backlog: {},
 	prs: {
@@ -31,7 +27,6 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	},
 	workers: {
 		done: "a plate's work state on the page; done is a Worker's own report",
-		filesMoved: "named in the desk's notes; it is a Worker's own cue about its tree",
 	},
 	retrospective: {},
 	tunnels: {},
@@ -39,7 +34,6 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	day: {},
 }
 
-/** A UI action whose own code refuses every agent, by ruling. */
 const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	backlog: {},
 	prs: {},
@@ -62,7 +56,6 @@ const resolvedImport = (from: string, path: string): string | undefined => {
 	return [base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate) && statSync(candidate).isFile())
 }
 
-/** Every source file the station's view reaches through relative imports. */
 const viewSources = (station: Station): string[] => {
 	const seen = new Set<string>()
 	const pending = [join(import.meta.dir, "stations", station, "tend.view.tsx")]
@@ -81,14 +74,12 @@ const viewSources = (station: Station): string[] => {
 const isSpelled = (source: string, name: string): boolean =>
 	[`"${name}"`, `'${name}'`, `\`${name}\``].some((quoted) => source.includes(quoted))
 
-/** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
 const dayConfig = (): StationConfig =>
 	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { newId: testIds, newGoalId: testIds, ids: testIds, sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
 
 const configOf = async (station: Station): Promise<StationConfig> =>
 	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
 
-/** The actions the person reaches: titled ones (⌘K, the +) and every one the view spells. */
 const uiActionsOf = async (station: Station): Promise<string[]> => {
 	const actions = Object.entries((await configOf(station)).actions ?? {})
 	const sources = viewSources(station).map((file) => readFileSync(file, "utf8"))
@@ -130,7 +121,6 @@ for (const station of STATIONS) describe(station, () => {
 	})
 })
 
-/** The actions the page dispatches only from behind its Confirm dialog. */
 const CONFIRMED_ON_THE_PAGE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	prs: { close: "confirmed" },
 	workers: { delete: "confirmed" },
@@ -144,8 +134,6 @@ test("an action the page confirms first asks an agent's call for the same confir
 	expect(Object.fromEntries(declared)).toEqual(CONFIRMED_ON_THE_PAGE)
 })
 
-/* Brian, 2026-10-01: ⌘K runs a titled action that takes no input at once,
-   with nothing — so an action that deletes must ask for what it deletes. */
 test("⌘K never runs an action that deletes bare: every titled one takes input", async () => {
 	const bare = await Promise.all(STATIONS.map(async (station) => {
 		const config = await configOf(station)

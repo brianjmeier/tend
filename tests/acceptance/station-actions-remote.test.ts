@@ -1,18 +1,3 @@
-/**
- * DAY-07 across two daemons over their real Unix transport: the world's
- * reading daemon and a second sidecar process started as
- * `brian@dev.internal`. A station declared `ssh({ host })` activates on the
- * second daemon.
- *
- * - `tend.stations.actions()` on the reading daemon lists what that station
- *   offers another station's agents, read across the link and naming the host.
- * - An agent of a station on the reading daemon calls it under a grant its
- *   own station minted there (Brian, 2026-10-02): the reading daemon admits
- *   the call — grant, review, journal — and forwards it; the hosting daemon
- *   still judges access and confirmation itself.
- *
- * SSH transport remains unproven here, as in files-actions-remote.
- */
 import { afterEach, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -78,29 +63,24 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         return answer.status === 200 && answer.body.actions.length > 0 ? true : undefined
       })
 
-      /* The listing: the second daemon answers its own where it stands; the reading daemon's station reads it across the link, naming the host. */
       const listed = (action: string, extra: Record<string, unknown> = {}) =>
         ({ station: "fixer", stationTitle: "FIXER", action, operation: `actions.fixer.${action}`, description: extra.description, access: "all", delegable: false, ...extra })
       const fixer = [listed("fix", { title: "Fix", description: "Fix a thing." }), listed("fixMore", { description: "Fix more." }), listed("close", { description: "Close it.", confirm: "confirmed" })]
       expect((await peerRpc(peerSocket, "stations.actions")).body).toEqual({ actions: fixer.map((each) => ({ ...each, runsOn: "here" })) })
       expect(await expectOk(world, "actions.lister.pick")).toEqual(fixer.map((each) => ({ ...each, runsOn: { host: PEER.host } })))
 
-      /* The call: granted, it crosses and the hosting daemon runs it for that agent. */
       const session = await expectOk(world, "sessions.spawn", { stationId: "lister", displayName: "Assistant", launch: { executable: "/bin/sleep", args: ["60"] } })
       const token = await sessionToken(world, "lister", session.id)
       expect((await rpc(world, "actions.fixer.fix", {}, token)).body).toMatchObject({ error: { message: "The Tend session credential has no current grant for that procedure." } })
       await expectOk(world, "actions.lister.grant", { sessionId: session.id })
       expect(await expectOk(world, "actions.fixer.fix", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id } })
-      /* Ungranted, or unlisted, it never crosses: the reading daemon refuses. */
       expect((await rpc(world, "actions.fixer.fixMore", {}, token)).body.error.message).toBe("The Tend session credential has no current grant for that procedure.")
       expect((await rpc(world, "actions.fixer.mine", {}, token)).body.error.message).toBe("The Tend session credential cannot reach that procedure.")
 
-      /* The hosting daemon still judges access and confirmation on its own. */
       const forwarded = encodeForwardedAgent({ sessionId: session.id, stationId: "lister" })
       expect(await peerRpc(peerSocket, "actions.fixer.fix", {}, forwarded)).toEqual({ status: 200, body: { caller: { kind: "agent", sessionId: session.id } } })
       expect((await peerRpc(peerSocket, "actions.fixer.mine", {}, forwarded)).body.error.message).toBe("The Tend session credential cannot reach that procedure.")
       expect((await peerRpc(peerSocket, "actions.fixer.close", {}, forwarded)).body.error.message).toContain("asks for confirmation")
-      /* A forwarded identity reaches action routes only, well-formed; a session credential the hosting daemon never issued reaches nothing. */
       expect((await peerRpc(peerSocket, "stations.actions", {}, forwarded)).status).toBe(400)
       expect((await peerRpc(peerSocket, "actions.fixer.fix", {}, "Tend-Forwarded not-json")).status).toBe(400)
       expect((await peerRpc(peerSocket, "actions.fixer.fix", {}, `Bearer ${token}`)).status).toBe(400)

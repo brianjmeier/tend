@@ -1,4 +1,3 @@
-// action-inputs.ts — what each press and verb takes, as the wire declares it. Plain declarations: no Tend import.
 
 export const idInput = { id: { type: "string", description: "The ticket's id, as the source names it: THE-4335." } } as const
 export const proposalInput = { ...idInput, proposal: { type: "string", optional: true, description: "Which waiting proposal, by its id; the first waiting when absent." } } as const

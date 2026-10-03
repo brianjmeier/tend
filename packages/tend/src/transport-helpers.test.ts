@@ -1,9 +1,3 @@
-/**
- * The shared MCP elicitation reading (C7): every schema kind the MCP form
- * spec names becomes a Tend ask, and every answer the MCP result the
- * server's schema asks for. Codex and Claude Code relay elicitations; both
- * speak through these two functions, so each kind is pinned once, here.
- */
 
 import { describe, expect, test } from "bun:test"
 

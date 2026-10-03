@@ -5,7 +5,6 @@ import { planningClockOf } from "./time"
 
 export type DayCommandActions = {
   readonly openWorker: (worker: DrawnWorker) => void
-  /** Needs you's hop: ↗ from ⌘K lands where the row's own ↗ does. */
   readonly openHop: (hop: Hop) => void
   readonly cut: (input: { name: string; start: number; end: number; purpose?: "afk" }) => void
   readonly startAfk: (name: string) => void
@@ -22,8 +21,6 @@ const wordsMatch = (query: string, ...parts: string[]): boolean =>
 
 type TimedTask = { name: string; start: number; end: number }
 
-/** The person types their own words and a local hour. Day's zone decides the
- * instant; a DST gap is a refusal, the same rule a pointer drag uses. */
 export const timedTaskOf = (query: string, draw: DayDrawLike): TimedTask | null => {
   const match = /^(.+?)\s+at\s+(\d{1,2}):([0-5]\d)(?:\s+for\s+(\d{1,3})m)?$/i.exec(query.trim())
   if (match === null) return null
@@ -41,7 +38,6 @@ export const timedTaskOf = (query: string, draw: DayDrawLike): TimedTask | null 
   return { name, start: start.at, end }
 }
 
-/** A Needs you row in ⌘K: its words, its station and state, and its ↗. */
 const needRowOf = (actions: DayCommandActions) => (row: DrawnNeed) => ({
   id: `need:${row.id}`,
   title: row.title,
@@ -97,7 +93,6 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
     }],
   })
 
-  /** A draw from before Needs you: its rows read as they did. */
   const legacyRows = () => [
     ...needing.slice(0, 5).map((worker) => ({ id: `worker:${worker.id}`, title: worker.title, subtitle: ["needs you", worker.age].filter(Boolean).join(" · "), icon: "arrow_ur" as const, disabled: worker.sessionId === undefined, onSelect: () => actions.openWorker(worker) })),
           ...proposals.slice(0, 5).map((proposal) => ({ id: `proposal:${proposal.id}`, title: proposal.line, subtitle: proposal.kind === "ticket" ? "Ticket suggestion · needs you" : "Goal proposal · needs you", icon: "arrow_ur" as const, onSelect: () => actions.focusProposal(proposal.id) })),

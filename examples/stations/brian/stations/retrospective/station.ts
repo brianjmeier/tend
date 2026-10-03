@@ -1,7 +1,3 @@
-// station.ts — the only file that knows Tend. Declares the station: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, started by the first words from its desk and told every later one until it draws), and `report`, the worker's last word. DAY-06: Day's `retrospect` request — asked only on Brian's Take — starts one worker on a station's friction records, granted Workers' station-replacement verbs so the improvements it proposes to that station's code are staged behind Brian's Allow; `reportFriction` is its last word, and what each such run found is published for Day to place under the station's group in Needs you. Day's `stop-retrospect` — Brian's confirmed undo of that Take — stops the run's worker, revokes its grant and archives the run. The runs are kept in one durable file.
-//
-//   memory ← report · brief · view ← station
-//   settings · presentation beside
 
 import { dirname, join } from "node:path"
 
@@ -34,12 +30,10 @@ import { drawOf, retrospectsOf, type RetrospectiveDraw, type SessionGlance } fro
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
-/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
 const RETROSPECTIVE_EFFECTS: Readonly<Record<string, ActionEffect>> = {
   discard: "deletes",
 }
 
-/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const RETROSPECTIVE_TITLES: Readonly<Record<string, string>> = {
   discard: "Discard a proposed edit",
   discuss: "Discuss a finding",
@@ -49,11 +43,9 @@ export type { RetrospectiveDraw } from "./view"
 
 type RetrospectiveTend = Tend<RetrospectiveDraw, WorkerCard> & WorkerTend & ManagedCommandHost
 
-/** The seams a test stands in for: the worker's workspace and the clock. The ledgers are read as both stations wrote them under the state root. */
 export type RetrospectiveSeams = {
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   now: () => number
-  /** Where the state roots and the ledgers are read from; the station root binds `process.env`. */
   environment: Readonly<Record<string, string | undefined>>
 }
 
@@ -62,7 +54,6 @@ const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
 const grantEpochOf = (requestId: string): string => `retrospect-${requestId}`
 const isAllowed = (ask: Ask): boolean => ask.answer !== null && ask.answer.confirmed === true
 
-/** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
 
 export const createRetrospectiveStation = (profile: WorkflowProfile, settings: Settings, seams: RetrospectiveSeams) => {
@@ -71,12 +62,10 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
   const { now, environment } = seams
   const stamp = (): string => new Date(now()).toISOString()
   const isWorking = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
-  /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
   const glancesOf = (ctx: StationProps, spawned: readonly string[]): SessionGlance[] => [
     ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: laneWorking(session) })),
     ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
   ]
-  /** Words to a session already standing — the brief again to the run's worker, a message to a discussion: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
   const tell = (tend: RetrospectiveTend, ctx: StationProps, provided: ProvidedSession, words: string): Promise<void> =>
     continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words, [])
 
@@ -94,19 +83,16 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return next
   }
   const retrospectsFile = join(dirname(settings.statePath), RETROSPECTS_FILE)
-  /** The page drawn, and what the friction runs stand at published beside it for the station that asked. */
   const draw = async (tend: Tend<RetrospectiveDraw, WorkerCard>, standing: State, ctx: StationProps, spawned: readonly string[] = []) => {
     const glances = glancesOf(ctx, spawned)
     await tend.draw(drawOf(standing, glances, windowOf(now())))
     await publishRetrospects(retrospectsFile, retrospectsOf(standing, glances, now()))
   }
-  /** A press is answered after the draw that already shows what it spawned. */
   const answered = async <T extends { spawned: readonly string[] }>(tend: Tend<RetrospectiveDraw, WorkerCard>, ctx: StationProps, { spawned, ...result }: T): Promise<Omit<T, "spawned">> => {
     await draw(tend, await load(), ctx, spawned)
     return result
   }
 
-  /** One session in an isolated clone of the workspace repository, briefed and named the moment it starts — no reconcile ever runs here to name it later, so the spawn-time `worker:<slot>` would stand for the session's life. */
   const delegateBriefed = async (tend: RetrospectiveTend, ctx: StationProps, role: "background" | "frontline", goal: string, displayName: string) => {
     const worker = await delegation.delegate(tend, ctx, {
       role,
@@ -118,14 +104,11 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return { id: worker.sessionId }
   }
 
-  /** The run's worker: background, named for its window. */
   const spawn = (tend: RetrospectiveTend, ctx: StationProps, brief: string, window: Window) => delegateBriefed(tend, ctx, "background", brief, `Retrospective · ${dayWordOf(window.to)}`)
 
-  /** A person's session on one finding: frontline, at the top of the Workers tree, briefed with the finding, the run's whole report and the person's first words. */
   const spawnDiscussion = (tend: RetrospectiveTend, ctx: StationProps, run: Run, finding: Finding, words: string) =>
     delegateBriefed(tend, ctx, "frontline", discussionBrief(finding, run, settings, words), `Discuss · Q${finding.question} · ${finding.subject}`)
 
-  /** One session per finding, started by the person's first words: the one remembered for it when it stands or comes back from the archive is told the words — a new one otherwise, briefed with them and remembered on the run. */
   const discuss = async (tend: RetrospectiveTend, ctx: StationProps, id: string, words: string) => {
     const message = words.trim()
     if (message === "") throw new Error("Say something: the first message starts the discussion.")
@@ -142,7 +125,6 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
   }
 
-  /** One press: the window's records, the brief, one worker — the one already on the run when it has not reported, told again; a new one otherwise. */
   const run = async (tend: RetrospectiveTend, ctx: StationProps) => {
     const standing = await load()
     const window = windowOf(now())
@@ -161,10 +143,8 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
   }
 
   const workersId = profile.state.stationId("workers")
-  /** Workers' station-replacement verbs: a friction run's worker drafts the station's source and stages a change behind the person's Allow (ADR 2026-09-16). */
   const replacementOperations = replacementOperationsOf(workersId)
 
-  /** DAY-06: a station's request on its friction — the run it already started for that request, or one worker on those records, granted the replacement verbs, the run filed above the others. */
   const retrospect = async (tend: RetrospectiveTend, ctx: StationProps, requestId: string, asked: Retrospect): Promise<string> => {
     const standing = await load()
     const started = runOfRequest(standing, requestId)
@@ -178,7 +158,6 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return id
   }
 
-  /** Brian's ruling 2026-10-01: the changes a stopped run's worker staged and that still wait on his Allow are withdrawn as his own refusal, through the asks record Workers' answer settles; one he already allowed stays. */
   const withdrawStaged = async (tend: RetrospectiveTend, session: string): Promise<{ withdrawn: string[]; allowed: string[] }> => {
     const asks = asksRecord({ path: asksPath(environment), now: stamp })
     const staged = asks.asksOn(session).filter(isReplacementAsk)
@@ -187,7 +166,6 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return { withdrawn: waiting.map((ask) => ask.id), allowed: staged.filter(isAllowed).map((ask) => ask.id) }
   }
 
-  /** Brian's undo of the Take that asked a run (2026-10-01): its staged changes withdrawn, its worker stopped and its grant revoked, the run archived — the same run again for a run already archived. */
   const stop = async (tend: RetrospectiveTend, requestId: string): Promise<StoppedRun> => {
     const standing = await load()
     const target = runOfRequest(standing, requestId)
@@ -200,7 +178,6 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return { run: target.id, ...staged }
   }
 
-  /** Each retrospect request waiting here is run and answered with its run, each stop-retrospect stops one, or either is refused saying why — only Day asks, on Brian's Take and his undo of it; any other kind is refused. Answers the sessions it spawned, which this pass's props cannot know yet. */
   const hearRequests = async (tend: RetrospectiveTend, ctx: StationProps): Promise<string[]> => {
     const pass: RequestPass = { tend, ctx }
     const dayId = profile.state.stationId("day")

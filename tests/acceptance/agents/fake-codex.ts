@@ -1,56 +1,3 @@
-/**
- * A deterministic Codex: speaks `codex app-server` — JSON-RPC over stdio,
- * one object per line, no `"jsonrpc"` field — exactly far enough for
- * Tend's conversation machinery to be proven against the third program
- * without a model or a network, and keeps the rollout file the real one
- * keeps (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread
- * id>.jsonl`, lines of `{timestamp, type, payload}`), so resting reads and
- * revives can prove resume. Every shape here is one the protocol's sources
- * state (`codex-rs/app-server-protocol`, `codex-rs/history`) — NOT one a
- * recorded binary printed; `packages/tend/src/codex-transport.fixtures.ts`
- * says the same.
- *
- * Argv (mirrors codex's): `app-server` is expected and further arguments
- * are ignored; `--old` plays a build that refuses `initialize`, and
- * `--threadless` one that answers the handshake, `config/read` and
- * `model/list` but lacks `thread/start` and `thread/resume`.
- * `--without-skills` plays a build lacking `skills/extraRoots/set`.
- * `CODEX_HOME` is required, as the transport sets it. `config/read` answers
- * the `developer_instructions = "…"` line of `$CODEX_HOME/config.toml` (a
- * JSON-quoted string), and a thread started or resumed with
- * `developerInstructions` wears them in place of that value, as the real
- * one does.
- *
- * Scripted prompts (each cue is read from the message's last line, so
- * history a message carries ahead of the person's words scripts nothing;
- * an answer that echoes echoes the whole message):
- *   - "ask me now"   → a command behind `item/commandExecution/requestApproval`
- *                      (accept, acceptForSession, decline, cancel); settles
- *                      saying which decision it heard.
- *   - "change it"    → a file change behind `item/fileChange/requestApproval`.
- *   - "choose"       → `item/tool/requestUserInput` with one question and
- *                      two options, the person's own words allowed; settles
- *                      quoting the answer.
- *   - "write"        → two questions without options; settles quoting the
- *                      first answer.
- *   - "whisper"      → one secret question; settles quoting the answer.
- *   - "permit me"    → `item/permissions/requestApproval` for reading
- *                      /etc/hosts; settles saying what was granted, for
- *                      which scope.
- *   - "elicit"       → an MCP server's `mcpServer/elicitation/request`, a
- *                      form of a required title and a yes/no; settles
- *                      naming the action and each field it was given.
- *   - "call a tool"  → `item/tool/call`, which Tend does not serve; settles
- *                      saying how it was answered.
- *   - "instructions" → settles quoting the developer instructions the thread
- *                      wears ("Your developer instructions: …").
- *   - "sleep"        → the turn never settles (interrupt ends it).
- *   - "quit"         → exits 3.
- *   - anything else  → a reasoning item, then "You said: <message>"
- *                      streamed as agent message deltas.
- * `turn/steer` while a turn runs is heard as the program's next turn
- * ("You said: <words>"); `thread/compact/start` runs a compaction turn.
- */
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
@@ -77,7 +24,6 @@ const MODELS = [
   { id: "gpt-5.3-codex-spark", model: "gpt-5.3-codex-spark", displayName: "gpt-5.3-codex-spark", description: "Fast, for quick edits.", hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "low", description: "Fast" }, { reasoningEffort: "medium", description: "Balanced" }], defaultReasoningEffort: "low", inputModalities: ["text"], supportsPersonality: false, isDefault: false },
 ]
 
-/* ————— output ————— */
 
 const emit = (payload: Json): void => {
   process.stdout.write(`${JSON.stringify(payload)}\n`)
@@ -86,7 +32,6 @@ const notify = (method: string, params: Json): void => emit({ method, params })
 const answer = (id: unknown, result: Json): void => emit({ id, result })
 const refuse = (id: unknown, message: string, code = -32600): void => emit({ id, error: { code, message } })
 
-/* ————— the thread and its rollout ————— */
 
 let counter = 0
 const next = (prefix: string): string => {
@@ -100,8 +45,6 @@ type Thread = { id: string; path: string; createdAt: number; turns: Turn[]; mode
 let thread: Thread | null = null
 let initialized = false
 
-/** The configured `developer_instructions`: the one JSON-quoted line of
- *  `$CODEX_HOME/config.toml` that names it, if any. */
 const configuredInstructions = (): string | undefined => {
   const file = join(codexHome, "config.toml")
   if (!existsSync(file)) return undefined
@@ -109,8 +52,6 @@ const configuredInstructions = (): string | undefined => {
   return line === undefined ? undefined : JSON.parse(line.slice("developer_instructions = ".length)) as string
 }
 
-/** A thread's developer instructions: the request's override replaces the
- *  configured value outright (`developer_instructions.or(cfg…)`). */
 const instructionsOf = (input: Json): string =>
   typeof input.developerInstructions === "string" ? input.developerInstructions : configuredInstructions() ?? ""
 
@@ -139,7 +80,6 @@ const findRollout = (root: string, threadId: string): string | undefined => {
   return undefined
 }
 
-/** The turns a rollout holds, as `thread/read` would hand them back. */
 const turnsOfRollout = (path: string): Turn[] => {
   const turns: Turn[] = []
   const calls = new Map<string, Item>()
@@ -211,7 +151,6 @@ const threadAnswer = (): Json => ({
   multiAgentMode: "disabled",
 })
 
-/* ————— turns ————— */
 
 type Pending = { id: number; kind: "command" | "fileChange" | "questions" | "permissions" | "elicitation" | "toolCall"; itemId: string; questions?: { id: string; options?: string[] }[] }
 let running: { turn: Turn; pending: Pending | null; streaming: string | null } | null = null
@@ -238,7 +177,6 @@ const think = (): void => {
   record("response_item", { type: "reasoning", summary: [{ type: "summary_text", text: "Considering." }], content: null, encrypted_content: null })
 }
 
-/** One agent message, streamed then spoken whole. */
 const say = (text: string): void => {
   const item: Item = { type: "agentMessage", id: next("item"), text: "" }
   notify("item/started", { item, threadId: thread!.id, turnId: running!.turn.id, startedAtMs: Date.now() })
@@ -349,11 +287,7 @@ const compact = (): void => {
   complete("completed")
 }
 
-/** One turn: started, then acknowledged to whoever asked for it (the
- *  `turn/start` answer names the turn), then played out. */
 const playTurn = (text: string, facts: Json, acknowledge?: (turn: Turn) => void): void => {
-  /* Cues are read from the message's last line: history a message carries
-     ahead of the person's words scripts nothing. The echo is the whole message. */
   const cue = text.split("\n").at(-1) ?? ""
   startTurn(text, facts)
   acknowledge?.(running!.turn)
@@ -404,7 +338,6 @@ const interrupt = (): void => {
   complete("interrupted")
 }
 
-/** The reply to a server request: what the person decided. */
 const replied = (id: unknown, result: Json | undefined, error: Json | undefined): void => {
   if (running === null || running.pending === null || running.pending.id !== id) return
   const pending = running.pending
@@ -446,7 +379,6 @@ const replied = (id: unknown, result: Json | undefined, error: Json | undefined)
   settle(decision === "accept" ? "You accepted it." : decision === "acceptForSession" ? "You accepted it for the session." : "You declined it.")
 }
 
-/* ————— input ————— */
 
 const handle = (frame: Json): void => {
   const { id, method, params } = frame as { id?: unknown; method?: unknown; params?: Json }
@@ -471,16 +403,11 @@ const handle = (frame: Json): void => {
     case "model/list":
       return answer(id, { data: MODELS, nextCursor: null })
     case "config/read": {
-      /* Only an absolute cwd, or a relative one resolved against the
-         server's own directory, as the real server resolves it. */
       if (input.cwd !== undefined && typeof input.cwd !== "string") return refuse(id, "Invalid request: cwd")
       const configured = configuredInstructions()
       return answer(id, { config: { developer_instructions: configured ?? null }, origins: {} })
     }
     case "thread/start": {
-      /* Unique across processes, as the real program's are: two fakes
-         sharing one CODEX_HOME (a conversation and its fork) must never
-         mint the same thread, or a resume finds the other's rollout. */
       const threadId = `thr_${crypto.randomUUID().replaceAll("-", "")}`
       thread = { id: threadId, path: rolloutPathFor(threadId), createdAt: Math.floor(Date.now() / 1000), turns: [], model: String(input.model ?? MODELS[0]!.id), effort: "medium", approvalPolicy: String(input.approvalPolicy ?? "on-request"), sandbox: String(input.sandbox ?? "workspace-write"), developerInstructions: instructionsOf(input) }
       record("session_meta", { id: threadId, timestamp: new Date().toISOString(), cwd, originator: "fake", cli_version: "0.0.0-fake", source: "vscode" })
@@ -537,7 +464,7 @@ process.stdin.on("data", (chunk: string) => {
     const line = buffered.slice(0, newline)
     buffered = buffered.slice(newline + 1)
     if (line.trim() !== "") {
-      try { handle(JSON.parse(line) as Json) } catch { /* not a frame */ }
+      try { handle(JSON.parse(line) as Json) } catch {  }
     }
     newline = buffered.indexOf("\n")
   }

@@ -1,9 +1,3 @@
-/**
- * A station file's one call (§6): `export default defineStation({...})`.
- * Every key it takes is documented here, once; `station-admission.ts` holds
- * the refusals. A section may be absent — absence means the station has
- * none, never a silent default.
- */
 
 import type { IconName } from "../../protocol/src/wire-vocabulary"
 import type { ActionInputSchema } from "./action-schema"
@@ -67,9 +61,6 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  `relations` answers the tags an agent's send carries, from the sender's
    *  and recipient's session ids and the station's props. */
   mail?: StationMailSection
-  /* view — a file, not a key: `tend.view.tsx` beside this entry exports the
-     region's React, and may export `present(ctx)` (§8). Absent = the
-     default view. */
 }
 
 export type LoopSection<Region, Card> = {

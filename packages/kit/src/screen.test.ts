@@ -18,7 +18,6 @@ describe("the screen's width rules (h7, ledger 178)", () => {
     expect(companionOf({ width: PHONE_MAX_WIDTH_PX, height: 400 })).toBe("phone")
     expect(companionOf({ width: 820, height: 1180 })).toBe("tablet-portrait")
     expect(companionOf({ width: 1180, height: 820 })).toBe("tablet")
-    /* Square: landscape's palette. */
     expect(companionOf({ width: 900, height: 900 })).toBe("tablet")
   })
 

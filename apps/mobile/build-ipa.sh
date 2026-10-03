@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Builds the iOS half of one paired Tend mobile release: a development-signed
-# arm64 IPA for the configured Apple team. Public invocations redirect to
-# build-mobile.sh so an IPA is never published without the matching APK.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${TEND_MOBILE_PAIRED_BUILD:-}" != "1" ]]; then
@@ -10,9 +7,7 @@ if [[ "${TEND_MOBILE_PAIRED_BUILD:-}" != "1" ]]; then
 fi
 [[ -n "${TEND_MOBILE_OUTPUT:-}" ]] \
   || { echo "build-ipa.sh is an internal half of build-mobile.sh" >&2; exit 2; }
-# shellcheck source=env.sh
 source "$here/env.sh"
-# shellcheck source=gen-patch.sh
 source "$here/gen-patch.sh"
 native="$(cd "$here/../../native/tend-shell" && pwd)"
 tauri="$here/../../node_modules/.bin/tauri"
@@ -29,8 +24,6 @@ fi
 gen_patch_apple "$apple" "$native"
 gen_patch_icons "$native" "$tauri"
 
-# Xcode's archive/export pipeline requires fresh destinations. Keep previous
-# generated products beside the new ones for diagnosis; gen/apple is derived.
 previous="$(date +%s)"
 [[ ! -f "$apple/build/arm64/Tend.ipa" ]] \
   || mv "$apple/build/arm64/Tend.ipa" "$apple/build/arm64/Tend-previous-$previous.ipa"

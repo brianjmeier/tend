@@ -1,9 +1,3 @@
-/**
- * Settings → Phone under a fake gateway port: the section is a redraw of
- * whatever status the daemon last answered, and each press speaks exactly
- * one procedure. The link line and the QR follow the home link's state —
- * nothing is configured here.
- */
 
 import "../../test-support/test-dom"
 
@@ -50,7 +44,6 @@ const on: TendGatewayStatus = {
   ],
 }
 
-/** On, but the link has not come up: a code without a QR. */
 const connecting: TendGatewayStatus = {
   ...on,
   away: { state: "connecting", url: null, relay: "wss://tend-relay.fly.dev/hosts" },
@@ -210,7 +203,6 @@ describe("Settings → Phone", () => {
     fireEvent.blur(field)
     await waitFor(() => expect(gateway.spoken).toEqual(["status", "relay:wss://mine.example/hosts"]))
     await waitFor(() => expect(view.getByText("yours")).toBeDefined())
-    /* Leaving it as it is speaks nothing. */
     fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(gateway.spoken).toHaveLength(2)
@@ -230,13 +222,11 @@ describe("Settings → Phone", () => {
     expect(line.textContent).toContain("connected")
     expect(line.textContent).toContain("relay build 0.0.1-alpha.31")
     expect(line.textContent).toContain("doors hosts, pipe, machine")
-    /* The address field expresses configuration: its label, and no connected facts. */
     const address = view.container.querySelector("[data-relay-facts]")!
     expect(address.textContent).toBe("app's own")
     expect(address.textContent).not.toContain("relay build")
     view.unmount()
 
-    /* An older relay that said neither: the state word stands alone. */
     const quiet = render(<PhoneSettings gateway={fakeGateway(on)} />)
     await quiet.findByRole("textbox", { name: "Relay" })
     const plain = quiet.container.querySelector("[data-link-state]")!
@@ -246,9 +236,7 @@ describe("Settings → Phone", () => {
     expect(quiet.container.querySelector("[data-relay-facts]")?.textContent).toBe("app's own")
     quiet.unmount()
 
-    /* Down: what it said last time is not what it is now. */
     expect(relayFactsSentence({ state: "failed", url: null, relay: "wss://x", relayBuild: "0.0.1-alpha.31" })).toBeNull()
-    /* A list naming no door is not a list: the daemon is inside one as it reads it. */
     expect(relayFactsSentence({ state: "connected", url: "https://x/h/a", relay: "wss://x", relayDoors: [] })).toBeNull()
     expect(relayFactsSentence({ state: "connected", url: "https://x/h/a", relay: "wss://x", relayBuild: "0.0.1-alpha.31+1a2b3c4", relayDoors: [] })).toBe("relay build 0.0.1-alpha.31+1a2b3c4")
   })
@@ -276,7 +264,6 @@ describe("Settings → Phone", () => {
     expect(down.container.textContent).not.toContain("relay build")
     down.unmount()
 
-    /* Off: a connected relay's metadata is not metadata for "off". */
     const disabled = render(
       <LinkLine
         link={{ ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe"] }}
@@ -309,7 +296,6 @@ describe("Settings → Phone", () => {
     const gateway = fakeGateway(on)
     const view = render(<PhoneSettings gateway={gateway} />)
     fireEvent.click(await view.findByRole("button", { name: "Revoke Android phone" }))
-    /* h8: revoking a device confirms first. */
     fireEvent.click(await view.findByRole("button", { name: "Revoke" }))
     await waitFor(() => expect(gateway.spoken).toEqual(["status", "revoke:dev-1"]))
     await waitFor(() =>
@@ -365,7 +351,6 @@ test("a paired native device can scan another connection without revoking its pa
 })
 
 describe("Settings → Phone, the Connections block (TDA-19)", () => {
-  /** The sentence the section is described by: the one under the switch. */
   const sentence = (view: ReturnType<typeof render>): string => {
     const section = view.container.querySelector("section[aria-label=\"Connections\"]")!
     return document.getElementById(section.getAttribute("aria-describedby")!)?.textContent ?? ""
@@ -484,9 +469,6 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
   })
 
   test("a listener on the loopback address alone reads as running, never as reachable on the local network", async () => {
-    /* The daemon binds its preferred address or 127.0.0.1 and reports
-       `listening` either way; the sentence must not read a listener as a
-       reachable Mac. */
     const loopback = render(
       <PhoneSettings
         gateway={fakeGateway({ ...on, address: "127.0.0.1", url: "http://127.0.0.1:7420", addresses: [] })}
@@ -574,8 +556,6 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     const newCode = (await view.findByRole("button", { name: "New code" })) as HTMLButtonElement
     fireEvent.click(newCode)
     await waitFor(() => expect(newCode.disabled).toBe(true))
-    /* Busy "other" holds only the presses; the switch wears its loader for
-       its own flip alone, so it stays free here. */
     expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBeNull()
     expect(view.queryByRole("alert")).toBeNull()
 

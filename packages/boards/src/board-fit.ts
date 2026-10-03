@@ -1,13 +1,3 @@
-/**
- * What a board's Fit shows, as a pure function of its shapes: the drawing's
- * extent and the camera that frames it on a sheet of a given size.
- *
- * The rule is the canvas's own (`fitCamera` in the renderer's BoardCanvas):
- * every shape's footprint, arrows by their painted route between clipped ends
- * and their placed labels, a 40 px margin, never magnified past 1:1 and never
- * zoomed out past a tenth. A case in `BoardCanvas.test.tsx` pins the two to
- * the same camera, so the drawing scorecard reads the size a person reads.
- */
 import { boardArrowRoute, routeMidpoint, type BoardShape } from "./board-geometry"
 import { boardArrowLabel, boardShapeBounds } from "./board-layout"
 
@@ -15,17 +5,12 @@ export type BoardCamera = { readonly x: number; readonly y: number; readonly sca
 export type BoardExtent = { x: number; y: number; w: number; h: number }
 export type BoardSheet = { width: number; height: number }
 
-/** The room a fit leaves around the drawing, in screen pixels. */
 export const BOARD_FIT_MARGIN_PX = 40
-/** A fit never magnifies: a small drawing stays at 1:1. */
 export const BOARD_FIT_ZOOM_MAX = 1
-/** The canvas's smallest zoom. */
 export const BOARD_ZOOM_MIN = 0.1
 
 export { boardArrowEnds, boardArrowRoute, type BoardArrowEnds, type BoardLineShape } from "./board-geometry"
 
-/** The drawing's extent: every shape's box, lines by their painted route and
- *  label, paths by their points, text by its wrapped footprint. */
 export const boardDrawingBounds = (shapes: readonly BoardShape[]): BoardExtent | undefined => {
   const byId = new Map(shapes.map((shape) => [shape.id, shape]))
   let minX = Number.POSITIVE_INFINITY, minY = Number.POSITIVE_INFINITY
@@ -71,8 +56,6 @@ export const boardDrawingBounds = (shapes: readonly BoardShape[]): BoardExtent |
   return { x: minX, y: minY, w: Math.max(0, maxX - minX), h: Math.max(0, maxY - minY) }
 }
 
-/** The camera that shows the whole drawing on `sheet` with a margin,
- *  centred, zoom clamped to [BOARD_ZOOM_MIN, BOARD_FIT_ZOOM_MAX]. */
 export const boardFitCamera = (shapes: readonly BoardShape[], sheet: BoardSheet): BoardCamera => {
   const box = boardDrawingBounds(shapes)
   if (box === undefined) return { x: 0, y: 0, scale: 1 }

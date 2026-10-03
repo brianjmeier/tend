@@ -1,6 +1,5 @@
 import { readBoundedBody } from "./bounded-body"
 
-/** Bound encoded bytes before parsing or decompression, independently of Content-Length. */
 export const readBoundedResponseBytes = async (response: Response, limit: number, signal?: AbortSignal): Promise<Uint8Array> => {
   const answer = await readBoundedBody(response, limit, signal)
   signal?.throwIfAborted()

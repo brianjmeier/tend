@@ -1,11 +1,3 @@
-/**
- * The NDJSON stream envelope, written once for the writer and once for the
- * reader: every line is `{protocolVersion, daemonInstanceId, streamId,
- * sequence, type, …}`, the first line is `hello` with the daemon's identity,
- * the second `status`, and the sequence counts from 0 with no gaps. The
- * board stream and the conversation stream both ride it; the channel
- * client reads it. Imports only the vocabulary.
- */
 
 import { decodeDaemonIdentity, type DaemonIdentity } from "./daemon-identity"
 import { expectNonNegativeInteger, expectString, type Refuse } from "./decode"
@@ -20,8 +12,6 @@ export const STREAM_ENVELOPE_KEYS = Object.freeze([
 ] as const)
 
 export type StreamEnvelopeWriter = {
-  /** Wrap one event; the sequence is spent on the call, so wrap only what
-   *  is actually written. `hello` carries the identity itself. */
   wrap(event: Record<string, unknown>): Record<string, unknown>
   hello(): Record<string, unknown>
   status(status: string): Record<string, unknown>
@@ -55,20 +45,13 @@ export const createStreamEnvelopeWriter = (identity: {
 export type StreamEnvelopeLine = {
   readonly type: string
   readonly sequence: number
-  /** The line, with its identity proven: `hasExactKeys(record, [...STREAM_ENVELOPE_KEYS, …])` is the caller's. */
   readonly record: Record<string, unknown>
 }
 
 export type StreamEnvelopeReader = {
-  /** The next line: same daemon and stream as the first, sequence exactly
-   *  one past the last. Refuses through `refuse`. */
   next(value: unknown): StreamEnvelopeLine
-  /** The identity the first line established, once one has. */
   readonly identity: { readonly daemonInstanceId: string; readonly streamId: string } | undefined
-  /** `hello` at sequence 0: the daemon's identity, refused when malformed or
-   *  when `expectedBuildId` is given and differs. */
   hello(line: StreamEnvelopeLine, expectedBuildId?: string): DaemonIdentity
-  /** `status` at sequence 1 with exactly `{status}`. */
   status(line: StreamEnvelopeLine): string
 }
 

@@ -61,13 +61,6 @@ test("results outside their owner's page remain readable and reconcile once when
   } finally { w.close() }
 })
 
-/* ————— a board-attached prompt, from send to settlement —————
- *
- * Brian's report of 2026-09-10: a long prompt with several boards attached
- * left three rows behind — Tend's own "Content deferred" sentence standing
- * where his words belong, his words stranded below the answer, and the
- * transcript saying live output was interrupted while the agent still ran.
- * The pager and the controller reproduce it together. */
 const spoken = `I think we should list the tickets that I have in progress and go from there.\n\n[tend board]\nboard planning @1\n${"shape rect 0,0 100×100 long board station\n".repeat(250)}`
 
 const live = () => {
@@ -112,19 +105,13 @@ test("a board-attached prompt lands once, in its own words, without stopping the
     w.publish([turn, answer], 3, "running")
 
     const running = w.controller.getModel()
-    // Bug 4: the prompt's own size never costs the answer its live paint.
     expect(running.interrupted).toBe(false)
     const users = running.entries.filter(entry => entry.kind === "user")
-    // Bug 2: one row, not the confirmed copy plus the stranded original.
     expect(users).toHaveLength(1)
-    // Bug 3: the row says what Brian wrote, and Tend's notice is not in it.
     expect(users[0]!.kind === "user" && users[0]!.text.startsWith("I think we should list the tickets")).toBe(true)
     expect(JSON.stringify(running.entries)).not.toContain("Content deferred")
-    // …and in his own order, above the answer.
     expect(running.entries.findIndex(entry => entry.kind === "user"))
       .toBeLessThan(running.entries.findIndex(entry => entry.kind === "assistant"))
-    // The page carried the head and Tend said so — and the words come back
-    // whole, as his turn, from the entry's own reference.
     const omitted = users[0]!.kind === "user" ? users[0]!.omitted : null
     expect(omitted!.bytes).toBeGreaterThan(0)
     expect(await w.controller.completeEntry(w.controller.getModel().contentRefs![users[0]!.key]!)).toEqual({ complete: true })
@@ -141,10 +128,6 @@ test("a board-attached prompt lands once, in its own words, without stopping the
   } finally { w.close() }
 })
 
-/* An entry can fit the snapshot's budget while its own progress envelope does
-   not: the snapshot carries the words whole, the event carries a head and a
-   witness. Both are the same message and must be counted once (Brian's second
-   re-review). */
 const borderline = "x".repeat(8120)
 
 test("a turn carried whole by a snapshot and shaped in its event is one occurrence, event first", async () => {
@@ -156,7 +139,6 @@ test("a turn carried whole by a snapshot and shaped in its event is one occurren
     w.progress(2, turn)
     w.publish([turn], 3, "running")
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
-    // One authoritative occurrence releases one send; the other is still in hand.
     expect(rows.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(1)
     expect(rows).toHaveLength(2)
   } finally { w.close() }
@@ -191,12 +173,8 @@ test("an enriched prompt claims the send that carried the file, not the plain on
     const withImage: ConversationItem = { role: "user", parts: [{ kind: "text", text: enriched }, { kind: "image", mimeType: "image/png" }], detail: { data: "A".repeat(12000) } }
     w.publish([withImage], 2, "running")
     const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
-    /* Both say the same words, so the words cannot tell them apart: the one
-       still in hand must be the plain send, carrying no image. */
     expect(held).toHaveLength(1)
     expect(held[0]!.kind === "user" && held[0]!.imageCount).toBe(0)
-    /* …and the plain send is released by its own occurrence, arriving after
-       the attachment's: nothing is left in hand and neither was double-counted. */
     w.publish([withImage, user(words)], 3, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
@@ -215,11 +193,9 @@ test("a long plain prompt is not released by a file send that carried the same w
       attachments: [{ type: "file", machine: "local", id: "f1", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
     })
     const enriched = `${words}\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /tmp/notes.txt]`
-    // The file send's own message is observed first; the plain one is still out.
     w.publish([user(enriched)], 2, "running")
     const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
     expect(held).toHaveLength(1)
-    // The one still in hand is the plain send: it names no attached file.
     expect(held[0]!.kind === "user" ? held[0]!.attachmentNames ?? [] : ["?"]).toEqual([])
     w.publish([user(enriched), user(words)], 3, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
@@ -236,13 +212,10 @@ test("a long prompt that carried a file is released by the hand that sent it", a
       message: words,
       attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
     })
-    /* What the daemon actually sends the program: the words, then Tend's own
-       manifest (conversation-host.ts). The page carries only the head of that. */
     const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
     w.publish([user(enriched)], 2, "running")
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
     expect(rows).toHaveLength(1)
-    // Confirmed, not stranded: no local copy of the prompt is left in hand.
     expect(rows[0]!.kind === "user" && rows[0]!.local).toBe(false)
     expect(w.controller.getModel().queued).toHaveLength(0)
   } finally { w.close() }
@@ -256,8 +229,6 @@ test("two long prompts that open alike are two messages, and each releases only 
     const second = `${shared}SECOND`
     await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: first, attachments: [] })
     await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: second, attachments: [] })
-    /* The page carries only the head both share; the witness beside it is
-       what tells them apart. */
     w.publish([user(second)], 2, "running")
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
     const held = rows.filter(entry => entry.kind === "user" && entry.local === true)
@@ -277,8 +248,6 @@ test("two identical oversized sends stay two rows, and each releases its own cus
     await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
     expect(w.sent).toHaveLength(2)
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
-    /* The page carries only the head the two copies share; the fingerprint
-       witness beside each row is the sole thing that tells them apart. */
     w.publish([user(spoken)], 2, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
     w.publish([user(spoken), user(spoken)], 3, "running")

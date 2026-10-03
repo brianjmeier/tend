@@ -819,8 +819,6 @@ test("stop preserves an unexpected lifecycle failure instead of reporting a clea
     snapshots: { ...snapshots, setState: () => {
       failures += 1
       if (failures === 2) {
-        // Observe the failed owner before a native rejected Promise is reported
-        // as unhandled; stopping before the second throw would mask the defect.
         queueMicrotask(() => {
           void supervisor.stop().then(
             () => outcome.resolve(undefined),
@@ -945,8 +943,6 @@ test("a deterministic stream refusal parks automatic work until an explicit retr
   await supervisor.stop()
 })
 
-/* CS-03: the supervisor narrates the typed state, exhausts past the grace
-   window, and starts its ladder over on a re-arm. */
 test("failed opens count the attempt, name the reason, exhaust past the grace window and start over on rearm", async () => {
   const waits = controlledWait()
   let clock = 0
@@ -984,13 +980,11 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   waits.waits[0]!.release()
   await waitFor(() => waits.waits.length === 2)
   expect(snapshots.connectionState()).toEqual({ kind: "reconnect-failed", attempt: 2, reason: "skew" })
-  /* Past the grace window the failure reads as exhaustion; the ladder keeps climbing. */
   clock = 5_000
   waits.waits[1]!.release()
   await waitFor(() => waits.waits.length === 3)
   expect(snapshots.connectionState()).toEqual({ kind: "exhausted", attempts: 3 })
   expect(waits.waits.map(({ milliseconds }) => milliseconds)).toEqual([100, 200, 400])
-  /* A wake from sleep re-arms: the pause is cut, the ladder and the count start over. */
   mode = "hold"
   supervisor.rearm()
   await waitFor(() => streamAttempts === 4)
@@ -1028,17 +1022,13 @@ test("a re-arm while the stream is up leaves no marker: the next drop still paus
   await supervisor.connect()
   await waitFor(() => endStream !== undefined)
   expect(snapshots.connectionState()).toEqual({ kind: "connected" })
-  /* The lid opens while the machine is fine: nothing to cut. */
   supervisor.rearm()
   await Bun.sleep(0)
   expect(streamAttempts).toBe(1)
-  /* Hours later the stream drops: the ladder's first rung is waited out,
-     not skipped on the strength of that old wake. */
   endStream!()
   await waitFor(() => waits.waits.length === 1)
   expect(streamAttempts).toBe(1)
   expect(snapshots.connectionState()).toEqual({ kind: "reconnecting", attempt: 1, reason: "transport" })
-  /* A wake during the pause is what cuts it. */
   supervisor.rearm()
   await waitFor(() => streamAttempts === 2)
   expect(waits.waits[0]!.signal.aborted).toBe(true)

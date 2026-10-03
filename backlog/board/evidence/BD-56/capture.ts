@@ -1,4 +1,3 @@
-/** Chrome desktop and touch-tablet screenshots from the shipped BoardCanvas. */
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { extname, join, resolve } from "node:path"

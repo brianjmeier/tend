@@ -1,5 +1,4 @@
 import { concatBytes } from "./frames"
-/** Read at most `bound` request-body bytes, cancelling as soon as it grows. */
 
 export type BoundedBody =
   | { readonly kind: "read"; readonly bytes: Uint8Array }

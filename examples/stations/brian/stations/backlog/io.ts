@@ -1,4 +1,3 @@
-// io.ts — the store's Io from Tend's seams: the file, the ticket source (with a comment on an asked ticket answering the ask on every read), our own spec sessions off this station's roster and the builders off Workers' through the requests, the workers' find-or-create / send / stop / retire, the reports mailbox, the ledger. Imports asks, builders, filters, lanes (Io), memory, settings, sources/contract, lib/*. The only file beside station.ts that knows Tend.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -32,10 +31,8 @@ const STACKS_FILE = "backlog.proposals.json"
 
 export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & ManagedCommandHost
 
-/** The daemon's `tend` and `ctx` as of the last activation: the store is built once, and the Io reads the latest, never the one it was built with. */
 export type Activation = { tend: BacklogTend; ctx: StationProps }
 
-/** The open asks of the shared record; a record that cannot be read holds none. */
 export const openAsksOf = (record: AsksRecord): Ask[] => {
   try { return record.openAsks() } catch { return [] }
 }
@@ -50,14 +47,12 @@ export type IoWorld = {
   environment: Readonly<Record<string, string | undefined>>
   stationId: string
   current: () => Activation
-  /** The source for an activation's `tend`; made once per `tend`. */
   tickets: (tend: BacklogTend) => TicketSource
   filters: Filters
   asks: AsksRecord
   builders: ReturnType<typeof buildersOf>
   delegation: WorkerDelegation
   reports: Mailbox<Report>
-  /** What the read lists beside the saved filter: a refinement prep's projects (DAY-03). */
   alsoListed: () => readonly Clause[]
 }
 
@@ -74,7 +69,6 @@ export const backlogIo = (world: IoWorld): Io => {
     sources.set(tend, made)
     return made
   }
-  /** A comment on a ticket a session asked answers the ask: settled on the record and mailed to the asker, on every read. */
   const answerFromTickets = async (listed: Awaited<ReturnType<TicketSource["list"]>>) => {
     for (const { id, answer } of ticketAnswers(openAsksOf(asks), listed)) await quietly(settleAndDeliver(asks, current().tend.sessions, id, answer, stamp))
   }
@@ -117,7 +111,6 @@ export const backlogIo = (world: IoWorld): Io => {
       block: (id, blockedBy) => tickets().block(id, blockedBy),
     },
     builders: builders.builders,
-    // Our own spec sessions off this station's roster, and the builders off Workers' through the requests.
     roster: async () => {
       const { tend, ctx } = current()
       const projection = await delegation.reconcile(tend, ctx)
@@ -131,7 +124,6 @@ export const backlogIo = (world: IoWorld): Io => {
       return [...own, ...(await builders.roster())]
     },
     workers: {
-      // The worker is spawned wearing the lane's refs — the ticket, with this desk as its target — so the sidebar nests it under the row and an ask that names no `about` is about the ticket.
       findOrCreate: async (remembered, { goal, refs = [] }) => {
         const { tend, ctx } = current()
         const delegate = async () => {

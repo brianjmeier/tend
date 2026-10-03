@@ -1,15 +1,3 @@
-/**
- * New worker, at the press: the draft's desk and composer stand the moment
- * it is asked for, wearing the program, model and effort the draft will
- * start on, while the draft's clone and session are made behind it. Words
- * typed meanwhile stay; words sent meanwhile go the moment the session
- * stands; a refusal stands beside the draft with Discard as the way out.
- *
- * One draft is asked for at a time, so what is under way lives here, in
- * the view's module: the page that pressed and the desk that shows it read
- * the same record, and a desk opened again — its tab put back, ⌘K — finds
- * its words where it left them.
- */
 import { useEffect, useSyncExternalStore } from "react";
 import { Composer, Press, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps, type TendBoardSession } from "tend/kit";
 
@@ -18,22 +6,17 @@ import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf
 import { messageOf } from "./lib/errors";
 import { slotFromDisplayName } from "./lib/worker-identity";
 
-/** The desk a New worker press opens before its session stands. */
 export const NEW_WORKER_DESK = "New worker";
 
 type Dispatch = DeskProps<WorkerRegion, WorkerCard>["dispatch"];
 type Stage = DeskProps<WorkerRegion, WorkerCard>["stage"];
 type Sessions = DeskProps<WorkerRegion, WorkerCard>["sessions"];
 
-/** A draft asked for and not yet landed on its desk. */
 export type PendingDraft = {
 	readonly requestId: string;
-	/** Where the asked-for draft works. */
 	readonly workspace: DraftWorkspace;
-	/** Where the person wants it to work; a difference starts it over there once it stands. */
 	readonly chosen: DraftWorkspace;
 	readonly words: string;
-	/** Words sent before the session stood. */
 	readonly sent: string | null;
 	readonly slot: string | null;
 	readonly sessionId: string | null;
@@ -43,7 +26,6 @@ export type PendingDraft = {
 
 let pending: PendingDraft | null = null;
 const listeners = new Set<() => void>();
-/** Requests let go before their answer came: the answer's draft goes the moment it is named. */
 const discarded = new Set<string>();
 
 const publish = (next: PendingDraft | null): void => {
@@ -63,7 +45,6 @@ const change = (requestId: string, patch: Partial<PendingDraft>): void => {
 
 export const usePendingDraft = (): PendingDraft | null => useSyncExternalStore(subscribe, () => pending, () => pending);
 
-/** For tests: nothing asked for. */
 export const forgetPendingDraft = (): void => {
 	discarded.clear();
 	publish(null);
@@ -72,7 +53,6 @@ export const forgetPendingDraft = (): void => {
 const sameWorkspace = (a: DraftWorkspace, b: DraftWorkspace): boolean =>
 	a.mode === b.mode && (a.mode === "conversation" || (b.mode === "isolated" && a.repository === b.repository));
 
-/** The newest draft whose session already stands here: New worker comes back to it. */
 const standingDraftOf = (draw: WorkerRegion | null, sessions: Sessions): { readonly slot: string; readonly workspace: DraftWorkspace } | undefined => {
 	const drafts = (draw?.drafts ?? []).filter((draft) => draft.failure === undefined);
 	const standing = [...sessions].reverse().find((session) => session.unlisted === true && drafts.some((draft) => draft.slot === slotFromDisplayName(session.displayName)));
@@ -99,11 +79,6 @@ const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: st
 	);
 };
 
-/**
- * Ask for a draft, unless one is already under way: the draft that stood
- * before, if its session is here, else a new one on the station's default
- * workspace. Answers at once; the daemon's answer lands on the record.
- */
 export const beginNewWorker = ({ dispatch, draw, sessions, requestId }: {
 	readonly dispatch: Dispatch;
 	readonly draw: WorkerRegion | null;
@@ -117,21 +92,13 @@ export const beginNewWorker = ({ dispatch, draw, sessions, requestId }: {
 	ask(dispatch, "newWorker", requestId, workspace);
 };
 
-/** The session the asked-for draft stands as, once the board holds it. */
 const landedOf = (draft: PendingDraft, sessions: Sessions): Sessions[number] | undefined =>
 	sessions.find((session) => session.id === draft.sessionId) ??
 	(draft.slot === null ? undefined : sessions.find((session) => session.unlisted === true && slotFromDisplayName(session.displayName) === draft.slot));
 
-/** The draft's launch refused after its answer: the roster's word for it. */
 const failureOf = (draft: PendingDraft, draw: WorkerRegion | null): string | undefined =>
 	draft.slot === null ? undefined : draw?.drafts?.find((candidate) => candidate.slot === draft.slot)?.failure;
 
-/**
- * The asked-for draft stood: the desk becomes its session's desk, with the
- * words typed here in its composer, or sent when they were sent. A
- * workspace chosen meanwhile starts it over there first. Every other draft
- * that stood goes, as a workspace switch lets one go.
- */
 const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions, dispatch: Dispatch, stage: Stage, requestId: () => string): void => {
 	const slot = slotFromDisplayName(session.displayName) ?? draft.slot;
 	if (!sameWorkspace(draft.chosen, draft.workspace)) {
@@ -176,7 +143,6 @@ const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions
 	});
 };
 
-/** Let the draft go, landed or not, and close its desk. */
 const discard = (draft: PendingDraft, dispatch: Dispatch, stage: Stage): void => {
 	publish(null);
 	if (draft.slot !== null) letDraftGo(dispatch, draft.slot);
@@ -184,12 +150,9 @@ const discard = (draft: PendingDraft, dispatch: Dispatch, stage: Stage): void =>
 	stage.close();
 };
 
-/** A model's name as a composer wears it: the route's last part, without the program's parenthetical. */
 const modelWordOf = (model: string | undefined): string =>
 	(model ?? "").slice((model ?? "").lastIndexOf("/") + 1).replace(/\s*\([^()]*\)\s*$/, "").trim();
 
-/** What the draft will start on, as this station's sessions last started on it: its declared program,
- *  and the model and effort its newest session on that program wears. */
 export const launchFaceOf = (station: { readonly agent?: string; readonly agentLabel?: string; readonly agentIcon?: string; readonly sessions: readonly TendBoardSession[] }) => {
 	const newest = [...station.sessions]
 		.filter((session) => session.conversation !== undefined && (station.agent === undefined || session.conversation.program === station.agent))
@@ -204,7 +167,6 @@ export const launchFaceOf = (station: { readonly agent?: string; readonly agentL
 	};
 };
 
-/** The New worker desk before its session stands: the draft's choices and its composer, nothing else. */
 export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { readonly requestId?: () => string }) {
 	const { draw, sessions, dispatch, stage } = props;
 	const requestId = props.requestId ?? (() => crypto.randomUUID());

@@ -1,16 +1,6 @@
-/**
- * The device that answered an ask is the one that follows the next: a
- * secret ask arrives with an address (a sign-in page whose code is the
- * answer), and it opens once, on the renderer that answered the previous
- * ask on that session — the Allow was pressed here, so the browser opens
- * here, not on every phone and window that also shows the row. An answer
- * is good for a few minutes; following it spends it, so a retry's fresh
- * address waits for the next answer.
- */
 
 import type { ConversationAsk } from "../../protocol/src/wire-vocabulary"
 
-/** How long an answer keeps this renderer as the one that follows. */
 export const ASK_FOLLOW_WINDOW_MS = 5 * 60_000
 
 export type AskFollowThrough = {

@@ -1,10 +1,3 @@
-/**
- * The stage as a tree of panes (h2; gen_s2.py pane / shell): a split is a
- * row or column of children with 6px dividers (drag; double-click =
- * equalize); a pane is a tab strip over one body; the focused pane wears
- * the inset 1px line_strong ring. The tree is `workspace-layout.ts`; what
- * each tab is comes from the shell through `tabOf`.
- */
 
 import { useEffect, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
@@ -28,12 +21,8 @@ export type TabFacts = {
 export type PaneTreeHandlers = {
   readonly tabOf: (tabId: string) => TabFacts
   readonly renderBody: (tabId: string, path: readonly number[], active: boolean, nav: PaneNav) => ReactNode
-  /** The pane's trail (G21): ‹ › in its strip, or in the phone's bar. */
   readonly navOf: (path: readonly number[]) => PaneNav
-  /** A window of its own holds one tab that cannot close. */
   readonly closable: boolean
-  /** One pane at a time (the phone, the tablet's slide-over): no split
-   *  press; on the phone no strip at all — the bar is the header's. */
   readonly onePane?: boolean
   readonly bare?: boolean
   readonly onFocus: (path: readonly number[]) => void
@@ -53,7 +42,6 @@ export type PaneTreeHandlers = {
 const isPath = (a: readonly number[] | null, b: readonly number[]): boolean =>
   a !== null && samePath(a, b)
 
-/* Stable ids for the tab ↔ panel pairing. */
 const slug = (value: string): string =>
   value.replace(/[^A-Za-z0-9_-]/g, (char) => `_${char.charCodeAt(0).toString(16)}`)
 const idAt = (kind: string, path: readonly number[], tabId: string): string =>
@@ -73,13 +61,11 @@ function Pane({
   readonly path: readonly number[]
   readonly focused: boolean
   readonly menuOpen: boolean
-  /** The first pane in reading order (its strip carries the leading). */
   readonly first: boolean
   readonly h: PaneTreeHandlers
 }) {
   const active = tile.tabs.includes(tile.active) ? tile.active : tile.tabs[0]!
   const nav = h.navOf(path)
-  /* The strip scrolls: the active tab is always in view (ledger 52). */
   useEffect(() => {
     document.getElementById(tabElementId(path, active))?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
   }, [path, active])
@@ -104,7 +90,6 @@ function Pane({
           onSplit={h.onePane ? undefined : () => h.onSplit(path)}
           onMore={(anchor) => h.onMore(path, anchor)}
           moreOpen={menuOpen}
-          /* ←/→ walk the strip, Home/End its ends (WAI-ARIA tabs). */
           onKeyDown={(event) => {
             const at = tile.tabs.indexOf(active)
             const count = tile.tabs.length
@@ -183,9 +168,6 @@ function Divider({
     <div
       role="separator"
       aria-orientation={row ? "vertical" : "horizontal"}
-      /* Bare paper (page 1 Main draws the panes abutting): the divider's own
-         lines doubled the focused pane's ring at its edge (Brian, notes 3);
-         the ring is the only line a pane wears. */
       className={cx(
         "flex-none bg-paper",
         row ? "w-[6px] cursor-col-resize" : "h-[6px] cursor-row-resize",
@@ -198,8 +180,6 @@ function Divider({
         const bounds = event.currentTarget.parentElement?.getBoundingClientRect()
         const across = row ? bounds?.width : bounds?.height
         if (across === undefined || across <= 0) return
-        /* Each move hands over only what moved since the last one: the
-           tree already holds the earlier share. */
         let last = row ? event.clientX : event.clientY
         const pointerId = event.pointerId
         const move = (moveEvent: globalThis.PointerEvent) => {
@@ -232,7 +212,6 @@ export function PaneTree({
 }: {
   readonly tree: WorkspaceTree
   readonly focusedPath: readonly number[] | null
-  /** The pane whose ⋯ is open. */
   readonly menuPath: readonly number[] | null
   readonly handlers: PaneTreeHandlers
   readonly path?: readonly number[]

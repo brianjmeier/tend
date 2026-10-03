@@ -1,18 +1,3 @@
-/**
- * Connected as it was: the boot sweep that revives conversations hosted by
- * this daemon when it last stopped.
- *
- * `bootReconcile` stamps a dead daemon's children; a graceful stop stamps
- * those it took down. The sweep reads those facts once, after the wire
- * is open, and revives them through the same verb a person's Revive uses —
- * so the lane re-wears its model and thinking, and every owner hears it.
- *
- * It never holds boot: the caller `void`s it. A few at a time, a breath
- * between starts, so twenty workers do not stampede pi at once; a failure
- * is one line on stderr and the record rests as a failed revive already
- * does (the attempt cleared its stamp, so no boot retries it forever); a
- * daemon stopping mid-sweep ends the sweep between items.
- */
 
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { StateDocument } from "../state/state-document"
@@ -22,7 +7,6 @@ import type { OwnerClock } from "../runtime/timers"
 export const BOOT_REVIVE_CONCURRENCY = 2
 export const BOOT_REVIVE_GAP_MS = 400
 
-/** This machine's daemon-rested records, in document order. */
 export const restedByDaemonIds = (document: StateDocument, machineId: string): string[] =>
   document.stations.flatMap((station) =>
     station.sessions
@@ -47,13 +31,10 @@ export const reviveRestedByDaemon = async ({
 }: {
   readonly document: StateDocument
   readonly machineId: string
-  /** A person's Revive — session-host `revive(id)`. */
   readonly revive: (id: string) => Promise<void>
-  /** Read between items: true once the daemon is stopping. */
   readonly stopped: () => boolean
   readonly concurrency?: number
   readonly gapMs?: number
-  /** Spaces the starts: read for the next start, armed for the gap. */
   readonly clock: OwnerClock
   readonly report?: (line: string) => void
 }): Promise<{ readonly attempted: string[]; readonly failed: string[] }> => {
@@ -66,8 +47,6 @@ export const reviveRestedByDaemon = async ({
       if (stopped()) return
       const id = queue.shift()
       if (id === undefined) return
-      /* One clock for every lane: starts are at least a gap apart, whichever
-         lane takes the next item. */
       const now = clock.now()
       const wait = nextStartAt - now
       nextStartAt = Math.max(now, nextStartAt) + gapMs

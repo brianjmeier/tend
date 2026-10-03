@@ -1,4 +1,3 @@
-/** Bounded remote mutations used only by the D037 maintenance bootstrap. */
 
 import { createHash } from "node:crypto"
 

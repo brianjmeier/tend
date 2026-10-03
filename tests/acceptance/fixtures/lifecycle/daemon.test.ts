@@ -24,12 +24,10 @@ const until = async <T>(read: () => Promise<T | undefined>): Promise<T> => {
 
 const runnerPath = Bun.fileURLToPath(new URL("./scenario-runner.ts", import.meta.url))
 
-/** What scenario-runner.ts appends to events.log, read whole. */
 type ScenarioEvent = { at: number } & ({ kind: "spawn"; pid: number } | { kind: "agent"; tag: string; step: string })
 const events = async (root: string): Promise<ScenarioEvent[]> =>
   (await readFile(join(root, "events.log"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line) as ScenarioEvent)
 
-/** Install owned sibling files beside a generated station file; nothing else enters the directory. */
 const installStation = async (stationsRoot: string, id: string, files: string[], source: string) => {
   const directory = join(stationsRoot, id)
   await mkdir(directory, { recursive: true })

@@ -1,4 +1,3 @@
-// refinement.ts — a refinement prep (DAY-03, Brian's answers of 2026-10-01): the meeting it is for, the projects Brian put in it (each with only the tickets he named, or all of them), one agent per project that he specs with, and one presenting agent whose board is the meeting's material and who, once the meeting ended, reads its Fireflies transcript into proposals. Every agent of the prep only proposes: the tracker changes on Brian's Post (actions.ts `proposesOnly`). What each agent is told, what it wears, what it may call, which listing the prep adds to the read, and the prep as Day reads it. Imports briefs, conversation, published, memory and sources/contract; no Tend import — the record's file is refinement-record.ts.
 
 import { lines } from "./briefs"
 import type { Reading } from "./conversation"
@@ -10,14 +9,11 @@ import type { Proposal, Subject } from "./memory"
 import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
 
 export type PrepProject = { name: string; agent: string | null; tickets: string[] }
-/** `questions`: the open questions each ticket's agent noted, by the ticket's id; `isFollowedUp` once the presenting agent was asked to read the meeting. */
 export type Prep = { meeting: Meeting; projects: PrepProject[]; presenter: string | null; startedAt: number; isFollowedUp: boolean; questions: Record<string, string[]> }
 
-/** The ref every agent of the prep wears: `project:<name>` for a project's agent, `presenter` for the presenting one. */
 export const REFINEMENT_AGENT = "refinement-agent"
 const PROJECT = "project:"
 const PRESENTER = "presenter"
-/** How long after the meeting ends the presenting agent is asked to read it: the transcript takes a while to land. */
 export const FOLLOW_UP_AFTER_MS = 30 * 60_000
 
 type Glance = { id: string; alive?: boolean; refs?: readonly WornRef[] }
@@ -35,14 +31,12 @@ const ticketsJoined = (standing: readonly string[], asked: readonly string[] | u
   return [...new Set([...standing, ...asked])]
 }
 
-/** A project Brian added again keeps its agent; the tickets he named join the ones named before, and naming none takes the whole project. */
 const projectsJoined = (standing: readonly PrepProject[], asked: PrepareRefinement): PrepProject[] => {
   const added = asked.projects.filter((name) => !standing.some((project) => project.name === name)).map((name): PrepProject => ({ name, agent: null, tickets: asked.tickets ?? [] }))
   const kept = standing.map((project) => (asked.projects.includes(project.name) ? { ...project, tickets: ticketsJoined(project.tickets, asked.tickets) } : project))
   return [...kept, ...added]
 }
 
-/** The prep after Brian's start: the projects join the one standing for the same meeting; another meeting starts a prep of its own. */
 export const preparedWith = (standing: Prep | null, asked: PrepareRefinement, at: number): Prep => {
   if (standing === null || !isSameMeeting(standing.meeting, asked.meeting)) {
     return { meeting: asked.meeting, projects: projectsJoined([], asked), presenter: null, startedAt: at, isFollowedUp: false, questions: {} }
@@ -55,30 +49,25 @@ export const withAgent = (prep: Prep, project: string, sessionId: string): Prep 
 export const withPresenter = (prep: Prep, sessionId: string): Prep => ({ ...prep, presenter: sessionId })
 export const followedUp = (prep: Prep): Prep => ({ ...prep, isFollowedUp: true })
 
-/** The open questions an agent noted on a ticket; none clears them. */
 export const withQuestions = (prep: Prep, ticket: string, questions: readonly string[]): Prep => {
   const { [ticket]: _, ...rest } = prep.questions
   const kept = questions.map((question) => question.trim()).filter((question) => question !== "")
   return { ...prep, questions: kept.length === 0 ? rest : { ...rest, [ticket]: kept } }
 }
 
-/** The prep whose presenting agent is due to read the meeting, with that agent; none before, after it was told, or without one. */
 export const followUpDue = (prep: Prep | null, now: number): { prep: Prep; presenter: string } | null => {
   if (prep === null || prep.presenter === null || prep.isFollowedUp || now < prep.meeting.end + FOLLOW_UP_AFTER_MS) return null
   return { prep, presenter: prep.presenter }
 }
 
-/** What the prep adds to the source's read: every open ticket of its projects, whoever holds it and whatever its cycle. */
 export const prepClauses = (prep: Prep | null): Clause[] =>
   prep === null || prep.projects.length === 0 ? [] : [{ assignee: "anyone", cycle: "any", status: OPEN_STATUSES, project: prep.projects.map((project) => project.name) }]
 
 const isInProject = (project: PrepProject) => (subject: Subject): boolean =>
   !subject.ticket.isGone && subject.ticket.project === project.name && (project.tickets.length === 0 || project.tickets.includes(subject.ticket.id))
 
-/** The project an agent of the prep works, by its session; the presenting agent works every one. */
 export const projectOfAgent = (prep: Prep | null, sessionId: string): PrepProject | undefined => prep?.projects.find((project) => project.agent === sessionId)
 
-/** The subjects a project of the prep holds, in the source's order. */
 export const subjectsOf = (project: PrepProject, subjects: readonly Subject[]): Subject[] => subjects.filter(isInProject(project))
 
 const PROPOSAL_WORD_OF: { readonly [K in Proposal["kind"]]: (draft: Extract<Proposal, { kind: K }>) => ProposalWord } = {
@@ -87,18 +76,15 @@ const PROPOSAL_WORD_OF: { readonly [K in Proposal["kind"]]: (draft: Extract<Prop
   create: (draft) => (draft.tickets.some((ticket) => ticket.parent !== undefined) ? "split" : "create"),
   update: (draft) => updateWordOf(draft.patch),
 }
-/** An update names what it changes first: the project it moves to, the member it gives the ticket to, else any planning field. */
 const updateWordOf = (patch: Patch): ProposalWord => {
   if (patch.project !== undefined) return "move"
   return patch.assignee === undefined ? "update" : "assign"
 }
 export const proposalWordOf = (draft: Proposal): ProposalWord => (PROPOSAL_WORD_OF[draft.kind] as (draft: Proposal) => ProposalWord)(draft)
 
-/** Every proposal waiting on the ticket, the lane's held spec first, each in one word. */
 const proposalsOf = (subject: Subject): ProposalWord[] =>
   [...(subject.memory.draft === null ? [] : [subject.memory.draft]), ...(subject.stacked ?? [])].map(proposalWordOf)
 
-/** The team's members by id, Brian under `me` too, as an assignee is named on a ticket. */
 export type Members = readonly { id: string; name: string; isMe: boolean }[]
 const NOBODY = ""
 const assigneeNameOf = (assignee: string | null, members: Members): string => {
@@ -130,7 +116,6 @@ const summaryOf = (tickets: readonly RefinementTicket[], subjects: readonly Subj
 
 const agentOf = (sessionId: string | null, alive: ReadonlySet<string>) => (sessionId === null ? null : { sessionId, isAlive: alive.has(sessionId) })
 
-/** The prep as Backlog publishes it for Day: per project its agent, its tickets with their spec state, blockers, assignee, open questions and the proposals waiting, and the summary the meeting reads; no prep publishes none. */
 export const refinementOf = (prep: Prep | null, subjects: readonly Subject[], alive: ReadonlySet<string>, at: number, members: Members = []): Refinement => {
   if (prep === null) return { publishedAt: at, meeting: null, presenter: null, isFollowedUp: false, projects: [] }
   const projects = prep.projects.map((project): RefinementProject => {
@@ -140,7 +125,6 @@ export const refinementOf = (prep: Prep | null, subjects: readonly Subject[], al
   return { publishedAt: at, meeting: prep.meeting, presenter: agentOf(prep.presenter, alive), isFollowedUp: prep.isFollowedUp, projects }
 }
 
-/* ——— what each agent is told ——— */
 
 const ONLY_PROPOSES = "A spec you write once the person agreed it in this conversation goes straight onto the ticket. Every other write — a split, a move, a reassignment, a cycle, an estimate, a comment — waits for the person as a proposal on its ticket, posted or discarded on Backlog's desk; several can wait on one ticket at once."
 
@@ -161,7 +145,6 @@ const VERBS = (station: string) => [
   `- \`actions.${station}.noteQuestions\` with \`{id, questions}\` for the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.`,
 ]
 
-/** A project's agent: Brian specs the project with it, ticket by ticket, and its board draws the project. */
 export const projectBrief = (prep: Prep, project: PrepProject, reading: Reading, station: string) => lines([
   "You are preparing one project for a backlog refinement meeting, together with the person reading this conversation. They spec with you here, ticket by ticket; this is a conversation, not a job to finish alone.",
   meetingLine(prep.meeting),
@@ -176,7 +159,6 @@ export const projectBrief = (prep: Prep, project: PrepProject, reading: Reading,
   "Never write code or start a ticket.",
 ])
 
-/** The presenting agent: its board is the meeting's material; after the meeting it reads the transcript into proposals. */
 export const presenterBrief = (prep: Prep, station: string) => lines([
   "You help the person present at a backlog refinement meeting. Your board is the meeting's material: one frame per project, its tickets with their spec state, open questions and proposed splits or moves, laid out to walk through in the meeting.",
   meetingLine(prep.meeting),
@@ -188,7 +170,6 @@ export const presenterBrief = (prep: Prep, station: string) => lines([
   "Never write code or start a ticket.",
 ])
 
-/** What the presenting agent is told once the meeting ended: read it in Fireflies and turn what was decided into proposals. */
 export const followUpBrief = (meeting: Meeting, station: string) => lines([
   `"${meeting.title}" ended at ${new Date(meeting.end).toISOString()}. Read its transcript with your Fireflies tools — the meeting of that title starting ${new Date(meeting.start).toISOString()}; if it is not there yet, say so and end your turn.`,
   "Turn what was decided into proposals, each through Backlog's verbs, so the person takes them one by one:",
@@ -198,14 +179,12 @@ export const followUpBrief = (meeting: Meeting, station: string) => lines([
   "Draw the outcome on your board beside what you presented: decided, proposed, still open. Then tell the person here, in a few lines, what waits for them.",
 ])
 
-/** What an agent of the prep may reach: Backlog's reads, its proposing verbs, and its own session and board. Everything else is refused by the daemon. */
 export const refinementGrants = (sessionId: string, station: string, isPresenting: boolean) => [
   { operations: ["read", "search", "readPrep", "writeSpec", "split", "update", "comment", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]
 
-/** A refinement as an agent reads it: every project of the prep, or the agent's own. */
 export const readFor = (refinement: Refinement, project: PrepProject | undefined, members: Members) => ({
   meeting: refinement.meeting,
   projects: project === undefined ? refinement.projects : refinement.projects.filter((each) => each.name === project.name),

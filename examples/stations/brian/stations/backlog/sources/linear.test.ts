@@ -1,9 +1,3 @@
-/**
- * Linear as the Backlog's ticket source, over recorded and sanitized pages
- * from THE: what Linear says about a ticket → what the ticket reads; what
- * the saved filter lists; what one comment, one new ticket and one update
- * cost on the wire and carry.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -32,7 +26,6 @@ const node = (identifier: string): Node => {
 
 const OP = /^(?:query|mutation) (\w+)/
 
-/** A Linear that answers each operation from the recordings, remembers every call, and can be told to answer otherwise. */
 const linear = (answers: Partial<Record<string, (variables: Record<string, unknown>, call: number) => unknown>> = {}) => {
   const calls: Call[] = []
   let now = NOW

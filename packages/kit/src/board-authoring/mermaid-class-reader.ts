@@ -1,13 +1,9 @@
-/* A deliberately bounded classDiagram reader. A source is accepted whole or
- * refused with its unsupported construct named. The graph is plain data; the
- * board converter in mermaid-class.ts is the only place that draws it. */
 
 import { BOARD_MAX_TEXT_CHARS, type BoardLineHead } from "../../../boards/src/board-geometry"
 import type { Direction } from "./mermaid-reader"
 
 export type ClassNode = {
   id: string
-  /** The class's first box line: declared label, or name with generic. */
   title: string
   annotation?: string
   members: string[]
@@ -19,7 +15,6 @@ export type ClassRelation = {
   fromHead: BoardLineHead
   toHead: BoardLineHead
   dash?: true
-  /** Canonical text drawn on the native arrow. */
   text?: string
 }
 export type ClassGraph = { direction: Direction; nodes: ClassNode[]; edges: ClassRelation[] }
@@ -39,9 +34,6 @@ const RELATION = new RegExp(
 const HEAD: Record<string, BoardLineHead> = {
   "<|": "triangle", "|>": "triangle", "*": "filled-diamond", o: "diamond", "<": "arrow", ">": "arrow",
 }
-/** A visible Board label cannot remember arbitrary quoted multiplicity
- * boundaries. Keep the documented one-token spellings that read back from
- * the first or last label token without guessing where spaces belong. */
 export const classCardinality = /^(?:\d+|[01]\.\.(?:\d+|\*|n)|\*|many|n)$/u
 const END = /^(<\||\|>|[<*>o])?(--|\.\.)(<\||\|>|[<*>o])?$/u
 const DIRECTION: Record<string, Direction> = { TB: "TD", TD: "TD", BT: "BT", LR: "LR", RL: "RL" }
@@ -55,9 +47,6 @@ const checkFormatting = (text: string, what: string): void => {
   if (FORMATTING.test(text)) refuse(`${what} contains HTML or Markdown formatting that a native Board label would display literally.`)
 }
 
-/** The subset that remains spellable from a board box in the later read-back.
- * It takes field names, type/name pairs, `name : type`, and method signatures,
- * including generic types, visibility, and trailing classifiers. */
 export function isClassMember(line: string): boolean {
   if (line.length === 0 || line !== line.trim() || CONTROL.test(line) || /[{};"`]|:::/u.test(line)) return false
   const body = line.replace(/^[+#~\-]/u, "")
@@ -136,9 +125,6 @@ function relation(graph: Growing, statement: string): boolean {
     refuse(`cardinality "${card}" in "${statement}" cannot be read back from one native arrow label; use a documented one-token cardinality.`)
   const ends = END.exec(written!)
   if (!ends) return refuse(`relation "${written}" is not supported.`)
-  // Mermaid treats %% outside a quoted token as the rest-of-line comment.
-  // Refuse this spelling until the reader can report it in `unsaid`; drawing
-  // it inside the relation label would silently change the diagram's meaning.
   if (label?.includes("%%")) refuse(`inline comment in relation "${statement}" cannot be preserved; put %% on its own line.`)
   if (label !== undefined && label.trim().length === 0) refuse(`relation label in "${statement}" is empty.`)
   const labelText = label?.trim()
@@ -164,8 +150,6 @@ function relation(graph: Growing, statement: string): boolean {
   return true
 }
 
-/** Reads complete `classDiagram` blocks, preserving authored class and member
- * order. Any statement the native lens cannot carry refuses before drawing. */
 export function readClassDiagram(source: string): ClassRead {
   if (source.length > MAX_SOURCE) refuse(`source exceeds ${MAX_SOURCE.toLocaleString("en-US")} characters.`)
   const graphs: Growing[] = []

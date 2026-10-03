@@ -13,21 +13,17 @@ import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN } from "./lib/tunnel-requests";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 
-/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
 const TUNNELS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	open: "outside",
 	close: "outside",
 };
 
-/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const TUNNELS_TITLES: Readonly<Record<string, string>> = {
 	open: "Open a tunnel",
 	close: "Close a tunnel",
 	list: "List the tunnels",
 };
 
-/* The tunnel script only runs on this Mac: it holds the IAP ssh -L processes
- * whose local ends Brian opens in a browser. */
 const remoteHost = process.env.TEND_TUNNELS_REMOTE_HOST ?? DEFAULT_REMOTE_HOST;
 const sshConfig = (): string => {
 	try { return readFileSync(join(homedir(), ".ssh", "config"), "utf8"); } catch { return ""; }
@@ -57,7 +53,6 @@ export default defineStation<TunnelsDraw>({
 	title: "Tunnels",
 	icon: "cable",
 	machine: local({ terminal: zellij() }),
-	/* Serve the devbox mailbox, then draw what `tunnel ls` reports. */
 	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(io.commands(tend))); } },
 	actions: titled(TUNNELS_TITLES, TUNNELS_EFFECTS, {
 		open: {

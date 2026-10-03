@@ -41,22 +41,10 @@ export function applyCompletion(draft: Draft, reply: CompletionReply, index: num
   return { ...draft, version: draft.version + 1, text }
 }
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-// Retiring an owned detached process group is a different platform question
-// from the directory ABI in rooted-read.ts, and the libc proof behind
-// `isVerifiedPlatform` says nothing about it. The budget below — SIGTERM, 500ms
-// of polling, SIGKILL, 2000ms more — and the EPERM reading of a zombie-only
-// group are proven only on Darwin arm64, by the three retirement tests in this
-// directory's suite. Linux keeps a SIGKILLed group present until its reaper
-// collects the zombies, and reports no EPERM for a zombie-only group at all.
-// Measured there on 2026-09-09, five rounds: a killed group took 1749-1889ms to
-// disappear, 87-94% of the 2000ms budget, which is the host's scheduling and
-// not this code. This owner refuses to spawn on an unproven timing rule.
-// See backlog/research/2026-09-09-linux-x64-enumeration-proof.md.
 export const PROVEN_PROCESS_GROUP_PLATFORMS = [{ platform: 'darwin', arch: 'arm64' }] as const
 export const UNPROVEN_PROCESS_GROUP = 'Unsupported platform: owned process-group retirement is verified on Darwin arm64 only'
 export const isProvenProcessGroupPlatform = (platform: string = process.platform, arch: string = process.arch) =>
   PROVEN_PROCESS_GROUP_PLATFORMS.some(target => target.platform === platform && target.arch === arch)
-/** Retire an owned detached process group and join its actual exit. */
 export async function retireProcessGroup(pid: number, exited: Promise<unknown>): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid <= 1) throw new Error('Invalid owned process group')
   let permissionFailure: unknown
@@ -66,8 +54,6 @@ export async function retireProcessGroup(pid: number, exited: Promise<unknown>):
       const code = (error as NodeJS.ErrnoException).code
       if (code === 'ESRCH') return false
       if (code !== 'EPERM') throw error
-      // Darwin can retain an exited, zombie-only group. Only ESRCH proves
-      // disappearance; permission ambiguity also forbids further termination signals.
       permissionFailure ??= error
       return true
     }
@@ -80,11 +66,7 @@ export async function retireProcessGroup(pid: number, exited: Promise<unknown>):
   if (present) throw permissionFailure ?? new Error('TypeScript descendants did not exit')
   await exited
 }
-// Station-owned, deliberately limited to full-document UTF-16 TS/TSX completion.
-// One process survives multiple requests; no SDK or per-request process wrapper.
 export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: TypeScriptConfiguration) {
-  // This owner spawns a detached group it must be able to retire; the file ABI
-  // proof does not cover that, so it has its own predicate.
   if (!isProvenProcessGroupPlatform()) throw new Error(UNPROVEN_PROCESS_GROUP)
   const root = config.roots[config.root]
   if (!root || !isAbsolute(config.executable) || !isAbsolute(config.tsserverPath)) throw new Error('Configure absolute TypeScript executables and a named root')

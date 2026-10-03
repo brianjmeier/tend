@@ -53,8 +53,6 @@ const transportWith = (file: (stateDir: string) => string, select: Select): Conv
 
 const sessionFile = (stateDir: string): string => join(stateDir, "session.jsonl")
 
-/** Pages a synthetic line list by index; the cursor is the index of the
- *  last row the page carried. */
 const indexSelect: Select = (lines, page) => {
   const from = page.cursor === undefined ? 0 : Number(page.cursor) + 1
   const items = lines
@@ -64,8 +62,6 @@ const indexSelect: Select = (lines, page) => {
   return { items, ...(hasMore ? { next: String(from + items.length - 1) } : {}) }
 }
 
-/** A select driven by an explicit page list, in order; the last page
- *  repeats so a runaway read cannot loop forever. */
 const pageSelect = (pages: readonly { items: readonly SelectRow[]; next?: string }[]): Select => {
   let at = 0
   return () => {
@@ -106,12 +102,6 @@ const opsOf = (over: Partial<TranscriptFileOps> = {}): TranscriptFileOps => ({
   ...over,
 })
 
-/** A source whose teardown is held open until the test releases it: the fake
- *  `_destroy` captures its callback instead of completing, so a read that has
- *  begun destroying its streams has not finished doing so. It mirrors the
- *  daemon's `autoClose: false` read: `overflow` never ends and pushes past any
- *  small byte budget, `eof` ends after one line and waits for an explicit
- *  destroy. Nothing here sleeps; the callback is released by hand. */
 const heldSource = (mode: "overflow" | "eof"): {
   readonly stream: Readable
   readonly armed: Promise<void>
@@ -173,8 +163,6 @@ test("a carry's tail read of a source past the byte bound keeps its most recent 
   const stateDir = store()
   const content = "1\n2\n3\n4\n"
   writeFileSync(sessionFile(stateDir), content)
-  /* Room for the last two lines only: the whole-or-refuse read refuses,
-     the tail read keeps them and counts the two before. */
   await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 4 }))
     .rejects.toMatchObject({ code: "resource-limit" })
   const tail = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 4 })
@@ -525,9 +513,6 @@ test("a byte-bound refusal waits for an asynchronous destroy failure and reports
     .catch((error: unknown) => { caught = error; settled = true })
   await held.armed
   await Promise.resolve()
-  /* The byte bound is already known, but teardown has not settled: the read
-     stays open and the descriptor is not closed until the destroy callback
-     is released. */
   expect(settled).toBe(false)
   expect(closes).toBe(0)
   held.release(new Error("INJECTED_DESTROY_FAILURE"))
@@ -538,7 +523,6 @@ test("a byte-bound refusal waits for an asynchronous destroy failure and reports
   expect(failures[0]).toMatchObject({ code: "resource-limit" })
   expect(String(failures[1])).toContain("INJECTED_DESTROY_FAILURE")
   expect(closes).toBe(1)
-  /* The owned observers are gone once the terminal close has settled. */
   expect(held.stream.listenerCount("error")).toBe(0)
 })
 
@@ -626,8 +610,6 @@ test("a source read failure propagated to the counted stream is refused once, wi
   } catch (error) {
     caught = error
   }
-  /* The source error is the read's own failure, already reported through the
-     counted stream: it is not repeated as a teardown failure. */
   expect(caught).not.toBeInstanceOf(AggregateError)
   expect(caught).toMatchObject({ code: "resource-limit" })
   expect(closes).toBe(1)
@@ -673,8 +655,6 @@ describe("a read under a captured transcript grant", () => {
     const external = store()
     writeLines(join(external, "session.jsonl"), numberLines(2))
     const access = await granted(stateDir, external, 1)
-    /* The transport ignores the state directory and names the granted
-       intended path; the anchor is re-verified on every read. */
     const rows = await readRestingTranscript(
       { stateDir, transcriptAccess: access, summary: { epoch: 1 } },
       grantedTransport(indexSelect),
@@ -974,7 +954,6 @@ describe("a read under a captured transcript grant", () => {
   })
 })
 
-/* ————— the same reader under an owned live read's signal ————— */
 
 const transport = fakeAgentTransport()
 
@@ -999,9 +978,6 @@ const heldOpenSource = () => {
   return { stream, armed: armed.promise, release: (error?: Error) => release(error) }
 }
 
-/** A raw source whose terminal close waits on `release()`: `destroyed` is
- *  observable long before `closed`, so a reader that treated the two as one
- *  would settle early. */
 const deferredSource = () => {
   let release!: () => void
   const gate = new Promise<void>((resolve) => { release = resolve })

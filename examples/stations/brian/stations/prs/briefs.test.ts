@@ -1,9 +1,3 @@
-/**
- * What a fixer and a reviewer are told when they start: the PR and what is
- * wrong with it, the landing judgment and what landing and holding is for
- * their lane, the report as the completion boundary, and the person's own
- * words under their login. No brief names a person.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -20,12 +14,10 @@ type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;
 const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r" };
 const FIELDS = Object.keys(FILLED) as Field[];
-/** The fields the action refuses a report of this kind without — read off the decoder, never a list copied beside it. */
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0]); return false; }
 	catch { return true; }
 });
-/** The line of the brief that spells this kind of report. */
 const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((line) => line.startsWith(`- kind \`${kind}\``)) ?? "";
 
 describe("the fix brief", () => {
@@ -123,7 +115,6 @@ test("self-review commits before one Claude Code simplification pass and tells t
   expect(notice).toContain("Simplification: Kept the smaller parser; discarded the test churn.");
 });
 
-// Twelve reports on the daemon were refused for the shape an older skill example spells — `needsBrian` for `land`, no `why` — and the refusal's only trace was the daemon's Inbox feed, which nothing drew. The brief is the words the worker reads last; they spell the action's shape, and this test reads that shape off the action so the two cannot drift.
 describe("the brief spells the report action's exact shape", () => {
 	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);

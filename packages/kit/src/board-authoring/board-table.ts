@@ -11,19 +11,15 @@ import {
 
 export type TableCell = { text: string; color: BoardColor | null }
 
-/** The table itself, wherever it lands. */
 export type TableGrid = {
-  /** The table's id: every shape id derives from it. Collisions refuse, never overwrite. */
   namespace: string
   header: readonly string[]
   rows: readonly (readonly TableCell[])[]
-  /** Each column as wide as its widest words up to a cap, or the widths given. */
   widths: "fit" | readonly number[]
 }
 
 export type TableInput = TableGrid & {
   destination: Destination
-  /** Full current destination read; use revision 0 and [] only for a new board. */
   board: BoardReadBoard
   origin: Point
 }
@@ -34,16 +30,13 @@ const refuse = (detail: string): never => { throw new Error(`Table: ${detail}`) 
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
 
 const INSET = 2 * BOARD_BOX_TEXT_INSET_PX
-/** The narrowest and shortest cell: one short word on one line. */
 export const TABLE_CELL_MIN = { w: 64, h: 32 } as const
-/** How wide a fitted column grows before its words wrap. */
 export const TABLE_FIT_MAX_WIDTH = 240
 
 const longestLine = (text: string): number => boardTextWidth(text) + INSET
 const longestWord = (text: string): number =>
   Math.max(0, ...text.split(/\s+/u).filter(word => word.length > 0).map(boardTextWidth)) + INSET
 const isBlank = (text: string): boolean => text.trim() === ""
-/** Where each of `sizes` starts when they stand edge to edge from `from`. */
 const startsOf = (sizes: readonly number[], from: number): number[] =>
   sizes.map((_, index) => sizes.slice(0, index).reduce((at, size) => at + size, from))
 
@@ -71,9 +64,6 @@ function checkTable(input: TableGrid): void {
   }))
 }
 
-/** A column's width: fitted to its widest line up to the cap, or as given,
- *  and never narrower than its longest word, so no word is split and the
- *  daemon's re-fit leaves every cell as drawn. */
 function widthsOf(input: TableGrid): number[] {
   return input.header.map((label, column) => {
     const texts = [label, ...input.rows.map(row => row[column]!.text)]
@@ -94,8 +84,6 @@ const square = (id: string, x: number, y: number, w: number, h: number, cell: Ta
   ...(cell.color === null ? {} : { color: cell.color, fill: "wash" }),
 })
 
-/** The table laid out from (0,0): a header band of square cells, then each
- *  row's square cells, all edge to edge. */
 function layoutTable(input: TableGrid): { shapes: Cell[]; w: number; h: number } {
   const widths = widthsOf(input)
   const lefts = startsOf(widths, 0)
@@ -114,19 +102,12 @@ function layoutTable(input: TableGrid): { shapes: Cell[]; w: number; h: number }
   }
 }
 
-/** How much room a table takes, before it is placed anywhere. */
 export function tableSize(input: TableGrid): { w: number; h: number } {
   checkTable(input)
   const { w, h } = layoutTable(input)
   return { w, h }
 }
 
-/** A table as native shapes on one grid, in one group: square cells edge to
- *  edge outlined in the board's ink, a header band over the rows, every cell
- *  of a row sharing its height and every cell of a column its width; a
- *  coloured cell wears its colour as a wash behind its words and in them.
- *  Ids are `<namespace>:head:<column>` and `<namespace>:cell:<row>:<column>`,
- *  the group `<namespace>:table`, so the same input draws the same table. */
 export function boardTable(input: TableInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point
 } {

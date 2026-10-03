@@ -1,5 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 04 switching a live conversation between programs, and the transcript's switch note. TARGET names the menu row. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   const target = process.env.TARGET

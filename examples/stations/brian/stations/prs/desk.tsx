@@ -1,4 +1,3 @@
-// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯, over the desk's resizable row (`regions.tsx`) — the PR conversation's board under its live strip, beside what the PR needs now: where a call waits on Brian — the worker's question, a held review or fix — the call (`held.tsx`); else title · author · the worker's landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · a kept review — and the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, intents, held, regions, strip, PrFilters.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
@@ -18,10 +17,8 @@ import { copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItem
 
 type Stage = RegionProps["stage"];
 
-/* With the switch drawn on the Land gate, the `auto merge on / off` fact is the switch's own state and goes. */
 const AUTO_MERGE_WORD = /^auto merge (on|off)$/;
 
-/** The gates: CI / Review / Rebase / Land, a 9px mark in the gate's tone, the facts beside each. */
 function Gates({ gates, land }: { readonly gates: readonly Gate[]; readonly land?: ReactNode }) {
 	const shown = (gate: Gate) => (gate.id === "land" && land !== undefined ? gate.facts.filter((fact) => !AUTO_MERGE_WORD.test(fact)) : gate.facts);
 	return (
@@ -42,7 +39,6 @@ function Gates({ gates, land }: { readonly gates: readonly Gate[]; readonly land
 	);
 }
 
-/** The desk's first card on Brian's rows: NEXT · the first failing gate as the action · the rest as `then …` · the landing bar · the one primary press. */
 function NextCard({ next, then, gates, press }: { readonly next: string; readonly then: readonly string[]; readonly gates: readonly Gate[]; readonly press: ReactNode }) {
 	return (
 		<div data-next className="mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line-strong bg-surface px-[14px] py-3 shadow-card">
@@ -59,13 +55,10 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 	);
 }
 
-/** The desk speaks the worker's word where the row does: the fixer held its commit (Push) or pushed it. A landed self-review is said by its kept review card (DraftCard) — the verdict and body once, not twice. */
 const isWorkersWord = (row: Row): boolean => row.press === "push" || (row.plate === "landed" && row.landing?.by !== "self-review");
 
-/** The lane whose word the card carries, in the rail's own word: the fixer's on his own PR. */
 const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", "self-review": "Self-review", nudge: "Nudge", "held-reply": "Held reply", cleanup: "Cleanup" };
 
-/** The worker's word on his own PR at this head, above the Next card under the lane's eyebrow: `Fix ready · held: <why>` with Push, amber-bordered while it needs him; `Pushed · <why>` at rest once it landed. */
 function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {
 	const [word = "", ...facts] = headlineFactsOf(row);
 	const state = stateOf(row);
@@ -81,7 +74,6 @@ function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNo
 	);
 }
 
-/** Another's PR's first card: why it is where it is, how long it has waited, who else GitHub asks — and Mute beside Review. */
 function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; readonly controls: Controls; readonly instruction?: string; readonly onRun?: () => void }) {
 	const age = prAge(row.waitingHours);
 	const [word = PLATE_LABEL[row.plate].toLowerCase(), ...rest] = headlineFactsOf(row);
@@ -106,7 +98,6 @@ function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; re
 	);
 }
 
-/* Auto merge is the kit's Switch on the Land gate: on arms GitHub, off disarms it. */
 function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
 	const land = row.gates.find((gate) => gate.id === "land");
 	const on = land?.facts.some((fact) => fact === "in the merge queue" || fact === "auto merge on") === true;
@@ -120,7 +111,6 @@ function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly contro
 	);
 }
 
-/** A self-review that landed, kept on the desk for reading: the verdict, the body, the findings; Send to worker and Discard. A held draft is the held desk's. */
 function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
 	const draft = row.reviewOnDesk;
 	if (draft === null) return null;
@@ -141,7 +131,6 @@ function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Co
 	);
 }
 
-/** The stack's root above a row: the base chain followed up while it stays on the page and does not loop. */
 const rootOf = (row: Row, byNumber: ReadonlyMap<number, Row>, seen: ReadonlySet<number> = new Set()): Row => {
 	const base = row.parent === null ? undefined : byNumber.get(row.parent);
 	if (base === undefined || seen.has(base.number)) return row;
@@ -206,7 +195,6 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 	);
 }
 
-/** The conversation the PR's board and arrangement belong to: the asking one where a call waits, else the PR's current worker's. */
 const conversationOf = (row: Row, decision: Decision | null): string | null => {
 	if (decision !== null) return decision.conversation;
 	return row.session === null ? null : row.session.id;
@@ -218,7 +206,6 @@ const ownerOf = (conversation: string | null, sessions: readonly TendBoardSessio
 	return session === undefined ? { kind: "gone" } : { kind: "conversation", session };
 };
 
-/** The desk's top line: crumb · the row's state word · Convert to draft · Open beside · ⋯. */
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const state = stateOf(row);
 	const word = prStateWord(row) ?? PLATE_LABEL[row.plate].toLowerCase();
@@ -242,7 +229,6 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	);
 }
 
-/** What the desk holds where no call waits on Brian: title · author · the worker's landed word · Next or the lead card · the gates · a kept review. */
 function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 	readonly row: Row;
 	readonly rows: readonly Row[];
@@ -290,7 +276,6 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 	);
 }
 
-/** The held desk's head: the PR's number and title, and a refused press's reason. */
 function HeldHeader({ row }: { readonly row: Row }) {
 	return (
 		<div className="grid gap-1">
@@ -303,14 +288,12 @@ function HeldHeader({ row }: { readonly row: Row }) {
 	);
 }
 
-/** Under a pending press: the worker is coming, or the press is queued behind what the row waits for. */
 const pendingNote = (row: Row): string => {
 	const worker = row.pending === "review" ? "reviewer" : "fixer";
 	if (row.waits.length === 0) return `Preparing the ${worker}. Pending until the worker starts.`;
 	return `Queued: ${row.waits.join(", ")}. The ${worker} starts once that clears; Stop lets the press go.`;
 };
 
-/** The composer before there is a conversation: the words ride the verb — Fix on his rows, Review on the others' — as the worker's instruction. */
 function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; readonly controls: Controls; readonly words: string; readonly onWords: (words: string) => void }) {
 	const verb = row.isMine ? VERB.fix(row.number) : VERB.review(row.number);
 	const key = verbKey(verb, row.number);

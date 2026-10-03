@@ -1,37 +1,9 @@
-/** arrow-ends (BD-08): an arrow is re-pointed by its end handles, and the
- *  shape an end would bind to is outlined. From the 2026-09-23 audit: a
- *  selected arrow showed no handle at either end (only the waypoint squares
- *  of a routed one), so moving an arrow to another box meant deleting and
- *  redrawing it; and while an arrow was drawn nothing marked the shape it
- *  would bind to — the preview jumped to that shape's centre, which made a
- *  bind to a text label ("model: sol…") easy to make by accident.
- *
- *  Every profile plays the same run with a mouse, a finger and a pen, the
- *  pen under Select (BD-45 proves it again with the pen's Lasso):
- *
- *  - "then" (a1, intake → rank) picked: it wears a round handle at each end,
- *    the `to` one on rank's left side;
- *  - its `to` handle pressed and walked, pressed all the way: over intake —
- *    the shape its other end holds — no outline, and "then" is drawn as it
- *    stands, still ending on rank (the release there is refused and leaves
- *    it so); over the bare sheet, none; over "deliver", exactly one, 2
- *    screen px wide, outside deliver's rim;
- *  - released there, "then" ends on deliver's rim; one ⌘Z puts it back on
- *    rank;
- *  - with the Arrow tool, a new arrow drawn from "gate" onto "rank": mid-
- *    stroke rank wears the outline, and the release binds the new arrow to
- *    it; ⌘Z takes it back.
- *
- *  Exits non-zero when the handles are missing, an outline is missing,
- *  doubled, the wrong width or on the wrong shape, an end is drawn over
- *  intake anywhere but where it stood, or an end lands on the wrong shape. */
 import { centreOf, near, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 type Hand = "mouse" | "finger" | "pen"
 const HANDS: readonly Hand[] = ["mouse", "finger", "pen"]
 const STEPS = 12
 
-/** The whiteboard's geometry, in board units (tooling/visual/src/visual-fixtures.ts). */
 const THEN_MIDDLE = { x: 250, y: 88 }
 const INTAKE = { x: 120, y: 88 }
 const BARE = { x: 250, y: 170 }
@@ -42,7 +14,6 @@ const RANK = { x: 380, y: 88 }
 
 type Halo = { readonly id: string | null; readonly tag: string; readonly strokeWidth: number; readonly box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
 
-/** The bind-target outlines standing on the sheet, in board units. */
 const halos = (proof: Proof): Promise<readonly Halo[]> =>
   proof.page.evaluate(() =>
     [...document.querySelectorAll("svg[data-board] [data-bind-target]")].map((element) => {
@@ -56,7 +27,6 @@ const halos = (proof: Proof): Promise<readonly Halo[]> =>
     }),
   )
 
-/** An arrow's two ends as drawn, in board units, or null. */
 const drawnEnds = (proof: Proof, id: string): Promise<{ readonly from: Point; readonly to: Point } | null> =>
   proof.page.evaluate((lineId) => {
     const line = document.querySelector(`svg[data-board] [data-shape="${CSS.escape(lineId)}"]`)
@@ -76,7 +46,6 @@ const drawnEnds = (proof: Proof, id: string): Promise<{ readonly from: Point; re
     return points.length < 2 ? null : { from: points[0]!, to: points.at(-1)! }
   }, id)
 
-/** An end's handle on screen, or null when the arrow wears none. */
 const endHandle = async (proof: Proof, end: "from" | "to") => {
   const handle = proof.page.locator(`svg[data-board] [data-endpoint="${end}"]:not([data-hit])`).first()
   return (await handle.count()) === 0 ? null : handle.boundingBox()
@@ -85,7 +54,6 @@ const endHandle = async (proof: Proof, end: "from" | "to") => {
 const onDeliversRim = (point: Point): boolean =>
   Math.abs(Math.hypot((point.x - DELIVER.x) / DELIVER.rx, (point.y - DELIVER.y) / DELIVER.ry) - 1) < 0.03
 
-/** Rank's box is 300..460 × 60..116. */
 const onRanksOutline = (point: Point): boolean => {
   const within = (value: number, from: number, to: number) => value >= from - 1.5 && value <= to + 1.5
   return (
@@ -96,8 +64,6 @@ const onRanksOutline = (point: Point): boolean => {
 
 const between = (from: Point, to: Point, t: number): Point => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
 
-/** A press held down while the hand walks through `legs`; after each leg
- *  `at(leg)` reads the sheet. Answers the lift. */
 const walk = async (proof: Proof, hand: Hand, from: Point, legs: readonly Point[], at: (leg: number) => Promise<void>): Promise<() => Promise<void>> => {
   const { mouse, finger, pen, settle } = proof
   const move = hand === "mouse" ? (to: Point) => mouse.move(to) : hand === "finger" ? (to: Point) => finger.move(to) : (to: Point) => pen.move(to)
@@ -124,8 +90,6 @@ const walk = async (proof: Proof, hand: Hand, from: Point, legs: readonly Point[
 const tap = async ({ mouse, finger, pen }: Proof, hand: Hand, at: Point): Promise<void> =>
   hand === "mouse" ? mouse.click(at) : hand === "finger" ? finger.tap(at) : pen.tap(at)
 
-/** The one outline an end over `id` should show: one element, on `id`,
- *  2 screen px wide, its inner edge outside the shape. */
 const oneHaloOn = (proof: Proof, what: string, standing: readonly Halo[], id: string, scale: number, shape: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): void => {
   const { check } = proof
   check(standing.length === 1 && standing[0]!.id === id, `${what}: exactly one outline, on ${id} (${standing.map((halo) => halo.id).join(", ") || "none"})`)
@@ -139,7 +103,6 @@ const oneHaloOn = (proof: Proof, what: string, standing: readonly Halo[], id: st
   )
 }
 
-/** "then" re-pointed from rank to deliver by its `to` handle, with the hand. */
 const repointThen = async (proof: Proof, hand: Hand): Promise<void> => {
   const { board, keys, fact, check, shot, settle } = proof
   await keys.press("Escape")
@@ -199,7 +162,6 @@ const repointThen = async (proof: Proof, hand: Hand): Promise<void> => {
   check(undone !== null && near(undone.to.x, RANK_LEFT, 1.5), `${hand}: one undo puts "then" back on rank`)
 }
 
-/** A new arrow drawn with the hand from gate onto rank: rank is outlined mid-stroke. */
 const drawOntoRank = async (proof: Proof, hand: Hand): Promise<void> => {
   const { board, keys, fact, check, shot, settle } = proof
   await keys.press("Escape")

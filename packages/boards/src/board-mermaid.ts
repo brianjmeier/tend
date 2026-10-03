@@ -1,24 +1,4 @@
-/**
- * What the boards package knows about a Mermaid diagram (BD-53): only what
- * a label and a screen need, and nothing of what the diagram says.
- *
- * The board keeps a diagram's source as bounded text and never parses it.
- * These helpers are pure, DOM-free and Mermaid-free, and shared by the
- * daemon, the kit and the renderer:
- *
- * - `mermaidHeader` and `mermaidLabel` read the header keyword and the
- *   title — the two things the agent's image names on its placeholder, and
- *   the one thing `boardMermaid` routes on. They interpret nothing else.
- * - `cleanMermaidSvg` is the one gate between Mermaid's output and a page:
- *   whatever a source made Mermaid draw, no script, handler, link, outside
- *   fetch or unscoped style survives it.
- * - `mermaidDigest` names a source for a renderer's cache, and `fitDiagram`
- *   contains a drawing in its box.
- */
 
-/** Every header keyword Mermaid 12.0.0 starts a diagram with, as the
- *  type table in BD-53 lists them — ZenUML's included, so a ZenUML source
- *  is named for what it is even though the board does not draw it. */
 export const MERMAID_HEADER_KEYWORDS: readonly string[] = Object.freeze([
   "flowchart",
   "graph",
@@ -73,8 +53,6 @@ export const MERMAID_HEADER_KEYWORDS: readonly string[] = Object.freeze([
 const BOM = String.fromCharCode(0xfeff)
 
 export type MermaidHeader = {
-  /** The first token of the first line that is not front matter, a
-   *  directive, a comment or blank. Absent when there is no such line. */
   keyword?: string
   title?: string
 }
@@ -89,11 +67,6 @@ const unquote = (value: string): string => {
 
 const TITLE_STATEMENT = /^\s*title\s+(.*\S)\s*$/
 
-/** The header keyword and the title, read past a BOM, `---` front matter,
- *  `%%{…}%%` directives (on one line or several), `%%` comments and blank
- *  lines. The title is the front matter's top-level `title:`, else a
- *  `title …` on the header line (`pie title Pets`), else the first `title`
- *  statement on a diagram line. */
 export const mermaidHeader = (source: string): MermaidHeader => {
   const lines = (source.startsWith(BOM) ? source.slice(1) : source).split(/\r\n|\r|\n/)
   let at = 0
@@ -120,8 +93,6 @@ export const mermaidHeader = (source: string): MermaidHeader => {
       header = line
       break
     }
-    /* A directive runs to its `}%%`, perhaps lines later; what follows it
-       on that line is read as the next line. */
     let end = lines[at]!.indexOf("}%%")
     while (end === -1 && at + 1 < lines.length) {
       at += 1
@@ -154,15 +125,11 @@ export const mermaidHeader = (source: string): MermaidHeader => {
 }
 
 export type MermaidLabel = {
-  /** The header keyword, when it is one of Mermaid's. */
   type?: string
   title?: string
-  /** "Mermaid <keyword>", or "Mermaid diagram" when the keyword is not
-   *  one of Mermaid's. */
   text: string
 }
 
-/** What the agent's image prints on a diagram's placeholder. */
 export const mermaidLabel = (source: string): MermaidLabel => {
   const { keyword, title } = mermaidHeader(source)
   const type = keyword !== undefined && MERMAID_HEADER_KEYWORDS.includes(keyword) ? keyword : undefined
@@ -173,11 +140,9 @@ export const mermaidLabel = (source: string): MermaidLabel => {
   }
 }
 
-/** The label on one line: "Mermaid <type> — <title>", or without the title. */
 export const mermaidLabelLine = (label: MermaidLabel): string =>
   label.title === undefined ? label.text : `${label.text} — ${label.title}`
 
-/* ————— the SVG gate ————— */
 
 type Attribute = { name: string; value: string }
 type Token =
@@ -187,8 +152,6 @@ type Token =
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: String.fromCharCode(0xa0) }
 
-/** The character a numeric reference or CSS escape names; U+FFFD for
- *  zero, a surrogate or past Unicode, as a browser reads them. */
 const characterOf = (code: number): string =>
   code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : String.fromCharCode(0xfffd)
 
@@ -201,11 +164,8 @@ const decodeEntities = (text: string): string =>
 const escapeText = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 const escapeAttribute = (text: string): string => escapeText(text).replace(/"/g, "&quot;")
 
-/** HTML's void elements never close, so they cannot hold what follows. */
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"])
 
-/** Markup read as XML, leniently: a tag that does not parse is text, and
- *  what a comment, doctype or processing instruction says is dropped. */
 const tokenize = (markup: string): Token[] => {
   const tokens: Token[] = []
   let at = 0
@@ -285,17 +245,12 @@ const tokenize = (markup: string): Token[] => {
   return tokens
 }
 
-/** Removed with everything inside them: what runs, what embeds another
- *  document, and what animates (an animation can rewrite an href). */
 const DROPPED = new Set([
   "script", "iframe", "frame", "frameset", "embed", "object", "applet", "noscript", "template",
   "set", "animate", "animatemotion", "animatetransform", "animatecolor", "discard", "mpath",
   "handler", "listener",
 ])
 
-/** The SVG elements a drawing is made of. Any other element — an `a`, or
- *  HTML that would break out of the SVG — is unwrapped: it goes, and what
- *  it held stays. */
 const SVG_ELEMENTS = new Set([
   "svg", "g", "defs", "symbol", "use", "desc", "title", "metadata", "switch", "view",
   "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
@@ -311,16 +266,11 @@ const SVG_ELEMENTS = new Set([
 const SAFE_REFERENCE = /^(#|data:image\/(png|jpeg|gif|webp)[;,])/i
 const isReference = (name: string): boolean => name === "href" || name === "src" || name.endsWith(":href")
 
-/** CSS as the browser reads it: a `\` escape — `\72` or `\000072 ` for
- *  `r`, `\(` for `(` — stands for its character, so `u\72l(` is the `url(`
- *  token. Every check below reads this form and never the raw text. */
 const unescapeCss = (css: string): string =>
   css.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\f\r]?|\\(.)/g, (whole, hex: string | undefined, char: string | undefined) =>
     hex === undefined ? (char ?? whole) : characterOf(Number.parseInt(hex, 16)),
   )
 
-/** Every `url(…)` in `read` — CSS already unescaped — points inside the
- *  document (`#…`). */
 const urlsAreLocalIn = (read: string): boolean => {
   const urls = /url\(\s*(["']?)\s*([^"')]*)/gi
   for (let found = urls.exec(read); found !== null; found = urls.exec(read)) {
@@ -331,13 +281,11 @@ const urlsAreLocalIn = (read: string): boolean => {
 
 const urlsAreLocal = (css: string): boolean => urlsAreLocalIn(unescapeCss(css))
 
-/** A declaration that fetches from outside, or runs anything, is dropped. */
 const isSafeDeclaration = (declaration: string): boolean => {
   const read = unescapeCss(declaration)
   return urlsAreLocalIn(read) && !/image-set\(|image\(|cross-fade\(|expression\(|-moz-binding|(^|[\s;])behavior\s*:|@import/i.test(read)
 }
 
-/** Split at `separator` outside strings, parentheses and brackets. */
 const splitTopLevel = (text: string, separator: string): string[] => {
   const parts: string[] = []
   let depth = 0
@@ -368,7 +316,6 @@ const declarations = (block: string): string =>
 
 type CssItem = { prelude: string; block?: string }
 
-/** Top-level rules and statements, comments removed. */
 const cssItems = (css: string): CssItem[] => {
   const items: CssItem[] = []
   let start = 0
@@ -413,10 +360,6 @@ const cssItems = (css: string): CssItem[] => {
 
 const IDENT = /[A-Za-z0-9_\-\\]/
 
-/** Only rules scoped to this render survive, so a diagram's style cannot
- *  restyle the board; conditional groups keep their scoped rules; every
- *  other at-rule — an import, a font, keyframes, whose names are the
- *  page's — goes. */
 const scopeCss = (css: string, renderId: string): string => {
   const scope = `#${renderId}`
   const scoped = (selector: string): boolean => {
@@ -461,21 +404,6 @@ const numberOf = (attributes: readonly Attribute[], name: string): number | unde
 
 const format = (n: number): string => String(Math.round(n * 1000) / 1000)
 
-/**
- * Mermaid's SVG, cleaned before any of it reaches a page. It is read as
- * XML and written out again, escaped, so nothing passes through as it came:
- *
- * - `script`, frames, `embed`, `object` and animation elements go, with
- *   everything inside them; an `a`, and any element that is not SVG, is
- *   unwrapped, keeping what it held;
- * - every `on…` handler goes; `href`, `xlink:href` and `src` stay only for
- *   a `#fragment` or a PNG, JPEG, GIF or WebP `data:` image; a paint or
- *   style that fetches a `url(…)` from outside goes — read with its CSS
- *   escapes resolved, so `u\72l(` is `url(` here as it is to the browser;
- * - a `foreignObject` becomes SVG `<text>` of the words inside it;
- * - a `<style>` keeps only the rules whose every selector starts with
- *   `#<renderId>`, so it styles this drawing and nothing else on the page.
- */
 export const cleanMermaidSvg = (svg: string, renderId: string): string => {
   const out: string[] = []
   type Open = { name: string; written?: string }
@@ -557,19 +485,13 @@ export const cleanMermaidSvg = (svg: string, renderId: string): string => {
   return out.join("")
 }
 
-/* ————— naming and fitting a drawing ————— */
 
 const utf8 = new TextEncoder()
 
-/** FNV-1a, 64 bits, over the source's UTF-8 bytes, as 16 hex digits —
- *  synchronous, so a renderer can key a cache by it while it draws. The
- *  arithmetic runs on four 16-bit limbs, so no step leaves a double's
- *  exact range. */
 export const mermaidDigest = (source: string): string => {
   let h0 = 0x2325, h1 = 0x8422, h2 = 0x9ce4, h3 = 0xcbf2
   for (const byte of utf8.encode(source)) {
     h0 ^= byte
-    /* × 0x100000001b3: 0x1b3 on every limb, and 2^40 is 0x100 on limb two. */
     const t0 = h0 * 0x1b3
     const t1 = h1 * 0x1b3 + (t0 >>> 16)
     const t2 = h2 * 0x1b3 + h0 * 0x100 + (t1 >>> 16)
@@ -582,16 +504,10 @@ export const mermaidDigest = (source: string): string => {
   return [h3, h2, h1, h0].map((limb) => limb.toString(16).padStart(4, "0")).join("")
 }
 
-/** How far a drawing sits inside its box's edge, in board px. */
 export const MERMAID_FIT_INSET = 12
 
 export type DiagramFit = { scale: number; dx: number; dy: number }
 
-/** The drawing contained in the box: its aspect kept, centred, `inset` px
- *  clear of each edge, never cropped — `translate(dx, dy) scale(scale)`
- *  maps a point of the drawing onto the board. An empty drawing, or a box
- *  with no room inside its inset, is drawn at zero scale at the box's
- *  centre. */
 export const fitDiagram = (
   box: { x: number; y: number; w: number; h: number },
   drawing: { x: number; y: number; w: number; h: number },

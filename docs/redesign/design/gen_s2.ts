@@ -1,9 +1,5 @@
 import { writeFileSync } from "node:fs";
 import { FOOT,HAND,MONO,S2_DARK,S2_LIGHT,chip,ci_mark,dot,head,ibtn,icon,kbd,lookup,option_card,press,type Palette } from "./lib";
-/** Stage 2 — reimagine. One multiplexer for everything: a sidebar navigator,
-and a stage of PANES. A pane holds tabs; a tab is a session (chat, board,
-desk) or a context page (Workers, Pull requests). Panes split by drag,
-by ⌘\, or from the palette. Sessions side by side, at last. */
 export const [W, H] = [1440, 900] as const;
 export const SIDEBAR = 244;
 export function sidebar(t: Palette, active = "extract", inbox = 5, glyphs: Record<string, string> | null = null) {
@@ -129,8 +125,6 @@ export function shell(t: Palette, menu = true) {
     return head(t) + `<div style="display:flex; height:${H}px;">${sidebar(t)}${stage}</div>` + FOOT;
 }
 export function subagent(t: Palette, name: string, state: string, word: string, age: string, hand: string, open_ = false, body: string | null = null, returned: string | null = null) {
-    /** A background worker delegated from this conversation, printed where the
-      delegation happened — folded like a trace, with the child's own word. */
     let col = lookup({ "live": t["green"], "needs": t["amber"], "rest": t["faint"] }, state);
     let head_row = `<div style="display:flex; align-items:center; gap:8px; height:30px; padding:0 8px; border-radius:6px; background:${open_ ? t["paper"] : "transparent"}; font-size:12.5px;"><span style="color:${t["faint"]};">${icon(open_ ? "chevron_d" : "chevron_r", 12)}</span><span style="color:${t["muted"]};">${icon("users", 13)}</span><span style="font-weight:600; color:${t["ink"]};">${name}</span>${dot(col, 6, state === "rest")}<span style="color:${t["muted"]};">${word === "returned" ? icon("check", 12, 2.2, "display:inline; vertical-align:-2px; margin-right:4px; color:" + t["green"]) : ""}${word} · ${age}</span><span style="flex:1; min-width:0; font-family:${HAND}; font-size:15px; color:${t["muted"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${hand}</span><span style="display:flex; gap:1px;">${ibtn(t, "split", 13, "Open beside", undefined, "width:24px; height:24px;")}${ibtn(t, "dots", 13, undefined, undefined, "width:24px; height:24px;")}</span></div>`;
     let inner = "";
@@ -169,7 +163,6 @@ export function worker_row(t: Palette, name: string, state: string, word: string
     return out;
 }
 export function subagents(t: Palette) {
-    /** The frontline chat with two background workers printed as subagents. */
     let lines = [user(t, "Split the supervisor work: one worker ranks the boxes, one scopes THE-4335. Keep going yourself on the summary."), trace(t, "think", "Thinking", ""), trace(t, "mcp", "tend", "actions.workers.delegate ×2 · background"), para(t, "Delegated both. I'll keep the summary here and fold their results in when they return."), subagent(t, "rank worker", "live", "working", "14m", "ranking by project now", true, trace(t, "read", "read", "src/daemon-supervisor.ts") + para(t, "Ranking by project now. Notifications is the biggest risk: three of the five boxes depend on the supervisor swallowing the signal.")), subagent(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?", true, para(t, "Two honest scopes — pick one. I lean A.") + option_card(t, "A", "Emit only", "~1 day", true) + option_card(t, "B", "Emit + deliver", "~3 days, touches RLS")), subagent(t, "spike worker", "rest", "returned", "3h", "", undefined, undefined, "the SIGTERM test went green · 2 files · report folded above"), para(t, "Meanwhile the summary: Fireflies caught 3 of 5 action items; the two it missed are the retention spike and Jackson's first-run list.")];
     let header = session_head(t, "Extract Sprint Grooming Action Items", "Workers · dev-brian · monorepo/main · Kimi K3 · 2h", "working", "live");
     header = header.replace("<span style=\"flex:1;\"></span>", () => `<span style="display:inline-flex; align-items:center; gap:6px; margin-left:8px; font-family:${MONO}; font-size:11px; color:${t["muted"]};">${icon("users", 12)} 3 inside</span><span style="flex:1;"></span>`);

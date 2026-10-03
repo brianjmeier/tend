@@ -1,10 +1,3 @@
-/**
- * The Workers rows' second facet (WK-01, WK-04, PR-07): `work` says what a
- * row means to Brian where `life` only says what the process is doing; the
- * plates fold by it; the second line is the agent's own words in a fixed
- * order; the branch chip stops repeating a long prefix; and an age says
- * days from 36 hours. Every rule here is pure, so every rule is a table.
- */
 
 import { describe, expect, test } from "bun:test";
 
@@ -33,7 +26,6 @@ import { workersScreen } from "./view-model";
 const NOW = Date.parse("2026-09-11T12:00:00Z");
 const ago = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
 
-/* ————— the work facet ————— */
 
 describe("workOf", () => {
 	const facts = (life: RowLife, over: Partial<WorkFacts> = {}): WorkFacts => ({ life, lastActiveAt: ago(1), now: NOW, ...over });
@@ -62,7 +54,6 @@ describe("workOf", () => {
 	});
 });
 
-/* ————— the second line ————— */
 
 describe("lineOf", () => {
 	const session = (conversation: ScreenSession["conversation"]): ScreenSession => ({ id: "s", conversation });
@@ -97,7 +88,6 @@ describe("lineOf", () => {
 	});
 });
 
-/* ————— the branch chip ————— */
 
 describe("branchChip", () => {
 	test.each([
@@ -110,9 +100,6 @@ describe("branchChip", () => {
 		expect(branchChip(branch)).toBe(chip);
 	});
 
-	/* R3: four lanes on `brian/the-4932-…` repeated the owner four times;
-	   Brian's own login goes, anyone else's stays, and the ticket key at
-	   the head survives the cap. */
 	test.each([
 		["brian/fix-wheel", "fix-wheel"],
 		["feature/brian/the-4932-review-bot", "the-4932-review-bot"],
@@ -126,7 +113,6 @@ describe("branchChip", () => {
 	});
 });
 
-/* ————— a retained clone's name ————— */
 
 describe("cloneName", () => {
 	test.each([
@@ -134,7 +120,6 @@ describe("cloneName", () => {
 		["interactive", "3f9a2c1e-0b1d-4c2e-9f00-000000000000", "interactive · 3f9a2c1e"],
 		["", "8b17d04a-0b1d-4c2e-9f00-000000000000", "interactive · 8b17d04a"],
 		["  interactive  ", "c02e77b9-0b1d-4c2e-9f00-000000000000", "interactive · c02e77b9"],
-		/* R6: one line — the first sentence, whatever ends it, without its stop. */
 		["You are a Sol-xhigh reviewer doing a pre-undraft review. Work READ-ONLY and report.", "s", "You are a Sol-xhigh reviewer doing a pre-undraft review"],
 		["Which loader is slow? Find out.", "s", "Which loader is slow"],
 		["Load the pr-fix-agent skill\nand run it for PR #3075", "s", "Load the pr-fix-agent skill"],
@@ -146,7 +131,6 @@ describe("cloneName", () => {
 	});
 });
 
-/* ————— the age ————— */
 
 describe("ageOf", () => {
 	test.each([
@@ -168,7 +152,6 @@ describe("ageOf", () => {
 	});
 });
 
-/* ————— the plates ————— */
 
 const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): WorkerRow => {
 	const built = {
@@ -262,11 +245,9 @@ describe("platesOf by state", () => {
 	});
 });
 
-/* ————— a parent speaks for its children (review 2.4) ————— */
 
 describe("bubbleOf", () => {
 	const child = (slot: string, work: RowWork, life: RowLife = "settled"): WorkerRow => row(slot, work, { life, word: life === "needs" ? "needs you" : life });
-	/* A middle row built the way `rowOf` builds it: bubbled over its own children first. */
 	const middle = bubbleOf(row("c1", "done", { children: [child("g1", "needs", "needs")] }));
 	test.each<[string, WorkerRow, RowWork, string]>([
 		["a childless row is itself", row("p", "done"), "done", "settled"],
@@ -281,7 +262,6 @@ describe("bubbleOf", () => {
 	])("%s", (_case, input, work, word) => {
 		const out = bubbleOf(input);
 		expect([out.work, out.word]).toEqual([work, word]);
-		/* The parent's own process is not rewritten (WK-02); the dot is `dotOf`'s. */
 		expect(out.life).toBe(input.life);
 	});
 });
@@ -300,7 +280,6 @@ describe("dotOf", () => {
 	});
 });
 
-/* ————— the rows, end to end over a screen ————— */
 
 describe("topRowsOf", () => {
 	const session = (id: string, over: Partial<ScreenSession> = {}): ScreenSession => ({
@@ -408,15 +387,10 @@ describe("topRowsOf", () => {
 		expect(rows[0]!.work).toBe("needs");
 		expect(rows[0]!.ask).toBeNull();
 		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }], requestId: "r1" });
-		/* While an ask stands the row's line is the question, ahead of the
-		   agent's own hand (R10): the words to answer, where the answer is. */
 		expect(rows[0]!.children[0]!.hand).toBe("Ship it?");
-		/* A permission and free text name no options; the question alone, or
-		   the shape alone, is no ask the row can take. */
 		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", requestId: "r2" });
 		expect(askOf(session("q", { conversation: { status: "waiting", pendingRequests: 1, question: "Which voice?" } }))).toBeNull();
 		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
-		/* A Worker that said it is done needs Brian with no dialog to answer. */
 		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42 } });
 		const doneSession = session("done", { lastActiveAt: ago(1) });
 		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, {}, NOW);

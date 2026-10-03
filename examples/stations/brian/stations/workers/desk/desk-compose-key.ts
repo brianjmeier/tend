@@ -1,29 +1,7 @@
-/**
- * ⌘J from anywhere in the window (DK-01: "a global compose binding
- * restores the conversation from any layout, with focus in the composer").
- *
- * The desk's own `onKeyDown` answers ⌘J while the focus is inside it. This
- * is the rest of the window: the sidebar, a tab strip, a document holding
- * no focus at all. One press must restore ONE conversation, and one the
- * person can see: the shell keeps every tab of a pane mounted and hides
- * the ones behind the selected tab, so a desk still listening from behind
- * another tab is not on screen and never answers — its conversation would
- * come back, and be remembered as back, where nobody is looking. Of the
- * desks on screen (split tiles) the one that last held the focus answers
- * — the shell's own notion of its focused pane, read the one way a view
- * can — and until any has, the first one mounted. A press that lands inside
- * a desk is that desk's, and is left alone here.
- *
- * Module state, on purpose: the desks of one window share one bundle, and
- * "which of us answers" is a fact about the window, not about a desk.
- */
 
 type Listening = {
   readonly desk: HTMLElement
   readonly compose: () => void
-  /** Whether the desk is on screen — what the shell says of its tab, read
-   *  at the press rather than at the mount, since tabs change under a
-   *  mounted desk. */
   readonly shown: () => boolean
 }
 
@@ -43,9 +21,6 @@ const onKey = (event: KeyboardEvent): void => {
   answering.compose()
 }
 
-/** Listen for the window's ⌘J on this desk's behalf until the returned
- *  function is called. `compose` is what the desk's own binding does;
- *  `shown` says whether the desk is on screen at the press. */
 export function listenForCompose(desk: HTMLElement, compose: () => void, shown: () => boolean): () => void {
   const entry: Listening = { desk, compose, shown }
   const onFocusIn = () => {

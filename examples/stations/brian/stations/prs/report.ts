@@ -1,4 +1,3 @@
-// report.ts — a worker's report as the action reads it: born in the shape the lane settles, or refused in its own sentence and said on the row. Imports memory, store.
 
 import type { InferActionInput } from "tend";
 
@@ -21,7 +20,6 @@ export const reportInput = {
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 } as const;
 
-/** A report filed in a shape the action cannot read: `why` is the row's word for it, the message the worker's. */
 export class ReportRefused extends Error {
 	constructor(readonly why: string) { super(`The report ${why}.`); }
 }
@@ -61,7 +59,6 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 	}
 };
 
-/** The report as the lane settles it — or, where its shape cannot be read, the refusal written onto the PR's row before the worker hears it: a `failed` row in the daemon's Inbox feed, which nothing drew, was the only trace, and the worker's word went unread. */
 export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, requiresSimplification = false): Promise<Report> => {
 	try {
 		const report = reportOf(input);

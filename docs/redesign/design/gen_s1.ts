@@ -1,7 +1,5 @@
 import { writeFileSync } from "node:fs";
 import { FOOT,HAND,MONO,S1_DARK,S1_LIGHT,SANS,chip,ci_mark,dot,head,ibtn,icon,kbd,lookup,note_text,press,type Palette } from "./lib";
-/** Stage 1 — clean-up. Same layout as today (Home tiles, rail + stage), with
-the lines, type, colour and verb placement fixed. */
 export const [W, H] = [1440, 900] as const;
 export function appbar(t: Palette, staged: boolean | null = null) {
     let left = `<div style="display:flex; align-items:center; gap:10px;"><span style="font-family:${HAND}; font-size:22px; font-weight:600; color:${t["ink"]}; letter-spacing:.01em;">Tend</span>`;

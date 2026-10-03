@@ -3,8 +3,6 @@ import { encodeBase64 } from "../../../packages/protocol/src/frames"
 import type { ConversationPage, ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 import { presentFixtureStation } from "./presentation-fixtures"
 
-/** Entirely synthetic. No route, filesystem, installed daemon or provider is
- * consulted; only the real renderer and its ordinary port contract are used. */
 export const createConversationPagesFixture = () => {
   const session: TendBoardSession = {
     id: "synthetic-paged-session", displayName: "Synthetic paged conversation", alive: true,
@@ -22,16 +20,9 @@ export const createConversationPagesFixture = () => {
     data: "Synthetic output 😀\n".repeat(50_000),
     finalMarker: "END OF SYNTHETIC CONTENT",
   }))
-  /* A board-attached prompt, as the pager carries one: the author's own head
-     first, its remainder counted, its full payload behind a content read
-     (Brian's 2026-09-10 report). */
-  /* Several boards ride one prompt on a fresh renderer, and each adds a
-     clause to the trace's single-line summary. */
   const boardNames = ["planning", "release checklist", "harness rework", "relay topology", "desk sketches", "ticket triage"]
   const boardWords = boardNames.map((name, index) =>
     `board ${name} @${index + 1}\n${"shape rect 0,0 100×100 long board station for a single very long summary line\n".repeat(3)}`).join("")
-  /* A pasted path with nothing to break on, and a board summary beside it:
-     the two shapes that pushed the bubble out of the pane. */
   const pasted = `/Users/brian/Library/Application Support/dev.michiadas.tend/${"conversation-transcript-segment-".repeat(12)}0001.jsonl`
   const spoken = `I think we should list the tickets that I have in progress and go from there. ${pasted} We should probably focus on the harness updated to the latest version of OpenCode since the code has been sitting there for a long time and that kind of stuff.\n\n[tend board]\n${boardWords}`
   const spokenBytes = new TextEncoder().encode(JSON.stringify({ role: "user", parts: [{ kind: "text", text: spoken }] }))
@@ -107,7 +98,6 @@ export const createConversationPagesFixture = () => {
       const [requestedGeneration, requestedAnchor] = query.cursor.split(":").map(Number)
       if (requestedGeneration !== generation || requestedAnchor === undefined || !Number.isSafeInteger(requestedAnchor)) throw Object.assign(new Error("Synthetic cursor is stale"), { code: "stale-cursor" })
       anchor = requestedAnchor
-      // A deliberate finite delay makes a live append during prepend reviewable.
       await new Promise(resolve => setTimeout(resolve, 200))
     }
     return { ...page(query.read ?? "recent", anchor), held: true }

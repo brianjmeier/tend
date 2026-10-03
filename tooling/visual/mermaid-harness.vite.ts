@@ -1,9 +1,3 @@
-/**
- * The Mermaid type harness's build (BD-53): `mermaid-types.html` and its
- * one fixture, cut the way the desktop and the phone are cut, so the gate
- * and the evidence shots see the chunks a person's screen would fetch.
- * The gate builds it into `.cache/mermaid-harness/` and serves it there.
- */
 
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"

@@ -1,4 +1,3 @@
-/** Durable captured-source staging and local canonical publication. */
 import { decodePreRename, encodePreRename } from "../state/pre-rename-spelling"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, opendir } from "node:fs/promises"
@@ -27,7 +26,6 @@ const liveRoots = new Set<string>()
 const same = (a: unknown, b: unknown) => format.hash(a) === format.hash(b)
 const evidence = ({ source: _, ...record }: RecordedSourceTree): format.TreeEvidence => record
 const hydrate = (tree: format.TreeEvidence, capture: CapturedStationSource): RecordedSourceTree => Object.freeze({ ...tree, source: capture })
-/** A self-owned 0700 directory that is not a symlink; returns its identity. */
 const inspectPrivateDirectory = async (path: string, message: string): Promise<SourceDirectoryIdentity> => {
   const stat = await lstat(path, { bigint: true })
   if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== BigInt(process.getuid!()) || (stat.mode & 0o777n) !== 0o700n) throw new Error(message)
@@ -51,11 +49,9 @@ export type StationSourceAdmissionSummary = {
   readonly admission: Omit<format.Admission, "capture">
   readonly encodedBytes: number
   readonly decodedBytes: number
-  /** How far the request got: its last durable progress, or `admitted` when none was written. */
   readonly phase: format.Progress["phase"] | "admitted"
 }
 
-/** Read the existing journal inventory without retaining its source payloads. */
 export const readStationSourceJournalAdmissions = async (directory: string): Promise<StationSourceAdmissionSummary[]> => {
   const path = format.canonicalPath(directory)
   const identity = await inspectPrivateDirectory(path, "The source journal root is not private.")
@@ -87,7 +83,6 @@ export const openStationSourceJournal = async (options: {
   readonly stageDirectory: string
   readonly artifactGeneration?: string
   readonly prepare?: typeof prepareCapturedStationSource
-  /** Who answers the journal's fingerprint and build jobs; absent, the disposable Bun child. */
   readonly discoveryWorker?: StationDiscoveryWorker
   readonly write?: typeof writeOwnerFile
   readonly syncDirectory?: typeof syncOwnerDirectory
@@ -99,7 +94,6 @@ export const openStationSourceJournal = async (options: {
   const prepareCapture = (capture: CapturedStationSource) => prepare({ runtime: options.runtime, source: capture, stateDirectory: stagePath, worker: options.discoveryWorker })
   const discovery = { runtime: options.runtime, worker: options.discoveryWorker }
   const declaredFacts = (prepared: Prepared) => format.preparedFacts(prepared.config, prepared.view.status, artifactGeneration)
-  /** A rebuilt generation must restate the recorded declaration; only its build provenance may differ. */
   const assertDeclaration = (prepared: Prepared, prior: format.PreparedFacts) => {
     if (!same({ ...declaredFacts(prepared), build: null }, { ...prior, build: null })) throw new Error("The rebuilt station declaration differs from its stored prepared facts.")
   }
@@ -127,7 +121,6 @@ export const openStationSourceJournal = async (options: {
     if (liveRoots.has(rootKey)) throw new Error("The source journal already has a live owner.")
     liveRoots.add(rootKey); releaseRoot = rootKey
     const scope = Object.freeze({ scopeId: authority.scopeId }), scopes = new WeakSet([scope])
-    /** Immutable admission metadata; the capture itself is only loaded while an operation needs it. */
     type Metadata = { readonly admission: Omit<format.Admission, "capture">; readonly bytes: number; readonly decodedBytes: number }
     type Entry = {
       readonly metadata: Metadata
@@ -136,7 +129,6 @@ export const openStationSourceJournal = async (options: {
       reservation?: SourcePublicationReservation
       accepted?: format.CreatedReceipt
       acceptedReplacement?: format.ReplacedReceipt
-      /** A rejected host call may already have committed. Only restart clears this fence. */
       hostUncertain?: boolean
     }
     const publicationOwner = options.hosting?.createSourcePublicationOwner()
@@ -204,8 +196,6 @@ export const openStationSourceJournal = async (options: {
         return same(found.identity, expected.treeIdentity) && found.source.sourceDigest === expected.source.sourceDigest && same(found.directories, expected.directories) ? "matching" : "other"
       } finally { directory.close() }
     }
-    /** Runs `attempt` while `tree` is in automatic custody, then releases custody under the record that describes
-     * where the tree now is. The attempt's own rejection is rethrown as-is, even when it is `undefined`. */
     const custody = async <T>(tree: OwnedSourceTree, attempt: () => Promise<T> | T, recorded: (result: T) => RecordedSourceTree, recovered: (cause: unknown) => RecordedSourceTree): Promise<T> => {
       let outcome: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly cause: unknown }
       try { outcome = { ok: true, value: await attempt() } } catch (cause) { outcome = { ok: false, cause } }
@@ -287,7 +277,6 @@ export const openStationSourceJournal = async (options: {
       catch (error) { parent.close(); throw error }
       return parent
     }
-    /** Retains the accepted receipt durably, then drops the transient state that carried it. */
     const complete = async (key: string, entry: Entry, base: format.ProgressBase, receipt: format.CreatedReceipt): Promise<CreationResult> => {
       const completed = await save(key, entry, { ...base, phase: "completed", receipt })
       await release(entry)
@@ -296,7 +285,6 @@ export const openStationSourceJournal = async (options: {
     }
     const executeCreate = async (key: string, entry: Entry): Promise<CreationResult> => {
       const admitted = entry.metadata.admission
-      /** Where the staged tree belongs once it is canonical. */
       const canonical = (tree: RecordedSourceTree): RecordedSourceTree => ({ ...tree, parentIdentity: authority.destinationRoot.identity, name: admitted.input.destinationName })
       if (entry.progress?.phase === "completed") {
         await release(entry)
@@ -359,8 +347,6 @@ export const openStationSourceJournal = async (options: {
         progress = await save(key, entry, { ...base, phase: "published", tree: evidence(moved) })
         return moved
       }
-      // Even a rejected host call can have committed before its final pin/write work.
-      // Retain this fence across reconcile; an absent answer never authorizes another activation.
       entry.hostUncertain = true
       const input = { directoryName: admitted.input.destinationName, source: capture, filesystem,
         expectedParentIdentity: authority.destinationRoot.identity, reservation,
@@ -501,8 +487,6 @@ export const openStationSourceJournal = async (options: {
           throw error
         } finally {
           const failures: unknown[] = []
-          // The durable intent owns both possible locations, even if exchange
-          // or acknowledgment fails. Shutdown must not remove either tree.
           if (left) try { filesystem.releaseOwnedTree(left, result?.left ?? staged) } catch (error) { failures.push(error) }
           if (right) try { filesystem.releaseOwnedTree(right, result?.right ?? original) } catch (error) { failures.push(error) }
           try { parent.close() } catch (error) { failures.push(error) }
@@ -541,8 +525,6 @@ export const openStationSourceJournal = async (options: {
       if (failed) throw hostError
       return completeReplacement(key, entry, progress, entry.acceptedReplacement!)
     }
-    /** At most one operation runs; a second admission is refused rather than queued. The slot clears
-     * directly on settlement, ahead of the caller's own continuation, and retains no result. */
     const idle = () => { active = undefined }
     const serialize = <T>(run: () => Promise<T>): Promise<T> => {
       if (closed || stopped) return Promise.reject(new Error("The source journal is closed."))
@@ -552,7 +534,6 @@ export const openStationSourceJournal = async (options: {
       return next
     }
     const assertScope = (given: AdmittedSourceScope) => { if (!scopes.has(given)) throw new Error("The source scope is not admitted by this journal.") }
-    /** Admits a request under this scope, or returns nothing while writes are fenced. */
     const admitRequest = async (given: AdmittedSourceScope, requestId: string, raw: format.NormalizedPublicationInput, source: CapturedStationSource) => {
       assertScope(given)
       const id = format.identifier(requestId), normalized = format.input(raw, authority), key = keyFor(id)

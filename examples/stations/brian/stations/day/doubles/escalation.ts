@@ -3,7 +3,6 @@ import type { DoubleClaimBook, DoubleDecision } from "./claims"
 
 export const ESCALATION_WAIT_MS = 60_000
 
-/** Night is configuration (Brian, 2026-09-30): by day — a meeting's AFK too — a held small question's default waits a minute for an answer; while a Night window is open it is sent at once. The double is told neither. */
 export const escalationWaitOf = (isNight: boolean): number => (isNight ? 0 : ESCALATION_WAIT_MS)
 
 const workerIn = (workers: readonly DayWorkerLifecycleFact[], id: string): DayWorkerLifecycleFact | undefined => {
@@ -21,8 +20,6 @@ export type EscalationStep =
   | { kind: "suppress" }
   | { kind: "send"; decision: DoubleDecision; body: string; requestId: string }
 
-/** The double judges reach and words the default. Day decides only timing and
- * whether the exact Worker input revision still stands. */
 export const escalationStep = (book: DoubleClaimBook, claimId: string, feed: DayWorkerFeed, openEpoch: string | undefined, at: number, workersId: string, waitMs = ESCALATION_WAIT_MS): EscalationStep => {
   const escalation = book.escalations.find((entry) => entry.claimId === claimId)
   if (escalation?.state !== "pending") return { kind: "hold" }

@@ -347,8 +347,6 @@ describe("review workspaces", () => {
     expect((await stat(join(restored.checkout, ".git"))).isDirectory()).toBe(
       true,
     )
-    /* Idempotent: the restore that already landed prepares the same checkout
-       again without disturbing it. */
     expect((await workspaces.prepare(42)).checkout).toBe(prepared.checkout)
     expect((await stat(restored.checkout)).isDirectory()).toBe(true)
   })

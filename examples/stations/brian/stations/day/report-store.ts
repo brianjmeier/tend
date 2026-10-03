@@ -1,5 +1,3 @@
-/** Private, atomic persistence for Day's report claims and drafts. The claim
- * is saved before a sweep is started, then the completed draft is saved whole. */
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "./lib/private-state"

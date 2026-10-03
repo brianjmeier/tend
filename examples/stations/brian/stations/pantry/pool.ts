@@ -1,8 +1,3 @@
-// pool.ts — Pantry's whole policy: instances it started, leases Workers
-// hold on them, and the pass that serves `lease`/`release`/`renew` requests,
-// starts what is asked for in the background, and puts away what nobody
-// holds. Everything it touches outside its own state is handed in, so a test
-// runs the policy against a fake driver and Tend's request kit.
 
 import type { StationRequest } from "tend";
 
@@ -36,11 +31,9 @@ export type Instance = {
 	id: string;
 	digest: string;
 	mode: LeaseMode;
-	/** The port block (kinds/supabase.ts `portBase`). */
 	block: number;
 	workdir: string;
 	state: InstanceState;
-	/** A lease generation used its data: the next one starts from a reset. */
 	dirty: boolean;
 	connect?: DatabaseConnect;
 	error?: string;
@@ -56,7 +49,6 @@ export type Lease = {
 	holder: Holder;
 	grantedAt: string;
 	renewedAt: string;
-	/** The lease request still being answered. */
 	request?: string;
 	configured?: Configured;
 };
@@ -90,7 +82,6 @@ export type PoolDeps = {
 	prepare(source: string, workdir: string, project: string, block: number): Promise<void>;
 	removeWorkdir(workdir: string): Promise<void>;
 	workdirOf(instance: string): string;
-	/** The one station that may ask for databases, and is asked to configure them. */
 	workers: string;
 	settings: PoolSettings;
 	newId(): string;
@@ -107,10 +98,8 @@ export const createPantry = (deps: PoolDeps) => {
 	const { now } = deps;
 	const iso = (at: number) => new Date(at).toISOString();
 	const jobs = new Map<string, Promise<void>>();
-	/* A new activation — a reload, a reboot — trusts no "ready" it did not see come up. */
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
-	/** One pass or job completion at a time: each reads the state, changes it, writes it. */
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
 		const next = queue.then(work, work);
 		queue = next.catch(() => undefined);
@@ -124,7 +113,6 @@ export const createPantry = (deps: PoolDeps) => {
 	const withLease = (state: PoolState, id: string, change: (lease: Lease) => Lease): PoolState =>
 		({ ...state, leases: state.leases.map((lease) => (lease.id === id ? change(lease) : lease)) });
 
-	/** Leases go; an instance they leave empty is dirty from then on, and idle. */
 	const released = (state: PoolState, ids: readonly string[], why: string): PoolState => {
 		const going = state.leases.filter((lease) => ids.includes(lease.id));
 		if (going.length === 0) return state;
@@ -134,7 +122,6 @@ export const createPantry = (deps: PoolDeps) => {
 		return noted({ ...state, leases, instances }, `Released ${going.map((lease) => `${lease.id} (${lease.holder.sessionId})`).join(", ")}: ${why}.`);
 	};
 
-	/** Stop an instance and drop its data and workdir. */
 	const destroy = async (instance: Instance): Promise<void> => {
 		await deps.driver.stop(instance.workdir, { keepData: false });
 		await deps.removeWorkdir(instance.workdir);
@@ -173,7 +160,6 @@ export const createPantry = (deps: PoolDeps) => {
 		await settleOnce(pass.tend.requests, request.id, { refusal });
 	};
 
-	/** The lease request's answer once its instance is up and Workers has configured the clone. */
 	const progress = async (pass: Pass, state: PoolState, lease: Lease, request: StationRequest): Promise<PoolState> => {
 		const instance = state.instances.find((candidate) => candidate.id === lease.instance);
 		if (instance === undefined || instance.state === "failed") {
@@ -203,7 +189,6 @@ export const createPantry = (deps: PoolDeps) => {
 		return withLease(state, lease.id, (held) => ({ ...held, configured, request: undefined, renewedAt: iso(now()) }));
 	};
 
-	/** Where a new lease goes: the shared instance of its digest, else a new instance, else nowhere yet. */
 	const placed = async (state: PoolState, ask: LeaseAsk, digest: string): Promise<{ state: PoolState; instance: Instance | null }> => {
 		const shared = ask.mode === "shared"
 			? state.instances.find((instance) => instance.mode === "shared" && instance.digest === digest && instance.state !== "failed")
@@ -273,7 +258,6 @@ export const createPantry = (deps: PoolDeps) => {
 		return progress(pass, { ...place.state, leases: [...place.state.leases, lease] }, lease, request);
 	};
 
-	/** A holder's release also withdraws what it still waits for. */
 	const serveRelease = async (pass: Pass, state: PoolState, request: StationRequest, pending: readonly StationRequest[]): Promise<PoolState> => {
 		let ask;
 		try {
@@ -317,16 +301,12 @@ export const createPantry = (deps: PoolDeps) => {
 		return { ...state, leases: state.leases.map((lease) => (renewed.includes(lease.id) ? { ...lease, renewedAt: at } : lease)) };
 	};
 
-	/** Leases nobody renewed for `leaseTtlMs` go — the backstop for a missed release. */
 	const expired = (state: PoolState): PoolState => {
 		const cutoff = now() - deps.settings.leaseTtlMs;
 		const stale = state.leases.filter((lease) => lease.request === undefined && Date.parse(lease.renewedAt) < cutoff).map((lease) => lease.id);
 		return released(state, stale, "nobody renewed it");
 	};
 
-	/** What nobody holds is put away: an idle shared instance stopped after
-	 *  its grace and its data dropped after a day; an isolated or failed one
-	 *  at once. An instance with a running job is left alone. */
 	const tidied = async (state: PoolState): Promise<PoolState> => {
 		let current = state;
 		const at = now();
@@ -380,7 +360,6 @@ export const createPantry = (deps: PoolDeps) => {
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
 	const ofKind = (pending: readonly StationRequest[], kind: string) => pending.filter((request) => request.kind === kind);
 
-	/** One loop pass: answer what waits, start what was asked for, put away what nobody holds, and draw. */
 	const pass = (requestPass: Pass): Promise<PantryDraw> => exclusive(async () => {
 		const strangers = requestPass.ctx.requests.filter((request) => !isFromWorkers(request));
 		for (const request of strangers) await refuse(requestPass, request, "Only the Workers station asks Pantry for databases.");
@@ -395,7 +374,6 @@ export const createPantry = (deps: PoolDeps) => {
 		state = expired(state);
 		const answered = new Set((await requestPass.tend.requests.list()).requests.filter((request) => request.outcome.state !== "pending").map((request) => request.id));
 		for (const request of ofKind(pending, PANTRY_LEASE).filter((candidate) => !answered.has(candidate.id))) {
-			/* One lease that cannot be served this pass costs only itself: the state so far is kept. */
 			const before = state;
 			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve ${request.id}: ${messageOf(error)}`));
 		}
@@ -414,20 +392,17 @@ export const createPantry = (deps: PoolDeps) => {
 
 	return {
 		pass,
-		/** The person's press: let a lease go now. */
 		release: (lease: string): Promise<{ released: string[] }> => exclusive(async () => {
 			const state = await deps.store.read();
 			if (!state.leases.some((held) => held.id === lease)) throw new Error(`No lease ${lease} stands.`);
 			await deps.store.write(released(state, [lease], "the person released it"));
 			return { released: [lease] };
 		}),
-		/** The person's press on a stray: stop its containers, keep its data. */
 		stopStray: async (project: string): Promise<{ stopped: number }> => {
 			const state = await deps.store.read();
 			if (state.instances.some((instance) => projectOf(instance.id) === project)) throw new Error(`${project} is Pantry's own; release its leases instead.`);
 			return { stopped: await deps.driver.stopProject(project) };
 		},
-		/** Every background start this activation began, settled — for tests. */
 		settled: async (): Promise<void> => {
 			await Promise.all([...jobs.values()]);
 			await exclusive(async () => undefined);

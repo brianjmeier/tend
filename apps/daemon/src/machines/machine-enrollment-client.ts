@@ -1,4 +1,3 @@
-/** Installation-root client for one idempotent relay machine enrollment. */
 
 import { createHash } from "node:crypto"
 

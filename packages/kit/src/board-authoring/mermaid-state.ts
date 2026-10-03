@@ -1,5 +1,3 @@
-/* A strict stateDiagram lens. It accepts a whole diagram or refuses it by
- * construct before boardMermaid writes any native shape. */
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, BOARD_MAX_TEXT_CHARS } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
@@ -48,9 +46,6 @@ const checkedId = (id: string): string => {
   if (!IDENTIFIER.test(id) || id.length > 64) refuse(`state ID "${id.slice(0, 32)}" must use letters, digits, underscores or single hyphens, at most 64 characters.`)
   return id
 }
-/** A single spellability rule for insertion and native readback. Semicolons
- * split statements and %% starts a comment, even inside several Mermaid
- * spellings, so neither can be kept as editable native text. */
 export const checkStateLine = (line: string, name: string): string => {
   const text = line.trim()
   if (!text || text.length > MAX_LINE || /[\x00-\x1f\x7f;]/.test(text) || text.includes("%%"))
@@ -58,7 +53,6 @@ export const checkStateLine = (line: string, name: string): string => {
   return text
 }
 
-/** The first %% outside quotes starts a comment, including after a statement. */
 function withoutComment(line: string): { statement: string; comment?: string } {
   let quoted = false
   for (let at = 0; at < line.length - 1; at++) {
@@ -70,7 +64,6 @@ function withoutComment(line: string): { statement: string; comment?: string } {
   return { statement: line.trim() }
 }
 
-/** State syntax allows semicolon separated statements; quoted aliases keep theirs. */
 function statementsOf(line: string): string[] {
   const statements: string[] = []
   let quoted = false, from = 0
@@ -210,20 +203,17 @@ function parseSection(section: Section, budget: Budget): StateGraph {
   }
 }
 
-/** Parse every section before any shape is drawn. */
 export function readStateDiagram(source: string): { graphs: StateGraph[]; unsaid: string[] } {
   const unsaid: string[] = []
   const budget = { nodes: 0, edges: 0 }
   return { graphs: sections(source, unsaid).map(section => parseSection(section, budget)), unsaid }
 }
 
-/** Type and special-node meaning are encoded in IDs; no sidecar stores them. */
 export function stateNodeId(prefix: string, node: StateNode): string {
   if (node.kind === "start" || node.kind === "end") return `${prefix}:${node.kind}`
   return `${prefix}:${node.kind === "state" ? "node" : node.kind}:${node.id}`
 }
 
-/** Ordered pair plus ordinal: event renames keep the arrow identity. */
 export function stateTransitionId(prefix: string, transition: StateTransition): string {
   const pair = `${transition.from}\0${transition.to}`
   let hash = 0xcbf29ce484222325n
@@ -234,9 +224,6 @@ export function stateTransitionId(prefix: string, transition: StateTransition): 
   return `${prefix}:edge:${hash.toString(16).padStart(16, "0")}:${transition.ordinal}`
 }
 
-/** The original layout direction travels with every native identity. Cycles
- * can have identical geometry in opposite directions, so geometry cannot
- * recover this fact after source is discarded. */
 export function stateDiagramPrefix(namespace: string, index: number, direction: Direction): string {
   return `${namespace}:${index}:state:${direction === "TD" ? "TB" : direction}`
 }
@@ -308,7 +295,6 @@ const cover = (a: Extent, b: Extent): Extent => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
 }
 
-/** Plan additions for every state diagram in one atomic board.patch. */
 export function mermaidState(source: string, input: StateInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point; unsaid: string[]
 } {

@@ -1,4 +1,3 @@
-// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; where each stands now, read off GitHub's facts and what the land already did; and how the land ends by itself — Landed, or Held with the reason — kept with its merged PRs until Brian clears it. Only a land request opens one: nothing here merges on its own. Imports memory, published, rules, lanes, view, lib/pr-items-shape.
 
 import { isPrSession, type PrLand, type PrSession } from "./lib/pr-items-shape"
 import { stackOrder } from "./lanes"
@@ -7,13 +6,9 @@ import { sessionsPublishedOf } from "./published"
 import { hasGivenUp, isBusy, isCaughtUp } from "./rules"
 import { landRefusalOf, type Row } from "./view"
 
-/** `title`, `url` and its lane `sessions` as the PR stood when last read open: a merged PR stays listed in them. A land recorded before sessions were kept has none. */
 export type LandMember = { pr: number; parent: number | null; title: string; url: string; sessions?: PrSession[] }
-/** The auto merge a Held land turned off on the PRs it had armed itself that had not merged (answer 10, 2026-10-01): `disarmed` where GitHub took it, `stillArmed` where it refused, and why. A land that ended before this was kept has neither. */
 export type Disarm = { disarmed?: number[]; stillArmed?: { pr: number; why: string }[] }
-/** How a land ended: every PR merged; one it cannot move past, `pr` and its own `reason`; or Brian withdrew it after a PR of it merged. */
 export type LandEnd = { state: "Landed" } | ({ state: "Held"; pr: number; reason: string } & Disarm) | { state: "Cancelled" }
-/** `id` is the request that asked it; `armed` when the land turned each PR's auto merge on; `rebasing` the promoted children whose rebase it pressed; `refused` a press GitHub or the lane refused, and why; `end` how and when it ended, null while it stands. */
 export type LandIntent = {
   id: string
   root: number
@@ -28,7 +23,6 @@ export type LandIntent = {
 }
 
 export type MemberState = "Merged" | "Merging" | "Rebasing" | "Waiting" | "Held"
-/** What the land does next for the PR: turn its auto merge on, press its rebase, or ask GitHub whether it merged. */
 export type Step = "arm" | "rebase" | "check" | null
 export type Standing = { pr: number; state: MemberState; reason: string; step: Step }
 
@@ -44,15 +38,12 @@ const isParentOpen = (seen: Seen) => seen.member.parent !== null && !seen.intent
 const isPromoting = (seen: Seen) => openOf(seen).gh.promoteFrom !== null
 const isRebasePressed = (seen: Seen) => seen.intent.rebasing.includes(seen.member.pr)
 const isFixing = (seen: Seen) => isPromoting(seen) || isBusy(openOf(seen).memory)
-/* A read that has not caught up with Tend's last act on the PR — turning its auto merge on among them — cannot show it yet. */
 const isArmedAfterRead = (seen: Seen) => armedAt(seen) !== null && !isCaughtUp.holds(openOf(seen), seen.me)
 const isStillArmedBySelf = (seen: Seen) => armedAt(seen) !== null && !seen.intent.merged.includes(seen.member.pr) && seen.pr !== undefined && (openOf(seen).gh.isAutoMergeOn || isArmedAfterRead(seen))
 
-/** The open PRs whose auto merge this land turned on and that have not merged, while it is still on as far as Tend can tell: the ones a Held land turns off. Auto merge Brian or anyone else turned on is not the land's. */
 export const selfArmedOf = (intent: LandIntent, open: (pr: number) => PullRequest | undefined, me: string): number[] =>
   intent.members.filter((member) => isStillArmedBySelf({ member, pr: open(member.pr), intent, me })).map((member) => member.pr)
 
-// Read top-down; the first that holds is the PR's standing. The land moves a PR only past a merged parent and a finished rebase, and never past a gate its row calls bad.
 const SITUATIONS: Situation[] = [
   { holds: (seen) => seen.intent.merged.includes(seen.member.pr), state: "Merged", reason: () => "", step: null },
   { holds: (seen) => seen.intent.closed.includes(seen.member.pr), state: "Held", reason: () => "closed without merging", step: null },
@@ -81,7 +72,6 @@ export const standingsOf = (intent: LandIntent, open: (pr: number) => PullReques
 
 const prList = (prs: readonly number[]): string => prs.map((pr) => `#${pr}`).join(", ")
 
-/** What a Held land says of the auto merge it turned off, after its reason. */
 export const disarmWordsOf = (disarm: Disarm): string[] => [
   ...(disarm.disarmed === undefined || disarm.disarmed.length === 0 ? [] : [`auto merge turned off on ${prList(disarm.disarmed)}`]),
   ...(disarm.stillArmed ?? []).map((still) => `auto merge is still on for #${still.pr}: ${still.why}`),
@@ -89,7 +79,6 @@ export const disarmWordsOf = (disarm: Disarm): string[] => [
 
 const said = (standing: Standing): string => [standing.state, standing.reason].filter((part) => part !== "").join(" · ")
 
-/** The land's words on each PR it holds while it stands: the lowest yet to merge says the stack's — `Landing · #12 next`, or its own when it is held — the others their own, a merged one `Merged`. */
 export const wordsOf = (standings: Standing[]): Map<number, string> => {
   const left = standings.filter((standing) => standing.state !== "Merged")
   const [lead, next] = left
@@ -106,12 +95,10 @@ const ENDED_WORDS: Record<LandEnd["state"], EndedWords> = {
   Cancelled: mergedWords,
 }
 
-/** The words an ended land leaves: `Merged` on each PR it merged — `Landed` on a landed stack's root — and `Held · why` on the PR it could not move past. */
 export const endedWordsOf = (intent: LandIntent): Map<number, string> => (intent.end === null ? new Map() : ENDED_WORDS[intent.end.state](intent, intent.end))
 
 export const isLanded = (intent: LandIntent): boolean => intent.members.every((member) => intent.merged.includes(member.pr))
 
-/** How a land that stands ends now, if it does: every PR merged, or the lowest it cannot move past — a closed PR, a refusal, auto merge someone turned off, a gate gone bad. */
 export const endOf = (intent: LandIntent, standings: Standing[]): LandEnd | null => {
   if (isLanded(intent)) return { state: "Landed" }
   const held = standings.find((standing) => standing.state === "Held")
@@ -120,7 +107,6 @@ export const endOf = (intent: LandIntent, standings: Standing[]): LandEnd | null
 
 const endReasonOf = (end: LandEnd): string => (end.state === "Held" ? [`#${end.pr} ${end.reason}`, ...disarmWordsOf(end)].join(" · ") : "")
 
-/** A land as PRs publishes it: `Landing` with the lowest PR's words while it stands, else how it ended. */
 export const publishedOf = (intent: LandIntent, standings: Standing[]): PrLand => {
   const prs = intent.members.map((member) => member.pr)
   if (intent.end !== null) return { root: intent.root, prs, state: intent.end.state, reason: endReasonOf(intent.end), endedAt: intent.end.at }
@@ -128,7 +114,6 @@ export const publishedOf = (intent: LandIntent, standings: Standing[]): PrLand =
   return { root: intent.root, prs, state: "Landing", reason: lead === undefined ? "" : `#${lead.pr} ${said(lead)}`, endedAt: null }
 }
 
-/** A PR a land merged, as its row stands until Brian clears the land: on the Landed plate, saying Merged, offering nothing but the land's own verbs. */
 export const mergedRowOf = (member: LandMember, me: string, land: NonNullable<Row["land"]>): Row => ({
   number: member.pr, title: member.title, url: member.url, author: me, head: "", branch: "", base: "main",
   isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 0,
@@ -142,7 +127,6 @@ const descendsFrom = (root: number) => (pr: PullRequest): boolean => pr.parent !
 
 type Intake = { intent: LandIntent } | { refusal: string }
 
-/** A land of one PR, or of the stack from it up, as it may be asked now: the PR must be Brian's, open on main at the bottom of its stack, with no gate its row calls bad; every PR above it Brian's too. */
 export const intakeOf = (id: string, root: number, isStack: boolean, listed: PullRequest[], me: string, now: number): Intake => {
   const pr = listed.find((candidate) => candidate.gh.number === root)
   if (pr === undefined) return { refusal: `#${root} is not an open pull request PRs reads.` }

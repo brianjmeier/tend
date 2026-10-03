@@ -1,13 +1,3 @@
-/**
- * docs/redesign/design/tokens.ts, verbatim: S2_LIGHT / S2_DARK, the three
- * faces, the radii and the type ramp the page-2 sheet prints. The design reference is
- * the source of truth — edit it first, then this file, then the gate
- * (tokens.test.ts) reads design-system.css against these strings.
- *
- * September 2026 adoption: lifted dark surfaces, readable secondary text,
- * explicit accent foreground and switch-thumb roles. Light preserves its
- * palette. Contrast and surface-separation floors remain enforced by tests.
- */
 
 export const S2_LIGHT = {
   paper: "#f7f7f5",
@@ -93,7 +83,6 @@ export const tokenNameOf: Readonly<Record<S2ColourName, string>> = {
   pop: "--shadow-pop",
 }
 
-/** design reference SANS / MONO / HAND. */
 export const S2_FONTS = {
   "--font-sans":
     "'Geist', -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif",
@@ -101,7 +90,6 @@ export const S2_FONTS = {
   "--font-hand": "'Caveat', 'Bradley Hand', 'Chalkboard SE', cursive",
 } as const
 
-/** Page 2 "Radii", px. */
 export const S2_RADII = {
   chip: 4,
   row: 5,

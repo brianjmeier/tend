@@ -1,11 +1,3 @@
-/**
- * What the Backlog does on its own as time passes, and what a press or a
- * worker's report leads to — over a Linear that answers tickets and takes
- * comments and updates, spec workers that start, speak and report, and a
- * Workers station that launches the builders it is asked for. Phrased over
- * the world, never over the lane store behind it: what Linear says, what
- * Tend remembers, what Brian sees, what happened.
- */
 
 import { describe, expect, test } from "bun:test"
 
@@ -35,7 +27,6 @@ type Happened =
   | { kind: "commented"; ticket: string; body: string }
   | { kind: "updated"; ticket: string; patch: Patch }
 
-/** A ticket as Linear lists it, with its text as the title and body until the words say otherwise; `hoursAgo` is when it last changed. */
 const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const { hoursAgo = 1, ...rest } = given
   const title = rest.title ?? `Ticket ${rest.id}`
@@ -47,16 +38,13 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   }
 }
 
-/** A Backlog standing over a fake Linear, fake spec workers and a fake Workers inbox, and every way to act on it. */
 const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Partial<Record<SwitchName, Mode>> = {}) => {
   let now = NOW
-  /** A comment lands on the ticket, oldest first, and the text is the title, the body and every comment, as the source composes it. */
   const commented = (candidate: Ticket, bodies: readonly string[]): Ticket => {
     const held = candidate.comments ?? []
     const comments = [...held, ...bodies.map((body, index) => ({ id: `c-${candidate.id}-${held.length + index + 1}`, body, at: new Date(now).toISOString() }))]
     return { ...candidate, comments, text: [candidate.title, candidate.body, ...comments.map((comment) => comment.body)].join("\n\n"), updatedAt: new Date(now).toISOString() }
   }
-  /** What Tend commented on each ticket: the source shows it on every read, as Linear does. */
   const posted = new Map<string, string[]>()
   const withPosted = (candidate: Ticket): Ticket => {
     const bodies = (posted.get(candidate.id) ?? []).filter((body) => !(candidate.comments ?? []).some((comment) => comment.body === body))
@@ -126,7 +114,6 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       stop: async (session) => { roster.delete(session.id); happened.push({ kind: "stopped", session: session.id }) },
       retire: async (session) => { roster.delete(session.id); happened.push({ kind: "retired", session: session.id }) },
     },
-    // A delegate request in Workers' inbox: it stands on the roster by its handle until Workers launches the builder and names its session.
     builders: {
       delegate: async ({ ticket: id, goal, refs }) => {
         builders += 1
@@ -144,16 +131,13 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   await store.refresh()
   return {
     store, happened, io,
-    /** What the ledger holds: every landing and hold the workers decided, in order. */
     ledger,
-    /** How many times Linear has been listed. */
     reads: () => reads,
     row: (id: string) => {
       const row = store.rows().find((candidate) => candidate.id === id)
       if (row === undefined) throw new Error(`${id} is not on the page.`)
       return row
     },
-    /** Which tickets each plate shows, in order — a sub-issue after its parent. */
     page: (): Record<Plate, string[]> => {
       const drawn = pageOf(store.rows())
       return Object.fromEntries(PLATES.map((plate) => [plate, flatten(drawn[plate]).map((row) => row.id)])) as Record<Plate, string[]>
@@ -163,7 +147,6 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       const live = roster.get(session)
       if (live !== undefined) roster.set(session, { ...live, running: false })
     },
-    /** Workers launched the builder it was asked for: the session now has a name, and the request's handle answers to it. */
     workersLaunch: (handle: string) => {
       const live = roster.get(handle)
       if (live === undefined) throw new Error(`No request ${handle} stands.`)
@@ -174,14 +157,11 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     },
     workersDismiss: (session: string) => { roster.delete(session) },
     linearNow: (next: (Given & { hoursAgo?: number })[]) => { listed = next.map(ticket).map(withPosted) },
-    /** Someone commented: the ticket's text changes, nothing else. */
     linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? commented(candidate, [words]) : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
-    /** The daemon refuses every start until told otherwise: a full disk, a clone that will not come. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
     persisted: () => file,
-    /** A state file from an earlier build, as it stands on disk before this Backlog loads. */
     onDisk: (text: string) => { file = text },
   }
 }
@@ -193,12 +173,9 @@ const spoken = (tend: Tend) => tend.happened.filter((event): event is Extract<Ha
 const commented = (tend: Tend) => tend.happened.filter((event) => event.kind === "commented")
 const updated = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "updated" }> => event.kind === "updated")
 
-/** A spec the worker lands: it goes onto the ticket. */
 const SPEC: Report = { kind: "spec", body: "the spec", land: true, why: "the ticket names the file and the approach" }
-/** A build the builder lands: the pull request is open. */
 const DONE = (pr = "#12"): Report => ({ kind: "done", summary: "PR open", pr, why: "one file, tests green" })
 
-/** A ticket specced with the switch on: the spec landed, the worker gone quiet. */
 const specced = async (tend: Tend, id: string) => {
   await tend.store.actions.setSwitch("speccing", "on")
   await tend.tick()
@@ -336,7 +313,6 @@ describe("speccing", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec", changedSinceSpec: true })
   })
 
-  /* THE-4853: a spec landed by an earlier build, at the stamp of the text before its own comment — the file as it stands on disk, read by this build. */
   describe("a spec landed before its own comment counted", () => {
     const reloaded = async (rewrite: (memory: { handled: { spec: string }; landing: { stamp: string } }, before: string) => void) => {
       const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
@@ -546,7 +522,6 @@ describe("starting", () => {
     expect(delegated(tend)).toEqual([])
   })
 
-  // The loop ticks every 30 seconds; Linear is read every minute at best. What Tend wrote between two reads is not in the listing yet.
   test("a press of Start that moved the ticket stands pending behind the read it quickened, and the builder is asked for once that read lands", async () => {
     const tend = await standing([{ id: "THE-1", status: "prioritized" }])
     await tend.store.actions.start("THE-1")

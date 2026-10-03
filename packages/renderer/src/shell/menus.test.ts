@@ -4,7 +4,6 @@ import { isMenuSeparator, type MenuEntry, type MenuItem } from "../../../kit/src
 
 import { contextMenuItems, sessionMenuItems, type ContextMenuVerbs, type SessionMenuVerbs } from "./menus"
 
-/** The menu as it reads: a verb's label, or '—' for the rule between groups. */
 const printed = (entries: readonly MenuEntry[]): string[] => entries.map((entry) => (isMenuSeparator(entry) ? "—" : entry.label))
 const verbsOf = (entries: readonly MenuEntry[]): MenuItem[] => entries.filter((entry): entry is MenuItem => !isMenuSeparator(entry))
 

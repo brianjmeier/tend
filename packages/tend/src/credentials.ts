@@ -1,7 +1,3 @@
-/**
- * Provider credentials (CFG-05): the names a station declares it reads from
- * its host's store, and whether it may write one back.
- */
 
 import {
   isNonNullObject,
@@ -39,7 +35,6 @@ const declaredOf = (entry: unknown): DeclaredCredential => {
   return { name, writable: entry.writable === true }
 }
 
-/** Every declaration proven and normalised, in the order it was written. */
 export const expectCredentialDeclarations = (credentials: unknown): readonly DeclaredCredential[] => {
   if (!Array.isArray(credentials)) speakably(LIST_REFUSAL)
   const declared = credentials.map(declaredOf)

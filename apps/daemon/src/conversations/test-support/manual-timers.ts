@@ -1,22 +1,11 @@
-/** A clock a test drives by hand: the one injected `Timers` seam, with the
- *  pending waits visible and fast-forwarded on demand. No timer mocks, no
- *  patched globals — an owner under test was handed this object. */
 import type { Timers } from "../../runtime/timers"
 
 export type ManualTimers = {
   readonly timers: Timers
-  /** The delays still pending, relative to now, earliest first. */
   pending(): number[]
-  /** Fast-forward to the earliest pending wait and run it. */
   fire(): boolean
-  /** Fast-forward by `ms`, running every wait that falls due, in order. */
   advance(ms: number): void
-  /** The manual clock's reading. */
   now(): number
-  /** Resolves once the pending waits satisfy `test` — checked now and each
-   *  time a wait is scheduled, cleared or run: the clock's own events, never
-   *  real time. An owner under test schedules its waits from a fiber, a
-   *  tick after the call that asked for them; this is how a test hears it. */
   whenPending(test: (pending: number[]) => boolean): Promise<void>
 }
 
@@ -72,10 +61,6 @@ export const manualTimers = (): ManualTimers => {
   }
 }
 
-/** Waits for `promise` by fast-forwarding the manual clock whenever the
- *  real world has nothing left to say: each round lets IO land, then fires
- *  the earliest pending wait. Real time passes only in the small pauses
- *  that let a signalled process actually die. */
 export const driven = async <T>(clock: ManualTimers, promise: Promise<T>, options?: { pauseMs?: number; rounds?: number }): Promise<T> => {
   let settled = false
   const observed = promise.then(value => { settled = true; return value }, error => { settled = true; throw error })

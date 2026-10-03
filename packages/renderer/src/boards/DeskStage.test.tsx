@@ -50,8 +50,6 @@ const prs: TendBoardStation = {
   boards: { "pr:3075": board },
 }
 
-/** The text a screen reader can reach under an element: every text node
- *  not inside an `aria-hidden="true"` subtree, whitespace-trimmed. */
 const accessibleText = (root: Element): string => {
   const parts: string[] = []
   const walk = (node: Node) => {
@@ -90,8 +88,6 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     })
     return { client, pending }
   }
-  /** The desk on a clock the test steps: the wait's 300 ms delay is the
-   *  product's number, run on the injected timers (kit clock.ts). */
   const mount = (client: ReturnType<typeof held>["client"], station: TendBoardStation) => {
     const desk = (next: TendBoardStation) => (
       <DeskStage client={client} station={next} stations={[next]} staged="pr:3075" stage={noStage} active />
@@ -103,16 +99,9 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
   test("while the view loads the desk prints the word at once in one status with the S leaf, and a view that changes underneath shows the wait again, never the old desk", async () => {
     const { client, pending } = held()
     const view = mount(client, withView("/v1/views/prs/desk-fp-1"))
-    /* What a screen reader is told: a live status speaks its accessible
-       CONTENT (a status is not a name-from-content role, so no name query
-       can stand in for this), and content under aria-hidden is not content.
-       `textContent` and a status count both pass with the words hidden
-       inside the leaf's wrapper; the accessible text does not. */
     const status = view.getByRole("status")
     expect(accessibleText(status)).toBe(DESK_LOADING_WORDS)
     expect(view.getAllByRole("status")).toHaveLength(1)
-    /* The leaf's place is held (S), the leaf itself after the wait's delay;
-       the leaf and its box stay decorative and say nothing. */
     const wait = status.querySelector("[data-wait]") as HTMLElement
     expect(wait.getAttribute("data-wait")).toBe("hidden")
     expect(wait.getAttribute("aria-hidden")).toBe("true")
@@ -133,7 +122,6 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     const view = mount(client, withView("/v1/views/prs/desk-fp-3"))
     expect(accessibleText(view.getByRole("status"))).toBe(DESK_LOADING_WORDS)
     pending.get("/v1/views/prs/desk-fp-3")!.reject(new Error("The view bundle is unavailable."))
-    /* The refusal reaches the desk through promises alone. */
     await act(async () => {})
     expect(view.getAllByRole("status")).toHaveLength(1)
     expect(view.getByRole("status").textContent).toBe("This station’s desk failed — The view bundle is unavailable.")
@@ -147,15 +135,12 @@ describe("the desk's board surface", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const Boards = boardsFor(client, () => [prs])
     const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
-    /* The canvas is a lazy chunk: wait for it rather than lean on an earlier
-       test having already loaded it. */
     expect((await view.findByRole("img", { name: "what #3075 is about" })).querySelector('[data-shape="registry"]')).not.toBeNull()
     expect(view.container.querySelector('[data-desk-boards="station-prs"]')).not.toBeNull()
     view.unmount()
     const bySession = render(<Boards focus={null} address={{ session: "sess-hand" }} />)
     expect(await bySession.findByRole("img", { name: "sketch" })).not.toBeNull()
     bySession.unmount()
-    /* A session the board does not hold renders nothing, like Conversation. */
     const gone = render(<Boards focus={null} address={{ session: "sess-gone" }} />)
     expect(gone.container.innerHTML).toBe("")
   })
@@ -174,8 +159,6 @@ describe("the desk's board surface", () => {
     const Boards = boardsFor(client, () => [{ ...prs, boards: { "pr:3075": wide } }])
     const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
     const svg = await view.findByRole("img", { name: "wide" })
-    /* The unmeasured sheet is 800 wide: 720 of room over a 1440-wide drawing,
-       opened at its top. */
     expect(svg.getAttribute("viewBox")).toBe("-80 -80 1600 1200")
     view.rerender(<Boards address={{ station: "prs" }} boardId="pr:3075" focus={{ shape: "below", element: null, nonce: 1 }} />)
     await waitFor(() => expect(view.container.querySelector("[data-board-focus]")).not.toBeNull())
@@ -197,17 +180,14 @@ describe("the desk's board surface", () => {
     const Boards = boardsFor(client, () => [{ ...prs, sessions: [hand, bare] }])
     const view = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     await view.findByRole("img")
-    /* One first open, named the way the shell's sheet toggle names it. */
     expect(patches).toHaveLength(1)
     expect(patches[0]?.session).toBe("sess-bare")
     expect(patches[0]?.ops).toEqual([{ op: "clear" }, { op: "rename", name: "Board 1" }])
     view.rerender(<Boards focus={null} address={{ session: "sess-bare" }} />)
     expect(patches).toHaveLength(1)
     view.unmount()
-    /* A conversation that has a board, and a station's own board, are left as they are. */
     render(<Boards focus={null} address={{ session: "sess-hand" }} />)
     render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
-    /* A board's ask, if any, goes out through promises alone. */
     await act(async () => {})
     expect(patches).toHaveLength(1)
   })
@@ -227,7 +207,6 @@ describe("the desk's board surface", () => {
       conversation: { ...hand.conversation!, boards: {} },
     }
     const Boards = boardsFor(client, () => [{ ...prs, sessions: [hand, bare] }])
-    /* A tab and a split beside it: one ask between them while it is in flight. */
     const tab = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     const split = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     await within(tab.container).findByRole("img")
@@ -236,7 +215,6 @@ describe("the desk's board surface", () => {
     refused.reject(new Error("The session \"sess-bare\" is not alive."))
     await waitFor(() => expect(within(tab.container).getByRole("status").textContent).toBe("The session \"sess-bare\" is not alive."))
     expect(within(split.container).queryByRole("status")).toBeNull()
-    /* The refused ask has settled, so the next desk may ask again. */
     tab.unmount()
     split.unmount()
     const again = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
@@ -314,15 +292,12 @@ describe("the desk's conversation surface", () => {
     const transcript = await waitFor(() => view.container.querySelector("[data-transcript]")!)
     const strip = view.container.querySelector("[data-strip]")!
     const lead = view.container.querySelector("[data-lead]")!
-    /* Above the scroll, not inside it, and before the words. */
     expect(view.container.querySelector("[data-conversation-head]")!.contains(strip)).toBe(true)
     expect(transcript.contains(strip)).toBe(false)
     expect(strip.compareDocumentPosition(transcript) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    /* In the composer's column, after the words. */
     expect(view.container.querySelector("[data-composer-column]")!.contains(lead)).toBe(true)
     expect(transcript.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     view.unmount()
-    /* Lent neither, the surface draws neither place. */
     const bare = render(
       <TendViewProvider runtime={{ station: prs, titleId: "prs-title", now: 0 }}>
         <Conversation sessionId="sess-hand" />
@@ -334,9 +309,6 @@ describe("the desk's conversation surface", () => {
   })
 })
 
-/* What the shell tells a view's desk about itself, and what it hands it
-   once. The desk here prints what it is given and answers nothing, so the
-   stage's own doing is what shows. */
 describe("the shell's word to a view's desk", () => {
   const printingDesk = `
     const React = globalThis[Symbol.for("tend.view.react")];
@@ -359,7 +331,6 @@ describe("the shell's word to a view's desk", () => {
       return drawn as HTMLElement
     })
     expect(desk.getAttribute("data-active")).toBe("true")
-    /* The person switched tabs: the desk stays mounted, hidden, and is told. */
     view.rerender(tree(false))
     expect(desk.getAttribute("data-active")).toBe("false")
   })
@@ -370,7 +341,6 @@ describe("the shell's word to a view's desk", () => {
       fetchViewBundle: (href) => new Promise<string>((resolve) => pending.set(href, resolve)),
     })
     const consumed: number[] = []
-    /* Its own href: a loaded view is cached by it, and this one must load. */
     const held = { ...prs, view: { href: "/v1/views/prs/printing-desk-held", fingerprint: "printing-desk-held" } }
     const tree = (request: { readonly id: number } | undefined) => (
       <DeskStage
@@ -384,15 +354,10 @@ describe("the shell's word to a view's desk", () => {
         consumeBoardRequest={(id) => consumed.push(id)}
       />
     )
-    /* The request lands before the view has loaded: nobody has been shown
-       it, so it stands. */
     const view = render(tree({ id: 1 }))
     await waitFor(() => expect(pending.has("/v1/views/prs/printing-desk-held")).toBe(true))
     expect(view.getByRole("status")).toBeDefined()
     expect(consumed).toEqual([])
-    /* The desk is drawn with it — its chance to answer — and the shell is
-       told it was delivered, so a desk that reads no request (this one)
-       leaves none standing for the next surface that draws the session. */
     pending.get("/v1/views/prs/printing-desk-held")!(printingDesk)
     const desk = await waitFor(() => {
       const drawn = view.container.querySelector("[data-printed-desk]")
@@ -401,12 +366,10 @@ describe("the shell's word to a view's desk", () => {
     })
     expect(desk.getAttribute("data-board-request")).toBe("1")
     expect(consumed).toEqual([1])
-    /* The shell drops it; a re-render is not a second delivery. */
     view.rerender(tree(undefined))
     expect(desk.getAttribute("data-board-request")).toBe("none")
     view.rerender(tree(undefined))
     expect(consumed).toEqual([1])
-    /* A new press is a new id, delivered the same way. */
     view.rerender(tree({ id: 2 }))
     expect(desk.getAttribute("data-board-request")).toBe("2")
     expect(consumed).toEqual([1, 2])

@@ -1,37 +1,3 @@
-/**
- * Comments on the board, drawn: the pins, the composer, the batch panel.
- *
- * A pin stands on the sheet for every comment the board holds — a draft
- * (the person's own, unsent), a sent one (the thread is open), a resolved
- * one (behind the panel's filter) — at the point it was made, on the
- * shape or the element it is about, at any zoom and under any tool; its
- * number is the comment's place on the board. The composer opens BESIDE
- * its pin (never over what it is about; a bottom sheet on the phone): a
- * new draft's words, a draft's rewrite, or a sent comment's thread with
- * the agent's replies under it, a field to answer in it, and Resolve /
- * Reopen / Delete. The panel lists the batch — the drafts, each ticked to
- * go, with Send to one session (the ids it shows, so a draft finished on
- * another device is never sent unseen, and a message too big is sent in
- * parts) — then the sent ones, the resolved ones when asked. A pin says
- * in its name what it is: draft, sent with its replies, resolved, on an
- * element the page has since changed, on a shape removed; under a finger
- * each pin takes a 44px hit zone, and over a shape too small to share the
- * room it draws as a dot.
- *
- * Words are never lost: as a composer goes — a press outside it, another
- * pin or element picked, the tool put down, the sheet leaving — a new
- * comment's words go out as a draft and a draft's rewrite as its rewrite
- * (unless Add or Save sent them already), and a thread's unsent answer is
- * handed back to the canvas to be remembered until the thread is opened
- * again. A thread never grows past the sheet: the composer is bounded by
- * the room it is given and its replies scroll inside it.
- *
- * Presentational: every verb is the canvas's (it holds the address and the
- * client), every place is computed by board-comment-layout.ts, and the
- * comments themselves come off the snapshot — drafts included, so a draft
- * started on the iPad is on the desk. Nothing here is stored on the
- * device. Tokens throughout; no colour of its own.
- */
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
@@ -44,10 +10,8 @@ import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout
 
 export type CommentNames = { session: (id: string) => string; station: (id: string) => string }
 
-/** A pin as the canvas placed it, in the sheet's own pixels. */
 export type PinView = {
   id: string
-  /** The comment's place on the board, 1-based. */
   number: number
   left: number
   top: number
@@ -55,16 +19,11 @@ export type PinView = {
   replies: number
   label: string
   removed: boolean
-  /** The selector now finds another element than the one commented on. */
   stale?: boolean
-  /** The comment being written: where it will land, not yet a comment. */
   provisional?: boolean
-  /** The shape under it is smaller than two pins on screen: the pin draws
-   *  as a dot, so the shape can still be read and pressed. */
   small?: boolean
 }
 
-/** A dot's diameter: a pin over a shape too small to share the room. */
 export const PIN_SMALL_PX = 12
 
 const repliesWord = (count: number): string => `${count} repl${count === 1 ? "y" : "ies"}`
@@ -88,30 +47,18 @@ const PIN_LOOK: Readonly<Record<BoardCommentState, string>> = {
   resolved: "border border-solid border-line-strong bg-surface text-muted",
 }
 
-/* ——— the pins ——— */
 
-/** The room the panel takes at the sheet's right while it stands: the
- *  drawing narrows by this much rather than being covered — on a sheet
- *  wide enough to give it (two and a half panels' worth, so the drawing
- *  keeps at least its own width and a half). A narrower sheet — the
- *  iPad's beside its chat, the phone — keeps its drawing whole: the
- *  batch rides a bar above the strip and the list opens as a sheet. */
 export const PANEL_RESERVE_PX = 312
 export const panelReserveOf = (sheetWidth: number): number => (sheetWidth >= PANEL_RESERVE_PX * 2.5 ? PANEL_RESERVE_PX : 0)
 
 export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: {
   readonly pins: readonly PinView[]
-  /** The comment whose composer stands open — its pin is pressed. */
   readonly open?: string
-  /** Room kept at the right (the panel's): pins never draw under it. */
   readonly reserve?: number
-  /** A finger's sheet: every pin takes a 44px hit zone around what it draws. */
   readonly touch?: boolean
   readonly onOpen: (id: string) => void
 }) {
   if (pins.length === 0) return null
-  /* The hit zone: a 44px square behind a 24px pin, a 44px square behind a
-     12px dot — invisible, the pin's own. */
   const zone = touch ? "before:absolute before:left-1/2 before:top-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']" : ""
   return (
     <div data-comment-pins="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-hidden" style={{ right: reserve }}>
@@ -155,31 +102,22 @@ export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: 
   )
 }
 
-/* The phone's bottom sheet: the scrim behind it and the grabber atop it. */
 const SHEET_SCRIM = <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" />
 const SHEET_GRABBER = <span aria-hidden="true" className="mx-auto mb-1 mt-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" />
 
-/* ——— the composer ——— */
 
-/** Beside its anchor on the sheet, or the phone's bottom sheet. */
 export type ComposerPlace =
   | {
       readonly kind: "beside"
       readonly anchor: { readonly left: number; readonly top: number }
       readonly room: { readonly width: number; readonly height: number }
-      /** What the comment is about, on the sheet — never laid over. */
       readonly avoid?: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }
     }
   | { readonly kind: "sheet" }
 
 const COMPOSER_GUESS = { width: 304, height: 200 }
-/** The composer keeps this much from the sheet's edges … */
 const COMPOSER_MARGIN_PX = 8
-/** … is never bounded below this, whatever the room … */
 const COMPOSER_MIN_PX = 120
-/** … and never grows past this beside its pin: a long thread scrolls
- *  inside it, so there is always room beside what it is about (a composer
- *  as tall as the sheet could only ever be laid over it). */
 export const COMPOSER_MAX_PX = 440
 
 const Number_ = ({ number, state }: { readonly number: number; readonly state: BoardCommentState }) => (
@@ -190,28 +128,18 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
 
 export function CommentComposer({ place, number, label, detail, comment, names, now, busy, error, unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
   readonly place: ComposerPlace
-  /** The comment's number on the board; a new one's is the next. */
   readonly number: number
-  /** What it is about: the element's words, or the shape's. */
   readonly label: string
-  /** The finer name: the selector, or the shape's id and kind. */
   readonly detail: string
-  /** Absent: a new draft is being written. */
   readonly comment?: BoardComment
   readonly names: CommentNames
   readonly now: number
   readonly busy: boolean
-  /** The daemon's sentence, when it refused. */
   readonly error?: string
-  /** A thread's answer written earlier and not sent: back in the field. */
   readonly unsent?: string
-  /** The thread's answer as it is written (and "" once sent), for the
-   *  canvas to remember across the composer's comings and goings. */
   readonly onUnsent?: (words: string) => void
   readonly onAdd: (body: string) => void
   readonly onRewrite: (body: string) => void
-  /** The person's answer in a sent comment's thread; `landed` once the
-   *  daemon took it, so the field empties only then. */
   readonly onReply: (body: string, landed: () => void) => void
   readonly onDelete: () => void
   readonly onResolve: (resolved: boolean) => void
@@ -222,18 +150,11 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   const [body, setBody] = useState(comment?.state === "draft" ? comment.body : comment?.state === "sent" ? unsent ?? "" : "")
   const [size, setSize] = useState(COMPOSER_GUESS)
   const editing = comment === undefined || comment.state === "draft"
-  /* An open thread is answered here; a resolved one is reopened first. */
   const answering = comment?.state === "sent"
-  /* The words handed out by Add or Save: never handed out twice. A
-     refusal hands them back, so they go out again rather than nowhere. */
   const handedOut = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (error !== undefined) handedOut.current = undefined
   }, [error])
-  /* Whether the field holds this hand's own typing: a draft's words are
-     only ever handed out once they were touched here, and until they are,
-     a rewrite from another hand (the same draft on the iPad) takes the
-     field — never the other way round. */
   const touched = useRef(false)
   const latest = useRef({ words: "", busy, comment, onAdd, onRewrite })
   latest.current = { words: body.trim(), busy, comment, onAdd, onRewrite }
@@ -241,14 +162,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   useEffect(() => {
     if (remoteBody === undefined) return
     if (!touched.current) setBody(remoteBody)
-    /* This hand's Save landed: the field is the draft's again. */
     else if (remoteBody === latest.current.words) touched.current = false
   }, [remoteBody])
-  /* As the composer goes, whatever was written and not yet handed out
-     goes out: a new comment's words as a draft, a draft's rewrite as its
-     rewrite — never lost to the press that closed it. Not while a verb is
-     in flight: its words land on their own. And never a draft's words
-     this hand did not write: a field left untouched hands nothing back. */
   useEffect(
     () => () => {
       const held = latest.current
@@ -266,9 +181,6 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   useEffect(() => {
     if (editing) editor.current?.focus()
   }, [editing, comment?.id])
-  /* The composer's own size places it: measured after every render, and
-     again whenever it grows under the hand (a thread landing, a font
-     arriving), so it is never placed by a size it no longer has. */
   const measure = () => {
     const rect = root.current?.getBoundingClientRect()
     if (rect === undefined || rect.width === 0 || rect.height === 0) return
@@ -281,8 +193,6 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
     observer.observe(root.current)
     return () => observer.disconnect()
   }, [])
-  /* A press outside the composer closes it — a pin is not outside, it
-     opens its own — and so does Esc. */
   useDismiss(
     true,
     (target) => target instanceof Node && ((root.current?.contains(target) ?? false) || (target instanceof Element && target.closest("[data-comment-pin]") !== null)),
@@ -301,7 +211,6 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
       onRewrite(words)
     } else onClose()
   }
-  /* ⌘↩ (Ctrl↩) commits from either field. */
   const commitOnModEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault()
@@ -313,9 +222,6 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   const box = place.kind === "beside"
     ? "absolute z-[7] min-h-0 w-[304px] max-w-[calc(100%-16px)] rounded-pane"
     : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] rounded-t-[16px] pb-[calc(12px+env(safe-area-inset-bottom))]"
-  /* Beside its pin the composer is bounded by the room, less the margin
-     at either edge: a long thread scrolls inside it, its Reply field and
-     buttons always on the sheet. */
   const bound = place.kind === "beside" ? { ...at, maxHeight: Math.max(COMPOSER_MIN_PX, Math.min(COMPOSER_MAX_PX, place.room.height - 2 * COMPOSER_MARGIN_PX)) } : undefined
   const meta: ReactNode = comment === undefined || comment.state === "draft"
     ? <span className="text-fact text-muted">Draft · not sent</span>
@@ -415,24 +321,17 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   )
 }
 
-/* ——— the batch panel ——— */
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
 export type PanelRow = { readonly comment: BoardComment; readonly number: number; readonly label: string }
 
-/** Who the batch goes to: fixed (a session's own board goes to its
- *  session) or chosen among the sessions that may draw on the board. */
 export type Recipient = {
   readonly to?: string
   readonly options: readonly { readonly id: string; readonly name: string }[]
   readonly onChoose?: (id: string) => void
 }
 
-/** One comment in the panel. A component of the module, not of the
- *  panel's render: React keeps the row's elements — and the keyboard's
- *  focus on them — across every re-render (a reply landing, a tick of
- *  presence, the row's own checkbox). */
 const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete }: {
   readonly row: PanelRow
   readonly held: boolean
@@ -481,16 +380,10 @@ const PanelGroup = ({ title, count, children }: { readonly title: string; readon
   </section>
 )
 
-/** The list's width on a sheet too narrow for the side panel's band. */
 export const PANEL_FLOAT_PX = 360
 
 export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClose }: {
-  /** The wide sheet's side panel; a narrower sheet's list, afloat inside
-   *  the sheet where its bar stood (the desk's board beside its chat, the
-   *  iPad's) — never over the chat or the sidebar; the phone's bottom
-   *  sheet over the whole window. */
   readonly layout: "side" | "float" | "sheet"
-  /** Afloat: its distance from the sheet's bottom (the bar's). */
   readonly bottom?: number
   readonly rows: readonly PanelRow[]
   readonly showResolved: boolean
@@ -498,15 +391,10 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   readonly recipient: Recipient
   readonly names: CommentNames
   readonly sending?: boolean
-  /** The last send's word, once it landed. */
   readonly sent?: string
   readonly error?: string
-  /** The drafts held back from the next send: every draft goes unless the
-   *  person unticks it — the way to send fewer when one message would be
-   *  too big, or to keep one back. */
   readonly excluded?: ReadonlySet<string>
   readonly onExclude?: (id: string, held: boolean) => void
-  /** Send the drafts named — the ones the panel shows ticked — as one message. */
   readonly onSend: (ids: readonly string[]) => void
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
@@ -523,8 +411,6 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
     : layout === "float"
       ? "absolute right-3 z-[6] max-w-[calc(100%-24px)] rounded-pane"
       : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] pb-[calc(8px+env(safe-area-inset-bottom))]"
-  /* Afloat, the list stands where the bar stood and never reaches the
-     tabs at the sheet's top. */
   const bound = layout === "float" ? { width: PANEL_FLOAT_PX, bottom, maxHeight: `calc(100% - ${bottom + 60}px)` } : undefined
   const list = (group: readonly PanelRow[]) => (
     <ol className="m-0 flex list-none flex-col p-0">
@@ -599,12 +485,7 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   )
 }
 
-/* ——— the narrow sheet's bar ——— */
 
-/** A sheet too narrow for the side panel's band (the desk's board beside
- *  its chat, the iPad's, the phone) has no room for it: while the Comment
- *  tool is on, a bar above the strip counts the drafts and sends them,
- *  and opens the list — afloat in the bar's place, or the phone's sheet. */
 export function CommentBar({ drafts, toName, sending = false, bottom, onSend, onList }: {
   readonly drafts: number
   readonly toName?: string

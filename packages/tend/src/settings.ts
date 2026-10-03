@@ -1,11 +1,3 @@
-/**
- * Station settings (§settings): what a station declares it needs configured,
- * the schema a hand-edited file and the Settings sheet both answer, and the
- * one admission that turns a JSON object into the values the handle carries.
- * A credential is never a setting: a station declares it with
- * `defineStation({ credentials })`, reads it with `tend.credentials.read`, and
- * the user enters it in Settings › Credentials.
- */
 
 import {
   isNonNullObject,

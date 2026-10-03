@@ -90,7 +90,6 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   expect(store.rows().find((row) => row.number === 2)).toMatchObject({ plate: "working", actionError: null })
 })
 
-// The rail was off · ask · auto until 2026-09-15, and a PR could carry Brian's watch; prs.json version 3 spelled both. Version 4 is off · on, the worker's own judgment in place of the leash.
 test("a prs.json from the three-stop rail reads ask and auto as on, drops the watch and the waiting proposal, keeps the rest, and reads a drafted review of its as held with no reason — the row says Review ready and the verdict, no held clause; a newer file is refused", async () => {
   const onDisk = new Map<string, string>()
   const ioOf = (text: string): Io => ({

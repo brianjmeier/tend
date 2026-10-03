@@ -1,14 +1,3 @@
-/**
- * The sheet in a window of its own (h4 DETACH): ⋯ → Open in a window, or
- * the boards-tabs island dragged to the app's window edge, where a 'new
- * window' drop zone appears — the drag stays inside the app; the window
- * opens under the cursor on release. The window owns ONE session. In the
- * main pane a 40px DOCK holds the sheet's icon: its tooltip is the sheet's
- * name, where it is (the monitor's display name, else 'in its own window')
- * and the verb. Closing the window, closing the tab, the OS closing the
- * window: every road brings the sheet back, silently. Pure here: the state
- * machine and the edge rule; the shell moves the windows.
- */
 
 export type SheetPlace =
   | { readonly kind: "pane" }
@@ -38,23 +27,16 @@ export const sheetPlaceAfter = (place: SheetPlace, event: SheetPlaceEvent): Shee
   }
 }
 
-/** The dock's tooltip (drawn: 'diagram-proof · Display 2 · click to bring back'). */
 export const dockTooltip = (sheetName: string, monitor: string | undefined): string =>
   `${sheetName} · ${monitor ?? "in its own window"} · click to bring back`
 
-/** The dock's width, px (h1, h4). */
 export const DOCK_PX = 40
 
-/* ——— the drag to the window's edge ——— */
 
 export type WindowEdge = "left" | "right" | "top" | "bottom"
 
-/** How close to the app window's edge the island must be carried for the
- *  'new window' zone to appear, px. */
 export const EDGE_ZONE_PX = 28
 
-/** The edge a point stands within the zone of, if any — the nearest when
- *  it stands in a corner. */
 export const edgeOf = (
   point: { readonly x: number; readonly y: number },
   viewport: { readonly width: number; readonly height: number },
@@ -74,7 +56,6 @@ export const edgeOf = (
   return nearest?.[0] ?? null
 }
 
-/** The zone's band along an edge, in viewport px. */
 export const edgeBandOf = (
   edge: WindowEdge,
   viewport: { readonly width: number; readonly height: number },

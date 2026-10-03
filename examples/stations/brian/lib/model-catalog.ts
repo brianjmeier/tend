@@ -1,8 +1,3 @@
-/**
- * The routes a lane may launch with: a same-program live conversation's catalog
- * or its station's resting cache, filtered by the profile's policy, and the check a requested model and
- * thinking level pass before a launch is accepted.
- */
 import { messageOf } from "./errors";
 import { THINKING_LEVELS, type WorkerAdmission } from "./delegation-admission";
 import { diagnosticText, modelsFromInfo, recordOf } from "./worker-diagnostics";
@@ -74,12 +69,6 @@ export const createModelCatalog = ({ isAdmittedRoute, policy }: Pick<WorkerAdmis
 			throw new Error("Unsupported thinking level. Use off, minimal, low, medium, high, or xhigh.");
 		if (!model || (!tend.sessions.agentInfo && !tend.stations?.models)) return;
 		const catalog = await models(tend, ctx, { program });
-		// Discovery is an extra check when a live conversation or cache can supply it,
-		// never a prerequisite for the first PR/Worker lane or for recovery.
-		// accept() and runLaunch() still enforce route syntax and profile policy;
-		// The selected program validates its configuration at launch when no
-		// live catalog exists. A populated catalog filtered empty by policy is
-		// still authoritative and cannot become an admission bypass.
 		if (catalog.status !== "ok" || !catalog.hasModelCatalog || !catalog.selectable) return;
 		const selected = catalog.models.find((m) => m.id === model);
 		if (!selected)

@@ -2,13 +2,6 @@ import { writeFileSync } from "node:fs";
 import { board_head,divider,sheet } from "./gen_board";
 import { composer,contexts,pane,para,trace,user } from "./gen_s2";
 import { FOOT,HAND,MONO,S2_DARK,S2_LIGHT,chip,ci_mark,dot,head,ibtn,icon,lookup,press,type Palette } from "./lib";
-/** Stage 2 on a phone (390×844) and a tablet (1180×820 landscape, 820×1180
-portrait). Same tokens, same pieces; the shell folds by width:
-  ≥1100  sidebar + N panes, sheet beside the chat (vertical divider)
-  700–1100 sidebar as a rail or a slide-over, 1–2 panes; portrait → the
-         sheet stacks ABOVE the chat (horizontal divider)
-  <700   one pane, stack navigation; the sheet fills the screen and the
-         chat becomes a bottom drawer. No splits, no detach. */
 export const [PW, PH] = [390, 844] as const;
 export function phone_frame(t: Palette, body: string) {
     return head(t, "body { overflow:hidden; }") + `<div style="display:flex; flex-direction:column; width:${PW}px; height:${PH}px; background:${t["paper"]}; overflow:hidden;">${body}</div>` + FOOT;
@@ -17,7 +10,6 @@ export function phone_bar(t: Palette, title: string | null = null, back: string 
     string,
     string
 ] | null = null) {
-    /** 44px bar under the (real) status bar; 54px top inset left for it. */
     let left = "";
     if (back) {
         left = `<button type="button" style="display:inline-flex; align-items:center; gap:2px; height:44px; padding:0 8px 0 4px; border:0; background:transparent; color:${t["ink"]}; font-size:15px;">${icon("chevron_l", 20)}</button>`;
@@ -136,7 +128,6 @@ export function phone_palette(t: Palette) {
 export const [TL_W, TL_H] = [1180, 820] as const;
 export const [TP_W, TP_H] = [820, 1180] as const;
 export function rail(t: Palette) {
-    /** The sidebar folded to a 56px icon rail (tablet landscape). */
     let items = [
         ["inbox", false, true] as const,
         ["map", false, false] as const,

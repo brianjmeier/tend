@@ -1,8 +1,3 @@
-/**
- * The machine-file port's two facts: which machine a station's file links
- * open on (ledger 298/299 — the holder, not the declaration), and what a
- * refused open says (ledger 297 — the shell's own words, never silence).
- */
 
 import { afterEach, describe, expect, test } from "bun:test"
 
@@ -23,7 +18,6 @@ afterEach(() => {
   installMachineFileLinkPort()
 })
 
-/** The rejection's catch runs off the microtask queue. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the machine a station's file links open on", () => {

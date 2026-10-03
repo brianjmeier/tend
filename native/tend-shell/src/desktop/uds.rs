@@ -49,7 +49,6 @@ enum DiagnosticOutcome {
     Dropped(DiagnosticDropReason),
 }
 
-/// Only the semantic decoder can construct a parent; rejected values are not retained.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DiagnosticContext(DiagnosticOutcome);
 
@@ -90,7 +89,6 @@ fn diagnostic_string_bytes(value: &str) -> usize {
     bytes
 }
 
-// Count the decoded JS number's compact representation without expanding huge exponents.
 fn diagnostic_number_bytes(value: f64) -> usize {
     if value == 0.0 {
         return 1;
@@ -359,10 +357,6 @@ impl RoundTripFailure {
     }
 }
 
-/// The §7 procedure namespace: `POST /v1/rpc/<name>` where the name is
-/// dotted segments of `[A-Za-z0-9_-]`. The bridge checks shape, never
-/// meaning — the daemon's procedure table is the authority on which names
-/// exist, and an unknown one answers its speakable 400 from over there.
 fn is_rpc_path(path: &str) -> bool {
     if path.len() > MAX_RPC_PATH_BYTES || path.contains(['?', '#']) {
         return false;
@@ -379,11 +373,6 @@ fn is_rpc_path(path: &str) -> bool {
         })
 }
 
-/// The §8 view bundles: `GET /v1/views/<stationId>/<fingerprint>`, the
-/// station's own React the renderer imports, immutable per fingerprint. The
-/// shape mirrors the daemon's route — a station id of 1-80 characters that
-/// opens alphanumeric, then a fingerprint of plain alphanumerics — and the
-/// daemon stays the authority on which bundles were actually compiled.
 fn is_view_path(path: &str) -> bool {
     if path.len() > MAX_RPC_PATH_BYTES || path.contains(['?', '#']) {
         return false;
@@ -405,11 +394,6 @@ fn is_view_path(path: &str) -> bool {
         && fingerprint.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
-/// The §12 allowlist, whole: the probe, the procedure namespace every verb
-/// and action rides, and the §8 view bundles the renderer imports. The
-/// board stream is deliberately absent — it rides `native_board_stream`'s
-/// own channel, not this unary bridge — and every old-world route is gone
-/// with the wire that spoke it.
 fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
     let is_valid = match (
         request.method,
@@ -477,8 +461,6 @@ struct ResponseHead {
     frame_length: usize,
 }
 
-/// The unary bridge's policy over the shared head: a bounded head, a
-/// Content-Length always (no chunking on this door), within the response cap.
 fn parse_response_head(response: &[u8]) -> Result<Option<ResponseHead>, BridgeIssue> {
     let Some(body_start) = http_head::header_end(response) else {
         return if response.len() <= MAX_RESPONSE_HEADER_BYTES {
@@ -550,12 +532,6 @@ fn read_response(reader: &mut impl Read) -> Result<DaemonResponse, BridgeIssue> 
     }
 }
 
-/// The read budget for a user request. Actions legitimately run for minutes
-/// — the first Worker delegation clones a whole monorepo — and a slow answer
-/// is not an unreachable service: connecting to a dead socket still fails
-/// instantly, and a daemon that dies mid-request closes the stream at once.
-/// The timeout only bounds a daemon that is alive but wedged, so it is sized
-/// to the longest honest work the daemon performs, not to impatience.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 pub fn round_trip(
@@ -706,7 +682,6 @@ mod tests {
             );
             let request = serde_json::from_str::<DaemonRequest>(&json);
             if case.native_framing_error {
-                // This fails in Tauri's existing JSON parser before semantic command decoding.
                 assert!(
                     serde_json::from_str::<serde_json::Value>(&json).is_err(),
                     "{} framing",
@@ -786,7 +761,6 @@ mod tests {
             direct.diagnostics.0,
             super::DiagnosticOutcome::Dropped(super::DiagnosticDropReason::Invalid)
         ));
-        // Tauri materializes Value before commands: it has already collapsed duplicate keys.
         let predecoded: serde_json::Value = serde_json::from_str(text).unwrap();
         let actual_command_input: DaemonRequest = serde_json::from_value(predecoded).unwrap();
         assert!(matches!(
@@ -873,9 +847,7 @@ mod tests {
         let oversized_view_id = format!("/v1/views/{}/abc123", "a".repeat(81));
         let oversized_view_path = format!("/v1/views/station/{}", "f".repeat(MAX_RPC_PATH_BYTES));
         let refused_requests = [
-            // The stream rides its own channel, never this unary bridge.
             (DaemonMethod::Get, "/v1/board/stream", None),
-            // The old world is gone with the wire that spoke it.
             (DaemonMethod::Get, "/v1/sessions", None),
             (DaemonMethod::Get, "/v1/sessions/agent-a/artifacts", None),
             (DaemonMethod::Get, "/v1/stations/workers/board", None),
@@ -890,8 +862,6 @@ mod tests {
                 "/v1/station-builder/start",
                 Some(b"".as_slice()),
             ),
-            // A procedure call is a POST with a message; anything else is not
-            // a procedure call.
             (DaemonMethod::Get, "/v1/rpc/sessions.spawn", None),
             (DaemonMethod::Post, "/v1/rpc/sessions.spawn", None),
             (
@@ -900,8 +870,6 @@ mod tests {
                 Some(b"".as_slice()),
             ),
             (DaemonMethod::Post, "/v1/health", Some(br#"{}"#.as_slice())),
-            // A view bundle is a bodiless GET at the daemon's own shape:
-            // one station id, one fingerprint, nothing else.
             (
                 DaemonMethod::Post,
                 "/v1/views/pr-babysitters/abc123",

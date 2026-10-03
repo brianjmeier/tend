@@ -10,11 +10,10 @@ const restoreDraft = (): string => {
   } catch { return "" }
 }
 
-/** The camera borrows the form's appearance and draft; Cancel returns to this exact origin. */
 export function MobilePairingScreen(props: Omit<ComponentProps<typeof PairingScreen>, "onScan" | "initialCode">) {
   const [initialCode] = useState(restoreDraft)
   useEffect(() => {
-    try { window.sessionStorage.removeItem(DRAFT_KEY) } catch { /* Storage can be unavailable. */ }
+    try { window.sessionStorage.removeItem(DRAFT_KEY) } catch {  }
   }, [])
   const [opening, setOpening] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -39,10 +38,10 @@ export function MobilePairingScreen(props: Omit<ComponentProps<typeof PairingScr
     setOpening(true)
     setScanRefusal(null)
     try {
-      try { window.sessionStorage.setItem(DRAFT_KEY, code) } catch { /* Native station still carries the draft if browser storage is unavailable. */ }
+      try { window.sessionStorage.setItem(DRAFT_KEY, code) } catch {  }
       await camera(code)
     } catch {
-      try { window.sessionStorage.removeItem(DRAFT_KEY) } catch { /* Storage can be unavailable. */ }
+      try { window.sessionStorage.removeItem(DRAFT_KEY) } catch {  }
       setScanRefusal("The camera could not open. Try again or type the code.")
     } finally {
       setOpening(false)

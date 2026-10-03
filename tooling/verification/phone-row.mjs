@@ -1,20 +1,8 @@
 #!/usr/bin/env node
-/**
- * The phone row's regression (TDA-07): `node tooling/verification/phone-row.mjs [url]`.
- *
- * One real page (the visual harness, default the Workers page at
- * state=shell&layout=g6intake) walked 390 → 1440 → 390 without a remount.
- * On the phone a worker row reads dot · name · 'word · age' · ⋯: exactly one
- * separator, a positive-width age inside a positive-width meta cell, a 28px
- * ⋯ that overlaps nothing, no hand or chips; on the desk the hand and the
- * chips print and no separator does; the ⋯ opens its menu, never the
- * session. Reads the DOM only — no fixture, module or global is touched.
- */
 
 import { chromium } from "playwright"
 
 const url = process.argv[2] ?? "http://127.0.0.1:5199/visual.html?state=shell&layout=g6intake"
-/* A child row of the fixture's Extract Sprint: it carries a hand and chips. */
 const ROW = /^rank worker/
 const HAND = "ranking by project now"
 const CHIP = "monorepo"
@@ -24,8 +12,6 @@ const check = (ok, what) => {
   if (!ok) failures.push(what)
 }
 
-/** The row's geometry as a reader sees it: the cell holding the age, the
- *  age itself, the ⋯, the separators. */
 const geometry = (row) => {
   const box = (element) => {
     const rect = element.getBoundingClientRect()
@@ -50,7 +36,6 @@ try {
   if (response === null || !response.ok()) throw new Error(`${url} answered ${response?.status() ?? "nothing"}`)
   await page.evaluate(() => document.fonts.ready)
 
-  /* The list's row, not the sidebar's of the same name: only the list row carries a ⋯. */
   const row = page.getByRole("button", { name: ROW }).filter({ has: page.getByRole("button", { name: "More" }) })
   const hand = page.getByText(HAND)
   const chip = page.getByText(CHIP, { exact: true })
@@ -81,8 +66,6 @@ try {
 
   await phone("phone again")
 
-  /* The ⋯ is the row's menu, not the row's open: the list stays, no
-     transcript composer appears, a menu does. */
   await row.getByRole("button", { name: "More" }).click()
   await page.getByRole("menu").waitFor()
   check(await row.isVisible(), "More: the row is still on the page")

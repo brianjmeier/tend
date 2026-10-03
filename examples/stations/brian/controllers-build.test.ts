@@ -7,7 +7,6 @@ import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-run
 import { messageOf } from "../../../packages/protocol/src/errors"
 import { buildStationBundle } from "../../../apps/daemon/src/stations/station-build"
 
-/* A controller builds against the `tend/kit` the daemon serves, not the whole kit source a unit test resolves: each station here must build and evaluate through the daemon's own station build, so an import the installed daemon refuses fails here, not at activation. */
 const stationsRoot = join(import.meta.dir, "stations")
 const stations = readdirSync(stationsRoot).filter((name) => existsSync(join(stationsRoot, name, "tend.station.ts")))
 

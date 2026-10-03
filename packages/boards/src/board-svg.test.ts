@@ -8,11 +8,6 @@ import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-pale
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF } from "./board-text"
 import { boardToSvg } from "./board-svg"
 
-/**
- * The image form of a board: every kind draws, arrows stop at the shapes
- * they anchor on, the sheet fits the drawing, and an empty board is a
- * blank sheet rather than a refusal.
- */
 
 const board = (shapes: BoardRecord["shapes"], selection?: string[]): BoardRecord => ({
   revision: 1,
@@ -42,23 +37,16 @@ describe("boardToSvg", () => {
     expect(image.svg).toContain(">model: luna</text>")
     expect(image.svg).toContain(">then</text>")
     expect(image.svg).toContain("<polyline points=\"0,150 20,130 40,150\"")
-    /* The arrow leaves a's right edge and lands on b's left edge — not
-       centre to centre; the line carries no head. */
     expect(image.svg).toContain("<line x1=\"100\" y1=\"20\" x2=\"200\" y2=\"20\"")
     expect(image.svg).toMatch(/<polyline data-arrowhead="ab"[^>]*fill="none"/)
     expect(image.svg).not.toContain("<marker")
     expect(image.svg).toMatch(/<line x1="300" y1="20" x2="450" y2="20"[^>]*\/>/)
     expect(image.svg).not.toMatch(/<line x1="300" y1="20"[^>]*marker-end/)
-    /* Fitted: 24 on each side of the 500-wide, 150-tall drawing (text
-       extents and the diamond's tip included). */
     expect(image.width).toBe(548)
     expect(image.height).toBeGreaterThanOrEqual(198)
     expect(image.svg).toContain(`viewBox="-24 -24 ${image.width} ${image.height}"`)
   })
 
-  /* DK-04: one card draws for both directions of pointing — the file's own
-     name, the lines beside it when it points at some, and where it came
-     from beneath. Never bytes: the image has no way to reach any. */
   test("a card draws with the file's name, the lines when it has them, and where it came from — and an arrow lands on its edge", () => {
     const shapes = (extra: Record<string, unknown>, h = 120) => [
       { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "intake" },
@@ -74,20 +62,16 @@ describe("boardToSvg", () => {
       },
       { id: "a-fc", kind: "arrow" as const, from: "a", to: "fc" },
     ]
-    /* A whole file. */
     const named = boardToSvg(board(shapes({})))
     expect(named.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
     expect(named.svg).toContain(">&lt;a&gt;.ts</text>")
     expect(named.svg).toContain(">devbox · tend/src</text>")
     expect(named.svg).toMatch(/<polyline data-arrowhead="a-fc"/)
 
-    /* The same card, pointing at lines. */
     const ranged = boardToSvg(board(shapes({ range: { from: 12, to: 40 }, revision: "a".repeat(64) })))
     expect(ranged.svg).toContain(">&lt;a&gt;.ts  lines 12–40</text>")
-    /* The revision is a fact to compare, never a thing to print. */
     expect(ranged.svg).not.toContain("aaaa")
 
-    /* Too short for two lines: the head alone. */
     const short = boardToSvg(board(shapes({ range: { from: 12, to: 40 } }, 20)))
     expect(short.svg).toContain(">&lt;a&gt;.ts  lines 12–40</text>")
     expect(short.svg).not.toContain(">devbox · tend/src</text>")
@@ -139,21 +123,17 @@ describe("boardToSvg", () => {
         { id: "both", kind: "arrow", from: { x: 0, y: 240 }, to: { x: 100, y: 240 }, fromHead: "diamond" },
       ]),
     )
-    /* At the `to` end: the open arrow's shaft reaches the tip, a closed head's stops at its base. */
     expect(image.svg).toMatch(/<line x1="0" y1="0" x2="100" y2="0"[^>]*\/><polyline data-arrowhead="to-arrow" data-head="arrow" points="91,4 100,0 91,-4"[^>]*fill="none"/)
     expect(image.svg).toMatch(/<line x1="0" y1="40" x2="88" y2="40"[^>]*\/><polygon data-arrowhead="to-triangle" data-head="triangle" points="100,40 88,35 88,45" stroke="#1a1a1c" stroke-width="1.25" fill="#fff"/)
     expect(image.svg).toMatch(/<line x1="0" y1="80" x2="84" y2="80"[^>]*\/><polygon data-arrowhead="to-diamond" data-head="diamond" points="100,80 92,75 84,80 92,85" stroke="#1a1a1c"[^>]*fill="#fff"/)
     expect(image.svg).toMatch(/<line x1="0" y1="120" x2="84" y2="120"[^>]*\/><polygon data-arrowhead="to-filled-diamond" data-head="filled-diamond" points="100,120 92,115 84,120 92,125" stroke="#1a1a1c"[^>]*fill="#1a1a1c"/)
-    /* At the `from` end the same heads point back out of the start, in the shape's colour, with nothing at `to`. */
     expect(image.svg).toMatch(/<line x1="200" y1="0" x2="300" y2="0"[^>]*\/><polyline data-arrowtail="from-arrow" data-head="arrow" points="209,-4 200,0 209,4"[^>]*stroke="#a2543f"/)
     expect(image.svg).toMatch(/<line x1="212" y1="40" x2="300" y2="40"[^>]*\/><polygon data-arrowtail="from-triangle"[^>]*points="200,40 212,45 212,35" stroke="#a2543f"[^>]*fill="#fff"/)
     expect(image.svg).toMatch(/<line x1="216" y1="80" x2="300" y2="80"[^>]*\/><polygon data-arrowtail="from-diamond"/)
     expect(image.svg).toMatch(/<polygon data-arrowtail="from-filled-diamond"[^>]*stroke="#a2543f"[^>]*fill="#a2543f"/)
     for (const head of heads) expect(image.svg).not.toContain(`data-arrowhead="from-${head}"`)
-    /* The dash: 6 on, 4 off in stroke widths, on the shaft and never on a head. */
     expect(image.svg).toMatch(/<line x1="0" y1="200" x2="100" y2="200"[^>]*stroke-dasharray="7.5 5"\/>/)
     expect(image.svg).toMatch(/<line x1="200" y1="200" x2="288" y2="200"[^>]*stroke-dasharray="7.5 5"\/><polygon data-arrowhead="dashed-arrow"(?:(?!dasharray)[^>])*\/>/)
-    /* Two heads: today's arrow at `to`, a diamond at `from`. */
     expect(image.svg).toMatch(/<line x1="16" y1="240" x2="100" y2="240"[^>]*\/><polyline data-arrowhead="both" data-head="arrow"[^>]*\/><polygon data-arrowtail="both" data-head="diamond"/)
   })
 
@@ -220,11 +200,6 @@ describe("boardToSvg", () => {
     expect(blank.svg).toContain("viewBox=\"0 0 160 90\"")
   })
 
-  /* Review (#85): the path used to print as one unwrapped line, so a long
-     directory pushed the filename and the range past the card — and two
-     cards naming different files drew the same image. Each line is fitted
-     from its head to the card's width: the filename and range always show,
-     and nothing extends past the card. */
   test("a long path is fitted from its head so the filename and range stay on the card, and differ between cards", () => {
     const prefix = "apps/daemon/src/conversations/resources/persistent/source-capture/".repeat(2)
     const card = (id: string, path: string, from: number, to: number, h = 120) => ({
@@ -242,15 +217,12 @@ describe("boardToSvg", () => {
     expect(first.svg).toContain("first-file.ts  lines 12–20</text>")
     expect(second.svg).toContain("second-file.ts  lines 88–99</text>")
     expect(first.svg).not.toBe(second.svg)
-    /* Every printed line fits the card's width; the directory line is cut from its head. */
     const texts = [...first.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
     expect(texts).toHaveLength(2)
     for (const line of texts) expect(line.length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(320)
     expect(texts[1]!.startsWith("…")).toBe(true)
     expect(texts[1]!.endsWith("source-capture")).toBe(true)
     expect(first.width).toBe(320 + 48)
-    /* A card too short for two lines keeps the file and the range; one too
-       narrow for the file keeps its tail and the range. */
     const short = boardToSvg(board([card("e3", `${prefix}first-file.ts`, 12, 20, 24)]))
     expect([...short.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)).toEqual(["first-file.ts  lines 12–20"])
     const narrow = boardToSvg(board([{ ...card("e4", "a-very-long-file-name-indeed.ts", 1, 2), w: 90 }]))
@@ -260,10 +232,6 @@ describe("boardToSvg", () => {
   })
 })
 
-/* BD-53: the agent's image shows a Mermaid diagram as a labelled
-   placeholder — its own box, the diagram type, the title when it has one,
-   and where to read the source. Never the drawing: the daemon has none,
-   and nothing a screen drew ever comes back to it. */
 describe("a Mermaid diagram in the image", () => {
   const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
   const sequence = "---\ntitle: The patch flow\n---\nsequenceDiagram\n  Agent->>Daemon: board.patch\n  Daemon-->>Agent: revision\n"
@@ -283,7 +251,6 @@ describe("a Mermaid diagram in the image", () => {
       "Mermaid pie", "Pets &amp; &lt;friends&gt;", "read its source with board.read",
       "Mermaid diagram", "read its source with board.read",
     ])
-    /* The source itself never reaches the image. */
     expect(image.svg).not.toContain("board.patch</text>")
     expect(image.svg).not.toContain("Agent")
     expect(image.svg).not.toContain("386")
@@ -295,7 +262,6 @@ describe("a Mermaid diagram in the image", () => {
     const broken = `${sequence}  this line is not Mermaid ->>>\n`
     const valid = boardToSvg(board([diagrams[0]!]))
     expect(boardToSvg(board([{ ...diagrams[0]!, source: broken }]))).toEqual(valid)
-    /* A board holds no drawing and no render state: the same record is the same image. */
     expect(boardToSvg(board([{ ...diagrams[0]! }]))).toEqual(valid)
   })
 
@@ -323,11 +289,6 @@ describe("a Mermaid diagram in the image", () => {
   })
 })
 
-/* BD-27: the image prints each edge label where the canvas does. Both ask
-   `boardArrowLabel`; the canvas with its painted route's midpoint and a
-   fresh array of the shapes it holds, the image with the board's own. The
-   rects match now; the glyphs inside them match once BD-34 gives both
-   renderers one font. */
 test("a square rect draws square corners in the image; any other rect keeps its round ones", () => {
   const image = boardToSvg(board([
     { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, corners: "square" },
@@ -355,7 +316,6 @@ test("the canvas and the image place every edge label at the same rect, over the
   for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
     const drawn = JSON.parse(readFileSync(join(dir, file), "utf8")) as BoardRecord
     const byId = new Map(drawn.shapes.map((shape) => [shape.id, shape]))
-    /* The canvas's call (BoardCanvas's arrow render). */
     const canvas = drawn.shapes.flatMap((shape) => {
       if ((shape.kind !== "arrow" && shape.kind !== "line") || !shape.text) return []
       const route = boardArrowRoute(shape, byId)!
@@ -363,11 +323,9 @@ test("the canvas and the image place every edge label at the same rect, over the
       const top = label.y - ((label.lines.length - 1) * BOARD_TEXT_LINE_OF(12)) / 2
       return label.lines.map((line, index) => ({ x: at(label.x), y: at(top + index * BOARD_TEXT_LINE_OF(12)), line, width: label.width }))
     })
-    /* The image's printed labels: the text that wears the paper's halo. */
     const image = [...boardToSvg(drawn).svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*stroke="#fff"[^>]*>([^<]*)<\/text>/g)]
       .map((match) => ({ x: match[1]!, y: match[2]!, line: match[3]! }))
     expect({ file, image }).toEqual({ file, image: canvas.map(({ x, y, line }) => ({ x, y, line })) })
-    /* Both measure the rect's width the same way: 7 px a column. */
     for (const { line, width } of canvas) expect(line.length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(width)
     labels += canvas.length
   }

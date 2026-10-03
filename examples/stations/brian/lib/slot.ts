@@ -1,6 +1,3 @@
-/* Slot and namespace grammar — pure string rules, kept apart from the
-   private-state file code so identity modules (and through them the
-   view-models) never pull `node:` imports into a view bundle. */
 
 export const UUID_SLOT =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

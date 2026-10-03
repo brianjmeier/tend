@@ -32,12 +32,6 @@ let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 
-/**
- * Requests (§5), from the outside: what the three verbs and the read do to
- * the one document, who may do each, how the list stays honest as stations
- * come and go, and that a request outlives the daemon that took it. A real
- * writer on a temporary directory and an injected clock; nothing mocked.
- */
 
 const BACKLOG: Caller = { kind: "station", stationId: "backlog" }
 const WORKERS: Caller = { kind: "station", stationId: "workers" }
@@ -66,7 +60,6 @@ const session = (id: string): SessionRecord => ({
   card: { station: null, agent: null },
 })
 
-/** A clock the test turns by hand: each reading is the next minute. */
 const steppingClock = () => {
   let minute = 0
   return { now: () => Date.UTC(2026, 8, 23, 10, minute++) }
@@ -91,9 +84,6 @@ const openWorld = async (clock: Clock = steppingClock()): Promise<World> => {
 
 const recordsOf = (world: World): readonly RequestRecord[] => world.writer.current().requests
 
-/** The sweep answers a commit with a commit of its own, queued while the
- *  first is published; the writer is serial, so one more commit behind it
- *  is the barrier that says the sweep has landed — no clock involved. */
 const settledWrites = async (writer: StateWriter): Promise<void> => {
   await writer.write((document) => document)
 }
@@ -134,8 +124,6 @@ describe("opening a request", () => {
   })
 
   test("two concurrent opens from one sender stand in commit order, whatever their clocks say", async () => {
-    /* A clock that runs backwards: the later commit reads the earlier time,
-       so only the commit order can put these two in order. */
     let minute = 59
     const world = await openWorld({ now: () => Date.UTC(2026, 8, 23, 10, minute--) })
     const first = world.requests.open({ to: "workers", kind: "delegate", input: { n: 1 }, id: "first" }, BACKLOG)
@@ -175,7 +163,6 @@ describe("the caller's key", () => {
     const world = await openWorld()
     await world.requests.open({ to: "workers", kind: "delegate", input: { n: 1, goal: "a" }, id: "delegate-7" }, BACKLOG)
     const revision = world.writer.current().revision
-    /* Key order is not meaning: the same JSON is the same input. */
     expect(await world.requests.open({ to: "workers", kind: "delegate", input: { goal: "a", n: 1 }, id: "delegate-7" }, BACKLOG))
       .toEqual({ id: "delegate-7" })
     expect(world.writer.current().revision).toBe(revision)
@@ -259,16 +246,12 @@ describe("settling a request", () => {
     await expect(world.requests.settle({ id, result: 1 }, BACKLOG)).rejects.toThrow(refusal)
     await expect(world.requests.settle({ id, result: 1 }, { kind: "agent", sessionId: "sess-planner" })).rejects.toThrow(refusal)
     expect(pendingRequestsFor(world.writer.current(), "workers").map((request) => request.id)).toEqual([id])
-    /* A session the receiving station holds answers, and the outcome says
-       it was that session, not the station's own code. */
     await world.requests.settle({ id, result: { slot: "x" } }, { kind: "agent", sessionId: "sess-worker" })
     expect(requestsAskedBy(world.writer.current(), "backlog")[0]!.outcome).toMatchObject({
       state: "settled",
       result: { slot: "x" },
       by: { kind: "agent", sessionId: "sess-worker" },
     })
-    /* The person's reach is every verb on every station: a request nobody
-       will answer is answered from the app or `tend call`. */
     const stuck = await world.requests.open({ to: "workers", kind: "unknown", input: {} }, BACKLOG)
     await world.requests.settle({ id: stuck.id, refusal: "Nobody here reads unknown." }, USER)
     await world.requests.open({ to: "workers", kind: "unknown", input: {}, id: "by-phone" }, BACKLOG)
@@ -359,7 +342,6 @@ describe("stations coming and going", () => {
     const world = await openWorld()
     await world.requests.open({ to: "workers", kind: "flood", input: {}, id: "from-planner" }, { kind: "agent", sessionId: "sess-planner" })
     await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "from-backlog" }, BACKLOG)
-    /* Archived is not gone: an archived session may be restored and read its answer. */
     await world.writer.write((document) => ({
       ...document,
       stations: document.stations.map((station) => station.id === "backlog" ? { ...station, sessions: [] } : station),
@@ -381,8 +363,6 @@ describe("stations coming and going", () => {
     await first.write((document) => ({ ...document, stations: [...document.stations, bareStation("workers")] }))
     await requests.open({ to: "workers", kind: "delegate", input: {}, id: "left-behind" }, BACKLOG)
     await scope.close()
-    /* Workers leaves with no request owner listening: nothing refuses the
-       request before the daemon stops. */
     await first.write((document) => ({ ...document, stations: document.stations.filter((station) => station.id !== "workers") }))
     expect(pendingRequestsFor(first.current(), "workers").map((request) => request.id)).toEqual(["left-behind"])
     await first.close()
@@ -455,7 +435,6 @@ describe("bounds refuse, and nothing is dropped to make room", () => {
     }
     await expect(world.requests.open({ to: "workers", kind: "flood", input: "one more" }, planner))
       .rejects.toThrow(`The sender (session sess-planner) already has ${REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER} requests waiting for workers; wait for answers before asking it more.`)
-    /* Another sender still has room, and so does this one elsewhere. */
     await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "backlog-fits" }, BACKLOG)
     await world.requests.open({ to: "backlog", kind: "flood", input: {}, id: "elsewhere" }, planner)
     expect(pendingRequestsFor(world.writer.current(), "workers")).toHaveLength(REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER + 1)
@@ -512,7 +491,6 @@ describe("reading requests", () => {
     expect(await ids({ stationId: "workers" }, USER)).toEqual(["a", "b"])
     expect(await ids({ id: "c" }, USER)).toEqual(["c"])
     expect((await world.requests.list({ id: "b" }, USER)).requests[0]).toMatchObject({ input: { goal: "b" }, from: { kind: "station", stationId: "workers" } })
-    /* Station code reads its own by default and any station by name. */
     expect(await ids({}, BACKLOG)).toEqual(["a", "b", "c"])
     expect(await ids({}, WORKERS)).toEqual(["a", "b"])
   })
@@ -529,11 +507,6 @@ describe("reading requests", () => {
   })
 })
 
-/* ---------------------------------------------------------------------------
- * Through hosting: two real stations on one daemon, the receiver reading
- * `ctx.requests` and the sender `ctx.asked`, and a restart between the open
- * and the settle (SDK-08, acceptance criterion 1).
- * ------------------------------------------------------------------------- */
 
 const TERMINAL = `
 const terminal: Terminal = {
@@ -606,8 +579,6 @@ const writeStation = async (stationsRoot: string, name: string, source: string):
   await writeFile(join(stationsRoot, name, "tend.station.ts"), source)
 }
 
-/** One daemon's worth of the pieces that matter here, on a state directory
- *  that outlives it. */
 const bootDaemon = async (root: string) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
@@ -626,7 +597,6 @@ const bootDaemon = async (root: string) => {
     writer,
     sessions,
     host,
-    /** Drain the daemon in its own order: hosting, sessions, the writer last. */
     drain: async () => {
       await host.stop()
       await sessions.stop()

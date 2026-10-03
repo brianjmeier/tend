@@ -1,6 +1,3 @@
-/** The daemon's first board snapshot, read off /v1/board/stream (a large snapshot rides as a gzip "stream object" —
- *  begin/block/end — reassembled here). As a module: readSnapshot(url). As a script (bun, over the socket):
- *  TEND_SOCK=<socket> bun snapshot.mjs  → the snapshot as JSON on stdout. Setup and lookups only. */
 import { gunzipSync } from "node:zlib"
 
 export const readSnapshot = async (url, options = {}) => {

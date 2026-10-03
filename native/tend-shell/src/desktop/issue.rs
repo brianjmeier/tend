@@ -1,7 +1,3 @@
-//! The one issue shape every native refusal takes: a static `code` the
-//! renderer branches on and a static `message` it may show as written,
-//! serialized `{ code, message }`. Eight modules each declared this struct;
-//! this is their one home, and each module keeps only its constructors.
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]

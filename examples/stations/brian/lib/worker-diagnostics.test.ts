@@ -1,12 +1,3 @@
-/**
- * What the diagnostics read off a dead worker's transcript: which failures a
- * wake can fix and which it cannot — the provider's budget cap least of all.
- *
- * Every row below is the REAL projection: raw pi session entries folded by
- * the public `piTransport().transcript.select`, so `resultFromTranscript`
- * sees exactly what a resting worker's transcript read hands it — common
- * rows whose `item.detail` still carries pi's own message.
- */
 
 import { describe, expect, test } from "bun:test";
 import type { ConversationTranscriptRow, ProgramDescription } from "tend";

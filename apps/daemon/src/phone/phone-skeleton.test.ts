@@ -46,16 +46,6 @@ import type { SessionHost } from "../sessions/session-host"
 import type { StateWriter } from "../state/state-writer"
 import { bootTestHosting, serveTestDaemon, testProcedures } from "../test-support/test-daemon"
 
-/**
- * The phone's walking skeleton — the M2 gate the mobile plan names (§4):
- * the REAL network arm, the REAL page client, rendered React. A station
- * file on disk, the daemon with its phone gateway on 127.0.0.1, a phone
- * that pairs through the front door and rides a session cookie, and
- * `<TendApp>` drawing Home from what came over that wire — then one verb
- * round-trips, and a revoke lands the phone on "no longer paired". No
- * fakes between the file and the pixels' input; what this pins is that
- * the arm, the client and the app agree on the wire.
- */
 
 type World = {
   root: string
@@ -152,16 +142,11 @@ const socketRpc = async (world: World, name: string, body: Record<string, unknow
   return (await response.json()) as Record<string, unknown>
 }
 
-/** The page's fetch as a browser would do it: same-origin paths resolved
- *  against the arm, and the session cookie the daemon set carried back —
- *  the one thing Bun's fetch does not do for a page. */
 type PageNetworkCall = {
   readonly method: string
   readonly path: string
 }
 
-/** The browser edge around the real arm. It carries cookies like a browser,
- *  and can take only the phone's network away while leaving the daemon up. */
 const pageNetwork = (base: string) => {
   let cookie: string | undefined
   let connected = true
@@ -247,24 +232,17 @@ describe("the phone's walking skeleton", () => {
   test("a station on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
     const world = await openWorld()
     const { client, deviceId } = await openPairedPhone(world, manualTimers())
-    /* The phone entry's two marks: the shell, and the screen read stamped
-       for the stylesheet. */
     document.documentElement.dataset.shell = "mobile"
-    /* The phone's width (screen.ts: < 700) — the tests' world is a 1440
-       desktop otherwise (slice 5, one code path). */
     setScreenWidth(390)
     screenStops.push(installScreenMark())
     render(createElement(TendApp, { client }))
 
-    /* Home, drawn from the arm's own stream: the station's row. */
     await waitFor(
       () => expect(document.body.textContent ?? "").toContain("Workers"),
       { timeout: 10_000 },
     )
     expect(document.querySelector("[data-phone]")).not.toBeNull()
 
-    /* One verb round-trips through the page client: a session spawned on
-       the socket is renamed from the phone, and the snapshot says so. */
     const spawned = await socketRpc(world, "sessions.spawn", {
       stationId: "workers",
       displayName: "worker one",
@@ -279,8 +257,6 @@ describe("the phone's walking skeleton", () => {
       expect(session?.displayName).toBe("renamed from the phone")
     }, { timeout: 10_000 })
 
-    /* Revoked on the desktop: the phone's next word meets 401 and the client
-       says why — the pairing screen's cue. */
     await socketRpc(world, "devices.revoke", { id: deviceId })
     await client.sessions.rename(spawned.id as string, { displayName: "once more" }).catch(() => {})
     await waitFor(() => {
@@ -301,19 +277,13 @@ describe("the phone's walking skeleton", () => {
     const { client, network } = await openPairedPhone(world, clock)
 
     document.documentElement.dataset.shell = "mobile"
-    /* The phone's width (screen.ts: < 700) — the tests' world is a 1440
-       desktop otherwise (slice 5, one code path). */
     setScreenWidth(390)
     screenStops.push(installScreenMark())
     const view = render(createElement(TendApp, { client }))
-    /* The phone's Home is the sidebar (page 3 M2, one code path): the
-       station's title press opens its page. */
     await waitFor(() => expect(view.getByRole("button", { name: "Workers" })).toBeDefined(), { timeout: 10_000 })
     fireEvent.click(view.getByRole("button", { name: "Workers" }))
     const main = view.getByRole("main")
     await waitFor(() => expect(main.textContent).toContain("worker one"))
-    /* The kit's default interior: the session is a row; its verbs live on
-       the header's ⋯ once it is open. */
     const row = view.getByText("worker one")
     expect(main.textContent).toContain("Workers")
 
@@ -328,8 +298,6 @@ describe("the phone's walking skeleton", () => {
       })
     }
 
-    /* h8: the last board stays, dimmed and inert, under one banner with
-       Retry — the daemon's sentence is the banner's tooltip. */
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("daemon lost"))
     expect(view.getByRole("alert").getAttribute("title")).toContain("Reconnecting")
     expect(main.getAttribute("aria-disabled")).toBe("true")
@@ -340,14 +308,11 @@ describe("the phone's walking skeleton", () => {
     expect(retry.closest("[inert]")).toBeNull()
     expect((retry as HTMLButtonElement).disabled).toBe(false)
 
-    /* An inert stage takes no press: the row does not open a session pane. */
     const writesBefore = postsTo(network.calls, "/v1/rpc/sessions.archive").length
     fireEvent.click(row)
     expect(view.container.querySelector("[data-page-header] [aria-label='More']")).toBeNull()
     expect(postsTo(network.calls, "/v1/rpc/sessions.archive")).toHaveLength(writesBefore)
 
-    /* A person's explicit Retry must be as safe as the quiet ladder: the
-       remembered screen cannot blink away while that attempt is offline. */
     const proofsBeforeRetry = postsTo(network.calls, "/v1/session").length
     await act(async () => {
       fireEvent.click(retry)
@@ -373,8 +338,6 @@ describe("the phone's walking skeleton", () => {
     expect(main.textContent).toContain("worker one")
     expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeReconnect)
 
-    /* Back: the row opens, the header's ⋯ offers Archive; the verb posts
-       and the snapshot answers it. */
     fireEvent.click(view.getByText("worker one"))
     const headerMore = () => view.container.querySelector("[data-page-header] [aria-label='More']") as HTMLElement | null
     await waitFor(() => expect(headerMore()).not.toBeNull())

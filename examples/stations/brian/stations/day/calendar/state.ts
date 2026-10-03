@@ -1,6 +1,3 @@
-// Day's durable, normalized calendar snapshot and consumed meeting starts.
-// The provider adapter replaces a complete snapshot; a tick observes it but
-// does not touch AFK until Day applies the returned request in one store turn.
 
 import { boundedLine, exactKeys, isRecord, isTimestamp } from "../lib/decode"
 import { writtenOf, type Instant } from "../time"
@@ -28,20 +25,17 @@ const unique = (values: readonly string[]): boolean => new Set(values).size === 
 const invalidOccurrence = (): never => { throw new Error(`A calendar occurrence in ${STORE} is not one: UID, original start, source, timed span and update must be UTC instants.`) }
 const invalidPrompt = (): never => { throw new Error(`Day's calendar prompt in ${STORE} is not one: occurrence marks and countdown edges must be unique and UTC instants.`) }
 
-/** The calendar selection is user data; changing it does not consume starts. */
 export const selectCalendars = (calendar: CalendarMemory, selectedCalendarIds: readonly string[]): CalendarMemory => {
   if (!selectedCalendarIds.every(isId)) throw new Error("Selected calendar ids must each be one line.")
   return { ...calendar, selectedCalendarIds: [...new Set(selectedCalendarIds)] }
 }
 
-/** A committed complete sync replaces its predecessor; an older generation cannot roll it back. */
 export const receiveCalendarSnapshot = (calendar: CalendarMemory, occurrences: readonly CalendarOccurrence[], syncedAt: Instant, allDay: readonly CalendarAllDayEvent[] = []): CalendarMemory => {
   if (!isInstant(syncedAt)) throw new Error("A calendar sync needs a UTC instant.")
   if (calendar.syncedAt !== null && syncedAt < calendar.syncedAt) return calendar
   return { ...calendar, occurrences: latestCalendarOccurrences(occurrences), allDay: latestAllDayEvents(allDay), syncedAt }
 }
 
-/** Commit `calendar` and any AFK-on request in one store turn. Reconnect calls ordinary tick. */
 export const stepCalendar = (
   calendar: CalendarMemory,
   input: Omit<MeetingPromptInput, "occurrences" | "selectedCalendarIds" | "syncedAt">,
@@ -116,7 +110,6 @@ export const encodeCalendar = (calendar: CalendarMemory) => ({
   syncedAt: calendar.syncedAt === null ? null : writtenOf(calendar.syncedAt), prompt: encodePrompt(calendar.prompt),
 })
 
-/** A pre-calendar Day file reads as an empty calendar. A malformed new one fails closed. */
 export const decodeCalendar = (value: unknown): CalendarMemory => {
   if (value === undefined) return EMPTY_CALENDAR
   if (!isRecord(value) || !exactKeys(value, ["selectedCalendarIds", "occurrences", "syncedAt", "prompt"], ["allDay"]) ||

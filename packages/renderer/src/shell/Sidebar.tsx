@@ -1,14 +1,3 @@
-/**
- * The sidebar (h2; gen_s2.py sidebar) — 244px, paper-deep: wordmark +
- * collapse, Jump to… (⌘K), Home, one section per station with its
- * rows, '+ N more', the foot (archive · settings · machines). Collapsed
- * (⌘B, or a session pane on a compact screen) it is the 84px icon rail
- * (page 5 G18-A). ONE component for every screen (h7, ledger 178): on the
- * tablet's portrait it slides over the one pane (T3); on the phone it IS
- * the Home screen (M2) — 44px rows with chevrons, the bar's archive and
- * settings, the search as a field. Presentational over `sidebar-model.ts`;
- * every press is the shell's.
- */
 
 import { Fragment, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
@@ -40,14 +29,10 @@ export type SidebarHandlers = {
   readonly onArchive: () => void
   readonly onSettings: () => void
   readonly onMachines: () => void
-  /** The phone's Home with no station at all (TDA-04): its one press is
-   *  New station… (CB-01) — Settings › Stations, where installing the
-   *  shipped builder is offered; the press adds nothing itself. */
   readonly onAddStation: () => void
   readonly onRow: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowPointerDown: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
-  /** Held under a finger: the same menu the right-click opens (h7). */
   readonly onRowLongPress: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
   readonly onToggleSection: (stationId: string) => void
   readonly onExpandSection: (stationId: string, expanded: boolean) => void
@@ -58,12 +43,6 @@ export type SidebarHandlers = {
   readonly onRetryFrame: (stationId: string) => void
 }
 
-/**
- * A station's own group inside its section (folders, decided): quieter than
- * the section above it and aligned with the rows under it, so the column
- * reads section › group › row. The shell draws the words the station
- * published and reads nothing else out of them.
- */
 function GroupHeader({ label, count, phone }: { readonly label: string; readonly count: number; readonly phone: boolean }) {
   return (
     <div
@@ -79,8 +58,6 @@ function GroupHeader({ label, count, phone }: { readonly label: string; readonly
   )
 }
 
-/** h8: provisioning / reconnecting / unreachable print as ONE row under
- *  the section header — spinner or red dot · word · Retry. */
 function FrameRow({
   frame,
   phone,
@@ -97,9 +74,9 @@ function FrameRow({
       title={frame.detail}
       role="status"
     >
-      {/* The S leaf in the wind while busy, in the word's amber (Loaders
-          rows 05/16, the LoaderMotion in-station card: a 20px box in the
-          28px row); the red dot when lost. */}
+      {
+
+}
       {busy ? (
         <span aria-hidden="true" className="inline-flex flex-none text-amber" data-busy="">
           <Loader size="sm" quiet />
@@ -117,29 +94,17 @@ function FrameRow({
   )
 }
 
-/** The strip the window's traffic lights ride (ledger 128): the drag
- *  region, nothing drawn in it. */
 function WindowInset({ height }: { readonly height: number }) {
   return height === 0 ? null : <div className="flex-none" style={{ height }} data-tauri-drag-region="" data-window-inset="" />
 }
 
 export const SIDEBAR_WIDTH = 244
-/** The column is one list, so its stations stand in one zone. */
 const STATION_ZONE = "stations"
-/** How far the hand may take the edge before the sidebar folds to the rail
- *  (the sheet's own rule: drag to the edge and the column goes away). */
 export const SIDEBAR_MIN = 180
 export const SIDEBAR_MAX = 420
-/** ← → step; with Shift they step further (the sheet divider's grammar). */
 const WIDTH_STEP = 8
 const WIDTH_LEAP = 32
 
-/**
- * The sidebar's own edge (folders, decided): the divider the sheet already
- * has, at the column's right. Drag it, double-click to come back to 244,
- * ← → to step, End to fold to the rail — and the width is this person's,
- * kept beside the column widths and never on the wire.
- */
 function SidebarEdge({
   width,
   onWidth,
@@ -171,8 +136,6 @@ function SidebarEdge({
       tabIndex={0}
       data-sidebar-divider=""
       className={cx(
-        /* The bar is thin; its hit zone is not — 44px of it on a finger
-           (DK-06), which is what makes this usable on the iPad. */
         "relative z-[2] flex-none cursor-col-resize touch-none bg-transparent after:absolute after:inset-y-0",
         touch ? "w-2 after:-inset-x-5" : "w-1 after:-inset-x-2",
         "hover:bg-line-strong",
@@ -205,8 +168,6 @@ function SidebarEdge({
         const hand = held.current
         if (hand === null) return
         const next = hand.width + (event.clientX - hand.start)
-        /* The fold only happens on release: dragging past the floor keeps
-           the column at its floor and says so by not following. */
         onWidth(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, next)))
       }}
       onPointerUp={(event) => {
@@ -246,43 +207,21 @@ export function Sidebar({
   readonly sections: readonly SidebarSectionModel[]
   readonly activeTab: string | null
   readonly machines: number
-  /** The top inset the window's traffic lights ride, px (0 = none). */
   readonly inset?: number
-  /** The folded rail's width, px (window-chrome.ts). */
   readonly railWidth?: number
-  /** The section whose ⋯ is open. */
   readonly openMenu: string | null
-  /** Folded to the 84px icon rail (⌘B, G18-A). ONE element in both states:
-   *  the width animates (motion-safe, 160ms) and the icon column stays at
-   *  x 42, so only the labels go (ledger 175). */
   readonly folded?: boolean
-  /** The phone: the sidebar as the Home SCREEN (page 3 M2). */
   readonly phone?: boolean
-  /** The tablet's portrait: the sidebar slid over the one pane (T3). */
   readonly slideOver?: boolean
-  /** Folded, with the pointer resting on the rail (`rail-peek.ts`): the
-   *  rail keeps its place in the row and the full column is drawn over
-   *  it, so the stage never moves for a look at a name. */
   readonly peeking?: boolean
-  /** The phone's Home while the daemon connects: the wait under the bar. */
   readonly opening?: boolean
-  /** The width this person pinned the column to; absent is the drawn 244. */
   readonly width?: number
-  /** Touch sizing for the edge's hit zone (DK-06, the iPad). */
   readonly touch?: boolean
-  /** Where the hand left the edge. Absent = no edge is drawn (the phone's
-   *  Home, a slide-over drawer: neither is a column beside anything). */
   readonly onWidth?: (width: number) => void
-  /** Where the hand left the stations: the station ids in their new
-   *  order. Absent = a column whose stations cannot be sorted (the
-   *  phone's Home, which is stack navigation and not a column). */
   readonly onSortStations?: (stationIds: readonly string[]) => void
   readonly handlers: SidebarHandlers
 }) {
-  /* The column's own width, bounded: a document written by an older build
-     (or by hand) never draws a column nobody can use. */
   const standing = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width ?? SIDEBAR_WIDTH))
-  /* Parents folded by hand (h2: a session with children folds them). */
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const toggleFold = (tab: string) =>
     setFolded((held) => {
@@ -291,16 +230,7 @@ export function Sidebar({
       else next.add(tab)
       return next
     })
-  /* A peek is the rail's own thing (`rail-peek.ts`): folded, with the
-     pointer resting on the rail, the full column is drawn fixed over the
-     rail that keeps its place in the row. */
   const peeks = rail && peeking
-  /* The stations stand in one zone, in the order they are drawn. A column
-     whose hand may sort them is the desktop's and the slide-over's — the
-     phone's Home is stack navigation, and the rail maps the same sections.
-     A peek is a look and not a workbench: it goes back the moment the hand
-     leaves the column, which is exactly what carrying a station out of it
-     would do, so it draws no handles. */
   const sortable = onSortStations !== undefined && !phone && !rail
   const carry = useCarry({
     zones: [{ zone: STATION_ZONE, label: "Stations", keys: sections.map((section) => section.stationId) }],
@@ -312,7 +242,6 @@ export function Sidebar({
       onSortStations([...rest.slice(0, at), key, ...rest.slice(at)])
     },
   })
-  /* Every depth uses the same row affordances and independent fold state. */
   const rowOf = (row: SidebarRowModel, child?: boolean) => (
     <SidebarRow
       key={row.tab}
@@ -423,8 +352,8 @@ export function Sidebar({
     >
       <WindowInset height={inset} />
       <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
-        {/* The mark is Home's door (rulings 4, G14 A + G19-C): the leaf and
-            the wordmark; no search row, no Home row — ⌘K is the overlay. */}
+        {
+}
         <button
           type="button"
           aria-label="Home"
@@ -486,8 +415,6 @@ export function Sidebar({
     )
   }
   if (phone) {
-    /* Home on the phone (page 3 M2): the bar (wordmark · archive · settings),
-       the sections as the sidebar lists them — 44px rows, chevrons, children folded under. */
     return (
       <section aria-label="Home" data-phone-home="" className="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col bg-paper">
         <div className="flex h-[calc(48px+env(safe-area-inset-top))] flex-none items-center gap-1 border-b border-line pl-1 pr-2 pt-[env(safe-area-inset-top)]">
@@ -496,7 +423,7 @@ export function Sidebar({
             <span className="font-hand text-wordmark font-semibold leading-none">Tend</span>
           </button>
           <span className="flex-1" />
-          {/* The bar's search press opens the Home page (rulings 4). */}
+          { }
           <IconButton name="search" label="Jump to…" size={20} box={44} className="rounded-card" onClick={h.onJump} />
           <IconButton name="archive" label="Archive" size={20} box={44} className="rounded-card" onClick={h.onArchive} />
           <IconButton name="settings" label="Settings" size={20} box={44} className="rounded-card" onClick={h.onSettings} />
@@ -504,8 +431,6 @@ export function Sidebar({
         {opening ? (
           <Opening phone />
         ) : sections.length === 0 ? (
-        /* No station at all (TDA-04): the same empty voice as the desktop's
-            resting stage; a populated Home is the sections, untouched. */
           <div data-phone-home-empty="">
             <EmptyState
               icon="leaf"
@@ -524,7 +449,6 @@ export function Sidebar({
       </section>
     )
   }
-  /* What the hand is holding, read once for the ghost's label. */
   const carried = carry.carried
   const carriedSection = carried === null ? undefined : sections.find((section) => section.stationId === carried.key)
   return (
@@ -541,10 +465,6 @@ export function Sidebar({
   )
 }
 
-/** The rail (⌘B; page 5 G18-A): the leaf alone at the top under the lights'
- *  inset, then 40px cells centred in the 84px column — one per station,
- *  settings and expand — so every icon
- *  sits on the open sidebar's column, x 42. */
 function RailBody({
   sections,
   activeTab,
@@ -562,7 +482,7 @@ function RailBody({
   return (
     <>
       <WindowInset height={inset} />
-      {/* The leaf alone is the mark in the rail (G14 A) and Home's door. */}
+      { }
       <span className="mt-1 inline-flex" data-tauri-drag-region="">
         <IconButton name="leaf" label="Home" size={20} box={40} className="!h-7 text-ink" onClick={h.onHome} />
       </span>

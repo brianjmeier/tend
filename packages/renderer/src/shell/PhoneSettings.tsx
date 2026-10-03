@@ -1,13 +1,3 @@
-/**
- * Settings → Phone (h6; mobile §2, the away link 2026-08-30): the desktop's
- * hand on the daemon's phone gateway. One switch with its state word beside
- * it and one sentence under it (TDA-19), the pairing code beside its QR,
- * and the devices that hold a credential — each with its Revoke behind one
- * confirm (h8). Beneath them the two settings a person has here: which
- * relay to dial, and a new seal key. Every verb answers the whole status,
- * so the section is only ever a redraw of what the daemon last said. Kit
- * pieces and utilities; not drawn (ledger 31).
- */
 
 import qrcode from "qrcode-generator"
 import { pairingScanner } from "../platform/pairing-scanner"
@@ -19,15 +9,10 @@ import { Switch } from "../../../kit/src/index"
 import { useTimers } from "../../../kit/src/clock"
 import { useNow } from "./clock"
 
-/** How often the Phone section re-reads the gateway while it is on. */
 export const PHONE_STATUS_REFRESH_MS = 5_000
 
-/** What the section is waiting on: the switch wears its own loader; any
- *  other verb only holds the presses. */
 type Busy = "switch" | "other" | null
 
-/** The QR from the code's own URL — the phone's camera reads it straight
- *  into the pairing screen. One path of unit squares, made once per text. */
 export function PairingQr({ text }: { readonly text: string }) {
   const { count, path } = useMemo(() => {
     const qr = qrcode(0, "M")
@@ -62,7 +47,6 @@ const pairedOn = (device: TendGatewayDevice): string => {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 }
 
-/** How long the link has held, in the coarse unit that reads at a glance. */
 export const heldFor = (since: string, now: number): string => {
   const ms = now - new Date(since).getTime()
   if (!Number.isFinite(ms) || ms < 60_000) return "just now"
@@ -73,11 +57,6 @@ export const heldFor = (since: string, now: number): string => {
   return `${Math.floor(hours / 24)}d`
 }
 
-/** The one line for the link: a dot for its state and the facts beside it.
- *  Allowed with no link at all says so, rather than borrowing "off". What
- *  the connected relay said it was — its build and its doors — rides here,
- *  beside the state, never under the address field: the address is the
- *  person's configuration, these are the relay that answered. */
 export function LinkLine({
   link,
   enabled,
@@ -85,7 +64,6 @@ export function LinkLine({
 }: {
   readonly link: TendHomeLink | null
   readonly enabled: boolean
-  /** The stamp the link's age is read against. */
   readonly now: number
 }) {
   const state = !enabled || link === null ? "off" : link.state
@@ -112,11 +90,6 @@ export function LinkLine({
   )
 }
 
-/** The one sentence under the switch (TDA-19): what the daemon answered
- *  and nothing more — `enabled` is the permission, `listening` whether the
- *  local listener is running (it may be bound to loopback alone, so this
- *  never says whether phones can reach this Mac), `away` a link with a
- *  state of its own. Before the first answer it says that it is waiting. */
 function switchSentence(status: TendGatewayStatus | null, issue: string | null): string {
   if (status === null) {
     return issue === null
@@ -137,14 +110,8 @@ function switchSentence(status: TendGatewayStatus | null, issue: string | null):
   return `Connections are allowed; the local listener is ${status.listening ? "running" : "not running"} and ${awayClause}.`
 }
 
-/** Every paired phone pinned the key: the sentence asked before a new one. */
 export const NEW_KEY_SENTENCE = "Every paired device will need to scan again."
 
-/** What the relay said it was in its hello — `relay build X · doors …` —
- *  shown in the link line beside the connection state while the link is up;
- *  null when the relay said neither (an older relay) or the link is down.
- *  A door list naming none is not a list: the daemon came in through a door
- *  as it reads it. */
 export function relayFactsSentence(link: TendHomeLink | null): string | null {
   if (link === null || link.state !== "connected") return null
   const parts: string[] = []
@@ -154,7 +121,6 @@ export function relayFactsSentence(link: TendHomeLink | null): string | null {
 }
 
 type KeyLineProps = {
-  /** The seal key's fingerprint — what a phone pins this Mac by. */
   readonly fingerprint: string
   readonly busy: boolean
   readonly asking: boolean
@@ -162,8 +128,6 @@ type KeyLineProps = {
   readonly onRekey: () => void
 }
 
-/** The key this Mac is known by, and the one question asked before it is
- *  replaced — a new key unpairs every phone, so it is never a bare press. */
 function KeyLine({ fingerprint, busy, asking, onAsk, onRekey }: KeyLineProps) {
   if (asking) {
     return (
@@ -201,17 +165,12 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   const [issue, setIssue] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [revoking, setRevoking] = useState<TendGatewayDevice | null>(null)
-  /** The relay field as typed; null follows the status. */
   const [relayTyped, setRelayTyped] = useState<string | null>(null)
   const [askingNewKey, setAskingNewKey] = useState(false)
   const statusTicket = useRef(0)
   const scan = pairingScanner()
-  /** The sentence under the switch, which the section is described by. */
   const sentenceId = useId()
 
-  /* The one read: answers the status, and its refusal only when asked to
-     (the opening read prints it; the quiet re-reads do not). The `alive`
-     gate lets an effect's cleanup disown an answer still in flight. */
   const read = useCallback(
     (report: boolean, alive: () => boolean) => {
       const ticket = ++statusTicket.current
@@ -235,8 +194,6 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       cancelled = true
     }
   }, [read])
-  /* While the gateway is on, the same read every few seconds: the link
-     comes up, a phone that just paired appears, a spent code leaves. */
   const enabled = status?.enabled === true
   const timers = useTimers()
   const now = useNow()
@@ -271,28 +228,19 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       .finally(() => setBusy(null))
   }
 
-  /* The relay as the daemon dials it: the person's choice, else the app's. */
   const relayShown = relayTyped ?? status?.relayUrl ?? status?.away?.relay ?? ""
-  /* The field commits what it holds; reading it off the element keeps the
-     commit honest whether it comes from a blur or the Enter key. */
   const submitRelay = (typedRaw: string) => {
     if (status === null) return
     setRelayTyped(null)
     const typed = typedRaw.trim()
     const current = status.relayUrl ?? status.away?.relay ?? ""
     if (typed === current) return
-    /* Empty is the app's own; anything else is the person's. */
     run("other", () => gateway.relay(typed.length === 0 ? null : typed))
   }
 
-  /* The first read is still out: the switch wears its leaf and the state
-     word says so, rather than drawing an "off" nobody has confirmed. */
   const reading = status === null && issue === null
 
   return (
-    /* The form autosaves on every blur; the presses in here move focus
-       without changing a setting, so their blur stops at this edge.
-       TDA-19: the block reads at a measure, not across the pane. */
     <section
       aria-label="Connections"
       aria-describedby={sentenceId}

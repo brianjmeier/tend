@@ -1,8 +1,3 @@
-/**
- * A station's last word on what waits for it: a request of a kind none of
- * its protocols reads is refused, saying so, so a stray ask never holds the
- * station's room for good. The daemon is tend/testing's request kit.
- */
 
 import { describe, expect, test } from "bun:test";
 

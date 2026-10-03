@@ -36,11 +36,6 @@ let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
 afterRuntimeTest(async () => { await runtime.dispose() })
 
-/**
- * Presence, from the outside: a heartbeat joins once and then only keeps
- * the daemon's memory warm; a goodbye, an expiry, or a board that left
- * changes the document — and nothing else does.
- */
 
 const conversation = (id: string, boards?: BoardsRecord): SessionRecord => ({
   id,
@@ -116,10 +111,6 @@ const world = async (options?: { seedViewers?: boolean }) => {
     }
     return undefined
   }
-  /** Resolves once a committed document shows no hands on `id` — now, or
-   *  at the commit that takes them off. The presence's own background
-   *  writes (a sweep fired by its timer, the birth cleanup) have no caller
-   *  to await; the writer's commit is the event. */
   const handsGone = (id: string) => new Promise<void>((resolve) => {
     if (viewersOf(id) === undefined) { resolve(); return }
     const unsubscribe = writer.subscribe(() => {
@@ -199,7 +190,6 @@ describe("a hand leaves", () => {
     await w.presence.absent(look(), user)
     expect(w.viewersOf("sess-plan")).toBeUndefined()
     expect(w.revision()).toBe(joined + 1)
-    /* A goodbye from a hand already gone changes nothing. */
     await w.presence.absent(look(), user)
     expect(w.revision()).toBe(joined + 1)
   })
@@ -283,8 +273,6 @@ describe("who may look, and at what", () => {
     )
     expect(answered).toEqual({ viewer: { kind: "phone", name: "Brian's phone" } })
     expect(w.viewersOf("sess-plan")?.plan.map((hand) => hand.name)).toEqual(["Brian's phone"])
-    /* A second page of the same phone is a second hand in memory, one face
-       in the document; its goodbye alone does not unseat the face. */
     await w.presence.present(look({ kind: "phone", name: "x" }), { ...device })
     await w.presence.absent({ session: "sess-plan", board: "plan", viewer: { kind: "phone", id: "page-1" } }, device)
     expect(w.viewersOf("sess-plan")?.plan.map((hand) => hand.name)).toEqual(["Brian's phone"])

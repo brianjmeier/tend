@@ -1,9 +1,3 @@
-/** The daemon's pre-wire recovery barrier.
- *
- * A remote daemon's hosted tree is controller-owned, so host.activate drives
- * its later reconciliations and no background discovery poll races the
- * recovery pass. The reading daemon still owns its ordinary discovery loop.
- */
 
 export const daemonHostingPollInterval = (
   machineId: string,

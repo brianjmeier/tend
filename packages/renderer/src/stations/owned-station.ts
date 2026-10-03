@@ -1,9 +1,3 @@
-/**
- * A station owned by a session lives and dies with that session; it is
- * never in the stations root, so the shell never draws it as a rail
- * section or a top-level ⌘K station — it nests under its owner wherever
- * the owner's row is drawn.
- */
 
 import type { TendBoardStation } from "../../../protocol/src/client"
 
@@ -13,7 +7,6 @@ export const ownerSessionIdOf = (station: Pick<TendBoardStation, "ownerSessionId
 export const isOwnedStation = (station: Pick<TendBoardStation, "ownerSessionId">): boolean =>
   ownerSessionIdOf(station) !== undefined
 
-/** The session that owns a station, wherever on the snapshot it sits. */
 export const ownerOf = (
   station: Pick<TendBoardStation, "ownerSessionId">,
   stations: readonly Pick<TendBoardStation, "sessions">[],

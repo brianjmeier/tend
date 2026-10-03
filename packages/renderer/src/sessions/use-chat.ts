@@ -1,9 +1,3 @@
-/**
- * The conversation behind a session surface: the controller (owned by the
- * mount, never by a render React abandons) and the program's palette —
- * commands, models, effort levels — read from the description the stream
- * carries, so it is always the standing program's own.
- */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
@@ -18,13 +12,11 @@ import { useMintId } from "../platform/ids"
 export type ModelChoice = ModelRoute & {
   readonly name: string
   readonly value: string
-  /** Pi quotes USD per million tokens. Absent when the program gives no rates. */
   readonly cost?: { readonly input: number; readonly output: number }
   readonly contextWindow?: number
   readonly maxTokens?: number
   readonly reasoning?: boolean
   readonly images?: boolean
-  /** Display grouping supplied by the catalog; never inferred from a name. */
   readonly legacy?: boolean
 }
 
@@ -36,13 +28,9 @@ export type AgentPalette = {
   readonly commands: readonly PaletteCommand[]
   readonly models: readonly ModelChoice[]
   readonly levels: readonly string[]
-  /** Which guidance this process registered, when the program's own
-   *  palette (its `detail`) says; null when it says nothing. */
   readonly guidance: GuidanceFact | null
 }
 
-/** A recently hidden tab keeps its logical conversation channel warm so a
- *  quick tab switch does not tear down and rebuild the stream. */
 export const CHAT_BACKGROUND_RETENTION_MS = 5 * 60_000
 
 export const useChatController = (
@@ -96,9 +84,6 @@ const rateOf = (value: unknown): ModelChoice["cost"] => {
 const tokenLimit = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined
 
-/** The agent's latest model list. A qualified target catalog carries the
- * program's exact setting value, which may be a bare alias such as `sonnet`;
- * Pi's older route rows spell it as provider/id instead. */
 export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
   const models = recordOf(answer)?.models
   const entries = Array.isArray(models) ? models : recordOf(models)?.models
@@ -130,17 +115,12 @@ export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
   })
 }
 
-/** A resting author's freshness fact. Live program descriptions omit it. */
 export const catalogAgeFromInfo = (answer: unknown): ModelCatalogAge | null => {
   const catalog = recordOf(recordOf(recordOf(answer)?.models)?.catalog)
   if (catalog === undefined || typeof catalog.updatedAt !== "string" || !Number.isFinite(Date.parse(catalog.updatedAt)) || typeof catalog.stale !== "boolean" || typeof catalog.selectable !== "boolean") return null
   return { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable }
 }
 
-/** The palette, from the program's description: the reserved `model` and
- *  `effort` choices as the pickers' rows, the commands as the slash
- *  palette, the guidance fact from the program's own palette when it kept
- *  one in `detail`. */
 export const paletteOf = (program: ProgramDescription): AgentPalette => {
   const model = settingOf(program, "model")
   const effort = settingOf(program, "effort")
@@ -166,7 +146,6 @@ export const paletteOf = (program: ProgramDescription): AgentPalette => {
   }
 }
 
-/** The palette the chat model's program describes, memoized on it. */
 export const useAgentPalette = (model: ChatModel): AgentPalette =>
   useMemo(() => paletteOf(model.program), [model.program])
 

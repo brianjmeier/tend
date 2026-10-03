@@ -10,7 +10,6 @@ afterEach(() => runtime.dispose())
 
 const opened = { id: "lease-one", sessionId: "recorded-session", rows: 24, cols: 80 }
 const recorded = async (_id: string): Promise<unknown> => ({ argv: ["ssh", "devbox", "zellij attach recorded"] })
-/** A host owned by the ambient test runtime; `spawn` replaces the recording backend. */
 const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: AttachmentBackend; runtime?: DaemonRuntime; timers?: Timers } = {}) => {
   const timers = options.timers ?? testClock().timers
   const owner = (options.runtime ?? runtime).scope("services")
@@ -37,7 +36,7 @@ test("attachment runs only the recorded command and streams arbitrary terminal b
   try {
     const stream = await host.open("device:A", opened, new AbortController().signal)
     const reader = stream.getReader()
-    await reader.read() // Immediate keepalive opens even a quiet terminal.
+    await reader.read()
     expect(processes[0]!.options.command.argv).toEqual(["ssh", "devbox", "zellij attach recorded"])
     processes[0]!.options.data(new Uint8Array([0, 27, 255]))
     expect(JSON.parse(new TextDecoder().decode((await reader.read()).value))).toEqual({ kind: "chunk", bytes: [0, 27, 255] })
@@ -232,7 +231,6 @@ for (const trigger of ["end", "root shutdown"] as const) {
 }
 
 test("failed retirement keeps its lease reserved and propagates through the daemon owner", async () => {
-  // Its disposal must reject, so this owner stays outside the ambient runtime.
   const failing = createDaemonRuntime()
   const failed = new Error("fixture could not observe process exit")
   let stops = 0

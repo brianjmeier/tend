@@ -1,8 +1,4 @@
-/** The waits the conversation tests share, written once. */
 
-/** Polls `read` until it answers a value: for state a real child process
- *  reaches on its own time, where no event says so. The deadline only turns
- *  a hang into a named failure. */
 export const until = async <Value>(
   read: () => Value | undefined,
   what: string,
@@ -17,8 +13,6 @@ export const until = async <Value>(
   }
 }
 
-/** Everything a subscription hands over, kept in order, and the first item
- *  a predicate accepts — already seen, or the next to arrive. */
 export const collector = <Item>(subscribe: (listener: (item: Item) => void) => unknown, what = "item") => {
   const seen: Item[] = []
   const waiters: { predicate: (item: Item) => boolean; resolve: (item: Item) => void }[] = []

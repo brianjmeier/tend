@@ -79,8 +79,6 @@ describe("station view world fence", () => {
     expect(message).toContain("do that work in tend.station.ts")
   })
 
-  /* Derived from the one list, so a fourth SDK entry point cannot ship
-     with its refusal unverified. */
   test.each([...DAEMON_SDK_SPECIFIERS])(
     "refuses the daemon SDK specifier %s",
     async (specifier) => {

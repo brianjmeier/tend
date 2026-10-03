@@ -1,4 +1,3 @@
-/** Typed, semantics-preserving rewrite for the one legacy remote-state move. */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
@@ -74,9 +73,6 @@ const refused = (): never => {
   throw refusalError()
 }
 
-/** The one name a conversation's home has inside the conversations
- *  directory — an older record's file or a state directory — checked
- *  before anything is moved by it. */
 const conversationEntryName = (path: string, root: string): string => {
   const prefix = `${root}/`
   if (!path.startsWith(prefix)) refused()
@@ -100,21 +96,11 @@ const rewriteConversation = (
   targetConversationRoot: string,
 ): SessionRecord => {
   if (session.run?.kind !== "conversation") return session
-  /* The directories earlier programs kept (a switched record's `retired`)
-     are homes under the same root: each moves with it, by its one name, or
-     the migration refuses. Left behind, they would name paths outside the
-     new store, which the conversation's delete refuses to remove. */
   const retired = session.run.retired
   const movedRetired = retired === undefined
     ? {}
     : { retired: retired.map((path) => `${targetConversationRoot}/${conversationEntryName(path, sourceConversationRoot)}`) }
   if (isConfiguredAgentLaunch(session.launch)) {
-    /* A configured record keeps no derived argv or environment: the
-       directory moves whole and only explicitly authored paths that name
-       this conversation's own home are rebased. A value naming another
-       conversation's home under the same root is refused, exactly as the
-       raw shape refuses it; an arbitrary provider home outside the owned
-       root is carried verbatim, never rewritten. */
     const sourceDir = session.run.stateDir
     if (sourceDir === undefined) return refused()
     const targetDir = `${targetConversationRoot}/${conversationEntryName(sourceDir, sourceConversationRoot)}`
@@ -144,15 +130,6 @@ const rewriteConversation = (
   const arguments_ = session.launch.args
   if (arguments_ === undefined) return refused()
   if (session.run.stateDir !== undefined) {
-    /* A record with a state directory: the directory moves whole, and
-       every launch argument or environment value naming it, or a path
-       inside it, follows — a program names its home however it likes, in
-       as many places as it likes. What no launch may name is ANOTHER
-       conversation's home under the same root: that binding is not this
-       record's, and rebasing it would be silently wrong. The program's
-       `resume` is carried verbatim — Tend never reads it — which is why a
-       program names its files by name inside the directory Tend gives it,
-       never by the directory's own path. */
     const sourceDir = session.run.stateDir
     const targetDir = `${targetConversationRoot}/${conversationEntryName(sourceDir, sourceConversationRoot)}`
     const ownHome = (value: string): boolean => value === sourceDir || value.startsWith(`${sourceDir}/`)
@@ -198,11 +175,8 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   readonly remoteUid: string
   readonly legacyStateDirectory: string
   readonly persistentStateDirectory: string
-  /** Bounded `/tmp/tend-*` smoke/test layout; production omits it. */
   readonly boundedLegacyRootOverride?: string
   readonly document: unknown
-  /** The clock an unversioned legacy document's session clocks are stamped
-   *  with on the ladder; the build named on the document written back. */
   readonly now: number
   readonly buildId?: string
 }): StateDocument => {
@@ -221,8 +195,6 @@ export const rewriteRemoteStateDocumentV1 = (input: {
         buildId: input.buildId ?? TEND_BUILD_ID,
       }).document
     } catch (error) {
-      /* A newer build's document names its versions; it is not a refusal
-         the migration should hide behind its generic one. */
       if (error instanceof StateDocumentNewerError) throw error
       return refused()
     }
@@ -280,12 +252,6 @@ const validatePrivateDirectory = async (
   return standing
 }
 
-/** A conversation's state directory in the prepared generation, whole: the
- *  directory itself and every entry beneath it private to the owner — a
- *  regular file with no other link, or a directory held to the same rule.
- *  Anything else refuses the migration, the statement the one transcript
- *  file made of itself before the directory replaced it; the transcript's
- *  own name is the program's, so the whole directory is held to it. */
 const validatePrivateTree = async (path: string, uid: number): Promise<void> => {
   await validatePrivateDirectory(path, uid)
   const children = await readdir(path, { withFileTypes: true })
@@ -734,12 +700,6 @@ const removeOwnedDirectoryIfIdentityMatches = async (input: {
   await rm(input.path, { recursive: true })
 }
 
-/**
- * Persistent state and its receipt are authoritative before this runs. The
- * legacy root remains the runtime directory for its socket and retired
- * provisioning fence, so retire only the exact state entries that were
- * migrated rather than deleting the root.
- */
 const retireLegacyState = async (input: {
   legacyStateDirectory: string
   numericUid: number
@@ -1080,17 +1040,12 @@ export type MigrateRemoteStateV1Input = Readonly<{
     validation?: readonly string[]
   }>
   readonly stageToken: string
-  /** The instant the migration runs at: legacy session clocks are stamped
-   *  with it and the published document is restored against it. */
   readonly now: number
-  /** Bounded `/tmp/tend-*` smoke/test layout; production omits it. */
   readonly boundedLegacyRootOverride?: string
-  /** Test seam at the exact authority boundary. */
   readonly beforeStatePublication?: () => void | Promise<void>
   readonly afterStatePublication?: () => void | Promise<void>
   readonly beforeReceiptPublication?: () => void | Promise<void>
   readonly afterReceiptLink?: () => void | Promise<void>
-  /** Test seam after one legacy entry's identity capture. */
   readonly beforeLegacyStateEntryRetirement?: (
     entry: (typeof LEGACY_STATE_ENTRIES)[number],
   ) => void | Promise<void>
@@ -1404,10 +1359,6 @@ const observeRemoteStateAuthority = async (
   }
 }
 
-/**
- * Run only from a command admitted beneath the exclusive persistent
- * `provision.lock`. Isolated tests provide a fresh private root instead.
- */
 export const migrateRemoteStateV1 = async (
   input: MigrateRemoteStateV1Input,
 ): Promise<{ readonly kind: "published" | "adopted" }> => {

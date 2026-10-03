@@ -21,7 +21,6 @@ import { urlOf } from "./lib/tunnel-requests";
 
 const NOT_YET_DRAWN: TunnelsDraw = { tunnels: [], outcomes: [], remote: { kind: "polling" }, checkedAt: "" };
 
-/** One row per tunnel: the URL out, the port as a chip, Close on the right. */
 export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>) {
 	const [port, setPort] = useState("");
 	const [busy, setBusy] = useState<number | "list" | null>(null);

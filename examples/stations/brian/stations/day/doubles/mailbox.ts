@@ -4,9 +4,6 @@ import type { DoubleSignal } from "./claims"
 
 type MailReader = Pick<Tend["sessions"], "messages">
 
-/** A claimed signal was handed to the double only if Day's authored message
- * is durably in that session's mailbox: the one sent under the claim's id as
- * its requestId. Back uses this after an uncertain send. */
 export const claimMailWasSent = async (sessions: MailReader, dayId: string, doubleId: string, claim: DoubleSignal): Promise<boolean> => {
   let afterRevision = 0
   for (;;) {

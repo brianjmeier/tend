@@ -1,5 +1,3 @@
-// gog owns OAuth, token refresh and account selection. Day gives it one
-// read-only Calendar method and consumes Google's JSON response.
 
 import type { ManagedCommandRunner } from "../lib/managed-command"
 import { gogClientArgs, gogHomeOverride, type GogIdentity } from "./gog-identity"
@@ -27,7 +25,6 @@ const responseOf = (stdout: string): unknown => {
   throw new Error("gog returned an invalid Calendar response.")
 }
 
-/** One bounded, noninteractive CLI call. Errors never echo credentials or event content. */
 export const createGogEventsPage = (options: { runner: ManagedCommandRunner; account: string; executable?: string } & GogIdentity): GoogleListPage => async (request) => {
   if (options.account.trim() === "") throw new Error("Day needs a Google account for gog.")
   assertGoogleListRequest(request)

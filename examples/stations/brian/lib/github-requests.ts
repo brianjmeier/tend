@@ -1,5 +1,3 @@
-// The Workers station asks PRs to run gh through the durable SDK request queue.
-// This protocol belongs to Brian's stations; Tend sees only opaque JSON.
 import type { StationRequest, Tend } from "tend";
 
 import { isRecord } from "./decode";
@@ -12,16 +10,12 @@ const POLL_MS = 500;
 const WAIT_MS = 180_000;
 const MAX_RESULT_BYTES = 16 * 1024;
 const MAX_RECOVERY_PER_PASS = 256;
-/** The reads still collecting their answers in this bundle. A sweep must not
- *  take an answer from one of these waiters. */
 const active = new Set<string>();
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
 type Command = { argv: string[]; options?: Pick<ManagedCommandOptions, "cwd" | "timeoutMs" | "source"> };
 export type GitHubRequestPolicy = { workers: string; repository: string };
 
-/* Only the two reads Workers currently asks of PRs. The receiver checks the
- * whole argv: gh accepts flags that can run commands or change output fields. */
 const allowed = (argv: readonly string[], repository: string): boolean => {
 	const number = (value: string | undefined) => value !== undefined && /^[1-9][0-9]*$/.test(value);
 	if (argv[0] !== "gh" || argv[1] !== "pr" || !number(argv[3])) return false;
@@ -39,9 +33,6 @@ const commandOf = (value: unknown, repository: string): Command | null => {
 		(value.options.timeoutMs !== undefined && (typeof value.options.timeoutMs !== "number" || !Number.isSafeInteger(value.options.timeoutMs) || value.options.timeoutMs <= 0)) ||
 		(value.options.source !== undefined && typeof value.options.source !== "string") ||
 		Object.keys(value.options).some((key) => !["cwd", "timeoutMs", "source"].includes(key)))) return null;
-	/* A monitor's cwd is its Worker clone. `checks` without --repo would read
-	 * that clone (or PRs' process cwd); pin it to PRs' configured repository.
-	 * Neither allowed command needs the sender's filesystem as its cwd. */
 	const argv = value.argv as string[];
 	const pinned = argv[2] === "checks" && argv.length === 6
 		? ["gh", "pr", "checks", argv[3]!, "--repo", repository, "--json", "name,state"]
@@ -59,11 +50,6 @@ const resultOf = (value: unknown): ManagedCommandResult | null =>
 		? { exitCode: value.exitCode as number, stdout: value.stdout, stderr: value.stderr }
 		: null;
 
-/** A sender-side sweep of answered reads whose waiter retired or timed out.
- * Pending work stays with PRs while it is away and still counts toward the
- * SDK's 64 pending requests per sender/receiver; the sender cannot forget it
- * before PRs settles it. At most 256 answers are forgotten per pass. An
- * active waiter keeps ownership until it reads and forgets its answer. */
 export const recoverGitHubRequests = async (requests: Requests, to: string): Promise<void> => {
 	const { requests: visible } = await requests.list();
 	for (const request of visible.filter((item) =>
@@ -74,9 +60,6 @@ export const recoverGitHubRequests = async (requests: Requests, to: string): Pro
 	}
 };
 
-/** The pending answer is read from the SDK's durable record. A timed-out or
- * retired caller leaves pending work with PRs; the sender's next run or loop
- * sweeps its answer once it settles. */
 export const routedGitHubRunner = (
 	requests: Requests,
 	to: string,
@@ -91,8 +74,6 @@ export const routedGitHubRunner = (
 		if (signal?.aborted) throw new Error("The GitHub request's station activation ended.");
 		await recoverGitHubRequests(requests, to);
 		if (signal?.aborted) throw new Error("The GitHub request's station activation ended.");
-		/* Hold the identity before `open` awaits its commit. A concurrent sweep
-		 * must not consume an answer the caller has not received its id for. */
 		const id = `github-${io.newId()}`;
 		active.add(id);
 		try {
@@ -126,7 +107,6 @@ export const routedGitHubRunner = (
 	},
 });
 
-/** PRs' loop drains the requests in order through its own queue and budget. */
 export const answerGitHubRequests = async (
 	requests: Requests,
 	pending: readonly StationRequest[],

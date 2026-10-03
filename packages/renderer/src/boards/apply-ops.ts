@@ -1,17 +1,3 @@
-/**
- * The whiteboard's ops applied locally — the renderer's own reading of a
- * patch, used for the optimistic overlay (a shape the hand just drew is on
- * the sheet before the snapshot brings it back) and by the visual harness
- * as its stand-in daemon. The daemon's applier (`apps/daemon/src/sessions/session-boards.ts`)
- * is the law; this one only has to agree with it for the ops the pen sends.
- *
- * The law after the ops is the daemon's own, run through the same pure
- * helpers: a box the patch touched GROWS to fit its text, an arrow the
- * patch touched between two shapes with no points of its own is stamped
- * `route: "auto"`, and every auto arrow is then routed around the boxes.
- * Without it the shape the hand just drew would jump when the snapshot
- * returns it fitted and routed.
- */
 
 import { isBoxKind, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import { layoutBoardText } from "../../../boards/src/board-layout"
@@ -21,8 +7,6 @@ import type { BoardOp } from "../../../tend/src/index"
 
 type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
 
-/** The shape as the daemon will hold it once this patch touched it: a box
- *  grown to its text, an id-anchored arrow without points made auto. */
 const settled = (shape: BoardShape): BoardShape => {
   if (isBoxKind(shape.kind)) return fitBoxToText(shape as BoxShape)
   if (
@@ -37,16 +21,11 @@ const settled = (shape: BoardShape): BoardShape => {
   return shape
 }
 
-/** A board with the ops applied in order; undefined when the board was
- *  dropped. The revision is bumped once, as the daemon does per patch. */
 export const applyOpsLocally = (
   board: BoardRecord | undefined,
   ops: readonly BoardOp[],
 ): BoardRecord | undefined => {
   let held: BoardRecord = board ?? { revision: 0, shapes: [] }
-  /* Which shapes the patch added, replaced or set — the ones the fit and
-     the stamp are allowed to touch — and whether it touched the geometry
-     at all, which is what re-routes the auto arrows. */
   const touched = new Set<string>()
   let geometry = false
   for (const op of ops) {
@@ -131,17 +110,8 @@ export const applyOpsLocally = (
   return { ...routed, revision: held.revision + 1 }
 }
 
-/** A patch the hand sent and the snapshot has not answered: painted from
- *  its ops until the board's revision reaches the one it will carry. */
 export type PendingPatch = { readonly board: string; readonly revision: number; readonly ops: readonly BoardOp[] }
 
-/** The board as painted: the stored one with every unanswered patch on it
- *  applied in order (answered ones — the store's revision caught up —
- *  fall away on their own). Derived once per (stored, pending) pair: asked
- *  again with the same two, the painter answers the very same object and
- *  applies nothing, so a pointermove's render never fits or routes a
- *  board that did not change (BD-05). `apply` is the applier, for a test
- *  that counts. */
 export const boardPainter = (
   apply: (board: BoardRecord | undefined, ops: readonly BoardOp[]) => BoardRecord | undefined = applyOpsLocally,
 ): ((stored: BoardRecord | undefined, pending: readonly PendingPatch[], board: string | undefined) => BoardRecord | undefined) => {

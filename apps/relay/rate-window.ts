@@ -1,4 +1,3 @@
-/** One bounded in-memory attempt window, shared by relay control surfaces. */
 
 export type RateWindow = {
   consume(key: string): boolean

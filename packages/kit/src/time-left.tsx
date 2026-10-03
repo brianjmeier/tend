@@ -1,15 +1,3 @@
-/**
- * The time left on something that ends by itself — an act waiting on Undo,
- * a card that leaves on its own: a hairline along its container's foot
- * that shrinks from full to empty over the stand, never a number. The
- * shrink is paint (one CSS animation from the stand's start), so nothing
- * re-renders as it runs; the start is read off the kit's timers
- * (`clock.ts`), so a bar drawn mid-stand opens part-way down. Reduced
- * motion: it shrinks in one step a second. A screen reader hears a
- * progress bar with its label and the seconds left when it was drawn.
- *
- * The container is `relative overflow-hidden`; the bar lies on its foot.
- */
 
 import { useState } from "react"
 
@@ -25,9 +13,7 @@ const secondsWord = (seconds: number): string => (seconds === 1 ? "1 second left
 
 export function TimeLeft({ stand, isPaused, label }: {
   readonly stand: Stand
-  /** Held still where it stands: the stand's own clock is held too. */
   readonly isPaused: boolean
-  /** What runs out, to a screen reader. */
   readonly label: string
 }) {
   return <Shrink key={`${stand.startedAt}:${stand.ms}`} stand={stand} isPaused={isPaused} label={label} />

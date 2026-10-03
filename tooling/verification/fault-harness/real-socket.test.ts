@@ -1,19 +1,3 @@
-/**
- * The real-socket variant of the fault harness (CS-07): a real Tend daemon
- * (the sidecar, as a process, with a real station hosted) behind a real
- * forwarded Unix socket, read by the real channel client, supervisor and
- * merger. The master, the forward and the daemon are killed in turn, and
- * each time the `reconnecting` frame must appear and clear within the
- * redial schedule once the piece is back.
- *
- * Two tunnels: the Unix-socket stand-in (`forward-stand-in.ts`, what CI
- * runs — one process is the master, the listener it holds is the forward)
- * and a loopback OpenSSH master with a `-L` socket forward, which runs
- * only where an sshd answers on 127.0.0.1 without a prompt and otherwise
- * skips each of its cases with the reason printed. The smoke variant runs
- * one cycle; `TEND_FAULT_HARNESS_SOAK_MINUTES` repeats the cycle for that
- * long (PERF-04's long run).
- */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { closeSync, existsSync, openSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -35,10 +19,6 @@ const sidecar = new URL("../../../apps/daemon/src/bootstrap/daemon-sidecar.ts", 
 const standIn = join(import.meta.dir, "forward-stand-in.ts")
 const unixFetch = fetch as unknown as (url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>
 
-/** The ladder the supervisor climbs (100 ms doubling to 15 s): a piece
- *  that is back must be found within a few rungs. The bound here is the
- *  rungs it takes to pass the daemon's own boot, with room for a loaded
- *  machine; the elapsed time is recorded beside the assertion. */
 const RECOVERY_BOUND_MS = 30_000
 
 const until = async (condition: () => boolean, what: string, ms = RECOVERY_BOUND_MS): Promise<number> => {
@@ -48,12 +28,6 @@ const until = async (condition: () => boolean, what: string, ms = RECOVERY_BOUND
   return Date.now() - started
 }
 
-/** A real remote daemon — the one Tend puts on a machine — with its
- *  durable state apart from its runtime socket, hosting nothing: the desk
- *  declares the station it expects there, and the merger narrates the
- *  machine's state on it, as it does for every declared station whose
- *  machine has not answered. (A hub daemon's merged stream carries its
- *  own `machinePins`, which the strict channel client rightly refuses.) */
 const daemonProcess = (root: string) => {
   const runtimeDirectory = join(root, "runtime")
   const stateDirectory = join(root, "durable-state")
@@ -88,7 +62,6 @@ const daemonProcess = (root: string) => {
     socketPath,
     logPath,
     start,
-    /** The daemon dies without a drain: what a crash or an OOM kill does. */
     kill: async () => {
       child?.kill("SIGKILL")
       await child?.exited
@@ -102,7 +75,6 @@ const daemonProcess = (root: string) => {
   }
 }
 
-/** What the harness needs of a master and its forward. */
 type Tunnel = {
   readonly name: string
   readonly forwardPath: string
@@ -114,7 +86,6 @@ type Tunnel = {
   stop(): Promise<void>
 }
 
-/** Lines a child prints, awaited one at a time. */
 const lineReader = (stream: ReadableStream<Uint8Array>) => {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
@@ -162,16 +133,12 @@ const standInTunnel = (root: string, daemonSocket: string): Tunnel => {
   }
 }
 
-/** Whether an sshd on loopback lets this user in without a prompt. */
 const probeLoopbackSsh = async (): Promise<{ ok: true } | { ok: false; reason: string }> => {
   const probe = Bun.spawn(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=accept-new", "127.0.0.1", "true"], { stdout: "ignore", stderr: "pipe" })
   const [code, stderr] = await Promise.all([probe.exited, new Response(probe.stderr).text()])
   return code === 0 ? { ok: true } : { ok: false, reason: `ssh 127.0.0.1 exited ${code}: ${stderr.trim().split("\n")[0] ?? ""}` }
 }
 
-/** OpenSSH itself: a ControlMaster (`-M -S <control>`) holding a `-L`
- *  Unix-socket forward; the forward is cancelled and re-installed through
- *  the control socket, as Tend's own machine-ssh does. */
 const sshTunnel = (root: string, daemonSocket: string): Tunnel => {
   const forwardPath = join(root, "ssh-forward.sock")
   const control = join(root, "ssh-control")
@@ -201,16 +168,12 @@ const sshTunnel = (root: string, daemonSocket: string): Tunnel => {
     start: startMaster,
     killMaster,
     startMaster,
-    /* OpenSSH's cancel closes the listener only; channels already open
-       stay up, so a stream in flight is dropped here by the master's
-       own hand (`-O stop` refuses new sessions, the kill drops all). */
     cancelForward: async () => { await run(["-S", control, "-O", "cancel", ...forward, "127.0.0.1"]); await rm(forwardPath, { force: true }) },
     installForward: () => run(["-S", control, "-O", "forward", ...forward, "127.0.0.1"]),
     stop: killMaster,
   }
 }
 
-/** The reading daemon's pieces, wired to the forward. */
 const readingSide = (runtime: DaemonRuntime, forwardPath: string) => {
   const merger: SnapshotMerger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
@@ -252,8 +215,6 @@ const readingSide = (runtime: DaemonRuntime, forwardPath: string) => {
 
 const soakMinutes = Number(process.env.TEND_FAULT_HARNESS_SOAK_MINUTES ?? "0")
 
-/** A variant that cannot run here is skipped by name, with the reason in
- *  the suite's title and printed once — never silently. */
 const variant = (name: string, tunnelOf: (root: string, daemonSocket: string) => Tunnel, availability: { ok: true } | { ok: false; reason: string }) => {
   const label = availability.ok ? `fault harness over the ${name}` : `fault harness over the ${name} (skipped: ${availability.reason})`
   if (!availability.ok) console.log(`[fault harness] ${name}: skipped — ${availability.reason}`)
@@ -284,7 +245,6 @@ const variant = (name: string, tunnelOf: (root: string, daemonSocket: string) =>
       await rm(root, { recursive: true, force: true })
     })
 
-    /** Break one piece, see the frame, mend it, see the frame clear. */
     const cycle = async (piece: string, breakIt: () => Promise<void>, mendIt: () => Promise<void>) => {
       const before = desk.frames.length
       await breakIt()
@@ -318,16 +278,11 @@ const variant = (name: string, tunnelOf: (root: string, daemonSocket: string) =>
     test("cancelling the forward shows reconnecting; re-installing it clears within the schedule", async () => {
       const timing = await cycle("forward", async () => {
         await tunnel.cancelForward()
-        /* OpenSSH leaves an open channel alive under a cancelled forward;
-           the stream is dropped with the daemon so both tunnels show the
-           forward's absence on the redial. */
         if (name === "loopback OpenSSH") { await daemon.kill(); await daemon.start() }
       }, () => tunnel.installForward())
       console.log(`[fault harness] ${name}: forward cancelled — frame after ${timing.appeared} ms, clear ${timing.cleared} ms after re-install`)
     }, 90_000)
 
-    /* The long variant is skipped by name, never passed empty, when no
-       duration is set. */
     if (!(soakMinutes > 0)) console.log(`[fault harness] ${name}: soak skipped — TEND_FAULT_HARNESS_SOAK_MINUTES is not set`)
     test.skipIf(!(soakMinutes > 0))(`soak: the three kills repeated for ${soakMinutes} minutes (TEND_FAULT_HARNESS_SOAK_MINUTES)`, async () => {
       const end = Date.now() + soakMinutes * 60_000

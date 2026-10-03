@@ -11,7 +11,6 @@ export const meta = {
   ],
 }
 
-/* Decisions already made by Brian, 2026-09-16, restated to every agent verbatim. */
 const DECISIONS = `
 Decisions from Brian (do not reopen):
 - Claude Code is the first non-pi program; Codex second; OpenCode third.
@@ -41,9 +40,6 @@ touched), bun test on every suite you touched, and no test skipped, disabled or 
 
 const base = (args && args.base) || 'main'
 
-// ---------------------------------------------------------------------------
-// Understand
-// ---------------------------------------------------------------------------
 phase('Understand')
 
 const MAP = {
@@ -77,9 +73,6 @@ log(`Understand: ${map.length}/${READERS.length} readers returned`)
 
 const mapText = map.map(m => `## ${m.key}\n${m.summary}\n${m.facts.map(f => `- ${f.where}: ${f.fact}`).join('\n')}\nRisks: ${m.risks.join('; ')}`).join('\n\n')
 
-// ---------------------------------------------------------------------------
-// Design — three independent approaches, judged, one synthesis
-// ---------------------------------------------------------------------------
 phase('Design')
 
 const DESIGN = {
@@ -121,9 +114,6 @@ const t3 = map.find(m => m.key === 't3code')
 const t3Text = t3 ? `${t3.summary}\n${t3.facts.map(f => `- ${f.where}: ${f.fact}`).join('\n')}` : 'no t3code reading available'
 const designsText = JSON.stringify(designs.filter(Boolean), null, 2)
 const RUBRIC = 'Score each design 0-10 on: no pi names left in daemon or renderer; a second adapter writable from the interface alone; every commit safe on Brian\'s daily driver; Claude Code\'s protocol fits without contortion; OpenCode\'s HTTP/SSE framing has a place; testable with injected time.'
-/* Three judges, adversarial by construction (Brian, 2026-09-16): one prefers
-   what t3code did, one prefers what our designs did, and one is told nothing
-   about provenance and compares blindly. */
 const PANEL = [
   { key: 'judge:t3code-partisan', prompt: `You are the advocate for t3code's choices. Here is how t3code drives Claude Code and Codex:\n${t3Text}\n\nHere are three designs for Tend's agent transport:\n${designsText}\n\nArgue for whatever t3code does differently and score the designs down wherever they diverge from t3code without a reason that survives scrutiny. ${RUBRIC} Then say which design wins and what it must take from t3code.` },
   { key: 'judge:tend-partisan', prompt: `You are the advocate for Tend's own designs and its laws (docs/rebuild-plan.md: Tend interprets nothing it is handed; the daemon owns custody; adapters are pure). Here is how t3code drives Claude Code and Codex:\n${t3Text}\n\nHere are three designs for Tend's agent transport:\n${designsText}\n\nArgue for the designs, refute the t3code choices that would break Tend's laws, and concede the ones that would not. ${RUBRIC} Then say which design wins and what it should still take from t3code.` },
@@ -137,9 +127,6 @@ const judged = await agent(`${REPO_RULES}\n${DECISIONS}\n\nThree judges scored t
 const synthesis = await agent(`${REPO_RULES}\n${DECISIONS}\n\nWinning design "${judged.winner}" with grafts ${JSON.stringify(judged.graft)}. All designs:\n${JSON.stringify(designs.filter(Boolean), null, 2)}\n\nWrite the final design to .scratch/agent-programs/design.md on a new branch claude/agent-programs-design off ${base}: the interface as TypeScript, the ordered cut-over commits, what crosses the stream, the history choice, the Claude Code / Codex / OpenCode mapping tables (their frames → ConversationEvent, ConversationRequest → their commands), and the open questions for Brian. Commit and push the branch (no PR). Return the branch name and the design as text.`, { label: 'synthesis', phase: 'Design', model: 'opus', effort: 'high' })
 log('Design written')
 
-// ---------------------------------------------------------------------------
-// SDK-03 — sequential stages on one branch, each reviewed adversarially
-// ---------------------------------------------------------------------------
 phase('SDK-03')
 
 const STAGE = {
@@ -179,16 +166,12 @@ for (const stage of SDK_STAGES) {
     const fixed = await agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${built.branch}, fix these review findings, keep gates green, commit and push:\n${JSON.stringify(blocking, null, 2)}\nIf a finding is wrong, say why instead of changing code.`, { label: `fix:${stage.key}`, phase: 'SDK-03', schema: STAGE })
     sdkResults.push({ stage: stage.key, built, review: blocking, fixed })
   } else sdkResults.push({ stage: stage.key, built, review: [] })
-  /* One /simplify pass per review stage (Brian, 2026-09-16), after the fixes. */
   const simplified = await agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${built.branch}, run the /simplify skill over the commits this stage added (${built.commits.join(', ')}): reuse, simplification, efficiency and altitude cleanups only, no behavior change. Rerun the affected suites and gates, commit and push. Return what changed.`, { label: `simplify:${stage.key}`, phase: 'SDK-03', schema: STAGE, model: 'sonnet', effort: 'medium' })
   sdkResults[sdkResults.length - 1].simplified = simplified
   log(`SDK-03 ${stage.key}: ${blocking.length} findings, simplified`)
 }
 const sdkDone = sdkResults.length === SDK_STAGES.length && !sdkResults.some(r => !r || (r.built && r.built.blocked))
 
-// ---------------------------------------------------------------------------
-// Adapters — Claude Code first, then Codex and OpenCode in parallel
-// ---------------------------------------------------------------------------
 phase('Adapters')
 
 const ADAPTERS = [
@@ -220,9 +203,6 @@ if (sdkDone) {
   log('SDK-03 did not finish; adapters skipped')
 }
 
-// ---------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------
 phase('Report')
 const report = await agent(`Write the morning report for Brian as Markdown: one line per PR (branch, title, link, gates run), then every open question from every stage grouped by PR, then what was skipped and why. Inputs:\nDesign branch: claude/agent-programs-design\nSDK-03: ${JSON.stringify(sdkResults)}\nAdapters: ${JSON.stringify(adapterResults)}\nDo not edit files.`, { label: 'report', phase: 'Report', model: 'sonnet', effort: 'low' })
 return { sdkDone, sdkResults, adapterResults, report }

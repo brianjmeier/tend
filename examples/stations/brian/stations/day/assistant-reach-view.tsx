@@ -5,21 +5,18 @@ import type { DrawnReach, DrawnReachAction, DrawnReachGroup } from "./assistant-
 import { messageOf } from "./lib/errors";
 
 type Dispatch = (action: string, input: object) => Promise<object>;
-/** What a switch was just asked to show, by operation, until the draw says it or a refusal takes it back. */
 type Asked = Readonly<Record<string, boolean>>;
 
 const ROW = "grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3";
 
 const isAllowedNow = (asked: Asked, action: DrawnReachAction): boolean => asked[action.operation] ?? action.isAllowed;
 
-/** A group switch stands where its switchable actions stand: on when all are, off when none is, mixed between. */
 const groupSwitchOf = (asked: Asked, group: DrawnReachGroup): boolean | "mixed" => {
 	const switched = group.actions.filter((action) => action.held === "").map((action) => isAllowedNow(asked, action));
 	if (switched.length > 0 && switched.every(Boolean)) return true;
 	return switched.some(Boolean) ? "mixed" : false;
 };
 
-/** The state word or the switch at a row's end: a held action says who holds it, a switchable one flips. */
 function SwitchCell({ held, on, title, onFlip }: { readonly held: string; readonly on: boolean | "mixed"; readonly title: string; readonly onFlip: (on: boolean) => void }) {
 	if (held !== "") return <span data-held="" className="text-note text-muted">{held}</span>;
 	return <Switch label="" on={on} title={title} onFlip={onFlip} />;
@@ -56,7 +53,6 @@ function ReachGroup({ group, asked, flip }: { readonly group: DrawnReachGroup; r
 	);
 }
 
-/** What the assistant may do (DAY-08): what it does today in plain words, then a few groups each switched as one — on, the assistant calls them under Day's reviewed grant; off, it proposes them for Brian's Take — each with its full list behind a disclosure. A switch shows what was asked at once; a refusal puts it back and says why. */
 export function AssistantReachPicker({ reach, dispatch }: { readonly reach: DrawnReach; readonly dispatch: Dispatch }) {
 	const [asked, setAsked] = useState<Asked>({});
 	const [refusal, setRefusal] = useState("");

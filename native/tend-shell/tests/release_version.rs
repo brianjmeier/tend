@@ -23,8 +23,6 @@ fn mobile_marketing_versions_are_numeric_while_desktop_keeps_the_public_identity
 
 #[test]
 fn the_alpha_reset_still_updates_the_previous_mobile_installations() {
-    // The last pre-alpha APK shipped as versionCode 1096. Build counters must
-    // continue increasing independently of the new public 0.0.1 release line.
     let android = config(Target::Android);
     let ios = config(Target::Ios);
     let code = android

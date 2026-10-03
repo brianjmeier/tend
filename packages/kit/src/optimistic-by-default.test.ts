@@ -1,14 +1,3 @@
-/**
- * Optimistic by default (docs/design-system.md, backlog/optimistic-ui/audit.md):
- * a press never disables itself for its own wait, and Tend never answers
- * "try again" for a state it will reach by itself. This reads the sources
- * for the two shapes that break the rule — `disabled={…busy…}` and "try
- * again" copy — and holds each file to the ledger below. A file off the
- * ledger may have none; a file on it may have no more than it lists, and
- * a fix lowers its count here. The ledger is the audit's §1: must-wait
- * sites (pairing, sign-in, update, external consent) and the sweep still
- * owed (Settings, BoardComments, Day, Tunnels, Backlog, the lanes' refusals).
- */
 
 import { describe, expect, test } from "bun:test"
 import { fileURLToPath } from "node:url"

@@ -1,8 +1,4 @@
 import { helpers } from "./lib.mjs"
-/* 10 LD-02 with a missing program. PART=pi: pi taken off the daemon's PATH — a provider is optional (C2), so there is
-   no frame; each pi conversation rests, its revive refuses with pi's install sentence, and the menu's pi row says
-   it is not installed. PART=zellij: the terminal taken off the PATH — the first-run check puts it on each context's
-   frame before any spawn. */
 export default async ({ page, shot, log, phone }) => {
   const h = helpers({ page, phone, log })
   if (process.env.PART === "zellij") {

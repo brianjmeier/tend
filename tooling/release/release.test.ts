@@ -64,8 +64,6 @@ test("publication refuses missing or empty platforms and checksums the complete 
     await expect(verifyAssets(dir, "1.2.3")).rejects.toThrow("empty")
     await writeFile(join(dir, names[0]!), "artifact")
     const sums = await verifyAssets(dir, "1.2.3")
-    /* Ten downloads, plus per desktop target the signed update artifacts: two
-       `.app.tar.gz` and their signatures, six Linux package signatures. */
     expect(sums.trim().split("\n")).toHaveLength(20)
     expect(sums).toContain("c7c5c1d70c5dec4416ab6158afd0b223ef40c29b1dc1f97ed9428b94d4cadb1c")
     expect(sums).toContain("TESTFLIGHT.txt")

@@ -35,9 +35,6 @@ const CANCEL_BOUNDARY = Symbol("cancelBoundary")
 
 const spawnWithBun: VersionProbeSpawn = (argv, options) => Bun.spawn(argv, options)
 
-/** The probe's environment: exactly the one handed in, when a caller has
- *  captured one (a program's own launch environment), else the daemon's
- *  inherited one with the PATH a spawn searches. */
 const environmentFor = (
   path: string | undefined,
   environment: Readonly<Record<string, string>> | undefined,
@@ -194,9 +191,7 @@ const stopProbe = async (
 
 export const createVersionProbeRunner = (options: {
   readonly path?: string
-  /** The whole environment the probe runs with, instead of the daemon's. */
   readonly environment?: Readonly<Record<string, string>>
-  /** The directory the probe runs in, instead of the daemon's. */
   readonly cwd?: string
   readonly signal?: AbortSignal
   readonly timers?: Timers

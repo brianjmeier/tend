@@ -1,20 +1,3 @@
-/**
- * The daemon's implementation of the `tend` handle — the one SDK (§5),
- * bound to a caller.
- *
- * The handle is made per station (and, later, per caller identity: agents
- * and the app reach these same verbs over the wire, scoped by who they
- * are). `draw` goes through the one writer like every write in Tend; the
- * session verbs are a seam — an implementation object handed in when
- * sessions land, so this module never grows a second way of doing them.
- *
- * Draw payloads are taken as *paint*: checked to be JSON-carriable and
- * copied in one walk, so the document owns a value nobody else holds and
- * the author's object is never frozen under them. The check refuses — with
- * the path, speakably — anything JSON would silently drop or mangle:
- * functions, undefined, symbols, BigInt, cycles. Refusal over silent
- * repair, the same posture as the wire's decoders.
- */
 
 import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-paint"
 
@@ -72,11 +55,8 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
-/* The walk lives beside the SDK, so the request test kit refuses what the
-   daemon refuses with the same words (SDK-08). */
 export { sameJsonPaint, toJsonPaint }
 
-/** Refuse cycles before the walk would recurse into them forever. */
 const paint = (value: unknown, what: string): unknown => {
   if (value === undefined) {
     throw new Error(`${what} is undefined — draw null to clear a slot.`)
@@ -89,9 +69,6 @@ const paint = (value: unknown, what: string): unknown => {
   return toJsonPaint(value, what)
 }
 
-/** The session verbs and the two mail reads, as a seam: sessions land as an
- *  implementation of this. `await` takes the caller's cancellation so a
- *  retired activation's parked wait ends with the activation. */
 export type SessionVerbs = {
   spawn(
     input:
@@ -115,20 +92,16 @@ export type SessionVerbs = {
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
   rest(id: string): Promise<void>
-  /** `running` is what this handle runs for — the station's own closure or
-   *  an invoked action — from which session-mail stamps author and meta. */
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
     input: SessionAwaitInput,
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
-  /** The request verbs and read, in the station's voice (§5). */
   openRequest(input: RequestOpenInput): Promise<{ id: string }>
   settleRequest(input: RequestSettleInput): Promise<void>
   forgetRequest(input: RequestForgetInput): Promise<void>
   listRequests(input?: RequestListInput): Promise<RequestListAnswer>
-  /** Trusted station grant verbs; absent only from hosts without a grant store. */
   mintGrant?(input: GrantMintInput): Promise<GrantMintAnswer>
   revokeGrant?(input: GrantRevokeInput): Promise<void>
   grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
@@ -142,20 +115,11 @@ export type SessionVerbs = {
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
-  /** `board.patch` in the station's voice — the session is named, never
-   *  implied, since station code holds no conversation of its own. Answers
-   *  what it drew about the file cards in it (DK-12). */
   patchBoard(input: BoardPatchInput): Promise<BoardPatchAnswer>
-  /** `board.read` in the station's voice — the session named, as above. */
   readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
-  /** `board.comments.*` in the station's voice: it lists, replies and
-   *  resolves like any hand that may draw there; the person's own verbs
-   *  (draft, send, delete) refuse it. */
   boardComments: Tend["board"]["comments"]
 }
 
-/** A station activation's commit authority. Async session work carries this
- *  through to the writer instead of checking only before it starts. */
 export type MutationLease = {
   assertLive(): void
 }
@@ -214,12 +178,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   },
 }
 
-/** What `stations.start` binds an action's dispatch to (AG-03). */
 export type SessionStart = { readonly program: string }
 
-/** The spawn as the action wrote it, wearing the start's program when it is
- *  a conversation that names none — never a terminal launch, never a named
- *  program. */
 export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
   input: Input,
   start: SessionStart | undefined,
@@ -232,45 +192,20 @@ export const makeTendHandle = (options: {
   stationId: string
   writer: StateWriter
   sessionVerbs?: SessionVerbs | ((lease: MutationLease) => SessionVerbs)
-  /** Answers true once this handle's activation was superseded (§6): a
-   *  reloaded station's old closure may wake mid-await, and its writes must
-   *  refuse rather than paint over the version that replaced it. */
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
-  /** The station's admitted settings; an undeclared station reads `{}`. */
   settings?: Readonly<Record<string, unknown>>
-  /** The station's hand on its host's credential store; absent, both calls
-   *  refuse as unavailable. */
   credentials?: Tend["credentials"]
-  /** `actor` is who this handle runs for when an action invoked it (§6): the
-   *  caller the daemon authenticated, never anything the input said. */
   loadStation?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
   readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   actor?: StationChangeAuthor
-  /** What this handle runs for: the station's own closure (loop, arrival,
-   *  lifecycle), whose mail is the station's, or an action, with its caller
-   *  and declared mail tags. */
   running: StationMailRun
-  /** `tend.stations.host` for trusted station code; absent on an owned
-   *  handle, so an owned station hosts nothing of its own. */
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
-  /** `tend.stations.release`: the same reach, letting a hosted station go. */
   releaseStation?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
-  /** `tend.stations.actions`: every running station's agent-callable
-   *  declarations, a reached machine's read across the link; absent on an
-   *  owned handle. */
   listStationActions?: () => Promise<StationActionListing[]>
-  /** `tend.stations.calls`: the journal of calls made to this station's own
-   *  actions; absent on an owned handle. */
   readStationCalls?: (input: GrantCallsInput) => Promise<{ calls: StationCallSummary[]; next: string | null }>
-  /** A session-owned station's handle: its reach is a Worker's, so every
-   *  `stations.*` verb refuses with that reason rather than as a daemon gap. */
   owned?: boolean
-  /** The program the person picked when they started a session through
-   *  this handle's action (AG-03, `stations.start`): a conversation the
-   *  action spawns without naming a program starts on it. A spawn that
-   *  names one keeps its word. */
   start?: SessionStart
 }): Tend => {
   const { stationId, writer } = options
@@ -460,8 +395,6 @@ export const makeTendHandle = (options: {
         },
       },
     },
-    /* Guarded wrappers, not a bare copy: every verb checks the activation
-       is still the living one before it delegates. */
     sessions: {
       spawn: async (input) => {
         assertLive()
@@ -551,9 +484,6 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.programs(input)
       },
-      /* A wait can outlive the closure that started it, so it is managed
-         work: retirement claims it and its teardown cancels the wait
-         instead of leaving a waiter parked for a version that is gone. */
       await: async (input) => {
         assertLive()
         return manage(() => {

@@ -1,10 +1,5 @@
 import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
 
-/* Recover only names created by Tend's activation transaction. A generation
- * is usable only when its complete manifest agrees with both exact files.
- * A standing active retains valid predecessors until health commit. When
- * active is absent, exactly one previous wins over exactly one incoming;
- * ambiguous valid custody fails closed instead of guessing from its name. */
 export const RECOVER_TRANSACTION_STATE = `
 set -eu
 root=$1

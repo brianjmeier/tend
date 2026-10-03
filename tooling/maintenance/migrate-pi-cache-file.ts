@@ -1,6 +1,4 @@
 #!/usr/bin/env bun
-/** Reviewed one-time cache-source migration, run with the pinned general Bun
- * executable. Dry-run is read-only; apply needs a fresh private backup. */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
@@ -22,10 +20,6 @@ const BUN_SHA = "a0db30fcf491c85f41ddd82286e3c3e20caed5f36b2d356a4c5f25a5012022d
 const hex = /^[0-9a-f]{64}$/
 const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex")
 
-/** A stopped unit and absent socket do not exclude an orphaned Pi writer.
- * Inspect every same-user command line. Linux may deny environ for unrelated
- * user-manager processes, while Tend's Pi launch leaves its RPC and wrapper
- * identity in cmdline. Other agents may legitimately retain TEND_SOCKET. */
 export const proveNoOrphanPiChildren = async (procRoot = "/proc"): Promise<void> => {
   const uid = process.getuid?.()
   if (uid === undefined) throw new Error("The Pi child scan requires a Unix user.")
@@ -40,7 +34,7 @@ export const proveNoOrphanPiChildren = async (procRoot = "/proc"): Promise<void>
       if (command.byteLength === 0) {
         const status = await readFile(join(home, "status"), "utf8")
         if (!/^State:\s+Z\b/m.test(status)) throw new Error("A same-user process has no readable command line.")
-        continue // A zombie cannot write a transcript.
+        continue
       }
       const argv = new TextDecoder("utf-8", { fatal: true }).decode(command).split("\0").filter(Boolean)
       const rpcMode = argv.some((arg, index) => (arg === "--mode" && argv[index + 1] === "rpc") || arg === "--mode=rpc")

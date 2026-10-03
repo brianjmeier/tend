@@ -1,5 +1,3 @@
-/** The Pi conversation tool body the Workers view draws; it lives inside the station so a publication of the tree carries it (ADR 2026-09-16: a station is a closed set of bytes).
- */
 import { useState, type ReactNode } from "react"
 import { Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
 
@@ -29,9 +27,6 @@ const toneOf = (text: string): Tone => {
   return "context"
 }
 
-/** Pi's unified diff text numbered on both sides. Authored here because Pi's
- * payload convention belongs to this selected adapter, while the supplied
- * Diff keeps rendering and annotation in the stable host. */
 const numbered = (diff: string): ConversationToolDiffProps["lines"] => {
   let oldLine: number | null = null
   let newLine: number | null = null
@@ -59,7 +54,6 @@ const numbered = (diff: string): ConversationToolDiffProps["lines"] => {
 }
 
 type Pair = { oldText: string; newText: string }
-/** One edit's pair: each side a string or absent, at least one present; anything else is not a pair. */
 const pairOf = (edit: Json): Pair | null => {
   const isSide = (value: unknown): value is string | undefined => value === undefined || typeof value === "string"
   if (!isSide(edit.oldText) || !isSide(edit.newText) || (edit.oldText === undefined && edit.newText === undefined)) return null
@@ -87,19 +81,16 @@ function Output({ label, value, aside }: { readonly label: string; readonly valu
 }
 const output = (label: string, value: string, aside?: ReactNode): ReactNode => <Output label={label} value={value} aside={aside} />
 
-/** What a complete tool call hands its body: the arguments, the result's text, the result itself and the host's Diff. */
 type ToolFacts = {
   readonly args: Json
   readonly text: string | null
   readonly result: ConversationToolBodyProps["tool"]["result"]
   readonly Diff: ConversationToolBodyProps["Diff"]
 }
-/** A pattern tool's body: the pattern, then what it found under the given label. */
 const patternBody = (found: string) => ({ args, text }: ToolFacts): ReactNode | null => {
   const pattern = word(args.pattern)
   return pattern === null ? null : <>{output("Pattern", pattern)}{text === null ? null : output(found, text)}</>
 }
-/** One body per Pi tool, each answering its node or null — the host's fallback. */
 const BODY_OF_TOOL: Readonly<Record<string, (facts: ToolFacts) => ReactNode | null>> = {
   edit: ({ args, result, Diff }) => {
     if (result === null) return null
@@ -132,8 +123,6 @@ const BODY_OF_TOOL: Readonly<Record<string, (facts: ToolFacts) => ReactNode | nu
   },
 }
 
-/** Explicitly selected authored Pi conventions. Unknown or incomplete facts
- * return the host's supplied generic body with all original-content controls. */
 export function PiConversationToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
   if (tool.phase === "unknown" || tool.call?.completeness !== "complete") return <>{fallback}</>
   if (tool.result !== null && (tool.result.completeness !== "complete" || tool.result.isError === true)) return <>{fallback}</>

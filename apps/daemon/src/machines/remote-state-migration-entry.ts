@@ -1,4 +1,3 @@
-/** Internal packaged command for the locked remote-state cutover. */
 
 import {
   migrateRemoteStateV1,

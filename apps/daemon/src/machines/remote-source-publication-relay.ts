@@ -1,4 +1,3 @@
-/** Managed-channel source publication. Authority metadata is not a station registry. */
 import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 import { randomBytes, timingSafeEqual } from "node:crypto"
@@ -25,14 +24,12 @@ import { loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority, refused } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
-/** A completed receipt's change entry rides the settlement while it fits the wire's cap; a delta too long to fit stays in the owner's log, and the receipt says so by carrying none. */
 const withinSettlementBytes = (outcome: import("./remote-source-publication-protocol").PublicationOutcome): import("./remote-source-publication-protocol").PublicationOutcome => {
   if (outcome.status !== "completed" || outcome.receipt.change === undefined || Buffer.byteLength(JSON.stringify(outcome)) <= publicationLimits.settlementBytes - 1024) return outcome
   const { change: _change, ...receipt } = outcome.receipt
   return { status: "completed", receipt }
 }
 
-/** Pulls only over already managed channels; the canonical journal owns every publication. */
 export const createSourcePublicationRelay = (options: {
   runtime: DaemonRuntime
   authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
@@ -44,9 +41,7 @@ export const createSourcePublicationRelay = (options: {
     withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
     publicationAuthorityReferenceDigest?(): string }
   pollIntervalMs?: number
-  /** The pause between passes; tests observe the delays a failing peer earns. */
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
-  /** Where a failed poll pass is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }) => {
   const abort = new AbortController(), scope = options.runtime.scope("services").child(() => abort.abort())
@@ -68,9 +63,6 @@ export const createSourcePublicationRelay = (options: {
       for (const peerMachineId of new Set([...named, ...options.authority.peerMachineIds()])) {
         if (!scope.accepting) break
         try {
-          // A peer only the ledger remembers is not dialed: its grants wait for
-          // a configuration that names the machine again, or a channel that is
-          // already open.
           const client = options.machines.clientForMachine(peerMachineId) ?? (named.has(peerMachineId) ? await options.machines.connectForMachine?.(peerMachineId) : undefined)
           if (!client) continue
           if (connectedClients.get(peerMachineId) !== client) reconciliationTriggers.delete(peerMachineId)
@@ -93,8 +85,6 @@ export const createSourcePublicationRelay = (options: {
             const readOnlyTrigger = publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId),
               machineReferences, loadReferences, remoteReferences: remoteReferenceDigest })
             if (options.authority.pending() === undefined && reconciliationTriggers.get(peerMachineId) === readOnlyTrigger) return
-            // Acquire the load gate first: an active replacement may still need
-            // remote sync, which the remote ownership gate would refuse.
             await options.loads.withPublicationAuthorityGate(loadGrantIds => options.machines.withPublicationAuthorityGate!(peerMachineId, async references => {
               const protectedGrantIds = [...new Set([...options.authority.issuedGrantIdsFor(peerMachineId, loadGrantIds), ...options.authority.issuedGrantIds(peerMachineId, references)])]
               const pending = options.authority.pending()
@@ -106,8 +96,6 @@ export const createSourcePublicationRelay = (options: {
                 machineReferences, loadReferences, remoteReferences: remoteReferenceDigest }))
             }))
           }
-          // A lost proof reply leaves the local grant unusable until its durable
-          // transaction commits, so replay it before reading or verifying work.
           await reconcile()
           const list = await rpc("list", {})
           if (!Array.isArray(list) || list.length > publicationLimits.records) return refused(`the publication list from ${peerMachineId} is not a bounded array`)
@@ -132,7 +120,6 @@ export const createSourcePublicationRelay = (options: {
             let outcome: import("./remote-source-publication-protocol").PublicationOutcome
             try { outcome = { status: "completed", receipt: await options.loads.loadPublication(peerMachineId, request, capture) } }
             catch (error) {
-              // One publication still pending leaves the rest of the list to this pass; the pass still reports it.
               if (error instanceof StationLoadPendingError) { errors.push(error); continue }
               if (!(error instanceof StationLoadRefusedError)) throw error
               outcome = { status: "rejected", code: error.code, message: error.message.slice(0, 4096) }
@@ -209,14 +196,12 @@ export const createSourcePublicationRelay = (options: {
 }
 
 
-/** Where a hosted station learns which generation the owner issued for it. */
 export type PublishedGenerationResolver = (stationId: string) => Promise<string | undefined>
 type PublicationDispatchMethod = "list" | "read" | "settle" | "references" | "reconcile-authority"
 type PublicationCustodyMethod = Exclude<PublicationDispatchMethod, "references" | "reconcile-authority">
 const custodyInputKeys: Record<PublicationCustodyMethod, readonly string[]> = { list: [], read: ["key"], settle: ["key", "settlement"] }
 
 export const openSourcePublicationOrigin = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string; authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
-  /** Where a refusal at this boundary is spoken; the daemon log. */
   report?: Report }) => {
   if (options.machineId === "local") return refused("the configuration owner is no publication origin")
   const filesystem = openStationSourceFilesystem()
@@ -244,20 +229,12 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
       } finally { directory.close() }
     },
   })
-  /* A grant binds (owner, peer machine, station, generation) where the
-     generation is the owner's fingerprint of the tree it shipped — the one the
-     host manifest carries. The hosting's own version fingerprint hashes
-     physical paths (a symlinked lib resolves differently on each machine), so
-     it is never a grant's generation; WC-07 was the load asking under it. */
   const admittedGeneration = async (stationId: string): Promise<string> => {
     if (publishedGeneration === undefined) return refused(`no published generation resolver is wired for ${stationId}`)
     const generation = await publishedGeneration(stationId)
     if (generation === undefined) return refused(`no published generation for ${stationId}`)
     return generation
   }
-  /** `actor` is the caller this daemon authenticated; it is stamped into the
-   *  publication as the change's author, so the owner records who pressed
-   *  on the devbox rather than what the input said. */
   const load = async (stationId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: StationChangeAuthor): Promise<StationLoadReceipt> => {
     if (stopped) throw new StationLoadPendingError("Source publication is shutting down; retry the same request ID.")
     lease.assertLive()

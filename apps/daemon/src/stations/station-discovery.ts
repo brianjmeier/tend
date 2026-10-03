@@ -1,29 +1,4 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
-/**
- * Discovery and the fingerprint (§6): which directories are stations, and
- * has one changed.
- *
- * Stations are the direct child directories of the stations root holding a
- * `tend.station.ts` — one level deep, sorted by name, which is the stable
- * discovery order the board keeps. Dot-names and `.bak` names sit out at
- * every level: a dot-file or `.bak` file is skipped, a dot-directory or
- * `.bak` directory is skipped whole.
- *
- * The fingerprint is a content hash of every file in the directory — every
- * *file*, not every source file: a station's behavior can read its own
- * notes, and a changed input is a changed station. Two fingerprints come
- * out of one walk: `whole` (every file) answers "did anything change", and
- * `activation` (the entry's Bun-resolved import graph plus settings.json,
- * which builds the virtual tend/settings module) answers "does the change
- * reach the station itself" — a view and the helpers only it imports
- * rebundle without reactivating the station. A side-effect import is still
- * an edge; Bun's own graph is the authority for source imports, the same
- * resolver activation builds with.
- *
- * Content identity comes only from bytes. Metadata can be restored or
- * preserved across a real rewrite, so every discovery pass reads every
- * participating file rather than treating size/mtime as proof.
- */
 
 import {
   lstat,
@@ -68,7 +43,6 @@ import { stationSettingsFilename } from "./station-settings"
 
 export const STATION_ENTRY_FILENAME = "tend.station.ts"
 export const STATION_VIEW_FILENAME = "tend.view.tsx"
-/** The pre-rename entry name, read for one more alpha beside the station one. */
 export const LEGACY_STATION_ENTRY_FILENAME = "tend.context.ts"
 export const STATION_ENTRY_FILENAMES = [STATION_ENTRY_FILENAME, LEGACY_STATION_ENTRY_FILENAME] as const
 const STATION_ENTRY_EXTERNAL_SPECIFIERS = new Set([
@@ -87,32 +61,20 @@ const isMissingOrLinkCycle = (error: unknown): boolean => {
   return code === "ENOENT" || code === "ELOOP"
 }
 
-/** Fingerprints cross machines and platforms, so path identity always wears
- * POSIX separators even when Bun reports a native Windows path. */
 const stablePath = (path: string): string => path.replaceAll("\\", "/")
 
-/** The logical identity stored in the whole-tree fingerprint. Exported only
- * for the platform-independent separator contract test. */
 export const wholeTreePathIdentity = (path: string): string => stablePath(path)
 
 export type DiscoveredStationDirectory = {
-  /** The directory's own name — never an identity, sometimes a title. */
   name: string
-  /** Absolute path. A native is hosted from its composed directory. */
   directory: string
-  /** Absolute path of the `tend.station.ts` entry. */
   entryPath: string
   origin: "native" | "written"
-  /** An unreadable child stays present; it must not look like removal. */
   failure?: string
-  /** A native's shipped tree — the bundle's own read-only directory. */
   source?: string
-  /** A native's person directory: `<stationsRoot>/<name>`, where the person's
-   *  files for the shipped station live or will live. Never a station entry. */
   overlay?: string
 }
 
-/** The direct child directories holding an entry, sorted by name. */
 export const discoverStationDirectoriesIn = async (
   stationsRoot: string,
 ): Promise<DiscoveredStationDirectory[]> => {
@@ -120,10 +82,6 @@ export const discoverStationDirectoriesIn = async (
   try {
     entries = await readdir(stationsRoot, { withFileTypes: true })
   } catch (error) {
-    /* No root yet is no stations yet — first boot, nothing written. Only
-       "not there" gets that grace: a permissions or I/O failure must not
-       read as an empty board that quietly dismantles every region — it
-       throws, and the reconcile dies where the probe can see it. */
     if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []
     throw error
   }
@@ -160,8 +118,6 @@ export const discoverStationDirectoriesIn = async (
 export const discoverStationDirectories = async (input: {
   stationsRoot: string
   nativeStationsRoot?: string
-  /** Where the daemon composes a native tree with its overlay. Absent for a
-   *  discovery that only names the trees and never hosts them. */
   composedStationsRoot?: string
 }): Promise<DiscoveredStationDirectory[]> => {
   const written = await discoverStationDirectoriesIn(input.stationsRoot)
@@ -191,10 +147,6 @@ export const discoverStationDirectories = async (input: {
   )
 }
 
-/** The whole-tree identity of a native's overlay: the person's files, which
- *  hold no station entry and so cannot use the entry-resolving fingerprint.
- *  The same skip and realpath laws apply, and an absent directory is its own
- *  stable answer rather than a failure. */
 export const fingerprintOverlayDirectory = async (
   directory: string,
 ): Promise<string> => {
@@ -258,25 +210,17 @@ export const fingerprintOverlayDirectory = async (
 }
 
 export type DirectoryFingerprint = {
-  /** Every participating file — "did anything change". */
   whole: string
-  /** The entry's resolved runtime graph — "does it reach the station". */
   activation: string
 }
 
-/** A known source/transfer refusal, before authority or remote side effects.
- * Worker infrastructure and unexpected failures deliberately remain ordinary
- * errors: the per-directory boundary contains only these explicit refusals. */
 export class StationSourceFailure extends Error {}
 
-/** Only source reads use this classification, never scratch or durable writes.
- * Exhausted descriptors, disk I/O faults and other infrastructure errors escape. */
 const sourceReadFailure = (error: unknown): StationSourceFailure | undefined => {
   if (error instanceof StationSourceFailure) return error
   if (!(error instanceof Error)) return undefined
   const code = (error as NodeJS.ErrnoException).code
   if (code === undefined || !["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM", "ELOOP"].includes(code)) return undefined
-  // Preserve errno for the established missing-link/cycle traversal rules.
   return Object.assign(new StationSourceFailure(error.message, { cause: error }), { code })
 }
 
@@ -285,8 +229,6 @@ const readStationSource = async <T>(read: () => Promise<T>): Promise<T> => {
   catch (error) { throw sourceReadFailure(error) ?? error }
 }
 
-/** The entry name a directory or manifest holds, or undefined when it holds
- *  none. Both names standing at once is refused where the author meets it. */
 export const stationEntryNameIn = (
   holdsEntry: (filename: string) => boolean,
   subject: string,
@@ -300,8 +242,6 @@ export const stationEntryNameIn = (
   return present[0]
 }
 
-/** The entry file a station directory holds: its new name, its old one, or
- *  nothing. A stat that fails for any reason but absence still speaks. */
 export const stationEntryNameInDirectory = async (
   directory: string,
 ): Promise<string | undefined> => {
@@ -342,8 +282,6 @@ const transferBudgetExceeded = (): Error =>
 const transferChanged = (): Error =>
   new StationSourceFailure("The station changed during transfer collection.")
 
-/** The one call a transfer's file reads go through; Node's own unless a
- *  test interposes on it (to change a file between its read and its close). */
 export type TransferFilesystem = { readonly open: typeof open }
 
 const readStableTransferFile = async (
@@ -412,9 +350,6 @@ type ResolvedGraph = {
   }>
 }
 
-/** Ask the same Bun resolver used by activation/view builds which physical
- * modules and logical edges belong to an entry. Fingerprinting and transfer
- * consume this one graph so neither can accept bytes the other omits. */
 const collectResolvedGraph = async (
   entryPath: string,
   externalSpecifiers: ReadonlySet<string>,
@@ -423,8 +358,6 @@ const collectResolvedGraph = async (
   readModule: (
     path: string,
   ) => Promise<{ readonly realPath: string; readonly bytes: Uint8Array }>,
-  /** View graphs resolve the `@ui/…` shared-component alias against these
-   *  probe roots (amendment, 2026-08-13); entry graphs pass none. */
   sharedUiProbeRoots?: readonly string[],
 ): Promise<ResolvedGraph> => {
   const loadedPaths = new Map<string, string>()
@@ -435,10 +368,6 @@ const collectResolvedGraph = async (
     readonly specifier: string
     readonly kind: Bun.ImportKind
   }> = []
-  /* `onLoad` names the physical modules Bun loaded; `onResolve` preserves
-     the logical edges that reached them. Both are required: physical paths
-     alone collapse aliases while syntactic imports cannot prove selected
-     bytes. */
   const graphPlugin: Bun.BunPlugin = {
     name,
     setup(build) {
@@ -451,12 +380,9 @@ const collectResolvedGraph = async (
             kind: args.kind,
           })
         }
-        /* Runtime-provided modules are synthesized by the actual build. */
         if (externalSpecifiers.has(args.path)) {
           return { path: args.path, external: true }
         }
-        /* The shared-component alias resolves exactly as the view build
-           resolves it, so the fingerprint follows the same bytes. */
         if (
           sharedUiProbeRoots !== undefined &&
           args.path.startsWith(SHARED_UI_ALIAS)
@@ -477,8 +403,6 @@ const collectResolvedGraph = async (
       })
     },
   }
-  /* A broken graph still records every file Bun reached before the failure;
-     the hosting evaluator or view builder owns the speakable build error. */
   const buildResult = await Bun.build({
     entrypoints: [entryPath],
     format: "esm",
@@ -535,9 +459,6 @@ const collectResolvedGraph = async (
   }
 }
 
-/** The bytes `host.sync` carries. Logical paths are preserved while links are
- *  flattened to their current target bytes, so the remote tree is complete
- *  and self-contained. The same skip/cycle laws as fingerprinting apply. */
 export const collectStationTransferSnapshotInProcess = async (
   directory: string,
   filesystem: TransferFilesystem = { open },
@@ -679,12 +600,6 @@ export const collectStationTransferSnapshotInProcess = async (
       posix.isAbsolute(identity)
     )
   }
-  /* The shared root is derived from the logical directory the board
-     addresses — the derivation the view build uses — so a symlinked station
-     directory cannot leave discovery hashing a different `ui` directory than
-     the one the view resolves against. Both the derived root and its
-     canonical form answer for the modules underneath it: the resolver reports
-     the path it was handed, while a link above the root moves the realpath. */
   const authoredSharedUiRoots = await (async () => {
     const derived = stablePath(sharedUiRootFor(directory))
     try {
@@ -761,10 +676,6 @@ export const collectStationTransferSnapshotInProcess = async (
       let logicalBase: string
       if (outsideStation(module.path)) {
         const physicalPath = stablePath(module.path)
-        /* A shared component the view reached through the alias is carried
-           inside the tree under `.tend-ui/` — the same idiom as the
-           node_modules projection below, and the layout a promoted remote
-           tree answers the alias from. */
         const authoredSharedUiRoot = authoredSharedUiRoots.find((root) =>
           physicalPath.startsWith(`${root}/`),
         )
@@ -1236,9 +1147,6 @@ export const collectStationTransferSnapshotInProcess = async (
         "tend-station-snapshot-view-graph",
         "browser",
         readSnapshotModule,
-        /* The rebuilt snapshot resolves the alias against the carried copy
-           it holds itself — the same probe order a promoted remote tree
-           answers with. */
         [join(snapshotRoot, CARRIED_UI_DIRECTORY)],
       )
     }
@@ -1315,8 +1223,6 @@ export const collectStationTransferSnapshotInProcess = async (
         ])
       },
     )
-    /* The built-in tend/settings module is generated from this file, outside
-       Bun's entry graph. Its bytes must therefore select controller bytes too. */
     const settingsFile = fileByPath.get(stationSettingsFilename)
     activationHashes.push([
       "builtin\u0000tend/settings",
@@ -1426,17 +1332,12 @@ const decodeSourceResult = <T>(
   throw new Error("The station discovery worker returned an invalid source result.")
 }
 
-/** Where a discovery job runs: the daemon's runtime, its deadline, and the
- *  worker that answers it — the disposable Bun child unless one is handed in. */
 export type DiscoveryJobOptions = {
   readonly runtime: DaemonRuntime
   readonly timeoutMs?: number
   readonly worker?: StationDiscoveryWorker
 }
 
-/** Fingerprint one complete discovery pass in one disposable Bun process.
- *  The worker is a resource boundary, not a parallelism primitive: ordering
- *  remains the stable directory order and every byte still participates. */
 export const inspectStationDirectories = async (
   directories: readonly string[],
   options: DiscoveryJobOptions,
@@ -1458,7 +1359,6 @@ export const inspectStationDirectories = async (
   return Object.freeze(value.map(result => decodeSourceResult(result, decodeFingerprint)))
 }
 
-/** Admission callers still require every fingerprint to succeed. */
 export const fingerprintStationDirectories = async (
   directories: readonly string[],
   options: DiscoveryJobOptions,

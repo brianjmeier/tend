@@ -1,29 +1,3 @@
-/**
- * Mail (§5): durable, bounded speech addressed to a session.
- *
- * One verb and two reads live here. `send` commits through the one writer
- * like every other write in Tend — the author is stamped by the caller's
- * boundary and handed in, never read from a body. `messages` is a page in
- * revision order. `await` parks: it never polls and never holds the writer,
- * because the only thing that can satisfy it is a committed document, and
- * committed documents arrive on `writer.subscribe`.
- *
- * `send` ends at a durable commit. Getting the message to the recipient is
- * the daemon's own work, not the sender's: `mail-delivery.ts` watches every
- * committed document and speaks new mail into the lane — a standing agent
- * takes it as a turn, a stopped one is revived first. So nothing here
- * revives, prompts, or waits on the recipient, and a recipient that is
- * unreachable this second does not refuse a message that is already said.
- *
- * Mail grants no capability. The bounds are explicit and refuse rather than
- * drop — a full mailbox is a conversation someone has to read, not a log to
- * rotate, so reading never frees space.
- *
- * This is the one place a message's `meta` is stamped: the author, `via` and
- * tags follow from the path the send came by (`MailSender`) and the
- * configuration of the station on it, never from input. Tags are carried
- * opaquely — bounded, stored, compared on retry, nothing more.
- */
 
 import type { Caller } from "../transport/caller"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -52,12 +26,9 @@ import { decodeTendToolInput, joinMessageTags } from "../../../../packages/tend/
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
-/** A body is at most 16 KiB; a mailbox retains at most 1,000 messages and
- *  1 MiB. Over any of the three, `send` refuses speakably (§5). */
 export const MAIL_MAX_BODY_BYTES = 16 * 1024
 export const MAIL_MAX_MESSAGES = 1_000
 export const MAIL_MAX_BYTES = 1024 * 1024
-/** A page is at most 32 messages (§5); asking for nothing asks for 32. */
 export const MAIL_MAX_PAGE = 32
 export const MAIL_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 export const MAIL_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
@@ -76,14 +47,8 @@ const encoder = new TextEncoder()
 export const messageBodyBytes = (body: string): number =>
   encoder.encode(body).length
 
-/** Who is calling, as the mail reads and the wait need to know it (caller.ts):
- *  an agent carries its own session id; a person — the user, a paired
- *  phone — or station code carries none the mail scopes by. */
 export type MailCaller = Caller
 
-/** The path a send came by, which is all its provenance: the person or an
- *  agent over the wire, or a station handle — running a closure of its own,
- *  or an action someone invoked. */
 export type MailSender =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly sessionId: string }
@@ -95,40 +60,32 @@ export type StationMailRun =
       readonly kind: "action"
       readonly action: string
       readonly caller: ActionCaller
-      /** The action's declared `mail.tags`. */
       readonly tags: readonly MessageTag[]
     }
 
 export const STATION_CLOSURE: StationMailRun = Object.freeze({ kind: "closure" })
 
-/** The tags a station's `mail.relations` answers for one agent's send. */
 export type MailRelations = (stationId: string, sender: string, recipient: string) => readonly MessageTag[]
 
 export const MAIL_TAGS_FROM_WIRE_MESSAGE =
   "Message tags come from a station's configuration; a send over the wire names none."
 
 export type SessionMail = {
-  /** Verb: commit one message to a session's mailbox, answered with the
-   *  delivery the recipient's program offers. */
   send(
     input: SessionSendInput,
     sender: MailSender,
     options?: { assertLive?: () => void },
   ): Promise<SessionSendAnswer>
-  /** Read: one page of a mailbox, ascending. */
   messages(
     input: unknown,
     caller: MailCaller,
   ): Promise<SessionMessagesAnswer>
-  /** Read: park until mail, lifecycle, or the bounded timeout answers. */
   await(
     input: unknown,
     caller: MailCaller,
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
-  /** Waiters parked right now — the leak check every exit path owes. */
   parkedWaiters(): number
-  /** End every parked wait without blocking retirement. */
   drain(): void
 }
 
@@ -154,8 +111,6 @@ const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
   nextRevision: afterRevision,
 })
 
-/* The document's values are frozen and the writer's own; a read hands back
-   copies, so nothing a caller holds is the document. */
 const copyAuthor = (from: MessageAuthor): MessageAuthor =>
   from.kind === "agent"
     ? { kind: "agent", sessionId: from.sessionId }
@@ -193,8 +148,6 @@ const sameMeta = (left: MessageMeta, right: MessageMeta): boolean =>
   left.via?.action === right.via?.action &&
   (left.tags ?? []).join(" ") === (right.tags ?? []).join(" ")
 
-/* The id hashes the author as a build before the station rename spelled
-   it, so a send retried across the upgrade is still recognized as sent. */
 const stableMessageId = (
   recipientId: string,
   author: MessageAuthor,
@@ -220,8 +173,6 @@ const isSameSend = (
   previous.advanceInputRevision === next.advanceInputRevision &&
   sameMeta(previous.meta, next.meta)
 
-/** The pure mailbox update — bounds and revision live here so the writer's
- *  serialized queue is what makes revisions monotonic. */
 export const appendToMailbox = (
   mailbox: MailboxRecord | undefined,
   message: Omit<SessionMessage, "revision">,
@@ -247,8 +198,6 @@ export const appendToMailbox = (
   }
 }
 
-/** The document with one message appended to one session's mailbox —
- *  refused whole, by `appendToMailbox`, when the mailbox is full. */
 export const withMailTo = (
   document: StateDocument,
   sessionId: string,
@@ -265,8 +214,6 @@ export const withMailTo = (
   })),
 })
 
-/** The lifecycle state a session stands in right now, as `await` names it:
- *  `gone` is off the board — killed or archived, either way not there. */
 const stateOf = (
   document: StateDocument,
   id: string,
@@ -294,18 +241,10 @@ const expectCount = (
 export const createSessionMail = (options: {
   scope: DaemonScope
   writer: StateWriter
-  /** The clock a message's `createdAt` is stamped from and a wait's
-   *  deadline arms on. */
   clock: OwnerClock
   mintId: () => string
-  /** Where a waiter's cleanup failure is spoken; the daemon log unless the
-   *  owner (the session host) hands in its own. */
   report?: Report
-  /** Whether the session's program declares a mode that steers a running
-   *  turn — what a steer is answered with. None known answers no. */
   canSteer?: (id: string) => boolean
-  /** A station's declared `mail.relations`, asked for every send an agent
-   *  authors; a station that declares none answers no tags. */
   relations: MailRelations
 }): SessionMail => {
   const { writer, relations } = options
@@ -318,7 +257,6 @@ export const createSessionMail = (options: {
     | { kind: "answer"; answer: SessionAwaitAnswer }
     | { kind: "error"; error: unknown }
   type Waiter = {
-    /** Answer once the document satisfies this wait, or undefined to park on. */
     readonly answerIn: (document: StateDocument) => SessionAwaitAnswer | undefined
     readonly settle: (outcome: WaitOutcome) => void
   }
@@ -336,9 +274,6 @@ export const createSessionMail = (options: {
     }
   })
 
-  /** The station whose configuration stamps a send, and the tags it
-   *  declares. An agent's direct send goes through the station holding it;
-   *  its tags are that station's relations alone. */
   const provenanceOf = (
     sender: MailSender,
     author: MessageAuthor,
@@ -397,7 +332,6 @@ export const createSessionMail = (options: {
       from: author,
       body,
       createdAt: now().toISOString(),
-      /* Addressed to the person: durable metadata on the message (rulings 2). */
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
       ...(decoded.requestId === undefined ? {} : { requestId: decoded.requestId as string }),
       ...(decoded.expectedInputRevision === undefined ? {} : { expectedInputRevision: decoded.expectedInputRevision as number }),
@@ -477,8 +411,6 @@ export const createSessionMail = (options: {
         ? MAIL_MAX_PAGE
         : Math.min(expectCount(decoded.limit, "limit", 1), MAIL_MAX_PAGE)
     const document = writer.current()
-    /* Archive keeps the record whole (§5), so what was said to a shelved
-       session is still readable — the Session-history drawer will want it. */
     const record = findLive(document, id) ?? findArchived(document, id)
     if (record === undefined) speakably(`The session "${id}" does not exist.`)
     const mailbox = record.mail
@@ -542,9 +474,6 @@ export const createSessionMail = (options: {
     const decoded = decodeAwaitInput(input)
     let answerIn: (document: StateDocument) => SessionAwaitAnswer | undefined
     if (decoded.message !== undefined) {
-      /* The law binds a mail wait to the caller's OWN inbox, and only a
-         session credential has one; the user and station code hold the
-         socket, not a mailbox. */
       if (caller.kind !== "agent") speakably(MAIL_NO_INBOX_MESSAGE)
       const sessionId = caller.sessionId
       const afterRevision = decoded.message.afterRevision
@@ -595,14 +524,11 @@ export const createSessionMail = (options: {
         () => waiter.settle({ kind: "answer", answer: { kind: "timeout" } }),
         decoded.timeoutMs,
       )
-      // A foreign timer can settle or close its owner before returning its handle.
       if (outcome !== undefined) timers.clearTimeout(acquired)
       else {
         timer = acquired
         signal?.addEventListener("abort", onAbort, { once: true })
         if (signal?.aborted) onAbort()
-        /* A commit between the standing read and this registration would
-           otherwise be missed — re-read once now that the waiter is listed. */
         const raced = answerIn(writer.current())
         if (raced !== undefined) waiter.settle({ kind: "answer", answer: raced })
       }

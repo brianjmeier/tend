@@ -15,8 +15,6 @@ const source = `flowchart TD
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
 const shapeById = (board: FullBoard, id: string) => board.shapes.find(shape => shape.id === id)
 
-/** A drawing inserted the ordinary way, then edited by hand the way a person
- *  does: a node dragged, coloured, and an arrow bent. */
 const drawn = (): FullBoard => {
   const empty: FullBoard = { revision: 0, shapes: [{ id: "note", kind: "text", x: -300, y: 0, text: "Keep" }] }
   const plan = mermaidFlowchart(source, { destination, board: empty, namespace: "flow", origin: { x: 100, y: 100 } })
@@ -66,15 +64,11 @@ test("what stays keeps its hand edits; what changes is replaced in place; what i
   C --> E(Done)`
   const { plan, after } = revise(board, next)
   expect(plan.summary).toEqual({ added: 2, removed: 0, changed: 2, kept: 6 })
-  /* The dragged, coloured node keeps its place and colour under its new label. */
   expect(shapeById(after, "flow:0:node:C")).toMatchObject({ x: 900, y: 40, color: "green", text: "Ship it" })
-  /* The bent arrow keeps its bend under its new label. */
   expect(shapeById(after, "flow:0:edge:3")).toMatchObject({ route: "hand", points: [{ x: 50, y: 300 }], text: "again" })
-  /* The new node is an ellipse placed by the layout, shifted to where the drawing is. */
   const added = shapeById(after, "flow:0:node:E")
   expect(added).toMatchObject({ kind: "ellipse", text: "Done" })
   expect(shapeById(after, "flow:0:edge:4")).toMatchObject({ from: "flow:0:node:C", to: "flow:0:node:E", route: "auto" })
-  /* Nothing outside the namespace moved. */
   expect(shapeById(after, "note")).toEqual(shapeById(board, "note"))
   expect(shapeById(after, "flow:0:node:A")).toEqual(shapeById(board, "flow:0:node:A"))
 })
@@ -158,7 +152,6 @@ test("the lens refuses to guess: labels it cannot spell, shapes it did not draw,
 test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes without moving them", () => {
   const board = drawn()
   const next = `${source}\n C --> E[Done]\n E --> F[Finish]\nflowchart TD\n X[Stay]`
-  // Where E and F land on a clear board; put a surviving node, a foreign box and another diagram there.
   const clear = revise(board, next).after
   const landing = (id: string) => { const box = shapeById(clear, id); if (box === undefined || !("w" in box)) throw new Error("expected box"); return box }
   const e = landing("flow:0:node:E"), f = landing("flow:0:node:F")
@@ -177,7 +170,6 @@ test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes wit
         node.y + node.h <= other.y || other.y + other.h <= node.y).toBe(true)
     }
   }
-  /* Every box stays where it was; an auto arrow may be re-routed round the new ones, by the daemon. */
   for (const shape of occupied.shapes) {
     const now = shapeById(after, shape.id)
     if (shape.kind === "arrow" && shape.route === "auto") expect({ ...now, points: undefined }).toEqual({ ...shape, points: undefined })
@@ -189,13 +181,10 @@ test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes wit
 test("a replacement node can reuse the space of a removed node", () => {
   const board = drawn()
   const { after } = revise(board, "flowchart TD\nZ[Replacement]")
-  /* The top-left of what was drawn: the leftmost node and the dragged C's top. */
   const left = Math.min(...board.shapes.flatMap(shape => shape.id.startsWith("flow:0:node:") && "x" in shape ? [shape.x] : []))
   expect(shapeById(after, "flow:0:node:Z")).toMatchObject({ x: left, y: 40 })
 })
 
-/** Three blocks, so a diagram can be removed from the middle by hand and the
- *  drawing keeps a gap the source has no block for. */
 const sparseBoard = (): FullBoard =>
   revise(drawn(), `${source}\nflowchart TD\n  X[Read] --> Y[Write]\nflowchart LR\n  P[Ping] --> Q[Pong]`).after
 
@@ -225,7 +214,6 @@ test("a sparse drawing pairs source blocks with sorted indices; relabel, append 
   const same = reviseFlowchart(read.source, { destination, board, namespace: "flow" })
   expect(same.patch.ops).toEqual([])
   expect(same.summary).toEqual({ added: 0, removed: 0, changed: 0, kept: 11 })
-  /* The relabel lands on the later block's original index, not its source position. */
   const relabelled = revise(board, read.source.replace("P[Ping]", "P[Pinged]"))
   expect(relabelled.plan.patch.ops).toEqual([
     { op: "replace", shape: expect.objectContaining({ id: "flow:2:node:P", text: "Pinged" }) },
@@ -233,10 +221,8 @@ test("a sparse drawing pairs source blocks with sorted indices; relabel, append 
   const ping = shapeById(board, "flow:2:node:P")!
   if (!("x" in ping)) throw new Error("expected box")
   expect(shapeById(relabelled.after, "flow:2:node:P")).toMatchObject({ x: ping.x, y: ping.y, text: "Pinged" })
-  /* A block the source gains takes an index strictly above the largest drawn. */
   const appended = revise(board, `${read.source}\nflowchart TD\n  Z[Finally]`)
   expect(shapeById(appended.after, "flow:3:node:Z")).toMatchObject({ text: "Finally" })
-  /* A trailing block the source drops removes its original index and leaves the rest fixed. */
   const firstBlock = read.source.slice(0, read.source.indexOf("\n\n"))
   const trimmed = revise(board, firstBlock)
   expect(trimmed.plan.summary.removed).toBe(3)
@@ -252,7 +238,6 @@ const inserted = (next: string): FullBoard => {
   return applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false)!.design!
 }
 
-/** A chain of 80 nodes and 79 edges; renaming every node ID rebuilds the whole drawing. */
 const chainSource = (ids: (index: number) => string): string => {
   const lines = ["flowchart TD"]
   for (let index = 0; index < 80; index += 1) lines.push(`  ${ids(index)}[Node ${index}]`)
@@ -260,7 +245,6 @@ const chainSource = (ids: (index: number) => string): string => {
   return lines.join("\n")
 }
 
-/** 80 nodes and 120 edges — the source bounds — so a full relabel is exactly 200 replacements. */
 const wideSource = (word: string, edgeLabel: (edge: number) => string | null): string => {
   const lines = ["flowchart TD"]
   for (let index = 0; index < 80; index += 1) lines.push(`  N${index}[${word} ${index}]`)
@@ -293,7 +277,6 @@ test("a revision of exactly the 200-operation budget is accepted and applied", (
 
 test("a new node clears foreign notes and ink as it clears foreign boxes (BD-31)", () => {
   const board = drawn()
-  // E would normally land at (100, 580); a note and a stroke sit there.
   const marked = applyBoardPatch({ design: board }, "design", [
     { op: "add", shape: { id: "memo", kind: "text", x: 110, y: 600, text: "call the vendor first" } },
     { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 150, y: 640 }, { x: 200, y: 700 }, { x: 240, y: 650 }] } },
@@ -308,8 +291,6 @@ test("a new node clears foreign notes and ink as it clears foreign boxes (BD-31)
   }
 })
 
-/* BD-30: every spelling the reader newly accepts reads back as canonical
-   source, and that source draws the same shapes again. */
 const SPELLINGS: Record<string, string> = {
   "graph TD": "graph TD\n A[a] --> B[b]",
   "flowchart TB": "flowchart TB\n A[a] --> B[b]",
@@ -335,11 +316,9 @@ test("a drawing from each new spelling reads back as canonical source that draws
   for (const [name, spelling] of Object.entries(SPELLINGS)) {
     const board = inserted(spelling)
     const read = flowchartSource(board, "flow")
-    /* Canonical: one header with a direction, then nodes, then edges, each link --> or ---. */
     expect({ name, header: read.source.split("\n")[0] }).toEqual({ name, header: expect.stringMatching(/^flowchart (TD|LR|RL|BT)$/) })
     for (const line of read.source.split("\n").slice(1)) expect({ name, line }).toEqual({ name, line: expect.stringMatching(/^  \S+(\[.*\]|\(.*\)|\{.*\}| (-->|---)(\|.*\|)? \S+)$/) })
     expect({ name, shapes: inserted(read.source).shapes }).toEqual({ name, shapes: board.shapes })
-    /* And revising with the original spelling is no change at all. */
     expect({ name, ops: reviseFlowchart(spelling, { destination, board, namespace: "flow" }).patch.ops }).toEqual({ name, ops: [] })
   }
 })
@@ -359,9 +338,6 @@ test("a revision keeps nonvisual comments without losing diagram meaning", () =>
   expect(plan.unsaid).toEqual(["not drawn: the comment %% keep"])
 })
 
-/* BD-58: a head or a dash set by hand on a flowchart arrow has no flowchart
-   spelling. The read-back lists it beside the source, and a revision keeps
-   it on the arrow, whether the arrow stays or takes a new label. */
 test("a head or dash set by hand on a flowchart arrow is unsaid and survives a revision", () => {
   const board = drawn()
   const dressed: FullBoard = {
@@ -375,9 +351,7 @@ test("a head or dash set by hand on a flowchart arrow is unsaid and survives a r
   const read = flowchartSource(dressed, "flow")
   expect(read.source).toBe(flowchartSource(board, "flow").source)
   expect(read.unsaid).toEqual(["C is green", "B --> C has ends none → triangle", "B --> C is dashed", "B --> D has ends filled-diamond → arrow", "D --> A is routed by hand"])
-  /* The same source: nothing to do, the ends untouched. */
   expect(revise(dressed, read.source).plan.patch.ops).toEqual([])
-  /* A new label on the dressed arrow: replaced in place, its ends riding along. */
   const { after } = revise(dressed, read.source.replace("B -->|yes| C", "B -->|ok| C"))
   expect(shapeById(after, "flow:0:edge:1")).toMatchObject({ text: "ok", toHead: "triangle", dash: true })
   expect(shapeById(after, "flow:0:edge:2")).toMatchObject({ fromHead: "filled-diamond" })

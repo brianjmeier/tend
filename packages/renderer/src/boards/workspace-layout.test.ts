@@ -26,8 +26,6 @@ import {
   type WorkspaceTree,
 } from "./workspace-layout"
 
-/* A hand-authored row of one-tab tiles — the shape a few splits build
-   when each station is carried to an edge of its own. */
 const row = (...ids: string[]): WorkspaceTree =>
   ids.length === 1
     ? { kind: "tile", tabs: [ids[0]!], active: ids[0]! }
@@ -114,7 +112,6 @@ describe("placing a tab from the picker or the hand", () => {
     }
     const next = placeTab(tree, "a", [1])
     expect(treeTabs(next!)).toEqual(["b", "c", "a"])
-    /* The [a] tile dissolved; the split kept one child and became it. */
     expect(next).toEqual({
       kind: "tile",
       tabs: ["b", "c", "a"],
@@ -186,8 +183,6 @@ describe("splitting a tile by the edge the hand chose", () => {
   const size = { width: 1200, height: 800 }
 
   test("a tab dropped on the right edge takes the right half", () => {
-    /* Three columns, so the split nests: [a] dissolves, [b] stands, and
-       [c] becomes a row of itself and the arrival. */
     const next = splitTileAt(row("a", "b", "c"), "a", [2], "right", size)
     expect(next).toEqual({
       kind: "split",
@@ -244,7 +239,6 @@ describe("splitting a tile by the edge the hand chose", () => {
 
   test("a source tile that kept nothing dissolves and its sibling absorbs", () => {
     const next = splitTileAt(row("a", "b"), "a", [1], "left", size)
-    /* The [a] tile dissolved; the split over [b] took its place whole. */
     expect(next).toEqual({
       kind: "split",
       direction: "row",
@@ -307,8 +301,6 @@ describe("the divider between two siblings", () => {
   test("the floor clamps the drag; standing still is no edit", () => {
     const standing = tree()
     expect(adjustDivider(standing, [], 0, 0, 0.5)).toBe(standing)
-    /* Dragging past the floor lands ON the floor: a keeps its minimum,
-       b takes the rest of the pair. */
     expect(adjustDivider(standing, [], 0, -5, 0.5)).toEqual({
       kind: "split",
       direction: "row",
@@ -465,7 +457,6 @@ describe("the panes (slice 1)", () => {
 
   test("a split with something new puts it in the new half", () => {
     const right = splitTileWith(row("a"), [], "right", "s:x", size)
-    /* The new half starts its own trail (G21). */
     expect(right).toEqual({
       kind: "split",
       direction: "row",
@@ -507,13 +498,9 @@ describe("the panes (slice 1)", () => {
   test("Close to the right keeps the clicked tab and those before it; the active tab stays when it survives", () => {
     const wide: WorkspaceTree = { kind: "tile", tabs: ["a", "b", "c", "d"], active: "a" }
     expect(closeTabsRightOf(wide, [], "b")).toEqual({ kind: "tile", tabs: ["a", "b"], active: "a" })
-    /* The active tab was to the right: the clicked tab takes the front. */
     expect(closeTabsRightOf({ ...wide, active: "d" }, [], "b")).toEqual({ kind: "tile", tabs: ["a", "b"], active: "b" })
-    /* The last tab has nothing to its right; a tab the tile does not hold
-       edits nothing either. */
     expect(closeTabsRightOf(wide, [], "d")).toBe(wide)
     expect(closeTabsRightOf(wide, [], "zz")).toBe(wide)
-    /* Only the tile at the path: a nested split's sibling tiles keep theirs. */
     const next = closeTabsRightOf(nested(), [0], "a")
     expect(tileAtPath(next, [0])).toEqual({ kind: "tile", tabs: ["a"], active: "a" })
     expect(treeTabs(next)).toEqual(["a", "c", "d"])

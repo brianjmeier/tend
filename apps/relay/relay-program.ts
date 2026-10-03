@@ -1,8 +1,3 @@
-/**
- * Lifecycle owner for the Bun relay program. Keeping environment parsing and
- * durable-registry ownership here lets tests restart the same program the
- * container runs without importing signal handlers or exiting the process.
- */
 
 import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
 import { startRelay, type Relay } from "./relay"
@@ -32,8 +27,6 @@ export const startRelayProgram = (
       hostname: environment.TEND_RELAY_BIND ?? "0.0.0.0",
       port: Number.isInteger(port) ? port : 7430,
       allowedHomes,
-      /* The deploy's stamp (the Dockerfile's build argument), said in
-         every hello so a daemon can tell which relay answered. */
       build: relayBuildOf(environment.TEND_RELAY_BUILD),
       ...(environment.TEND_RELAY_PUBLIC_URL === undefined
         ? {}

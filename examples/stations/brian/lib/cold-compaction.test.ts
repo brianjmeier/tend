@@ -1,9 +1,3 @@
-/**
- * A cold conversation is compacted only when its own reading says it is
- * big enough against the agent policy's one floor: a small or unmeasured
- * one is left as it is, a resting one is revived before it is asked, and
- * with no fallback written there is no floor and nothing is compacted.
- */
 
 import { expect, test } from "bun:test";
 

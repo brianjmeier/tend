@@ -1,33 +1,10 @@
-/**
- * The Pencil probe's face (BD-42): a band across the top of the sheet,
- * under the islands and clear of the tool strip, that prints what the
- * window has received since the page opened, and the five-minute script
- * that fills it in, in one line. It listens on the window in the capture phase,
- * passively, and takes no input of its own (`pointer-events: none`), so the
- * board beneath sees every event exactly as it would without the probe; the
- * fold and the summary are `pen-probe.ts`. It is shown only under
- * `?probe=pen`, and nothing it gathers leaves the page.
- *
- * The summary is reprinted on each discrete event (a press, a lift, a
- * dblclick, a viewport change) and every fifteenth animation frame while
- * moves stream in, never per move, so the printing does not distort the
- * rate it prints.
- *
- * The band is short and bounded: it stands below the boards island and the
- * zoom pill, its facts flow as one wrapped run and its script as one line,
- * so it leaves the sheet's boxes — the ones the script taps and double-taps,
- * whose editor opens beneath it — in view, on a short iPad in Safari's
- * chrome too, and it stops above the strip in any case.
- */
 
 import { useEffect, useRef, useState } from "react"
 
 import { pointerSample, PROBE_SCRIPT, PROBE_START, probeStep, probeSummary, scrollSample, type ApiPresence, type Contact, type MoveRate, type ProbeSample, type ProbeSummary, type Range } from "./pen-probe"
 
-/** Where the frames come from: the animation frame, unless a test plays them by hand. Returns the stop. */
 export type ProbeFrames = (onFrame: (t: number) => void) => () => void
 
-/** What the probe reads of the visual viewport: its scale and size, and its `resize` and `scroll`. */
 export type ProbeViewport = Pick<VisualViewport, "scale" | "width" | "height" | "addEventListener" | "removeEventListener">
 
 const animationFrames: ProbeFrames = (onFrame) => {
@@ -81,11 +58,8 @@ export const PenProbe = ({
   viewport = window.visualViewport ?? null,
   onSample,
 }: {
-  /** Test seam: the animation frames, played by hand. */
   readonly frames?: ProbeFrames
-  /** The page's visual viewport; null where the browser has none. A test hands in its own. */
   readonly viewport?: ProbeViewport | null
-  /** Test seam: told each sample the probe takes, so a test can see what it heard — and, once unmounted, that it hears nothing. */
   readonly onSample?: (sample: ProbeSample) => void
 }) => {
   const state = useRef(PROBE_START)
@@ -105,9 +79,6 @@ export const PenProbe = ({
       take({ kind: "dblclick", t: event.timeStamp })
       print()
     }
-    /* Whatever scrolled: the document, measured as the window against its
-       scrolling element, or an element of the page (the mobile page's root
-       is the scroller there), whose scroll event bubbles to nothing. */
     const onScroll = (event: Event): void => {
       const target = event.target
       if (target instanceof Element) take(scrollSample(event.timeStamp, target))
@@ -143,9 +114,7 @@ export const PenProbe = ({
     window.addEventListener("scroll", onScroll, capture)
     viewport?.addEventListener("resize", onViewport)
     viewport?.addEventListener("scroll", onViewport)
-    /* WebKit's own pinch events, where they exist; nowhere else fires them. */
     window.addEventListener("gesturechange", onGesture, capture)
-    /* The viewport as it stands now: the height a keyboard is measured against. */
     const atMount = viewportSample(performance.now())
     if (atMount !== null) {
       take(atMount)

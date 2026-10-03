@@ -27,8 +27,6 @@ describe("wrapBoardText", () => {
   })
 })
 
-/* The fit: a box grows to hold what was written in it. Never shrinks — a
-   box someone sized by hand keeps that size until the words outgrow it. */
 describe("fitBoxToText", () => {
   const box = (over: Partial<BoardBoxShape> = {}): BoardBoxShape => ({
     id: "b",
@@ -45,8 +43,6 @@ describe("fitBoxToText", () => {
       "the daemon fits the box to the words the author wrote so a long label is never a refusal"
     const fitted = fitBoxToText(box({ text: prose }))
     expect(fitted.w).toBe(160)
-    /* Five wrapped lines at the one line height, plus the inset above and
-       below — the words no longer cross the stroke. */
     expect(boxTextLines(fitted).length).toBe(5)
     expect(fitted.h).toBe(5 * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s) + BOARD_BOX_TEXT_INSET_PX * 2)
     expect(fitted.h).toBeGreaterThan(60)
@@ -72,8 +68,6 @@ describe("fitBoxToText", () => {
     expect(fitBoxToText(roomy)).toBe(roomy)
     const bare = box({ w: 20, h: 10 })
     expect(fitBoxToText(bare)).toBe(bare)
-    /* Mid-gesture the pen drags a rect out backwards; fitting it would
-       fight the hand. */
     const backwards = box({ w: -160, h: -60, text: "a long label that would not fit" })
     expect(fitBoxToText(backwards)).toBe(backwards)
   })
@@ -116,17 +110,12 @@ describe("BOARD_TEXT_LINE_OF", () => {
   })
 })
 
-/* A board revision hands the canvas and the image the same shape objects
-   for every shape it did not touch, so their lines are wrapped once per
-   revision, not once per paint (BD-05): the same shape answers the same
-   lines, and only a shape the revision replaced is wrapped afresh. */
 describe("wrapping once per revision", () => {
   test("a box's lines are wrapped once: the same shape object answers the identical lines", () => {
     const shape: BoardBoxShape = { id: "b", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "rank\nby project" }
     const first = boxTextLines(shape)
     for (let paint = 0; paint < 50; paint += 1) expect(boxTextLines(shape)).toBe(first)
     expect(first).toEqual(["rank", "by project"])
-    /* A revision that replaced the shape wraps the new object on its own. */
     const replaced = { ...shape, w: 40 }
     expect(boxTextLines(replaced)).not.toBe(first)
     expect(boxTextLines(replaced)).toBe(boxTextLines(replaced))

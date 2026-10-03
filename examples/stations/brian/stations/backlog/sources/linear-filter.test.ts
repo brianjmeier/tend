@@ -1,8 +1,3 @@
-/**
- * What a saved filter asks Linear for: the chips Brian combines, as the one
- * filter object the listing sends — the team always, then the clauses as
- * an `or` of `and` groups.
- */
 
 import { describe, expect, test } from "bun:test"
 

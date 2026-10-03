@@ -1,18 +1,3 @@
-/**
- * Remote-daemon file custody, not SSH transport.
- *
- * Two owned daemons over their real Unix transport: the world's reading daemon
- * and a second sidecar process started as `brian@dev.internal`. The shipped
- * files station (examples/stations/files, byte-identical sources) declares
- * `ssh({ host })`; the world resolves that alias to the sidecar's socket, so
- * the station activates on the SECOND daemon and its files verbs answer for
- * that daemon's configured root. There is no SSH host, tunnel or login here —
- * the peer is a local process reached through a socket. What this proves is
- * custody: the owning daemon reads, saves, refuses and cues its own files, its
- * sessions carry its machine id honestly, the reading daemon's action router
- * forwards the same verbs to it over the socket, and the local renderer sees
- * the cue in the region draw it reads. SSH transport remains unproven here.
- */
 import { afterEach, expect, test } from "bun:test"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -23,7 +8,6 @@ import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS
 import { startPeerDaemon, type Owned } from "./peer-daemon"
 
 const EXAMPLES = resolve(import.meta.dir, "../../examples")
-/** The peer as the world knows it: a canonical id on the wire, an authored alias in the source. */
 const PEER = { machineId: "brian@dev.internal", host: "dev-brian" } as const
 
 type Answer = { status: number; body: any }
@@ -38,7 +22,6 @@ const peerOk = async (socket: string, name: string, input: Record<string, unknow
   if (answer.status !== 200) throw new Error(`${name} refused with ${answer.status}: ${JSON.stringify(answer.body)}`)
   return answer.body
 }
-/** The first snapshot a renderer reading this socket's board stream would draw from. */
 const board = async (socket: string): Promise<any> => {
   const response = await fetch("http://tend.local/v1/board/stream", { unix: socket })
   if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
@@ -68,13 +51,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     try {
       daemon = await startPeerDaemon(peerRoot, peerSocket, PEER.machineId)
       const world = await openWorld({ peer })
-      /* The files the peer owns: a root configured on the station, under the
-         peer's tree, nowhere the world's daemon was told about. */
       const files = join(peerRoot, "sources"); await mkdir(files)
       const exact = "\uFEFFremote😀\r\n"; await writeFile(join(files, "a.ts"), exact)
       await writeFile(join(peerRoot, "outside.ts"), "not a configured root")
 
-      /* The shipped desk, byte-identical; the wrapper sets its machine and grants the cue explicitly. */
       const directory = join(world.stationsRoot, "files")
       await mkdir(join(directory, "source/stations/files"), { recursive: true })
       await mkdir(join(directory, "source/file-authoring"), { recursive: true })
@@ -96,7 +76,6 @@ export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
 `)
       await world.host.tick()
 
-      /* Activation is the peer's word first, then the reading daemon's merge of it. */
       await until("the files station to activate on the peer daemon", async () => {
         await world.host.tick()
         return (await board(peerSocket)).stations.some((station: any) => station.id === "files") ? true : undefined
@@ -111,8 +90,6 @@ export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
       expect(merged.machine).toBe(PEER.machineId)
       expect((await board(world.socketPath)).machinePins).toContainEqual({ stationId: "files", pinned: PEER.host, declared: PEER.host })
 
-      /* Custody: the owning daemon lists, reads, saves and reports the exact
-         external conflict for its own root. */
       const file = { sessionId: session.id, machine: PEER.machineId, root: "project", path: "a.ts" }
       const listed = await peerOk(peerSocket, "actions.files.filesList", { sessionId: session.id, root: "project", path: "" })
       expect(listed.entries).toContainEqual({ name: "a.ts", kind: "file" })
@@ -125,20 +102,14 @@ export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
       expect(await peerOk(peerSocket, "actions.files.filesSave", save)).toEqual({ kind: "conflict", saved: await peerOk(peerSocket, "actions.files.filesRead", file) })
       expect(await readFile(join(files, "a.ts"), "utf8")).toBe("external")
 
-      /* Identity is carried honestly: the local literal is a mismatch on the
-         peer, and an unconfigured root and a path outside the root are refused. */
       for (const bad of [{ ...file, machine: "local" }, { ...file, root: "missing" }, { ...file, path: "../outside.ts" }, { ...file, sessionId: "forged" }]) {
         expect((await peerRpc(peerSocket, "actions.files.filesRead", bad)).status, JSON.stringify(bad)).toBe(400)
       }
       expect((await peerRpc(peerSocket, "actions.files.filesList", { sessionId: session.id, root: "missing", path: "" })).status).toBe(400)
 
-      /* The local renderer's real path: the reading daemon hosts nothing for
-         this desk, so its action router forwards the call to the owning
-         daemon, whose bytes — and whose refusal — come back on the local socket. */
       expect(await expectOk(world, "actions.files.filesRead", file)).toEqual({ ...(await peerOk(peerSocket, "actions.files.filesRead", file)), text: "external" })
       expect((await rpc(world, "actions.files.filesRead", { ...file, path: "../outside.ts" })).status).toBe(400)
 
-      /* The agent's cue lands in the region draw the local renderer reads. */
       const cue = { root: "project", path: "a.ts", note: "Look here" }
       expect((await peerRpc(peerSocket, "actions.files.filesReveal", cue)).body.error.message).toBe("A reveal is the agent’s cue.")
       expect((await peerRpc(peerSocket, "actions.files.filesReveal", cue, token)).body.error.message).toBe("The Tend session credential has no current grant for that procedure.")

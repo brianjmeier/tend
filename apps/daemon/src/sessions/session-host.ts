@@ -3,34 +3,6 @@ import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
-/**
- * Sessions (§5): spawn, revive, archive — the verbs, the credential, and the
- * poll that keeps `alive` honest.
- *
- * The host knows terminals only through the §10 interface, and it reaches
- * an instance through a registry hosting fills at activation: a station's
- * declared adapter is registered under its id, and remembered under its
- * `Terminal.id` too, so a session can outlive its station's code (§11 keeps
- * the record; the daemon-lifetime instance keeps the reach). A session
- * whose adapter is gone entirely — user-written, daemon restarted, station
- * removed — keeps its last-known facts and answers verbs with the one
- * honest sentence there is.
- *
- * The credential (§5): every spawn injects `TEND_SOCKET` and a fresh
- * `TEND_SESSION_TOKEN` into the terminal's environment. The token is
- * minted at spawn and re-minted at revive, lives in the state document,
- * and never appears in the *recorded* launch — the record is the author's
- * launch verbatim, so a revive re-runs exactly what was asked and injects
- * fresh credentials on top.
- *
- * Scope rides the verbs (§5): a station's verbs reach its own sessions; the
- * user's reach every session. Both are this one implementation behind two
- * facades — same writer, same rules, different walls.
- *
- * `adapter-failing` is this host's condition: a failing adapter call lands
- * it on the owning station's frame, and the next call that succeeds takes
- * it back off (§7's re-derivation: the condition ended).
- */
 
 import { narrateCondition } from "../stations/condition-narration"
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
@@ -130,21 +102,12 @@ const LOCAL_MACHINE_ID = "local"
 
 const ALIVE_POLL_MS = 2_000
 const ALIVE_POLL_CONCURRENCY = 8
-/** How long a failed archive sweep waits before its one retry (ledger 300,
- *  4). The delete has already committed and is waiting on this, so the bound
- *  is short: a busy moment, not an outage. */
 export const ARCHIVE_CLEANUP_RETRY_MS = 100
 const ADAPTER_CALL_TIMEOUT_MESSAGE =
   "The terminal adapter did not answer within 5 seconds."
-/** §6's bound on one lifecycle hook invocation. A hook that runs longer has
- *  stopped being an answer; the verb refuses and stays retryable. Exported
- *  because a forwarded archive or restore must outlive it. */
 export const SESSION_LIFECYCLE_HOOK_TIMEOUT_MS = 60_000
 const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
   "the hook did not answer within 60 seconds"
-/** The bound on one issuer review of a call under a reviewed grant: room for
- *  a checker that reads two transcripts and makes one model call. A late
- *  answer is never observed. */
 export const GRANT_REVIEW_TIMEOUT_MS = 120_000
 const GRANT_REVIEW_TIMEOUT_MESSAGE = "The review did not answer within 2 minutes."
 const MALFORMED_GRANT_REVIEW = "The review answered neither { allow: true } nor { allow: false, reason }."
@@ -157,8 +120,6 @@ const verdictOf = (answer: unknown): GrantCallReview => {
   if (allow === false && typeof reason === "string" && reason.trim().length > 0) return { verdict: "refused", reason: clampReviewReason(reason.trim()) }
   return { verdict: "failed", reason: MALFORMED_GRANT_REVIEW }
 }
-/* Mirrors how Brian's pi permission checker speaks to an agent: a marker
-   line, the call, the reason, and what not to do next. */
 const reviewRefusal = (operation: string, review: Exclude<GrantCallReview, { verdict: "allowed" }>): string =>
   review.verdict === "refused"
     ? `CALL_REFUSED\nOperation: ${operation}\nReason: ${review.reason}\n\nDo not retry this call or variants to route around the decision; other calls are still fine.`
@@ -169,8 +130,6 @@ type PromptAdmission = { request?: PromptRequestRecord; expectedInputRevision?: 
 const sha256Of = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex")
 
-/** A request id is scoped to whoever prompts — the person, or one station —
- *  and remembers the whole prompt, so a retry that changed is refused. */
 const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptAdmission => {
   const { requestId, expectedInputRevision } = input
   if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId))) {
@@ -188,11 +147,7 @@ const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: stri
   }
 }
 
-/* The explicit annotation lets a `speakably(...)` branch end control flow
-   for the checker — the guards after it narrow on their own. */
 
-/** The union the tool-schema subset cannot spell: exactly one of `keys`
- *  present, or the refusal. Answers which one. */
 const exactlyOneOf = <Key extends string>(
   record: Record<string, unknown>,
   keys: readonly Key[],
@@ -203,9 +158,6 @@ const exactlyOneOf = <Key extends string>(
   return present[0]!
 }
 
-/** The station-side SDK uses the same advertised contract as the wire. */
-/** What a spawn asks for, discriminated: a terminal launch, or a
- *  conversation on the station's declared agent program. */
 type SpawnInput = (
   | { kind: "terminal"; displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
   | {
@@ -217,9 +169,6 @@ type SpawnInput = (
     }
 ) & { link?: SpawnLink; parent?: string; unlisted?: true }
 
-/** Rename's identity object as a patch on the record, one rule per way a
- *  line of identity can be given: absent keeps what stands, `null` (and an
- *  empty list) clears it, a value replaces it. The name is always given. */
 type IdentityLine = "subtitle" | "refs"
 
 const IDENTITY_LINES: readonly IdentityLine[] = ["subtitle", "refs"]
@@ -289,8 +238,6 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
       }
 }
 
-/** One change to a station's agent override: the whole override (`null`
- *  clears it), or the ★'s model on the declared agent (`null` clears it). */
 export type StationDefaultsChange =
   | { model: AgentModel | null }
   | { agent: AgentOverride | null }
@@ -310,8 +257,6 @@ const isEmptyOverride = (agent: AgentOverride): boolean => Object.keys(agent).le
 const agentOverrideOf = (agent: AgentOverride | null): OverrideChange => () =>
   agent === null || isEmptyOverride(agent) ? undefined : agent
 
-/** The ★'s model sets the override's model on the declared agent: an
- *  override standing on another program gives way to it. */
 const modelOverrideOf = (model: AgentModel | null): OverrideChange => (station) => {
   const standing = station.defaults?.agent ?? NO_AGENT_OVERRIDE
   const isOnDeclared = standing.program === undefined || standing.program === station.agent
@@ -339,13 +284,8 @@ export type UserSessionVerbs = {
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
   rest(id: string): Promise<void>
-  /** How this session's desk was left (DK-08). The daemon keeps the string
-   *  beside the session and hands it back on the next snapshot; it never
-   *  looks inside. `null` forgets. */
   desk(id: string, desk: string | null): Promise<void>
-  /** The user's card draw lands in the station slot (§5). */
   draw(id: string, card: unknown): Promise<void>
-  /** The Session-history drawer's read: the archived records. */
   archived(): Array<{ stationId: string; id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
@@ -353,8 +293,6 @@ export type UserSessionVerbs = {
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
-  /** The user's agent override on a station: what its new conversations
-   *  wear under the spawn's own words. `null` clears what the change names. */
   configureStationDefaults(
     stationId: string,
     change: StationDefaultsChange,
@@ -363,13 +301,7 @@ export type UserSessionVerbs = {
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }, requesterSessionId?: string): Promise<ConversationAgentInfoAnswer>
-  /** Every program a station's machine offers, for a session that does not
-   *  exist yet (AG-03): the rows the start picker shows, with the station's
-   *  declared agent as `currentProgram` — what a spawn that names no
-   *  program starts on. */
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
-  /** What a spawn on a station resolves against: its authored agent and
-   *  what its machine offers. */
   stationAgents(input: { stationId: string }): StationAgents
 }
 
@@ -378,8 +310,6 @@ export type AgentIdentity = {
   stationId: string
 }
 
-/** Ephemeral process-start identity. Its barrier always resolves and only
- *  means startup either became durable or was conclusively abandoned. */
 export type StartingAgentIdentity = AgentIdentity & {
   readonly publication: Promise<void>
 }
@@ -389,50 +319,25 @@ export type AgentSessionVerbs = {
   draw(card: unknown): Promise<void>
 }
 
-/** What move, arrival and the session lifecycle hooks need from hosting —
- *  wired by the daemon entry. */
 export type HostingPort = {
-  /** The activation fence around each declaration evaluation. */
   sessionCapabilityGeneration?(stationId: string): string | undefined
   runSessionCapabilities?(stationId: string, session: {
     id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
   }): Promise<readonly { resources: string[]; operations: string[] }[]>
-  /** The issuer's authored answer on one call under its reviewed grant;
-   *  throws when the issuer is not running or declares no review. */
   runGrantReview?(issuer: string, request: GrantReviewRequest): Promise<unknown>
-  /** The destination's declared facts, when it is running. `agent` is the
-   *  declared agent program's id: the default a new conversation starts on,
-   *  never a wall a moving conversation must match. */
   declaredFacts(
     stationId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
-  /** The station's declared agent program object, for conversation spawns.
-   *  Live from the activation — a conversation spawns only into a running
-   *  station, and a revive re-runs the recorded launch without this. */
   agentProgram(stationId: string): AgentProgram | undefined
-  /** Every program the station's machine offers — shipped, custom and the
-   *  explicit `agent` alike — for the conversation provider read. Live from
-   *  the activation; an empty list when the station is not running. */
   agentPrograms(stationId: string): readonly AgentProgram[]
-  /** The station whose agent layers a station's sessions resolve by: a
-   *  session-owned station's owner, whose programs it runs; any other
-   *  station itself. Absent means itself. */
   resolvesAs?(stationId: string): string
-  /** Opaque activation identity. A model read refuses without this seam;
-   * older test ports may omit it, never the production station host. */
   catalogGeneration?(stationId: string): object | undefined
-  /** A read created here is cancelled when its station activation retires. */
   catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
-  /** Fire the destination's arrival (§6) — after the move commits. */
   runArrival(
     stationId: string,
     session: { id: string; displayName: string; alive: boolean },
   ): Promise<void>
-  /** Whether this station's activation declares a `sessionLifecycle`
-   *  section (§6). Spawn records the owner only when it does. */
   declaresSessionLifecycle(stationId: string): boolean
-  /** The owner's `remove` hook: dispatched after terminal custody stops and
-   *  before archive or delete commits. Resolves when the hook resolves. */
   runSessionRemoval(
     stationId: string,
     event: {
@@ -440,20 +345,13 @@ export type HostingPort = {
       session: { id: string; displayName: string; alive: boolean }
     },
   ): Promise<void>
-  /** The owner's `restore` hook: dispatched before the archived record
-   *  returns to the board. */
   runSessionRestore(
     stationId: string,
     session: { id: string; displayName: string },
   ): Promise<void>
-  /** The station's declared `mail.relations` for one agent's send; a
-   *  station that is not running or declares none answers no tags. */
   mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
 }
 
-/** What the conversation host owes the session verbs (chat-surface §5):
- *  custody by session id, walls stay here. Wired like HostingPort so the
- *  two hosts share the writer without importing each other's insides. */
 export type ConversationCustody = {
   spawnInto(
     stationId: string,
@@ -465,36 +363,23 @@ export type ConversationCustody = {
       env?: Record<string, string>
       skills?: Skills
       lifecycleOwner?: { stationId: string }
-      /** Runs inside the record commit — the lease's recheck. */
       guard?: () => void
-      /** The whiteboard shape the new session stands for (Q13), written in
-       *  the record's own commit and taken back with it. */
       link?: SpawnLink
     },
   ): Promise<{ id: string }>
-  /** Resume the conversation — with its program at hand when its station
-   *  is running, so the launch is derived again with the program's resume. */
   revive(id: string, options?: ProgramAtHand & SessionReviveOptions): Promise<void>
-  /** Archive's half: stop the child, keep the record, mark it resting. */
   rest(id: string): Promise<void>
-  /** Permanent archive cleanup: transcript and per-session attachments. */
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
     id: string,
     input: {
       message: string
       attachments?: UploadedFile[]
-      /** One of the program's declared modes. */
       mode?: string
-      /** The words this prompt keeps in the sent history; null keeps none. */
       recall: string | null
     },
   ): Promise<void>
-  /** Speak committed mail into a standing conversation: its own turn when
-   *  the agent settled, its queued mode — or its steering mode, when asked —
-   *  when one is running. */
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
-  /** Whether the session's program declares a mode that steers a turn. */
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -515,21 +400,9 @@ export type ConversationCustody = {
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
-  /** Every program the session's owning station offers, judged by
-   *  executable presence against the launch the record would run. */
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
-  /** The same judgement for a conversation not yet spawned (AG-03): each
-   *  candidate against the launch a fresh session would run, with the
-   *  station's declared agent as the current program. */
   stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   transcript(id: string): ConversationState | undefined
-  /** The durable transcript off the program's own file, shaped by its
-   *  transport (SDK-03 design §3), for resting reads. The transport is the
-   *  program's when its station is running and declares the same program;
-   *  without one — the station reloading, its file failing to load, its
-   *  program changed, an archived record whose station is gone — the host
-   *  answers through a transport it has seen for the record's program id,
-   *  or reads empty. */
   readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined): Promise<ConversationRow[]>
 }
 
@@ -542,75 +415,38 @@ export type AdapterRegistryUpdate = {
 }
 
 export type PreparedAdapterRegistry = {
-  /** A precomputed Map swap. No validation, callbacks, or user code. */
   commit(): void
 }
 
 export type SessionHost = {
-  /** Mail (§5): the one send and the two reads, for every caller alike —
-   *  the wire scopes them by identity, never by a second implementation. */
   mail: SessionMail
-  /** Requests (§5): the three verbs and the read between stations on this
-   *  daemon, for every caller alike — scoped by identity, like mail. */
   requests: StationRequests
-  /** Mail delivery: the daemon's own speaking of committed mail into its
-   *  recipient. Exposed only so a caller can await what is in flight. */
   mailDelivery: MailDelivery
-  /** Boards: the one patch, for every caller alike — scoped by identity in
-   *  the same place mail is. */
   boards: SessionBoards
-  /** Board comments: the person's drafts and sends, and every hand's
-   *  replies and resolutions — scoped by identity beside the patch. */
   boardComments: BoardComments
-  /** Presence: who is looking at which board — a person's heartbeat,
-   *  written to the document only when the set of hands changes. */
   presence: BoardPresence
-  /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
-  /** The conversation host's custody, wired at boot like hosting is. */
   wireConversations(custody: ConversationCustody): void
-  /** §7's read procedure: the AttachCommand take-over runs, from the
-   *  session's own recorded terminal. */
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
-  /** The station-scoped implementation the tend handle delegates to. */
   verbsFor(stationId: string, lease?: MutationLease): SessionVerbs
-  /** The user's reach: every verb on every station (§5). */
   userVerbs(): UserSessionVerbs
-  /** A gravestone's whole population comes home when its directory first
-   *  evaluates: every session of `from` moves to `to` in one write. */
   moveAll(fromStationId: string, toStationId: string): Promise<void>
-  /** Resolve a credential from the durable current document. Archived and
-   *  superseded tokens have no identity. */
   resolveAgent(token: string): AgentIdentity | undefined
-  /** An agent's current owner and liveness fence a matching durable grant. */
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<void>
-  /** One exact admission and journal lifecycle for SDK calls and actions. */
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
-  /** One page of the calls made to a station's own actions, the person's and agents'. */
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
-  /** The person's own action call in the same journal lifecycle; without a journal it just runs. */
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
-  /** Resolve only a process-start credential that has not finished durable
-   *  publication. This internal seam grants discovery, never mutation. */
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
-  /** The direct reach routed from the daemon's final identity read. Each
-   *  write rechecks the token against the current record. Current station is
-   *  routing data for tools and actions, never self-write authority. */
   agentVerbs(sessionId: string, token: string): AgentSessionVerbs
-  /** Hosting calls this at activation; the instance is remembered by
-   *  Terminal.id too, so sessions outlive their station's code. */
   registerAdapter(stationId: string, terminal: Terminal): void
   unregisterAdapter(stationId: string): void
-  /** Prepare every registry mutation before a state document is persisted. */
   prepareAdapterRegistry(
     update: AdapterRegistryUpdate,
     document?: StateDocument,
   ): PreparedAdapterRegistry
-  /** One alive pass — the poll's tick, and boot reconciliation's whole. */
   pollOnce(): Promise<void>
-  /** The poll on its own tick (seconds, not configurable). */
   startPolling(): void
   stop(): Promise<void>
 }
@@ -618,30 +454,17 @@ export type SessionHost = {
 export const createSessionHost = (options: {
   scope: DaemonScope
   writer: StateWriter
-  /** Daemon-owned authority for generic grants; absent in hosts that do not serve grants. */
   grantStore?: SessionGrantStore
   grantJournal?: GrantJournal
   socketPath: string
-  /** `local` on the user's computer; canonical user@hostname on a remotely
-   *  provisioned daemon. The launcher derives and pins it. */
   machineId?: string
-  /** Stamps, the alive poll and archive-cleanup retries read and arm here. */
   clock: OwnerClock
   randomId: () => string
-  /** Internal lifecycle seams: production uses the finite defaults; tests
-   *  lower them to exercise capacity and exhaustion without spawning dozens
-   *  of fake processes. */
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
-  /** Private daemon-owned Pi shim placement. It changes only the launch
-   *  environment handed to a terminal; the authored launch remains durable. */
   programAdapterBinDirectory?: string
-  /** Test seam for the daemon process PATH inherited by a launch. */
   inheritedPath?: string
-  /** The same pager used by the stream, so read cursors name that baseline. */
   conversationPager?: ReturnType<typeof createConversationPager>
-  /** Where a failure with no caller left to reject into is spoken; the
-   *  daemon log unless the owner hands in its own. */
   report?: Report
 }): SessionHost => {
   const { writer, socketPath, randomId } = options
@@ -663,7 +486,6 @@ export const createSessionHost = (options: {
     }
   >()
   const scope = options.scope.child(() => {
-    // Parked waits end before any asynchronous retirement begins.
     drainMail()
     for (const starting of [...startingAgents.values()]) {
       if (starting.phase === "result") starting.settle()
@@ -708,9 +530,6 @@ export const createSessionHost = (options: {
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
-  /* Getting a committed message to its recipient is the daemon's work, not
-     the sender's (mail-delivery.ts). The closures run only after
-     createSessionHost has finished installing the lifecycle below. */
   const mailDelivery = createMailDelivery({
     scope,
     writer,
@@ -753,8 +572,6 @@ export const createSessionHost = (options: {
     const starting = {
       identity: { ...identity, publication },
       phase: "result" as const,
-      /* Idempotent without a flag: the identity-guarded delete runs once,
-         and resolving a settled promise is already a no-op. */
       settle: () => {
         if (startingAgents.get(token) === starting) startingAgents.delete(token)
         resolvePublication()
@@ -775,9 +592,6 @@ export const createSessionHost = (options: {
     starting.phase = "committing"
   }
 
-  /** Registry reach lasts only while a running station or durable session
-   *  record can still name the adapter. In-flight calls retain their own
-   *  local reference until completion. */
   const referencedTerminalIds = (
     document: StateDocument,
     stationAdapters: ReadonlyMap<string, Terminal>,
@@ -828,7 +642,6 @@ export const createSessionHost = (options: {
     }
   }
 
-  /** The session and its owner, or the one refusal every verb answers alike. */
   const requireSession = (
     id: string,
   ): { stationId: string; session: SessionRecord } => {
@@ -839,9 +652,6 @@ export const createSessionHost = (options: {
     return speakably(`The session "${id}" does not exist.`)
   }
 
-  /** §5's wall: a station reaches its own sessions and those standing in a
-   *  station one of its own sessions owns; the user (no withinStationId)
-   *  reaches every one. The clause is the verb's own law. */
   const requireOwnership = (
     id: string,
     ownerStationId: string,
@@ -855,8 +665,6 @@ export const createSessionHost = (options: {
 
   const grantsOr = (): SessionGrantStore => options.grantStore ?? speakably("Session grants are unavailable on this daemon.")
 
-  /** Mint, declaration, admission, revocation, and owner transitions share an order per session.
-   * Slow authored providers for different sessions never block each other. */
   const grantTransitions = new Map<string, Promise<void>>()
   const withGrantTransition = <T>(sessionId: string, run: () => Promise<T>): Promise<T> => {
     const previous = grantTransitions.get(sessionId)
@@ -876,8 +684,6 @@ export const createSessionHost = (options: {
     [...new Set(sessionIds)].sort().reduceRight<() => Promise<T>>(
       (next, sessionId) => () => withGrantTransition(sessionId, next), run)()
 
-  /** Bulk rehome is exceptional: pause only the departing station's new
-   * mints/declarations while its whole, changing population is fenced. */
   const stationMoves = new Map<string, Promise<void>>()
   const afterStationMove = <T>(stationId: string, run: () => Promise<T>): Promise<T> => {
     const moving = stationMoves.get(stationId)
@@ -958,8 +764,6 @@ export const createSessionHost = (options: {
     return options.grantStore?.resolve(use)
   }
 
-  /** Runs outside the session's grant order: a reviewer may mint or
-   *  revoke, and a slow one must not hold other admissions. */
   const reviewGrantCall = async (grant: SessionGrant, use: GrantUse & { input: unknown }): Promise<GrantCallReview> => {
     const port = hostingPort
     if (port?.runGrantReview === undefined) return { verdict: "failed", reason: `The station "${use.issuer}" cannot review calls on this daemon.` }
@@ -1067,10 +871,6 @@ export const createSessionHost = (options: {
     return { calls: page.calls.map(stationCallSummaryOf), next: page.next }
   }
 
-  /** The one wider door: a station also reaches the sessions of a station
-   *  one of its own sessions owns (`ownerSessionId`). Judged against the
-   *  document handed in — the precheck's current one, then the exact
-   *  document the commit accepts — so a stale owner cannot win. */
   const governsThroughOwner = (
     document: StateDocument,
     ownerStationId: string,
@@ -1119,11 +919,6 @@ export const createSessionHost = (options: {
     session.terminalSessionId === expected.terminalSessionId &&
     session.alive === expected.alive
 
-  /** Archive judges one notch wider: its own adapter.kill races
-   *  the alive-poll, so a record still wearing the judged terminalSessionId
-   *  but freshly dead is the verb's own fact converged — the terminal
-   *  session is gone either way. A changed terminalSessionId still refuses:
-   *  that is a revive this commit never judged. */
   const isIncarnationOrItsDeath = (
     session: SessionRecord,
     expected: SessionIncarnation,
@@ -1131,14 +926,6 @@ export const createSessionHost = (options: {
     session.terminalSessionId === expected.terminalSessionId &&
     (session.alive === expected.alive || (expected.alive && !session.alive))
 
-  /** §5's move wall, judged twice — at the precheck and again inside the
-   *  commit, one implementation so the two can never disagree. A terminal
-   *  session's home is its machine and terminal (chat-surface §5). A
-   *  conversation's is its machine alone: it moves as it is, keeping the
-   *  program it runs — the destination's declared agent is only the default
-   *  for the conversations it starts (Brian, 2026-09-23). It is refused
-   *  only where it could not run: a destination whose machine offers no
-   *  program by its id. */
   const requireLikeHomes = (
     id: string,
     session: SessionRecord,
@@ -1176,18 +963,11 @@ export const createSessionHost = (options: {
     }
   }
 
-  /** Move's width: ownership never judges `alive` — §5 keeps a dead session
-   *  owned and movable — but a revive mid-move re-spawns under a new
-   *  terminalSessionId, a world the commit never judged. */
   const isSameTerminalIncarnation = (
     session: SessionRecord,
     expected: SessionIncarnation,
   ): boolean => session.terminalSessionId === expected.terminalSessionId
 
-  /** The record as it stands at commit, or the refusal when it left the
-   *  board while the verb was queued. Rename and the card draw need no
-   *  more: they touch neither the terminal nor `alive`, so identity — with
-   *  the ownership wall re-checked beside this — is their whole width. */
   const requireSessionAtCommit = (
     document: StateDocument,
     id: string,
@@ -1200,11 +980,6 @@ export const createSessionHost = (options: {
     return speakably(refusal)
   }
 
-  /** The session as it stands at commit — refused unless it still wears the
-   *  incarnation the caller judged before awaiting external work. `matches`
-   *  is the verb's CAS width over {terminalSessionId, alive}: revive demands
-   *  both exactly; archive tolerates the one convergent drift; move
-   *  pins the terminalSessionId alone. */
   const requireCurrentIncarnation = (
     document: StateDocument,
     id: string,
@@ -1224,10 +999,6 @@ export const createSessionHost = (options: {
     stationId: string,
     terminalId: string,
   ): Terminal | undefined => {
-    /* The station's registered adapter answers only for sessions recorded
-       in ITS universe: a station reloaded onto a different terminal must
-       not answer its old sessions' verbs from the wrong one — the recorded
-       Terminal.id is the arbiter, the instance registry just the reach. */
     const stationAdapter = byStation.get(stationId)
     if (stationAdapter?.id === terminalId) return stationAdapter
     return byTerminalId.get(terminalId)
@@ -1235,11 +1006,6 @@ export const createSessionHost = (options: {
 
   const mintToken = (): string => randomId().replaceAll("-", "")
 
-  // -------------------------------------------------------------------------
-  // Conversations (chat-surface §5): the walls live here, the custody in the
-  // conversation host. Every arm is the same three moves — find the session,
-  // judge the wall, delegate by id.
-  // -------------------------------------------------------------------------
 
   const conversationsOr = (): ConversationCustody => {
     if (conversationCustody === undefined) {
@@ -1248,10 +1014,6 @@ export const createSessionHost = (options: {
     return conversationCustody
   }
 
-  /** The program a record was spawned on, live from its station's
-   *  activation when the station runs and still declares the same program
-   *  — what a revive, a fork or a resting read hands the conversation host
-   *  so the launch and the transcript follow the program's own word. */
   const programAtHand = (stationId: string, programId: string): ProgramAtHand => {
     const catalog = hostingPort?.agentPrograms?.(stationId)
     if (catalog !== undefined) {
@@ -1262,17 +1024,12 @@ export const createSessionHost = (options: {
     return program !== undefined && program.id === programId ? { program } : {}
   }
 
-  /** The refusal for a conversation in a station that declares no agent. */
   const noAgentProgram = (stationId: string): string =>
     `The station "${stationId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`
 
-  /** The machine's catalog, and the declared agent even where the catalog
-   *  lacks it — a gravestone's repair program. */
   const offeredPrograms = (stationId: string): readonly AgentProgram[] =>
     offeredProgramsOf(hostingPort?.agentProgram(stationId), hostingPort?.agentPrograms?.(stationId) ?? [])
 
-  /** A session-owned station resolves as its owner: the owner's override
-   *  is the layer, as the owner's machine is the catalog. */
   const stationAgents = (input: { stationId: string }): StationAgents =>
     stationAgentsOf(
       hostingPort?.resolvesAs?.(input.stationId) ?? input.stationId,
@@ -1280,8 +1037,6 @@ export const createSessionHost = (options: {
       hostingPort?.agentPrograms?.(input.stationId) ?? [],
     )
 
-  /** The one resolution a conversation that does not exist yet is judged
-   *  by: the spawn's words over the station's layers. */
   const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice =>
     resolveStationChoice(writer.current(), stationAgents({ stationId }), explicit) ?? speakably(noAgentProgram(stationId))
 
@@ -1294,8 +1049,6 @@ export const createSessionHost = (options: {
     return program !== undefined && program.id === programId ? program : undefined
   }
 
-  /** The wall every conversation verb shares: the session exists, the caller
-   *  reaches it, and it is a conversation. */
   const requireOwnedConversation = (
     id: string,
     withinStationId: string | undefined,
@@ -1355,8 +1108,6 @@ export const createSessionHost = (options: {
     return admitted
   }
 
-  /** A refused prompt was never said, so its request id is free again; the
-   *  revision it advanced stays advanced (§5, input admission). */
   const forgetPromptRequest = async (id: string, key: string): Promise<void> => {
     await writer.writeIfChanged((document) => {
       const holds = document.stations.some(station => station.sessions.some(session =>
@@ -1439,10 +1190,6 @@ export const createSessionHost = (options: {
     await conversationsOr().abort(id)
   }
 
-/** The desk's closed answer, checked at the wire: exactly one of its
- *  shapes, with the fields that shape carries. A group names one leaf per
- *  question and never nests; a leaf is never a cancel — the whole group
- *  carries its own `cancelled`. */
 const decodeLeafAnswer = (value: unknown): ConversationQuestionAnswer => {
   const REFUSAL = 'A question answer is exactly one of: {kind:"choice", value}, {kind:"choices", values}, or {kind:"text", text}.'
   if (typeof value !== "object" || value === null || Array.isArray(value)) speakably(REFUSAL)
@@ -1466,7 +1213,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const keys = Object.keys(answer).sort().join(",")
   if (answer.kind === "choice" || answer.kind === "choices" || answer.kind === "text") return decodeLeafAnswer(value)
   if (answer.kind === "cancelled" && keys === "kind") return { kind: "cancelled" }
-  /* The keys are compared sorted, as every shape above is. */
   if (answer.kind === "answers" && keys === "answers,kind" && Array.isArray(answer.answers)) {
     const answers = answer.answers.map((entry) => {
       if (typeof entry !== "object" || entry === null || Array.isArray(entry)) speakably(REFUSAL)
@@ -1509,8 +1255,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       withinStationId,
       "a station configures only its own sessions",
     )
-    /* Decision D2: exactly one change per call, so a stored invocation
-       answer always corresponds to one gesture — the shape says so. */
     if (typeof input.setting !== "string" || input.setting === "") {
       speakably("sessions.configure takes the id of one setting the program described.")
     }
@@ -1551,10 +1295,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             "a station configures only its own sessions",
           )
         },
-        /* The program the record runs now, from the same catalog: what
-           reads a resting history, revives a source whose history lives
-           inside it, and tells a legacy launch's authored environment from
-           its program's. Absent, the switch still moves the conversation. */
         ...(() => {
           const source = programAtHand(found.stationId, found.run.program).program
           return source === undefined ? {} : { source }
@@ -1603,15 +1343,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       let restingModel: string | undefined
       let restingEffort: string | undefined
       if (source === undefined) {
-        // No child or model call: authoritative history is on the existing file,
-        // shaped by the program's transport (SDK-03 design §3).
         const rows = conversationCustody === undefined
           ? []
           : await conversationCustody.readRestingTranscript(run, programAtHand(stationId, run.program).program?.transport)
         if (!scope.accepting) throw new Error("The session host is closed.")
         const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").run
-        // A revive can win while the disk read is in flight. Its live state is
-        // authoritative; an unrelated file/epoch may never inherit old rows.
         source = conversationCustody?.transcript(input.id)
         held = source !== undefined
         if (source === undefined) {
@@ -1628,12 +1364,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           restingEffort = current.summary.thinkingLevel
         }
       }
-      /* A resting record's glance facts stand in for the description a
-         standing program would give: the model and the effort it wore, as
-         the reserved settings, each a text setting holding the label the
-         glance kept (the record knows no value or option list — a resting
-         card wears its facts and offers no picker). Never as chips: a chip
-         is the program's own words and is matched on by nothing. */
       const restingSettings = [
         ...(restingModel === undefined ? [] : [{ id: "model", label: "Model", kind: "text" as const, value: restingModel }]),
         ...(restingEffort === undefined ? [] : [{ id: "effort", label: "Effort", kind: "text" as const, value: restingEffort }]),
@@ -1678,7 +1408,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         let info: ConversationAgentInfoAnswer | undefined
         try {
           info = await conversationsOr().agentInfo(live.id)
-        } catch { /* A failed live read cannot lend another program's routes. */ }
+        } catch {  }
         if (info !== undefined) {
           const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
           const liveNow = writer.current().stations.find(candidate => candidate.id === found.stationId)?.sessions.find(candidate => candidate.id === live.id)
@@ -1828,8 +1558,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, NO_AGENT_OVERRIDE).program)
   }
 
-  /** The credential, laid over the recorded launch: minted at spawn,
-   *  re-minted at revive, never part of the record itself. */
   const withCredential = (launch: Launch, token: string): Launch => ({
     ...launch,
     env: {
@@ -1842,7 +1570,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
   })
 
-  /** This host's own kind on the shared condition list — nobody else's. */
   const narrateAdapter = (
     stationId: string,
     failure: string | null,
@@ -1856,8 +1583,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       lease?.assertLive,
     )
 
-  /** Run one adapter call under the frame contract: failure narrates and
-   *  rethrows speakably; success clears the narration. */
   const throughAdapter = async <Result>(
     stationId: string,
     call: () => Promise<Result>,
@@ -1875,9 +1600,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       try {
         options.lease?.assertLive()
       } catch (leaseError) {
-        /* The frame belongs to the living activation, but the adapter's own
-           complaint must still land somewhere before the lease error buries
-           it — the console is that somewhere. */
         report("[tend] a retired adapter call failed:", messageOf(error))
         throw leaseError
       }
@@ -1913,9 +1635,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         lease,
       })
     } catch (error) {
-      /* The caller still receives the adapter result failure at its own
-         bound. Retirement continues under a separate bound, and the host
-         keeps owning the operation until that retirement is conclusive. */
       void owned.retire().catch((retirement: unknown) =>
         report("[tend] a terminal spawn could not be retired after its result failed:", messageOf(retirement)))
       throw error
@@ -1949,10 +1668,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  /** An external kill cannot be undone. When the commit that would record
-   *  it is refused — a revoked lease, a changed world — the record must
-   *  still absorb the irreversible fact: that terminal session is gone, so
-   *  the incarnation still wearing it flips to alive: false. */
   const markTerminalDead = async (
     id: string,
     terminalSessionId: string,
@@ -1972,14 +1687,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }))
   }
 
-  /** §6's dispatch, in flight. A `remove` hook may archive other sessions
-   *  its station owns — those nested calls take the same one path — but the
-   *  session already inside its own hook refuses rather than recurse. */
   const lifecycleInFlight = new Set<string>()
 
-  /** One hook invocation, bounded. A hook that outruns the bound keeps
-   *  running in userland; nothing may observe its late answer, and the verb
-   *  it was holding refuses. */
   const throughLifecycleHook = async (
     run: () => Promise<void>,
   ): Promise<void> => {
@@ -1989,10 +1698,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     await withDeadline(pending, { ms: SESSION_LIFECYCLE_HOOK_TIMEOUT_MS, timers, expired: () => { throw timeout } })
   }
 
-  /** §6: the owner's hook runs on its CURRENT activation, outside the writer
-   *  lock, and every failure refuses the verb speakably. An owner that is
-   *  not running refuses before anything is dispatched — that is the law's
-   *  fail-closed edge, not an oversight. */
   const dispatchLifecycleHook = async (
     id: string,
     owner: string,
@@ -2029,13 +1734,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  /** §6's window is wider than the hook it dispatches: a `remove` hook may
-   *  take the session's workspace with it, and the fail-closed commit that
-   *  follows protects only the record. So an owned archive holds the
-   *  session from the custody stop through its own commit, and every verb
-   *  that would compete for that custody refuses while the hold stands — a
-   *  move that won mid-hook would leave a live session on the board whose
-   *  resources the hook had already released. */
   const heldForRemoval = new Map<string, SessionRemovalReason>()
 
   const holdForRemoval = (
@@ -2048,13 +1746,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  /** The mirror of the removal hold, for the way back (ledger 300, 6): a
-   *  restore reprovisions outside the writer, and a delete that landed in
-   *  that window would take the record the owner is preparing — and leave
-   *  the restore refusing over an archive already swept. */
-  /*  The hold is keyed by a token, not by the id alone: a second restore of
-   *  the same session is refused, and its release must not lift the hold the
-   *  first one is still standing on. */
   const heldForRestore = new Map<string, symbol>()
 
   const holdForRestore = (id: string): (() => void) => {
@@ -2072,7 +1763,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     )
   }
 
-  /** `clause` names what the caller wanted, in the verb's own voice. */
   const refuseHeldForRemoval = (id: string, clause: string): void => {
     const reason = heldForRemoval.get(id)
     if (reason === undefined) return
@@ -2109,17 +1799,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): Promise<{ id: string }> => {
     assertProcessAdmissionOpen()
     const input = validateSpawnInput(rawInput)
-    /* The link is judged before anything launches (Q13): a bad link never
-       costs a process. No agent reaches spawn today, so the user and
-       station code — full authority on every board — are the callers,
-       and the board's session must be named. */
     const linkCaller = { kind: "user" } as const
     if (input.link !== undefined) {
       validateSpawnLink(writer.current(), input.link, linkCaller)
     }
     const link = input.link
-    /* The tether (ledger 18 a / 57): a parent is a session of the same
-       station, judged before anything launches like the link. */
     const parent = input.parent
     if (parent !== undefined) {
       const home = writer.current().stations.find((candidate) => candidate.id === stationId)
@@ -2128,10 +1812,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
     }
     if (input.kind === "conversation") {
-      /* What the conversation runs on (docs/adr/2026-09-30-agent-policy.md):
-         the spawn's own words over the station's override, the daemon's
-         default and the declared agent — a program the station does not
-         offer refuses before anything launches. */
       const offered = offeredPrograms(stationId)
       const choice = stationChoiceOf(stationId, {
         program: input.conversation.program,
@@ -2150,8 +1830,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
         ...(input.refs === undefined ? {} : { refs: input.refs }),
         program,
-        /* The retired-activation law, at the commit itself: a reload
-           between this verb starting and the document accepting refuses. */
         ...(lease === undefined ? {} : { guard: () => lease.assertLive() }),
         ...(input.conversation.prompt === undefined
           ? {}
@@ -2187,15 +1865,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         `The station "${stationId}" has no running adapter to spawn into.`,
       )
     }
-    /* §6: the owner is recorded only when the spawning station declares the
-       section — a narrow core fact, never authored metadata. */
     const lifecycleOwner =
       hostingPort?.declaresSessionLifecycle(stationId) === true
         ? { stationId }
         : undefined
-    /* C2: a terminal this machine does not have refuses this one session
-       with its install sentence, before the adapter is called — no record,
-       no frame narration. */
     const neededTerminal = shippedTerminalProgram(terminal)
     if (neededTerminal !== undefined) {
       const missingTerminal = await missingTerminalProgram(neededTerminal, inheritedPath)
@@ -2205,9 +1878,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const token = mintToken()
     const runtimeLaunch = withCredential(launch, token)
     const releaseCleanupCapacity = await terminalRuntime.reserve()
-    /* reserveCleanupCapacity is asynchronous even when room is available.
-       startTerminalSpawn rechecks admission and synchronously takes
-       ownership, so stop cannot enter between those two acts. */
     const { owned, terminalSessionId } = await startAgentTerminalSpawn({
       token,
       identity: { sessionId: id, stationId },
@@ -2216,9 +1886,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       releaseCleanupCapacity,
       ...(lease === undefined ? {} : { lease }),
     })
-    /* A refused commit must not orphan the terminal session it already
-       spawned — with credentials injected, nothing else would ever know
-       to kill it. */
     try {
       owned.beginCommit(terminalSessionId)
       beginStartingAgentCommit(token)
@@ -2228,8 +1895,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           if (!document.stations.some((candidate) => candidate.id === stationId)) {
             speakably(`The station "${stationId}" left the board mid-spawn.`)
           }
-          /* The link lands in the same accept as the record — one commit,
-             never two — and refuses the whole spawn if the shape moved on. */
           const linked =
             link === undefined
               ? document
@@ -2260,8 +1925,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                           : { lifecycleOwner }),
                         createdAt: spawnedAt,
                         lastActiveAt: spawnedAt,
-                        /* Judged again at the commit: a parent that left the
-                           station while the seat was prepared tethers nothing. */
                         ...(parent !== undefined && candidate.sessions.some((session) => session.id === parent)
                           ? { parentId: parent }
                           : {}),
@@ -2304,11 +1967,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     )
     requireExpectedRevision(found.session, expectedInputRevision)
     if (found.session.alive) return
-    /* A revive during a removal would hand the owner's hook a session whose
-       custody it just released — the same interleaving move is refused for. */
     refuseHeldForRemoval(id, "it can be revived")
-    /* A conversation revives by resuming its state directory, not through
-       a terminal adapter — with its program at hand when its station runs. */
     if (found.session.run?.kind === "conversation") {
       await conversationsOr().revive(id, {
         ...programAtHand(found.stationId, found.session.run.program),
@@ -2336,9 +1995,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (missingTerminal !== undefined) speakably(missingTerminal)
     }
     const runtimeLaunch = withCredential(recorded, token)
-    /* Clear the terminal's remnant first (§5) — an attach against a corpse
-       resurrects the suspended layout instead of running the launch. This is
-       its own bounded adapter seam; only then may process creation begin. */
     if (found.session.terminalSessionId !== null) {
       await throughAdapter(
         found.stationId,
@@ -2347,8 +2003,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
     }
     const releaseCleanupCapacity = await terminalRuntime.reserve()
-    /* The corpse kill and capacity reservation both yield. The final helper
-       combines the admission recheck with the synchronous spawn handoff. */
     const { owned, terminalSessionId } = await startAgentTerminalSpawn({
       token,
       identity: { sessionId: id, stationId: found.stationId },
@@ -2395,21 +2049,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
     } catch (error) {
       settleStartingAgent(token)
-      /* The revived process exists but nothing on the board names it —
-         kill it before answering, or nothing ever could. */
       await owned.retire()
       throw error
     }
   }
 
-  /** The station whose hooks release and return a session: the station it
-   *  stands in when that station declares the section — a move hands the
-   *  session over (ADR 2026-10-01, one owner per clone) — else the owner
-   *  recorded when it was spawned or last handed over. */
   const lifecycleOwnerOf = (stationId: string, session: SessionRecord): string | undefined =>
     hostingPort?.declaresSessionLifecycle(stationId) === true ? stationId : session.lifecycleOwner?.stationId
 
-  /** The record without its tether (a move breaks it). */
   const withoutParent = (session: SessionRecord): SessionRecord => {
     const { parentId: _parentId, ...rest } = session
     return rest
@@ -2441,10 +2088,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
-      /* A removal that began after this move's precheck is already stopping
-         the session's custody and may already have run its owner's hook. The
-         hold is judged here too, so the queue cannot hand this move a win
-         over resources that no longer exist. */
       refuseHeldForRemoval(id, "it can be moved")
       const current = requireCurrentIncarnation(
         document,
@@ -2458,8 +2101,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       ) {
         speakably(`The move of "${id}" could not commit.`)
       }
-      /* §5: move belongs to the CURRENT owner — checked again at commit,
-         because another move may have won the queue since the precheck. */
       requireMoveAuthority(
         document,
         id,
@@ -2484,10 +2125,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                 ...station,
                 sessions: [
                   ...station.sessions,
-                  /* Ownership only: the new owner has not spoken, so the
-                     station slot clears; the agent's slot rides along. The
-                     tether is a fact of ONE station (193): a moved session
-                     is nobody's child there. */
                   { ...arriving, card: { ...moving.card, station: null } },
                 ],
               }
@@ -2500,8 +2137,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ),
       }
     })
-    /* The move resolved on accept; the arrival runs after the commit and
-       its failure lands on the frame (§6), never on this caller. */
     void hostingPort?.runArrival(targetStationId, {
       id,
       displayName: found.session.displayName,
@@ -2512,10 +2147,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       report(`[tend] the arrival of "${id}" in "${targetStationId}" could not run:`, messageOf(error)))
   })
 
-  /** A gravestone's whole population moves home in one write: every session
-   *  of `from` lands on `to`, the emptied record left for the reconciler's
-   *  own removal sweep. No arrival, no home check — the destination is the
-   *  id the directory just declared, not yet running. */
   const moveAllSessions = (
     fromStationId: string,
     toStationId: string,
@@ -2571,9 +2202,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): { argv: string[]; env?: Record<string, string> } => {
     const found = requireSession(id)
     if (!found.session.alive) {
-      /* An attach against a dead session hands zellij a corpse, which
-         resurrects the launch outside Tend's knowledge (the salvaged
-         lesson above) — revive is the honest door. */
       speakably(`The session "${id}" is not running — revive it first.`)
     }
     if (found.session.terminalSessionId === null) {
@@ -2601,9 +2229,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  /** Archive and a live delete share one way off the board: custody stops,
-   *  the owner's hook runs, and the commit keeps the record in the archive
-   *  or keeps nothing. */
   const removeFromBoard = async (
     id: string,
     reason: SessionRemovalReason,
@@ -2629,17 +2254,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const releaseHold =
       lifecycleOwner === undefined ? () => {} : holdForRemoval(id, reason)
     try {
-      /* Archive's contract holds for conversations too: custody stops, the
-         record survives whole. The child is rested through the conversation
-         host (terminal custody below is naturally a no-op — the record's
-         terminalSessionId is null), and the commit's CAS width already
-         tolerates the alive→dead drift this causes. */
       if (found.session.run?.kind === "conversation" && found.session.alive) {
         await conversationsOr().rest(id)
       }
-      /* The record survives; the terminal's session does not. A gone adapter
-         still archives — the record is the point, and the terminal side is
-         already beyond reach. */
       const adapter = adapterFor(found.stationId, found.session.terminal)
       const terminalSessionId = found.session.terminalSessionId
       const expected = incarnationOf(found.session)
@@ -2657,17 +2274,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         killedExternally = true
       }
       try {
-        /* §5's ordering, archive's half: custody stopped, then the owner's
-           hook outside the writer lock, and only then the disposition. */
         if (lifecycleOwner !== undefined) {
           await dispatchRemoval(id, lifecycleOwner, reason, found.session)
         }
         await writer.write((document: StateDocument) => {
           lease?.assertLive()
-          /* The world may have moved while the adapter call was in flight — a
-             move, a rename. The commit archives what stands NOW, or
-             refuses when nothing does; the outer capture is only the wall's
-             precheck. */
           const current = requireCurrentIncarnation(
             document,
             id,
@@ -2729,8 +2340,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     credentialToken?: string,
   ) => removeFromBoard(id, "archive", withinStationId, lease, credentialToken)
 
-  /** Where a restored record would land: nowhere else may already hold the
-   *  id, and the owning station must be on the board to receive it. */
   const requireRestorableBoard = (
     document: StateDocument,
     id: string,
@@ -2769,25 +2378,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       withinStationId,
       "a station restores only its own sessions",
     )
-    /* §6: the owner reprovisions what a later revive will need, before the
-       record returns. A refusal leaves it archived, and retry is safe. */
     const lifecycleOwner = lifecycleOwnerOf(entry.stationId, entry.session)
-    /* The nested refusal comes before the hold, as an owned removal's does:
-       a second restore that took the hold only to refuse would release it on
-       the way out, and the first restore would be left unheld mid-hook. */
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
-    /* Ledger 300 (6): the hold runs from before the owner's hook through
-       this restore's own commit, exactly as an owned archive's does, so a
-       delete that arrives mid-provision refuses instead of taking the record
-       the owner is preparing. With no hook there is no window to hold. */
     const releaseHold =
       lifecycleOwner === undefined ? () => {} : holdForRestore(id)
     try {
       if (lifecycleOwner !== undefined) {
-        /* Reprovisioning can cost a whole checkout, so the destination is
-           judged against the document as it stands before the hook runs.
-           Authority still lives at the commit below — this only spares the
-           owner work for a restore that was already doomed. */
         requireRestorableBoard(writer.current(), id, entry.stationId)
         await dispatchLifecycleHook(
           id,
@@ -2805,9 +2401,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
         refuseHeldForRemoval(id, "it can be restored")
-        /* Authority lives at commit: a concurrent restore already took the
-           entry, or already put the id back on the board — both refuse
-           rather than duplicate. */
         const committed = document.archived.find(
           (candidate) => candidate.session.id === id,
         )
@@ -2872,10 +2465,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       await sweep()
       return
     } catch {
-      /* The archive deletion is already durable and no verb will come back
-         for these files, so a sweep gets one more turn after a bounded wait
-         (ledger 300, 4) — long enough for a busy moment to pass, short
-         enough that a delete answers in the same breath. */
       await new Promise<void>((settle) => {
         timers.setTimeout(() => settle(), ARCHIVE_CLEANUP_RETRY_MS)
       })
@@ -2883,8 +2472,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     try {
       await sweep()
     } catch (error: unknown) {
-      /* Twice is all there is: report it without disguising the committed
-         state change as a refusal. */
       report(
         `[tend] resource cleanup for deleted archive "${session.id}" failed twice:`,
         error,
@@ -2892,9 +2479,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  /** Both permanent-delete verbs share resource release, the archive commit,
-   * and post-commit cleanup. Selection alone differs: one refuses a missing or
-   * foreign record; clear-all skips records it cannot delete. */
   const deleteArchives = async (
     selection: { id?: string; withinStationId?: string },
     lease?: MutationLease,
@@ -2926,8 +2510,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     try {
       lease?.assertLive()
       const candidates = select(writer.current())
-      // Reserve every candidate before the first hook yields. Hooks run outside
-      // the writer lock; a refusal leaves the archive available for retry.
       for (const entry of candidates) {
         const sessionId = entry.session.id
         refuseHeldForRemoval(sessionId, "it can be deleted")
@@ -2953,8 +2535,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           if (id !== undefined && !sameRecord) {
             speakably(`The session "${id}" is not in the archive.`)
           }
-          // Clear-all includes late unowned archives; late owned archives need
-          // their own successful resource-release hook before they may go.
           return sameRecord || lifecycleOwnerOf(entry.stationId, entry.session) === undefined
         })
         const removed = new Set(deleted)
@@ -2990,8 +2570,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): Promise<{ deleted: number; skipped: number }> =>
     deleteArchives({ withinStationId }, lease)
 
-  /** One session's record rewritten in place: its owner judged before the
-   *  write and again at the commit, and an unchanged record written not at all. */
   const patchOwnedSession = async (
     id: string,
     withinStationId: string | undefined,
@@ -3031,15 +2609,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }, applyIdentity)
   }
 
-  /** A conversation's program stops; its session stays on the board,
-   *  resting, its record and words whole. */
   const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
     requireOwnedConversation(id, withinStationId, "a station rests only its own sessions")
     lease?.assertLive()
     await conversationsOr().rest(id)
   }
 
-  /** Lists a session spawned unlisted; a listed one is left alone. */
   const showSession = (id: string, withinStationId?: string, lease?: MutationLease) =>
     patchOwnedSession(id, withinStationId, lease, {
       clause: "a station shows only its own sessions",
@@ -3050,16 +2625,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       return listed
     })
 
-  /**
-   * The desk this session was left on (DK-08). Written whole, read never:
-   * the only questions asked of the value are *is it a string* and *is it
-   * small enough*, because the shape belongs to the desk that wrote it and
-   * a daemon that validated its fields would be interpreting an authored
-   * surface — the seam D-01 exists to protect. `null` forgets the desk.
-   *
-   * It is the user's verb alone. No agent writes a person's arrangement,
-   * which is why it never reaches the SDK's tool catalogue.
-   */
   const rememberDesk = async (
     id: string,
     desk: string | null,
@@ -3086,8 +2651,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
   }
 
-  /** The user's defaults on a station, written whole into its record —
-   *  strictly shaped, and refused for a station the board does not hold. */
   const configureStationDefaults = async (
     stationId: string,
     change: StationDefaultsChange,
@@ -3122,9 +2685,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
   }
 
-  /** §5: update a session's card UI — the CALLER's slot on that card.
-   *  Stations and the user speak into the station slot; agents get the
-   *  agent slot when they hold the SDK. */
   const drawCard = async (
     id: string,
     card: unknown,
@@ -3186,9 +2746,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (!scope.accepting) return
     await terminalRuntime.poll()
     const document = writer.current()
-    /* One stable, document-ordered queue makes eight a daemon-wide ceiling,
-       not eight per station. It also bounds a silent multi-station poll to
-       ceil(total / eight) timeout waves. */
     const candidates: Array<{
       readonly stationId: string
       readonly session: SessionRecord
@@ -3205,8 +2762,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       ALIVE_POLL_CONCURRENCY,
       async ({ stationId, session }) => {
         const adapter = adapterFor(stationId, session.terminal)
-        /* No adapter, no answer: the last-known fact stands, quietly — the
-           record's owner already wears station-unavailable if its code left. */
         if (adapter === undefined) {
           return { stationId, session, sawAdapter: false } as const
         }
@@ -3273,8 +2828,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }),
       }))
     }
-    /* Narration remains station-ordered even when adapter answers settle in
-       another order; the first failure is the first session in the snapshot. */
     for (const station of document.stations) {
       const summary = summaries.get(station.id)!
       if (summary.firstFailure !== undefined) {
@@ -3285,7 +2838,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  // The fiber owns cadence and cancellation; this adapter owns the foreign timer.
   const waitForPoll = Effect.async<void>(resume => {
     const timer = timers.setTimeout(() => resume(Effect.void), ALIVE_POLL_MS)
     return Effect.sync(() => timers.clearTimeout(timer))
@@ -3293,7 +2845,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const ownedPoll = Effect.async<void, unknown>(resume => {
     const running = pollOnce()
     void running.then(() => resume(Effect.void), error => resume(Effect.fail(error)))
-    // Interrupting the fiber must still join the adapter results and their commit.
     return Effect.promise(() => running)
   })
   const pollLoop = Effect.gen(function*() {
@@ -3326,10 +2877,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     boardComments,
     presence,
     verbsFor: (stationId, lease): SessionVerbs => ({
-      /* A station closure speaks in its own voice (§5); an action speaks in
-         its caller's, with the station named beside it. session-mail stamps
-         both from what this boundary says ran, exactly as the wire stamps an
-         agent's. */
       send: (input, running) =>
         mail.send(input, { kind: "station", stationId, running }, lease),
       patchBoard: (input) =>
@@ -3347,8 +2894,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         mail.messages(input ?? {}, { kind: "station", stationId }),
       await: (input, awaitOptions) =>
         mail.await(input, { kind: "station", stationId }, awaitOptions),
-      /* A request is opened, settled and forgotten in the station's own
-         name, stamped here like its mail. */
       openRequest: (input) => requests.open(input, { kind: "station", stationId }, lease),
       settleRequest: (input) => requests.settle(input, { kind: "station", stationId }, lease),
       forgetRequest: (input) => requests.forget(input, { kind: "station", stationId }, lease),

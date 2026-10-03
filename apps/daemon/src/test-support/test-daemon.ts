@@ -1,25 +1,5 @@
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
-/**
- * The one way a test boots daemon owners that run discovery (REL-02).
- *
- * Every owner that fingerprints, snapshots or builds a station takes a
- * discovery worker; the daemon's default is a disposable Bun child per job
- * (a process spawn and a fresh module graph each). A test about hosting,
- * loading, the journal or a transfer is not a test of that boundary, so
- * everything here hands in `inProcessDiscoveryWorker` — the very entry the
- * child runs, without the process (`in-process-discovery-worker.ts`).
- *
- * `test-daemon.test.ts` holds the tree to it: a test file that imports one
- * of these entries from its owner module instead of from here fails, unless
- * it is one of the named files that prove the real child.
- *
- *   const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory })
- *   const server = await serveTestDaemon(runtime, world, socketPath)
- *
- * The pieces stand alone too (`startTestHosting`, `createTestStationLoads`,
- * `testFingerprinter`, ...), for a suite that wires its own world.
- */
 import { join } from "node:path"
 import type { ModelDiscovery } from "../conversations/managed-model-discovery"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -53,7 +33,6 @@ type WriterOptions = Parameters<typeof openStateWriter>[0]
 type ProcedureOptions = Parameters<typeof buildProcedures>[0]
 type ServerOptions = Parameters<typeof startDaemonServer>[0]
 
-/** Discovery job options on the in-process worker. */
 export const testDiscovery = (runtime: DaemonRuntime): DiscoveryJobOptions => ({ runtime, worker: inProcessDiscoveryWorker })
 
 export const testFingerprinter = (runtime: DaemonRuntime) => makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)
@@ -70,10 +49,6 @@ export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapture
 export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedStationSource>[0], "worker">) =>
   buildCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
 
-/** A machine whose programs never answer for their models: a hosting test
- *  is not a test of model discovery, so it asks no real program and arms
- *  no retry — each ask waits, on a clock that never moves, until it is
- *  abandoned. */
 const FROZEN = testClock()
 export const NO_MODEL_DISCOVERY: ModelDiscovery = {
   discover: (_program, _cwd, signal) => new Promise((_resolve, reject) => {
@@ -89,9 +64,6 @@ export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollI
   readonly pollIntervalMs?: number
   readonly modelDiscovery?: ModelDiscovery
 }
-/** Station hosting on the in-process worker, polled only when the test
- *  ticks it (`pollIntervalMs: 0`) unless the case says otherwise, and
- *  learning no models unless the case hands in how. */
 export const startTestHosting = (options: TestHostingOptions): StationHost =>
   startStationHosting({ pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, ...options, discoveryWorker: inProcessDiscoveryWorker })
 
@@ -107,18 +79,12 @@ export type TestHostingWorld = {
   readonly host: StationHost
 }
 
-/** The daemon's owners as the sidecar wires them for a local station root:
- *  the state writer, the session host and station hosting, wired to each
- *  other, on the runtime's own phases. `socketPath` defaults to
- *  `<state>/tend.sock`. What a case adds (a machine id, a clock, hosting's
- *  delegates) goes in `sessions` and `hosting`. */
 export const bootTestHosting = async (options: {
   readonly runtime: DaemonRuntime
   readonly stationsRoot: string
   readonly stateDirectory: string
   readonly socketPath?: string
   readonly machineId?: string
-  /** The writer to host over, when the case opened its own. */
   readonly writer?: StateWriter
   readonly writerOptions?: Partial<Omit<WriterOptions, "scope" | "stateDirectory">>
   readonly sessions?: Partial<Omit<SessionHostOptions, "scope" | "writer" | "socketPath" | "machineId">>
@@ -152,7 +118,6 @@ export const bootTestHosting = async (options: {
   return { writer, sessions, host }
 }
 
-/** The procedures a local daemon serves over a hosting world. */
 export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<ProcedureOptions, "sessions">> = {}) =>
   buildProcedures({
     sessions: world.sessions,
@@ -164,9 +129,6 @@ export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<Proc
     ...extra,
   })
 
-/** The daemon's RPC server over a hosting world, owned by the runtime's
- *  services phase. `procedures` replaces the standard set; `server` adds to
- *  or overrides the server's own options. */
 export const serveTestDaemon = async (
   runtime: DaemonRuntime,
   world: TestHostingWorld,

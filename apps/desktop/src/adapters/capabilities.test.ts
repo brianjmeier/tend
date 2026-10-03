@@ -1,8 +1,3 @@
-/**
- * The desktop appearance port under a fake shell: the one native call it
- * makes is answered by hand, so what is under test is the translation —
- * which theme the shell is told for each saved preference.
- */
 
 import { describe, expect, test } from "bun:test"
 

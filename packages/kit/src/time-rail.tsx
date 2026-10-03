@@ -1,10 +1,3 @@
-/**
- * The hour rail and the time band — the day's grammar in the kit. Hours run
- * downward from a start to an end, a rule in the accent marks now, and a band
- * is a span laid on the rail holding kit Rows. Every position is elapsed time
- * from the rail's start, so whoever hands the bounds and the labels draws a
- * 23-, 24- or 25-hour day the same way; the kit never learns a zone.
- */
 
 import { createContext, useContext, type HTMLAttributes, type ReactNode } from "react"
 
@@ -53,14 +46,11 @@ export function HourRail({
   children,
 }: {
   readonly bounds: RailBounds
-  /** One label per hour row, top to bottom, in the caller's zone. */
   readonly hours: readonly string[]
   readonly now?: number
-  /** The stamp on the now-line, in the hour column, as the caller writes the time. */
   readonly nowLabel?: string
   readonly hourPx?: number
   readonly className?: string
-  /** The lanes, on a column as tall as the rail; a positioned lane holds `TimeBand`s. */
   readonly children?: ReactNode
 }) {
   const height = railHeightOf(bounds, hourPx)
@@ -86,7 +76,6 @@ export function HourRail({
   )
 }
 
-/** The rule across the rail, its stamp in the hour column — over the hour label there, never over a lane's right edge. */
 function NowLine({ top, label }: { readonly top: number; readonly label?: string }) {
   return (
     <div data-now-line="" className="pointer-events-none absolute inset-x-0 z-10 border-t border-accent" style={{ top }}>

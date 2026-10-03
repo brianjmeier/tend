@@ -1,10 +1,5 @@
 import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
-/**
- * What Day's assistant proposes and Brian takes. A proposal is checked when
- * it is filed; taking it is Brian's own act — a cut, a plan from Later, a row
- * put in Later, a Goal written — and lands in the edit history like one.
- */
 
 import { describe, expect, test } from "bun:test"
 

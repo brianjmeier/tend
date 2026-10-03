@@ -1,5 +1,3 @@
-/** Maintenance-only, stopped-daemon migration of historical Pi IDs.
- * No cleanup path removes a backup, transcript, or old launch file. */
 
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
@@ -35,7 +33,6 @@ export type OfflinePiMigrationInput = Readonly<{
   programs: Readonly<Record<string, AgentProgram>>
   activeSources: Readonly<Record<string, ActivePiSourceProof>>
   proveStopped: () => Promise<void>
-  /** Test seam; the operator CLI always uses the reviewed source digest. */
   expectedShellAgentSha256?: string
 }>
 
@@ -134,15 +131,10 @@ const checkOldRecord = async (conversations: string, session: SessionRecord): Pr
   if (run.stateDir !== undefined) {
     await privateStatus(home, "directory", 0o700)
   } else {
-    /* The legacy raw revive will rename this file into the daemon's new
-       per-session directory. Any existing destination could be overwritten
-       by rename, so a partial older attempt is an explicit refusal. */
     const destination = join(conversations, session.id)
     try { await lstat(destination); throw new Error(`The legacy Pi relocation destination for ${session.id} already exists.`) }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
   }
-  /* Older Pi transcripts were mode 0644 below the private 0700 state
-     tree; keep their bytes and mode. New program source files stay 0600. */
   const found = await lstat(transcript).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") throw new Error(`The old Pi transcript for ${session.id} is missing.`)
     throw error
@@ -186,8 +178,6 @@ const checkMissingHome = async (conversations: string, session: SessionRecord): 
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
 }
 
-/** The daemon has stopped, but its detached child groups may have survived.
- * Only a proven absent group allows the state writer to be replaced. */
 const proveNoConversationWriter = async (conversations: string): Promise<void> => {
   for (const name of await readdir(conversations)) {
     if (!name.endsWith(".process-group")) continue
@@ -204,7 +194,6 @@ const proveNoConversationWriter = async (conversations: string): Promise<void> =
   }
 }
 
-/** Derive the actual target argv for every old record without starting it. */
 const checkTargetCommand = (conversations: string, stationId: string, session: SessionRecord, program: AgentProgram, manifest: Readonly<Record<string, string>>): void => {
   const run = session.run
   if (run?.kind !== "conversation") throw new Error("A target Pi derivation has no conversation.")
@@ -220,7 +209,6 @@ const checkTargetCommand = (conversations: string, stationId: string, session: S
   }
 }
 
-/** Strict dry run: no file mutation, no backup. */
 export const inspectOfflinePiMigration = async (input: OfflinePiMigrationInput): Promise<Checked> => {
   await input.proveStopped()
   if (!isAbsolute(input.stateDirectory) || !/^[0-9a-f]{64}$/.test(input.expectedStateSha256)) throw new Error("The stopped-state path or digest is invalid.")
@@ -324,8 +312,6 @@ export type OfflinePiMigrationReceipt = Readonly<{
   activeSources: OfflinePiMigrationInput["activeSources"]
 }>
 
-/** Apply only after a dry-run digest was reviewed. A prior receipt allows an
- * exact retry; an ambiguous or drifted document is left untouched. */
 export const applyOfflinePiMigration = async (
   input: OfflinePiMigrationInput & { readonly backupDirectory: string },
 ): Promise<{ readonly status: "migrated" | "already-migrated"; readonly receipt: OfflinePiMigrationReceipt }> => {

@@ -1,8 +1,3 @@
-// supabase-shim.ts — Workers keep off `supabase start`. Every program Workers
-// launches finds this directory first on its PATH; in it, `supabase` refuses
-// the verbs that make or read a local stack (the Pantry station keeps those)
-// and runs the real CLI for everything else. `bun run db:start` inherits the
-// PATH, so it meets the same refusal.
 
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -46,10 +41,8 @@ export PATH
 exec supabase "$@"
 `;
 
-/** Where the shim lives on the machine the programs run on. */
 export const shimDirectoryOf = (environment: Readonly<Record<string, string | undefined>>): string => stateRoot(environment, "workers", "bin");
 
-/** Write the shim unless it already stands as written; answers its directory. */
 export const installSupabaseShim = async (directory: string): Promise<string> => {
 	const path = join(directory, "supabase");
 	let standing: string | null = null;
@@ -66,9 +59,6 @@ export const installSupabaseShim = async (directory: string): Promise<string> =>
 	return directory;
 };
 
-/** The program with the shim's directory first on its PATH. `TEND_PATH_FRONT`
- *  carries the same directory through a dev shell that rewrites PATH
- *  (lib/shell-agent.ts puts it back in front). */
 export const withPathFront = (program: AgentProgram, directoryOf: (environment: Readonly<Record<string, string | undefined>>) => string = shimDirectoryOf): AgentProgram => ({
 	...program,
 	command: (input) => {

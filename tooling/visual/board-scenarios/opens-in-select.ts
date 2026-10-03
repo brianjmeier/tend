@@ -1,16 +1,3 @@
-/** opens-in-select (BD-04): the board opens in Select, with V pressed in
- *  the strip. On the desk a click picks a box and shows its handles, a
- *  still click in Pencil picks too and keeps Pencil, and a double-click
- *  in Pencil opens the box's editor. On the iPads a finger tap picks and a
- *  finger drag moves; then, in Pencil, two pen taps on "rank" (the second
- *  the browser's double-click, witnessed as a dblclick the page received)
- *  and one on the bare sheet just above it are three dots of ink: "rank"
- *  is not selected and no editor opens; a pinch zooms in on them for the
- *  shot. From the audit: the board opened in Smart draw, a click selected
- *  nothing, a finger drag drew, and a double-click edited only under
- *  Select. Exits non-zero when the tool on open is not select, a pick or
- *  a move misses, the double-tap fired no dblclick, or a pen tap picks or
- *  edits. */
 import { centreOf, near, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 const withMouse = async ({ board, mouse, page, keys, fact, check, shot, settle }: Proof): Promise<void> => {
@@ -33,14 +20,11 @@ const withMouse = async ({ board, mouse, page, keys, fact, check, shot, settle }
   fact("selected after a still click on rank in Pencil", await board.selectedIds())
   check((await board.selectedIds()).join() === "rank", "a still click in Pencil picked rank")
   check((await board.shapeIds()).length === idsBefore, "the still click drew nothing")
-  /* The pick is a pick, not a tool change: Pencil stays, so the next
-     drag inks as it did before the click. */
   const toolAfterPick = await board.currentTool()
   fact("tool after the still click in Pencil", toolAfterPick)
   check(toolAfterPick === "path", "the still click in Pencil kept Pencil")
   check((await board.handleBox("se")) !== null, "rank wears its corner handles")
   await shot("pencil-still-click-picks")
-  /* The label is read first: while the editor is open, the draft stands in its place. */
   const label = await board.label("rank")
   await page.mouse.dblclick(centreOf(rank).x, centreOf(rank).y)
   await settle(300)
@@ -82,13 +66,10 @@ const withFingerAndPen = async ({ board, finger, pen, fact, check, shot, settle,
   check((await board.shapeIds()).length === idsBefore, "the finger drag drew nothing")
   await shot("finger-drag-moves")
 
-  /* The pen in Pencil: taps are ink. Picking Pencil lets the selection go. */
   await board.tool("Pencil")
   const rankNow = await board.shapeBox("rank")
   if (rankNow === null) return
   const on = centreOf(rankNow)
-  /* The bare sheet just above rank: the drag left rank's right edge
-     against "deliver", and the arrows leave rank to the left and below. */
   const beside = { x: on.x, y: rankNow.y - 24 }
   check(await onBareSheet(board, beside), "the point above rank is on the bare sheet, inside no shape's box")
   const before = new Set(await board.shapeIds())
@@ -114,8 +95,6 @@ const withFingerAndPen = async ({ board, finger, pen, fact, check, shot, settle,
   fact("editor after the pen's double-tap", editor)
   check(editor === null, "the pen's double-tap opened no editor")
   await shot("pen-dots-stay-ink")
-  /* A pinch on rank zooms three times in, so the dots can be seen; the
-     fingers add nothing and pick nothing. */
   await finger.pinch(on, 100, 300, { steps: 16 })
   await settle(400)
   const { scale: zoomed } = await board.camera()
@@ -126,7 +105,6 @@ const withFingerAndPen = async ({ board, finger, pen, fact, check, shot, settle,
   await shot("pen-dots-zoomed")
 }
 
-/** Whether a screen point lies inside no shape's drawn box — the bare sheet. */
 const onBareSheet = async (board: Proof["board"], at: Point): Promise<boolean> => {
   const { scale, origin, box } = await board.camera()
   const point = { x: (at.x - box.x - origin.x) / scale, y: (at.y - box.y - origin.y) / scale }

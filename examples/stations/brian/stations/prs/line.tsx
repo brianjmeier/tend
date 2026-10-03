@@ -1,4 +1,3 @@
-// line.tsx — one PR on one 40px line: dot · #id · title · [N stacked] · Next · gate bar · age · acts, every column but the title fixed so nothing moves between rows or under the pointer (PR lane density, 2026-09-14); the refusal under it on the same columns; stacks folded as children. Imports presentation, page, view, verbs, PrFilters.
 
 import { useState, type ReactNode } from "react";
 import { type AgeTone, controlKey, type Controls, cx, Icon, LandingBar, type LifeState, Link, Loader, MenuButton, type RegionProps, StateDot, Switch, Tip, useRuntime } from "tend/kit";
@@ -13,13 +12,10 @@ import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadOf, le
 
 type Stage = RegionProps["stage"];
 
-/* The amber dot on a row that needs him carries a halo, so it is found down a long page. */
 const HALO = "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-amber)_22%,transparent)]";
 export const dotClassOf = (state: LifeState): string | undefined => (state === "needs" ? HALO : undefined);
 
-/* The Next column: the gate's name in the legend's mono voice, then the reason in ink — the tone is the bar's and the plate's to carry, not the words'. A headline that names no gate (a live lane, a pending press, a memory) keeps its first fact in its source's tone (R15); the trailing facts are muted either way. */
 const FACT_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
-/** The headline's facts, one per ` · `. */
 export const headlineFactsOf = (row: Row): string[] => row.headline.split(" · ").filter((text) => text.length > 0);
 const factsOf = (row: Row): ReactNode =>
 	headlineFactsOf(row).map((text, index) => (
@@ -30,14 +26,12 @@ const factsOf = (row: Row): ReactNode =>
 	));
 const gateWord = (gate: GateId | null): ReactNode => (gate === null ? null : <span className="flex-none font-mono text-fact text-faint">{GATE_LABEL[gate]}</span>);
 
-/* The gate bar (R14, redrawn): the kit's table size under its legend, on Brian's rows only — a market row's Rebase and Merge are always hollow and would read as broken. */
 const SEGMENT_WORD: Readonly<Record<Tone, string>> = { bad: "needs work", warn: "waiting", ok: "passed", none: "not yet" };
 const barLabelOf = (gates: readonly Gate[]): string => gates.map((gate) => `${GATE_LABEL[gate.id]} ${SEGMENT_WORD[gate.tone]}`).join(" · ");
 
 export const ageOf = (row: Row): string => prAge(row.waitingHours) ?? "";
 const AGE_TONE: Readonly<Record<AgeTone, string>> = { plain: "text-faint", warm: "text-amber", hot: "text-red" };
 
-/** Warm from 24h and hot from 72h on a row that waits on Brian; plain everywhere else. */
 const ageToneOf = (row: Row): AgeTone => {
 	if (row.plate !== "needsYou") return "plain";
 	return row.waitingHours >= 72 ? "hot" : row.waitingHours >= 24 ? "warm" : "plain";
@@ -52,7 +46,6 @@ function ChildFrame({ children }: { readonly children: ReactNode }) {
 	);
 }
 
-/** The fold chip after a title: a chevron and `N stacked` — the PRs under this one, never its lane row (R17). */
 function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
 	const word = `${count} stacked`;
 	return (
@@ -72,7 +65,6 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 }
 
 
-/* The line's columns: dot 14 (the dot centred, as the Backlog's) · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212, 10px apart, on one 40px line — the title the one growing track, Next fixed to its widest phrase, and whatever lines up with a column (the legend, a refusal) placed in the grid, never padded to it. Under 1100px the Next goes under the title, the bar goes, the acts stand beside both lines; under 640px the acts narrow to the lead and ⋯. */
 export const COLUMNS = cx(
 	"grid gap-x-[10px] pl-[10px] pr-2",
 	"grid-cols-[14px_42px_minmax(0,1fr)_260px_169px_44px_212px]",
@@ -84,9 +76,7 @@ const LINE = cx(
 	"group h-10 items-center rounded-press hover:bg-hover",
 	"@max-[1100px]/prs:h-auto @max-[1100px]/prs:grid-rows-[20px_18px] @max-[1100px]/prs:py-[6px]",
 );
-/* The refusal under a line stands on the same columns, from the number's. */
 const REFUSAL = "col-start-2 -col-end-1";
-/* Under 1100px every cell names its column: the acts span both rows, and a grid places a row-spanning cell before the auto-flowing ones. */
 const NARROW = { dot: "justify-self-center @max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
 const ACTS_W = "w-[212px] @max-[640px]/prs:w-[140px]";
 
@@ -100,7 +90,6 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [isClosing, setClosing] = useState(false);
 	const { openExternal } = useRuntime();
-	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered, ...closeVerbsOf(row)].map(failureOf(controls, row.number)).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));

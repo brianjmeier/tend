@@ -1,4 +1,3 @@
-/** Durable installation-root intent for one relay endpoint per remote machine. */
 
 import { lstat, mkdir, readdir, unlink } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -253,8 +252,6 @@ export const openMachineEndpointLedger = async (options: {
         poisoned = true
         throw error
       }
-      // Seeing the renamed bytes does not establish crash durability.
-      // Recover the missing barrier before acknowledging this generation.
       try {
         await syncDirectory(directory)
       } catch {

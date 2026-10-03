@@ -1,17 +1,6 @@
-/**
- * Who may file what (folders, decided): the person files anyone, a Worker
- * files ITSELF and the Workers it delegated — to any depth — and a station
- * may name a steward that files anyone.
- *
- * Agents are encouraged to keep house here, so the rule has to be exact and
- * its refusal has to be speakable. The caller is the credential's, resolved
- * by the action from `ctx.caller`; nothing in this module reads input.
- */
 
 export type FilingCaller = { readonly kind: "user" } | { readonly kind: "agent"; readonly sessionId: string };
 
-/** What the rule reads off the roster: a Worker's slot, its session, and the
- *  Worker that delegated it. */
 export type FilingWorker = {
 	readonly slot: string;
 	readonly sessionId: string | null;
@@ -19,8 +8,6 @@ export type FilingWorker = {
 	readonly goal?: string;
 };
 
-/** A Worker the station itself trusts to file anyone — written as a
- *  predicate in the station's own source, never a role Tend knows. */
 export type StewardRule = (worker: FilingWorker) => boolean;
 
 export type FilingVerdict = { readonly ok: true } | { readonly ok: false; readonly because: string };
@@ -30,7 +17,6 @@ const NO_STEWARD: StewardRule = () => false;
 const named = (worker: FilingWorker | undefined, slot: string): string =>
 	worker?.goal === undefined || worker.goal.trim().length === 0 ? slot : worker.goal.split("\n")[0]!.trim();
 
-/** The Worker a caller IS, when the caller is an agent of this station. */
 export const workerOfCaller = (
 	caller: FilingCaller,
 	workers: readonly FilingWorker[],
@@ -39,8 +25,6 @@ export const workerOfCaller = (
 		? undefined
 		: workers.find((worker) => worker.sessionId === caller.sessionId);
 
-/** Whether `slot` sits under `ancestor` — the supervisor chain, to any
- *  depth, with the cycle guard the roster's own nesting keeps. */
 export const delegatedBy = (
 	workers: readonly FilingWorker[],
 	slot: string,
@@ -58,7 +42,6 @@ export const delegatedBy = (
 	return false;
 };
 
-/** May this hand file that Worker? */
 export const mayFile = ({
 	caller,
 	slot,
@@ -85,7 +68,6 @@ export const mayFile = ({
 	};
 };
 
-/** May this hand change the shelf itself — rename, remove, reorder, sort? */
 export const mayShape = ({
 	caller,
 	workers,
@@ -104,7 +86,6 @@ export const mayShape = ({
 	};
 };
 
-/** The refusal, thrown where an action wants one. */
 export const refuse = (verdict: FilingVerdict): void => {
 	if (!verdict.ok) throw new Error(verdict.because);
 };

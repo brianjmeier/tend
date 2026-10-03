@@ -1,18 +1,9 @@
-/**
- * The discovery seam's one entry for tests. Every owner that runs discovery
- * spawns a Bun child per job unless it is handed a worker; a test that
- * imports such an owner straight from its module (and forgets the worker)
- * silently pays that child on every call. So a test reaches those owners
- * only through `test-daemon.ts`, which hands in the in-process worker —
- * except the files named below, which prove the real child on purpose.
- */
 import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 
 const repository = resolve(import.meta.dir, "../../../..")
 
-/** The files that run discovery through the real child, and why. */
 const REAL_CHILD: Readonly<Record<string, string>> = {
   "apps/daemon/src/stations/station-discovery-worker.test.ts": "the worker boundary itself: deadline, kill, memory release",
   "apps/daemon/src/stations/station-source-build.test.ts": "the captured build through the real child",
@@ -23,7 +14,6 @@ const REAL_CHILD: Readonly<Record<string, string>> = {
   "apps/daemon/src/test-support/test-daemon.test.ts": "this guard, whose reader fixtures name the entries",
 }
 
-/** The owners (and their entries) that take a discovery worker. */
 const SEAM_MODULE = /(?:^|\/)station-(?:discovery|hosting|load|source-build|source-journal)(?:\.ts)?$/
 const SEAM_ENTRIES = new Set([
   "startStationHosting",
@@ -42,10 +32,8 @@ const isTestSource = (path: string) =>
   !path.endsWith(".gate.ts") &&
   (/(?:[._](?:test|spec))\.[cm]?[jt]sx?$/.test(path) || /(?:^|\/)test-support\/[^/]+\.tsx?$/.test(path) || /^tests\/.+\.tsx?$/.test(path))
 
-/** The seam entries `source` imports as values, as `name from module`. */
 export const seamImports = (source: string): string[] => {
   const found: string[] = []
-  /* `import { a, type B } from "m"` and `const { a } = await import("m")`. */
   const statements = /^import\s+(type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']|\{([^}]*)\}\s*=\s*await\s+import\(\s*["']([^"']+)["']\s*\)/gm
   for (const match of source.matchAll(statements)) {
     const typeOnly = match[1], names = match[2] ?? match[4], module = match[3] ?? match[5]

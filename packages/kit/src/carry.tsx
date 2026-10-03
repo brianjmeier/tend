@@ -1,21 +1,3 @@
-/**
- * Carrying a row: the one gesture behind filing and reordering (h5).
- *
- * A view says what its zones hold right now and what a drop means; this
- * decides everything in between — what is in the hand, where it would land,
- * and what to say about it. Presentational pieces (the grip, the plate that
- * takes a drop, the row that lifts) are the kit's; what a zone IS belongs to
- * whoever mounts it. Nothing here knows what a folder is.
- *
- * Pointer events, never HTML5 drag: the tablet and the phone carry a row on
- * a long press, and `dragstart` never fires there. The landing place is
- * HEARD — the row the pointer is over names it — and only refined by a rect
- * when one exists, so a DOM that measures nothing (a test, a first paint)
- * still drops where the hand let go.
- *
- * Every gesture has a keyboard twin on the grip: Space picks up, ↑↓ move
- * inside the zone, ⌥↑↓ cross zones, Enter drops, Esc puts it back.
- */
 
 import {
   useCallback,
@@ -60,7 +42,6 @@ type Held = {
   readonly pointerId: number | null
   readonly startX: number
   readonly startY: number
-  /** Past the slop (or picked up by key / by hold): the row is in the hand. */
   readonly carrying: boolean
 }
 
@@ -113,7 +94,6 @@ const indexOfKey = (zones: readonly CarryZone[], key: string): CarryTarget | nul
   return null
 }
 
-/** The zone's keys without the row in the hand — the places a drop can take. */
 const placesOf = (zones: readonly CarryZone[], zone: string, carried: string): readonly string[] =>
   (zones.find((candidate) => candidate.zone === zone)?.keys ?? []).filter((key) => key !== carried)
 
@@ -124,17 +104,13 @@ export function useCarry({
   onDrop,
   enabled = true,
 }: {
-  /** The zones as they stand at this render — read at every step. */
   readonly zones: readonly CarryZone[]
   readonly onDrop: (drop: CarryDrop) => void
-  /** False keeps every gesture inert (a sorted list that cannot be arranged). */
   readonly enabled?: boolean
 }): Carry {
   const [held, setHeld] = useState<Held | null>(null)
   const [target, setTarget] = useState<CarryTarget | null>(null)
   const [at, setAt] = useState<{ readonly x: number; readonly y: number } | null>(null)
-  /* The gesture reads the live zones and the live hand without re-arming
-     its window listeners on every render. */
   const state = useRef({ zones, held, target })
   state.current = { zones, held, target }
 
@@ -152,16 +128,11 @@ export function useCarry({
     if (hand === null || !hand.carrying || where === null) return
     const places = placesOf(live, where.zone, hand.key)
     const before = places[where.index] ?? null
-    /* Put back where it already was — a tap on the grip, a carry that
-       changed its mind — is not a move, and must not be reported as one:
-       a filing with a place would flip the group's order to manual. */
     const wasAt = indexOfKey(live, hand.key)
     if (where.zone === hand.from && wasAt !== null && wasAt.index === where.index) return
     onDrop({ key: hand.key, from: hand.from, to: where.zone, before })
   }, [onDrop])
 
-  /* The carry is heard from the window: the pointer leaves the grip the
-     moment it moves, and a release anywhere ends the gesture. */
   useEffect(() => {
     if (held === null) return
     const move = (event: PointerEvent) => {
@@ -202,10 +173,6 @@ export function useCarry({
     setTarget({ zone, index: clamp(index, places.length) })
   }, [])
 
-  /** Where inside a row the pointer stands: above its middle lands before
-   *  it, below lands after. A box with no height (a test DOM, a row not yet
-   *  laid out) cannot say, so the drop goes before it — the place the
-   *  pointer is certainly over. */
   const aimAtRow = useCallback(
     (zone: string, key: string, event: ReactPointerEvent<HTMLElement>) => {
       const hand = state.current.held
@@ -231,8 +198,6 @@ export function useCarry({
         return
       }
       const at = live.findIndex((zone) => zone.zone === where.zone)
-      /* Past the first or the last group there is nowhere to go: the carry
-         stays where it is rather than turning round. */
       const to = at + by
       if (at < 0 || to < 0 || to >= live.length) return
       const next = live[to]
@@ -312,8 +277,6 @@ export function useCarry({
           pointerId: event.pointerId,
           startX: event.clientX,
           startY: event.clientY,
-          /* A finger has no hover to rehearse with, so touch picks the row
-             up on contact; a mouse waits for the slop. */
           carrying: event.pointerType === "touch" || event.pointerType === "pen",
         })
         const from = indexOfKey(state.current.zones, key) ?? { zone, index: 0 }
@@ -344,19 +307,12 @@ export function Grip({ label, held, onPointerDown, onKeyDown, className }: GripP
       data-carry-grip=""
       className={cx(
         "inline-flex h-6 w-3 flex-none cursor-grab touch-none items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint",
-        /* Absent until the row is under the pointer or holds focus — the
-           same rule the row's verbs keep. Always drawn while carrying. */
         held ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
-        /* Touch has no hover: the handle stands on every row (h7). */
         "touch:opacity-100",
         FOCUS_RING,
-        /* Last, so a row that keeps its handle somewhere of its own — the
-           sidebar section's icon slot — can say where and how big. */
         className,
       )}
       onPointerDown={onPointerDown}
-      /* The press that starts a carry never reaches the row under it: a
-         cancelled pointerdown still clicks, and the row's click opens it. */
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -386,7 +342,6 @@ export function CarryGhost({
 }: {
   readonly at: { readonly x: number; readonly y: number } | null
   readonly children: ReactNode
-  /** What letting go here does: "Move to Deep links". */
   readonly intent?: string
 }) {
   if (at === null) return null

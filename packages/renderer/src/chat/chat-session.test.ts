@@ -8,8 +8,6 @@ import type { ConversationAskRequest, ConversationItem, ConversationPart, Progra
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
 
-/** Walk the clock until `work` settles: every ladder rung, debounce and
- *  reconnect it waits on fires from here, never from the wall clock. */
 const until = async <T>(clock: TestClock, work: Promise<T>): Promise<T> => {
   let done = false
   const watched = work.finally(() => { done = true })
@@ -20,13 +18,11 @@ const until = async <T>(clock: TestClock, work: Promise<T>): Promise<T> => {
   return watched
 }
 
-/** Flip to make the next prompt on the wire refuse. */
 let refuseNext = false
 
 const userRows = (w: { controller: ChatController }) =>
   w.controller.getModel().entries.filter((entry) => entry.kind === "user")
 
-/* ————— Tend's reading vocabulary, as fixtures ————— */
 
 const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const agent = (...parts: ConversationPart[]): ConversationItem => ({ role: "agent", parts })
@@ -46,8 +42,6 @@ const PROGRAM: ProgramDescription = {
   chips: [],
 }
 
-/** A hand-cranked port: the test IS the daemon, and the schedule seam makes
- *  every publish deliberate — no frames, no timers. */
 const world = (options?: {
   transcript?: () => Promise<unknown>
   configure?: () => Promise<void>
@@ -132,7 +126,6 @@ const world = (options?: {
     controller,
     clock,
     until: <T>(work: Promise<T>) => until(clock, work),
-    /** Move the clock, then let the promise chains it started settle. */
     pass: async (ms: number) => {
       await clock.advance(ms)
       await new Promise(resolve => setImmediate(resolve))
@@ -165,7 +158,6 @@ type SnapshotFacts = {
   limit?: UsageLimit
 }
 
-/** A snapshot in Tend's shape: items without cursors unless given. */
 const snapshotOf = (
   revision: number,
   items: (ConversationItem | { item: ConversationItem; cursor?: string; preview?: ConversationPreview })[],
@@ -211,18 +203,14 @@ test.each([
   w.emit(snapshotAt(1, []))
   w.progress(2, { kind: "status", status: "running", busy: "compacting" })
   expect(w.controller.getModel().busy).toBe("compacting")
-  // A surrounding turn starting must not hide the busy indicator.
   w.progress(3, { kind: "status", status: "running", busy: "compacting" })
   expect(w.controller.getModel().busy).toBe("compacting")
   await w.controller.prompt("after the summary", null)
   expect(w.prompts).toHaveLength(0)
-  /* A manual compaction leaves the program idle; an automatic one stays
-     inside the turn until it settles. The program says which. */
   w.progress(4, { kind: "status", status: manual ? "idle" : "running" })
   expect(w.controller.getModel().status).toBe(expected)
   expect(w.controller.getModel().busy).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 0))
-  /* The held words land through the program's queued mode. */
   expect(w.prompts).toEqual([{ message: "after the summary", mode: "followUp" }])
   w.controller.stop()
 })
@@ -327,8 +315,6 @@ describe("the chat controller", () => {
     expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "sending" })
     delivery.resolve()
     await w.until(sending)
-    /* The daemon took the words while the child restarted: whether pi
-       still has them is unknown, so only the person's Retry sends again. */
     expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
     w.controller.stop()
   })
@@ -358,7 +344,6 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
     await w.controller.prompt("again", null)
-    // The first item was lost; the daemon catches us up with a snapshot.
     if (recovery === "reconnect") w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotOf(4, [user("again")], 1, { status: recovery === "idle" ? "idle" : "running" }))
     w.flush()
@@ -439,7 +424,6 @@ describe("the chat controller", () => {
     const row = userRows(w)[0]!
     expect(row).toMatchObject({ delivery: "failed", deliveryError: 'The machine "dev-brian" is unreachable.' })
     w.controller.draft("a new thought")
-    /* Retry while still unreachable spends the ladder again. */
     await expect(w.until(w.controller.retryDelivery(row.key))).rejects.toThrow("unreachable")
     expect(w.prompts).toHaveLength(12)
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "failed" })
@@ -449,7 +433,6 @@ describe("the chat controller", () => {
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
     expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     expect(w.controller.getModel().draft).toBe("a new thought")
-    /* Retry answers nothing for a row that is not failed. */
     await w.until(w.controller.retryDelivery(row.key))
     expect(w.prompts).toHaveLength(13)
     w.controller.stop()
@@ -465,7 +448,6 @@ describe("the chat controller", () => {
     const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     w.emit({ kind: "hello", epoch: 2 })
-    /* The old history says the same words; it cannot confirm this send. */
     w.emit(snapshotAt(1, [user("keep my words")], 2))
     w.flush()
     expect(userRows(w)[1]).toMatchObject({ delivery: "sending", local: true })
@@ -615,7 +597,6 @@ describe("the chat controller", () => {
     expect(w.drafts.filter(text => text === "part written while offline")).toHaveLength(1)
     expect(persisted).toBe("part written while offline")
     echo(4, "part written while offline")
-    // Once synchronized, another device can continue this draft normally.
     echo(5, "continued on the phone")
     expect(w.controller.getModel().draft).toBe("continued on the phone")
     w.controller.stop()
@@ -775,8 +756,6 @@ describe("the chat controller", () => {
     for (let i = 0; i < 10_000; i += 1) {
       w.emit(textDelta(2 + i, "x"))
     }
-    /* Ten thousand deltas, ONE pending frame — the storm never outruns the
-       scheduler. */
     expect(w.pendingFrames()).toBe(1)
     w.flush()
     expect(w.renders()).toBe(before + 1)
@@ -794,8 +773,6 @@ describe("the chat controller", () => {
     const firstEntries = w.controller.getModel().entries
     expect(firstEntries.length).toBe(2)
 
-    /* The next settle re-reads the WHOLE list (fresh JSON, new references)
-       and appends a turn; the untouched rows keep their object identity. */
     w.emit(
       snapshotAt(2, [
         JSON.parse(JSON.stringify(userA)),
@@ -826,7 +803,6 @@ describe("the chat controller", () => {
       pendingRequests: [],
       exit: null,
     }
-    /* Revision 6 was never seen: 5 → 12 is a hole. */
     w.emit(textDelta(12, "lost paint"))
     await Promise.resolve()
     await Promise.resolve()
@@ -868,19 +844,15 @@ describe("the chat controller", () => {
     } }))
     expect(w.controller.getModel()).toMatchObject({ modelName: "Sol", modelValue: "openai/gpt-5.6-sol" })
 
-    /* A chip is the program's own words and names no model: a program that
-       declares no `model` setting wears none, whatever it chips. */
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotOf(2, [], 1, { program: { settings: [], commands: [], chips: [] }, chips: [{ label: "model", value: "Display only" }] }))
     expect(w.controller.getModel()).toMatchObject({ modelName: null, modelValue: null, chips: [{ label: "model", value: "Display only" }] })
-    /* A resting read's text setting is a name and its own identity. */
     w.emit(snapshotOf(3, [], 1, { program: { settings: [{ id: "model", label: "Model", kind: "text", value: "Worn at rest" }, { id: "effort", label: "Effort", kind: "text", value: "xhigh" }], commands: [], chips: [] } }))
     expect(w.controller.getModel()).toMatchObject({ modelName: "Worn at rest", modelValue: "Worn at rest", effort: "xhigh" })
 
     w.emit({ kind: "hello", epoch: 2 })
     expect(w.controller.getModel().modelName).toBeNull()
     expect(w.controller.getModel().modelValue).toBeNull()
-    /* A setting whose value names no option is still its own identity. */
     w.emit(snapshotOf(1, [], 2, { program: { settings: [{ id: "model", label: "Model", kind: "choice", value: "literal-model-id", options: [] }], commands: [], chips: [] } }))
     expect(w.controller.getModel()).toMatchObject({ modelName: "literal-model-id", modelValue: "literal-model-id" })
   })
@@ -987,8 +959,6 @@ describe("the chat controller", () => {
     w.emit(snapshotOf(1, [], 1, { status: "running", widgets: [{ key: "branch", placement: "aboveEditor", lines: ["main"] }] }))
     const before = w.controller.getModel().widgets
 
-    /* The program's other progress — a hand line, a chip set — leaves the
-       widgets alone, and costs the paint nothing. */
     w.progress(2, { kind: "statusLine", text: "writing the widget" })
     expect(w.controller.getModel().widgets).toBe(before)
     expect(w.controller.getModel().interrupted).toBe(false)
@@ -1089,7 +1059,6 @@ describe("the chat controller", () => {
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.progress(2, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", input: { raw: [1, 2] }, state: "running" } } })
-    /* An open on a standing tool part is a cumulative partial: it replaces. */
     w.progress(3, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", input: { raw: [1, 2] }, state: "running", output: "first" } } })
     w.progress(4, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", input: { raw: [1, 2] }, state: "running", output: "replacement" } } })
     w.progress(5, { kind: "delta", delta: { part: 0, op: "close", body: { kind: "tool", callId: "live", name: "literal", state: "done", output: "42", detail: 0 } } })
@@ -1105,7 +1074,6 @@ describe("the chat controller", () => {
       resultCompleteness: "complete",
       done: true,
     })
-    /* Between the partials, the cumulative text stood as the partial. */
     const again = world()
     again.emit({ kind: "hello", epoch: 1 })
     again.emit(snapshotOf(1, [], 1, { status: "running" }))
@@ -1188,7 +1156,6 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().connection).toBe("live")
     await w.pass(25)
     expect(w.subscribes()).toBe(2)
-    /* The new daemon greets; the panel is live again without a remount. */
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(2, [user("before")]))
     w.flush()
@@ -1222,7 +1189,6 @@ describe("the chat controller", () => {
   test("a mid-run snapshot retires one optimistic copy per NEWLY confirmed one", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    /* History already contains this exact sentence. */
     w.emit(snapshotAt(1, [user("do it")]))
     w.flush()
 
@@ -1233,8 +1199,6 @@ describe("the chat controller", () => {
         .length,
     ).toBe(2)
 
-    /* A dialog snapshot arrives mid-run WITHOUT the new message folded yet:
-       the optimistic copy must survive — history is not confirmation. */
     w.emit(snapshotOf(2, [user("do it")], 1, { status: "running" }))
     w.flush()
     expect(
@@ -1242,7 +1206,6 @@ describe("the chat controller", () => {
         .length,
     ).toBe(2)
 
-    /* And once the daemon folds it, exactly one optimistic copy retires. */
     w.emit(snapshotOf(3, [user("do it"), user("do it")], 1, { status: "running" }))
     w.flush()
     expect(
@@ -1331,8 +1294,6 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [compaction("The user wants the board controls to stay quiet and direct.")]))
     w.flush()
 
-    /* The summary rides the model as its own entry (the transcript prints
-       it as 'compacted context'). */
     const printed = JSON.stringify(w.controller.getModel().entries)
     expect(printed).toContain("compaction")
     expect(printed).toContain(
@@ -1378,7 +1339,6 @@ describe("the chat controller", () => {
     w.flush()
 
     const compact = w.controller.configure({ setting: "compact", value: null })
-    /* The optimistic word is the program's label for its own action. */
     expect(w.controller.getModel().busy).toBe("Compact the context")
     refuse(new Error("the daemon could not start compaction"))
     await compact
@@ -1450,7 +1410,6 @@ describe("the chat controller", () => {
     w.progress(2, { kind: "request", ask: { requestId: "r1", kind: "select", options: [{ value: "a", label: "A" }] } })
     w.flush()
     expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["r1"])
-    /* A re-asked id replaces its earlier self. */
     w.progress(3, { kind: "request", ask: { requestId: "r1", kind: "select", options: [{ value: "b", label: "B" }] } })
     w.flush()
     expect(w.controller.getModel().pendingRequests).toHaveLength(1)
@@ -1480,26 +1439,21 @@ describe("the chat controller", () => {
     w.flush()
     const userRows = () =>
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
-    /* Not a turn: the agent has not read it. A queued steer. */
     expect(userRows().length).toBe(0)
     expect(w.controller.getModel().queued).toEqual([
       { key: expect.any(String), text: "also check the tests", mode: "steer", queued: false },
     ])
     const key = w.controller.getModel().queued[0]!.key
 
-    /* The daemon's queue catches up: one row, same identity — no double. */
     w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ mode: "steer", message: "also check the tests" }] }))
     w.flush()
     expect(w.controller.getModel().queued.map((q) => q.key)).toEqual([key])
 
-    /* The program pulls it from the queue BEFORE it starts the user item:
-       the row holds through that gap. */
     w.emit(snapshotOf(3, [], 1, { status: "running", queue: [] }))
     w.flush()
     expect(w.controller.getModel().queued.length).toBe(1)
     expect(userRows().length).toBe(0)
 
-    /* Read: it leaves the queue and prints as a turn. */
     w.progress(4, { kind: "item", item: user("also check the tests") })
     w.flush()
     expect(w.controller.getModel().queued).toEqual([])
@@ -1522,15 +1476,12 @@ describe("the chat controller", () => {
       ["followUp", "then bump the version"],
     ])
 
-    /* Another client's queue row is a row here too, without a local copy. */
     expect(userRows(w).length).toBe(0)
 
     const refusing = world()
     refusing.emit({ kind: "hello", epoch: 1 })
     refusing.emit(snapshotOf(1, [], 1, { status: "running" }))
     refusing.flush()
-    /* A plain error cannot prove non-delivery: the row stays, its ladder
-       spent, with its Retry. */
     refuseNext = true
     await expect(refusing.until(refusing.controller.followUp("never lands", null))).rejects.toThrow()
     refuseNext = false
@@ -1547,7 +1498,6 @@ describe("the chat controller", () => {
     await w.controller.prompt("steer this", null)
     expect(w.calls).toContain("prompt:steer")
 
-    /* pi queues images with a steer or follow-up; nothing here refuses them. */
     const picture = {
       type: "file" as const,
       machine: "local",
@@ -1615,7 +1565,6 @@ describe("queued rows (Brian's ruling)", () => {
       ["steer", "wait — use the other branch"],
       ["followUp", "later, also tidy the tests"],
     ])
-    /* The program's own queue says the same, whatever order it lists them in. */
     w.emit(running([], [{ mode: "followUp", message: "later, also tidy the tests" }, { mode: "steer", message: "wait — use the other branch" }]))
     w.flush()
     expect(w.controller.getModel().queued.map((row) => row.mode)).toEqual(["steer", "followUp"])
@@ -1628,17 +1577,13 @@ describe("queued rows (Brian's ruling)", () => {
     await w.controller.prompt("use that same motivation", null)
     w.flush()
     expect(w.controller.getModel().queued).toHaveLength(1)
-    /* The daemon's coarse snapshot lands first: the steer is a message now. */
     w.emit(running([user("use that same motivation")], []))
     w.flush()
     expect(w.controller.getModel().queued).toHaveLength(0)
     expect(userRows(w)).toHaveLength(1)
-    /* Then the program's own item for the same words — not a second turn. */
     w.progress(3, { kind: "item", item: user("use that same motivation") })
     w.flush()
     expect(userRows(w)).toHaveLength(1)
-    /* An item the snapshot does not carry (another client's) still folds —
-       even one repeating words an OLDER confirmed turn already said. */
     w.progress(4, { kind: "item", item: user("from the phone") })
     w.progress(5, { kind: "item", item: user("use that same motivation") })
     w.flush()
@@ -1694,7 +1639,7 @@ test("messages held while the program is busy survive a run starting before its 
   w.flush()
   expect(accepted).toEqual([])
   expect(w.controller.getModel().queued.map(item => item.text)).toEqual(["additional one", "additional two"])
-  programRunning = true // The program resumed its original message; its running status is still in transit.
+  programRunning = true
   w.emit(snapshotAt(2, []))
   w.flush()
   for (let i = 0; i < 12; i++) await Promise.resolve()

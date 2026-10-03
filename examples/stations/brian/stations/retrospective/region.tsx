@@ -7,20 +7,10 @@ import type { Improvement } from "./memory";
 import { dateWordOf, proposalMarkdown, QUESTION_WORD, RUN_DETAIL, RUN_DOT, runWordOf } from "./presentation";
 import { findingOrder, latestRun, type DrawnEdit, type DrawnFinding, type DrawnFriction, type DrawnRun, type RetrospectiveDraw } from "./view";
 
-/* The PAGE: Run in the title's actions — one press spawns one worker, no
-   clock. Then the Runs plate, one line per run (`date · dot · word`), the
-   newest open, the press opening the run's worker beside; under it the
-   run's word with a door to its worker, and for a reported run its
-   Findings plate — one line per finding, `severity · Q<n> · subject · what
-   · since · discussion`, the row opening the finding's DESK — one card per
-   proposed edit with Copy and Discard, and the Kept card listing the facts
-   the worker wrote to shared memory. The finding's desk is desk.tsx. The
-   view decides; this file is kit pieces over it. */
 
 type Stage = RegionProps["stage"];
 
 const CARD = "mt-4 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3";
-/** The chip tracks are fixed — the severity's to `Medium`, the question's to `Q7` — so every row's subject, what and since start on the same line whatever chip the row wears. */
 const FINDING_ROW = "grid h-[40px] cursor-pointer items-center gap-x-[10px] border-b border-line px-3 [grid-template-columns:56px_30px_96px_minmax(0,2fr)_minmax(0,1fr)_auto] hover:bg-hover";
 
 function RunPress({ controls, kind = "quiet" }: { readonly controls: Controls; readonly kind?: "quiet" | "primary" }) {
@@ -32,14 +22,12 @@ function RunPress({ controls, kind = "quiet" }: { readonly controls: Controls; r
 	);
 }
 
-/** The press that opens the run's worker beside — none when its session is gone or the stage has no door to sessions. */
 const doorTo = (run: DrawnRun, stage: Stage): (() => void) | null => {
 	const openSession = stage.openSession;
 	if (run.state === "gone" || openSession === undefined) return null;
 	return () => openSession(run.session, "beside");
 };
 
-/** One line per run: the day, then the state's dot and word — the open one accented. The press selects the run and opens its worker beside; a run whose session is gone only selects. */
 function RunLine({ run, selected, onSelect, stage }: { readonly run: DrawnRun; readonly selected: boolean; readonly onSelect: () => void; readonly stage: Stage }) {
 	const door = doorTo(run, stage);
 	const press = () => {
@@ -64,11 +52,9 @@ function RunLine({ run, selected, onSelect, stage }: { readonly run: DrawnRun; r
 	);
 }
 
-/** ⌘-click on a row opens it as a tab, unless the press was on a control of its own. */
 const isTabPress = (event: ReactMouseEvent<HTMLElement>): boolean =>
 	event.metaKey && !(event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null);
 
-/** One line per finding: the severity's chip, the question, the subject, what went wrong, what happened since, the discussion's word. The whole row is the press to the finding's desk. */
 function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; readonly stage: Stage }) {
 	return (
 		<div
@@ -94,7 +80,6 @@ function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; reado
 	);
 }
 
-/** One proposed edit: the criterion, the line as it stands and the new one, the cases — Copy takes the proposal as the file a person posts, Discard drops it. */
 function EditCard({ edit, run, controls }: { readonly edit: DrawnEdit; readonly run: DrawnRun; readonly controls: Controls }) {
 	const [copied, setCopied] = useState(false);
 	const key = controlKey("discard", edit.id);
@@ -122,7 +107,6 @@ function EditCard({ edit, run, controls }: { readonly edit: DrawnEdit; readonly 
 	);
 }
 
-/** The facts the worker wrote to shared memory, each with its tags. */
 function KeptCard({ run }: { readonly run: DrawnRun }) {
 	return (
 		<section data-kept="" aria-label="Kept in shared memory" className={CARD}>
@@ -141,7 +125,6 @@ function KeptCard({ run }: { readonly run: DrawnRun }) {
 	);
 }
 
-/** The run's word: its state beside the dot, what that means, and the door to its worker — none when the session is gone. */
 function RunWord({ run, stage }: { readonly run: DrawnRun; readonly stage: Stage }) {
 	const door = doorTo(run, stage);
 	return (
@@ -155,7 +138,6 @@ function RunWord({ run, stage }: { readonly run: DrawnRun; readonly stage: Stage
 	);
 }
 
-/** DAY-06: what the station asked this run on — why, and how many friction records. */
 function FrictionCard({ friction }: { readonly friction: DrawnFriction }) {
 	return (
 		<section data-friction={friction.station} aria-label={`Friction asked by ${friction.title}`} className={CARD}>
@@ -165,10 +147,8 @@ function FrictionCard({ friction }: { readonly friction: DrawnFriction }) {
 	);
 }
 
-/** The station a change is to, by the title the run was asked with when it is the run's own station. */
 const changedStationOf = (friction: DrawnFriction, improvement: Improvement): string => (improvement.stationId === friction.station ? friction.title : improvement.stationId);
 
-/** One change the run's worker staged to a station's code: its subject, why, and where the person allows it. Nothing lands from here. */
 function ImprovementCard({ improvement, station }: { readonly improvement: Improvement; readonly station: string }) {
 	return (
 		<section data-improvement={improvement.askId} aria-label={`Proposed improvement to ${station}`} className={CARD}>
@@ -183,7 +163,6 @@ function ImprovementCard({ improvement, station }: { readonly improvement: Impro
 	);
 }
 
-/** What stands where the edit cards would: no edit was proposed, or every one was discarded. */
 const editsWordOf = (proposed: number, discarded: number): string => (proposed === 0 ? "No edit proposed: the criteria held." : `${discarded} discarded.`);
 
 function FrictionDetail({ run, friction, stage }: { readonly run: DrawnRun; readonly friction: DrawnFriction; readonly stage: Stage }) {

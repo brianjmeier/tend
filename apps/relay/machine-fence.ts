@@ -1,4 +1,3 @@
-/** Durable authority for one pre-enrolled machine route in an installation. */
 
 import { HOME_ID_PATTERN } from "../../packages/protocol/src/frames"
 import {
@@ -27,8 +26,6 @@ export type MachineFenceAuthority = {
 }
 
 export type MachineFenceRegistry = MachineFenceAuthority & {
-  /** Authenticated enrollment is the only operation allowed to create a
-   *  tuple. Relay socket authentication never calls this method. */
   enroll(candidate: MachineFence): Promise<MachineFenceAuthentication>
 }
 

@@ -1,32 +1,3 @@
-/**
- * One writer owns the state document (§5).
- *
- * Every verb from every caller — a station closure in-process, an agent or
- * the app over the wire — becomes an update queued here, applied strictly in
- * arrival order. Monotonic revisions and immutable snapshots fall out of the
- * queue: the writer bumps the revision itself (an update cannot fake one),
- * deep-freezes what it applied, and only then lets the next update run.
- *
- * A write's promise resolves on accept, and accept means *committed*: the
- * applied document is on disk in the state directory before the caller hears
- * yes. Persistence syncs a private temporary file, atomically replaces the
- * document, then syncs its directory, keeping the last three accepted
- * documents beside it (`state-document-store.ts`). An unconfirmed
- * replacement fences the writer until it is reopened. A replacement daemon
- * restores the newest decodable document — versioned and migrated by
- * `state-document-version.ts`, anything undecodable set aside and logged —
- * so the board survives retirement, draws included.
- *
- * Updates are synchronous pure functions. Anything that needs to wait — a
- * terminal spawn, an action body — waits *outside* the writer and enters only
- * when it has something to say. That is what keeps "applied in order" a fact
- * about this queue rather than a promise about the whole daemon.
- *
- * The values an update returns become the writer's own: they are frozen in
- * place and kept. Callers hand over copies they will not touch again — the
- * verb layer normalizes payloads at its boundary — and a caller that keeps a
- * reference finds it frozen, which is the misuse surfacing loudly.
- */
 
 import { lstat, mkdir } from "node:fs/promises"
 
@@ -59,24 +30,16 @@ export type ConditionalStateUpdate = (
 ) => StateDocument | undefined
 
 export type StateWriter = {
-  /** The latest committed document. Immutable — hold it as long as you like. */
   current(): StateDocument
-  /** Queue an update; resolves with the applied document once it is on disk. */
   write(
     update: StateUpdate,
-    /** Synchronous host-state handoff after persistence/current update and
-     *  before snapshot subscribers observe the commit. Must not throw. */
     beforePublish?: () => void,
   ): Promise<StateDocument>
-  /** Queue a conditional update. Returning undefined decides, against the
-   *  serialized current document, that no commit or revision is needed. */
   writeIfChanged(
     update: ConditionalStateUpdate,
     beforePublish?: () => void,
   ): Promise<StateDocument>
-  /** Hear every committed document, in order. Returns the unsubscribe. */
   subscribe(listener: (document: StateDocument) => void): () => void
-  /** Finish the queued work and stop accepting writes. */
   close(): Promise<void>
 }
 
@@ -90,11 +53,6 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
-/** Stamp only changes the board can observe. Callers may replace private
- *  launch, token, or terminal custody without perturbing station recency.
- *  What the board observes of a station is its snapshot projection, request
- *  counts included (SDK-08): a request arriving at, or answered by, a local
- *  station moves it in "Recently updated" as it does a remote one. */
 const stampUpdatedStations = (
   previous: StateDocument,
   next: StateDocument,
@@ -125,10 +83,6 @@ const stampUpdatedStations = (
   })
 }
 
-/** The private state directory, created if absent and refused if it is
- *  anything but the daemon's own 0700 directory. Bootstrap calls this
- *  before it claims the daemon lock that lives inside it; the writer calls
- *  it again at open, which is idempotent. Neither touches a document. */
 export const prepareStateDirectory = async (path: string): Promise<void> => {
   await mkdir(path, { recursive: true, mode: 0o700 })
   const standing = await lstat(path)
@@ -145,20 +99,10 @@ export const prepareStateDirectory = async (path: string): Promise<void> => {
 export const openStateWriter = async (options: {
   scope: DaemonScope
   stateDirectory: string
-  /** Test seam for a fatal in-process publication handoff defect. Production
-   *  rethrows it on the next microtask after publishing the accepted state. */
   onPublicationFailure?: (error: unknown) => void
-  /** The build recorded in every file this writer commits; the one this
-   *  process runs unless a test says otherwise. */
   buildId?: string
-  /** The clock a migration stamps first sightings with and a quarantined
-   *  file is named by. */
   now?: () => number
-  /** Where refusals, quarantines and migrations are spoken; the daemon's
-   *  own sink unless a test listens. */
   log?: StateDocumentLog
-  /** Where a failure with no caller left to reject into (a broken
-   *  subscriber) is spoken; the daemon log unless the owner hands in its own. */
   report?: Report
 }): Promise<StateWriter> => {
   const report = reporterOf(options.report)
@@ -204,8 +148,6 @@ export const openStateWriter = async (options: {
         })
       }
     } catch (reportingFailure) {
-      /* Even a broken injected fatal sink cannot turn an accepted document
-         back into a rejected write. Keep the sink failure fatal, but late. */
       queueMicrotask(() => {
         throw reportingFailure
       })
@@ -238,9 +180,6 @@ export const openStateWriter = async (options: {
         try {
           listener(next)
         } catch (error) {
-          /* The write is committed; one broken subscriber must neither
-             reject an accepted verb nor starve the listeners after it.
-             Loud, not silent — this names a bug in whoever subscribed. */
           report("[tend] a state subscriber failed:", error)
         }
       }
@@ -250,18 +189,12 @@ export const openStateWriter = async (options: {
     })
   }
 
-  /* Whatever opening changed — a migration, a boot from a kept generation,
-     a quarantine that left nothing — is committed now, under this build's
-     version, so the next boot reads the current file as itself and a first
-     sighting is stamped exactly once. Nobody subscribes yet. */
   if (opened.migrations.length > 0 || opened.generation > 0 || opened.quarantined.length > 0) {
     await queueUpdate((current) => current)
   }
 
   return {
     current: durable.current,
-    /* One queue behind both faces: the StateWriter type is what keeps
-       `write`'s callback total — only `writeIfChanged` may answer undefined. */
     write: queueUpdate,
     writeIfChanged: queueUpdate,
     subscribe: (listener) => {

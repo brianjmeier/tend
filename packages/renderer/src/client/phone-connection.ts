@@ -12,8 +12,6 @@ const browserTimers: IntervalTimers = {
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
 }
 
-/** Reopens a phone's stream as soon as a suspended page returns and keeps
- * the daemon's device liveness separate from the board's viewer presence. */
 export const installPhoneConnection = (options: {
   readonly client: TendClientPort
   readonly heartbeat: () => Promise<void>

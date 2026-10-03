@@ -46,11 +46,6 @@ import {
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
-/**
- * Boards, from the outside: what a patch does to the document, who may
- * draw on whose board, and where each bound refuses. No canvas here — the
- * geometry is data, and this is the data's contract.
- */
 
 const session = (
   id: string,
@@ -113,8 +108,6 @@ const world = async (): Promise<{
   return { writer, boards: createSessionBoards({ writer, now: ticking() }), boardsOf, directory }
 }
 
-/** A clock one second further on at every reading, so each close is later
- *  than the one before. */
 const ticking = (): (() => Date) => {
   let at = Date.parse("2026-10-01T09:00:00.000Z")
   return () => {
@@ -274,8 +267,6 @@ describe("board.patch", () => {
         selectedBy: "user",
       },
     })
-    /* Removing a shape drops it from the selection; an empty selection is
-       absent, never []. Clear keeps the name. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "remove", id: "a" }] },
       user,
@@ -286,7 +277,6 @@ describe("board.patch", () => {
     await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "clear" }] }, user)
     expect(boardsOf("sess-plan")).toEqual({ plan: { name: "the plan", revision: 3, shapes: [] } })
 
-    /* The wire carries the boards whole, as a copy. */
     const projected = projectSnapshot(writer.current()).stations[0]!.sessions[0]!
     expect(projected.conversation?.boards).toEqual(boardsOf("sess-plan"))
     expect(projected.conversation?.boards).not.toBe(boardsOf("sess-plan"))
@@ -295,8 +285,6 @@ describe("board.patch", () => {
 
   test("a patch naming a board the conversation does not hold refuses whole, listing its boards by id and name", async () => {
     const { writer, boards, boardsOf } = await world()
-    /* The person's board: minted id, drawn name — what the WB-10 agent saw
-       as "Board 1" and passed back as if it were the id. */
     await boards.patch(
       { session: "sess-plan", board: "b-pgx7v8", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] },
       user,
@@ -313,11 +301,9 @@ describe("board.patch", () => {
       'This conversation holds no board "Board 1". Its boards: b-pgx7v8 ("Board 1"), scratch. Pass one of those ids as "board", or send "create": true to start a new board.',
     )
     expect(boardsOf("sess-plan")).toEqual(before)
-    /* Reading by the name refuses the same way, so the next call can use the id. */
     await expect(boards.read({ board: "Board 1" }, own)).rejects.toThrow(
       'The session "sess-plan" holds no board "Board 1". Its boards: b-pgx7v8 ("Board 1"), scratch. Pass one of those ids as "board".',
     )
-    /* A conversation with no board yet says so, and how to start one. */
     await expect(
       boards.patch({ board: "plan", ops: [{ op: "add", shape: rect("a") }] }, worker),
     ).rejects.toThrow('This conversation holds no board "plan" and no boards yet; send "create": true to start one.')
@@ -361,8 +347,6 @@ describe("board.patch", () => {
       /shape is missing "y"/,
     )
     await expect(attempt([{ op: "paint", id: "a" }])).rejects.toThrow(/op must be one of/)
-    /* The catalogue's schema refuses keys it does not carry; a carried key
-       on the wrong op is this module's refusal. */
     await expect(attempt([{ op: "remove", id: "a", extra: 1 }])).rejects.toThrow(/does not know the key "extra"/)
     await expect(attempt([{ op: "remove", id: "a", name: "x" }])).rejects.toThrow(/\(remove\) does not take "name"/)
     await expect(attempt([{ op: "select" }])).rejects.toThrow(/needs "ids"/)
@@ -396,7 +380,6 @@ describe("board.patch", () => {
       { board: "plan", create: true, ops: [{ op: "add", shape: rect("w") }] },
       own,
     )
-    /* Another session's credential, not yet linked: refused. */
     await expect(
       boards.patch(
         { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect("child") }] },
@@ -413,7 +396,6 @@ describe("board.patch", () => {
       { session: "sess-plan", board: "plan", ops: [{ op: "link", id: "w", session: "sess-worker" }] },
       own,
     )
-    /* Linked now — the worker draws its child where it was drawn. */
     await boards.patch(
       {
         session: "sess-plan",
@@ -429,7 +411,6 @@ describe("board.patch", () => {
     expect(held?.revision).toBe(3)
     expect(held?.shapes.map((shape) => shape.id)).toEqual(["w", "child", "wc"])
     expect(held?.shapes[0]?.link).toEqual({ session: "sess-worker" })
-    /* The link is on a different board of the same session: no reach. */
     await expect(
       boards.patch({ session: "sess-plan", board: "other", ops: [{ op: "add", shape: rect("x") }] }, worker),
     ).rejects.toThrow(/neither for "other"/)
@@ -444,9 +425,6 @@ describe("board.patch", () => {
     await writer.close()
   })
 
-  /* Ledger 171 (#12), the daemon's half: 'only boxes link' was the island's
-     rule alone, so any hand that skipped the island could stand a session on
-     an arrow, a line, a path or a text. The daemon says no. */
   test("only a box stands for a session: add, link and replace refuse any other kind", async () => {
     const { writer, boards, boardsOf } = await world()
     const attempt = (ops: unknown[], caller = user) =>
@@ -484,8 +462,6 @@ describe("board.patch", () => {
     await expect(attempt([{ op: "link", id: "p", session: "sess-worker" }])).rejects.toThrow(
       /"p" is a path\./,
     )
-    /* A replace carries the link through unchanged — including through a
-       change of kind, which is where the invariant used to slip. */
     await attempt([{ op: "link", id: "a", session: "sess-worker" }])
     await expect(
       attempt([
@@ -496,7 +472,6 @@ describe("board.patch", () => {
       ]),
     ).rejects.toThrow(/"a" is a text\./)
     expect(boardsOf("sess-plan")?.plan?.shapes[0]?.kind).toBe("rect")
-    /* An ellipse and a diamond are boxes too. */
     await attempt([
       { op: "add", shape: { id: "e", kind: "ellipse", x: 400, y: 0, w: 90, h: 40, link: { session: "sess-worker" } } },
       { op: "add", shape: { id: "d", kind: "diamond", x: 500, y: 0, w: 90, h: 40 } },
@@ -785,7 +760,6 @@ describe("board.patch", () => {
     )
     expect(boardsOf("sess-plan")?.plan?.shapes.map((shape) => shape.id)).toEqual(["a", "w", "c"])
     expect(boardsOf("sess-plan")?.plan?.shapes[0]).toEqual({ id: "a", kind: "ellipse", x: 5, y: 5, w: 50, h: 50 })
-    /* The link rides through unchanged, or the replace is refused. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "replace", shape: { ...rect("w", 210), link: { session: "sess-worker" } } }] },
       user,
@@ -799,7 +773,6 @@ describe("board.patch", () => {
     await expect(
       boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "replace", shape: rect("zz") }] }, user),
     ).rejects.toThrow(/holds no shape "zz"/)
-    /* Remove the middle, add it back at its index — or at an index past the end, clamped. */
     await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "remove", id: "w" }] }, user)
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect("w", 210), at: 1 }] },
@@ -853,12 +826,9 @@ describe("board.patch", () => {
       /already stands for "sess-worker"; unlink it first/,
     )
     expect(() => validateSpawnLink(document, { ...link, session: "sess-shell" }, user)).toThrow(/is a terminal/)
-    /* Ledger 171 (#12): a spawn stands its session on a box, never on the
-       arrow that points at one. */
     expect(() => validateSpawnLink(document, { ...link, shape: "note" }, user)).toThrow(
       /only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "note" is a text\./,
     )
-    /* A session not linked on the board has no reach; the linked one does. */
     expect(() => validateSpawnLink(document, link, { kind: "agent", sessionId: "sess-nobody" })).toThrow(/neither/)
     expect(validateSpawnLink(document, link, worker)).toBe("sess-plan")
 
@@ -867,10 +837,7 @@ describe("board.patch", () => {
     if (board?.kind !== "conversation") throw new Error("unreachable")
     expect(board.boards?.plan?.revision).toBe(2)
     expect(board.boards?.plan?.shapes[0]?.link).toEqual({ session: "sess-new" })
-    /* The link is judged again against the document it lands in. */
     expect(() => linkShapeInDocument(linked, link, user, "sess-other")).toThrow(/already stands for "sess-new"/)
-    /* A session that never stood takes its link back, including from a board
-       closed before the session left; untouched boards stay untouched. */
     const standing = linked.stations[0]!.sessions[0]!.run
     if (standing?.kind !== "conversation") throw new Error("unreachable")
     const withArchived: StateDocument = {
@@ -938,7 +905,6 @@ describe("the hand behind a selection", () => {
     expect(boardsOf("sess-plan")?.plan).toMatchObject({ selection: ["a"], selectedBy: "user" })
     await boards.patch({ board: "plan", ops: [{ op: "select", ids: ["b"] }] }, own)
     expect(boardsOf("sess-plan")?.plan).toMatchObject({ selection: ["b"], selectedBy: { session: "sess-plan" } })
-    /* Station code holds the socket, not a conversation: it selects as the user. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "select", ids: ["a", "b"] }] },
       { kind: "station", stationId: "planner" },
@@ -1022,7 +988,6 @@ describe("the hand behind a selection", () => {
       },
       user,
     )
-    /* Stored and read back exactly, the arrow routed like any. */
     expect(shapes()?.[2]).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b", fromHead: "diamond", toHead: "triangle", dash: true, route: "auto" })
     expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, toHead: "filled-diamond" })
     const read = await boards.read({ session: "sess-plan", board: "plan" }, user)
@@ -1030,20 +995,16 @@ describe("the hand behind a selection", () => {
     if (answered === undefined || !("shapes" in answered)) throw new Error("a full board read, not an image or an unchanged stub")
     expect(answered.shapes[2]).toMatchObject({ fromHead: "diamond", toHead: "triangle", dash: true })
     expect(answered.shapes[3]).toMatchObject({ toHead: "filled-diamond" })
-    /* A set changes the ends alone; back to the default, the field is gone. */
     await patch([{ op: "set", id: "ab", fields: { fromHead: "arrow", toHead: "none" } }])
     expect(shapes()?.[2]).toMatchObject({ fromHead: "arrow", toHead: "none", dash: true })
     await patch([{ op: "set", id: "ab", fields: { fromHead: "none", toHead: "arrow", dash: false } }])
     expect(shapes()?.[2]).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b", route: "auto" })
     await patch([{ op: "set", id: "l", fields: { toHead: "none", dash: true } }])
     expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, dash: true })
-    /* A replace carries them whole. */
     await patch([{ op: "replace", shape: { id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, fromHead: "triangle" } }])
     expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, fromHead: "triangle" })
-    /* The image draws the heads the canvas draws. */
     const image = boardToSvg(boardsOf("sess-plan")!.plan)
     expect(image.svg).toMatch(/<polygon data-arrowtail="l" data-head="triangle"/)
-    /* Refused by name: an unknown head, a dash that is not true, the fields on a box. */
     await expect(patch([{ op: "set", id: "ab", fields: { toHead: "circle" } }])).rejects.toThrow(/toHead must be one of none, arrow, triangle, diamond, filled-diamond/)
     await expect(patch([{ op: "set", id: "ab", fields: { dash: "6 4" } }])).rejects.toThrow(/dash must be true, or absent for a solid stroke/)
     await expect(patch([{ op: "add", shape: { id: "x", kind: "line", from: "a", to: "b", dash: false } }])).rejects.toThrow(/dash must be true/)
@@ -1109,10 +1070,8 @@ describe("board.read", () => {
       boards: { plan, notes: { revision: 1, shapes: [] } },
       owner,
     })
-    /* The agent's own conversation is implied; the answer names it anyway. */
     expect(await boards.read({}, own)).toEqual({ boards: { plan, notes: { revision: 1, shapes: [] } }, owner })
     expect(await boards.read({ board: "plan" }, own)).toEqual({ boards: { plan }, owner })
-    /* `since` is whole-or-nothing per board: at or below, the revision alone. */
     expect(await boards.read({ since: 1 }, own)).toEqual({
       boards: { plan: { revision: 1, unchanged: true }, notes: { revision: 1, unchanged: true } },
       owner,
@@ -1131,7 +1090,6 @@ describe("board.read", () => {
       },
       owner,
     })
-    /* The answer is a copy, never the document's own value. */
     const answer = await boards.read({ board: "plan" }, own)
     const held = writer.current().stations[0]!.sessions[0]!.run
     expect("boards" in answer ? answer.boards.plan : undefined).not.toBe(
@@ -1146,7 +1104,6 @@ describe("board.read", () => {
     await boards.patch({ session: "sess-plan", board: "private", create: true, ops: [{ op: "add", shape: rect("z") }] }, user)
     const idsOf = (answer: Awaited<ReturnType<SessionBoards["read"]>>) =>
       "boards" in answer ? Object.keys(answer.boards) : []
-    /* Not linked anywhere: the page is empty, a named board refuses. */
     expect(idsOf(await boards.read({ session: "sess-plan" }, worker))).toEqual([])
     await expect(boards.read({ session: "sess-plan", board: "plan" }, worker)).rejects.toThrow(/neither for "plan"/)
     await boards.patch({ board: "plan", ops: [{ op: "link", id: "a", session: "sess-worker" }] }, own)
@@ -1156,7 +1113,6 @@ describe("board.read", () => {
       "plan",
       "private",
     ])
-    /* The user and station code name the session; a terminal or unknown one refuses. */
     await expect(boards.read({}, user)).rejects.toThrow(/needs the session/)
     await expect(boards.read({ session: "sess-shell" }, user)).rejects.toThrow(/is a terminal/)
     await expect(boards.read({ session: "sess-plan", board: "nope" }, user)).rejects.toThrow(/holds no board "nope"/)
@@ -1193,10 +1149,6 @@ describe("board.read", () => {
   })
 })
 
-/* WB-04: a file range pinned as evidence. To the patch it is one more
-   shape — placed, connected, moved, selected, removed, put back — and its
-   bytes never ride on the board: the card names them by reference, the
-   daemon stores the name and reads none of the provenance. */
 describe("file cards", () => {
   const card = (id: string, x = 0) => ({
     id,
@@ -1211,7 +1163,6 @@ describe("file cards", () => {
 
   test("a card is placed, connected, moved, selected, removed and put back like any shape", async () => {
     const { writer, boards, boardsOf } = await world()
-    /* The first stroke starts the board, as the canvas's first stroke on a wanted board does. */
     const patch = (ops: unknown[]) =>
       boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
     const held = () => boardsOf("sess-plan")?.plan
@@ -1221,21 +1172,14 @@ describe("file cards", () => {
       { op: "add", shape: { id: "a-ev", kind: "arrow", from: "a", to: "ev" } },
       { op: "select", ids: ["ev"] },
     ])
-    /* Stored exactly: no fit grows it, no route touches it. The arrow
-       between a box and the card is the daemon's to route, like any. */
     expect(held()?.shapes[1]).toEqual(card("ev", 400))
     expect(held()?.shapes[2]).toEqual({ id: "a-ev", kind: "arrow", from: "a", to: "ev", route: "auto" })
     expect(held()?.selection).toEqual(["ev"])
     expect(held()?.selectedBy).toEqual("user")
-    /* A move is a set of its corner; the provenance and the card's own
-       revision ride through untouched. */
     await patch([{ op: "set", id: "ev", fields: { x: 600, y: 80, color: "amber" } }])
     expect(held()?.shapes[1]).toEqual({ ...card("ev", 600), y: 80, color: "amber" })
-    /* Undo, as the hand's history spells it: the prior shape back whole. */
     await patch([{ op: "replace", shape: card("ev", 400) }])
     expect(held()?.shapes[1]).toEqual(card("ev", 400))
-    /* A refresh is a replace carrying the lines and the revision they now
-       read at; its undo puts the earlier pair back. */
     const refreshed = {
       ...card("ev", 400),
       range: { from: 14, to: 42 },
@@ -1245,8 +1189,6 @@ describe("file cards", () => {
     expect(held()?.shapes[1]).toEqual(refreshed)
     await patch([{ op: "replace", shape: card("ev", 400) }])
     expect(held()?.shapes[1]).toEqual(card("ev", 400))
-    /* Removed: gone from the drawing and the selection; put back at its
-       index, as an undo does, the stack order returns. */
     await patch([{ op: "remove", id: "ev" }])
     expect(held()?.shapes.map((shape) => shape.id)).toEqual(["a", "a-ev"])
     expect("selection" in (held() ?? {})).toBe(false)
@@ -1256,22 +1198,13 @@ describe("file cards", () => {
     await writer.close()
   })
 
-  /* DK-12: a card may name a file that is not reachable from here, and that
-     is allowed — pointing at a file on another branch or another box is a
-     reasonable thing for a conversation to hold. What must not happen is
-     that nobody is told. The patch applies either way; it just answers. */
   test("the patch answers which file cards name this conversation's machine", async () => {
     const { writer, boards, boardsOf } = await world()
-    /* The first stroke starts the board, as the canvas's first stroke on a wanted board does. */
     const patch = (ops: unknown[]) =>
       boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
 
-    /* `sess-plan` is on "local"; this card names "devbox". The person
-       cannot open it from here whatever is on disk over there, because a
-       station may only read its own machine. */
     const away = await patch([{ op: "add", shape: card("ev") }])
     expect(away).toEqual({ cards: [{ id: "ev", machine: "devbox", onThisMachine: false }] })
-    /* And it still landed: this reports, it does not refuse. */
     expect(boardsOf("sess-plan")?.plan?.shapes.map((shape) => shape.id)).toEqual(["ev"])
 
     const here = await patch([
@@ -1279,14 +1212,11 @@ describe("file cards", () => {
     ])
     expect(here).toEqual({ cards: [{ id: "home", machine: "local", onThisMachine: true }] })
 
-    /* A replace is the other way a card's machine arrives whole. */
     const moved = await patch([
       { op: "replace", shape: { ...card("home", 400), source: { machine: "elsewhere", root: "tend", path: "a.ts" } } },
     ])
     expect(moved).toEqual({ cards: [{ id: "home", machine: "elsewhere", onThisMachine: false }] })
 
-    /* Nothing to say about a patch that drew no cards. `set` is not read:
-       it merges plain fields and cannot carry a source. */
     expect(await patch([{ op: "add", shape: rect("a") }])).toEqual({})
     expect(await patch([{ op: "set", id: "a", fields: { x: 10 } }])).toEqual({})
     await writer.close()
@@ -1302,8 +1232,6 @@ describe("file cards", () => {
     await expect(
       attempt([{ op: "add", shape: { ...card("ev"), source: { machine: "devbox", root: "tend" } } }]),
     ).rejects.toThrow(/shape\.source is missing "path"\./)
-    /* A card carries no bytes at all: the field that once named them is
-       refused, not ignored (DK-04). */
     await expect(attempt([{ op: "add", shape: { ...card("ev"), retained: "blob:sha256-9f86" } }])).rejects.toThrow(
       /shape carries an unknown key "retained"\./,
     )
@@ -1318,8 +1246,6 @@ describe("file cards", () => {
     await expect(attempt([{ op: "set", id: "ev", fields: { excerpt: "const x = 1" } }])).rejects.toThrow(
       /unknown key "excerpt"/,
     )
-    /* The revision is the file's own hash, and it needs the lines it
-       speaks for: a card naming a whole file has nothing for it to say. */
     await expect(attempt([{ op: "set", id: "ev", fields: { retained: "blob:sha256-9f86" } }])).rejects.toThrow(
       /unknown key "retained"/,
     )
@@ -1366,9 +1292,6 @@ describe("file cards", () => {
     const answer = await boards.read({ board: "plan" }, own)
     const page = "boards" in answer ? answer.boards.plan : undefined
     expect(page !== undefined && "shapes" in page ? page.shapes[1] : undefined).toEqual(card("ev", 400))
-    /* The card on the wire is where it points and nothing more: no key of
-       it is a byte of the file — on the read, and on the snapshot every
-       viewer streams. */
     const wire = JSON.stringify(page !== undefined && "shapes" in page ? page.shapes[1] : undefined)
     expect(wire).toContain("state-writer.ts")
     for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(wire).not.toContain(`"${key}"`)
@@ -1376,16 +1299,12 @@ describe("file cards", () => {
     const snapshot = JSON.stringify(projected?.shapes[1])
     expect(snapshot).toContain("state-writer.ts")
     for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(snapshot).not.toContain(`"${key}"`)
-    /* The image the daemon serves is a PNG rendered from the drawing; the
-       drawing of the page it read names the provenance and never the
-       reference (the boards package proves the SVG's text itself). */
     const image = await boards.read({ board: "plan", as: "image" }, own)
     expect("data" in image && image.mimeType === "image/png").toBe(true)
     const drawn = boardToSvg(page as Parameters<typeof boardToSvg>[0]).svg
     expect(drawn).toContain(">state-writer.ts  lines 12–40</text>")
     expect(drawn).toContain(">devbox · tend/apps/daemon/src/state</text>")
     expect(drawn).not.toContain("blob:sha256")
-    /* The document on disk decodes with the card in it. */
     await writer.close()
     writer = await open()
     boards = createSessionBoards({ writer, now: () => new Date() })
@@ -1401,10 +1320,6 @@ describe("file cards", () => {
   })
 })
 
-/* BD-53: a Mermaid diagram is one shape whose source the board keeps as
-   bounded text, byte for byte, and never reads. Every fixture of the type
-   table goes in through add, set and replace and comes back from
-   board.read exactly as sent — through the document on disk as well. */
 describe("Mermaid diagrams", () => {
   type TypeRow = { id: string; fixture: string }
   const fixtures = join(import.meta.dir, "../../../../packages/boards/src/board-mermaid-fixtures")
@@ -1420,7 +1335,6 @@ describe("Mermaid diagrams", () => {
         : session),
     })),
   }))
-  /* The variants a source may arrive in, none of them trimmed or normalised. */
   const crlf = (source: string) => source.replace(/\r?\n/g, "\r\n")
   const decorated = (source: string) =>
     `---\r\ntitle: kept\t\r\n---\r\n%%{init: {"theme": "dark"}}%%\n%% a comment  \n\t${source.replace(/\n/g, "  \n")}\t \n\n`
@@ -1450,7 +1364,6 @@ describe("Mermaid diagrams", () => {
     await boards.patch({ board: "plan", ops: sources.map(({ id, source }) => ({ op: "set", id, fields: { source: crlf(source) } })) }, own)
     const afterSet = await shapesOf(boards)
     expect(sourcesOf(afterSet)).toEqual(sources.map(({ id, source }) => [id, crlf(source)]))
-    /* A source set moves nothing else. */
     expect(afterSet.map((shape) => (shape.kind === "mermaid" ? [shape.x, shape.y, shape.w, shape.h] : []))).toEqual(
       sources.map((_, index) => [index * 700, 0, 640, 400]),
     )
@@ -1548,8 +1461,6 @@ describe("Mermaid diagrams", () => {
   })
 })
 
-/* A station's own boards: the second owner. prs keys one per PR, so the
-   drawing outlives every lane that drew on it; the scope follows hosting. */
 describe("station boards", () => {
   const twoStations = async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-station-boards-"))
@@ -1599,7 +1510,6 @@ describe("station boards", () => {
     await expect(
       boards.patch({ ...pr, ops: [{ op: "add", shape: rect("x") }] }, workersCode),
     ).rejects.toThrow(/"workers" does not hold "prs\/pr:3075"/)
-    /* Linked on the board, a foreign session may draw where it was drawn. */
     await boards.patch({ ...pr, ops: [{ op: "link", id: "importer", session: "sess-worker-1" }] }, user)
     await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("backfill", 600) }] }, foreign)
     expect(held()?.["pr:3075"]?.shapes.map((shape) => shape.id)).toEqual([
@@ -1608,7 +1518,6 @@ describe("station boards", () => {
       "importer",
       "backfill",
     ])
-    /* The station's boards never touch a conversation's. */
     for (const station of writer.current().stations) {
       for (const session of station.sessions) {
         expect(session.run?.kind === "conversation" ? session.run.boards : undefined).toBeUndefined()
@@ -1666,7 +1575,6 @@ describe("station boards", () => {
       /keep no history; there is nothing to restore/,
     )
     await expect(boards.archived({ station: "prs" }, user)).rejects.toThrow(/keep no history/)
-    /* The id is free again: a new board, from revision one. */
     await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("b") }] }, review)
     expect(held()?.["pr:3075"]?.revision).toBe(1)
     await writer.close()
@@ -1707,10 +1615,6 @@ describe("station boards", () => {
   })
 })
 
-/* The patch-time law: a box grows to hold its words, an arrow between two
-   shapes is handed to the daemon, and the whole board is re-routed whenever
-   anything on it moves — once, in the daemon, so the canvas, the image and
-   the agent's read-back never disagree. */
 describe("fit and routing at patch time", () => {
   const box = (id: string, x: number, y: number, text?: string) => ({
     id,
@@ -1724,8 +1628,6 @@ describe("fit and routing at patch time", () => {
   const prose =
     "the daemon fits the box to the words the author wrote so a long label is never a refusal"
 
-  /* The read answers geometry or an image; these tests ask for one at a
-     time and say which. */
   const readBoard = async (boards: SessionBoards, board = "plan") => {
     const answer = await boards.read({ session: "sess-plan", board }, user)
     if (!("boards" in answer)) throw new Error("expected the geometry answer")
@@ -1754,7 +1656,6 @@ describe("fit and routing at patch time", () => {
     const grown = (await shapesOf(boards))[0]!
     expect(grown.kind === "rect" && grown.h).toBeGreaterThan(86)
 
-    /* A box nobody touched keeps the size it was given. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: box("small", 400, 0, "go") }] },
       user,
@@ -1788,13 +1689,10 @@ describe("fit and routing at patch time", () => {
     const routed = await drawn()
     expect(routed.route).toBe("auto")
     expect(routed.points?.length).toBeGreaterThan(0)
-    /* No waypoint sits inside c, margin included. */
     for (const point of routed.points ?? []) {
       expect(point.x > 224 && point.x < 416 && point.y > -36 && point.y < 96).toBe(false)
     }
 
-    /* The user nudges c down: the arrow finds its new way in that patch,
-       at that revision — no second patch, no stale drawing. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "set", id: "c", fields: { y: 10 } }] },
       user,
@@ -1805,7 +1703,6 @@ describe("fit and routing at patch time", () => {
     expect(nudged.points?.length).toBeGreaterThan(0)
     expect((await readBoard(boards)).revision).toBe(2)
 
-    /* Dragged out of the way entirely, the arrow goes straight again. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "set", id: "c", fields: { y: 400 } }] },
       user,

@@ -51,7 +51,6 @@ const ALLOW_REASON = "The Goal keeps behaviour; the old decoder is the cheap, re
 const verdict = (decided: "allow" | "refuse", reason: string) => (review: string) => JSON.stringify({ review, verdict: decided, reason })
 const ALLOW = verdict("allow", ALLOW_REASON)
 
-/** Day with one worker resting on a question while AFK, a double handed its claim, and a daemon whose sessions, grants and journal the test reads. `checker` is what a checker answers to each review; null never rests. */
 const dayWithADouble = async (options: { checker?: ((review: string) => string) | null; budgetMs?: number; isNight?: boolean } = {}) => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
   const openedAt = utc("2026-09-21T12:00:00Z")
@@ -122,7 +121,6 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   } as unknown as Tend<DayDraw>
   const double: SessionSummary = { id: "double-one", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] }
   const assistant: SessionSummary = { id: "assistant-one", machine: "m", displayName: "Day assistant", alive: true, refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] }
-  /** The sessions Day holds now: the double, the assistant, and every checker spawned and not gone. */
   const sessionsNow = (): SessionSummary[] => [double, assistant, ...spawned.filter((each) => isChecker(each.refs) && !gone.has(each.id))
     .map((each): SessionSummary => ({ id: each.id, machine: "m", displayName: each.displayName, alive: true, refs: each.refs }))]
   const props = () => ({ machine: "m", id: "day", title: "Day", sessions: sessionsNow(), requests: [], asked: [], fallback: null })
@@ -144,7 +142,6 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
     return result
   }
 
-  /** What the daemon journals once a reviewed call is admitted (or refused), as its verdict said. */
   const journal = (call: { id: string; operation: string; input: unknown; outcome: GrantCallSummary["outcome"]; reason?: string }) => {
     calls.push({ id: call.id, grantId: "grant-1", epoch: claim.epoch, sessionId: "double-one", operation: call.operation, resource: "worker-one",
       at: new Date(clock.at).toISOString(), outcome: call.outcome, inputHash: digestOf(call.input),
@@ -152,7 +149,6 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   }
   const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const checkerSends = () => sends.filter((each) => each.id.startsWith("checker-"))
-  /** The double records its own account, as it would through its grant. */
   const record = (input: Record<string, unknown>) => station.actions!.recordDoubleDecision!.run(tend, input as never, { ...props(), caller: { kind: "agent", sessionId: "double-one" } } as never)
   return { root, station, tend, claim, minted, revoked, spawned, sends, checkerSends, toWorker, calls, tick, review, journal, clock, transcripts, statuses, gone, record, sleeps }
 }
@@ -344,7 +340,6 @@ describe("Night is configuration: only Day's timing differs, never the double's 
   })
 })
 
-/** The default goes out from Day's own scheduled work; yield until it has, a bounded number of turns. */
 const waitUntil = async (isDone: () => boolean): Promise<void> => {
   for (let turns = 0; turns < 1_000 && !isDone(); turns += 1) await new Promise((resolve) => setImmediate(resolve))
   expect(isDone()).toBe(true)

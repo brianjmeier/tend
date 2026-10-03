@@ -14,7 +14,6 @@ export type PantrySettings = SettingsOf<typeof PANTRY_SETTINGS>;
 
 export const pantrySettingsOf = (values: unknown): PantrySettings => settingsOf(PANTRY_SETTINGS, values, "pantry");
 
-/** The pool's bounds: the cap from the settings, the clocks Pantry keeps. */
 export const poolSettingsOf = (settings: PantrySettings): PoolSettings => {
 	const cap = Number(settings.maxInstances);
 	if (!Number.isSafeInteger(cap) || cap < 1 || cap > 99) throw new Error(`Pantry's most databases running at once is a whole number from 1 to 99 — got ${JSON.stringify(settings.maxInstances)}.`);

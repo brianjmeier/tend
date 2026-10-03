@@ -1,14 +1,3 @@
-/**
- * The sheet beside the chat in the same pane (h4; gen_board.py board /
- * board_wide / board_detached_main): the sheet takes its share, an 8px
- * divider stands between, the chat takes the rest. A container rule on
- * the pane: under 900px of width the divider goes horizontal, sheet above,
- * chat below. Dragging to the end hides chat; double-click = sheet 60 /
- * chat 40. While the sheet is
- * out in a window of its own the pane is the chat and a 40px dock at its
- * right edge stands for the sheet. The shares are `divider.ts`; the
- * remembered share is the caller's.
- */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
@@ -34,22 +23,13 @@ export function SheetSplit({
   drawer,
   chatPx,
 }: {
-  /** The sheet, or null while it is closed or out in a window. */
   readonly sheet: ReactNode | null
   readonly chat: ReactNode
-  /** The phone (page 3 M5): the sheet fills the pane and the chat is a
-   *  bottom DRAWER — folded, the handle line and the composer; pulled up,
-   *  the transcript takes 70% of the pane. */
   readonly drawer?: { readonly open: boolean }
-  /** The sheet's share of the pane along the divider's axis. */
   readonly share?: number
   readonly onShare?: (share: number) => void
-  /** The sheet is out in a window of its own: the dock stands for it. */
   readonly dock?: { readonly name: string; readonly tooltip: string; readonly onBringBack?: () => void }
-  /** The harness pins the pane's width (no layout in a test DOM). */
   readonly fixedWidth?: number
-  /** A fixed chat length while no share is remembered: the tablet's 340px
-   *  column beside the sheet (T1), its 300px under it (T3). */
   readonly chatPx?: { readonly row: number; readonly column: number }
   readonly className?: string
 }) {
@@ -186,7 +166,7 @@ export function SheetSplit({
               dragging.current = null
             }}
           >
-            {/* The drawn grip: 2 × 28 line_strong, centred. */}
+            { }
             <span
               aria-hidden="true"
               className={cx(
@@ -197,9 +177,9 @@ export function SheetSplit({
           </div>
         </>
       )}
-      {/* The chat owns its half of the split. Its transcript has local
-          scrollers (tables, code) but no child may paint back beneath the
-          sheet when a long streamed or user-authored line arrives. */}
+      {
+
+}
       <div ref={chatSide} style={collapsed ? { display: "none" } : undefined} data-chat-side="" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
         {chat}
       </div>

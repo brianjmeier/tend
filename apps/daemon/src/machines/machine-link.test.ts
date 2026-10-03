@@ -1,8 +1,4 @@
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-/**
- * A pre-enrolled devbox reaches its own relay route without borrowing the
- * Mac's legacy home identity or opening an inbound listener.
- */
 import { afterEach, expect, test } from "bun:test"
 
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
@@ -152,8 +148,6 @@ test("a machine redials when an open relay socket stops acknowledging liveness",
   clock.fire()
   expect(JSON.parse(String(relays[0]!.sent.at(-1)))).toMatchObject({ t: "ping" })
 
-  /* One late pong is a missed heartbeat, not a dead line: the link says
-     so, probes again at once, and hangs up only at the fourth miss. */
   for (let missed = 1; missed < 4; missed += 1) {
     clock.fire()
     expect(link.status().state).toBe("connected")
@@ -189,7 +183,6 @@ test("a relay that never greets is refused under the hello deadline and redialle
   clock.fire()
   expect(link.status().state).toBe("failed")
   expect(link.status().detail).toBe("the relay did not greet in time")
-  /* The relay hears the liveness code, not a generation retiring. */
   expect(relays[0]!.closedWith).toEqual([{ code: 4408, reason: "the relay did not greet in time" }])
   expect(link.status().connection).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "deadline" })
   expect(clock.waits()).toEqual([RELAY_LINK_LADDER_MS[0]])
@@ -401,8 +394,6 @@ test("a pipe opened on a machine's route is refused: this door has no key", asyn
       base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
     }),
   })
-  /* A machine link carries no seal key: the pipe never opens, and the
-     phone is told that in the seal's own words rather than a plain close. */
   relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 3 }) })
   expect(relay.sent.map(String).map((text) => JSON.parse(text)).at(-1)).toEqual({
     t: "pipe-close",

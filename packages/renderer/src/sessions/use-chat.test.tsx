@@ -90,7 +90,6 @@ test("the palette is the program's description: the reserved choices as pickers,
   ])
   expect(palette.levels).toEqual(["low", "high"])
   expect(palette.commands).toEqual([{ id: "session-name", label: "/session-name", description: "Name it" }])
-  /* A program that keeps no palette of its own says nothing about guidance. */
   expect(palette.guidance).toBeNull()
   expect(paletteOf({ settings: [], commands: [], chips: [] })).toEqual({ commands: [], models: [], levels: [], guidance: null })
 })

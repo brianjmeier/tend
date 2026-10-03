@@ -1,11 +1,3 @@
-/**
- * A shell's terminal in its pane (page 5 G7/G8): xterm on the tokens —
- * paper behind, ink in front, mono — and the attach's states as the kit
- * says them: the leaf while it opens, ONE banner row (`attach failed ·
- * <machine>` · Retry) when it cannot, the last scrollback kept in muted ink
- * under it (h8: the last board dimmed, never emptied — g-q8 a). Retry
- * re-attaches in place.
- */
 
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal, type ITheme } from "@xterm/xterm"
@@ -68,7 +60,6 @@ const attachmentTerminalTheme = (appearance: TendAppearance): ITheme => {
 
 const MAX_TERMINAL_INPUT_BYTES = 8_192
 
-/** Bound each transport write after xterm has applied paste transformations. */
 export const sendTerminalInput = async (
   send: (input: string) => Promise<void>,
   input: string,
@@ -148,7 +139,6 @@ export const createAttachmentTerminal = (appearance: TendAppearance = "light") =
   new Terminal({
     cursorBlink: !reducedMotionIsRequested(),
     cursorStyle: "bar",
-    /* The tokens' mono (lib.py MONO), at the drawn 12.5px / 1.5. */
     fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
     fontSize: 12.5,
     lineHeight: 1.5,
@@ -157,7 +147,6 @@ export const createAttachmentTerminal = (appearance: TendAppearance = "light") =
        local selection for Option+drag, and only when this is set — without it
        there is no way to select text for Cmd+C. */
     macOptionClickForcesSelection: true,
-    /* Let terminal applications own every ANSI/256/truecolor value. */
     minimumContrastRatio: 1,
     theme: attachmentTerminalTheme(appearance),
   })
@@ -175,11 +164,8 @@ export function TerminalAttachmentPanel({
   readonly attachmentId: string
   readonly appearance: TendAppearance
   readonly visible: boolean
-  /** The machine the shell runs on — the banner names it. */
   readonly machine?: string
   readonly onTerminated: () => void
-  /** The attachment's state as it moves — the shell lifts 'failed' into
-   *  the tab's dot and the header's word (G8, ledger 247). */
   readonly onStateChange?: (status: TerminalAttachmentState["status"]) => void
 }) {
   const screen = useScreen()
@@ -200,9 +186,6 @@ export function TerminalAttachmentPanel({
   const [state, setState] = useState<TerminalAttachmentState>({
     status: "connecting",
   })
-  /* Retry: the attach starts over in place (the effect re-runs) — after
-     the last controller's detach has settled, so a late detach of the same
-     id never ends the new attachment (codex #3). */
   const [attempt, setAttempt] = useState(0)
   const parting = useRef<Promise<void>>(Promise.resolve())
 
@@ -301,9 +284,6 @@ export function TerminalAttachmentPanel({
       }
       void inputQueue.write(input)
     })
-    // xterm owns paste and its native context menu so paste normalization and
-    // bracketed-paste mode stay intact. Route selected Ctrl+C through xterm's
-    // native copy event; with no selection, Ctrl+C remains a terminal interrupt.
     terminal?.attachCustomKeyEventHandler((event) => {
       if (terminal === null) return true
       if (
@@ -381,8 +361,8 @@ export function TerminalAttachmentPanel({
           {`closed${where}`}
         </Banner>
       ) : null}
-      {/* The wait IS the row: 32px while the leaf shows, settles and
-          leaves; nothing at all otherwise. */}
+      {
+}
       <Wait busy={state.status === "connecting"} size="sm" className="flex h-8 flex-none items-center px-5 text-ui text-muted">
         opening
       </Wait>

@@ -24,14 +24,10 @@ export type AttachmentBackend = (options: {
   end(): void
 }) => AttachmentProcess
 
-/** The process runs on the daemon. Its trusted attach command may itself
- * attach through SSH; the phone never supplies or executes a command.
- * `sleep` is the clock the TERM grace is waited on. */
 export const createAttachmentPty = (clock: { readonly sleep: (milliseconds: number) => Promise<void> }): AttachmentBackend => ({ command, rows, cols, data, end }) => {
   if (typeof Bun.Terminal !== "function") {
     throw new Error("Remote terminal attachment requires Bun 1.3.5 or newer on the daemon.")
   }
-  // Inline creation gives this child its controlling terminal for resize signals.
   const process = Bun.spawn(command.argv, {
     terminal: { rows, cols, data: (_terminal, bytes) => data(bytes), exit: end },
     env: { ...globalThis.process.env, TERM: "xterm-256color", ...command.env },
@@ -49,7 +45,6 @@ export const createAttachmentPty = (clock: { readonly sleep: (milliseconds: numb
     stop: () => stopping ??= (async () => {
       terminal.close()
       if (process.exitCode !== null) return
-      /* TERM, a grace, then KILL — and the exit is awaited either way. */
       await stopByLadder((signal) => process.kill(signal), process.exited, {
         ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
         sleep: clock.sleep,
@@ -58,7 +53,6 @@ export const createAttachmentPty = (clock: { readonly sleep: (milliseconds: numb
   }
 }
 
-/** How often an attached stream says it is still there. */
 export const ATTACHMENT_HEARTBEAT_MS = 20_000
 
 export const spawnAttachmentPty: AttachmentBackend = createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds) })
@@ -93,14 +87,11 @@ type Lease = {
   unlisten(): void
 }
 
-/** One ephemeral lease per viewing surface, bound to its authenticated device.
- * A stream owns the attach client, never the durable terminal session. */
 export const createTerminalAttachments = (options: {
   scope: DaemonScope
   command(sessionId: string): Promise<unknown>
   spawn?: AttachmentBackend
   onCleanupError?: (error: unknown) => void
-  /** The clock the command lookup's deadline and the output heartbeat run on. */
   timers: Timers
 }) => {
   const { timers } = options
@@ -117,10 +108,8 @@ export const createTerminalAttachments = (options: {
     try {
       if (event !== undefined) lease.stream?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
       lease.stream?.close()
-    } catch { /* A cancelled reader has already closed its stream. */ }
+    } catch {  }
   }
-  // A scope's close() never leaves its rejection unobserved, so fire-and-forget
-  // callers are safe while awaiting callers still see a failed retirement.
   const retire = (lease: Lease, event?: TendAttachmentEvent) => {
     endOutput(lease, event)
     return lease.scope.close()
@@ -188,8 +177,6 @@ export const createTerminalAttachments = (options: {
           },
           end: () => { retire(lease, { kind: "closed" }) },
         })
-        // Settle acquisition before joining retirement: the finalizer waits on it,
-        // and a synchronous backend end or reentrant shutdown still owns this process.
         acquired.resolve(lease.process)
         if (lease.ended) await retire(lease)
         else {
@@ -207,7 +194,6 @@ export const createTerminalAttachments = (options: {
         retire(lease)
         throw error
       } finally {
-        // A lookup or spawn failure releases the finalizer with no process.
         acquired.resolve(lease.process)
       }
     },

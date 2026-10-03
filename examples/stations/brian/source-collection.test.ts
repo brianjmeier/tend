@@ -4,8 +4,6 @@ import { join } from "node:path"
 import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/src/stations/station-discovery"
 
 test("the Workers station collects a self-contained source snapshot", async () => {
-  // Collection rebuilds the carried entry/view graph and checks that its
-  // resolver transcript matches the source, including shared helper aliases.
   const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
   const files = new Set(snapshot.files.map(file => file.path))
   expect(files.has("tend.station.ts")).toBe(true)

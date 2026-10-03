@@ -88,9 +88,6 @@ describe("an aborted turn (ledger 191, h8)", () => {
   })
 })
 
-/* WC-04: mail is agent-to-agent coordination. It rides the transcript as
-   words because words are how an agent hears anything, but a reader must
-   never take it for the person in this conversation speaking. */
 describe("delivered coordination prints as Messages", () => {
   test("it keeps its sender and separate presentation", () => {
     const view = render(
@@ -110,8 +107,6 @@ describe("delivered coordination prints as Messages", () => {
     expect(mail!.textContent).toContain("session sess-judge")
     expect(mail!.textContent).not.toContain("message 3")
     expect(mail!.textContent).toContain("lane one is green")
-    /* The person's turn is the right-aligned block; mail is not it, and
-       carries no fork pencil, because it is nobody's turn to fork from. */
     expect(view.container.querySelector('[data-turn="user"]')).toBeNull()
     expect(view.queryByRole("button", { name: "Fork from here" })).toBeNull()
   })
@@ -142,9 +137,6 @@ describe("delivered coordination prints as Messages", () => {
   })
 })
 
-/* A person pastes an address as often as a model writes one, and the user
-   turn is deliberately not Markdown — its words stay verbatim. The address
-   inside them is still an address. */
 describe("addresses in a person's own words", () => {
   test("links a pasted address without turning the turn into Markdown", () => {
     const opened: string[] = []
@@ -199,7 +191,6 @@ describe("a tool result the page carried head-first", () => {
     expect(view.getByText("line 0\nline 1", { normalizer: text => text })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
     await waitFor(() => expect(completed).toEqual(["k1"]))
-    // The row stayed the row: no dialog stood between the hand and the text.
     expect(view.queryByRole("dialog")).toBeNull()
   })
   test("a remainder past the row's budget routes to the viewer instead of a piece of itself", async () => {
@@ -207,7 +198,6 @@ describe("a tool result the page carried head-first", () => {
     fireEvent.click(view.getByRole("button", { name: /bash/ }))
     fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
     const open = await view.findByRole("button", { name: "open the full content" })
-    // Never half a document standing in for the whole one.
     expect(view.queryByText(/line 2/)).toBeNull()
     fireEvent.click(open)
     expect(opened).toEqual(["k1"])
@@ -314,7 +304,6 @@ describe("a switch note with its programs (Brian, 2026-09-23)", () => {
     expect(note.querySelector("[data-program-face='pi']")?.textContent).toBe("Kimi K3high")
     expect(note.querySelector("[title='Claude Code']")).not.toBeNull()
     expect(view.getByText("1 image is carried as a description only.")).toBeDefined()
-    /* The names are never visible text; the sentence stays for a reader. */
     const visible = [...note.querySelectorAll("[aria-hidden='true']")].map((node) => node.textContent).join("")
     expect(visible).not.toContain("Pi")
     expect(visible).not.toContain("Claude Code")

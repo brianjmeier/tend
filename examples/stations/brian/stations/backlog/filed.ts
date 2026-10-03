@@ -1,4 +1,3 @@
-// filed.ts — the tickets Backlog filed on another station's ask (`file-ticket`, `file-and-spec`), each with the station that asked and whether it was since withdrawn: the record that makes `withdraw-ticket` an `if` — Backlog takes back only a ticket this file says it filed for the asker. One durable file beside the memories, the newest FILED_AT_MOST kept. Imports lib/decode, lib/durable-file.
 
 import { boundedLine, isRecord } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
@@ -6,7 +5,6 @@ import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 export type Filing = { key: string; asker: string; isWithdrawn: boolean }
 export const FILED_AT_MOST = 1_000
 
-/** What a key Backlog never filed reads as: filed for no one. */
 export const NO_FILING: Filing = { key: "", asker: "", isWithdrawn: false }
 
 const isFiling = (value: unknown): value is Filing =>

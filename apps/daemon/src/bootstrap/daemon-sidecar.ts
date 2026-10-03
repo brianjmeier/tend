@@ -1,14 +1,3 @@
-/**
- * The daemon's entry: parse the shell's argv, restore the state document,
- * serve the wire, and let the next daemon retire this one (§12).
- *
- * A local daemon keeps state beside its socket — 0.1.7's paths, kept so the
- * cutover handshake can retire the installed daemon. A remote daemon may name
- * a persistent `--state-directory` while retaining its stable runtime socket;
- * omission preserves the old direct-launch layout. The shell also passes
- * `--stations-directory` (and legacy flags this entry ignores); hosting reads
- * it when discovery lands.
- */
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
@@ -94,9 +83,6 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
-/* The process-level owner of every defect nobody caught, installed before
-   anything can throw. Until bootstrap builds the shutdown it can only log and
-   leave; afterwards a fatal drains exactly as a signal does, exit status 1. */
 let shutdown: DaemonShutdown | undefined
 const fatal = installFatalHandlers({
   process,
@@ -105,8 +91,6 @@ const fatal = installFatalHandlers({
   exit: (code) => process.exit(code),
 })
 
-/* Arc D ships the exact tested Pi-extension bytes inside this executable;
-   it does not mutate or place files into an installed program profile. */
 assertEmbeddedProgramAdapterSources()
 
 const argumentValue = (flag: string): string | undefined => {
@@ -127,8 +111,6 @@ const socketPath = (() => {
 })()
 
 const launchedStationsRoot = (() => {
-  /* A LaunchAgent or remote unit written before the station rename passes the old
-     flag; it names the same root. Both at once name two roots. */
   const current = argumentValue("--stations-directory")
   const legacy = argumentValue("--contexts-directory")
   if (current !== undefined && legacy !== undefined) {
@@ -216,9 +198,6 @@ const linuxArtifactDescriptorPath = (() => {
   return value
 })()
 
-/** The heartbeat every connection keeps: 5 s and dead at 4 misses unless
- *  the shell's settings say otherwise (`--heartbeat-interval-ms`,
- *  `--heartbeat-misses`); a value outside its bounds refuses to boot. */
 const heartbeat = (() => {
   const integer = (flag: string): number | undefined => {
     const value = argumentValue(flag)
@@ -245,9 +224,6 @@ const stateDirectory = (() => {
 })()
 const stationsRoot = stationsRootAfterRename(launchedStationsRoot, stateDirectory)
 
-/* The diagnostic sink, bound to the state directory now that it is known.
-   The shell already points stderr at this file; a direct launch gets the
-   file and its terminal both. */
 daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory), now: () => new Date() }))
 daemonLog.info(
   `Tend daemon ${TEND_BUILD_ID} starting: pid ${process.pid}, machine ${machineId}, socket ${socketPath}${
@@ -271,9 +247,6 @@ const daemonShutdown = createDaemonShutdown({
   },
 })
 shutdown = daemonShutdown
-/* The shutdown reports each owner's drain failure itself; a rejection here
-   means the drain could not run at all, and rule B keeps that from
-   vanishing: it is logged, and the signal owner has nothing further to do. */
 const reportShutdownFailure = (error: unknown) => daemonLog.error("Shutdown did not run.", error)
 process.once("SIGTERM", () => {
   daemonLog.info("SIGTERM received; draining.")
@@ -306,13 +279,6 @@ const boot = bootDaemonWithRollback({
         : await captureRemoteArtifactGeneration(artifactManifestPath)
     runtime.checkpoint()
 
-    /* Ownership first. Opening the state document has side effects — a
-       migration, a boot from a kept generation, a quarantine, and the
-       commit that records whichever happened — and every one of them
-       belongs to the daemon that owns this state directory. A second
-       instance racing a live one must be refused before it can touch the
-       file, not after it has rewritten it (CS-05 review). The directory
-       itself comes first: a direct launch's lock lives inside it. */
     await prepareStateDirectory(stateDirectory)
     await claimDaemonLock({
       path: lockPath,
@@ -332,8 +298,6 @@ const boot = bootDaemonWithRollback({
     const writer = await openStateWriter({
       scope: runtime.scope("writer"),
       stateDirectory,
-      /* A publication handoff defect is a daemon defect, not the write's:
-         the same fatal path as any uncaught throw, drained and exit 1. */
       onPublicationFailure: (error) => fatal(error, "state publication defect"),
     })
     runtime.checkpoint()
@@ -362,10 +326,6 @@ const boot = bootDaemonWithRollback({
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
 
-    /* The conversation host, beside the terminal registry: pi children as
-       direct daemon children (chat-surface plan §5). A fresh daemon has no
-       children, so every conversation record claiming alive is reconciled
-       to resting before the wire opens. */
     const machineFiles = createMachineFileStore({
       scope: runtime.scope("services"),
       machineId,
@@ -442,8 +402,6 @@ const boot = bootDaemonWithRollback({
     }
 
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
-    /* The change log (WC-08): the owner writes it as a replacement or reload
-       activates; a hosting daemon adopts what the owner ships with host.sync. */
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const hosting = startStationHosting({
@@ -463,9 +421,6 @@ const boot = bootDaemonWithRollback({
       machineId,
       remoteStations,
       changes: stationChanges,
-      /* The check searches the PATH every launch inherits and refuses the one
-         the launch policy refuses, so it never calls a launch healthy that the
-         spawn will turn away. */
       programs: createProgramPreflight({
         path: process.env.PATH,
         launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
@@ -476,8 +431,6 @@ const boot = bootDaemonWithRollback({
         return stationLoads.load({ kind: "station", stationId, ...(actor === undefined ? {} : { actor }) }, input, lease)
       },
       readStationHistory: (_stationId, input) => readStationHistory(input),
-      /* The owner reads its root; a hosting daemon answers from what the
-         owner shipped with the tree. */
       readStationSource: async (_stationId, input) => {
         if (stationLoads) return stationLoads.source(input)
         if (!remoteHosting) throw new Error("Station source reading is unavailable on this daemon.")
@@ -515,29 +468,18 @@ const boot = bootDaemonWithRollback({
       publicationOrigin?.wirePublishedGeneration(remoteHosting.publishedGeneration)
     }
 
-    /* Hosting IS the port (§6): move legality, arrivals and the session
-       lifecycle hooks all read the same activations. */
     sessions.wireHosting(hosting)
 
-    /* Boot reconciliation, before the wire opens: local discovery and durable
-       remote declarations publish an honest first snapshot while network
-       convergence remains owned by the same host in the background. */
     await reconcileDaemonBeforeServing({
       sourcePublications: stationLoads,
       remoteHosting,
       hosting,
       sessions,
     })
-    // Complete one bounded recovery attempt before opening the local wire so
-    // exact historical replays cannot race the authority gate. An offline peer
-    // remains a reported/background retry and does not prevent daemon startup.
     await publicationRelay?.pollOnce().catch(() => undefined)
     publicationRelay?.start()
     runtime.checkpoint()
 
-    /* The phone gateway (mobile-app-plan.md §3): default placement remains
-       the reading daemon's network arm. Remote placement is an explicit,
-       separately selected capability; daemon identity does not imply it. */
     const machineCredential =
       machineId === "local"
         ? undefined
@@ -558,14 +500,7 @@ const boot = bootDaemonWithRollback({
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
             phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
-            /* The route a phone's proof must name on this machine's own
-               relay route (LD-10a): the machine credential's, never a
-               request's. */
             ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
-            /* The home link: the outbound line to the Tend relay, so a phone
-               reaches this daemon from anywhere. The relay is the app's own; a
-               developer points a daemon elsewhere with TEND_RELAY_URL or
-               <state>/relay.url. */
             ...(phoneHome === "off"
               ? {}
               : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
@@ -577,8 +512,6 @@ const boot = bootDaemonWithRollback({
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
     }
 
-    /* The bounded trace ring (TEL-01): the wire records a carried request's
-       stages here; `tend diagnose` exports it through `diagnostics.read`. */
     const traces = createTraceCapture({ scope: runtime.scope("services") })
     const agents = createAgentSettings({
       machine: machineId,
@@ -684,12 +617,8 @@ const boot = bootDaemonWithRollback({
         daemonLog.info("Installed update hold closed; draining the old daemon.")
         queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
       },
-      /* The reading daemon's relay (chat-surface S10): a remote session's
-         stream is the hosting daemon's, piped whole. */
       ...(mergedSnapshots !== undefined && remoteStations !== undefined
         ? {
-            /* A collision is refused before EITHER side answers — the
-               local-first route must not short-circuit the guard. */
             refuseConversationStream: (sessionId: string) =>
               mergedSnapshots.sessionIsAmbiguous(sessionId),
             conversationStreamProxy: async (sessionId: string, scope: DaemonScope) => {
@@ -708,8 +637,6 @@ const boot = bootDaemonWithRollback({
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,
     })
-    /* A gateway open can dial or bind. The already-published server enters
-       rollback custody before either operation can fail or be interrupted. */
     await socketEndpoint.capture()
     runtime.checkpoint()
     if (gateway !== undefined) await gateway.open(server.arm)
@@ -728,14 +655,9 @@ const boot = bootDaemonWithRollback({
             credential: machineCredential,
           })
     runtime.checkpoint()
-    /* The phone door is open before its carrier advertises the endpoint. */
     hosting.startPolling()
     runtime.checkpoint()
 
-    /* Connected as it was: the conversations the previous daemon left alive
-       come back on their own, after the wire is open so boot never waits on
-       a child, through a person's own Revive so every owner hears it. A
-       stop mid-sweep ends the sweep between items. */
     void startBootRevive(runtime, {
       clock: { now: realClock.now, timers: realTimers },
       document: writer.current(),
@@ -763,13 +685,6 @@ try {
   runtime.checkpoint()
   daemonLog.info("Tend daemon ready.")
   if (machineId === "local") {
-    /* Best-effort editor setup, after the socket is up. The gate is local
-       because only here is dirname(stationsRoot) the user's editor-facing
-       config directory — a remote daemon's stations root is transfer
-       staging. The skip check costs a few stats; the emission costs
-       seconds, so it runs in a child process and never holds this loop.
-       (Reaching the install path implies a source tree, so the script
-       exists and process.execPath is the real bun.) */
     const configDirectory = dirname(stationsRoot)
     const skip = stationTypesInstallSkipReason(configDirectory)
     if (skip !== null) {
@@ -799,7 +714,5 @@ try {
   }
 } catch (error) {
   if (isDaemonStartupInterrupted(error)) await daemonShutdown()
-  /* Rollback already drained every owner; the fatal path reports the reason
-     and settles the exit status through the same memoized shutdown. */
   else fatal(error, "startup failure")
 }

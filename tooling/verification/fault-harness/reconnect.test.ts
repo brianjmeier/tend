@@ -1,14 +1,3 @@
-/**
- * The reconnect harness, in process: the real channel client, the real
- * machine supervisor and the real snapshot merger over a mock daemon that
- * drops, stalls, roams and speaks the wrong build. Each case asserts the
- * typed state sequence (`ConnectionState`, CS-03) as the merger publishes
- * it, the `reconnecting` frame the desk shows, and what survives a drop:
- * the last merged snapshot — every session's agent slot, the terminal
- * output the person was reading — stands untouched under the frame, and
- * a request made during the drop is refused within its deadline rather
- * than parked. `fault-harness.md` says what each case proves.
- */
 import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
@@ -37,8 +26,6 @@ const until = async (condition: () => boolean, _what: string): Promise<void> => 
   while (!condition()) await Bun.sleep(5)
 }
 
-/** A remote snapshot with the output a person would be reading: the
- *  agent's slot on a session card is the terminal's last lines. */
 const snapshot = (revision: number, output: string[]): WireSnapshot => ({
   revision,
   stations: [{
@@ -61,18 +48,12 @@ const snapshot = (revision: number, output: string[]): WireSnapshot => ({
   }],
 })
 
-/** The pieces the reading daemon really runs, wired over the mock. The
- *  "provisioner" here is the smallest honest one: probe the daemon's
- *  health at the forward's current address and hand back a real client
- *  for it, or say the machine is unreachable and why. */
 const harness = (transport: MockChannelTransport, options: {
   readonly now?: () => number
   readonly graceMs?: number
   readonly requestTimeoutMs?: number
   readonly idleReadTimeoutMs?: number
 } = {}) => {
-  /* The daemon log's lines, kept per harness for the cases that read them
-     rather than printed under every drop the harness makes on purpose. */
   const reports: string[] = []
   const report: Report = (message) => { reports.push(message) }
   const merger = createSnapshotMerger({ local: empty })
@@ -117,8 +98,6 @@ const harness = (transport: MockChannelTransport, options: {
     },
     snapshots,
     prepareSnapshot: async () => {},
-    /* The real ladder's numbers, run fast: the schedule is recorded, the
-       clock is not waited on. */
     wait: async (milliseconds, signal) => {
       waits.push(milliseconds)
       await new Promise<void>((resolve) => {
@@ -141,7 +120,6 @@ const harness = (transport: MockChannelTransport, options: {
     get client() { return client },
     frame: () => merger.current().stations[0]?.frame ?? null,
     station: () => merger.current().stations[0],
-    /** Reach the daemon and see its first snapshot published. */
     open: async (first: WireSnapshot) => {
       transport.publish(first)
       await supervisor.connect()
@@ -163,14 +141,10 @@ test("a dropped socket narrates reconnecting, the last output stands under the f
 
     transport.simulateDisconnect()
     await until(() => h.frame()?.kind === "reconnecting", "the reconnecting frame")
-    /* The first frame names the drop; the next attempts count from it. */
     expect(h.frames[1]).toBe(`reconnecting: ${unreachable} Reconnecting (the connection dropped).`)
-    /* What the person was reading is still there, under the frame. */
     expect(h.station()).toEqual({ ...before, updatedRevision: h.merger.current().revision, frame: h.frame() })
     expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["$ bun test", "12 pass"] })
 
-    /* Every retry against the dead socket counts, names its reason, and
-       the redial climbs the real ladder. */
     await until(() => h.states.some((state) => state.kind === "reconnect-failed" && state.attempt >= 3), "three failed attempts")
     expect(h.states.slice(0, 4)).toEqual([
       { kind: "connected" },
@@ -211,8 +185,6 @@ test("a request during the drop is refused within its deadline, never parked, an
     expect((refused as MachineUnavailable).message).toBe(unreachable)
     expect(Date.now() - started).toBeLessThan(150)
 
-    /* A socket that accepts and never answers is the other shape of a
-       pending request: it ends at the deadline, and says so. */
     transport.restore()
     transport.stallHeaders()
     const stalled = await client.rpc("sessions.rename", { id: "sess-a1", displayName: "PR #17" }).catch((error: unknown) => error)
@@ -293,8 +265,6 @@ test("a forward that moved is found at its new address on the next deployment, a
     transport.changeAddress("/tmp/tend-fault-harness/forward-2.sock")
     await until(() => h.frame()?.kind === "reconnecting", "the reconnecting frame")
     expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["$ tail -f build.log", "compiling…"] })
-    /* Three opens against the old path fail, then the machine is
-       re-deployed — the provisioner re-probes and re-forwards. */
     await until(() => h.deployments === 2, "a second deployment")
     expect(transport.refusedConnects).toBeGreaterThanOrEqual(3)
     await until(() => h.frame() === null, "the frame to clear")
@@ -316,8 +286,6 @@ test(`an older remote build (0.0.1-alpha.1 against ${TEND_BUILD_ID}) reads as sk
     transport.restore()
     await until(() => h.states.some((state) => state.kind === "reconnect-failed" && state.reason === "skew"), "a skew failure")
     expect(h.frame()?.detail).toContain("the daemon is another Tend build")
-    /* The machine keeps reconnecting and the output stands; in production
-       the provisioner upgrades an older daemon before a stream is opened. */
     expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
     transport.setBuildId(TEND_BUILD_ID)
     await until(() => h.frame() === null, "the frame to clear")

@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { BRASS_DARK,fragment,with_accent } from "./gen_options";
 import { FOOT,MONO,S2_DARK,S2_LIGHT,head } from "./lib";
-/** Dark-mode brass alternatives, the same dark fragment per candidate. */
 export function lum(h: string) {
     h = h.replace(/^[#]+/, "");
     let [r, g, b] = ([0, 2, 4] as const).map((i) => parseInt(h.slice(i, i + 2), 16) / 255);

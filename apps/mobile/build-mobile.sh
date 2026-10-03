@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# The one public device-release build. Android and iOS build into a hidden
-# staging directory; the timestamped release directory appears only after both
-# artifacts have succeeded and passed their platform checks.
 set -euo pipefail
 [[ $# -eq 0 ]] || { echo "the paired mobile build accepts no platform-specific arguments" >&2; exit 2; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Both native artifacts carry the same trusted web app. A machine route may
-# serve API data, but never page or asset bytes into the phone key's origin.
 (cd "$here/../.." && bun run build:mobile)
 mkdir -p "$here/dist"
 staging="$(mktemp -d "$here/dist/.mobile-build.XXXXXX")"

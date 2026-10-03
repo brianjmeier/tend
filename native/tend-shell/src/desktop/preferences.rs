@@ -1,15 +1,3 @@
-//! The board document on disk.
-//!
-//! The renderer keeps everything about how the board was left — the tabs,
-//! the stage, the zoom, the ramp — in one JSON document. The shell keeps that
-//! document as `board.json` in the app's own data directory, beside the
-//! daemon's socket: a place nothing evicts, unlike the webview's storage.
-//!
-//! The shell never reads inside the document. It checks only that what it is
-//! asked to keep is a JSON object of a sane size, writes it atomically, and
-//! answers a read with the text or with nothing. A file that no longer parses
-//! is parked beside itself under a dated name — once, since the next read
-//! finds nothing — rather than refused forever or read as a document.
 
 use crate::desktop::{atomic_file::replace_private_file, issue::Issue};
 use std::{
@@ -34,8 +22,6 @@ const fn preferences_invalid() -> PreferencesIssue {
     Issue::new("preferences-invalid", PREFERENCES_INVALID_MESSAGE)
 }
 
-/// Whether the text is a document the shell will keep: a JSON object within
-/// the size bound. Nothing inside it is the shell's business.
 fn is_document(text: &str) -> bool {
     text.len() as u64 <= MAX_DOCUMENT_BYTES
         && matches!(
@@ -62,12 +48,7 @@ impl PreferencesStore {
         &self.path
     }
 
-    /// The document as the file holds it, or `None`: a missing file, a file
-    /// that is not a document (parked as `board.json.broken-<seconds>`), or
-    /// a file that cannot be read at all.
     pub fn read(&self) -> Option<String> {
-        /* A poisoned lock is a panic elsewhere, not a missing document: the
-           guard only serializes the file, so reading past it is right. */
         let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let metadata = fs::metadata(&self.path).ok()?;
         if !metadata.is_file() || metadata.len() > MAX_DOCUMENT_BYTES {
@@ -76,8 +57,6 @@ impl PreferencesStore {
         }
         let bytes = fs::read(&self.path).ok()?;
         match String::from_utf8(bytes) {
-            /* The file ends in the newline the write appended; the document
-            the renderer handed over did not. */
             Ok(text) if is_document(&text) => {
                 Some(text.strip_suffix('\n').unwrap_or(&text).to_string())
             }
@@ -105,9 +84,6 @@ impl PreferencesStore {
         }
     }
 
-    /// Keeps the document: written whole to a temporary file beside the
-    /// target and renamed over it, so a reader finds the old document or the
-    /// new one and never a half of either.
     pub fn write(&self, document: &str) -> Result<(), PreferencesIssue> {
         if !is_document(document) {
             return Err(preferences_invalid());

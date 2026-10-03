@@ -1,5 +1,3 @@
-/** Reconstruction and the alarm: pending deadlines survive a nap; adopted
- *  authenticated sockets never do. */
 import { describe, expect, test } from "bun:test"
 
 import type { RelayControl } from "../../packages/protocol/src/frames"

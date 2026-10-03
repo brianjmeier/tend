@@ -1,10 +1,8 @@
-// names.ts — what Day can name a block by: the items another station published, taken as they are. The one matcher that lists them under the name field as Brian types — deterministic code, no model: an exact key, then keys that start with the words, then titles that do, then titles whose words do, the published order within each — how a picked item becomes a block's name, how words Brian kept as his own become a text block, and how a block named by an item wears the item's latest words. Imports block; types from lib/published-items. Safe in a view bundle: nothing here reaches node.
 
 import { textName, type BlockName } from "./block"
 import type { Item, Items } from "./lib/published-items"
 
 export type Nameable = { readonly key: string; readonly title: string }
-/** What the view sends back for a pick: the item's kind and its opaque id. */
 export type Pick = { readonly kind: Item["kind"]; readonly id: string }
 
 export const MATCHES_AT_MOST = 8
@@ -62,16 +60,13 @@ export const pickedName = (items: Items, pick: Pick): BlockName => {
   return nameOfItem(item, items.source)
 }
 
-/** Brian's own words: a text block, sent to be resolved only when they matched nothing published. */
 export const textNameOf = (words: string, items: readonly Item[]): BlockName => textName(words, matchesOf(items, words).length === 0)
 
-/** Where the source opens the item a name was named by; none for words, an item no longer published, or one published without a link. */
 export const linkOf = (name: BlockName, items: Items): string => {
   if (name.kind === "text") return ""
   return items.items.find(isPicked(name))?.url ?? ""
 }
 
-/** The name as its item now stands, when it was named by one still published. */
 export const latestName = (name: BlockName, items: Items): BlockName => {
   if (name.kind === "text") return name
   const item = items.items.find(isPicked(name))

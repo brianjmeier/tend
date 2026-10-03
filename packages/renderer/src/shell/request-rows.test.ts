@@ -45,7 +45,6 @@ describe("a station's request rows", () => {
       ["from sess-unknown", "delegate", "14m", "pending"],
     ])
     expect(rows[0]).not.toHaveProperty("answer")
-    /* Who answered is named like a party; Tend's own refusal names nobody. */
     expect(rows[3]!.answeredBy).toBe("Planner")
     expect(rows[4]).not.toHaveProperty("answeredBy")
     expect(rows[3]!.answer).toEqual({ result: [1, 2] })
