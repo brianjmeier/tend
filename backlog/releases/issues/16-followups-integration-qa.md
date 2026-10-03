@@ -409,3 +409,125 @@ silently overwritten with an incompatible custody-only subset.
   required-IO baseline before custody files can be applied across all copies.
   Integrated desktop/phone QA, local mirror validation, publication and
   dev-brian timing remain pending.
+
+2026-10-03 — Local release integration after main's comment cleanup.
+The 20 saved QA commits were rebased onto **`0c74dfc89`**, preserving main's
+removed comments and the local clock, ID, custody, Day and browser-graph fixes.
+The seven saved defaults/consumer commits and every requested bounded daemon
+code slice are integrated. The saved daemon, package and custody evidence was
+appended without replacing the current Files/browser/safety record. Main's
+already-merged #510/#512 changes, Codex history/CLI recall fixes and shared
+instruction/program adapters remain. #511 is still unmerged and its denied
+managed-worktree/branch-history outcome was not inspected or pursued.
+
+The coordinated local version commit **`d04a6b3e1`** sets desktop, Cargo,
+Cargo.lock and `TEND_BUILD_ID` to **`0.0.1-alpha.67`**, and Android/iOS counters
+to **1109**, keeping both mobile marketing versions at `0.0.1`. Canonical
+`release.ts check v0.0.1-alpha.67` and `validateMobileVersions` pass. No tag,
+publication, dependency install, native build or app install was performed.
+
+#### Integration failures fixed, not skipped
+
+- The first full ordinary run at `d04a6b3e1` had **11,640 pass, six failures,
+  141 skips and 18 todos**. Both complete browser graphs reached `node:path`
+  because the new SDK account export made Agent Settings' value import of the
+  daemon SDK barrel browser-unsafe. `f4f1bad67` depends on the existing pure
+  model/handoff owners instead. The unchanged full-graph regressions plus
+  Settings tests now report **25 pass**; no builtin exclusion was weakened.
+- The copied Station builder test imported its controlled clock by a
+  repository-relative path. `89e086997` uses the existing public
+  `tend/testing` clock export. The real copied-source red failed; the same
+  template build and adjacent builder/publication suites now report
+  **38 pass**. Tests remain in the copied source inventory.
+- Two real lifecycle fixture cases timed out because their generated private
+  station root still called the command runner without its required process
+  IO. `c86eadcb7` binds that adapter explicitly in the fixture's composition
+  root; **eight lifecycle cases pass**, with no timeout change or added skip.
+  The live temp-directory/process contract lane retains its real adapter.
+- The vocabulary ratchet rejected a new private `LaunchPreviewContext` name.
+  `5c6739d98` names it `LaunchPreviewScope`, keeping station vocabulary and
+  account/cwd fidelity intact. Vocabulary/policy checks report **36 pass**;
+  no ratchet exemption was added.
+- The first whole gate had **169 pass, two failures and 11 skips**. One fake
+  adapter wire fixture extracted source after a deleted comment sentinel.
+  `314d9451b` bundles the existing public fake-adapter module instead of
+  restoring the comment or writing another adapter. Its exact wire case
+  passed **before** the subsequent acceptance permission stop.
+- The other gate failure was a measurement defect, not a product-palette
+  defect: it treated the Venn path's `fill-opacity: 0.1` as opaque black.
+  Fresh DOM/screenshot evidence has Viable ink `rgb(74,74,79)`, actual backing
+  `#e6e6e6`, and AA contrast **7.0591**, not the false **2.3836**. Product
+  diagram paint, geometry, palette, labels and fixtures are unchanged.
+  `3673e977c` measures fill/element/ancestor opacity and document order, using
+  the existing contrast/compositing math. A new transparent-paint regression
+  failed red; an opaque low-contrast control stayed below AA. Both now agree
+  with independently rasterized browser pixels. All **11** measured
+  light/dark diagram/stroke cases pass with the same **4.5** text and **3:1**
+  stroke thresholds.
+
+#### Checks actually completed
+
+At ordinary source checkpoint **`c86eadcb7`**, the full sharded
+`/opt/homebrew/bin/bun run test` reports **11,646 pass, zero failures/errors,
+141 declared skips and 18 todos**, 11,805 cases across 768 files, 244.1 seconds
+wall time. Later source commits change only the two gate files above.
+The final type, dependency and explicit runtime checks pass (1,102 source
+modules; 188 daemon modules). Every saved dependency slice was checked with
+its touched caller tests before the next code slice was added.
+
+Ordinary skip guards are separate from passing evidence:
+
+- Machines: **96** Linux/tool contracts require Linux, `flock`, and for the
+  unit validator `systemd-analyze`; the earlier exact breakdown is retained.
+- Core: **13** disabled acceptance entry points require `TEND_ACCEPTANCE=1`;
+  **11** offline Linux update contracts require Linux; **nine** relay cases
+  declare transport capabilities absent from those adapters; **six** optional
+  browser proofs require their `TEND_*_BROWSER_PROOF=1` guards; **one** live
+  model decision is disabled and was not enabled.
+- Examples: **four** external Linear smoke cases require `BACKLOG_SMOKE` and
+  were not enabled; **one** unsupported-platform negative case is inapplicable
+  on supported Darwin arm64.
+- All **18 todos** remain unmet drawing-scorecard targets: BD-27 label
+  placement (one), BD-38 ranking (one), BD-29 routing (11), BD-33 phone Fit
+  legibility (five). They are not completed work.
+
+After the acceptance stop, only the **10 non-acceptance gate files** were
+rerun at **`3673e977c`**: **161 pass, zero failures, eight skips**, 169 cases,
+250.24 seconds. The explicit file fence excludes both
+`tests/acceptance/*.gate.ts` entries. Skips are the unavailable loopback
+OpenSSH listener (`127.0.0.1:22`, connection refused) and disabled soak work
+(`TEND_FAULT_HARNESS_SOAK_MINUTES=0`). No remote host was used. This is a
+limited gate result, never a passing whole-gate result.
+
+Desktop and mobile web builds pass at `c86eadcb7`, with only nonfatal
+large-chunk warnings. The explicit eight-station/four-alias authored-view
+inventory builds without evaluating controllers. The maintained
+`verify-tend` request recipe also passed before the stop at that source and
+alpha.67: real renderer, production HTTP client, private daemon/socket/state,
+CLI station action, receiver/requester headers, user-stamped refusal and an
+independent durable-state read. It recorded no browser errors or external
+requests; scratch and socket cleanup passed. Evidence:
+`.cache/verification/tend/run-iya7iryv/`. This is a request-flow browser proof,
+not native windows, providers, phone pairing, physical input or SSH proof.
+
+#### New binding acceptance stop
+
+The requested enabled full isolated acceptance command,
+`TEND_ACCEPTANCE=1 /opt/homebrew/bin/bun test ./tests/acceptance`, was
+**DENIED — External System Writes**, and **did not execute**. Its outcome
+was not retried, split, rerouted through another tool/flag/host, or delegated.
+The complete gate was not rerun after this stop because it includes
+acceptance paths. Prior targeted/baseline acceptance receipts remain dated
+historical evidence, not a current complete acceptance pass. Brian's
+permission decision is required before that blocked outcome can proceed.
+
+Local logs, including both red runs and the separately named green/limited
+runs, are in `.cache/release-integration/`; DOM and light/dark Venn screenshots
+are there too. No remote Git operation, setup/configuration write, test mutation
+of a real user repository, external API lane, power hold or Adrafinil workaround
+occurred. The installed app and `~/.config/tend/` were untouched. The end-only
+fresh scoped comment review is still a separate checkpoint. Complete release
+proof remains blocked by enabled acceptance, the unmerged denied #511,
+denied setup copy/publication, incomplete CQ audits, native/device/real SSH
+and Pantry/cutover evidence. Local source integration is not those outcomes.
+
