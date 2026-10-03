@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render"
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
-import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { IdsContext, askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
@@ -122,12 +122,12 @@ test("a board shape's New worker starts a fresh draft with its link, and its wor
     <WorkersView draw={region} sessions={people} frame={null} dispatch={dispatch} stage={stageOf(opened, [])} />
   </TendViewProvider>
   const link = { session: "owner", board: "board-1", shape: "shape-1" }
-  const view = render(mount([fix, bare], { id: 1, prefill: { prompt: "Look at this shape", link } }))
+  const view = render(<IdsContext.Provider value={() => "shape-owned-request"}>{mount([fix, bare], { id: 1, prefill: { prompt: "Look at this shape", link } })}</IdsContext.Provider>)
   await waitFor(() => expect(calls).toHaveLength(1))
   expect(consumed).toBe(1)
-  expect(calls[0]).toMatchObject({ action: "prestart", input: { link } })
+  expect(calls[0]).toMatchObject({ action: "prestart", input: { link, requestId: "shape-owned-request" } })
   const standing = { ...session("w-shape", "worker:shape-slot · New worker"), unlisted: true as const }
-  view.rerender(mount([fix, bare, standing]))
+  view.rerender(<IdsContext.Provider value={() => "shape-owned-request"}>{mount([fix, bare, standing])}</IdsContext.Provider>)
   await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(standing.id), how: undefined }))
   expect(calls[1]).toEqual({ action: "holdDraftWords", input: { workerId: standing.id, words: "Look at this shape" } })
 })
@@ -1110,8 +1110,8 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const resting: Session = { ...session("w-split", "Migration builder"), alive: false, conversation: { program: "pi", status: "exited", revision: 3, epoch: 1, pendingRequests: 0 } as Session["conversation"], lastActiveAt: new Date(AT - 3_600_000).toISOString() }
     const waiting: Session = { ...session("w-export", "Export builder"), lastActiveAt: new Date(AT - 3_600_000).toISOString() }
     const asks = [
-      { id: "ask:split", from: { kind: "session" as const, id: resting.id }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "you" as const }, question: "Split the migration into two PRs?", kind: "confirm" as const, options: [], askedAt: new Date().toISOString(), answer: null },
-      { id: "ask:export", from: { kind: "session" as const, id: waiting.id }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: new Date().toISOString(), answer: null },
+      { id: "ask:split", from: { kind: "session" as const, id: resting.id }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "you" as const }, question: "Split the migration into two PRs?", kind: "confirm" as const, options: [], askedAt: new Date(AT).toISOString(), answer: null },
+      { id: "ask:export", from: { kind: "session" as const, id: waiting.id }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: new Date(AT).toISOString(), answer: null },
     ]
     const a = answering()
     const view = render(

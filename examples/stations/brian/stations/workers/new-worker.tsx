@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Composer, Press, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps } from "tend/kit";
+import { Composer, Press, ProgramMark, sessionKey, useMintId, useStationView, UserTurn, type DeskProps } from "tend/kit";
 import type { AgentLaunchPreview } from "../../../../../packages/protocol/src/agents-wire";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
@@ -157,9 +157,9 @@ const discard = (draft: PendingDraft, dispatch: Dispatch, stage: Stage): void =>
 	stage.close();
 };
 
-export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { readonly requestId?: () => string }) {
+export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions, dispatch, stage } = props;
-	const requestId = props.requestId ?? (() => crypto.randomUUID());
+	const requestId = useMintId();
 	const station = useStationView();
 	const draft = usePendingDraft();
 	const landed = draft === null ? undefined : landedOf(draft, sessions);

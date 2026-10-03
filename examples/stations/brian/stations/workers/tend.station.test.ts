@@ -257,7 +257,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   const parentSlot = "11111111-1111-4111-8111-111111111111"
   await roster.mutate(() => ({ entries: [{
     slot: parentSlot, sessionId: parentId, role: "frontline", origin: { kind: "user" }, supervisor: null,
-    root: parentSlot, goal: "Supervise children", workspace: { mode: "foreign" }, createdAt: new Date().toISOString(),
+    root: parentSlot, goal: "Supervise children", workspace: { mode: "foreign" }, createdAt: new Date(START).toISOString(),
   }], result: undefined }))
   const parent = { id: parentId, displayName: "Pi parent", alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
   const spawned: Array<{ parent?: string; conversation: { program?: string; model?: { provider: string; modelId: string } } }> = []
@@ -287,12 +287,10 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   const invoke = (program: string, model: string, ctx = props({ kind: "agent", sessionId: parentId })) =>
     station.actions!.delegate!.run(tend, { role: "background", goal: `Work on ${program}`, program, model } as never, ctx)
   const waitForLaunch = async (slot: string) => {
-    for (let attempt = 0; attempt < 500; attempt++) {
-      const entry = (await roster.entries()).find((candidate) => candidate.slot === slot)
-      if (entry?.sessionId !== undefined) return entry
-      if (entry?.launchFailure !== undefined) throw new Error(entry.launchFailure.message)
-      await Bun.sleep(10)
-    }
+    await Promise.all([...managed])
+    const entry = (await roster.entries()).find((candidate) => candidate.slot === slot)
+    if (entry?.sessionId !== undefined) return entry
+    if (entry?.launchFailure !== undefined) throw new Error(entry.launchFailure.message)
     throw new Error(`Worker ${slot} did not launch.`)
   }
 

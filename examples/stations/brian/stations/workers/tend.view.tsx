@@ -23,6 +23,7 @@ import {
 	useScreen,
 	useSessionAffordances,
 	useNow,
+	useMintId,
 	useRuntime,
 	type IntakePrefill,
 	refusalOf,
@@ -117,6 +118,7 @@ const withoutSlots = (rows: readonly WorkerRow[], leaving: ReadonlySet<string>):
 	rows.filter((row) => !leaving.has(row.slot)).map((row) => ({ ...row, children: withoutSlots(row.children, leaving) }));
 
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
+	const mintId = useMintId();
 	useAskSettlementDraw(draw, sessions);
 	const { intakeRequest, consumeIntake, station } = useRuntime();
 	const affordances = useSessionAffordances();
@@ -286,7 +288,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const newWorker = async (prefill?: IntakePrefill) => {
 		const isShaped = prefill?.prompt !== undefined || prefill?.link !== undefined;
 		if (!isShaped) {
-			beginNewWorker({ dispatch, draw, sessions, requestId: crypto.randomUUID(), preview: station.launchPreview ?? null });
+			beginNewWorker({ dispatch, draw, sessions, requestId: mintId(), preview: station.launchPreview ?? null });
 			stage.open(NEW_WORKER_DESK);
 			return;
 		}
@@ -296,7 +298,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		});
 		try {
 			const answer = await dispatch("prestart", {
-				requestId: crypto.randomUUID(),
+				requestId: mintId(),
 				workspace: workspaceWire(defaultWorkspaceOf(draw)),
 				...(prefill?.link === undefined ? {} : { link: prefill.link }),
 			});
