@@ -1820,6 +1820,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         program: input.conversation.program,
         model: input.conversation.model,
         effort: input.conversation.thinkingLevel,
+        account: input.conversation.account,
       })
       const program = offered.find((candidate) => candidate.id === choice.program)
       if (program === undefined) speakably(noAgentProgram(stationId))

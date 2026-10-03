@@ -16,6 +16,7 @@ export type DelegateWorkerInput = {
 	goal: string;
 	origin: WorkerOrigin;
 	program?: string;
+	account?: string;
 	workspace?: WorkspaceChoice;
 	model?: string;
 	thinkingLevel?: string;

@@ -840,9 +840,23 @@ test("New worker's actual spawn uses the daemon's effective policy, not the stat
   await launched
   const lane = f.kit.conversations.at(-1)!
   expect(lane.unlisted).toBe(true)
-  expect(lane.details).toMatchObject({ program: "codex", model: { modelId: "gpt-policy" }, thinkingLevel: "high" })
+  expect(lane.details).toMatchObject({ program: "codex", account: "own", model: { modelId: "gpt-policy" }, thinkingLevel: "high" })
   const recipe = (await f.roster.entries()).find(entry => entry.slot === slot)?.recipe
-  expect(recipe).toMatchObject({ program: "codex", model: "gpt-policy", thinkingLevel: "high" })
+  expect(recipe).toMatchObject({ program: "codex", account: "own", model: "gpt-policy", thinkingLevel: "high" })
+})
+
+test("New worker keeps the selected account in its accepted recipe and session", async () => {
+  const profile = createWorkersProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, program: "claude-code" }, stationIoFixture().io)
+  const f = await fixture(profile)
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const choice: ActionProps["agentChoice"] = { kind: "available", choice: { program: "claude-code", account: "work" }, preview: {
+    program: { id: "claude-code", label: "Claude Code" }, model: { kind: "unknown" }, effort: { kind: "unknown" },
+  } }
+  const accepted = await f.invoke("prestart", { requestId: "draft-account", workspace: { mode: "conversation" } }, undefined, undefined, choice) as { slot: string }
+  await launched
+  expect((await f.roster.entries()).find(entry => entry.slot === accepted.slot)?.recipe?.account).toBe("work")
+  expect(f.kit.conversations.at(-1)?.details.account).toBe("work")
 })
 
 for (const scenario of [

@@ -32,6 +32,7 @@ export type {
 } from "./action-schema"
 export * from "./handle"
 export * from "./agent-model"
+export { OWN_ACCOUNT } from "./program-accounts"
 export * from "./handoff"
 export * from "./canonical-json"
 export * from "./catalogue"

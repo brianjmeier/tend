@@ -84,6 +84,11 @@ test("a conversation-only Worker recipe and workspace survive roster decoding wi
   await expect(createWorkerRoster({ root: invalid, catalog }).entries()).rejects.toThrow()
 })
 
+test("a saved account must be a nonempty name", async () => {
+  const root = rosterHolding({ ...lane, launch: { workspace: { mode: "conversation" }, account: "" } })
+  await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
+})
+
 test("a saved launch recipe remains readable after its repository is removed from settings", async () => {
   const root = rosterHolding({
     ...lane,

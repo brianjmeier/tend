@@ -222,6 +222,7 @@ export const createWorkerLaunches = ({
 		const launch: WorkerLaunch = {
 			workspace: choice,
 			program,
+			...(input.account === undefined ? {} : { account: boundedText(input.account, "worker account", 200) }),
 			...(model === undefined ? {} : { model }),
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
@@ -238,6 +239,7 @@ export const createWorkerLaunches = ({
 				if (
 					activeRecipe?.model !== launch.model ||
 					activeRecipe?.program !== launch.program ||
+					activeRecipe?.account !== launch.account ||
 					activeRecipe?.thinkingLevel !== launch.thinkingLevel
 				)
 					throw new Error(
@@ -400,6 +402,7 @@ export const createWorkerLaunches = ({
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
 		...(cwd === undefined ? {} : { cwd }),
 		program,
+		...(launch.account === undefined ? {} : { account: launch.account }),
 		...(launch.interactive === true
 			? {}
 			: { prompt: entry.goal }),

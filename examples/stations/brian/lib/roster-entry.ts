@@ -34,6 +34,7 @@ export type WorkerLaunchWorkflow = { owner: string; node: string; from?: string;
 export type WorkerLaunch = {
 	workspace: WorkerLaunchWorkspace;
 	program?: string;
+	account?: string;
 	model?: string;
 	thinkingLevel?: string;
 	interactive?: boolean;

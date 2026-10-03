@@ -163,10 +163,11 @@ const exactLaunchWorkflow = (value: unknown): WorkerLaunchWorkflow => {
 const RETIRED_LAUNCH_KEYS = ["node", "handoff"] as const;
 
 const exactLaunch = (value: unknown): WorkerLaunch => {
-	const record = exactly(value, ["workspace"], ["program", "model", "thinkingLevel", "interactive", "link", "refs", "workflow", ...RETIRED_LAUNCH_KEYS]);
+	const record = exactly(value, ["workspace"], ["program", "account", "model", "thinkingLevel", "interactive", "link", "refs", "workflow", ...RETIRED_LAUNCH_KEYS]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
 		...optional(record, "program", text),
+		...optional(record, "account", text),
 		...optional(record, "model", text),
 		...optional(record, "thinkingLevel", text),
 		...optional(record, "interactive", flag),

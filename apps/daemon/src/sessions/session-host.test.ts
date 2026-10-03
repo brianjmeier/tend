@@ -4419,6 +4419,13 @@ describe("the user's procedures", () => {
       { program: "claude-code", model: gpt, thinkingLevel: "medium", account: "work" },
       { program: "claude-code", model: opus, thinkingLevel: "medium", account: "work" },
     ])
+    await writer.write(document => ({ ...document, agents: { default: { program: "claude-code", model: opus, effort: "medium", account: "another" } } }))
+    await spawn({ program: "claude-code" })
+    expect(spawns.at(-1)).toEqual({ program: "claude-code", model: opus, thinkingLevel: "medium", account: "another" })
+    await spawn({ program: "claude-code", account: "own" })
+    expect(spawns.at(-1)).toEqual({ program: "claude-code", model: opus, thinkingLevel: "medium", account: "own" })
+    await spawn({ program: "claude-code", account: "work" })
+    expect(spawns.at(-1)).toEqual({ program: "claude-code", model: opus, thinkingLevel: "medium", account: "work" })
     expect(writer.current().stations.find((station) => station.id === "planner")).not.toHaveProperty("defaults")
     await expect(user.configureStationDefaults("planner", { agent: { program: "" } })).rejects.toThrow(/agent\.program/)
     await expect(user.configureStationDefaults("planner", { agent: { wear: "x" } } as never)).rejects.toThrow(/"wear"/)

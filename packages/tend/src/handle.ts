@@ -286,6 +286,9 @@ export type ConversationSpawnDetails = {
   skills?: Skills
   model?: AgentModel
   thinkingLevel?: string
+  /** Explicit account alias. `own` pins the program's sign-in even when
+   * the policy beneath the spawn later names a managed account. */
+  account?: string
 }
 
 /** What a conversation runs on: a program by its catalog id, and — when

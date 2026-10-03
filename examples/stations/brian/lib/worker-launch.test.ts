@@ -1,4 +1,5 @@
 import { stationIoFixture } from "../testing/station-io";
+import { conversationTestKit } from "tend/testing";
 import { expect, test } from "bun:test";
 
 import { admissionOf } from "./delegation-admission";
@@ -23,6 +24,8 @@ const resume = (entry: RosterEntry, options: {
 	changePolicy?: (current: ReturnType<typeof policy>) => ReturnType<typeof policy>;
 	sessions?: { id: string; displayName: string; alive: boolean; conversation: { program: string; status: "idle"; revision: number; epoch: number; pendingRequests: number } }[];
 	agentInfo?: (input: { id: string; program: string }) => Promise<unknown>;
+	prepare?: () => Promise<void>;
+	spawn?: (input: Parameters<ReturnType<typeof conversationTestKit>["sessions"]["spawn"]>[0]) => Promise<{ id: string }>;
 	onSpawn?: (drop: () => void) => void;
 } = {}) => {
 	let entries = [entry];
@@ -51,7 +54,7 @@ const resume = (entry: RosterEntry, options: {
 			},
 		},
 		workspacesFor: () => ({
-			prepare: async (request: unknown) => { prepared.push(request); return { checkout: "/clones/old-slot", repository: "tend", branch: "main", created: true }; },
+			prepare: async (request: unknown) => { prepared.push(request); await options.prepare?.(); return { checkout: "/clones/old-slot", repository: "tend", branch: "main", created: true }; },
 			remove: async () => {},
 		}) as never,
 		now: () => "2026-09-28T00:00:00.000Z",
@@ -62,7 +65,7 @@ const resume = (entry: RosterEntry, options: {
 	});
 	const tend = {
 		sessions: {
-			spawn: async (input: unknown) => { spawned.push(input); options.onSpawn?.(() => { entries = []; }); return { id: "session-1" }; },
+			spawn: async (input: Parameters<ReturnType<typeof conversationTestKit>["sessions"]["spawn"]>[0]) => { spawned.push(input); options.onSpawn?.(() => { entries = []; }); return options.spawn?.(input) ?? { id: "session-1" }; },
 			archive: async (id: string) => { letGo.push(`archive ${id}`); },
 			delete: async (id: string) => { letGo.push(`delete ${id}`); },
 			draw: async () => {},
@@ -73,6 +76,27 @@ const resume = (entry: RosterEntry, options: {
 	launches.scheduleLaunch(tend, { sessions: options.sessions ?? [] }, entry.slot);
 	return { outcome: managed!, prepared, spawned, letGo, validated, entries: () => entries };
 };
+
+test("a draft accepted on the own account still starts there after the account policy changes during cloning", async () => {
+	const entered = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const kit = conversationTestKit();
+	let policyAccount = "own";
+	const { outcome } = resume(persisted({
+		workspace: { mode: "isolated", repository: "tend" }, program: "opencode", account: "own", interactive: true,
+	}), {
+		prepare: async () => { entered.resolve(); await release.promise; },
+		spawn: (input) => kit.sessions.spawn({
+			...input,
+			conversation: { ...input.conversation, account: input.conversation.account ?? policyAccount },
+		}),
+	});
+	await entered.promise;
+	policyAccount = "changed";
+	release.resolve();
+	await outcome;
+	expect(kit.conversations[0]?.details.account).toBe("own");
+});
 
 test("a legacy accepted launch with no program resumes on the current declared default", async () => {
 	const launch: WorkerLaunch = {

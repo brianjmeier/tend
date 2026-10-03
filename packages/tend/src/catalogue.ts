@@ -310,6 +310,7 @@ export const TEND_TOOL_DEFINITIONS = [
               },
             },
             thinkingLevel: { type: "string" },
+            account: { type: "string" },
           },
         },
         link: {

@@ -32,6 +32,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			subtitle?: string;
 			conversation: {
 				program?: string;
+				account?: string;
 				prompt?: string;
 				cwd?: string;
 				model?: AgentModel;
