@@ -120,8 +120,8 @@ const openWorld = async (
   const stateDirectory = join(root, "state")
   await mkdir(stationsRoot, { recursive: true })
   const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
-  const grantStore = grants === true ? await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") }) : undefined
-  const grantJournal = grants === true ? await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") }) : undefined
+  const grantStore = grants === true ? await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") }) : undefined
+  const grantJournal = grants === true ? await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") }) : undefined
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),

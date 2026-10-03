@@ -63,7 +63,7 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
   return { gzip, patient, close: () => scope.close(), get activeJobs() { return running.size }, get pendingJobs() { return waiting.length } }
 }
 
-export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { onCancel?: () => void | Promise<void>; mapObject?: (value: unknown) => unknown } = {}) => {
+export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { onCancel?: () => void | Promise<void>; mapObject?: (value: unknown) => unknown }) => {
   const abort = new AbortController()
   let pending: unknown, hasPending = false, cancelled = false
   let active: AsyncGenerator<Uint8Array> | undefined

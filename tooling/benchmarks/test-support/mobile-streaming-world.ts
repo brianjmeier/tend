@@ -31,7 +31,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     item: { role: message.role === "user" ? "user" : "agent", parts: [{ kind: "text", text: message.content }], detail: message },
   }))
   const state = { ...withItems(initialConversationState(1), rows), revision: 1, draft: "Keep my draft" }
-  const pager = createConversationPager()
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" })
   const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, conversationPager: pager,

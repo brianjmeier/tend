@@ -1,3 +1,4 @@
+import { testIds } from "../../apps/daemon/src/test-support/ids"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
 import { testClock } from "../../packages/protocol/src/test-clock"
@@ -87,8 +88,8 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
   try {
     const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
 
-    const grantStore = await openSessionGrantStore({ path: join(world.stateDirectory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ path: join(world.stateDirectory, "grant-calls.json") })
+    const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(world.stateDirectory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(world.stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({

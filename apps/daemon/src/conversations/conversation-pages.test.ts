@@ -12,7 +12,7 @@ const withRows = (base: ReturnType<typeof state>, items: readonly ConversationIt
 
 describe("bounded conversation pages", () => {
   test("pages beyond 500 rows without gaps and keeps cursors on append", () => {
-    const pager = createConversationPager(); const source = state(650)
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" }); const source = state(650)
     let page = pager.snapshot("s", source); const seen = [...page.page.entries]
     while (page.page.before) { page = pager.read("s", source, { read: "older", cursor: page.page.before }) as typeof page; seen.unshift(...page.page.entries) }
     expect(seen.map(e => e.order)).toEqual(Array.from({ length: 650 }, (_, n) => n))
@@ -20,7 +20,7 @@ describe("bounded conversation pages", () => {
     expect((pager.read("s", state(651), { read: "older", cursor: recent.page.before! }) as typeof page).page.end).toBe(640)
   })
   test("retains a provisional key on adoption and invalidates rewrites", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const provisional = withItems(initialConversationState(1), [{ item: user("row 0"), cursor: "id-0" }, { item: user("row 1") }])
     const first = pager.snapshot("s", provisional); const adopted = pager.snapshot("s", state(2))
     expect(adopted.page.entries[1]!.key).toBe(first.page.entries[1]!.key)
@@ -28,7 +28,7 @@ describe("bounded conversation pages", () => {
     expect(pager.snapshot("s", changed).page.timeline.generation).toBeGreaterThan(first.page.timeline.generation)
   })
   test("an alien huge detail is deferred and the item recovered exactly in bounded segments", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const alien: ConversationItem = { role: "note", parts: [{ kind: "note", text: "strange" }], detail: { alien: "😀".repeat(400000) } }
     const source = withRows(state(1), [alien])
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024)
@@ -39,7 +39,7 @@ describe("bounded conversation pages", () => {
     pager.forget("s"); expect(() => pager.read("s", source, { read: "content", contentId: id })).toThrow()
   })
   test("an oversized tool result still reads by its head, under the call that made it", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const body = Array.from({ length: 5000 }, (_, n) => `line ${n}`).join("\n")
     const result: ConversationItem = { role: "tool", parts: [{ kind: "tool", callId: "call-1", name: "bash", state: "done", output: body, detail: { diff: "x".repeat(20000) } }] }
     const source = withRows(state(1), [result])
@@ -60,7 +60,7 @@ describe("bounded conversation pages", () => {
     expect(Buffer.from(answer.data, "base64").toString()).toContain("line 0")
   })
   test("an agent's words spend the head budget before its thinking does", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const answer = Array.from({ length: 60 }, (_, n) => `answer line ${n}`).join("\n")
     const source = withRows(state(1), [{ role: "agent", parts: [
       { kind: "thinking", text: "deliberation ".repeat(800) },
@@ -73,7 +73,7 @@ describe("bounded conversation pages", () => {
     expect(thinking.kind === "thinking" && thinking.text.length).toBeLessThan(800 * 13)
   })
   test("an image's bytes step aside so the words beside it still read", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const words = "Inspect this screenshot."
     const source = withRows(state(1), [{
       role: "user",
@@ -90,7 +90,7 @@ describe("bounded conversation pages", () => {
     expect(shown.preview!.fingerprint).toBe(textFingerprint(words))
   })
   test("an oversized progress event is shaped, and only an unshapeable one interrupts", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const body = "z".repeat(200000)
     const shaped = pager.progress({ kind: "item", item: { role: "tool", parts: [{ kind: "tool", callId: "call-2", name: "read", state: "done", output: body }] } })
     if (shaped.kind !== "item") throw new Error("an item")
@@ -106,13 +106,13 @@ describe("bounded conversation pages", () => {
     expect(asked).toEqual({ kind: "request", ask: { requestId: "r", kind: "permission", options: [{ value: "y", label: "Yes" }] } })
   })
   test("huge turns and controls remain bounded and every cursor advances", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const source = { ...withRows(state(2000), Array.from({ length: 2000 }, () => ({ role: "agent" as const, parts: [{ kind: "text" as const, text: "x".repeat(4000) }] }))), draft: "x".repeat(1000000) }
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024); expect(page.page.details?.some(d => d.field === "draft")).toBe(true)
     const older = pager.read("s", source, { read: "older", cursor: page.page.before! }); expect("page" in older && older.page.end === page.page.start).toBe(true)
   })
   test("a full sent history pages out before the controls the composer needs to send", () => {
-    const pager = createConversationPager()
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const sent = Array.from({ length: 4 }, (_, n) => `${n}${"x".repeat(16 * 1024 - 2)}`)
     const ask = { requestId: "r", kind: "permission" as const, options: [{ value: "y", label: "Yes" }], detail: { body: "y".repeat(80 * 1024) } }
     const page = pager.snapshot("s", { ...state(0), sent, pendingRequests: [ask] })
@@ -153,7 +153,7 @@ test("newer pages recover evicted ranges and timeline changes refuse stale curso
 })
 
 test("session index LRU and shutdown invalidate references", () => {
-  const pager = createConversationPager(); const source = state(40)
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" }); const source = state(40)
   const first = pager.snapshot("first", source)
   for (let n = 0; n < 32; n++) pager.snapshot(`s${n}`, source)
   expect(() => pager.read("first", source, { read: "older", cursor: first.page.before! })).toThrow()
@@ -161,20 +161,20 @@ test("session index LRU and shutdown invalidate references", () => {
 })
 
 test("ordinary large drafts remain complete while huge indexes refuse before allocation", () => {
-  const pager = createConversationPager(); const source = { ...state(1), draft: "draft".repeat(13000) }
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" }); const source = { ...state(1), draft: "draft".repeat(13000) }
   expect(pager.snapshot("s", source).draft).toBe(source.draft)
   expect(() => pager.snapshot("huge", state(30000))).toThrow("memory budget")
 })
 
 test("provider JSON property order does not replace the timeline", () => {
-  const pager = createConversationPager()
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" })
   const first = withRows(state(1), [{ role: "user", parts: [{ kind: "text", text: "hello" }], detail: { a: 1, b: 2 } }])
   const next = withRows(state(1), [{ parts: [{ kind: "text", text: "hello" }], detail: { b: 2, a: 1 }, role: "user" }])
   expect(pager.snapshot("s", next).page.timeline).toEqual(pager.snapshot("s", first).page.timeline)
 })
 
 test("content segments remain consistent across semantically identical provider reserialization", () => {
-  const pager = createConversationPager()
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" })
   const item: ConversationItem = { role: "user", parts: [{ kind: "text", text: "a".repeat(90000) }], detail: { extra: "tail" } }
   const source = withRows(state(1), [item])
   const reference = pager.snapshot("s", source).page.entries[0]!.content!

@@ -12,7 +12,7 @@ const result = (callId: string, output: string): ConversationItem => ({ role: "t
 const rowsOf = (items: readonly ConversationItem[]): ConversationRow[] => items.map((item, index) => ({ item, cursor: `id-${index}` }))
 
 const world = (items: ConversationItem[]) => {
-  const pager = createConversationPager()
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" })
   const state = { ...withItems(initialConversationState(1), rowsOf(items)), revision: 1 }
   const port: TendChatPort = {
     subscribe: (_id, handlers) => {
@@ -64,7 +64,7 @@ test("results outside their owner's page remain readable and reconcile once when
 const spoken = `I think we should list the tickets that I have in progress and go from there.\n\n[tend board]\nboard planning @1\n${"shape rect 0,0 100×100 long board station\n".repeat(250)}`
 
 const live = () => {
-  const pager = createConversationPager()
+  const pager = createConversationPager({ incarnation: "fixture-incarnation" })
   const state = { ...withItems(initialConversationState(1), []), revision: 1 }
   let emit!: (line: Parameters<Parameters<TendChatPort["subscribe"]>[1]["onLine"]>[0]) => void
   const sent: string[] = []

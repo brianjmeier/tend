@@ -508,7 +508,7 @@ describe("the board snapshot off a live stream", () => {
   }
   const encoded = async (value: unknown) => {
     const frames: Uint8Array[] = []
-    for await (const frame of encodeStreamObject(value, { maxObjectBytes: STREAM_BOARD_MAX_BYTES, gzip: platformGzip })) {
+    for await (const frame of encodeStreamObject(value, { transferId: () => "fixture-transfer", maxObjectBytes: STREAM_BOARD_MAX_BYTES, gzip: platformGzip })) {
       frames.push(frame)
     }
     return frames
@@ -641,8 +641,8 @@ describe("the person's drafts, from a session's shell", () => {
         }],
       }],
     }))
-    const grantStore = await openSessionGrantStore({ path: join(directory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
+    const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session",

@@ -496,7 +496,7 @@ export const createSessionHost = (options: {
     for (const active of catalogReads.values()) active.read.abort()
     catalogReads.clear()
   })
-  const conversationPager = options.conversationPager ?? createConversationPager()
+  const conversationPager = options.conversationPager ?? createConversationPager({ incarnation: options.randomId() })
   const transcriptReads = new Set<Promise<unknown>>()
   let activeTranscriptReads = 0
   const waitingTranscriptReads: Array<() => void> = []

@@ -142,8 +142,8 @@ const openWorld = async (
     stations: [bareStation("workers"), bareStation("planner")],
   }))
   const fake = fakeTerminal()
-  const grantStore = options.grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
-  const grantJournal = options.grants ? await openGrantJournal({ path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
+  const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") }) : undefined
+  const grantJournal = options.grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
   const { grants: _grants, grantReadWork: _grantReadWork, ...hostOptions } = options
   const host = sessionHost({
     writer,
@@ -575,8 +575,8 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   expect(await workers.grants.calls({ after: cursor, limit: 1 })).toMatchObject({ calls: [{ id: last, outcome: "refused" }], next: null })
   expect(work).toEqual({ visited: 1, cloned: 1 })
 
-  const grantStoreAfterRestart = await openSessionGrantStore({ path: join(directory, "grants.json") })
-  const grantJournalAfterRestart = await openGrantJournal({ path: join(directory, "grant-calls.json"), observeRead })
+  const grantStoreAfterRestart = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
+  const grantJournalAfterRestart = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json"), observeRead })
   const restartedHost = sessionHost({ writer, grantStore: grantStoreAfterRestart, grantJournal: grantJournalAfterRestart })
   const restartedWorkers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
   work.visited = 0
@@ -627,7 +627,7 @@ const conditionsOf = (writer: StateWriter, stationId: string) =>
 test("a terminal session's identity comes from the host's injected id source", async () => {
   const { host } = await openWorld({ randomId: testIds(700) })
   const { id } = await host.verbsFor("workers").spawn({ displayName: "Controlled identity", launch: { executable: "sh" } })
-  expect(id).toBe("sess-000002bd-0000")
+  expect(id).toBe("sess-000002be-0000")
 })
 
 describe("spawn", () => {

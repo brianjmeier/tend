@@ -276,14 +276,14 @@ export const startDaemonServer = async (options: {
   const conversationProxies = scope.child()
   const streams = scope.child()
   const handlers = scope.child()
-  const conversationPager = options.conversationPager ?? createConversationPager()
+  const daemonInstanceId = options.randomId()
+  const conversationPager = options.conversationPager ?? createConversationPager({ incarnation: daemonInstanceId })
   if (options.conversationPager === undefined) scope.own(() => conversationPager.close())
   const objectEncoding = createObjectEncodingRuntime({ scope, report })
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
   const credentialedSnapshots = withoutDraftCommentsSource(snapshots)
-  const daemonInstanceId = options.randomId()
   const deploymentIdentity =
     options.artifactGeneration === undefined
       ? {}
@@ -549,7 +549,7 @@ export const startDaemonServer = async (options: {
       subscribed = false
       stopSubscription()
     }
-    const latest = createLatestObjectStream({
+    const latest = createLatestObjectStream({ transferId: options.randomId,
       gzip: objectEncoding.patient,
       whenBudgetFull: "wait",
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
@@ -594,7 +594,7 @@ export const startDaemonServer = async (options: {
         snapshot: state => conversationPager.snapshot(sessionId, state),
         progress: event => conversationPager.progress(event),
         encode,
-      }), { gzip: objectEncoding.patient, whenBudgetFull: "wait", maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
+      }), { transferId: options.randomId, gzip: objectEncoding.patient, whenBudgetFull: "wait", maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
       () => new Uint8Array([0x0a]),
       keepaliveMs,
     )
@@ -1104,7 +1104,7 @@ export const startDaemonServer = async (options: {
       trace,
     ).then(async response => {
       if (!Object.hasOwn(options.procedures, name) || options.procedures[name]?.encoding !== "objects" || !response.ok || !acceptsStreamObjects(request.headers.get("accept"))) return response
-      const bytes = await encodeFiniteObject(await response.json(), {
+      const bytes = await encodeFiniteObject(await response.json(), { transferId: options.randomId,
         gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES, signal: lifetime.signal,
       })
       return new Response(bytes as Uint8Array<ArrayBuffer>, {

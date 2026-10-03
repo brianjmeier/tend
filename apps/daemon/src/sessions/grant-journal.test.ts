@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { lstat, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -30,7 +31,7 @@ test("admits durably before returning and finishes calls in serialized order", a
   const listed = journal.list()
   await finished
   expect(await listed).toMatchObject([{ id: "call-1", grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input: { answer: "yes", labels: ["opaque"] }, outcome: "succeeded" }])
-  expect(await (await openGrantJournal({ path })).list()).toMatchObject([{ outcome: "succeeded" }])
+  expect(await (await openGrantJournal({ id: testIds(0), path })).list()).toMatchObject([{ outcome: "succeeded" }])
 })
 
 test("records the person's own call by its input's digest, beside the grant calls, outside every issuer's page", async () => {
@@ -41,7 +42,7 @@ test("records the person's own call by its input's digest, beside the grant call
   const person = await journal.admitPerson({ operation: "actions.prs.close", input: { pr: 12, confirmed: true }, at: "2026-10-01T09:00:00.000Z" })
   await journal.admit(admission({ pr: 12, confirmed: true }))
   await journal.finish(person.id, "succeeded")
-  const listed = await (await openGrantJournal({ path })).list()
+  const listed = await (await openGrantJournal({ id: testIds(0), path })).list()
   expect(listed[0]).toEqual({ id: "call-1", by: "person", operation: "actions.prs.close", inputHash: expect.stringMatching(/^[0-9a-f]{64}$/), at: "2026-10-01T09:00:00.000Z", outcome: "succeeded" })
   expect(listed[1]).toMatchObject({ id: "call-2", grantId: "g", outcome: "unknown" })
   expect((await journal.issuerPage("day", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-2"])
@@ -60,7 +61,7 @@ test("pages the calls made to one station's own actions — the person's and age
   expect(first.calls.map((call) => call.id)).toEqual(["call-1", "call-2"])
   const rest = await journal.stationPage("prs", first.next!, 2)
   expect(rest).toMatchObject({ calls: [{ id: "call-5", operation: "actions.prs.mute" }], next: null })
-  expect((await (await openGrantJournal({ path })).stationPage("workers", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-3"])
+  expect((await (await openGrantJournal({ id: testIds(0), path })).stationPage("workers", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-3"])
   await expect(journal.stationPage("workers", "call-1", 10)).rejects.toThrow("unknown station-call cursor")
 })
 
@@ -70,7 +71,7 @@ test("restart durably turns unfinished admissions into unknown", async () => {
   await journal.admit({ grantId: "g", sessionId: "agent", operation: "prompt", resource: "worker", input: { text: "opaque" }, at: "instant" })
   const [file] = await callFiles(path)
   await writeFile(`${file}.01234567-89ab-cdef-0123-456789abcdef.tmp`, "uncommitted", { mode: 0o600 })
-  const restarted = await openGrantJournal({ path })
+  const restarted = await openGrantJournal({ id: testIds(0), path })
   expect(await restarted.list()).toMatchObject([{ outcome: "unknown" }])
   expect(JSON.parse(await Bun.file((await callFiles(path))[0]!).text()).outcome).toBe("unknown")
 })
@@ -86,15 +87,15 @@ test("uncertain durable write fences later admissions", async () => {
   await expect(journal.admit(admission)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
   await expect(journal.admit(admission)).rejects.toThrow()
   await expect(journal.list()).rejects.toThrow("invalid or unsafe")
-  expect(await (await openGrantJournal({ path })).list()).toMatchObject([{ outcome: "unknown" }])
+  expect(await (await openGrantJournal({ id: testIds(0), path })).list()).toMatchObject([{ outcome: "unknown" }])
 })
 
 test("rejects oversized input and unsafe oversized journal documents", async () => {
   const path = await setup()
-  const journal = await openGrantJournal({ path })
+  const journal = await openGrantJournal({ id: testIds(0), path })
   await expect(journal.admit({ grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input: "x".repeat(16 * 1024), at: "instant" })).rejects.toThrow("Invalid grant invocation")
   await writeFile(path, " ".repeat(1024 * 1024 + 1), { mode: 0o600 })
-  await expect(openGrantJournal({ path })).rejects.toThrow()
+  await expect(openGrantJournal({ id: testIds(0), path })).rejects.toThrow()
 })
 
 test("retains more than 2,000 calls and recovers an unfinished call beyond the old ceiling", async () => {
@@ -124,7 +125,7 @@ test("retains more than 1 MiB across calls and reads it after restart", async ()
     const call = await journal.admit(admission({ index, body: "x".repeat(15_000) }))
     await journal.finish(call.id, "succeeded")
   }
-  const restarted = await openGrantJournal({ path })
+  const restarted = await openGrantJournal({ id: testIds(0), path })
   expect(await restarted.list()).toHaveLength(75)
   expect((await restarted.list())[74]).toMatchObject({ id: "call-75", outcome: "succeeded" })
 })
@@ -138,14 +139,14 @@ test("reads existing single-file journals and appends without rewriting them", a
   const call = await journal.admit(admission({ new: true }))
   await journal.finish(call.id, "succeeded")
   expect(await Bun.file(path).text()).toBe(original)
-  expect((await (await openGrantJournal({ path })).list()).map((entry) => entry.id)).toEqual(["old", "new"])
+  expect((await (await openGrantJournal({ id: testIds(0), path })).list()).map((entry) => entry.id)).toEqual(["old", "new"])
 })
 
 test("recovers an unfinished call in an existing single-file journal", async () => {
   const path = await setup()
   const oldCall = { ...admission({ old: true }), id: "old", outcome: "admitted" }
   await writeFile(path, JSON.stringify({ version: 1, calls: [oldCall] }), { mode: 0o600 })
-  const journal = await openGrantJournal({ path })
+  const journal = await openGrantJournal({ id: testIds(0), path })
   expect(await journal.list()).toMatchObject([{ id: "old", outcome: "unknown" }])
   expect(JSON.parse(await Bun.file(path).text()).calls[0].outcome).toBe("unknown")
 })
@@ -160,7 +161,7 @@ test("rejects a duplicate invocation id across old and new storage", async () =>
   const next = await openGrantJournal({ path, id: () => "new" })
   await next.admit(admission())
   await writeFile(path, JSON.stringify({ version: 1, calls: [{ ...oldCall, id: "new" }] }), { mode: 0o600 })
-  await expect(openGrantJournal({ path })).rejects.toThrow("invalid or unsafe")
+  await expect(openGrantJournal({ id: testIds(0), path })).rejects.toThrow("invalid or unsafe")
 })
 
 test("a reviewed call keeps its verdict beside the call, and a refusal is recorded as refused at once", async () => {
@@ -174,7 +175,7 @@ test("a reviewed call keeps its verdict beside the call, and a refusal is record
   await expect(journal.finish(refused.id, "succeeded")).rejects.toThrow("not unfinished")
   await journal.admit({ ...admission(), review: { verdict: "failed", reason: "The review did not answer within 2 minutes." } }, "refused")
   await expect(journal.admit({ ...admission(), review: { verdict: "refused" } } as never, "refused")).rejects.toThrow("Invalid grant invocation")
-  expect(await (await openGrantJournal({ path })).list()).toMatchObject([
+  expect(await (await openGrantJournal({ id: testIds(0), path })).list()).toMatchObject([
     { id: "call-1", outcome: "succeeded", review: { verdict: "allowed" } },
     { id: "call-2", outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } },
     { id: "call-3", outcome: "refused", review: { verdict: "failed" } },

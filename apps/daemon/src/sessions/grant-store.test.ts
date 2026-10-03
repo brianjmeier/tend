@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { lstat, readdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -23,7 +24,7 @@ test("mint reuses an identical epoch after retry and a new epoch gets a fresh gr
   expect(second.id).toBe(first.id)
   const later = await store.mint({ issuer: "station-a", sessionId: "session-a", for: "user", resources: ["ticket:7"], operations: ["answer"], epoch: "epoch-2" })
   expect(later.id).not.toBe(first.id)
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   expect(await restarted.resolve({ sessionId: "session-a", issuer: "station-a", operation: "answer", resource: "ticket:7" })).toMatchObject({ id: later.id, epoch: "epoch-2" })
   expect(await restarted.authorize({ sessionId: "session-a", issuer: "station-a", operation: "answer", resource: "ticket:7" })).toBe(true)
   expect(await restarted.authorize({ sessionId: "session-a", issuer: "other", operation: "answer", resource: "ticket:7" })).toBe(false)
@@ -40,7 +41,7 @@ test("session capabilities stay exact, revocable, and separate from user delegat
   const store = await openSessionGrantStore({ path, id: () => "session-grant" })
   const grant = await store.mint({ issuer: "workers", sessionId: "agent-one", for: "session",
     resources: ["target-one"], operations: ["sessions.send"], epoch: "mail-one" })
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   const use = { issuer: "workers", sessionId: "agent-one", for: "session" as const,
     operation: "sessions.send", resource: "target-one" }
   expect(await restarted.resolve(use)).toMatchObject({ id: grant.id, for: "session" })
@@ -51,12 +52,12 @@ test("session capabilities stay exact, revocable, and separate from user delegat
   expect(await restarted.authorize({ ...use, operation: "sessions.await" })).toBe(false)
   await restarted.revoke({ issuer: "workers", id: grant.id })
   expect(await restarted.authorize(use)).toBe(false)
-  expect(await (await openSessionGrantStore({ path })).authorize(use)).toBe(false)
+  expect(await (await openSessionGrantStore({ id: testIds(0), path })).authorize(use)).toBe(false)
 })
 
 test("departing-owner revocation persists for every grant on that session", async () => {
   const path = await setup()
-  const store = await openSessionGrantStore({ path })
+  const store = await openSessionGrantStore({ id: testIds(0), path })
   for (const epoch of ["one", "two"]) {
     await store.mint({ issuer: "workers", sessionId: "agent", for: "session", resources: [epoch],
       operations: ["sessions.send"], epoch })
@@ -64,7 +65,7 @@ test("departing-owner revocation persists for every grant on that session", asyn
   await store.mint({ issuer: "workers", sessionId: "other", for: "session", resources: ["one"],
     operations: ["sessions.send"], epoch: "other" })
   await store.revokeSession({ issuer: "workers", sessionId: "agent" })
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   for (const resource of ["one", "two"]) {
     expect(await restarted.authorize({ issuer: "workers", sessionId: "agent", for: "session", operation: "sessions.send", resource })).toBe(false)
   }
@@ -84,7 +85,7 @@ test("concurrent mint, authorize, and issuer-scoped revoke have a durable serial
   expect(await store.authorize(use)).toBe(true)
   await store.revoke({ issuer: "issuer", id: "g-1" })
   expect(await store.authorize(use)).toBe(false)
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   expect(await restarted.authorize(use)).toBe(false)
 })
 
@@ -92,10 +93,10 @@ test("Back can close an epoch before its uncertain mint and the closure survives
   const path = await setup()
   const input = { issuer: "day", sessionId: "double-one", for: "user" as const,
     resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" }
-  const store = await openSessionGrantStore({ path })
+  const store = await openSessionGrantStore({ id: testIds(0), path })
   await store.revokeEpoch({ issuer: "day", sessionId: "double-one", epoch: "afk-one" })
   await expect(store.mint(input)).rejects.toThrow("revoked")
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   await expect(restarted.mint(input)).rejects.toThrow("revoked")
 
   const second = await restarted.mint({ ...input, epoch: "afk-two" })
@@ -108,7 +109,7 @@ test("Back can close an epoch before its uncertain mint and the closure survives
 test("malformed private document is refused", async () => {
   const path = await setup()
   await writeFile(path, JSON.stringify({ version: 1, grants: [], extra: true }), { mode: 0o600 })
-  await expect(openSessionGrantStore({ path })).rejects.toThrow("invalid or unsafe")
+  await expect(openSessionGrantStore({ id: testIds(0), path })).rejects.toThrow("invalid or unsafe")
 })
 
 test("failed durable replacement fences later authority reads and writes", async () => {
@@ -122,7 +123,7 @@ test("failed durable replacement fences later authority reads and writes", async
   await expect(store.mint(input)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
   expect(await store.authorize({ sessionId: "session", issuer: "issuer", operation: "op", resource: "r" })).toBe(false)
   await expect(store.mint(input)).rejects.toThrow()
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   expect(await restarted.authorize({ sessionId: "session", issuer: "issuer", operation: "op", resource: "r" })).toBe(true)
 })
 
@@ -169,7 +170,7 @@ test("reads legacy grants and tombstones, then appends without changing their do
   expect(await Bun.file(path).text()).toBe(legacy)
   await store.revoke({ issuer: "issuer", id: "old" })
   expect(await Bun.file(path).text()).toBe(legacy)
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   expect((await restarted.list()).map((grant) => [grant.id, grant.state])).toEqual([["old", "revoked"], ["new", "active"]])
   await expect(restarted.mint({ issuer: "issuer", sessionId: "session", for: "user",
     resources: ["resource"], operations: ["operation"], epoch: "closed" })).rejects.toThrow("revoked")
@@ -195,10 +196,10 @@ test("revokes a grant in an exact 256 KiB legacy document without enlarging it",
   const original = encode()
   expect(Buffer.byteLength(original)).toBe(256 * 1024)
   await writeFile(path, original, { mode: 0o600 })
-  const store = await openSessionGrantStore({ path })
+  const store = await openSessionGrantStore({ id: testIds(0), path })
   await store.revoke({ issuer: "issuer", id: last.id })
   expect(await Bun.file(path).text()).toBe(original)
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   expect((await restarted.list()).at(-1)).toMatchObject({ id: last.id, state: "revoked" })
 })
 
@@ -212,7 +213,7 @@ test("a reviewed grant keeps its review across restart and gates every call it c
   await expect(store.mint({ ...scope, epoch: "afk-one" })).rejects.toThrow("different scope")
   await store.mint({ ...scope, epoch: "declared:later" })
   const use = { issuer: "day", sessionId: "double", for: "session" as const, operation: "sessions.send", resource: "worker" }
-  const restarted = await openSessionGrantStore({ path })
+  const restarted = await openSessionGrantStore({ id: testIds(0), path })
   expect(await restarted.resolve(use)).toMatchObject({ id: reviewed.id, review: "issuer" })
   expect((await restarted.list()).map((grant) => grant.review)).toEqual(["issuer", undefined])
   await restarted.revoke({ issuer: "day", id: reviewed.id })

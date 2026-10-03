@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
@@ -43,7 +43,7 @@ type Document = { version: 1; calls: GrantCall[] }
 type JournalOptions = {
   path: string
   write?: typeof writeOwnerFile
-  id?: () => string
+  id: () => string
   observeRead?: (kind: "visited" | "cloned") => void
 }
 type Admission = Omit<GrantCall, "id" | "outcome">
@@ -209,7 +209,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
   }
   const freshId = (): string => {
-    const id = options.id?.() ?? randomUUID()
+    const id = options.id()
     if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
     return id
   }

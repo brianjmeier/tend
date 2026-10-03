@@ -10,7 +10,7 @@ import {
 
 export const encodeFiniteObject = async (
   value: unknown,
-  options: EncodeStreamObjectOptions = {},
+  options: EncodeStreamObjectOptions,
 ): Promise<Uint8Array> => {
   const chunks: Uint8Array[] = []
   let length = 0

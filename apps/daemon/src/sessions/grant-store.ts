@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
@@ -30,7 +30,7 @@ type Document = { version: 1; grants: SessionGrant[]; revokedEpochs: GrantEpoch[
 type StoreOptions = {
   path: string
   write?: typeof writeOwnerFile
-  id?: () => string
+  id: () => string
 }
 export type GrantUse = { sessionId: string; issuer: string; for?: "user" | "session"; operation: string; resource: string }
 
@@ -223,7 +223,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
         return { id: previous.id }
       }
       if (document.revokedEpochs.some((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)) throw new Error("This grant epoch was already revoked.")
-      const id = options.id?.() ?? randomUUID()
+      const id = options.id()
       if (!validLabel(id) || document.grants.some((grant) => grant.id === id)) throw new Error("Grant id must be fresh.")
       const grant: SessionGrant = { id, issuer: input.issuer, sessionId: input.sessionId, for: input.for, resources: [...input.resources], operations: [...input.operations], epoch: input.epoch, state: "active",
         ...(input.review === undefined ? {} : { review: input.review }) }

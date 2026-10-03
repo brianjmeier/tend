@@ -2,7 +2,20 @@ import { testClock } from "./test-clock"
 import { describe, expect, test } from "bun:test"
 import { createStreamObjectConsumer, encodeStreamObject, encodeStreamObjectFailure, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES, platformGzip, StreamObjectError, createStreamObjectBudget } from "./stream-objects"
 const wire = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) + "\n")
-const frames = async (value: unknown, gzip = platformGzip) => { const result: Uint8Array[] = []; for await (const frame of encodeStreamObject(value, { gzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES })) result.push(frame); return result }
+const frames = async (value: unknown, gzip = platformGzip) => { const result: Uint8Array[] = []; for await (const frame of encodeStreamObject(value, { transferId: () => "fixture-transfer", gzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES })) result.push(frame); return result }
+test("the wire receiver correlates every block with the caller's transfer identity", async () => {
+  const value = { text: "x".repeat(10000) }
+  const records = await Array.fromAsync(encodeStreamObject(value, { transferId: () => "controlled-transfer" }))
+  expect(records.map(record => JSON.parse(new TextDecoder().decode(record)).transferId)).toEqual([
+    "controlled-transfer", "controlled-transfer", "controlled-transfer",
+  ])
+  const seen: unknown[] = []
+  const consumer = createStreamObjectConsumer({ timers: testClock().timers, onObject: value => { seen.push(value) }, onFailure: error => { throw error } })
+  for (const record of records) await consumer.receive(record)
+  await consumer.closed()
+  expect(seen).toEqual([value])
+})
+
 describe("bounded stream objects", () => {
   test("idle small records publish synchronously", () => {
     const seen: unknown[] = []; const consumer = createStreamObjectConsumer({ timers: testClock().timers, onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
@@ -125,9 +138,9 @@ test("a throwing failure callback after asynchronous work rejects receive once",
 
 test("encoder reservations bound concurrent retained objects and release on early return", async () => {
   const budget = createStreamObjectBudget(30000)
-  const first = encodeStreamObject({ draw: "x".repeat(20000) }, { budget })
+  const first = encodeStreamObject({ draw: "x".repeat(20000) }, { transferId: () => "fixture-transfer", budget })
   await first.next(); expect(budget.usedBytes).toBeGreaterThan(20000)
-  const second = encodeStreamObject({ draw: "x".repeat(20000) }, { budget })
+  const second = encodeStreamObject({ draw: "x".repeat(20000) }, { transferId: () => "fixture-transfer", budget })
   await expect(second.next()).rejects.toMatchObject({ code: "resource-busy" })
   await first.return(undefined); expect(budget.usedBytes).toBe(0)
 })
@@ -254,10 +267,10 @@ describe("the budget's two admissions", () => {
     const budget = createStreamObjectBudget(20000)
     const value = { text: "x".repeat(10000) }
     const held = budget.reserve(19000)
-    const refusing = encodeStreamObject(value, { budget, maxObjectBytes: STREAM_BOARD_MAX_BYTES })
+    const refusing = encodeStreamObject(value, { transferId: () => "fixture-transfer", budget, maxObjectBytes: STREAM_BOARD_MAX_BYTES })
     const refusal = await refusing.next().catch(error => error as StreamObjectError)
     expect((refusal as StreamObjectError).code).toBe("resource-busy")
-    const patient = encodeStreamObject(value, { budget, maxObjectBytes: STREAM_BOARD_MAX_BYTES, whenBudgetFull: "wait" })
+    const patient = encodeStreamObject(value, { transferId: () => "fixture-transfer", budget, maxObjectBytes: STREAM_BOARD_MAX_BYTES, whenBudgetFull: "wait" })
     const opening = patient.next()
     await settle()
     expect(budget.waitingCount).toBe(1)

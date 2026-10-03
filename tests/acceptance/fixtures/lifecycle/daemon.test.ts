@@ -1,3 +1,4 @@
+import { testIds } from "../../../../apps/daemon/src/test-support/ids"
 import { expect, test } from "bun:test"
 import { serveTestDaemon, startTestHosting, testProcedures } from "../../../../apps/daemon/src/test-support/test-daemon"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
@@ -69,8 +70,8 @@ export default lifecycleStation({
 `)
     await cp(Bun.fileURLToPath(new URL("../../../../examples/stations/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
     const writer = await openStateWriter({ now: () => Date.now(), scope: runtime.scope("writer"), stateDirectory })
-    const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
+    const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })

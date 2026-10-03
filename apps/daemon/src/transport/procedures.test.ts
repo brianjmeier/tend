@@ -55,8 +55,8 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     ...document,
     stations: [bareStation("workers")],
   }))
-  const grantStore = grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
-  const grantJournal = grants ? await openGrantJournal({ path: join(directory, "grant-calls.json") }) : undefined
+  const grantStore = grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") }) : undefined
+  const grantJournal = grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") }) : undefined
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
     ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)

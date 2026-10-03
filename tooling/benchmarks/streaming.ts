@@ -34,7 +34,7 @@ const measure = async (name: string, value: unknown, compressed: boolean) => {
     async reserveOrWait(bytes: number, signal?: AbortSignal) { return sample(await reservations.reserveOrWait(bytes, signal)) },
   }
   const consumer = createStreamObjectConsumer({ timers: realTimers, maxObjectBytes: STREAM_BOARD_MAX_BYTES, budget, onObject(v) { result = v }, onFailure(e) { error = e } })
-  const start = performance.now(), iterator = encodeStreamObject(value, { maxObjectBytes: STREAM_BOARD_MAX_BYTES, ...(compressed ? { gzip: codec.gzip } : {}) })
+  const start = performance.now(), iterator = encodeStreamObject(value, { transferId: () => crypto.randomUUID(), maxObjectBytes: STREAM_BOARD_MAX_BYTES, ...(compressed ? { gzip: codec.gzip } : {}) })
   try {
     for (;;) {
       const encodingStart = performance.now(), next = await iterator.next(); encodeMs += performance.now() - encodingStart

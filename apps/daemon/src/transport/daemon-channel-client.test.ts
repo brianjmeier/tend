@@ -1587,7 +1587,7 @@ test("remote board decodes a compressed opaque revision beyond the old 4 MiB lin
   const { encodeStreamObject, platformGzip, STREAM_BOARD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const snapshot = { revision: 1, stations: [{ id: "opaque", title: "Opaque", updatedRevision: 1, draw: { arbitrary: ["🦋".repeat(1_400_000)] }, view: null, pendingVersion: null, sessions: [], frame: null }] }
   const values = [envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), envelope(2, { type: "snapshot", snapshot })]
-  async function* encoded() { for (const value of values) yield* encodeStreamObject(value, { gzip: platformGzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES }) }
+  async function* encoded() { for (const value of values) yield* encodeStreamObject(value, { transferId: () => "fixture-transfer", gzip: platformGzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES }) }
   const iterator = encoded(); const source = new ReadableStream<Uint8Array>({ async pull(c) { const next = await iterator.next(); if (next.done) c.close(); else c.enqueue(next.value) } })
   const client = createDaemonChannelClient({ socketPath: "/tmp/large-board.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": "application/x-ndjson" } }) })
   const seen: unknown[] = []; await client.readSnapshots({ onOpen() {}, async onSnapshot(v) { await Promise.resolve(); seen.push(v) }, onClosed() {} })
@@ -1597,7 +1597,7 @@ test("remote board decodes a compressed opaque revision beyond the old 4 MiB lin
 test("remote transcript negotiates and decodes one bounded compressed page", async () => {
   const { encodeStreamObject, platformGzip, STREAM_OBJECT_CONTENT_TYPE } = await import("../../../../packages/protocol/src/stream-objects")
   const value = { items: ["x".repeat(200000)] }; const chunks: Uint8Array[] = []
-  for await (const chunk of encodeStreamObject(value, { gzip: platformGzip })) chunks.push(chunk)
+  for await (const chunk of encodeStreamObject(value, { transferId: () => "fixture-transfer", gzip: platformGzip })) chunks.push(chunk)
   const accepts: (string | null)[] = []
   const client = createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async (_url, init) => { accepts.push(new Headers(init.headers).get("accept")); return new Response(Buffer.concat(chunks), { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) } })
   expect(await client.rpc("sessions.transcript", { id: "s", read: "recent" })).toEqual(value); expect(accepts).toEqual([`application/json, ${STREAM_OBJECT_CONTENT_TYPE}`])
@@ -1666,7 +1666,7 @@ test("local decode-budget contention on a remote board stream also reports backp
     envelope(1, { type: "status", status: "ready" }),
   ])]
   const station = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, pendingVersion: null, sessions: [], frame: null }
-  for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }))) pieces.push(piece)
+  for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }), { transferId: () => "fixture-transfer" })) pieces.push(piece)
   const closes: Array<string | undefined> = []
   const client = createDaemonChannelClient({ socketPath: "/tmp/busy-local.sock", machineId: "remote",
     streamObjectBudget: budget,
@@ -1686,7 +1686,7 @@ test("local decode-budget contention on a remote board stream also reports backp
 
 test("remote EOF during a board transfer closes transiently and never publishes a partial revision", async () => {
   const { encodeStreamObject } = await import("../../../../packages/protocol/src/stream-objects")
-  const iterator = encodeStreamObject({ draw: "x".repeat(10000) }); const begin = await iterator.next(); await iterator.return(undefined)
+  const iterator = encodeStreamObject({ draw: "x".repeat(10000) }, { transferId: () => "fixture-transfer" }); const begin = await iterator.next(); await iterator.return(undefined)
   let closed = 0; const seen: unknown[] = []
   const body = Buffer.concat([encodeNdjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" })]), Buffer.from(begin.value!)])
   const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }) })

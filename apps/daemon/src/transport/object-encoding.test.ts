@@ -25,7 +25,7 @@ test("a board stream queues through a full pool and finishes its whole transfer 
   const codec = createObjectEncodingRuntime({ scope: runtime.scope("services"), report: message => { spoken.push(message) },
     gzip: async (bytes, codecOptions) => { if (held) await new Promise<void>(r => releases.push(r)); return platformGzip(bytes, codecOptions) } })
   const filling = Array.from({ length: 34 }, () => codec.gzip(new Uint8Array(10), { maxOutputBytes: 100 }))
-  const source = createLatestObjectStream({ gzip: codec.patient, maxObjectBytes: 100000 })
+  const source = createLatestObjectStream({ transferId: () => "fixture-transfer", gzip: codec.patient, maxObjectBytes: 100000 })
   source.publish({ revision: 1, text: "x".repeat(70000) })
   const reader = source.stream.getReader(); await reader.read()
   const block = reader.read(); let settled = false; void block.then(() => { settled = true })
@@ -53,7 +53,7 @@ test("a queued patient block leaves the moment its stream cancels", async () => 
 })
 
 test("lazy board source finishes active revision and retains only newest pending object", async () => {
-  const source = createLatestObjectStream({ maxObjectBytes: 100000 })
+  const source = createLatestObjectStream({ transferId: () => "fixture-transfer", maxObjectBytes: 100000 })
   source.publish({ revision: 1, text: "x".repeat(70000) })
   const reader = source.stream.getReader(); const first = await reader.read()
   source.publish({ revision: 2 }); source.publish({ revision: 3 }); source.publish({ revision: 4 })
@@ -74,13 +74,13 @@ test("cancelling queued compression releases admission without starting that job
 })
 
 test("cancel wakes a pending source pull and joins cleanup once", async () => {
-  let cleaned = 0; const source = createLatestObjectStream({ onCancel: async () => { cleaned++ } })
+  let cleaned = 0; const source = createLatestObjectStream({ transferId: () => "fixture-transfer", onCancel: async () => { cleaned++ } })
   const reader = source.stream.getReader(); const read = reader.read(); await reader.cancel(); await read; await source.cancel(); expect(cleaned).toBe(1)
 })
 
 test("sequence mapping happens only for the retained revision when it begins transferring", async () => {
   let sequence = 0
-  const source = createLatestObjectStream({ mapObject: value => ({ sequence: sequence++, value }) })
+  const source = createLatestObjectStream({ transferId: () => "fixture-transfer", mapObject: value => ({ sequence: sequence++, value }) })
   source.publish(1); source.publish(2); expect(sequence).toBe(0)
   const reader = source.stream.getReader(); const first = await reader.read()
   expect(JSON.parse(new TextDecoder().decode(first.value)).value).toBe(2); expect(sequence).toBe(1)
@@ -89,7 +89,7 @@ test("sequence mapping happens only for the retained revision when it begins tra
 })
 
 test("oversized board emits a typed producer refusal before clean stream completion", async () => {
-  const source = createLatestObjectStream({ maxObjectBytes: 100 }); source.publish({ draw: "x".repeat(101) })
+  const source = createLatestObjectStream({ transferId: () => "fixture-transfer", maxObjectBytes: 100 }); source.publish({ draw: "x".repeat(101) })
   const reader = source.stream.getReader(); const first = await reader.read()
   expect(JSON.parse(new TextDecoder().decode(first.value))).toMatchObject({ type: "failure", code: "resource-limit" })
   expect((await reader.read()).done).toBe(true)
@@ -97,7 +97,7 @@ test("oversized board emits a typed producer refusal before clean stream complet
 
 test("source cancellation aborts and joins an in-flight block before retiring its object", async () => {
   let entered!: () => void; const started = new Promise<void>(r => { entered = r }); let cleaned = 0, aborted = false
-  const source = createLatestObjectStream({ gzip: async (_bytes, { signal }) => { entered(); await new Promise<void>(resolve => signal!.addEventListener("abort", () => { aborted = true; resolve() }, { once: true })); throw new DOMException("Aborted", "AbortError") }, onCancel() { cleaned++ } })
+  const source = createLatestObjectStream({ transferId: () => "fixture-transfer", gzip: async (_bytes, { signal }) => { entered(); await new Promise<void>(resolve => signal!.addEventListener("abort", () => { aborted = true; resolve() }, { once: true })); throw new DOMException("Aborted", "AbortError") }, onCancel() { cleaned++ } })
   source.publish({ draw: "x".repeat(10000) }); const reader = source.stream.getReader(); await reader.read()
   const reading = reader.read(); await started; await reader.cancel(); await reading
   expect(aborted).toBe(true); expect(cleaned).toBe(1); expect(source.pendingObjects).toBe(0)

@@ -3378,8 +3378,8 @@ describe("board comments over the wire", () => {
         sessions: [conversation("sess-plan", TOKEN)],
       }],
     }))
-    const grantStore = await openSessionGrantStore({ path: join(directory, "grants.json") })
-    const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
+    const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
+    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     await sessions.verbsFor("workers").mintGrant!({
       sessionId: "sess-plan",

@@ -1,5 +1,5 @@
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import {
   CONVERSATION_CONTENT_SEGMENT_BYTES,
   CONVERSATION_INITIAL_TURNS,
@@ -192,7 +192,7 @@ const placeholderOf = (field: ControlField): unknown => {
 }
 
 export const createConversationPager = (
-  { incarnation = randomUUID() }: { incarnation?: string } = {},
+  { incarnation }: { incarnation: string },
 ) => {
   const indexes = new Map<string, Index>()
   let serial = 0

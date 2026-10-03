@@ -107,7 +107,7 @@ const frame = (value: unknown): Uint8Array => {
 export const encodeStreamObjectFailure = (error: StreamObjectError): Uint8Array => frame({
   streamObjectVersion: STREAM_OBJECT_VERSION, type: "failure", code: error.code, message: error.message.slice(0, 1024) || "The stream object was refused.",
 })
-export type EncodeStreamObjectOptions = { maxObjectBytes?: number; gzip?: StreamCodec; signal?: AbortSignal; budget?: StreamObjectBudget; whenBudgetFull?: "refuse" | "wait" }
+export type EncodeStreamObjectOptions = { transferId: () => string; maxObjectBytes?: number; gzip?: StreamCodec; signal?: AbortSignal; budget?: StreamObjectBudget; whenBudgetFull?: "refuse" | "wait" }
 const utf8Length = (text: string, limit: number): number => {
   let bytes = 0
   for (let index = 0; index < text.length; index++) {
@@ -120,7 +120,7 @@ const utf8Length = (text: string, limit: number): number => {
   }
   return bytes
 }
-export async function* encodeStreamObject(value: unknown, options: EncodeStreamObjectOptions = {}): AsyncGenerator<Uint8Array> {
+export async function* encodeStreamObject(value: unknown, options: EncodeStreamObjectOptions): AsyncGenerator<Uint8Array> {
   abortCheck(options.signal)
   let json: string | undefined = JSON.stringify(value)
   if (json === undefined) refusal("malformed-transfer", "Stream object is not JSON serializable.")
@@ -135,7 +135,7 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
     ? await budget.reserveOrWait(size, options.signal)
     : budget.reserve(size)
   try {
-    const transferId = crypto.randomUUID()
+    const transferId = options.transferId()
     const base = { streamObjectVersion: STREAM_OBJECT_VERSION, transferId }
     const blocks = Math.ceil(bytes.length / STREAM_BLOCK_BYTES)
     yield frame({ ...base, type: "begin", decodedBytes: bytes.length, blocks })

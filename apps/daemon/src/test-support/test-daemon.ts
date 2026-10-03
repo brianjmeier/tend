@@ -93,8 +93,8 @@ export const bootTestHosting = async (options: {
   const { runtime, stationsRoot, stateDirectory, machineId } = options
   const writer = options.writer
     ?? await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
-  const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
-  const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
+  const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") })
+  const grantJournal = await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({randomId: TEST_IDS,
     clock: testClock(),
     ...options.sessions,
