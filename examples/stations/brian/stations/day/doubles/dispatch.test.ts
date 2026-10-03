@@ -1,16 +1,26 @@
 import { expect, test } from "bun:test"
 
 import type { SessionSummary } from "tend"
+import { HOUR, MINUTE, testClock } from "tend/testing"
 
 import type { DoubleClaimBook, DoubleSignal } from "./claims"
 import { doubleSignalId, grantEpochOf, markDoubleEpochClosed, settleClaim } from "./claims"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./dispatch"
 
-const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
-const claim: DoubleSignal = { ...firstSignal, id: doubleSignalId(firstSignal) }
+const startsAt = Date.parse("2026-09-21T12:00:00Z")
+const clockOf = () => testClock({ startsAt })
+const isoAt = (clock: ReturnType<typeof clockOf>, offset: number): string => new Date(clock.at(offset)).toISOString()
+const fixture = () => {
+  const clock = clockOf()
+  const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const,
+    signalAt: isoAt(clock, MINUTE), mailBody: "Review the first rest." }
+  const claim: DoubleSignal = { ...firstSignal, id: doubleSignalId(firstSignal) }
+  return { clock, claim }
+}
 const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], escalations: [] })
 
 test("a committed double is adopted after restart and each claim mail keeps identical retry bytes", async () => {
+  const { claim } = fixture()
   const sessions: SessionSummary[] = []
   const sent: { id: string; body: string; requestId: string; tags: string[] }[] = []
   const grants: { sessionId: string; workerId: string; epoch: string; operations: string[] }[] = []
@@ -44,6 +54,7 @@ test("a committed double is adopted after restart and each claim mail keeps iden
 })
 
 test("a failed step after spawn is recovered from the next pass's session reference", async () => {
+  const { claim } = fixture()
   let spawns = 0
   let failMint = true
   const sent: string[] = []
@@ -65,6 +76,7 @@ test("a failed step after spawn is recovered from the next pass's session refere
 })
 
 test("Back after grant mint sends no claim to the double", async () => {
+  const { claim } = fixture()
   const sent: string[] = []
   let open = true
   await dispatchDoubleClaims({
@@ -79,6 +91,7 @@ test("Back after grant mint sends no claim to the double", async () => {
 })
 
 test("Back while a double starts never mints authority for it", async () => {
+  const { claim } = fixture()
   let open = true
   let minted = false
   await dispatchDoubleClaims({
@@ -93,6 +106,10 @@ test("Back while a double starts never mints authority for it", async () => {
 })
 
 test("two claims for one Worker use one double in the same pass", async () => {
+  const { clock, claim } = fixture()
+  await clock.advance(2 * MINUTE)
+  const secondSignal = { ...claim, lifecycle: "dialog-waiting" as const, signalAt: isoAt(clock, 2 * MINUTE) }
+  const second: DoubleSignal = { ...secondSignal, id: doubleSignalId(secondSignal), mailBody: "Review the dialog wait." }
   let spawns = 0
   const sent: string[] = []
   await dispatchDoubleClaims({
@@ -102,14 +119,19 @@ test("two claims for one Worker use one double in the same pass", async () => {
     mint: async () => ({ id: "grant-one" }),
     sendWhileOpen: async (_epoch, input) => { sent.push(input.requestId); return true },
     isOpen: async () => true,
-  }, book([claim, { ...claim, id: doubleSignalId({ ...claim, lifecycle: "dialog-waiting", signalAt: "2026-09-21T12:02:00Z" }), lifecycle: "dialog-waiting", signalAt: "2026-09-21T12:02:00Z", mailBody: "Review the dialog wait." }]), claim.epoch)
+  }, book([claim, second]), claim.epoch)
   expect(spawns).toBe(1)
   expect(new Set(sent.filter((id) => id.startsWith("double-claim-"))).size).toBe(2)
 })
 
 test("a new AFK epoch waits for the old claim to settle before reusing its double", async () => {
-  const next = { ...claim, epoch: "afk-two", signalAt: "2026-09-21T13:01:00Z" }
+  const { clock, claim } = fixture()
+  await clock.advance(5 * MINUTE)
+  const recordedAt = isoAt(clock, 5 * MINUTE)
+  await clock.advance(HOUR - 4 * MINUTE)
+  const next = { ...claim, epoch: "afk-two", signalAt: isoAt(clock, HOUR + MINUTE) }
   const newer: DoubleSignal = { ...next, id: doubleSignalId(next) }
+  const waiting = book([claim, newer])
   const sent: string[] = []
   const ports = {
     dayId: "day", workersId: "workers",
@@ -120,10 +142,9 @@ test("a new AFK epoch waits for the old claim to settle before reusing its doubl
     sendWhileOpen: async (_epoch: string, input: { requestId: string }) => { sent.push(input.requestId); return true },
     isOpen: async () => true,
   }
-  const waiting = book([claim, newer])
   await dispatchDoubleClaims(ports, waiting, "afk-two")
   expect(sent).toEqual([])
-  const decided = settleClaim(waiting, { claimId: claim.id, workerId: claim.sessionId, outcome: "nothing needed", question: "", options: [], answer: "", reason: "Nothing asked.", undo: "", reach: "local" }, "double-one", "2026-09-21T12:05:00Z")
+  const decided = settleClaim(waiting, { claimId: claim.id, workerId: claim.sessionId, outcome: "nothing needed", question: "", options: [], answer: "", reason: "Nothing asked.", undo: "", reach: "local" }, "double-one", recordedAt)
   await dispatchDoubleClaims(ports, decided, "afk-two")
   expect(sent).toEqual([])
   await dispatchDoubleClaims(ports, markDoubleEpochClosed(decided, claim.sessionId, claim.epoch), "afk-two")
@@ -131,8 +152,10 @@ test("a new AFK epoch waits for the old claim to settle before reusing its doubl
 })
 
 test("a question claim is served under its window's grant on the Worker; a ticket claim under its own, on the Worker and that proposal, with Day's filing press and a reply to fold it", async () => {
-  const ticketSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "ticket-suggested" as const, signalAt: "2026-09-21T12:02:00Z",
-    mailBody: "File it?", ticket: { kind: "goal" as const, proposalId: "gp-1", title: "A ticket" } }
+  const { clock, claim } = fixture()
+  await clock.advance(2 * MINUTE)
+  const ticketSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "ticket-suggested" as const,
+    signalAt: isoAt(clock, 2 * MINUTE), mailBody: "File it?", ticket: { kind: "goal" as const, proposalId: "gp-1", title: "A ticket" } }
   const ticketClaim: DoubleSignal = { ...ticketSignal, id: doubleSignalId(ticketSignal) }
   const grants: { grantEpoch: string; resources: string[]; operations: string[] }[] = []
   const mandates: string[] = []

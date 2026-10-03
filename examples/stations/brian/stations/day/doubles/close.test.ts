@@ -1,22 +1,37 @@
 import { expect, test } from "bun:test"
 
+import { HANDOVER_GRACE_MS, closeDoubleEpochs } from "./close"
 import type { DoubleClaimBook, DoubleSignal } from "./claims"
 import { assignDouble, decodeDoubleClaimBook, doubleSignalId, grantEpochOf, markDoubleEpochClosed, settleClaim } from "./claims"
-import { closeDoubleEpochs, HANDOVER_GRACE_MS } from "./close"
 import { DOUBLE_REF_KIND } from "./dispatch"
+import { MINUTE, testClock } from "tend/testing"
 
-const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Claim one" }
-const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
-const BACK = Date.parse("2026-09-21T12:30:00Z")
-const book: DoubleClaimBook = { claims: [claim], doubleSessions: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], escalations: [] }
+const startsAt = Date.parse("2026-09-21T12:00:00Z")
+const clockOf = () => testClock({ startsAt })
+const isoAt = (clock: ReturnType<typeof clockOf>, offset: number): string => new Date(clock.at(offset)).toISOString()
+const fixture = () => {
+  const clock = clockOf()
+  const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const,
+    signalAt: isoAt(clock, MINUTE), mailBody: "Claim one" }
+  const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
+  const book: DoubleClaimBook = { claims: [claim], doubleSessions: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], escalations: [] }
+  return { clock, claim, book }
+}
+
+const atBack = async (clock: ReturnType<typeof clockOf>): Promise<number> => {
+  await clock.advance(30 * MINUTE)
+  return clock.now()
+}
 
 test("Back waits for a delivered claim's handover, then closes its authority", async () => {
+  const { clock, claim, book } = fixture()
   let sent = true
   const revoked: string[] = []
   const closed: string[] = []
+  const back = await atBack(clock)
   const ports = {
     sessions: [{ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] }],
-    isOpen: async () => false, closedAt: async () => BACK, now: () => BACK,
+    isOpen: async () => false, closedAt: async () => back, now: clock.now,
     wasSent: async () => sent,
     revoke: async (_id: string, epoch: string) => { revoked.push(epoch) },
     markClosed: async (_worker: string, epoch: string) => { closed.push(epoch) },
@@ -24,7 +39,7 @@ test("Back waits for a delivered claim's handover, then closes its authority", a
   await closeDoubleEpochs(ports, book)
   expect(revoked).toEqual([])
   expect(closed).toEqual([])
-  const decided = settleClaim(book, { claimId: claim.id, workerId: claim.sessionId, outcome: "nothing needed", question: "", options: [], answer: "", reason: "Nothing asked.", undo: "", reach: "local" }, "double-one", "2026-09-21T12:05:00Z")
+  const decided = settleClaim(book, { claimId: claim.id, workerId: claim.sessionId, outcome: "nothing needed", question: "", options: [], answer: "", reason: "Nothing asked.", undo: "", reach: "local" }, "double-one", isoAt(clock, 5 * MINUTE))
   await closeDoubleEpochs(ports, decided)
   expect(revoked).toEqual(["afk-one"])
   expect(closed).toEqual(["afk-one"])
@@ -34,9 +49,11 @@ test("Back waits for a delivered claim's handover, then closes its authority", a
 })
 
 test("Back closes an unsent claim without waking a double", async () => {
+  const { clock, book } = fixture()
   const revoked: string[] = []
+  const back = await atBack(clock)
   await closeDoubleEpochs({
-    sessions: [], isOpen: async () => false, closedAt: async () => BACK, now: () => BACK,
+    sessions: [], isOpen: async () => false, closedAt: async () => back, now: clock.now,
     wasSent: async () => { throw new Error("No double exists") },
     revoke: async (_id, epoch) => { revoked.push(epoch) },
     markClosed: async (_worker, epoch) => { revoked.push(`closed:${epoch}`) },
@@ -45,10 +62,12 @@ test("Back closes an unsent claim without waking a double", async () => {
 })
 
 test("a filed decision identifies the exact double to revoke even if the session snapshot omits it", async () => {
+  const { clock, claim, book } = fixture()
   const decided = settleClaim(book, { claimId: claim.id, workerId: claim.sessionId, outcome: "held", question: "Which decoder?", options: [],
-    answer: "", reason: "Ask Brian.", undo: "", reach: "product" }, "double-one", "2026-09-21T12:05:00Z")
+    answer: "", reason: "Ask Brian.", undo: "", reach: "product" }, "double-one", isoAt(clock, 5 * MINUTE))
   const calls: string[] = []
-  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, closedAt: async () => BACK, now: () => BACK, wasSent: async () => false,
+  const back = await atBack(clock)
+  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, closedAt: async () => back, now: clock.now, wasSent: async () => false,
     revoke: async (id, epoch) => { calls.push(`revoke:${id}:${epoch}`) },
     markClosed: async (worker, epoch) => { calls.push(`close:${worker}:${epoch}`) },
   }, decided)
@@ -56,26 +75,31 @@ test("a filed decision identifies the exact double to revoke even if the session
 })
 
 test("Back revokes an archived known double even when delivered mail has no handover", async () => {
+  const { clock, claim, book } = fixture()
   const assigned = assignDouble(book, claim.sessionId, claim.epoch, "double-one")
   const calls: string[] = []
+  const sessions = [] as { id: string; displayName: string; alive: boolean; refs: { kind: string; id: string }[] }[]
+  const back = await atBack(clock)
   const ports = {
-    sessions: [] as { id: string; displayName: string; alive: boolean; refs: { kind: string; id: string }[] }[],
-    isOpen: async () => false, closedAt: async () => BACK, now: () => BACK,
+    sessions,
+    isOpen: async () => false, closedAt: async () => back, now: clock.now,
     wasSent: async () => true,
     revoke: async (id: string, epoch: string) => { calls.push(`revoke:${id}:${epoch}`) },
     markClosed: async (worker: string, epoch: string) => { calls.push(`close:${worker}:${epoch}`) },
   }
   await closeDoubleEpochs(ports, assigned)
   expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
-  ports.sessions.push({ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
+  sessions.push({ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
   await closeDoubleEpochs(ports, markDoubleEpochClosed(assigned, claim.sessionId, claim.epoch))
   expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
 })
 
 test("a per-claim legacy double ID is enough to revoke an archived double", async () => {
+  const { clock, claim, book } = fixture()
   const legacy: DoubleClaimBook = { ...book, doubleSessions: undefined, claims: [{ ...claim, doubleId: "double-one" }] }
   const calls: string[] = []
-  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, closedAt: async () => BACK, now: () => BACK, wasSent: async () => true,
+  const back = await atBack(clock)
+  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, closedAt: async () => back, now: clock.now, wasSent: async () => true,
     revoke: async (id, epoch) => { calls.push(`revoke:${id}:${epoch}`) },
     markClosed: async (worker, epoch) => { calls.push(`close:${worker}:${epoch}`) },
   }, legacy)
@@ -83,10 +107,12 @@ test("a per-claim legacy double ID is enough to revoke an archived double", asyn
 })
 
 test("a legacy claim with no surviving double identity stays open until restore reveals its session", async () => {
+  const { clock, claim, book } = fixture()
   const calls: string[] = []
+  const back = await atBack(clock)
   const ports = {
     sessions: [] as { id: string; displayName: string; alive: boolean; refs: { kind: string; id: string }[] }[],
-    isOpen: async () => false, closedAt: async () => BACK, now: () => BACK,
+    isOpen: async () => false, closedAt: async () => back, now: clock.now,
     wasSent: async () => false,
     revoke: async (id: string, epoch: string) => { calls.push(`revoke:${id}:${epoch}`) },
     markClosed: async (worker: string, epoch: string) => { calls.push(`close:${worker}:${epoch}`) },
@@ -100,29 +126,33 @@ test("a legacy claim with no surviving double identity stays open until restore 
 })
 
 test("Back revokes the window's grant and each ticket claim's own", async () => {
-  const ticketSignal = { ...signal, lifecycle: "ticket-suggested" as const, signalAt: "2026-09-21T12:02:00Z", ticket: { kind: "north" as const, proposalId: "p-1", title: "A ticket" } }
+  const { clock, claim, book } = fixture()
+  const ticketSignal = { ...claim, lifecycle: "ticket-suggested" as const, signalAt: isoAt(clock, 2 * MINUTE), ticket: { kind: "north" as const, proposalId: "p-1", title: "A ticket" } }
   const ticketClaim: DoubleSignal = { ...ticketSignal, id: doubleSignalId(ticketSignal) }
   const both: DoubleClaimBook = { ...book, claims: [claim, ticketClaim], doubleSessions: [{ workerId: claim.sessionId, epoch: claim.epoch, doubleId: "double-one" }] }
   const revoked: string[] = []
-  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, closedAt: async () => BACK, now: () => BACK, wasSent: async () => false,
+  const back = await atBack(clock)
+  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, closedAt: async () => back, now: clock.now, wasSent: async () => false,
     revoke: async (_id, epoch) => { revoked.push(epoch) }, markClosed: async () => {} }, both)
   expect(revoked).toEqual(["afk-one", grantEpochOf(ticketClaim)])
 })
 
 test("a double still holding an undecided claim at Back keeps its grant until Back + 10 minutes, then Day revokes it", async () => {
+  const { clock, claim, book } = fixture()
   const revoked: string[] = []
   const closed: string[] = []
-  const clock = { at: BACK + HANDOVER_GRACE_MS - 1 }
+  const back = clock.at(30 * MINUTE)
   const ports = {
     sessions: [{ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] }],
-    isOpen: async () => false, closedAt: async () => BACK, now: () => clock.at,
+    isOpen: async () => false, closedAt: async () => back, now: clock.now,
     wasSent: async () => true,
     revoke: async (_id: string, epoch: string) => { revoked.push(epoch) },
     markClosed: async (_worker: string, epoch: string) => { closed.push(epoch) },
   }
+  await clock.advance(30 * MINUTE + HANDOVER_GRACE_MS - 1)
   await closeDoubleEpochs(ports, book)
   expect(revoked).toEqual([])
-  clock.at = BACK + HANDOVER_GRACE_MS
+  await clock.advance(1)
   await closeDoubleEpochs(ports, book)
   expect(revoked).toEqual(["afk-one"])
   expect(closed).toEqual(["afk-one"])
