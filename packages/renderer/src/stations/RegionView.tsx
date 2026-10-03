@@ -802,6 +802,7 @@ type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
  * port. Desk, present and conversation exports remain on generic fallback. */
 function IsolatedRegionView({ station, client, revision, onPresentationSettled }: RegionViewProps) {
   const isolated = client.isolatedViews!
+  const now = useNow()
   const frame = useRef<HTMLIFrameElement | null>(null)
   const channel = useRef<ReturnType<typeof openIsolatedViewChannel> | null>(null)
   const sentHref = useRef<string | null>(null)
@@ -852,16 +853,16 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
     if (!ready || loaded?.href !== href || frame.current === null || channel.current === null) return
     const props = regionPropsOf(station, () => Promise.reject(new Error("The isolated view action port is not ready.")), noStage)
     const region = { draw: props.draw, sessions: props.sessions, frame: props.frame }
-    if (!viewPayloadFits(loaded.source, { station, region })) {
+    if (!viewPayloadFits(loaded.source, { station, region, now })) {
       retire("The isolated view exceeds its message bound.")
       return
     }
-    if (sentHref.current === href) channel.current.port.postMessage({ kind: "update", station, region })
+    if (sentHref.current === href) channel.current.port.postMessage({ kind: "update", station, region, now })
     else {
-      channel.current.port.postMessage({ kind: "load", href, source: loaded.source, station, region })
+      channel.current.port.postMessage({ kind: "load", href, source: loaded.source, station, region, now })
       sentHref.current = href
     }
-  }, [ready, loaded, href, station, onPresentationSettled])
+  }, [ready, loaded, href, station, onPresentationSettled, now])
 
   useLayoutEffect(() => () => { channel.current?.close(); channel.current = null }, [])
 

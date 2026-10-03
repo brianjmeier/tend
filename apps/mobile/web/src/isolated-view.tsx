@@ -19,7 +19,7 @@ let nextActionId = 0
 const waiting = new Map<number, { resolve(value: object): void; reject(reason: Error): void }>()
 let activeHref: string | null = null
 let activeView: ComponentType<RegionProps> | null = null
-let latest: { station: TendBoardStation; region: Omit<RegionProps, "dispatch" | "stage"> } | null = null
+let latest: { station: TendBoardStation; region: Omit<RegionProps, "dispatch" | "stage">; now: number } | null = null
 
 class RenderBoundary extends Component<{ children: ReactNode; report(error: Error): void }, { failed: boolean }> {
   state = { failed: false }
@@ -36,13 +36,13 @@ function Painted({ report }: { report(): void }) {
 const paint = () => {
   if (activeView === null || latest === null || activeHref === null) return
   const View = activeView
-  const { station, region } = latest
+  const { station, region, now } = latest
   /* Painted commits only after the view has rendered successfully. */
   root.render(createElement(RenderBoundary, {
     key: activeHref,
     report: error => port?.postMessage({ kind: "error", message: error.message.slice(0, 1000) }),
     children: createElement(TendViewProvider, { runtime: {
-      station, titleId: "isolated-view-title", dispatch, stage, addsSessions: false, now: Date.now(),
+      station, titleId: "isolated-view-title", dispatch, stage, addsSessions: false, now,
     }, children: createElement(Fragment, null,
       createElement(View, { ...region, dispatch, stage }),
       createElement(Painted, { report: () => port?.postMessage({ kind: "rendered" }) }),
@@ -87,10 +87,12 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
     const href = Reflect.get(data, "href")
     const station = Reflect.get(data, "station")
     const region = Reflect.get(data, "region")
+    const now = Reflect.get(data, "now")
     if ((kind === "load" && (typeof source !== "string" || typeof href !== "string")) ||
-        !viewPayloadFits(kind === "load" ? source as string : "", { station, region }) ||
+        !viewPayloadFits(kind === "load" ? source as string : "", { station, region, now }) ||
+        typeof now !== "number" || !Number.isFinite(now) ||
         typeof station !== "object" || station === null || typeof region !== "object" || region === null) return
-    latest = { station: station as TendBoardStation, region: region as Omit<RegionProps, "dispatch" | "stage"> }
+    latest = { station: station as TendBoardStation, region: region as Omit<RegionProps, "dispatch" | "stage">, now }
     if (kind === "update") { paint(); return }
     if (activeHref === href && activeView !== null) { paint(); return }
     activeHref = href as string
