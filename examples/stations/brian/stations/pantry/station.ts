@@ -1,7 +1,8 @@
+import type { StationIo } from "./lib/station-io";
 import { defineStation, local, ssh, type InferActionInput, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
-import { createManagedCommandRunner } from "./lib/managed-command";
+
 import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createPantry, type Pantry } from "./pool";
@@ -25,6 +26,7 @@ export type PantryIo = {
 	readonly now: () => number;
 	readonly newId: () => string;
 	readonly environment: Readonly<Record<string, string | undefined>>;
+	readonly commands: StationIo["commands"];
 };
 
 export const createPantryStation = (settings: PantrySettings, io: PantryIo, workers = "workers") => {
@@ -36,7 +38,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		if (pantry !== null) return pantry;
 		pantry = createPantry({
 			store: createPoolStore(root),
-			driver: createSupabaseDriver(createManagedCommandRunner(tend), { cli: settings.cli, exclude: settings.exclude }),
+			driver: createSupabaseDriver(io.commands(tend), { cli: settings.cli, exclude: settings.exclude }),
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,
 			removeWorkdir,

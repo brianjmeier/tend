@@ -1,6 +1,5 @@
 // The Workers station asks PRs to run gh through the durable SDK request queue.
 // This protocol belongs to Brian's stations; Tend sees only opaque JSON.
-import { randomUUID } from "node:crypto";
 import type { StationRequest, Tend } from "tend";
 
 import { isRecord } from "./decode";
@@ -82,9 +81,8 @@ export const routedGitHubRunner = (
 	requests: Requests,
 	to: string,
 	base: ManagedCommandRunner,
-	sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+	io: { now: () => number; wait: (ms: number) => Promise<void>; newId: () => string },
 	signal?: AbortSignal,
-	now: () => number = () => Date.now(),
 ): ManagedCommandRunner => ({
 	run: async (argv, options) => {
 		if (argv[0] !== "gh") return base.run(argv, options);
@@ -95,7 +93,7 @@ export const routedGitHubRunner = (
 		if (signal?.aborted) throw new Error("The GitHub request's station activation ended.");
 		/* Hold the identity before `open` awaits its commit. A concurrent sweep
 		 * must not consume an answer the caller has not received its id for. */
-		const id = `github-${randomUUID()}`;
+		const id = `github-${io.newId()}`;
 		active.add(id);
 		try {
 			await requests.open({ id, to, kind: GITHUB_REQUEST, input: { argv: [...argv], ...(options === undefined ? {} : { options: {
@@ -103,7 +101,7 @@ export const routedGitHubRunner = (
 				...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
 				...(options.source === undefined ? {} : { source: options.source }),
 			} }) } });
-			const deadline = now() + WAIT_MS;
+			const deadline = io.now() + WAIT_MS;
 			for (;;) {
 				if (signal?.aborted) throw new Error(`The station activation ended while GitHub request ${id} was pending; it may still run in PRs.`);
 				const { requests: visible } = await requests.list({ id });
@@ -119,8 +117,8 @@ export const routedGitHubRunner = (
 					return result;
 				}
 				if (visible.length === 0) throw new Error("The GitHub request disappeared before PRs answered it.");
-				if (now() >= deadline) throw new Error(`GitHub request ${id} is still pending after 3 minutes; PRs may still answer it.`);
-				await sleep(POLL_MS);
+				if (io.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after 3 minutes; PRs may still answer it.`);
+				await io.wait(POLL_MS);
 			}
 		} finally {
 			active.delete(id);

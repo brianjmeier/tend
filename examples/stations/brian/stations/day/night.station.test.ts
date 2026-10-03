@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * Night at Day's boundary (slice 8, Q5–Q7, Q10): Good night turns AFK on and
  * starts every Tonight item through Workers' delegate request in one pass,
@@ -68,7 +69,7 @@ const harness = (stations: string[] = ["day", "backlog", "workers", "prs"]) => {
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
 let now = at("21:00")
-const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
+const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
   now: () => now, names: { read: async () => ITEMS }, workerFeed: async () => ({ status: "fresh", at: now, workers: [] }), prItems: async () => PRS,
   sleep: never, assistant: true, ...seams,
 })

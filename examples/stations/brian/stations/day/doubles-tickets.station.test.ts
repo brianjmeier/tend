@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -45,7 +46,7 @@ const digestOf = (value: unknown): string => createHash("sha256").update(canonic
 const dayWithAWorker = async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [NOTES], starts: [STARTED] })
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const clock = { at: utc("2026-09-21T13:35:00Z") }
   const worker = { current: { slot: "slot-3", sessionId: "s-notes", title: "Tidy the notes", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] } as DayWorkerLifecycleFact }
   const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,

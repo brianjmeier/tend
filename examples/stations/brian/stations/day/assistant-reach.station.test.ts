@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * What the assistant may do (DAY-05, ADR 2026-10-01 one action seam): Brian
  * ticks station actions in Day's settings; a ticked one rides the assistant's
@@ -72,7 +73,7 @@ const harness = () => {
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-const dayWith = (seams: Partial<DaySeams> = {}, settings: Record<string, string> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid", ...settings }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: join(root, "day.json") }, { environment,
+const dayWith = (seams: Partial<DaySeams> = {}, settings: Record<string, string> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "Europe/Madrid", ...settings }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: join(root, "day.json") }, { environment,
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, assistant: true, ...seams,
 })
 const assistant: SessionSummary = { id: "s-1", displayName: "Day assistant", alive: true, refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] }

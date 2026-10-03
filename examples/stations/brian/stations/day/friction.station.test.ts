@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * DAY-06 at Day's boundary: the agents in Day's flows — the assistant, a
  * double, a meeting's reader, a Worker Day started for a block or a night
@@ -60,7 +61,7 @@ const harness = () => {
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: join(root, "day.json") }, { environment,
+const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: join(root, "day.json") }, { environment,
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, assistant: true, seats: async () => [], ...seams,
 })
 const as = (caller: { kind: "user" } | { kind: "agent"; sessionId: string }) => ({ machine: "m", id: "day", title: "Day", sessions: SESSIONS, requests: [], asked: [], caller }) as never

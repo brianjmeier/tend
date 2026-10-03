@@ -1,7 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import { githubOperation, isGitHubRead } from "./github-argv";
-import { createGitHubTelemetry } from "./github-telemetry";
 import type {
 	ManagedCommandOptions,
 	ManagedCommandResult,
@@ -63,10 +62,10 @@ export type GitHubCommandEvent = {
 };
 
 type GitHubCommandServiceOptions = {
-	record?: (event: GitHubCommandEvent) => void;
-	now?: () => number;
-	requestId?: () => string;
-	pid?: number;
+	record: (event: GitHubCommandEvent) => void;
+	now: () => number;
+	requestId: () => string;
+	pid: number;
 };
 
 const commandKey = (
@@ -99,17 +98,17 @@ const safeSource = (source: string | undefined): string => {
 	return value === undefined || value === "" ? sourceFromStack() : value.slice(0, 240);
 };
 
-const createGitHubCommandService = (
-	options: GitHubCommandServiceOptions = {},
+export const createGitHubCommandService = (
+	options: GitHubCommandServiceOptions,
 ): GitHubCommandService => {
 	const queue: QueuedCommand[] = [];
 	const inFlight = new Map<
 		string,
 		{ requestId: string; result: Promise<ManagedCommandResult> }
 	>();
-	const now = options.now ?? (() => Date.now());
-	const nextRequestId = options.requestId ?? randomUUID;
-	const pid = options.pid ?? process.pid;
+	const { now } = options;
+	const nextRequestId = options.requestId;
+	const pid = options.pid;
 	let active = false;
 
 	const record = (
@@ -211,17 +210,13 @@ const createGitHubCommandService = (
 };
 
 const SERVICE_RUNNER = Symbol.for("tend.github-command-runner");
-/* Only PRs runs gh. Its station bundle owns this queue for that activation's
- * process; other stations send it durable requests instead of sharing state. */
-const localService = createGitHubCommandService({ record: createGitHubTelemetry({ environment: process.env }).record });
-
 type ServiceRunner = ManagedCommandRunner & { [SERVICE_RUNNER]?: true };
 
 /** Wrap any runner at a subsystem seam. Managed runners are already wrapped;
  * the brand makes additional wrapping idempotent. */
 export const cautiousGitHubRunner = (
 	 runner: ManagedCommandRunner,
-	service: GitHubCommandService = localService,
+	service: GitHubCommandService,
 ): ManagedCommandRunner => {
 	if ((runner as ServiceRunner)[SERVICE_RUNNER] === true) return runner;
 	const wrapped: ServiceRunner = {

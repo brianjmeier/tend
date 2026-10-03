@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * A clone moves from Workers to PRs with its session (a babysitter stands in
  * the Worker's own clone), and a PRs lane leases through Workers' tool, so
@@ -61,7 +62,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	await sh(seed, "git", "add", ".");
 	await sh(seed, "git", "commit", "-q", "-m", "init");
 	await sh(scratch, "git", "clone", "-q", "--bare", seed, join(scratch, "origin.git"));
-	const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS);
+	const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
 	const catalog = { repo: { origin: `file://${join(scratch, "origin.git")}`, defaultBranch: "main" } };
 	const profile: WorkflowProfile = { ...base, repositories: { default: "repo", allowed: ["repo"], catalog } };
 	await mkdir(join(scratch, "workspaces"), { recursive: true, mode: 0o700 });

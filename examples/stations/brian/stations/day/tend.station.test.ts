@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -59,13 +60,13 @@ afterEach(async () => {
 const requestsOf = (): RequestTestKit => requestTestKit({ stations: ["day", "backlog"] })
 
 test("Day stands as a station of its own that declares the zone it keeps time in", () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), SETTINGS, { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
   expect(station).toMatchObject({ id: "day", title: "Day", icon: "sun", settings: DAY_CORE_SETTINGS })
   expect(DAY_CORE_SETTINGS.zone).toMatchObject({ kind: "text", title: "Time zone — an IANA name like Europe/Madrid" })
 })
 
 test("Day runs where the profile's workers run, and spawns no agent of its own", () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), SETTINGS, { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
   expect(station.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
   expect(station.machine).not.toHaveProperty("agent")
 })
@@ -78,7 +79,7 @@ test("Day exposes a grant-scoped current Goal brief for one named Worker", async
     goals: [{ id: "goal-one", line: "Keep review clear", agreedAt: 1, revision: 1, history: [{ line: "Keep review clear", at: 1 }] }],
   })
   const worker: DayWorkerLifecycleFact = { slot: "root", sessionId: "root-session", title: "Build Day", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] }
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"),
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"),
     workerFeed: async () => ({ status: "fresh", at: 2, workers: [worker] }), names: await namesOf(),
   })
   expect(station.actions?.doubleBrief).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
@@ -91,7 +92,7 @@ test("Day exposes a grant-scoped current Goal brief for one named Worker", async
 
 test("a double records one claim decision under its own session identity after Back", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
   const root = dayDoubleRoot(environment, profile.state.namespace("day"))
@@ -108,7 +109,7 @@ test("a double records one claim decision under its own session identity after B
 
 test("Back immediately suppresses a pending default and clears its corner question", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const current = utc("2026-09-21T12:02:30Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
@@ -143,7 +144,7 @@ test("Back immediately suppresses a pending default and clears its corner questi
 
 test("an overdue default uses managed work, one stable instruction, and a durable sent state", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const current = utc("2026-09-21T12:03:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), utc("2026-09-21T12:00:00Z"))
   await createDayStore(path).save(state)
@@ -170,7 +171,7 @@ test("an overdue default uses managed work, one stable instruction, and a durabl
 
 test("AFK claims a resting Worker once, and Back waits for its handover before closing authority", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-21T05:00:00Z")
   const now = utc("2026-09-21T05:02:00Z")
   await createDayStore(path).save(turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
@@ -225,7 +226,7 @@ test("AFK claims a resting Worker once, and Back waits for its handover before c
 
 test("an archived double loses its delivered grant on Back, including after restore and revive", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-21T05:00:00Z")
   const now = utc("2026-09-21T05:02:00Z")
   await createDayStore(path).save(turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
@@ -264,7 +265,7 @@ test("an archived double loses its delivered grant on Back, including after rest
 
 test("Day reads a grant journal beyond 21 full pages before drawing verified calls", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
   await createDayStore(path).save(state)
@@ -292,7 +293,7 @@ test("Day reads a grant journal beyond 21 full pages before drawing verified cal
 
 test("Stands removes only a daemon-observed answer from Catch up and a retry does not send again", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const now = utc("2026-09-21T12:05:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
@@ -320,7 +321,7 @@ test("Stands removes only a daemon-observed answer from Catch up and a retry doe
 
 test("an answer call still pending waits in Catch up, and is answered in Catch up and Log once the daemon finishes it", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const now = utc("2026-09-21T12:05:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
@@ -351,7 +352,7 @@ test("an answer call still pending waits in Catch up, and is answered in Catch u
 
 test("yesterday's Log includes each double call beside the day's own events", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const yesterday = utc("2026-09-21T12:00:00Z")
   const now = utc("2026-09-22T12:00:00Z")
   const open = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), yesterday)
@@ -377,7 +378,7 @@ test("yesterday's Log includes each double call beside the day's own events", as
 
 test("a Day draw with more than 2,100 prior double calls catches up once and then follows only the journal tail", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const openedAt = utc("2026-09-20T10:00:00Z")
   const now = utc("2026-09-21T12:00:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
@@ -421,7 +422,7 @@ test("a Day author can list calendars through a supplied connection without gog 
     listCalendars: async () => [{ id: "team", label: "Team calendar" }],
     apply: async () => {},
   }
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { sleep: NEVER_SLEEPS, environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"), calendarMode: "read-write", calendarFor: () => calendar })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), SETTINGS, { sleep: NEVER_SLEEPS, environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"), calendarMode: "read-write", calendarFor: () => calendar })
   const answer = await station.actions!.listCalendars!.run(tendOf([]), {} as never, { ...props, caller: { kind: "user" } })
   expect(answer).toEqual({ calendars: [{ id: "team", label: "Team calendar" }] })
 })
@@ -433,7 +434,7 @@ test("Day's optional authorization actions are user-only and never save redirect
     begin: async () => { calls.push("begin"); return { url: "https://accounts.google.com/auth?state=ephemeral" } },
     complete: async (redirect: string) => { calls.push(redirect); return { connected: true as const } },
   } }
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"), calendarFor: () => calendar })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"), calendarFor: () => calendar })
   expect(station.actions!.beginCalendarAuthorization).toMatchObject({ access: "user" })
   expect(station.actions!.beginCalendarAuthorization).not.toHaveProperty("delegable")
   expect(station.actions!.completeCalendarAuthorization).toMatchObject({ access: "user" })
@@ -448,7 +449,7 @@ test("Day's optional authorization actions are user-only and never save redirect
   await station.loop!.run(tendOf(draws), props)
   expect(draws.at(-1)?.calendarConnection).toBe("Google Calendar")
   expect(JSON.stringify(draws.at(-1))).not.toContain("code=c")
-  const without = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
+  const without = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), SETTINGS, { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
   await expect(without.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).rejects.toThrow("no calendar connection")
   await expect(without.actions!.completeCalendarAuthorization!.run(tend, { redirect: "secret" } as never, caller)).rejects.toThrow("no calendar connection")
 })
@@ -471,7 +472,7 @@ test("every half minute the loop draws the day from the store: the rail in the z
   const root = await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }] })
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.loop?.every).toBe("30s")
   await station.loop!.run(tendOf(draws), props)
@@ -488,7 +489,7 @@ test("Day stays available without Backlog and asks to resolve a name when Backlo
     id: "b1", name: { kind: "text", line: "Build Day", isResolving: true },
     start: at, end: at + 3_600_000, reason: "", repository: "",
   }] })
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at, names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at, names: await namesOf() })
   const absent = requestTestKit({ stations: ["day"] })
   const draws: DayDraw[] = []
   await station.loop!.run(tendOf(draws, absent), propsOf(absent))
@@ -502,7 +503,7 @@ test("Day stays available without Backlog and asks to resolve a name when Backlo
 test("Day reads Workers' published desk and need for the slot its block started", async () => {
   const root = await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const at = utc("2026-09-21T13:12:00Z")
   await createDayStore(path).save({ ...EMPTY_STATE,
     blocks: [{ id: "b1", name: { kind: "text", line: "Build Day", isResolving: false }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:00:00Z"), reason: "", repository: "" }],
@@ -520,7 +521,7 @@ test("Day reads Workers' published desk and need for the slot its block started"
 
 test("a pressed report claims before its sweep, saves only supplied words, and opens for editing", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const root = dayReportRoot(environment, profile.state.namespace("day"))
   const at = utc("2026-09-21T13:12:00Z")
   const calls: string[] = []
@@ -550,7 +551,7 @@ test("a pressed report claims before its sweep, saves only supplied words, and o
 
 test("Apply saves an immutable request before opening it, refuses stale revisions, and saves partial Backlog answers before forgetting", async () => {
 	const path = join(environment.XDG_STATE_HOME!, "day.json")
-	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
 	const root = dayReportRoot(environment, profile.state.namespace("day"))
 	const at = utc("2026-09-21T13:12:00Z")
 	const items: Items = { source: "Tracker · ONE", publishedAt: at, items: [{ kind: "ticket", id: "ticket-one", key: "ONE-1", title: "Build Day", isDone: false, url: "", repository: "tend" }] }
@@ -589,7 +590,7 @@ test("Apply saves an immutable request before opening it, refuses stale revision
 
 test("an unwired Day never claims a report or invents a draft", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   await station.loop!.run(tendOf([]), props)
   await expect(station.actions!.runReport!.run(tendOf([]), { id: "press-one" } as never, { ...props, caller: { kind: "user" } })).rejects.toThrow("no report sweep configured")
@@ -598,7 +599,7 @@ test("an unwired Day never claims a report or invents a draft", async () => {
 
 test("a failed sweep leaves only a durable claim and resumes the same on-demand run", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const root = dayReportRoot(environment, profile.state.namespace("day"))
   const keys: string[] = []
   let unavailable = true
@@ -624,7 +625,7 @@ test("a failed sweep leaves only a durable claim and resumes the same on-demand 
 
 test("a restart repairs a completed report's missing Log line without rerunning its sweep", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
   const calls: string[] = []
   const makeStation = () => createDayStation(profile, settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS },
@@ -645,7 +646,7 @@ test("a restart repairs a completed report's missing Log line without rerunning 
 
 test("morning fires on an early opening and a restart after 08:00 writes no second report", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
   const calls: string[] = []
   const makeStation = (at: number) => createDayStation(profile, settings, { sleep: NEVER_SLEEPS, environment, now: () => at, names: { read: async () => NO_ITEMS },
@@ -662,7 +663,7 @@ test("morning fires on an early opening and a restart after 08:00 writes no seco
 
 test("Wrap up and a selected standup each trigger once from their own day and occurrence keys", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const start = utc("2026-09-21T12:30:00Z")
   const occurrence: CalendarOccurrence = { calendarId: "work", eventId: "event-one", uid: "standup-one", originalStart: start, start, end: start + 30 * 60_000, title: "Stand Up 2/4 Week 1", response: "accepted", organizer: true, allDay: false, cancelled: false, updatedAt: start - 60_000 }
   await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 } })
@@ -685,7 +686,7 @@ test("Wrap up and a selected standup each trigger once from their own day and oc
 
 test("a failed Wrap up sweep resumes from its durable claim on the next tick", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
   const calls: string[] = []
   let unavailable = true
@@ -710,7 +711,7 @@ test("a failed Wrap up sweep resumes from its durable claim on the next tick", a
 
 test("a long scheduled sweep does not hold the 30 second Day loop", async () => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const root = dayReportRoot(environment, profile.state.namespace("day"))
   let release!: () => void
   let started!: () => void
@@ -738,7 +739,7 @@ describe("Workers' lifecycle publication", () => {
   })
   const fixture = async (start: WorkerStart = accepted) => {
     const path = join(environment.XDG_STATE_HOME!, "day.json")
-    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
     await createDayStore(path).save({ ...EMPTY_STATE,
       blocks: [{ id: "b1", name: { kind: "text", line: "Build Day", isResolving: false }, start: at - 3_600_000, end: at + 3_600_000, reason: "", repository: "" }],
       starts: [start],
@@ -798,7 +799,7 @@ describe("Workers' lifecycle publication", () => {
 })
 
 test("Sync now is Brian's press and draws the day again at once", async () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json") }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json") }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.actions?.refresh).toMatchObject({ access: "user", title: "Sync Day now" })
   await station.actions!.refresh!.run(tendOf(draws), {} as never, { ...props, caller: { kind: "user" } })
@@ -809,7 +810,7 @@ describe("✎ agrees a north", () => {
   const TEND = { kind: "project" as const, id: "p-tend", name: "Tend" }
   const stationAt = async (at: string) => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc(at), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc(at), names: await namesOf() })
     return { station, path }
   }
   const user = { ...props, caller: { kind: "user" as const } }
@@ -864,7 +865,7 @@ describe("independent Goals", () => {
     const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block] })
     let nextId = 0
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at, newGoalId: () => `g-${++nextId}`, names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at, newGoalId: () => `g-${++nextId}`, names: await namesOf() })
     const run = async (action: string, input: Record<string, unknown>) => station.actions![action]!.run(tendOf([]), input as never, user)
     expect(station.actions?.createGoal).toMatchObject({ access: "user" })
     const first = await run("createGoal", { line: "Make Day useful", repository: "tend" })
@@ -886,13 +887,13 @@ describe("independent Goals", () => {
     const goals = createGoal([], { id: "g-one", line: "Make Day useful", at })
     const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend", goalId: "g-one" }
     await createDayStore(path).save({ ...EMPTY_STATE, goals, blocks: [block], starts: [{ state: "accepted", requestId: "start-one", slot: "w-one", block: "b-one", goalId: "g-one", at }] })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
     expect(station.actions?.read).toMatchObject({ access: "all" })
     const own = await station.actions!.read!.run(tendOf([]), {} as never, { ...props, caller: { kind: "agent", sessionId: "s-one" } })
     expect(own).toEqual({ now: at + 60_000, goal: { id: "g-one", line: "Make Day useful", revision: 1, agreedAt: at }, mine: { block: { id: "b-one", title: "Work on Day", from: at, to: at + 3_600_000 } } })
     const stored = await createDayStore(path).load()
     await createDayStore(path).save({ ...stored, starts: [{ state: "started", requestId: "start-one", slot: "w-one", sessionId: "s-one", via: "delegate", block: "b-one", goalId: "g-one", at }] })
-    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
+    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
     expect(await restarted.actions!.read!.run(tendOf([]), {} as never, { ...props, caller: { kind: "agent", sessionId: "s-one" } })).toEqual(own)
     const outside = await station.actions!.read!.run(tendOf([]), {} as never, { ...props, caller: { kind: "agent", sessionId: "s-stranger" } })
     expect(outside).toEqual({ now: at + 60_000 })
@@ -907,7 +908,7 @@ describe("independent Goals", () => {
     const other: Block = { ...ticket, id: "b-other", name: { kind: "ticket", id: "t-other", key: "OTHER-1", title: "Other", isDone: false } }
     await createDayStore(path).save({ ...EMPTY_STATE, norths, blocks: [ticket, other] })
     const items: Items = { source: "Tracker", publishedAt: at, items: [{ kind: "project", id: "p-tend", key: "", title: "Tend", isDone: false, url: "", repository: "tend", tickets: [{ id: "t-one", key: "ONE-1", title: "Wire Day", isDone: false }] }] }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at + 60_000, names: await namesOf(items) })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => at + 60_000, names: await namesOf(items) })
     const draws: DayDraw[] = []
     await station.loop!.run(tendOf(draws), props)
     const migrated = await createDayStore(path).load()
@@ -926,7 +927,7 @@ test("a Worker suggests a Goal; Brian chooses the target and attachment, then se
   const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block], starts: [{ state: "started", requestId: "start-one", slot: "w-one", sessionId: "s-one", via: "delegate", block: "b-one", at }] })
   const requests = requestsOf()
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
     now: () => at + 60_000, newGoalId: () => "g-one", names: await namesOf(),
     seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }],
   })
@@ -964,7 +965,7 @@ test("a Goal suggestion cannot write another Worker's block or silently revise a
   const blocks: Block[] = ["b-own", "b-other"].map((id) => ({ id, name: { kind: "text", line: id, isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }))
   const goals = createGoal([], { id: "g-standing", line: "Old Goal", at })
   await createDayStore(path).save({ ...EMPTY_STATE, blocks, goals, starts: [{ state: "accepted", requestId: "start-own", slot: "w-own", block: "b-own", at }] })
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
     now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-own", sessionId: "s-own", requestId: "start-own" }],
   })
   const user = { ...props, caller: { kind: "user" as const } }
@@ -998,7 +999,7 @@ describe("meeting AFK prompt", () => {
       pulls.push([...input.calendarIds])
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => start - 10 * 60_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => selectedCalendar,
     })
     await expect(station.actions!.selectCalendars!.run(tendOf([]), { calendarIds: ["work"] } as never, { ...props, caller: { kind: "user" } })).resolves.toEqual({})
@@ -1018,7 +1019,7 @@ describe("meeting AFK prompt", () => {
       newStarted.resolve()
       return newPull.promise
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => start - 10 * 60_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
     })
     const tend = tendOf([])
@@ -1051,7 +1052,7 @@ describe("meeting AFK prompt", () => {
       freshStarted.resolve()
       return freshPull.promise
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => start - 10 * 60_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
     })
     const tend = tendOf([])
@@ -1077,7 +1078,7 @@ describe("meeting AFK prompt", () => {
       pulls.push([...input.calendarIds])
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => start - 10_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => selectedCalendar,
     })
     await station.loop!.run(tendOf([]), props)
@@ -1092,7 +1093,7 @@ describe("meeting AFK prompt", () => {
     const timers: { ms: number; fire: () => void }[] = []
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { environment,
       now: () => current, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
       sleep: (ms) => {
         let fire = () => {}
@@ -1122,7 +1123,7 @@ describe("meeting AFK prompt", () => {
     const timers: { ms: number; fire: () => void }[] = []
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { environment,
       now: () => current, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
       sleep: (ms) => {
         let fire = () => {}
@@ -1146,7 +1147,7 @@ describe("meeting AFK prompt", () => {
     const selected = { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 }
     const opened = stepCalendar(selected, { now: start, afkOn: false })
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: opened.calendar })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => start + 19_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => start + 19_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     await station.loop!.run(tendOf([]), props)
     const stored = await createDayStore(path).load()
     expect(stored.afk).toEqual([])
@@ -1166,7 +1167,7 @@ describe("meeting AFK prompt", () => {
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
     const blockedCalendar = { ...calendar, apply: async (write: CalendarWrite) => { if (write.kind === "blockDropped") throw new Error("Calendar unavailable") } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { environment,
       now: () => current, names: await namesOf(), calendarMode: "read-write", calendarFor: () => blockedCalendar,
       sleep: (ms) => {
         let fire = () => {}
@@ -1193,7 +1194,7 @@ describe("meeting AFK prompt", () => {
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const acknowledgments: unknown[] = []
     const checkpoint = { byCalendar: { work: { syncToken: "next-token" } } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => start, names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({
         ...calendar,
@@ -1224,7 +1225,7 @@ describe("a block cut by hand", () => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const written: Block[] = []
     const names = await namesOf(PUBLISHED)
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-cut",
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockCut") written.push(write.block) } }),
@@ -1298,7 +1299,7 @@ describe("a text block whose words matched nothing is asked of the publisher onc
   const cutText = async () => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestsOf()
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
     await station.actions!.cut!.run(tendOf([], requests), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "ONE-77" } as never, user)
     const tick = async () => {
       const draws: DayDraw[] = []
@@ -1343,7 +1344,7 @@ describe("a text block whose words matched nothing is asked of the publisher onc
   test("a text block Brian kept as his own words over a match is never asked", async () => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestsOf()
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
     await station.actions!.cut!.run(tendOf([], requests), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "wire" } as never, user)
     await station.loop!.run(tendOf([], requests), propsOf(requests))
     expect(requests.standing).toEqual([])
@@ -1357,7 +1358,7 @@ describe("a block carried by hand", () => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks })
     const moved: Block[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone, hours }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => utc(now),
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockMoved") moved.push(write.block) } }),
@@ -1395,7 +1396,7 @@ describe("a block carried by hand", () => {
       },
     }
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     const move = () => station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     await move()
     const pending = (await createDayStore(path).load()).calendarOutbox.writes[0]!
@@ -1409,7 +1410,7 @@ describe("a block carried by hand", () => {
     const synced = await createDayStore(path).load()
     expect(synced.calendarOutbox.writes).toEqual([])
     expect(synced.log.at(-1)!.what).toBe("Calendar synced · b-loop")
-    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     await restarted.loop!.run(tendOf([]), props)
     expect(attempts).toHaveLength(2)
   })
@@ -1424,7 +1425,7 @@ describe("a block carried by hand", () => {
       attempts.push(write.id)
       if (refuse) throw new Error("Calendar unavailable")
     } }
-    const station = (provider?: typeof calendar) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", ...(provider === undefined ? {} : { calendarFor: () => provider }) })
+    const station = (provider?: typeof calendar) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", ...(provider === undefined ? {} : { calendarFor: () => provider }) })
     const user = { ...props, caller: { kind: "user" as const } }
     const move = (from: ReturnType<typeof station>, start: number, end: number) => from.actions!.arrange!.run(tendOf([]), { id: "b-loop", start, end } as never, user)
     await move(station(calendar), utc("2026-09-21T17:00:00Z"), utc("2026-09-21T19:00:00Z"))
@@ -1441,11 +1442,11 @@ describe("a block carried by hand", () => {
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP] })
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
     const calendar = { apply: async () => {} }
-    const connected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const connected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     const user = { ...props, caller: { kind: "user" as const } }
     await connected.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     expect((await createDayStore(path).load()).calendarOutbox).toMatchObject({ next: 2, writes: [] })
-    const disconnected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write" })
+    const disconnected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write" })
     await disconnected.actions!.drop!.run(tendOf([]), { id: "b-loop" } as never, user)
     expect((await createDayStore(path).load()).calendarOutbox.writes).toMatchObject([{ kind: "blockDropped", blockId: "b-loop" }])
   })
@@ -1464,7 +1465,7 @@ describe("a block carried by hand", () => {
       effects.add(write.id)
     }
     const calendar = { apply: record }
-    const makeStation = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
+    const makeStation = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
     const station = makeStation()
     const user = { ...props, caller: { kind: "user" as const } }
     await station.actions!.cut!.run(tendOf([]), { name: "Build Day", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") } as never, user)
@@ -1486,7 +1487,7 @@ describe("a block carried by hand", () => {
 
   test("Day without a calendar provider keeps its local cut and no outbound queue", async () => {
     const path = join(environment.XDG_STATE_HOME!, "day.json")
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-local", names: { read: async () => NO_ITEMS },
     })
     await station.actions!.cut!.run(tendOf([]), { name: "Local plan", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") } as never, user)
@@ -1528,7 +1529,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   type Call = [string, string, number]
   const stationOn = async (path: string, calls: Call[], at = "2026-09-21T13:12:00Z", refusal = "") => {
     const store = createDayStore(path)
-    return createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    return createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => utc(at),
       newId: () => "b-loop",
       names: await namesOf(),
@@ -1622,7 +1623,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
       },
     }
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
-    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:20:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
+    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:20:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
     await station().actions!.undo!.run(tendOf([]), {} as never, user)
     const pending = await createDayStore(path).load()
     expect(pending.undo.position).toBe(2)
@@ -1646,7 +1647,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
     const path = await cutAndMove()
     let release = () => {}
     const held = new Promise<void>((resolve) => { release = resolve })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-wire",
       names: await namesOf(),
@@ -1693,7 +1694,7 @@ describe("Later and Park", () => {
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [DAY, LOOP], later })
     const calls: Call[] = []
     const requests = requestsOf()
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => utc("2026-09-21T13:12:00Z"),
       names: await namesOf(PUBLISHED),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push([calendarVerb[write.kind], write.block.id]) } }),
@@ -1854,14 +1855,14 @@ describe("Start needs a repository (A7a)", () => {
   const stationWith = async (repository = "") => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [FREE, WIRE] })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires", repository }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires", repository }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     return { station, path }
   }
 
   test("with no managed repositories Start opens a conversation-only Worker request", async () => {
     const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [FREE] })
-    const station = createDayStation(createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, repositories: [] }), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, repositories: [] }, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const draws: DayDraw[] = []
     await station.actions!.start!.run(tendOf(draws, requests), { id: FREE.id } as never, { ...propsOf(requests), caller: { kind: "user" } })
@@ -1903,7 +1904,7 @@ describe("Start needs a repository (A7a)", () => {
   })
 
   test("a setting that names a repository the profile does not manage refuses Day at load", async () => {
-    expect(() => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid", repository: "elsewhere" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })).toThrow("Day's repository setting must be one of: monorepo, ai-sharing, michiadas, tend.")
+    expect(() => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), daySettingsOf({ zone: "Europe/Madrid", repository: "elsewhere" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { sleep: NEVER_SLEEPS, now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })).toThrow("Day's repository setting must be one of: monorepo, ai-sharing, michiadas, tend.")
   })
 })
 
@@ -1920,7 +1921,7 @@ describe("Start a worker from a block (A7)", () => {
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const calls: string[] = []
     const clock = { at: utc(over.now ?? "2026-09-21T13:12:00Z") }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => clock.at,
       names: { read: async () => WITH_TICKET },
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockCut") calls.push(`cut ${write.block.id}`) } }),
@@ -2036,7 +2037,7 @@ describe("Back-burner and Bring back (A8)", () => {
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [INTAKE], starts: [ACCEPTED] })
     const clock = { at: utc("2026-09-21T13:12:00Z") }
     const calls: string[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => clock.at,
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push(`${calendarVerb[write.kind]} ${write.block.id}`) } }),
@@ -2129,7 +2130,7 @@ describe("Wrap up (A9)", () => {
     const calls: string[] = []
     const reports: string[] = []
     const timers: Armed[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: at }, { environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: at }, { environment,
       now: () => clock.at,
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push(`${calendarVerb[write.kind]} ${write.block.id}`) } }),
@@ -2190,7 +2191,7 @@ describe("Wrap up (A9)", () => {
       },
     }
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
-    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { sleep: NEVER_SLEEPS, environment, now: () => FIVE, names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
+    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), settings, { sleep: NEVER_SLEEPS, environment, now: () => FIVE, names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
     await station().actions!.wrapUp!.run(tendOf([]), {} as never, user)
     const pending = await createDayStore(path).load()
     expect(pending.later.map((row) => row.id)).toEqual(["b-loop"])
@@ -2297,7 +2298,7 @@ describe("Log, the record (A10)", () => {
         { at: utc("2026-09-21T12:05:00Z"), what: "Wrap up skipped tonight", refers: { kind: "none", id: "" } },
       ],
     })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     return { station, path }
   }
 
@@ -2335,7 +2336,7 @@ describe("the AFK rail (A13)", () => {
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const clock = { at: utc("2026-09-21T15:00:00Z") }
     const calls: string[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => clock.at,
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push(calendarVerb[write.kind]) } }),
@@ -2428,7 +2429,7 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
     const names = await namesOf(PUBLISHED)
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const clock = { at: utc("2026-09-21T13:40:00Z") }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => clock.at,
       names,
       seats: async () => [{ slot: "slot-3", sessionId: "s-notes", requestId: "start-b-notes-1" }, { slot: "slot-8", sessionId: "s-stranger" }],
@@ -2570,7 +2571,7 @@ describe("read-only Day calendar", () => {
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block], calendarOutbox: pending })
     const calls: string[] = []
     const calendar = { apply: async (write: CalendarWrite) => { calls.push(write.id) }, meetings: async () => ({ occurrences: [], syncedAt: at }) }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => at, names: await namesOf(), calendarMode: "read-only", calendarFor: () => calendar,
     })
     const draws: DayDraw[] = []
@@ -2592,7 +2593,7 @@ describe("read-only Day calendar", () => {
     const calls: string[] = []
     const calendar = { apply: async (write: CalendarWrite) => { calls.push(write.id) }, listCalendars: async () => [{ id: "work", label: "Work" }] }
     const names = await namesOf()
-    const station = (mode: "read-only" | "read-write") => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+    const station = (mode: "read-only" | "read-write") => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
       now: () => at, names, calendarMode: mode, calendarFor: () => calendar,
     })
     const readOnly = station("read-only")

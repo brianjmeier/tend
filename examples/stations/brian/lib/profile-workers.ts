@@ -2,10 +2,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { defineStation, type StationConfig } from "tend";
 
-import {
-	createManagedCommandRunner,
-	type ManagedCommandRunner,
-} from "./managed-command";
+import { type ManagedCommandRunner } from "./managed-command";
 import type { DeskRoot, DeskTypeScript } from "./desk-backend";
 import {
 	createManagedWorkspaces,
@@ -105,7 +102,7 @@ export const createProfileWorkers = (
 	const sibling = namespace === "prs" ? "workers" : "prs";
 	const siblingRosterRoots = [...new Set([defaultRosterRoot(environment, sibling), defaultRosterRoot(environment, profile.state.namespace(sibling))])].filter((root) => root !== rosterRoot);
 	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot });
-	const runnerFor = options.runnerFor ?? ((tend: WorkerTend) => createManagedCommandRunner(tend));
+	const runnerFor = options.runnerFor ?? profile.execution.commands;
 	const workspaceNamespaceOf = (owner: string) => (workerNamespace: string): string =>
 		profile.state.namespace(
 			owner === "workers"

@@ -26,7 +26,7 @@ import { saidOf } from "./lib/lanes/lane"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
-import { createManagedCommandRunner } from "./lib/managed-command"
+
 import { isManagedRepository } from "./lib/managed-repositories"
 import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, REBLOCK, RESOLVE_NAME, SPECS_FILE, UNBLOCK, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
@@ -149,7 +149,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   /** The reports workers filed, waiting for the tick that settles them; a refused or failed builder's report comes from the request. */
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"))
-  const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: createManagedCommandRunner(tend), team: settings.team, now }) : seams.tickets(tend))
+  const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
   /* The refinement prep (DAY-03): read at each pass's start, so the read lists its projects beside the saved filter. */
@@ -264,7 +264,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
 
   /* One read-only checkout per repository, Backlog's own (Q8): a conversation reads it; none gets a clone. */
-  const checkouts = seams.checkouts ?? createSharedCheckouts({ root: join(dirname(settings.statePath), "checkouts"), runner: () => createManagedCommandRunner(current().tend), repositories: profile.repositories.catalog, now })
+  const checkouts = seams.checkouts ?? createSharedCheckouts({ root: join(dirname(settings.statePath), "checkouts"), runner: () => profile.execution.commands(current().tend), repositories: profile.repositories.catalog, now })
 
   /** The spec conversation on a seed, beside the page: the one already on its ticket when it stands, else a new one reading the shared checkout. */
   const openConversation = async (tend: BacklogTend, ctx: StationProps, seed: Seed, repository: string): Promise<{ sessionId: string }> => {

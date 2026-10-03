@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * The Backlog station as the daemon drives it — through `actions.<name>.run`
  * with the testing kit's sessions and an explicit caller — over a fake
@@ -57,7 +58,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let clock = NOW
   let listed = tickets.map(ticket)
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch } | { kind: "removed"; ticket: string } | { kind: "unblocked" | "blocked"; ticket: string; blockedBy: string })[] = []
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   /* The shared checkout, named and never cloned: which repository each conversation asked for, and whether the tick warmed it. */
@@ -183,7 +184,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
   /* Another Backlog over the same state root reads the same selection: the file is the memory. */
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -206,7 +207,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   f.kit.rest(spec.id)
   /* Another Backlog over the same state root reads the report the first one filed: it is on disk beside the state, not in memory. */
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
     workers: { workspacesFor: () => f.workspaces },
     tickets: () => ({
       name: "Linear · THE",
@@ -453,7 +454,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   const daemon = requestTestKit({ stations: ["backlog", "workers"] })
   const entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline" as const, supervisor: null, root: "slot-1", origin: { kind: "station" as const, stationId: "backlog", goal: "Build THE-1" }, goal: "Build THE-1" }]
   const listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state },
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state },
     now: () => NOW + 60_000,
     entries: async () => entries,
     workers: { workspacesFor: () => f.workspaces },
@@ -707,7 +708,7 @@ test("what Backlog filed for Day is a file of its own: a Backlog built again ove
   await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
   await f.loop()
   const removed: string[] = []
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
   await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
   await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), requests: f.requests.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], ...f.requests.props("backlog"), fallback: null })
   expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })

@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * What Day asks other stations for, on the assistant's word or Brian's press
  * (slices 5–7, 2026-09-30): a tidy of the workers goes to Workers as
@@ -70,7 +71,7 @@ const harness = () => {
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
-const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
+const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [fact("w-1")] }), prItems: async () => feedOf(STACK),
   sleep: never, assistant: true, ...seams,
 })

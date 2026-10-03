@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 import { expect, test } from "bun:test"
 
 import { createWorkersStation } from "./station"
@@ -10,11 +11,11 @@ test("Workers' settings answer with their defaults: no machine means local, and 
   const settings = workersSettingsOf({ login: "me", repositories: ["me/app"] })
   expect(settings.machine).toBe("local")
   expect(settings.repositories).toEqual(["me/app"])
-  expect(createWorkersProfile(settings).repositories.default).toBe("app")
+  expect(createWorkersProfile(settings, stationIoFixture().io).repositories.default).toBe("app")
 })
 
 test("several managed repositories require a choice even though the profile names its first for display", () => {
-  const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app", "me/other"] }))
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app", "me/other"] }), stationIoFixture().io)
   expect(profile.repositories.default).toBe("app")
   const admission = admissionOf(admissionPolicyOf(profile))
   expect(() => admission.assertAllowedRepository({ mode: "isolated" })).toThrow("Choose a repository")
@@ -22,15 +23,15 @@ test("several managed repositories require a choice even though the profile name
 })
 
 test("a local station declares zellij and pi; a named host declares ssh to it", () => {
-  const local = createWorkersProfile(workersSettingsOf({ login: "me", repositories: ["me/app"] }))
+  const local = createWorkersProfile(workersSettingsOf({ login: "me", repositories: ["me/app"] }), stationIoFixture().io)
   expect(local.execution.machine()).toMatchObject({ transport: "local" })
   expect(local.execution.machine().agent?.id).toBe("pi")
-  const box = createWorkersProfile(workersSettingsOf({ machine: "box", login: "me", repositories: ["me/app"] }))
+  const box = createWorkersProfile(workersSettingsOf({ machine: "box", login: "me", repositories: ["me/app"] }), stationIoFixture().io)
   expect(box.execution.machine()).toMatchObject({ transport: "ssh", host: "box" })
 })
 
 test("the providers are switches: a Workers with nothing configured has every one off", () => {
-  const profile = createWorkersProfile(workersSettingsOf({}))
+  const profile = createWorkersProfile(workersSettingsOf({}), stationIoFixture().io)
   expect(profile.providers).toEqual({ gcloudAuth: false, tunnels: false, pantry: false })
 })
 
@@ -38,7 +39,7 @@ test("a Workers with nothing configured stands at import on this machine and ref
   const settings = workersSettingsOf({})
   expect(settings.machine).toBe("local")
   expect(settings.repositories).toEqual([])
-  const profile = createWorkersProfile(settings)
+  const profile = createWorkersProfile(settings, stationIoFixture().io)
   expect(profile.repositories.default).toBeUndefined()
   expect(profile.execution.machine()).toMatchObject({ transport: "local" })
   expect(profile.execution.machine().agent?.id).toBe("pi")

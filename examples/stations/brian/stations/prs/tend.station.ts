@@ -1,13 +1,16 @@
+import { realStationIo } from "./lib/station-io";
 import { createWorkflowProfile } from "./lib/workflow-profile";
 import { settingsOf } from "./lib/prs-settings";
 import { createPrsStation } from "./station";
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 
-const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS);
+const io = realStationIo(process.env);
+
+const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, io);
 
 export default createPrsStation(profile, settingsOf(process.env, profile.identity.login, profile.repositories.catalog), {
-	now: Date.now,
+	now: io.clock.now,
 	environment: process.env,
-	sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+	sleep: io.wait,
 	random: Math.random,
 });

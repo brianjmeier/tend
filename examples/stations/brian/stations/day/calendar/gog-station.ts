@@ -1,6 +1,6 @@
 import type { Tend } from "tend"
 
-import { createManagedCommandRunner, type ManagedCommandRunner } from "../lib/managed-command"
+import { type ManagedCommandRunner } from "../lib/managed-command";
 import type { DayCalendar } from "./port"
 import { createGogEventsPage } from "./gog-provider"
 import { listGogCalendars } from "./gog-calendars"
@@ -9,7 +9,7 @@ import { createGogCalendarAuthorization } from "./gog-auth"
 
 export type GogStationSettings = { account: string; now: () => number; client?: string; home?: string }
 
-export const createGogDayCalendar = (settings: GogStationSettings, tend: Tend<unknown>, runner: ManagedCommandRunner = createManagedCommandRunner(tend)): DayCalendar => {
+export const createGogDayCalendar = (settings: GogStationSettings, tend: Tend<unknown>, runner: ManagedCommandRunner): DayCalendar => {
   const account = settings.account.trim()
   const identity = { client: settings.client, home: settings.home }
   return {

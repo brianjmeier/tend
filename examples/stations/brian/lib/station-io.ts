@@ -1,0 +1,58 @@
+import { randomUUID } from "node:crypto";
+import type { KitTimers } from "tend/kit";
+import { createGitHubCommandService, type GitHubCommandEvent } from "./github-service";
+import { createGitHubTelemetry } from "./github-telemetry";
+import { createManagedCommandRunner, type CommandDefaults, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
+import type { Tend } from "tend";
+
+export type StationIo = {
+	readonly clock: KitTimers;
+	readonly environment: Readonly<Record<string, string | undefined>>;
+	readonly fetch: typeof globalThis.fetch;
+	readonly newId: () => string;
+	wait(ms: number, signal?: AbortSignal): Promise<void>;
+	commands(tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>, defaults?: CommandDefaults): ManagedCommandRunner;
+};
+
+export const createStationIo = (ports: {
+	clock: KitTimers;
+	environment: Readonly<Record<string, string | undefined>>;
+	fetch: typeof globalThis.fetch;
+	newId: () => string;
+	spawn: typeof Bun.spawn;
+	signal: typeof process.kill;
+	pid: number;
+	recordGitHub: (event: GitHubCommandEvent) => void;
+}): StationIo => {
+	const wait: StationIo["wait"] = (ms, signal) => new Promise<void>(resolve => {
+		if (signal?.aborted) { resolve(); return; }
+		const done = () => { ports.clock.clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
+		const timer = ports.clock.setTimeout(done, ms);
+		signal?.addEventListener("abort", done, { once: true });
+	});
+	const github = createGitHubCommandService({ now: ports.clock.now, requestId: ports.newId, pid: ports.pid, record: ports.recordGitHub });
+	return {
+		clock: ports.clock,
+		environment: ports.environment,
+		fetch: ports.fetch,
+		newId: ports.newId,
+		wait,
+		commands: (tend, defaults) => createManagedCommandRunner(tend, { ...ports, github, wait }, defaults),
+	};
+};
+
+/** The real adapter, built once by each station's entry. */
+export const realStationIo = (environment: Readonly<Record<string, string | undefined>>): StationIo => createStationIo({
+	clock: {
+		now: Date.now,
+		setTimeout: (callback, ms) => setTimeout(callback, ms),
+		clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+	},
+	environment,
+	fetch,
+	newId: randomUUID,
+	spawn: Bun.spawn,
+	signal: process.kill,
+	pid: process.pid,
+	recordGitHub: createGitHubTelemetry({ environment }).record,
+});

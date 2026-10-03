@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit";
 /** Brian's one devbox LiteLLM metadata observer. Workers owns the managed
  * refresh; every station's Pi adapter reads the same public cache at rest.
  * The key and configured endpoint stay on the devbox and never enter the
@@ -10,7 +11,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentModelCatalog, AgentModelCatalogRow } from "tend";
 
-import { createManagedCommandRunner, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
+import { type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
 import { assertPrivateDirectory, ensurePrivateDirectory, readPrivateJson, stateRoot, syncPrivateDirectory, writePrivateJson } from "./private-state";
 
 export const LITELLM_CATALOG_REFRESH_MS = 60 * 60_000;
@@ -232,27 +233,19 @@ const decodeAttempt = (value: unknown, now: number): number | undefined => {
   return observed;
 };
 
-const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise(resolve => {
-  if (signal.aborted) { resolve(); return; }
-  const timer = setTimeout(done, ms);
-  function done() { clearTimeout(timer); signal.removeEventListener("abort", done); resolve(); }
-  signal.addEventListener("abort", done, { once: true });
-});
-
 export const createLiteLLMCatalogCache = (options: {
-  readonly environment?: NodeJS.ProcessEnv;
-  readonly fetcher?: CatalogFetch;
-  readonly now?: () => number;
-  readonly runCommand?: ManagedCommandRunner["run"];
-  readonly wait?: typeof wait;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly fetcher: CatalogFetch;
+  readonly now: () => number;
+  readonly timers: Pick<KitTimers, "setTimeout" | "clearTimeout">;
+  readonly runnerFor: (tend: ManagedCommandHost) => ManagedCommandRunner;
+  readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Test seam for the directory fsync that commits the hourly attempt. */
   readonly syncAttemptDirectory?: typeof syncPrivateDirectory;
   /** Test seam; production always pins the reviewed command above. */
   readonly commandSha256?: string;
-} = {}) => {
-  const environment = options.environment ?? process.env;
-  const now = options.now ?? Date.now;
-  const fetcher = options.fetcher ?? fetch;
+}) => {
+  const { environment, now, fetcher } = options;
   const directory = privateDirectory(environment);
   let started = false;
 
@@ -272,7 +265,8 @@ export const createLiteLLMCatalogCache = (options: {
 
   const refresh = async (runner: ManagedCommandRunner, signal: AbortSignal): Promise<void> => {
     const controller = new AbortController();
-    const bounded = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(15_000)]);
+    const timeout = options.timers.setTimeout(() => controller.abort(), 15_000);
+    const bounded = AbortSignal.any([signal, controller.signal]);
     try {
       if (bounded.aborted || ["1", "true", "yes"].includes(String(environment.PI_OFFLINE).toLowerCase())) return;
       const previous = await lastAttempt();
@@ -294,7 +288,7 @@ export const createLiteLLMCatalogCache = (options: {
       if (bounded.aborted) return;
       await writePrivateJson(owned, CACHE_FILE, { version: LITELLM_CACHE_VERSION, updatedAt: new Date(now()).toISOString(), models });
     } catch { /* Keep the last complete public cache. No endpoint, command or key enters diagnostics. */ }
-    finally { controller.abort(); }
+    finally { options.timers.clearTimeout(timeout); controller.abort(); }
   };
 
   const watch = (tend: ManagedCommandHost): void => {
@@ -302,14 +296,14 @@ export const createLiteLLMCatalogCache = (options: {
     started = true;
     void tend.manage(() => {
       const controller = new AbortController();
-      const runner = options.runCommand === undefined ? createManagedCommandRunner(tend) : { run: options.runCommand };
+      const runner = options.runnerFor(tend);
       const result = (async () => {
         const previous = await read({ signal: controller.signal }).catch(() => undefined);
         const attempted = await lastAttempt().catch(() => undefined);
         let dueAt = Math.max(previous === undefined ? 0 : Date.parse(previous.updatedAt), attempted ?? 0) + LITELLM_CATALOG_REFRESH_MS;
         while (!controller.signal.aborted) {
           const delay = Math.max(0, dueAt - now());
-          if (delay > 0) await (options.wait ?? wait)(delay, controller.signal);
+          if (delay > 0) await options.wait(delay, controller.signal);
           if (controller.signal.aborted) break;
           await refresh(runner, controller.signal);
           dueAt = now() + LITELLM_CATALOG_REFRESH_MS;

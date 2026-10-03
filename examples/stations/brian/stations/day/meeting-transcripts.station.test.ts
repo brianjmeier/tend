@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * DAY-04 at Day's boundary: a meeting that ended raises "Check the transcript
  * of <meeting>?" in Day's group and starts nothing; Brian's Check transcript
@@ -67,7 +68,7 @@ const harness = () => {
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
-const dayAt = (now: () => number, seats: Seat[], seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
+const dayAt = (now: () => number, seats: Seat[], seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
   now, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: now(), workers: [] }), sleep: never, seats: async () => seats, ...seams,
 })
 

@@ -1,7 +1,7 @@
 import type { ActionProps, ActionSection, InferActionInput, Tend } from "tend";
 
 import { runClaudeCode } from "./claude-code";
-import { createManagedCommandRunner, runChecked, type ManagedCommandRunner } from "./managed-command";
+import { runChecked, type ManagedCommandRunner } from "./managed-command";
 import type { WorkerRoster } from "./worker-roster";
 
 const input = { prompt: { type: "string", description: "A bounded Claude Code prompt. For a simplification pass, begin with /simplify and name the changed files." } } as const;
@@ -32,7 +32,7 @@ const wasRevivedSince = (fence: Fence, session: Session): boolean => {
 
 export const createClaudeCodeAction = <Region, Card>(
   roster: Pick<WorkerRoster, "entries">,
-  options: { runnerFor?: (tend: Tend<Region, Card>) => ManagedCommandRunner; requiresClean?: boolean; onlyIsolated?: boolean; allowTeamUsage?: boolean } = {},
+  options: { runnerFor: (tend: Tend<Region, Card>) => ManagedCommandRunner; requiresClean?: boolean; onlyIsolated?: boolean; allowTeamUsage?: boolean },
 ) => {
   const state = registry();
   const advance = (sessionId: string): void => { state.generation.set(sessionId, (state.generation.get(sessionId) ?? 0) + 1); };
@@ -63,7 +63,7 @@ export const createClaudeCodeAction = <Region, Card>(
       const controller = new AbortController();
       const reaped: Promise<void>[] = [];
       const onReaped = (completion: Promise<void>) => { void completion.catch(() => undefined); reaped.push(completion); };
-      const runner = (options.runnerFor ?? createManagedCommandRunner)(tend);
+      const runner = options.runnerFor(tend);
       const settled = (async () => {
         if (options.requiresClean === true) {
           const status = await runChecked(runner, ["git", "status", "--porcelain=v1", "--untracked-files=all"], { cwd, signal: controller.signal, onReaped, timeoutMs: 30_000, source: "claude-code-preflight" });

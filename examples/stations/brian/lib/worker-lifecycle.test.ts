@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../testing/station-io";
 /**
  * The clone a Worker leaves behind. An archive frees it unless it holds work
  * nothing else does; then it stays with the archived record — the record's
@@ -272,7 +273,7 @@ describe("the naming controller", () => {
 			settleHandovers: async () => {},
 			namerFor: () => ({ name: async () => { named.push("called"); return "Never used" } }),
 			now: () => "2026-09-18T00:00:00.000Z",
-			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)),
 		})
 		await delegation.reconcile(tend, { sessions: [{ id: "sess-1", displayName: "Old", alive: true, conversation: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
 		expect(named).toEqual([])

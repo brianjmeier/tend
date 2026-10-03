@@ -1,9 +1,15 @@
+import { stationIoFixture } from "../testing/station-io";
 import { describe, expect, test } from "bun:test";
 import type { StationRequest, Tend } from "tend";
 import { requestTestKit } from "tend/testing";
 
 import { answerGitHubRequests, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
-import { createManagedCommandRunner, type ManagedCommandRunner } from "./managed-command";
+import { type ManagedCommandRunner } from "./managed-command";
+
+const requestIo = () => {
+  const { io } = stationIoFixture();
+  return { now: io.clock.now, wait: async () => {}, newId: io.newId };
+};
 
 const policy = { workers: "workers", repository: "brian/tend" };
 const view = ["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,headRefName,author,state"];
@@ -38,7 +44,7 @@ describe("Workers' GitHub request to PRs", () => {
 	test("a managed read waits for PRs' loop and reads its durable answer", async () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
 		const c = coordinated(kit);
-		const runner = createManagedCommandRunner({ requests: c.requests, manage: (start) => start().result }, { githubRequests: { to: "prs" } });
+		const runner = stationIoFixture().io.commands({ requests: c.requests, manage: (start) => start().result }, { githubRequests: { to: "prs" } });
 		const waiting = runner.run(view, { source: "babysit" });
 		await c.opened.promise;
 		expect(kit.props("prs").requests).toMatchObject([{ from: { kind: "station", stationId: "workers" }, kind: "github", input: { argv: view } }]);
@@ -56,7 +62,7 @@ describe("Workers' GitHub request to PRs", () => {
 	test("the monitor's checks read uses PRs' configured repository, not its workspace", async () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
 		const c = coordinated(kit);
-		const runner = createManagedCommandRunner({ requests: c.requests, manage: (start) => start().result }, { githubRequests: { to: "prs" } });
+		const runner = stationIoFixture().io.commands({ requests: c.requests, manage: (start) => start().result }, { githubRequests: { to: "prs" } });
 		const waiting = runner.run(checks, { cwd: "/tmp/foreign-repository", source: "monitor" });
 		await c.opened.promise;
 		const executed: Array<{ argv: string[]; cwd: string | undefined }> = [];
@@ -73,7 +79,7 @@ describe("Workers' GitHub request to PRs", () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
 		const first = coordinated(kit);
 		const controller = new AbortController();
-		const interrupted = routedGitHubRunner(first.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, async () => {}, controller.signal).run(view);
+		const interrupted = routedGitHubRunner(first.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo(), controller.signal).run(view);
 		await first.opened.promise;
 		const firstId = kit.standing[0]!.id;
 		controller.abort();
@@ -86,7 +92,7 @@ describe("Workers' GitHub request to PRs", () => {
 		expect(kit.standing).toEqual([]);
 
 		const second = coordinated(kit);
-		const active = routedGitHubRunner(second.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }).run(view);
+		const active = routedGitHubRunner(second.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(view);
 		await second.opened.promise;
 		const secondId = kit.standing[0]!.id;
 		await kit.handle("prs").settle({ id: secondId, result: { exitCode: 0, stdout: "new", stderr: "" } });
@@ -111,7 +117,7 @@ describe("Workers' GitHub request to PRs", () => {
 				return answer;
 			},
 		};
-		const waiting = routedGitHubRunner(requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, async () => {}).run(view);
+		const waiting = routedGitHubRunner(requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(view);
 		await opened.promise;
 		const id = kit.standing[0]!.id;
 		await kit.handle("prs").settle({ id, result: { exitCode: 0, stdout: "early", stderr: "" } });
@@ -127,7 +133,7 @@ describe("Workers' GitHub request to PRs", () => {
 		let now = 0;
 		const runner = routedGitHubRunner(
 			kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } },
-			async () => { now = 180_001; }, undefined, () => now,
+			{ wait: async () => { now = 180_001; }, now: () => now, newId: () => "timed-out" },
 		);
 		await expect(runner.run(view)).rejects.toThrow("still pending after 3 minutes");
 		expect(kit.standing).toMatchObject([{ outcome: { state: "pending" } }]);
@@ -142,7 +148,7 @@ describe("Workers' GitHub request to PRs", () => {
 	test("an oversized answer is refused explicitly and forgotten", async () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
 		const c = coordinated(kit);
-		const waiting = routedGitHubRunner(c.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }).run(view);
+		const waiting = routedGitHubRunner(c.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(view);
 		await c.opened.promise;
 		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, { run: async () => ({ exitCode: 0, stdout: "x".repeat(17_000), stderr: "" }) }, policy);
 		c.answered.release();
@@ -168,7 +174,7 @@ describe("Workers' GitHub request to PRs", () => {
 
 	test("PRs refuses token access, writes, flag injection and foreign repositories", async () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
-		await expect(routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } }).run(["gh", "pr", "comment", "42"])).rejects.toThrow("only for GitHub reads");
+		await expect(routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(["gh", "pr", "comment", "42"])).rejects.toThrow("only for GitHub reads");
 		expect(kit.standing).toEqual([]);
 		const forbidden = [
 			["gh", "auth", "token"],

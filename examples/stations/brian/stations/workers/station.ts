@@ -34,7 +34,7 @@ import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
-import { createManagedCommandRunner } from "./lib/managed-command";
+
 import { recoverGitHubRequests } from "./lib/github-requests";
 import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { createMonitorActions } from "./monitors/monitor-actions";
@@ -160,13 +160,13 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 					description: "Ask the person's Mac to forward a devbox port so http://localhost:<port> opens there. The Mac's tunnels station serves the request within 60 s; you cannot read the outcome yourself.",
 					access: "all" as const,
 					input: tunnelPortInput,
-					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "open", input.port),
+					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(profile.execution.commands(tend), "open", input.port),
 				},
 				releaseTunnel: {
 					description: "Ask the person's Mac to stop forwarding a devbox port.",
 					access: "all" as const,
 					input: tunnelPortInput,
-					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(createManagedCommandRunner(tend), "close", input.port),
+					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(profile.execution.commands(tend), "close", input.port),
 				},
 			}
 		: {};
@@ -210,11 +210,11 @@ export const createWorkersStation = (
 		environment,
 		now,
 		machine,
-		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
+		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
-	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster);
+	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster, { runnerFor: profile.execution.commands });
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog);
-	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment);
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;
 	/* The folders, beside the roster in this station's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers"), environment });
@@ -266,7 +266,7 @@ export const createWorkersStation = (
 	const monitorRunner = createMonitorRunner({
 		store: monitorStore,
 		roster,
-		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
+		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		clock: io.clock,
 		fetch: io.fetch,
 	});
@@ -364,6 +364,7 @@ export const createWorkersStation = (
 		let backend = backends.get(tend);
 		if (backend === undefined) {
 			backend = createDeskBackend(tend, {
+				commands: profile.execution.commands(tend),
 				rootFor,
 				typescriptFor: (root) => workspaceTypeScript(profile, root),
 				/* A cue redraws the whole region, so it carries everything a
@@ -685,7 +686,7 @@ export const createWorkersStation = (
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
 				input: doneInput,
 				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
-					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(createManagedCommandRunner(tend), await holderOf(ctx.caller.sessionId));
+					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId));
 					return workerController.done(ctx, input, originOf(ctx.caller));
 				},
 			}),

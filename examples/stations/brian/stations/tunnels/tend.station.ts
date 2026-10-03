@@ -1,3 +1,4 @@
+import { realStationIo } from "./lib/station-io";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { zellij } from "tend/terminals";
 
 import { createTunnelsController, DEFAULT_REMOTE_HOST, type TunnelsDraw } from "./controller";
 import { sshUserOf } from "./ssh-config";
-import { createManagedCommandRunner, type ManagedCommandRunner } from "./lib/managed-command";
+import { type ManagedCommandRunner } from "./lib/managed-command";
 import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN } from "./lib/tunnel-requests";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
@@ -31,13 +32,14 @@ const remoteHost = process.env.TEND_TUNNELS_REMOTE_HOST ?? DEFAULT_REMOTE_HOST;
 const sshConfig = (): string => {
 	try { return readFileSync(join(homedir(), ".ssh", "config"), "utf8"); } catch { return ""; }
 };
+const io = realStationIo(process.env);
 const controller = createTunnelsController({
 	script: process.env.TEND_TUNNEL_SCRIPT ?? join(homedir(), ".local", "bin", "tunnel"),
 	remoteHost,
 	remoteUser: process.env.TEND_TUNNELS_REMOTE_USER ?? process.env.WORK_USER ?? sshUserOf(sshConfig(), remoteHost),
 	mailbox: DEFAULT_MAILBOX,
 	env: process.env,
-	now: Date.now,
+	now: io.clock.now,
 });
 
 const portInput = {
@@ -56,7 +58,7 @@ export default defineStation<TunnelsDraw>({
 	icon: "cable",
 	machine: local({ terminal: zellij() }),
 	/* Serve the devbox mailbox, then draw what `tunnel ls` reports. */
-	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(createManagedCommandRunner(tend))); } },
+	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(io.commands(tend))); } },
 	actions: titled(TUNNELS_TITLES, TUNNELS_EFFECTS, {
 		open: {
 			description: "Forward a devbox port to this Mac; answers with the http://localhost:<port> URL.",
@@ -64,7 +66,7 @@ export default defineStation<TunnelsDraw>({
 			access: "user",
 			delegable: true,
 			run: async (tend, input: InferActionInput<typeof portInput>) => {
-				const runner = createManagedCommandRunner(tend);
+				const runner = io.commands(tend);
 				const opened = await controller.open(runner, input.port);
 				await redrawn(tend, runner);
 				return { ...opened, text: `Tunnel up: ${opened.url} reaches the devbox's :${opened.port}. ${opened.detail}` };
@@ -76,7 +78,7 @@ export default defineStation<TunnelsDraw>({
 			access: "user",
 			delegable: true,
 			run: async (tend, input: InferActionInput<typeof portInput>) => {
-				const runner = createManagedCommandRunner(tend);
+				const runner = io.commands(tend);
 				const closed = await controller.close(runner, input.port);
 				await redrawn(tend, runner);
 				return closed;
@@ -87,7 +89,7 @@ export default defineStation<TunnelsDraw>({
 			input: {},
 			access: "user",
 			delegable: true,
-			run: (tend) => redrawn(tend, createManagedCommandRunner(tend)),
+			run: (tend) => redrawn(tend, io.commands(tend)),
 		},
 	}),
 });

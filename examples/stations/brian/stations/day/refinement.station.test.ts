@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * The backlog refinement at Day's boundary (DAY-03): the Sprint Grooming
  * meeting on Day's calendar raises a reminder, never a start; Brian's Start
@@ -76,7 +77,7 @@ const withMeeting = async () => {
   }] } })
 }
 
-const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
+const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
   now: () => NOW, names: { read: async () => ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, refinement: async () => NO_REFINEMENT, ...seams,
 })
 

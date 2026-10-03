@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -53,7 +54,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   const clock = { at: utc("2026-09-21T12:02:00Z") }
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Decoder", work: "needs", ownNeeds: true,
     word: "waiting", hand: QUESTION, at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const sleeps: number[] = []
   const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
     now: () => clock.at, names: { read: async () => NO_ITEMS },

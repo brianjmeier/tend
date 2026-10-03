@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -8,7 +9,15 @@ import { createLiteLLMCatalogCache, LITELLM_CATALOG_ORIGIN, LITELLM_CATALOG_PATH
 import type { ManagedCommandHost, ManagedCommandRunner } from "./managed-command";
 
 const FIXTURE_COMMAND_SHA256 = createHash("sha256").update("!fixture-key-command", "utf8").digest("hex");
-const fixtureCatalog = (options: Parameters<typeof createLiteLLMCatalogCache>[0]) => createLiteLLMCatalogCache({ ...options, commandSha256: FIXTURE_COMMAND_SHA256 });
+type CatalogOptions = Parameters<typeof createLiteLLMCatalogCache>[0];
+const fixtureCatalog = (options: Partial<CatalogOptions> & Pick<CatalogOptions, "environment"> & { runCommand?: ManagedCommandRunner["run"] }) => {
+  const clock = testClock({ now: options.now?.() ?? 0 });
+  return createLiteLLMCatalogCache({
+    now: clock.now, timers: clock.timers, fetcher: async () => { throw new Error("No HTTP on this reader."); },
+    wait: clock.wait, runnerFor: () => ({ run: options.runCommand ?? (async () => { throw new Error("No command on this reader."); }) }),
+    ...options, commandSha256: FIXTURE_COMMAND_SHA256,
+  });
+};
 
 const fixture = async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-litellm-catalog-")));

@@ -1,14 +1,13 @@
+import { realStationIo } from "./lib/station-io";
 import values from "tend/settings"
 import { createWorkersProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { createWorkersStation } from "./station"
 
-export default createWorkersStation(createWorkersProfile(workersSettingsOf(values)), {
-  clock: {
-    now: () => Date.now(),
-    setTimeout: (callback, ms) => setTimeout(callback, ms),
-    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  },
-  fetch,
+const io = realStationIo(process.env);
+
+export default createWorkersStation(createWorkersProfile(workersSettingsOf(values), io), {
+  clock: io.clock,
+  fetch: io.fetch,
   environment: process.env,
 })

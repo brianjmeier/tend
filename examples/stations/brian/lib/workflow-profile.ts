@@ -11,6 +11,7 @@ import { validNamespace } from "./private-state";
 import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
 import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
 import { inShell, MODEL_DISCOVERY_FILE, withPinnedModelDiscovery } from "./shell-agent";
+import type { StationIo } from "./station-io";
 import type { WorkflowSettings } from "./workflow-settings";
 
 export type { WorkflowSettings } from "./workflow-settings";
@@ -21,6 +22,7 @@ type LiteLLMCatalogCache = ReturnType<typeof createLiteLLMCatalogCache>;
 
 export type WorkflowProfile = Readonly<{
 	execution: {
+		commands: StationIo["commands"];
 		machine(withAgent?: boolean): ProfileMachine;
 		typescript: { executable: string; args: readonly string[] };
 	};
@@ -61,19 +63,22 @@ const configuredPi = (liveCatalog: LiteLLMCatalogCache | undefined, extensions: 
 };
 
 /** Shared stations receive no Workers-only tools. */
-export const createWorkflowProfile = (settings: WorkflowSettings): WorkflowProfile => profileOf(settings, {});
+export const createWorkflowProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile => profileOf(settings, {}, io);
 
 /** Workers' composition alone opts into its Google Cloud sign-in tools. */
-export const createWorkersProfile = (settings: WorkflowSettings): WorkflowProfile =>
-	profileOf(settings, settings.gcloudAuth ? { "worker-gcloud-auth.ts": GCLOUD_AUTH_EXTENSION_SOURCE } : {});
+export const createWorkersProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile =>
+	profileOf(settings, settings.gcloudAuth ? { "worker-gcloud-auth.ts": GCLOUD_AUTH_EXTENSION_SOURCE } : {}, io);
 
 /** The one installed workflow dependency bundle, built from the station's settings. */
-const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<string, string>>): WorkflowProfile => {
+const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<string, string>>, io: StationIo): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
 	const shell = settings.machine === "local" || settings.agentShell === undefined || settings.agentShell.length === 0
 		? undefined : settings.agentShell;
-	const liveCatalog = shell === undefined ? undefined : createLiteLLMCatalogCache();
+	const liveCatalog = shell === undefined ? undefined : createLiteLLMCatalogCache({
+		environment: io.environment, now: io.clock.now, timers: io.clock, fetcher: io.fetch,
+		runnerFor: io.commands, wait: io.wait,
+	});
 	const programs = agentProgramsFor({ agent: configuredPi(liveCatalog, extensions) })
 		.map((program) => shell === undefined ? program : inShell(program, shell));
 	/* Named once, so a program the catalog does not have is refused when
@@ -84,6 +89,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 	const agents = programs.filter((program) => program.id !== selected);
 	return {
 		execution: {
+			commands: io.commands,
 			machine: (withAgent = true) =>
 				settings.machine === "local"
 					? local({ terminal: zellij(), ...(withAgent ? { agent, agents } : {}) })

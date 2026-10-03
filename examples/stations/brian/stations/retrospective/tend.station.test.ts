@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * The Retrospective station as the daemon drives it — through
  * `actions.<name>.run` with the testing kit's sessions and an explicit
@@ -54,7 +55,7 @@ const fixture = async () => {
   const environment = { XDG_STATE_HOME: state }
   /* Both ledgers on the state root, as the prs and Backlog stores leave them. */
   for (const record of fixtureLedger(now)) await appendLedger(ledgerPath(environment, record.station), recordOf(record))
-  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   /* The worker's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const make = () => createRetrospectiveStation(profile, settingsOf(state), { now: () => now, environment, workers: { workspacesFor: () => workspaces } })

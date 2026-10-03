@@ -1,3 +1,4 @@
+import { stationIoFixture } from "./testing/station-io";
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -78,7 +79,7 @@ const isSpelled = (source: string, name: string): boolean =>
 
 /** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
 const dayConfig = (): StationConfig =>
-	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
+	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
 
 const configOf = async (station: Station): Promise<StationConfig> =>
 	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig

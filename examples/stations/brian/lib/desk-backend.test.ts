@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../testing/station-io";
 /**
  * The shared pairing backend over an owner's `rootFor` (docs/pairing-on-
  * workers.md): each session reads its own root; a session with no root
@@ -44,7 +45,7 @@ const fixture = () => {
   writeFileSync(join(roots.one!.absolutePath, "a.ts"), "one\n")
   writeFileSync(join(roots.two!.absolutePath, "a.ts"), "two\n")
   const cued: string[][] = []
-  const backend = createDeskBackend(tend, {
+  const backend = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend),
     rootFor: (sessionId) => {
       if (sessionId === "foreign") throw new Error("This Worker works in a foreign workspace Tend never provisioned.")
       return roots[sessionId] ?? null
@@ -152,7 +153,7 @@ nativeTest("a reveal resolves its default root once and reports the admitted can
   writeFileSync(join(rootPath, "a.ts"), "actual\n")
   writeFileSync(join(alternatePath, "a.ts"), "alternate\n")
   let rootCalls = 0
-  const backend = createDeskBackend(tend, {
+  const backend = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend),
     rootFor: () => {
       rootCalls++
       return [
@@ -209,7 +210,7 @@ nativeTest("invalid reveal inputs and a failed cue callback produce no successfu
 
   const rootPath = tempRoot("pair-cue-failure-")
   writeFileSync(join(rootPath, "a.ts"), "one\n")
-  const failed = createDeskBackend(tend, {
+  const failed = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend),
     rootFor: () => ({ name: "project", label: "Project", absolutePath: rootPath }),
     cued: async () => { throw new Error("redraw failed") },
   })
@@ -253,11 +254,11 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
   const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, requests: [], asked: [], fallback: null, caller: { kind: "user" } }
   const input = { sessionId: "one", machine: "local", root: "worker:one", path: "a.ts", editorId: "e", version: 1, text: "const a = 1\n", line: 1, column: 0 }
 
-  const reasoned = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
+  const reasoned = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend), rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
   expect(reasoned.filesEntry(root).lsp).toEqual({ kind: "off", reason: "monorepo · main carries no tsserver; completion is off." })
   await expect(reasoned.complete(input, ctx)).rejects.toThrow("carries no tsserver")
 
-  const configured = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration }) })
+  const configured = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend), rootFor: () => root, typescriptFor: () => ({ configuration }) })
   if (isProvenProcessGroupPlatform()) {
     expect(configured.filesEntry(root).lsp).toEqual({ kind: "on" })
   } else {
@@ -267,14 +268,14 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
     expect((await configured.read(input, ctx)).text).toBe("const a = 1\n")
   }
   /* A configuration that does not name the root is not served for it. */
-  const misnamed = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
+  const misnamed = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend), rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
   expect(misnamed.filesEntry(root).lsp.kind).toBe("off")
 })
 
 
 test("all file actions refuse a historical foreign session before resolving its root", async () => {
   let rootCalls = 0
-  const backend = createDeskBackend(tend, { rootFor: () => { rootCalls++; return null } })
+  const backend = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend), rootFor: () => { rootCalls++; return null } })
   const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [{ id: "old", machine: "brian@dev.internal", displayName: "Old", alive: false }], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "old" } }
   const file = { sessionId: "old", machine: "brian@dev.internal", root: "worker:old", path: "a.ts" }
   for (const call of [
@@ -390,7 +391,7 @@ darwinTest("symbols asks the language server across the workspace — opening th
   const retiring: Array<() => Promise<void>> = []
   const owner = { manage: (start: () => { result: Promise<unknown>; teardown(): void | Promise<void> }) => { const owned = start(); retiring.push(async () => { await owned.teardown() }); return owned.result } } as unknown as Pick<Tend, "manage">
   try {
-    const backend = createDeskBackend(owner, { rootFor: (sessionId) => roots[sessionId] ?? null, typescriptFor: () => ({ configuration }) })
+    const backend = createDeskBackend(owner, { commands: stationIoFixture().io.commands(owner), rootFor: (sessionId) => roots[sessionId] ?? null, typescriptFor: () => ({ configuration }) })
     const found = await backend.symbols({ sessionId: "one", root: "worker:one", query: "scope", anchorPath: "lib/scope.ts" }, ctx)
     expect(found).toEqual({
       symbols: [
@@ -407,7 +408,7 @@ darwinTest("symbols asks the language server across the workspace — opening th
   } finally {
     for (const retire of retiring) await retire()
   }
-  const off = createDeskBackend(tend, { rootFor: (sessionId) => roots[sessionId] ?? null, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
+  const off = createDeskBackend(tend, { commands: stationIoFixture().io.commands(tend), rootFor: (sessionId) => roots[sessionId] ?? null, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
   await expect(off.symbols({ sessionId: "one", root: "worker:one", query: "scope" }, ctx)).rejects.toThrow("carries no tsserver")
 })
 

@@ -13,7 +13,7 @@ import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
-import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
+import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
@@ -25,10 +25,10 @@ export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHos
 export type Activation = { tend: PrsTend; ctx: StationProps };
 
 /** One budgeted `gh` runner per activation, every one resting on the same gate. */
-export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number) => Promise<void> }) => {
+export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
 	const runners = new WeakMap<object, ManagedCommandRunner>();
 	return (tend: PrsTend): ManagedCommandRunner => {
-		const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend), budget);
+		const runner = runners.get(tend) ?? budgetedRunner(budget.runnerFor(tend), budget);
 		runners.set(tend, runner);
 		return runner;
 	};

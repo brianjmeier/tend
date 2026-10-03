@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * A39 / AG-02: Workers runs on any program the catalog offers, and every one
  * of them carries Workers' skills; how each program reads skills is its own
@@ -18,7 +19,7 @@ import { guidedMachine } from "./worker-program"
 const SKILLS = ["tend-pairing", "board-drawing", "worker-monitors", "worker-delegation", "worker-workflows", "worker-tend-changes"]
 
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
-  guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra })))
+  guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra }), stationIoFixture().io))
 
 /** Every launch file a program declares, prepared where the daemon would. */
 const prepared = (program: AgentProgram): Record<string, string> =>
@@ -38,7 +39,7 @@ test("a station names the program new Workers start on; pi when it names none; a
   expect(machineOn("claude-code").agent?.id).toBe("claude-code")
   expect(machineOn("codex").agent?.id).toBe("codex")
   expect(machineOn("opencode").agent?.id).toBe("opencode")
-  expect(() => createWorkersStation(createWorkersProfile(workersSettingsOf({ program: "gpt-cli" })), { clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} }, fetch: (async () => { throw new Error("no HTTP here") }) as unknown as typeof fetch, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }))
+  expect(() => createWorkersStation(createWorkersProfile(workersSettingsOf({ program: "gpt-cli" }), stationIoFixture().io), { clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} }, fetch: (async () => { throw new Error("no HTTP here") }) as unknown as typeof fetch, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }))
     .toThrow('Workers runs on pi, claude-code, codex, opencode; "gpt-cli" is none of them.')
 })
 
@@ -81,7 +82,7 @@ test.each([undefined, "claude-code", "codex", "opencode"])("on %s, every catalog
 })
 
 test("Workers teaches an unfamiliar program without knowing its identity or instruction flags", () => {
-  const profile = createWorkersProfile(workersSettingsOf({ repositories: [] }))
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: [] }), stationIoFixture().io)
   const original = profile.execution.machine()
   const future = { ...fakeAgent(), id: "future-program", skills: { "future-own": "---\nname: future-own\ndescription: Read first.\n---\nMy instructions." } }
   const extended = { ...profile, execution: { ...profile.execution, machine: () => local({ terminal: original.terminal, agent: future, agents: [original.agent!, ...(original.agents ?? [])] }) } }

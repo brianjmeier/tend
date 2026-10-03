@@ -1,3 +1,4 @@
+import { realStationIo } from "../lib/station-io";
 /**
  * The adapter against the real THE, with `linear` on PATH.
  *
@@ -12,7 +13,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { createManagedCommandRunner, runJson, type ManagedCommandHost, type ManagedCommandRunner } from "../lib/managed-command"
+import { runJson, type ManagedCommandHost, type ManagedCommandRunner } from "../lib/managed-command";
 import { DEFAULT_FILTER, STATUSES, type Facets, type Ticket } from "./contract"
 import { linearSource } from "./linear"
 
@@ -34,7 +35,7 @@ const host: ManagedCommandHost = {
 
 /** The real runner, with every answer's size remembered. */
 const measured = () => {
-  const inner = createManagedCommandRunner(host, { timeoutMs: 60_000 })
+  const inner = realStationIo(process.env).commands(host, { timeoutMs: 60_000 })
   const sizes: number[] = []
   const runner: ManagedCommandRunner = {
     run: async (argv, options) => {

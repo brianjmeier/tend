@@ -31,7 +31,7 @@ import type { ActionProps, StationProps, Tend } from "tend"
 import { opt } from "./decode"
 import { parseGitStatus } from "./git-status"
 import { caselessQuery, parseGitGrep, parseGrep } from "./grep-output"
-import { createManagedCommandRunner, type ManagedCommandRunner } from "./managed-command"
+import { type ManagedCommandRunner } from "./managed-command";
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform, UNVERIFIED_PLATFORM } from "./file-authoring/rooted-read"
 import { indexRootTree } from "./file-authoring/tree-index"
 import { readReference, selectExcerpt } from "./file-authoring/file-reference"
@@ -87,7 +87,7 @@ export type DeskBackendConfiguration = {
   cued?(ctx: StationProps): Promise<void>
   /** What runs git for `status`, `index` and `grep` — the managed runner
    *  over `tend` unless a harness hands its own. */
-  commands?: ManagedCommandRunner
+  commands: ManagedCommandRunner
 }
 
 export type RevealInput = {
@@ -191,7 +191,7 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
   const treesMoved = new Map<string, string>()
   const movedStamps = strictlyLaterStamps()
   const cueStamps = strictlyLaterStamps()
-  const commands = configuration.commands ?? createManagedCommandRunner(tend)
+  const commands = configuration.commands
   /* No optional locks: a poll must never hold the index against the
      person's own git in a terminal, which is exactly when it runs. */
   const git = (args: readonly string[], cwd: string, source: string) =>

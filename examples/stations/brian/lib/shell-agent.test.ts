@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { createWorkflowProfile } from "./workflow-profile";
 
 /** The profile's programs on a devbox whose dev shell is `shell`. */
 const programsIn = (shell: string): readonly AgentProgram[] => {
-	const machine = createWorkflowProfile({ machine: "dev-example", repositories: [], agentShell: shell, gcloudAuth: false, tunnels: false }).execution.machine();
+	const machine = createWorkflowProfile({ machine: "dev-example", repositories: [], agentShell: shell, gcloudAuth: false, tunnels: false }, stationIoFixture().io).execution.machine();
 	return [machine.agent!, ...(machine.agents ?? [])];
 };
 const piIn = (shell: string): AgentProgram => programsIn(shell).find((program) => program.id === "pi")!;

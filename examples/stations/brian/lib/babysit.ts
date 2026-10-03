@@ -1,3 +1,4 @@
+import type { StationIo } from "./station-io";
 // babysit.ts — a Worker that opened a PR hands its session to the PRs
 // station (tend.requests, SDK-08). Three kinds of request carry it, all to
 // PRs:
@@ -34,7 +35,7 @@
 
 import { clonesOwnedBy, takingOver, type HandedClone } from "./clone-transfer";
 import { messageOf } from "./errors";
-import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./managed-command";
+import { runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type { StationRequest } from "tend";
 
@@ -316,20 +317,20 @@ export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
 	});
 
 /** The calling Worker's checkout, that it stands on this PR's head branch, and the clone it takes along. */
-const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>): Promise<Babysitter> => {
+const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]): Promise<Babysitter> => {
 	const roots = [defaultRosterRoot(environment, source), defaultRosterRoot(environment, "prs")];
 	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
 	const checkout = entry.workspace.cwd;
-	const runner = createManagedCommandRunner(tend);
+	const runner = commands(tend);
 	const branch = (await runChecked(runner, ["git", "-C", checkout, "branch", "--show-current"])).trim();
 	if (branch !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
 	return { sessionId, slot: entry.slot, checkout, clones: clonesOwnedBy(entry, cloneNamespace) };
 };
 
 /** The handoff as one station works it: a Worker's request to PRs, and this station's part of every pass — the source compacts and moves, PRs binds the watch. */
-export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>) => {
+export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]) => {
 	const handoff = createPrBabysitting(stations.prs);
 	let lastReported = new Map<number, string>();
 	return {
@@ -338,11 +339,11 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 			return handoff.request({
 				pass: { tend, ctx }, pr: prNumber, sessionId: babysitter, source: stations.me,
 				prepare: async () => {
-					const runner = createManagedCommandRunner(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
+					const runner = commands(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
 					const parsed = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog, cloneNamespace, environment);
+					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog, cloneNamespace, environment, commands);
 				},
 			});
 		},

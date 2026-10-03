@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 
 import { admissionOf } from "./delegation-admission";
@@ -11,7 +12,7 @@ import { createWorkflowProfile } from "./workflow-profile";
 const policy = () => admissionPolicyOf(createWorkflowProfile({
 	machine: "local", program: "opencode", repositories: ["brianjmeier/tend"],
 	login: "brianjmeier", gcloudAuth: false, tunnels: false,
-}));
+}, stationIoFixture().io));
 
 const persisted = (launch: WorkerLaunch): RosterEntry => ({
 	slot: "old-slot", role: "frontline", origin: { kind: "user" }, supervisor: null,

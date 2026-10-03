@@ -1,4 +1,5 @@
-import { cautiousGitHubRunner } from "./github-service";
+import type { KitTimers } from "tend/kit";
+import { cautiousGitHubRunner, type GitHubCommandService } from "./github-service";
 import { routedGitHubRunner } from "./github-requests";
 import { isRecord } from "./decode";
 import type { Tend } from "tend";
@@ -75,7 +76,7 @@ export const runJson = async (
 	return parsed;
 };
 
-type Defaults = { timeoutMs?: number; githubRequests?: { to: string }; spawn?: typeof Bun.spawn };
+export type CommandDefaults = { timeoutMs?: number; githubRequests?: { to: string }; };
 
 /** The patience one command gets by default; the budgeted runner escalates
  *  from it on a read that timed out. */
@@ -117,11 +118,22 @@ const drain = async (
 	return { text: new TextDecoder().decode(bytes), overflow: total > maximum };
 };
 
+export type CommandIo = {
+	clock: KitTimers;
+	environment: Readonly<Record<string, string | undefined>>;
+	spawn: typeof Bun.spawn;
+	signal: typeof process.kill;
+	newId: () => string;
+	wait: (ms: number, signal?: AbortSignal) => Promise<void>;
+	github: GitHubCommandService;
+};
+
 const waitsFor = async (
+	clock: KitTimers,
 	promise: Promise<unknown>,
 	milliseconds: number,
 ): Promise<boolean> => {
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	let timer: unknown;
 	try {
 		return await Promise.race([
 			promise.then(
@@ -129,17 +141,18 @@ const waitsFor = async (
 				() => true,
 			),
 			new Promise<false>((resolve) => {
-				timer = setTimeout(() => resolve(false), milliseconds);
+				timer = clock.setTimeout(() => resolve(false), milliseconds);
 			}),
 		]);
 	} finally {
-		if (timer !== undefined) clearTimeout(timer);
+		if (timer !== undefined) clock.clearTimeout(timer);
 	}
 };
 
 export const createManagedCommandRunner = (
 	tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>,
-	defaults: Defaults = {},
+	io: CommandIo,
+	defaults: CommandDefaults = {},
 ): ManagedCommandRunner => {
 	const local: ManagedCommandRunner = {
 	run: (argv, options: ManagedCommandOptions = {}): Promise<ManagedCommandResult> => {
@@ -152,9 +165,9 @@ export const createManagedCommandRunner = (
 			DEFAULT_TIMEOUT_MS,
 		);
 		return tend.manage(() => {
-			const child = (defaults.spawn ?? Bun.spawn)([...argv], {
+			const child = io.spawn([...argv], {
 				...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-				...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
+				env: { ...io.environment, ...options.env },
 				detached: true,
 				stdin: "ignore",
 				stdout: "pipe",
@@ -184,7 +197,7 @@ export const createManagedCommandRunner = (
 			);
 			const signalGroup = (signal: NodeJS.Signals): void => {
 				try {
-					process.kill(-child.pid, signal);
+					io.signal(-child.pid, signal);
 					return;
 				} catch {
 					// The child may have exited or the platform may lack process groups.
@@ -195,9 +208,9 @@ export const createManagedCommandRunner = (
 					// The completion promise below remains the reaping authority.
 				}
 			};
-			let timeout: ReturnType<typeof setTimeout> | undefined;
+			let timeout: unknown;
 			const timedOut = new Promise<never>((_, reject) => {
-				timeout = setTimeout(
+				timeout = io.clock.setTimeout(
 					() => reject(new Error(`${argv[0]} timed out after ${timeoutMs}ms.`)),
 					timeoutMs,
 				);
@@ -217,11 +230,11 @@ export const createManagedCommandRunner = (
 			return {
 				result,
 				teardown: async () => {
-					clearTimeout(timeout);
+					io.clock.clearTimeout(timeout);
 					options.signal?.removeEventListener("abort", onAbort);
 					if (!completionSettled) {
 						signalGroup("SIGTERM");
-						if (!(await waitsFor(reaped, DEFAULT_TERM_GRACE_MS))) signalGroup("SIGKILL");
+						if (!(await waitsFor(io.clock, reaped, DEFAULT_TERM_GRACE_MS))) signalGroup("SIGKILL");
 					}
 					await reaped;
 				},
@@ -239,11 +252,11 @@ export const createManagedCommandRunner = (
 			run: (argv, options) => argv[0] !== "gh" ? local.run(argv, options) : tend.manage(() => {
 				const controller = new AbortController();
 				return {
-					result: routedGitHubRunner(tend.requests!, defaults.githubRequests!.to, local, undefined, controller.signal).run(argv, options),
+					result: routedGitHubRunner(tend.requests!, defaults.githubRequests!.to, local, { now: io.clock.now, wait: (ms) => io.wait(ms, controller.signal), newId: io.newId }, controller.signal).run(argv, options),
 					teardown: () => controller.abort(),
 				};
 			}),
 		};
 	}
-	return cautiousGitHubRunner(local);
+	return cautiousGitHubRunner(local, io.github);
 };
