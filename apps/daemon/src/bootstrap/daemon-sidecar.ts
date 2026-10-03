@@ -348,7 +348,7 @@ const boot = bootDaemonWithRollback({
     runtime.own(() => conversationPager.close(), "services")
     const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
-    const agentAccounts = await openAgentAccounts({ stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: process.env, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
       clock: { now: realClock.now, timers: realTimers },

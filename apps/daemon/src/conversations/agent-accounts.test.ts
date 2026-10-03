@@ -11,7 +11,9 @@ import {
   type AgentAccounts,
 } from "./agent-accounts"
 import { driven, manualTimers, type ManualTimers } from "./test-support/manual-timers"
-import { realTimers, type Clock } from "../runtime/timers"
+import type { Clock } from "../runtime/timers"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { testIds } from "../test-support/ids"
 
 const CLAUDE_URL = "https://claude.ai/oauth/authorize?code=true&state=abc"
 const CODEX_URL = "https://auth.openai.com/codex/device"
@@ -75,6 +77,8 @@ const OPENED: Clock = { now: () => Date.parse("2026-09-30T12:00:00Z") }
 
 const open = (options: { timers?: ManualTimers; path?: string; clock?: Clock } = {}): Promise<AgentAccounts> =>
   openAgentAccounts({
+    spawn: (argv, options) => Bun.spawn(argv, options),
+    randomId: testIds(0),
     stateDirectory,
     scope: runtime.scope("services"),
     environment: {
@@ -82,7 +86,7 @@ const open = (options: { timers?: ManualTimers; path?: string; clock?: Clock } =
       HOME: join(root, "home"),
       TRIGGER: trigger,
     },
-    timers: options.timers?.timers ?? realTimers,
+    timers: options.timers?.timers ?? testClock().timers,
     clock: options.clock ?? OPENED,
   })
 

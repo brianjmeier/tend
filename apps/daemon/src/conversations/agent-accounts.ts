@@ -10,7 +10,6 @@
  * when the program shares parts of its primary home across accounts.
  */
 
-import { randomUUID } from "node:crypto"
 import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -202,17 +201,24 @@ const offerIn = (output: string, kind: ProgramAccounts): Offer | undefined => {
   return userCode === null ? undefined : { url: address[0], userCode: userCode[0] }
 }
 
+export type SignInSpawn = (
+  argv: string[],
+  options: { env: Record<string, string | undefined>; stdin: "pipe"; stdout: "pipe"; stderr: "pipe" },
+) => Bun.Subprocess<"pipe", "pipe", "pipe">
+
 export const openAgentAccounts = async (options: {
+  readonly spawn: SignInSpawn
   readonly stateDirectory: string
   readonly scope: DaemonScope
-  readonly environment?: Readonly<Record<string, string | undefined>>
+  readonly environment: Readonly<Record<string, string | undefined>>
+  readonly randomId: () => string
   readonly timers: Timers
   readonly clock: Clock
   readonly report?: Report
 }): Promise<AgentAccounts> => {
   const registryPath = join(options.stateDirectory, "accounts-v1.json")
   const accountsDirectory = join(options.stateDirectory, "accounts")
-  const environment = options.environment ?? process.env
+  const environment = options.environment
   const timers = options.timers
   const now = (): Date => new Date(options.clock.now())
   const report = reporterOf(options.report)
@@ -345,7 +351,7 @@ export const openAgentAccounts = async (options: {
 
   const startSignIn = (kind: ProgramAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
     const work = options.scope.child()
-    const child = Bun.spawn([executable, ...kind.signIn.slice(1)], {
+    const child = options.spawn([executable, ...kind.signIn.slice(1)], {
       env: { ...environment, [kind.homeVariable]: homeOf(kind, name) },
       stdin: "pipe",
       stdout: "pipe",
@@ -396,7 +402,7 @@ export const openAgentAccounts = async (options: {
       (error: unknown): SignInStatus => ({ state: "failed", detail: redactedSignInOutput(messageOf(error), answered) }),
     )
     const run: SignInRun = {
-      key: randomUUID(),
+      key: options.randomId(),
       kind,
       name,
       status: { state: "pending" },
