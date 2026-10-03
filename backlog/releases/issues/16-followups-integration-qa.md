@@ -288,3 +288,41 @@ also passed. Original failure and late ECONNRESET remain evidence rather than
 being hidden by a widened timeout or a skip. The Linux contracts, live Pantry
 lease, dev-brian deployment, real cutover and installed/native interaction
 remain unrun. No complete CQ-02/CQ-01 or integrated release claim is made.
+
+2026-10-03 — Daemon/CLI IO checkpoint **`5819c1290e5b63b25e76e6e324aff05102d04154`**
+(local only; last actually published IO head is `5477f3fc9`):
+
+- `CLAUDECODE= /opt/homebrew/bin/bun test apps/daemon apps/cli` initially
+  reported **3,711 pass, 96 skip, one failure and one between-test error**.
+  `phone-home-sidecar.test.ts`'s selected fake-devbox case was suspended during
+  `host.activate`, then reported a **586,188.80 ms** duration against its
+  unchanged 20-second watchdog and a late socket `ECONNRESET` during teardown.
+- Read-only power evidence shows clamshell sleep from **00:21:50 to 00:31:38
+  (-0300)**, **588 seconds**, matching that stall. Adrafinil reported paused;
+  no power settings or holds were changed. This run is retained as red, not
+  relabeled passed or dismissed as preexisting.
+- The same real sidecar/relay readiness suite passed **15/15 isolated runs**
+  (45 tests). A read-only local export of `5819c1290^` also passed its three
+  sidecar tests, including the activation in 428.91 ms. Current source passed
+  the isolated failing case in 433.86 ms. No mocked globals, timer patch,
+  activation-code change, skip or timeout inflation was used.
+- The complete **unchanged-source** rerun while the machine was active reports
+  **3,712 pass, 96 skip, zero failures**, 24,622 assertions, 183 files,
+  **301.70 seconds**. These are separate bounded red/green observations; no
+  application activation or TestClock-starvation defect was reproduced.
+- All 96 skips are real platform/tool contract guards, not todos or work
+  completed here: transaction recovery 9, lock-command/flock 1,
+  systemd-user-unit validation 1, provisioner adversarial Linux/flock 7,
+  maintenance commands 2, transition/seal runner 12, offline-upgrade filesystem
+  2, activation filesystem 17, persistent bootstrap 6, gate-seal 36, and
+  state-authority 3. Their enabling conditions are Linux, `flock`, and, for
+  the unit validator, `systemd-analyze`; these Linux lanes remain unrun here.
+- Local evidence in the IO worktree:
+  `.cache/cq02-daemon/{full-final,full-awake-rerun,phone-base,phone-repro,
+  phone-repro-1…15,hold-slice}.log`. The direct IO inventory is also retained
+  there; remaining owner seams are not declared complete. Types, dependency
+  boundaries and explicit runtime ownership pass for the local timer slice.
+
+No remote publication or pulls occurred after the External System Writes
+permission denial. Pending code and this record remain local. No daily-driver
+configuration, app state, installation or actual devbox was touched.

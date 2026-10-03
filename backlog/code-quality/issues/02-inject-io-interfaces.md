@@ -324,6 +324,41 @@ changed. Tend/ai-sharing pushes and dev-brian pulls remain paused. The earlier
 real-state test incident is recorded in the release QA ledger; prior real asks
 contents remain unknown.
 
+2026-10-03 — Daemon/CLI checkpoints now require clocks/timers for RPC spans,
+request bodies, stream transfers, session/mail/comment/request stamps,
+account sign-in, boot revival, supervision, PTY heartbeat/stop, model discovery,
+and remote update-hold readiness; require conversation/Pi/account environments
+and conversation/session/mail/comment/request/stream identities; and inject
+model-discovery/account process launches. Roots bind real adapters; tests use
+`testClock` and seeded ids through the same parameters. Shared deadline and
+stream callers were migrated without changing wire payloads. Last published
+checkpoint: `5477f3fc9`; remote-hold checkpoint `5819c1290` is local only because
+remote publication was denied. At that exact local source head, the unchanged
+full daemon/CLI rerun reports **3,712 pass, 96 guarded Linux contract skips,
+zero fail**. The earlier red run crossed a 588-second clamshell sleep and
+reported a 586-second `phone-home-sidecar` activation timeout plus late
+`ECONNRESET`; local-base/current socket-readiness comparisons and 15 isolated
+suite reruns pass. See the integration QA record for the retained evidence.
+This is not completion of the whole IO audit.
+
+Remaining production clock/timer/id/environment/default sites in this scope:
+**90** (non-test/non-gate source, excluding test-support; a `Bun.sleep` fallback
+and its reference count once). Of these, 25 are bootstrap/CLI/Pi-entry or real
+adapter bindings, six are standalone maintenance-root bindings, and two are
+zero-delay ordering yields. **57 remain to migrate**, not silently approved:
+child/transport clock defaults; files/provisioner/SSH/remote-supervisor clocks
+and ids; remote-hosting/ownership temporary ids; phone pairing/device/relay/
+seal clocks, ids and environment; runtime foreign-join/liveness defaults;
+grant-store/journal ids; session inherited PATH and PTY environment; state
+writer/layout/owner-file ids and clocks; preflight environment/timer defaults;
+station loop/build/hosting/pin defaults and ids; and daemon-channel clocks.
+The separate protocol transfer-id source is also pending. These require more
+owner/caller slices, including the paired optionality pass; external publication
+remains paused. The 425 filesystem calls keep the explicitly agreed real-temp-
+directory boundary, and ten direct process calls belong to bootstrap or named
+process adapters. No cross-daemon `Files` interface was added, no installed or
+live state was touched, and no new global mocks were introduced.
+
 2026-10-02 — Shared packages pass (kit, renderer, protocol, boards, tend).
 Pushed to main 4a3b96321…9b3e7e1a4:
 - The page client requires `fetch`, `timers`, `now` and `leaseId` (top-10
