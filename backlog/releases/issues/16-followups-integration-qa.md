@@ -622,3 +622,49 @@ still in progress. No installation or real configuration edit occurred.
 
 No native build/install, emulator launch, setup publication, real configuration
 edit, real stations cutover or power-setting workaround is part of these checks.
+
+2026-10-03 — Phone/launch identity integration in **`3002e62b2`** and
+**`dde2c34cb`**, with phone fixture correction **`501447026`**:
+
+- Pairing/gateway/relay/sealed-line clocks and entropy/device identity sources
+  are required. Native program incarnations use the host's required identity
+  source; a resume retains its recorded identity. No public cookie/proof schema
+  or agent-policy precedence changes. Combined types/dependency/runtime checks
+  pass; six focused suites report **146 pass, zero fail**.
+- Complete local gate at `dde2c34cb`, with the existing Chromium explicitly
+  bound: **173 pass, zero fail/error, 11 guarded skips**, 184 cases, 12 files,
+  **294.8 seconds**. The skips are unavailable loopback OpenSSH, disabled soak,
+  and three Linux remote-update contracts; none is completed work. Log:
+  `.cache/gates-phone-launch-identity-20261003.log`.
+- Enabled acceptance initially had **75 pass, three fail**. Gateways used a
+  controlled epoch while the phone signer still used the wall clock; valid
+  route-bound signatures correctly refused as timestamp-invalid. The fixture
+  now shares one controlled clock across signer, all gateways/relay lines,
+  persisted pairing timestamps and legacy proof timestamps. Validation and
+  cross-route/outdated refusal assertions are unchanged. Targeted **eight
+  cases pass**; full rerun at corrected source reports **78 pass, zero fail,
+  zero skips**, 20 files, **92.27 seconds**. Logs:
+  `.cache/phone-audience-clock-green-20261003.log` and
+  `.cache/acceptance-phone-shared-clock-green-20261003.log`.
+- Full ordinary run at `501447026`: **11,662 pass, zero fail/error, 141 guarded
+  skips, 18 drawing todos**, 11,821 cases, 768 files, **252.6 seconds**. Log:
+  `.cache/ordinary-phone-launch-identity-20261003.log`. All earlier guard/todo
+  distinctions remain; this is not native/device/real SSH evidence.
+
+2026-10-03 — Bounded seven-path test-date slice **`04bed4175`**:
+
+- Sidebar/palette age inputs, Day feed freshness and Worker lifecycle timestamps
+  derive from the canonical clock at their existing fixture owners. Delegation
+  shares its fixture clock, identity and policy inputs; no production source,
+  kernel/gate, outcome assertion, refusal, bounds or external state changed.
+- Unchanged baseline and final suites each report **181 pass, zero fail**,
+  **474 assertions**, six behavioral files. All core/UI/examples types and
+  dependency/runtime gates pass. Logs: `.cache/controlled-dates-{baseline,
+  green,types,deps}.log`.
+- The only retained ISO literals in the seven paths are explicit
+  `testClock.startsAt` anchors in sidebar-model.test-support,
+  profile-visibility.test and view-model-rows.test. Day feed's numeric anchor is
+  also an explicit controlled start. There are no unanchored age/retry dates,
+  wall-clock reads, global patches or new clock implementations in this slice.
+  Existing unrelated owned-code fakes/casts are unchanged, not blessed by this
+  date-only migration. Whole-tree date/default enforcement remains open.
