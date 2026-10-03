@@ -86,7 +86,7 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog), delegation, mailboxOf<Report>(join(scratch, "reports.json")), () => ({ tend, ctx: ctx() }), {
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog), delegation, mailboxOf<Report>(join(scratch, "reports.json"), profile.execution.newId), () => ({ tend, ctx: ctx() }), {
 		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner,
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
