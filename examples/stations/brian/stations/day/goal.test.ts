@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 import { describe, expect, test } from "bun:test"
 
 import { attachGoal, createGoal, goalOf, reviseGoal } from "./goal"
@@ -5,6 +7,9 @@ import { planRow, toLater } from "./later"
 import { decodeState, EMPTY_STATE, encodeState } from "./memory"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const block = (id: string) => ({ id, name: { kind: "text" as const, line: id, isResolving: false }, start: at("13:00"), end: at("14:00"), reason: "", repository: "tend" })
@@ -25,7 +30,7 @@ describe("independent Goals", () => {
     const one = attachGoal(initial, "a", "g-one", at("10:00"))
     const both = attachGoal(one, "b", "g-one", at("10:01"))
     expect(both.blocks.map((entry) => entry.goalId)).toEqual(["g-one", "g-one"])
-    const undone = steppedState(both, stepOf(both.undo, "undo"), at("10:02"))
+    const undone = steppedState(both, stepOf(both.undo, "undo"), at("10:02"), testIds)
     expect(undone.blocks.map((entry) => entry.goalId)).toEqual(["g-one", undefined])
     expect(attachGoal(both, "a", null, at("10:03")).blocks[0]!.goalId).toBeUndefined()
     expect(() => attachGoal(initial, "a", "g-missing", at("10:00"))).toThrow("There is no Goal g-missing to attach.")

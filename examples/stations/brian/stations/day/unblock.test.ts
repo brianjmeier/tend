@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * Removing a blocker (the refusal audit): Day never touches the tracker. On
  * Brian's word — his own press, or a proposal of the assistant he took — it
@@ -12,9 +14,12 @@ import type { Outcome } from "./lib/request-pass"
 import { askUnblock, heardUnblocks, unblockLinesOf, unblockOpeningsOf } from "./unblock"
 import { stepOf, steppedState } from "./undo"
 
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
+
 const at = (time: string): number => Date.parse(`2026-09-30T${time}:00-03:00`)
-const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("19:00"))
-const redo = (state: State): State => steppedState(state, stepOf(state.undo, "redo"), at("19:05"))
+const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("19:00"), testIds)
+const redo = (state: State): State => steppedState(state, stepOf(state.undo, "redo"), at("19:05"), testIds)
 const answered = (id: string, outcome: Outcome<unknown>) => new Map([[id, outcome]])
 const settled = (result: unknown): Outcome<unknown> => ({ state: "settled", result, at: "2026-09-30T21:45:00.000Z" })
 const refusedWith = (refusal: string): Outcome<unknown> => ({ state: "refused", refusal, at: "2026-09-30T21:45:00.000Z" })

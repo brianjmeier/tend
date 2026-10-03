@@ -1,3 +1,4 @@
+import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "./testing/station-io";
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
@@ -8,6 +9,9 @@ import { createDayStation } from "./stations/day/station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./stations/day/example-settings"
 import { createWorkflowProfile } from "./stations/day/lib/workflow-profile"
 import { daySettingsOf } from "./stations/day/settings"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 /* Brian, 2026-10-01: everything a station's UI can do, an agent can do — once
    the person grants it. */
@@ -79,7 +83,7 @@ const isSpelled = (source: string, name: string): boolean =>
 
 /** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
 const dayConfig = (): StationConfig =>
-	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
+	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { newId: testIds, newGoalId: testIds, ids: testIds, sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
 
 const configOf = async (station: Station): Promise<StationConfig> =>
 	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig

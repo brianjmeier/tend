@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * Wrap up: the day's end, once per planning day. What is left over — not
  * done, not running — goes to Later; what finished is filed to the Log;
@@ -15,6 +17,9 @@ import type { WorkerStart } from "./start"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 import { isWrapUpDue, skipTonight, SKIPPED_TONIGHT, WRAPPED_UP, wrapUp } from "./wrap-up"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 const at = (time: string, date = "2026-09-21"): number => Date.parse(`${date}T${time}:00-03:00`)
@@ -88,7 +93,7 @@ describe("Wrap up files what finished and moves what is left over to Later", () 
   test("it is one act: one entry in the edit history, and one undo puts every block back and takes every row away", () => {
     expect(wrapped.state.undo.entries).toHaveLength(1)
     expect(wrapped.state.undo.last).toMatchObject({ kind: "act", what: "wrapped up · 2 to Later · 1 to the log", ids: ["b-loop", "b-notes"] })
-    const undone = steppedState(wrapped.state, stepOf(wrapped.state.undo, "undo"), at("17:05"))
+    const undone = steppedState(wrapped.state, stepOf(wrapped.state.undo, "undo"), at("17:05"), testIds)
     expect(undone.blocks.map((each) => each.id).sort()).toEqual(day.blocks.map((each) => each.id).sort())
     expect(undone.later).toEqual([])
     expect(undone.log.at(-1)).toEqual({ at: at("17:05"), what: "undone · wrapped up · 2 to Later · 1 to the log", refers: { kind: "none", id: "" } })
@@ -112,7 +117,7 @@ describe("Wrap up is keyed by the planning day", () => {
     expect(repeated.later.map((row) => row.id)).toContain("b-new")
     expect(repeated.log.filter((line) => line.what === "done · Wire the day cut")).toHaveLength(1)
     expect(repeated.log.filter((line) => line.what.startsWith("wrapped up ·"))).toHaveLength(2)
-    const undone = steppedState(wrapped, stepOf(wrapped.undo, "undo"), at("17:05"))
+    const undone = steppedState(wrapped, stepOf(wrapped.undo, "undo"), at("17:05"), testIds)
     expect(wrapUp(undone, clock, NO_ITEMS, at("18:00")).state.later.map((row) => row.id)).toEqual(["b-loop", "b-notes"])
   })
 
@@ -152,9 +157,9 @@ describe("Skip tonight", () => {
 
   test("Skip is one undo entry; undo re-arms tonight and redo skips it again", () => {
     expect(skipped.undo.entries).toHaveLength(1)
-    const undone = steppedState(skipped, stepOf(skipped.undo, "undo"), at("15:01"))
+    const undone = steppedState(skipped, stepOf(skipped.undo, "undo"), at("15:01"), testIds)
     expect(isWrapUpDue(undone, clock, "17:00", FIVE)).toBe(true)
-    const redone = steppedState(undone, stepOf(undone.undo, "redo"), at("15:02"))
+    const redone = steppedState(undone, stepOf(undone.undo, "redo"), at("15:02"), testIds)
     expect(isWrapUpDue(redone, clock, "17:00", FIVE)).toBe(false)
   })
 

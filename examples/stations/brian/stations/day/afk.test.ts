@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * The AFK rail is the state: `off · on`. Flipping it on stamps a window
  * `{ from, startedBy: "press" }` and logs `AFK on`; Back is the one way off,
@@ -13,11 +15,14 @@ import { decodeState, EMPTY_STATE, encodeState } from "./memory"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
+
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 
 describe("flipping the rail on", () => {
-  const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"))
+  const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"), () => "initial-afk-window")
 
   test("stamps a window from the press, started by it, and logs AFK on", () => {
     expect(on.afk).toMatchObject([{ from: at("12:00"), startedBy: "press" }])
@@ -29,19 +34,19 @@ describe("flipping the rail on", () => {
 
   test("is one undo entry: ⌘Z turns AFK off and redo restores the window", () => {
     expect(on.undo.entries).toHaveLength(1)
-    const undone = steppedState(on, stepOf(on.undo, "undo"), at("12:05"))
+    const undone = steppedState(on, stepOf(on.undo, "undo"), at("12:05"), testIds)
     expect(isAfkOn(undone.afk)).toBe(false)
-    const reopened = steppedState(undone, stepOf(undone.undo, "redo"), at("12:06")).afk
+    const reopened = steppedState(undone, stepOf(undone.undo, "redo"), at("12:06"), testIds).afk
     expect(reopened).toMatchObject([{ from: at("12:00"), startedBy: "press" }])
     expect(reopened[0]!.epoch).not.toBe(on.afk[0]!.epoch)
   })
 
   test("while on, flipping it on again is refused with when it started", () => {
-    expect(() => turnAfkOn(on, clock, at("12:30"))).toThrow("AFK is already on since 12:00. Only Back ends it.")
+    expect(() => turnAfkOn(on, clock, at("12:30"), testIds)).toThrow("AFK is already on since 12:00. Only Back ends it.")
   })
 
   test("an ad hoc AFK period can have a name and still has no planned end", () => {
-    const named = turnAfkOn(EMPTY_STATE, clock, at("12:00"), "Huddle with Jake")
+    const named = turnAfkOn(EMPTY_STATE, clock, at("12:00"), testIds, "Huddle with Jake")
     expect(named.afk).toMatchObject([{ from: at("12:00"), startedBy: "press", name: "Huddle with Jake" }])
     expect(decodeState(JSON.parse(JSON.stringify(encodeState(named)))).afk).toEqual(named.afk)
     expect(back(named, at("12:42")).afk).toMatchObject([{ from: at("12:00"), to: at("12:42"), startedBy: "press", name: "Huddle with Jake" }])
@@ -49,7 +54,7 @@ describe("flipping the rail on", () => {
 
   test("a meeting opens an undoable AFK window with its full occurrence key until Back", () => {
     const occurrence = occurrenceKeyOf({ uid: "m".repeat(220), originalStart: at("12:00") })
-    const on = turnAfkOnFromMeeting(EMPTY_STATE, clock, at("12:00"), occurrence, "Product sync", true)
+    const on = turnAfkOnFromMeeting(EMPTY_STATE, clock, at("12:00"), occurrence, "Product sync", true, testIds)
     expect(on.afk).toMatchObject([{ from: at("12:00"), startedBy: "meeting, unrefused", occurrence, calendarStale: true, name: "Product sync" }])
     expect(decodeState(encodeState(on)).afk).toEqual(on.afk)
     expect(back(on, at("13:42")).afk[0]).toMatchObject({ to: at("13:42"), occurrence })
@@ -57,7 +62,7 @@ describe("flipping the rail on", () => {
 })
 
 describe("Back is the one way off", () => {
-  const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"))
+  const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"), () => "initial-afk-window")
   const backed = back(on, at("13:34"))
 
   test("it ends the open window and logs back", () => {
@@ -68,9 +73,9 @@ describe("Back is the one way off", () => {
 
   test("is another undo entry: ⌘Z reopens AFK and redo ends it again", () => {
     expect(backed.undo.entries).toHaveLength(2)
-    const undone = steppedState(backed, stepOf(backed.undo, "undo"), at("13:35"))
+    const undone = steppedState(backed, stepOf(backed.undo, "undo"), at("13:35"), testIds)
     expect(isAfkOn(undone.afk)).toBe(true)
-    const closed = steppedState(undone, stepOf(undone.undo, "redo"), at("13:36")).afk
+    const closed = steppedState(undone, stepOf(undone.undo, "redo"), at("13:36"), testIds).afk
     expect(closed).toMatchObject([{ from: at("12:00"), to: at("13:34"), startedBy: "press" }])
     expect(closed[0]!.epoch).toBe(undone.afk[0]!.epoch)
   })
@@ -81,24 +86,24 @@ describe("Back is the one way off", () => {
   })
 
   test("a second press on opens a second window beside the first", () => {
-    const again = turnAfkOn(backed, clock, at("15:00"))
+    const again = turnAfkOn(backed, clock, at("15:00"), testIds)
     expect(again.afk).toMatchObject([{ from: at("12:00"), to: at("13:34"), startedBy: "press" }, { from: at("15:00"), startedBy: "press" }])
     expect(doubledFrom(again.afk)).toBe(at("15:00"))
   })
 
   test("same-millisecond windows and undo reopening have distinct authority epochs", () => {
-    const first = turnAfkOn(EMPTY_STATE, clock, at("12:00"))
+    const first = turnAfkOn(EMPTY_STATE, clock, at("12:00"), testIds)
     const closed = back(first, at("12:00"))
-    const next = turnAfkOn(closed, clock, at("12:00"))
+    const next = turnAfkOn(closed, clock, at("12:00"), testIds)
     expect(next.afk).toHaveLength(2)
     expect(next.afk[0]!.id).not.toBe(next.afk[1]!.id)
     expect(next.afk[0]!.epoch).not.toBe(next.afk[1]!.epoch)
 
-    const reopened = steppedState(closed, stepOf(closed.undo, "undo"), at("12:00"))
+    const reopened = steppedState(closed, stepOf(closed.undo, "undo"), at("12:00"), testIds)
     expect(reopened.afk).toHaveLength(1)
     expect(reopened.afk[0]!.id).toBe(first.afk[0]!.id)
     expect(reopened.afk[0]!.epoch).not.toBe(first.afk[0]!.epoch)
-    expect(steppedState(reopened, stepOf(reopened.undo, "redo"), at("12:00")).afk).toHaveLength(1)
+    expect(steppedState(reopened, stepOf(reopened.undo, "redo"), at("12:00"), testIds).afk).toHaveLength(1)
   })
 })
 
@@ -122,14 +127,14 @@ describe("a window on disk", () => {
   })
 
   test("the store keeps its windows, and a store written before AFK holds none", () => {
-    const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"))
+    const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"), () => "initial-afk-window")
     expect(decodeState(JSON.parse(JSON.stringify(encodeState(on)))).afk).toEqual(on.afk)
     const { afk: _, ...older } = encodeState(EMPTY_STATE)
     expect(decodeState(older).afk).toEqual([])
   })
 
   test("a Day file from before window ids keeps its Back undo attached to that window", () => {
-    const saved = JSON.parse(JSON.stringify(encodeState(back(turnAfkOn(EMPTY_STATE, clock, at("12:00")), at("13:00"))))) as {
+    const saved = JSON.parse(JSON.stringify(encodeState(back(turnAfkOn(EMPTY_STATE, clock, at("12:00"), testIds), at("13:00"))))) as {
       afk: Record<string, unknown>[]
       undo: { entries: { afk?: { before: Record<string, unknown>[]; after: Record<string, unknown>[] } }[] }
     }
@@ -139,7 +144,7 @@ describe("a window on disk", () => {
       delete window.epoch
     }
     const restored = decodeState(saved)
-    const reopened = steppedState(restored, stepOf(restored.undo, "undo"), at("13:01"))
+    const reopened = steppedState(restored, stepOf(restored.undo, "undo"), at("13:01"), testIds)
     expect(reopened.afk).toHaveLength(1)
     expect(reopened.afk[0]).toMatchObject({ from: at("12:00"), startedBy: "press" })
     expect(reopened.afk[0]!.epoch).not.toBe(restored.afk[0]!.epoch)

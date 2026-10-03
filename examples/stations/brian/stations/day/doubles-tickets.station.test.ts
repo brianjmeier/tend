@@ -1,3 +1,4 @@
+import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
@@ -20,6 +21,9 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EMPTY_STATE } from "./memory"
 import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 /** A wait that never ends: no timer Day arms fires inside these tests unless one says so. */
 const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
@@ -49,7 +53,7 @@ const dayWithAWorker = async () => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const clock = { at: utc("2026-09-21T13:35:00Z") }
   const worker = { current: { slot: "slot-3", sessionId: "s-notes", title: "Tidy the notes", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] } as DayWorkerLifecycleFact }
-  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { newId: testIds, newGoalId: testIds, ids: testIds, sleep: NEVER_SLEEPS, environment,
     now: () => clock.at,
     names: { read: async () => NO_ITEMS },
     seats: async () => [{ slot: "slot-3", sessionId: "s-notes", requestId: "start-b-notes-1" }],

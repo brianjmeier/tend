@@ -310,7 +310,7 @@ export const AFK_IS_ON = "AFK is on."
 export const turnNightOn = (state: State, clock: PlanningClock, at: Instant, ends: LocalTime, newId: () => string): State => {
   if (isNightOn(state.night)) return refuse(`Night is on until ${clock.timeOf(state.night.window!.until)}; Day or Back ends it.`)
   if (isAfkOn(state.afk)) return refuse(AFK_IS_ON)
-  const afk = turnAfkOn(state, clock, at, "Night")
+  const afk = turnAfkOn(state, clock, at, newId, "Night")
   const id = newId()
   const window: NightWindow = { id, epoch: id, from: at, until: untilOf(clock, at, ends), afkEpoch: doubledEpoch(afk.afk) }
   const count = state.night.list.length

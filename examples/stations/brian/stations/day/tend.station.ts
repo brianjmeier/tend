@@ -15,6 +15,9 @@ const settings = daySettingsOf(values, process.env)
 
 export default createDayStation(profile, settings, {
   now: io.clock.now,
+  newId: () => `b-${io.newId()}`,
+  newGoalId: () => `g-${io.newId()}`,
+  ids: io.newId,
   environment: process.env,
   sleep: (ms) => {
     const controller = new AbortController();

@@ -1,3 +1,4 @@
+import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
 /**
  * DAY-04 at Day's boundary: a meeting that ended raises "Check the transcript
@@ -27,6 +28,9 @@ import { EMPTY_STATE } from "./memory"
 import type { Seat } from "./proposal"
 import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
 const at = (time: string): number => Date.parse(`2026-10-01T${time}:00+02:00`)
@@ -68,7 +72,7 @@ const harness = () => {
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
-const dayAt = (now: () => number, seats: Seat[], seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
+const dayAt = (now: () => number, seats: Seat[], seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { newId: testIds, newGoalId: testIds, ids: testIds, environment,
   now, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: now(), workers: [] }), sleep: never, seats: async () => seats, ...seams,
 })
 

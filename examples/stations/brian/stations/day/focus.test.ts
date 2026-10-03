@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * Back-burner: a running block that left today's focus. Back-burner on a
  * block whose worker Workers accepted stamps when it left focus; Bring back
@@ -15,6 +17,9 @@ import type { WorkerStart } from "./start"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
+
 const at = (time: string, date = "2026-09-21"): number => Date.parse(`${date}T${time}:00-03:00`)
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 const rail = { start: at("09:00"), end: at("17:00") }
@@ -25,8 +30,8 @@ const ACCEPTED: WorkerStart = { state: "accepted", requestId: "start-b-intake-1"
 const ASKED: WorkerStart = { state: "asked", requestId: "start-b-loop-1", block: "b-loop", at: at("09:31") }
 
 const day: State = { ...EMPTY_STATE, blocks: [INTAKE, LOOP], starts: [ACCEPTED, ASKED] }
-const undo = (state: State, when: string): State => steppedState(state, stepOf(state.undo, "undo"), at(when))
-const redo = (state: State, when: string): State => steppedState(state, stepOf(state.undo, "redo"), at(when))
+const undo = (state: State, when: string): State => steppedState(state, stepOf(state.undo, "undo"), at(when), testIds)
+const redo = (state: State, when: string): State => steppedState(state, stepOf(state.undo, "redo"), at(when), testIds)
 
 describe("Back-burner sets a running block beside the plan", () => {
   const burned = backBurner(day, "b-intake", at("10:12"))

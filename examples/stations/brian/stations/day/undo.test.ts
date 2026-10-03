@@ -1,8 +1,13 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 import { describe, expect, test } from "bun:test"
 
 import { textName, type Block } from "./block"
 import { EMPTY_STATE, type State } from "./memory"
 import { acted, FOCUS_UNTOUCHED, LATER_UNTOUCHED, NO_STEP, outboundOf, refusedStep, stepOf, steppedState, UNDO_HEIGHT } from "./undo"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
@@ -16,8 +21,8 @@ const cut = (state: State, block: Block, when = "10:12"): State =>
 const move = (state: State, block: Block, to: Block, when = "10:20"): State =>
   acted(state, { ...state, blocks: state.blocks.map((each) => (each.id === block.id ? to : each)) }, { what: `moved ${block.id}`, before: [block], after: [to], later: LATER_UNTOUCHED }, at(when))
 
-const undo = (state: State, when = "10:30"): State => steppedState(state, stepOf(state.undo, "undo"), at(when))
-const redo = (state: State, when = "10:31"): State => steppedState(state, stepOf(state.undo, "redo"), at(when))
+const undo = (state: State, when = "10:30"): State => steppedState(state, stepOf(state.undo, "undo"), at(when), testIds)
+const redo = (state: State, when = "10:31"): State => steppedState(state, stepOf(state.undo, "redo"), at(when), testIds)
 
 describe("every act pushes one entry at the position", () => {
   test("an act is one entry, and the corner names it", () => {
@@ -57,7 +62,7 @@ describe("undo walks back and redo walks forward", () => {
   test("with nothing behind the position there is nothing to undo, and nothing ahead of it nothing to redo", () => {
     expect(stepOf(EMPTY_STATE.undo, "undo")).toBe(NO_STEP)
     expect(stepOf(day.undo, "redo")).toBe(NO_STEP)
-    expect(steppedState(day, NO_STEP, at("10:30"))).toBe(day)
+    expect(steppedState(day, NO_STEP, at("10:30"), testIds)).toBe(day)
   })
 
   test("each step is a line in the day's log, and the corner names what it did", () => {

@@ -100,11 +100,11 @@ const rulesPutBack = (standing: Readonly<Record<string, PlanningDay>>, sides: Si
   return next
 }
 
-const afkPutBack = (standing: readonly AfkWindow[], sides: Sides<AfkWindow>, to: readonly AfkWindow[]): AfkWindow[] => {
+const afkPutBack = (standing: readonly AfkWindow[], sides: Sides<AfkWindow>, to: readonly AfkWindow[], newId: () => string): AfkWindow[] => {
   const touched = new Set([...sides.before, ...sides.after].map((window) => window.id))
   const current = new Map(standing.map((window) => [window.id, window]))
   const putBack = to.map((window) => window.to === undefined
-    ? { ...window, epoch: crypto.randomUUID() }
+    ? { ...window, epoch: newId() }
     : { ...window, epoch: current.get(window.id)?.epoch ?? window.epoch })
   return [...standing.filter((window) => !touched.has(window.id)), ...putBack]
 }
@@ -168,7 +168,7 @@ const refersOfEntry = (entry: Entry): Refers => {
   return ids.length === 1 ? refersTo(ids[0]!) : NO_REFERENCE
 }
 
-export const steppedState = (state: State, step: Step, at: Instant): State => {
+export const steppedState = (state: State, step: Step, at: Instant, newId: () => string): State => {
   if (step === NO_STEP) return state
   const outside = outsideStepped(state, step)
   return {
@@ -177,7 +177,7 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
     later: putBack(outside.later, step.entry.later, step.laterTo),
     focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
     ...(step.entry.rules === undefined ? {} : { ran: rulesPutBack(state.ran, step.entry.rules, step.direction === "undo" ? step.entry.rules.before : step.entry.rules.after) }),
-    ...(step.entry.afk === undefined ? {} : { afk: afkPutBack(state.afk, step.entry.afk, step.direction === "undo" ? step.entry.afk.before : step.entry.afk.after) }),
+    ...(step.entry.afk === undefined ? {} : { afk: afkPutBack(state.afk, step.entry.afk, step.direction === "undo" ? step.entry.afk.before : step.entry.afk.after, newId) }),
     ...(step.entry.proposals === undefined ? {} : { assistantProposals: proposalsPutBack(state.assistantProposals, step.entry.proposals, sideOf(step.entry.proposals, step.direction)) }),
     log: [...state.log, lineOf(at, `${PAST[step.direction]} · ${step.entry.what}`, refersOfEntry(step.entry))],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },

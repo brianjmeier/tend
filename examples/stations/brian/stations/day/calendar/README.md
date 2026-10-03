@@ -15,6 +15,9 @@ import calendar from "./my-calendar"
 
 export default createDayStation(profile, dayCoreSettingsOf(values, process.env), {
   now: Date.now,
+  newId: () => `b-${crypto.randomUUID()}`,
+  newGoalId: () => `g-${crypto.randomUUID()}`,
+  ids: () => crypto.randomUUID(),
   environment: process.env,
   sleep: (ms) => {
     let timer: ReturnType<typeof setTimeout> | undefined

@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 import { describe, expect, test } from "bun:test"
 
 import { back, turnAfkOn } from "./afk"
@@ -16,6 +18,9 @@ import type { DayRepositories } from "./repository"
 import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { planningClockOf } from "./time"
 import { skipTonight, wrapUp } from "./wrap-up"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const utc = (iso: string): number => Date.parse(iso)
 
@@ -718,7 +723,7 @@ describe("Log, the record (A10)", () => {
 })
 
 describe("the AFK rail and its band (A13)", () => {
-  const on = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"))
+  const on = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"), testIds)
   const coffee = { id: "b-coffee", purpose: "afk" as const, name: { kind: "text" as const, line: "Coffee break", isResolving: false }, start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T17:20:00Z"), reason: "", repository: "" }
 
   test("the rail reads off until it is flipped, and on while a window is open", () => {
@@ -753,7 +758,7 @@ describe("the AFK rail and its band (A13)", () => {
   })
 
   test("a named ad hoc AFK period shows its name and still grows to now", () => {
-    const named = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"), "Huddle with Jake")
+    const named = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"), testIds, "Huddle with Jake")
     const drawn = dayDrawOf(named, clock, HOURS, utc("2026-09-21T15:45:00Z"), NO_ITEMS, REPOS).doubled
     expect(drawn.title).toBe("Huddle with Jake")
     expect(drawn.span).toEqual({ start: utc("2026-09-21T15:00:00Z"), end: utc("2026-09-21T15:45:00Z") })
@@ -764,7 +769,7 @@ describe("the AFK rail and its band (A13)", () => {
     const before = dayDrawOf(planned, clock, HOURS, utc("2026-09-21T16:30:00Z"), NO_ITEMS, REPOS)
     expect(before.blocks[0]).toMatchObject({ title: "Coffee break", span: { start: coffee.start, end: coffee.end }, press: { action: "afk", label: "Start AFK" }, chips: ["AFK"] })
     expect(before.blocks[0]!.menu.map((item) => item.label)).not.toContain("Delegate to a worker")
-    const live = turnAfkOn(planned, clock, coffee.start, "Coffee break", coffee.id)
+    const live = turnAfkOn(planned, clock, coffee.start, testIds, "Coffee break", coffee.id)
     const after = dayDrawOf(live, clock, HOURS, utc("2026-09-21T17:35:00Z"), NO_ITEMS, REPOS)
     expect(after.blocks[0]!.span).toEqual({ start: coffee.start, end: coffee.end })
     expect(after.blocks[0]!.headline).toContain("planned end passed")

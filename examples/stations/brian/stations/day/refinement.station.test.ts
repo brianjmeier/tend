@@ -1,3 +1,4 @@
+import { beforeEach as resetIds } from "bun:test";
 import { stationIoFixture } from "../../testing/station-io";
 /**
  * The backlog refinement at Day's boundary (DAY-03): the Sprint Grooming
@@ -24,6 +25,9 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EMPTY_STATE } from "./memory"
 import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
 const at = (time: string): number => Date.parse(`2026-09-30T${time}:00+02:00`)
@@ -77,7 +81,7 @@ const withMeeting = async () => {
   }] } })
 }
 
-const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
+const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { ...SETTINGS, statePath: join(root, "day.json") }, { newId: testIds, newGoalId: testIds, ids: testIds, environment,
   now: () => NOW, names: { read: async () => ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, refinement: async () => NO_REFINEMENT, ...seams,
 })
 

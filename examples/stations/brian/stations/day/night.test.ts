@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * Night (slice 8, Q5–Q7, Q10): only what Brian put on tonight's list runs,
  * each thing first passing an `if`; Good night opens a window to the set hour
@@ -19,6 +21,9 @@ import { addTonight, againDelegationOf, askBySlotOf, decodeNight, heldNightItems
 import { morningPlanOf } from "./assistant"
 import { delegationOf, type WorkerStart } from "./start"
 import { planningClockOf } from "./time"
+
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
 
 const clock = planningClockOf({ zone: "Europe/Madrid" })
 const at = (time: string, day = "30"): number => Date.parse(`2026-09-${day}T${time}:00+02:00`)
@@ -250,7 +255,7 @@ describe("Good night", () => {
   })
 
   test("waits, saying AFK is on, while an AFK window is open (ruling 19)", () => {
-    const afk = turnAfkOn(listedAll(), clock, at("20:00"), "Dinner")
+    const afk = turnAfkOn(listedAll(), clock, at("20:00"), testIds, "Dinner")
     expect(() => turnNightOn(afk, clock, at("21:00"), "07:00", () => "n-2")).toThrow("AFK is on.")
     expect(nightDrawnOf(afk, clock, PORTS, new Map()).goodNight).toEqual({ action: "night", label: "Good night", icon: "moon", reason: "AFK is on." })
     expect(nightDrawnOf(listedAll(), clock, PORTS, new Map()).goodNight.reason).toBeUndefined()

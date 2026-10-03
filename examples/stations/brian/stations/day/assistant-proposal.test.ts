@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * What Day's assistant proposes and Brian takes. A proposal is checked when
  * it is filed; taking it is Brian's own act — a cut, a plan from Later, a row
@@ -18,7 +20,10 @@ import { addTonight } from "./night"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 
-const redo = (state: State): State => steppedState(state, stepOf(state.undo, "redo"), Date.parse("2026-09-21T08:25:00-03:00"))
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
+
+const redo = (state: State): State => steppedState(state, stepOf(state.undo, "redo"), Date.parse("2026-09-21T08:25:00-03:00"), testIds)
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
@@ -35,7 +40,7 @@ const REPOSITORIES = { catalog: repositoriesOf(["brianjmeier/tend"]), fallback: 
 const filing = (): FilingPorts => ({ clock, now: at("08:05"), items: ITEMS, newId: counter("dp"), repositories: REPOSITORIES })
 const RAIL = { start: at("09:00"), end: at("17:00") }
 const taking = (over: Partial<TakingPorts> = {}): TakingPorts => ({ clock, items: ITEMS, newId: counter("b"), newGoalId: counter("g-new"), at: at("08:10"), repositories: REPOSITORIES, rail: RAIL, ...over })
-const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("08:20"))
+const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("08:20"), testIds)
 
 const BLOCK = { title: "Review the intake", start: at("10:00"), end: at("11:00"), reason: "The intake is blocking two workers." }
 

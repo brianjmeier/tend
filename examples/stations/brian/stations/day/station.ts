@@ -1,6 +1,5 @@
 // station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s. DAY-06: the agents in Day's flows note friction by their own judgment, Day's facts attached as evidence; the assistant may propose a retrospective on one station's friction, which Brian takes into a `retrospect` request to the Retrospective — his undo of that Take, confirmed first, asks it to stop the run and archive it; any of them may stage a fix behind Brian's Allow, and what the Retrospective found stands under the station it is about.
 
-import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type StationActionListing, type Tend } from "tend"
@@ -140,8 +139,9 @@ export type DaySeams = {
   now: () => Instant
   /** Where every state root Day keeps or reads stands; the station root binds `process.env`. */
   environment: Readonly<Record<string, string | undefined>>
-  newId?: () => string
-  newGoalId?: () => string
+  newId: () => string
+  newGoalId: () => string
+  ids: () => string
   names?: DayNames
   seats?: () => Promise<readonly Seat[]>
   workerFeed?: () => Promise<DayWorkerFeed>
@@ -172,8 +172,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const clock = planningClockOf(settings)
   const store = createDayStore(settings.statePath)
   const { now, environment } = seams
-  const newId = seams.newId ?? (() => `b-${randomUUID()}`)
-  const newGoalId = seams.newGoalId ?? (() => `g-${randomUUID()}`)
+  const { newId, newGoalId, ids } = seams
   const dayId = profile.state.stationId("day")
   const backlogId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
@@ -299,7 +298,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (state.undo.position !== pending.position) throw new Error("A pending Calendar step no longer matches Day's edit history.")
     const walked = stepOf(state.undo, pending.direction)
     if (walked === NO_STEP) throw new Error("A pending Calendar step has no Day edit to finish.")
-    await store.save(steppedState({ ...state, calendarOutbox: clearCalendarStep(state.calendarOutbox) }, walked, now()))
+    await store.save(steppedState({ ...state, calendarOutbox: clearCalendarStep(state.calendarOutbox) }, walked, now(), ids))
   }
   const recordCalendarFailure = async (state: State, write: CalendarWrite, error: unknown): Promise<void> => {
     const at = now()
@@ -499,7 +498,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (step.requestAfkOn === undefined) return calendared
     const title = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, [])
       .find((meeting) => occurrenceKeyOf(meeting) === step.requestAfkOn?.occurrence)?.title ?? state.calendar.prompt.pending?.title ?? "Meeting"
-    return turnAfkOnFromMeeting(calendared, clock, at, step.requestAfkOn.occurrence, title, step.requestAfkOn.calendarStale)
+    return turnAfkOnFromMeeting(calendared, clock, at, step.requestAfkOn.occurrence, title, step.requestAfkOn.calendarStale, ids)
   }
   const saveMeetingChange = async (state: State, step: ReturnType<typeof stepCalendar>, at: Instant): Promise<void> => {
     const next = withMeetingStep(state, step, at)
@@ -718,7 +717,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   })
   /* DAY-06: friction the agents in Day's flows notice, and the retrospectives the assistant proposes on it — asked of the Retrospective only on Brian's Take. */
   const friction = dayFriction({
-    path: join(dirname(settings.statePath), "day.friction.json"), ids: { day: dayId, retrospective: retrospectiveId }, now, newId: () => `fr-${randomUUID()}`,
+    path: join(dirname(settings.statePath), "day.friction.json"), ids: { day: dayId, retrospective: retrospectiveId }, now, newId: () => `fr-${ids()}`,
     retrospects: async () => (await quietly(retrospects())) ?? NO_RETROSPECTS, stationOf: (id) => needStationOf(id), log: logging,
   })
   /** The facts Day offers as friction's evidence: its Log of the last day, and what its doubles and assistant did under their grants. */
@@ -857,7 +856,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       await store.save(refusedStep(state, walked, "Calendar changes are waiting to sync.", at))
     } else {
       const calls = outboundOf(state.blocks, walked)
-      if (!calendarWritable || !calendarEnabled || calls.length === 0) await store.save(steppedState(state, walked, at))
+      if (!calendarWritable || !calendarEnabled || calls.length === 0) await store.save(steppedState(state, walked, at, ids))
       else {
         await store.save({ ...state, calendarOutbox: beginCalendarStep(state.calendarOutbox, calls, direction, state.undo.position, at) })
         await drainCalendar(tend)
@@ -1010,7 +1009,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (await isAssistantSide(ctx) || isDouble(ctx, ctx.caller.sessionId) || await isDayStartedWorker(ctx.caller.sessionId)) return ctx.caller.sessionId
     throw new Error("Only an agent in one of Day's flows notes friction here: Day's assistant, a meeting's reader, a double, or a Worker Day started for a block or a night.")
   }
-  const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}`, repositories })
+  const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${ids()}`, repositories })
   const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at, repositories, rail: railOf(clock, clock.dayOf(at), settings.hours) })
   /** An assistant's proposal filed in its turn and drawn: what it proposed, and what it answers the assistant. */
   const proposing = async <T>(tend: Tend<DayDraw>, ctx: ActionProps, file: (state: State, ports: FilingPorts) => { state: State } & T): Promise<T & { proposed: string }> => {
@@ -1318,7 +1317,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           if (caller.kind === "user") throw new Error("Create or revise your Goal directly; suggestions come from Workers.")
           const state = await store.load()
           const at = now()
-          const id = `gp-${randomUUID()}`
+          const id = `gp-${ids()}`
           const intent = input.kind === "new"
             ? { kind: "new" as const, line: input.line ?? "", ...(input.repository === undefined ? {} : { repository: input.repository }) }
             : { kind: "existing" as const, goalId: input.goalId ?? "", ...(input.line === undefined ? {} : { line: input.line }) }
@@ -1577,7 +1576,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: afkInput, title: "AFK on", access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof afkInput>) => acting(tend, (state, at) => {
           const planned = input.id === undefined ? undefined : state.blocks.find((block) => block.id === input.id && block.purpose === "afk")
-          return withinDay(turnAfkOn(state, clock, at, input.name ?? (planned === undefined ? "" : titleOf(planned.name)), input.id))
+          return withinDay(turnAfkOn(state, clock, at, ids, input.name ?? (planned === undefined ? "" : titleOf(planned.name)), input.id))
         }),
       },
       back: {
@@ -1629,7 +1628,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Good night: Night on until the set hour. AFK turns on so doubles answer, and every item on tonight's list starts at once through Workers, each told to leave its pull request open. Night never merges. It ends itself at the set hour, or on Day or Back.",
         input: {}, title: "Good night", access: "user", delegable: true,
         run: async (tend, _input, ctx) => {
-          await inTurn(async () => store.save(turnNightOn(await store.load(), clock, now(), settings.nightEnds, () => `n-${randomUUID()}`)))
+          await inTurn(async () => store.save(turnNightOn(await store.load(), clock, now(), settings.nightEnds, () => `n-${ids()}`)))
           await startTonight({ tend, ctx })
           await armNight(tend, ctx.sessions)
           await drawn(tend)
@@ -1724,7 +1723,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           onlyTheAssistant(ctx)
           if (input.fresh === true) {
             if (sweep === undefined) throw new Error("Day has no report sweep configured.")
-            await runReport(tend, ctx.sessions, { kind: "on-demand", requestId: `assistant-${randomUUID()}` })
+            await runReport(tend, ctx.sessions, { kind: "on-demand", requestId: `assistant-${ids()}` })
           }
           const latest = [...(await readReportBook(reportRoot)).drafts].sort((left, right) => right.updatedAt - left.updatedAt)[0]
           if (latest === undefined) return { report: "No report yet today." }

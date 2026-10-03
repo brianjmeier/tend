@@ -1,3 +1,4 @@
+import { beforeEach as resetIds } from "bun:test";
 import { testClock } from "../../../../../packages/protocol/src/test-clock"
 import { stationIoFixture } from "../../testing/station-io";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
@@ -28,6 +29,9 @@ import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
 import { planningClockOf } from "./time"
 
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
+
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
   environment = { XDG_STATE_HOME: await mkdtemp(join(tmpdir(), "day-double-gate-")) }
@@ -51,7 +55,7 @@ const ALLOW = verdict("allow", ALLOW_REASON)
 const dayWithADouble = async (options: { checker?: ((review: string) => string) | null; budgetMs?: number; isNight?: boolean } = {}) => {
   const path = join(environment.XDG_STATE_HOME!, "day.json")
   const openedAt = utc("2026-09-21T12:00:00Z")
-  await createDayStore(path).save(options.isNight === true ? turnNightOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, "07:00", () => "night-one") : turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
+  await createDayStore(path).save(options.isNight === true ? turnNightOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, "07:00", () => "night-one") : turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, testIds))
   const clock = { at: utc("2026-09-21T12:02:00Z") }
   const timers = testClock({ now: clock.at })
   const waiting = Promise.withResolvers<void>()
@@ -59,7 +63,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
     word: "waiting", hand: QUESTION, at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const sleeps: number[] = []
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { newId: testIds, newGoalId: testIds, ids: testIds, environment,
     now: () => clock.at, names: { read: async () => NO_ITEMS },
     sleep: (ms) => {
       sleeps.push(ms)

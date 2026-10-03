@@ -33,27 +33,27 @@ export const afkBlockOf = (windows: readonly AfkWindow[]): string => openWindowO
 /** The authority generation changes whenever an Undo/Redo reopens a window. */
 export const doubledEpoch = (windows: readonly AfkWindow[]): string => openWindowOf(windows).epoch
 
-const newWindow = (from: Instant, startedBy: StartedBy): AfkWindow => {
-  const id = crypto.randomUUID()
+const newWindow = (from: Instant, startedBy: StartedBy, newId: () => string): AfkWindow => {
+  const id = newId()
   return { id, epoch: id, from, startedBy }
 }
 
-export const turnAfkOn = (state: State, clock: PlanningClock, at: Instant, name = "", blockId = ""): State => {
+export const turnAfkOn = (state: State, clock: PlanningClock, at: Instant, newId: () => string, name = "", blockId = ""): State => {
   if (isAfkOn(state.afk)) throw new Error(`AFK is already on since ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
   if (blockId !== "" && !state.blocks.some((block) => block.id === blockId && block.purpose === "afk")) throw new Error(`There is no planned AFK block ${blockId} in the day.`)
   const titled = name.trim()
   if (titled !== "" && !boundedLine(titled, OCCURRENCE_AT_MOST)) throw new Error("An AFK name is one line of at most 200 characters.")
-  const opened: AfkWindow = { ...newWindow(at, "press"), ...(titled === "" ? {} : { name: titled }), ...(blockId === "" ? {} : { blockId }) }
+  const opened: AfkWindow = { ...newWindow(at, "press", newId), ...(titled === "" ? {} : { name: titled }), ...(blockId === "" ? {} : { blockId }) }
   const next = { ...state, afk: [...state.afk, opened], log: [...state.log, lineOf(at, "AFK on")] }
   return acted(state, next, { what: "turned AFK on", before: [], after: [], afk: { before: [], after: [opened] } }, at)
 }
 
 /** A meeting starts an actual AFK window; its calendar end never closes it. */
-export const turnAfkOnFromMeeting = (state: State, clock: PlanningClock, at: Instant, occurrence: string, title: string, calendarStale: boolean): State => {
+export const turnAfkOnFromMeeting = (state: State, clock: PlanningClock, at: Instant, occurrence: string, title: string, calendarStale: boolean, newId: () => string): State => {
   if (isAfkOn(state.afk)) throw new Error(`AFK is already on since ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
   if (!isOccurrenceKey(occurrence)) throw new Error("A meeting AFK window needs its occurrence key.")
   const name = oneLine(title).slice(0, OCCURRENCE_AT_MOST)
-  const opened: AfkWindow = { ...newWindow(at, "meeting, unrefused"), occurrence, calendarStale, ...(name === "" ? {} : { name }) }
+  const opened: AfkWindow = { ...newWindow(at, "meeting, unrefused", newId), occurrence, calendarStale, ...(name === "" ? {} : { name }) }
   const next = { ...state, afk: [...state.afk, opened], log: [...state.log, lineOf(at, `AFK on · ${name || "meeting"}`)] }
   return acted(state, next, { what: "turned AFK on for a meeting", before: [], after: [], afk: { before: [], after: [opened] } }, at)
 }

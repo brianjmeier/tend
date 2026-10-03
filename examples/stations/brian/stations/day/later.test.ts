@@ -1,3 +1,5 @@
+import { beforeEach as resetIds } from "bun:test";
+import { stationIoFixture } from "../../testing/station-io";
 /**
  * Later: what is on Brian's radar but not today, and never running. A
  * block leaves today for it (`Later`), a block he is in is set aside into it
@@ -18,6 +20,9 @@ import { EMPTY_STATE, type State } from "./memory"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 
+let testIds = stationIoFixture().io.newId;
+resetIds(() => { testIds = stationIoFixture().io.newId; });
+
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 const RAIL = { start: at("09:00"), end: at("17:00") }
@@ -32,7 +37,7 @@ const IDEA: LaterRow = { id: "l-idea", name: textName("A richer station layout",
 const TICKET: LaterRow = { id: "l-4266", name: { kind: "ticket", id: "t-4266", key: "ONE-4266", title: "Retire Planner", isDone: false }, at: at("08:00"), isParked: false, isFiling: false, reason: "" }
 
 const day: State = { ...EMPTY_STATE, blocks: [DAY, LOOP], later: [TICKET] }
-const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("10:30"))
+const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("10:30"), testIds)
 
 describe("Later moves a block out of today", () => {
   const moved = toLater(day, "b-loop", at("10:12"))
