@@ -1,56 +1,113 @@
-/**
- * Builds the stations' views the way the daemon does (`buildStationViewModule`:
- * the bundle with its compiled utility sheet in front) and writes them under
- * `ui/public/fixture-views/<id>.js`, so the harness (`visual.html?state=shell…`)
- * renders the real Workers / Pull requests / … pages instead of the default
- * interior. Throwaway output — never committed; run again after a view changes.
- *
- *   bun run tooling/visual/fixture-views.ts [stationsDirectory]
- *
- * Two sources: Brian's stations directory (the five ids the Stage 2 states
- * name, overridable by the argument) and his Workers view under
- * `examples/stations/brian` (for `state=desk-workers`). The shipped examples
- * carry no view of their own since DK-07. A source that is not checked out is
- * skipped with a word, never a failure.
+/** Build authored child views and Brian's harness aliases, never station controllers.
+ *  bun run tooling/visual/fixture-views.ts [stationsDirectory]
+ *  Output under packages/renderer/public/fixture-views is disposable.
  */
-
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { mkdir, readdir, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
-
 import { buildStationViewModule } from "../../apps/daemon/src/stations/station-view"
 
-const stationsDirectory =
-  process.argv[2] ?? join(homedir(), "dev", "ai-sharing", "brian-setup", "tend", "stations")
-const examplesDirectory = join(import.meta.dir, "../../examples/stations")
-const outDirectory = join(import.meta.dir, "../../packages/renderer/public/fixture-views")
-mkdirSync(outDirectory, { recursive: true })
+export type FixtureViewRoots = {
+  stations: string
+  examples: string
+  output: string
+}
+export type FixtureViewPorts = {
+  fs: {
+    directories(path: string): Promise<readonly string[]>
+    fileExists(path: string): Promise<boolean>
+    mkdir(path: string): Promise<void>
+    write(path: string, source: string): Promise<void>
+  }
+  compile(viewPath: string): Promise<string>
+  output(message: string): void
+  error(message: string): void
+}
+export type FixtureViewResult = {
+  built: string[]
+  skipped: string[]
+  failed: string[]
+}
+const BRIAN_ALIASES = ["workers", "backlog", "day", "retrospective"] as const
 
-const ids = ["workers", "prs", "planner", "shells", "toolwrights"]
-const builds: readonly { readonly id: string; readonly viewPath: string; readonly optional: boolean }[] = [
-  ...ids.map((id) => ({ id, viewPath: join(stationsDirectory, id, "tend.view.tsx"), optional: false })),
-  /* Brian's Workers view from the setup snapshot (state=desk-workers): its
-     `./lib` and `./profile` links resolve the way the daemon's compiler
-     resolves them for his live setup. */
-  { id: "brian-workers", viewPath: join(examplesDirectory, "brian", "stations", "workers", "tend.view.tsx"), optional: true },
-  /* Brian's Backlog view (state=backlog). */
-  { id: "brian-backlog", viewPath: join(examplesDirectory, "brian", "stations", "backlog", "tend.view.tsx"), optional: true },
-  /* Brian's Day view (state=day, day-norths, day-crowded, day-noon, day-back, day-cut, day-empty, day-group, day-group-resized, day-late, day-gap, day-undo, day-undone, day-undo-refused, day-later, day-parked, day-planned, day-filing, day-repo, day-repo-attached, day-starting, day-start-refused, day-planned-worker, day-back-burner, day-back-burner-asks, day-wrap-up, day-wrapped, day-wrap-skipped, day-wrap-up-default, day-log, day-log-sunday, day-afk, day-afk-back, day-proposed, day-proposed-filing, day-proposed-agreed). */
-  { id: "brian-day", viewPath: join(examplesDirectory, "brian", "stations", "day", "tend.view.tsx"), optional: true },
-  /* Brian's Retrospective view (state=retrospective-friction, layout=r1retro). */
-  { id: "brian-retrospective", viewPath: join(examplesDirectory, "brian", "stations", "retrospective", "tend.view.tsx"), optional: true },
-]
-for (const { id, viewPath, optional } of builds) {
-  if (optional && !existsSync(viewPath)) {
-    console.log(`${id}: no example at ${viewPath}, skipped`)
-    continue
+export async function buildFixtureViews(roots: FixtureViewRoots, ports: FixtureViewPorts): Promise<FixtureViewResult> {
+  if (roots.stations.length === 0) throw new Error("Supply a nonempty stations directory.")
+  let directories: readonly string[]
+  try { directories = await ports.fs.directories(roots.stations) }
+  catch (error) { throw new Error(`Cannot read stations directory ${roots.stations}: ${error instanceof Error ? error.message : String(error)}`) }
+  const builds: { id: string; viewPath: string }[] = []
+  for (const id of [...directories].sort()) {
+    const viewPath = join(roots.stations, id, "tend.view.tsx")
+    if (await ports.fs.fileExists(viewPath)) builds.push({ id, viewPath })
+  }
+  if (builds.length === 0) throw new Error(`No authored station views found in ${roots.stations}.`)
+  const result: FixtureViewResult = { built: [], skipped: [], failed: [] }
+  for (const id of BRIAN_ALIASES) {
+    const viewPath = join(roots.examples, "brian", "stations", id, "tend.view.tsx")
+    if (await ports.fs.fileExists(viewPath)) {
+      builds.push({ id: `brian-${id}`, viewPath })
+    } else {
+      result.skipped.push(`brian-${id}`)
+      ports.output(`brian-${id}: no example at ${viewPath}, skipped`)
+    }
+  }
+  await ports.fs.mkdir(roots.output)
+  for (const { id, viewPath } of builds) {
+    try {
+      const source = await ports.compile(viewPath)
+      await ports.fs.write(join(roots.output, `${id}.js`), source)
+      result.built.push(id)
+      ports.output(`${id}: ${source.length} bytes`)
+    } catch (error) {
+      result.failed.push(id)
+      ports.error(`${id}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return result
+}
+
+export const fixtureViewFileOps: FixtureViewPorts["fs"] = {
+  directories: async (path) => {
+    const names: string[] = []
+    for (const entry of await readdir(path, { withFileTypes: true })) {
+      if (entry.isDirectory()) names.push(entry.name)
+      else if (entry.isSymbolicLink()) {
+        try { if ((await stat(join(path, entry.name))).isDirectory()) names.push(entry.name) }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+        }
+      }
+    }
+    return names
+  },
+  fileExists: async (path) => {
+    try { return (await stat(path)).isFile() }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+      throw error
+    }
+  },
+  mkdir: async (path) => { await mkdir(path, { recursive: true }) },
+  write: writeFile,
+}
+
+if (import.meta.main) {
+  const roots: FixtureViewRoots = {
+    stations: process.argv[2] ?? join(homedir(), "dev", "ai-sharing", "brian-setup", "tend", "stations"),
+    examples: join(import.meta.dir, "../../examples/stations"),
+    output: join(import.meta.dir, "../../packages/renderer/public/fixture-views"),
+  }
+  const ports: FixtureViewPorts = {
+    fs: fixtureViewFileOps,
+    compile: buildStationViewModule,
+    output: console.log,
+    error: console.error,
   }
   try {
-    const source = await buildStationViewModule(viewPath)
-    writeFileSync(join(outDirectory, `${id}.js`), source)
-    console.log(`${id}: ${source.length} bytes`)
+    const result = await buildFixtureViews(roots, ports)
+    if (result.failed.length > 0) process.exitCode = 1
   } catch (error) {
-    console.error(`${id}: ${error instanceof Error ? error.message : String(error)}`)
+    ports.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
   }
 }
