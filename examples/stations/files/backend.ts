@@ -5,6 +5,7 @@ import { createTypeScriptCompletion, isProvenProcessGroupPlatform, UNPROVEN_PROC
 import type { FilesListInput, FilesReadInput, FilesReadAnswer, FilesSaveInput, FilesSaveAnswer, FilesCompleteInput, FilesCompleteAnswer, FilesDraw, FilesCard, FilesReveal } from './types'
 
 export type FilesConfiguration = {
+  now: () => number
   roots: readonly { name: string; label: string; absolutePath: string }[]
   typescript?: TypeScriptConfiguration
 }
@@ -141,7 +142,7 @@ export function createFilesBackend(configuration: FilesConfiguration) {
         range = { start: { line: input.startLine!, column: input.startColumn! }, end: { line: input.endLine!, column: input.endColumn! } }
         selectExcerpt(source, range)
       }
-      const at = new Date(cueTime = Math.max(Date.now(), cueTime + 1)).toISOString()
+      const at = new Date(cueTime = Math.max(configuration.now(), cueTime + 1)).toISOString()
       reveals.set(sessionId, { root: input.root, path: input.path, at, by: 'agent', ...(range ? { range } : {}), ...(input.note === undefined ? {} : { note: input.note }), ...(input.revision === undefined ? {} : { revision: input.revision }) })
       await draw(tend, ctx)
       return { sessionId, at }

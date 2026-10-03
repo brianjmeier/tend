@@ -44,6 +44,7 @@ export function filesStation(config: FilesConfiguration & { terminal: Terminal; 
 // This is explicit owner configuration, never a session working-directory grant.
 const projectRoot = process.env.TEND_FILES_ROOT
 export default filesStation({
+  now: Date.now,
   terminal: zellij(), agent: pi(),
   roots: projectRoot ? [{ name: 'project', label: 'Project', absolutePath: projectRoot }] : [],
   // Optionally add typescript with explicit executable/args/tsserverPath and roots.

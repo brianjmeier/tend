@@ -15,7 +15,7 @@ const fixture = () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'files-'))); garbage.push(root)
   const draws: FilesDraw[] = []
   const tend: Pick<Tend<FilesDraw, FilesCard>, 'draw'> = { draw: async (draw) => { draws.push(draw) } }
-  const backend = createFilesBackend({ roots:[{name:'project',label:'Project',absolutePath:root}] })
+  const backend = createFilesBackend({ now: () => 0, roots:[{name:'project',label:'Project',absolutePath:root}] })
   const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }
   const input = {sessionId:'s',machine:'local',root:'project',path:'a.ts'}
   writeFileSync(join(root, 'a.ts'), '\uFEFFhello😀\r\n')
@@ -90,10 +90,10 @@ nativeTest('a TypeScript configuration is refused where process-group retirement
   try {
     expect(isVerifiedPlatform()).toBe(true)
     expect(isProvenProcessGroupPlatform()).toBe(false)
-    expect(() => createFilesBackend({ roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
+    expect(() => createFilesBackend({ now: () => 0, roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
     // The narrower capability is refused on its own; reading files still is not.
     writeFileSync(join(root, 'a.ts'), 'hello')
-    const backend = createFilesBackend({ roots })
+    const backend = createFilesBackend({ now: () => 0, roots })
     const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }
     expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
   } finally { for (const [key, value] of described) Object.defineProperty(process, key, value) }

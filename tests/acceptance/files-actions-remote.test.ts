@@ -86,7 +86,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await writeFile(join(directory, "tend.station.ts"), `${terminal.import}import { defineStation, ssh } from "tend"
 import { filesStation } from "./source/stations/files/tend.station"
 const terminal = ${terminal.terminal}
-const desk = filesStation({ terminal, roots: ${JSON.stringify([{ name: "project", label: "Project", absolutePath: files }])} })
+const desk = filesStation({ now: () => 0, terminal, roots: ${JSON.stringify([{ name: "project", label: "Project", absolutePath: files }])} })
 export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PEER.host)}, terminal }),
   actions: { ...desk.actions, grantReveal: {
     description: "Grant this session its reveal cue.", access: "user", input: { sessionId: "string" },
