@@ -1,4 +1,4 @@
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../packages/renderer/src/platform/renderer-io"
 
 import "../../packages/kit/src/design-system.css"
 import { Markdown } from "../../packages/renderer/src/chat/chat-markdown"
@@ -13,7 +13,7 @@ const text = [
   "| 4 (builder + prover) | Split verdict: real-adapter bulk path security-equivalent (zero divergences across ~232K positions, byte-identical streams) but >120s at 1M. Fast path blocked ×2 — the helper view leaks 2M doc/owner pairs to a zero-scope user, and descriptors diverge on 401 positions. Lifecycle all-pass (revocation live, no persistent cache). Honest timing ~75s |",
 ].join("\n")
 
-createRoot(document.getElementById("root")!).render(
+createRendererRoot(document.getElementById("root")!, browserRendererIO()).render(
   <div className="mx-auto flex max-w-[800px] flex-col gap-8">
     <div data-case="desk" className="w-[700px] max-w-full"><Markdown text={text} /></div>
     <div data-case="phone" className="w-[320px] max-w-full"><Markdown text={text} /></div>

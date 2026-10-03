@@ -1,6 +1,6 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../test-support/render"
 import { AnnotationContext, AnnotatableUnifiedDiff, numberDiffLines } from "./DiffAnnotation"
 
 afterEach(cleanup)

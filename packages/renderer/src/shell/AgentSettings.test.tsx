@@ -9,7 +9,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
 import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort, TendStationDefaultsChange } from "../../../protocol/src/client"
@@ -396,7 +396,7 @@ test("accounts stand per program with their state and exhaustion; one is added a
 test("signing in with a pasted code goes through the masked field; a device code is shown and watched until it settles", async () => {
   const hereWithCodex: AgentPolicyHost = { ...HERE, accounts: [...HERE.accounts, { program: "codex", name: "spare", state: "signed-out" }] }
   const { client, calls } = daemon({ hosts: [hereWithCodex], unreachable: [] }, { statuses: [{ state: "pending" }, { state: "signed-in" }] })
-  const view = render(<AgentSettings client={client} signInPollMs={10} />)
+  const { view, advanceSettled } = renderOnClock(<AgentSettings client={client} signInPollMs={10} />)
   const claude = await view.findByRole("region", { name: "Claude Code accounts" })
   const work = claude.querySelector('[data-account-row="claude-code/work"]') as HTMLElement
   fireEvent.click(within(work).getByRole("button", { name: "Sign in" }))
@@ -412,6 +412,8 @@ test("signing in with a pasted code goes through the masked field; a device code
   const spare = view.container.querySelector('[data-account-row="codex/spare"]') as HTMLElement
   fireEvent.click(within(spare).getByRole("button", { name: "Sign in" }))
   expect(await within(spare).findByText("ABCD-1234")).toBeDefined()
+  await advanceSettled(10)
+  await advanceSettled(10)
   await waitFor(() => expect(calls.filter(([verb]) => verb === "status")).toHaveLength(2))
   await waitFor(() => expect(view.container.querySelector('[data-account-row="codex/spare"] [data-account-sign-in]')).toBeNull())
 })

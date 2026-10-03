@@ -18,7 +18,7 @@ import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { useEffect } from "react";
-import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderOnIO, waitFor, waitForElementToBeRemoved, within } from "../../../../../packages/renderer/test-support/render";
 
 import { type BoardFocus, sessionKey, TendViewProvider, TimersContext, type RegionStage, type TendViewRuntime } from "tend/kit";
 import { manualClock } from "../../../../../packages/kit/test-support/manual-timers";
@@ -551,7 +551,12 @@ describe("drafting the base of a stack", () => {
 
 	test("offers to draft the PRs stacked on it, bottom-right, with Draft all and its glyph; the press drafts each of them in the stack's order and the offer goes", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const view = pageOf(stackOf("acme/stack-base"), async (action, input) => { calls.push({ action, input }); return {}; });
+		const drawn = stackOf("acme/stack-base");
+		const { view, advance } = renderOnIO(
+			<TendViewProvider runtime={{ ...prsRuntime, station: { ...prsRuntime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+				<PrsView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
+			</TendViewProvider>,
+		);
 		expect(view.queryByRole("status")).toBeNull();
 		fireEvent.click(draftSwitchOf(view, 3394));
 		const offer = view.getByRole("status");
@@ -559,6 +564,7 @@ describe("drafting the base of a stack", () => {
 		const press = within(offer).getByRole("button", { name: "Draft all" });
 		expect(press.querySelector("svg")).not.toBeNull();
 		fireEvent.click(press);
+		await advance(200);
 		/* The press runs at once; the card slides out behind it. */
 		await waitFor(() => expect(hasOfferGone(view)).toBe(true));
 		await waitFor(() => expect(calls).toEqual([

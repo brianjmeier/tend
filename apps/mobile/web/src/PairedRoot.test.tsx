@@ -13,7 +13,7 @@ import "../../../../packages/renderer/test-support/test-dom"
 import { setScreenWidth } from "../../../../packages/renderer/test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../../../packages/renderer/test-support/render"
 
 import { reloadBoardPreferences } from "../../../../packages/renderer/src/boards/board-preferences"
 import { DEVICE_UNPAIRED_CODE, OUTDATED_SENTENCE, REOPEN_LADDER_MS, SESSION_PROOF_OUTDATED_CODE } from "../../../../packages/renderer/src/client/page-client"

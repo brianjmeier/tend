@@ -14,7 +14,7 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 import { useCallback, useEffect, useState } from "react"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendBoardSession, type TendStationLoadReceipt, type TendStationLoadRequest, type TendSettings, type TendInitialSources, type TendStation } from "../../../protocol/src/client"

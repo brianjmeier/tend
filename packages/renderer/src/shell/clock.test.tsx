@@ -6,7 +6,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, render } from "@testing-library/react"
+import { act, cleanup, render } from "../../test-support/render"
 
 import { ageOf } from "../../../kit/src/index"
 import { ClockContext, makeMinuteClock, MINUTE_MS, useNow } from "./clock"
@@ -20,7 +20,7 @@ const START = Date.parse("2026-09-09T12:00:00Z")
 const fakeClock = () => {
   const timers = manualTimers()
   let stamp = START
-  const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+  const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
   return {
     clock,
     pending: timers.pending,

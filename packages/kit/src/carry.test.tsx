@@ -6,7 +6,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../renderer/test-support/render"
 
 import { CARRY_SLOP_PX, Grip, useCarry, type CarryDrop, type CarryZone } from "./carry"
 import { Plate, Row } from "./rows"

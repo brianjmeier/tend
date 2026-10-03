@@ -8,7 +8,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import type { TendGatewayPort, TendGatewayStatus } from "../../../protocol/src/client"
 import { installPairingScanner } from "../platform/pairing-scanner"

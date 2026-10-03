@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "../../test-support/render"
 import { useMemo } from "react"
 
 import {

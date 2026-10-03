@@ -1,6 +1,6 @@
 import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render } from "../../renderer/test-support/render"
 
 import { PROGRAM_MARKS, ProgramFace, ProgramMark, programMarkOf } from "./icons"
 

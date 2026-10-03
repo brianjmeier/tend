@@ -47,7 +47,7 @@ describe("shouldReloadForSkew", () => {
 })
 
 import "../../test-support/test-dom"
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "../../test-support/render"
 
 /* No hook outlives its test. */
 afterEach(cleanup)

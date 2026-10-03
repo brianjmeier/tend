@@ -3,7 +3,7 @@ import { sidebarInputs } from "../shell/sidebar-model.test-support"
 
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook } from "../../test-support/render"
 
 import type { TendBoardSession, TendBoardStation } from "../../../protocol/src/client"
 import type { RelatedSession } from "../../../protocol/src/presentation"

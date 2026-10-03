@@ -1,6 +1,6 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render } from "../../test-support/render"
 
 afterEach(cleanup)
 import { createPageTendClient } from "../client/page-client"

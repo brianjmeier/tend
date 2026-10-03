@@ -1,6 +1,6 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook } from "../../test-support/render"
 import { resolveAppearance, useResolvedAppearance, type TendAppearancePreference } from "./appearance"
 
 afterEach(cleanup)

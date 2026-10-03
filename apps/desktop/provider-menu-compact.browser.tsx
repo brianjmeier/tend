@@ -1,4 +1,4 @@
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../packages/renderer/src/platform/renderer-io"
 
 import "../../packages/kit/src/design-system.css"
 import { ProgramMenu } from "../../packages/kit/src/program-menu"
@@ -11,7 +11,7 @@ const rows: ConversationProgram[] = [
   { id: "opencode", label: "OpenCode", state: "installed", available: true, reason: "Dev shell · executable unverified" },
 ]
 
-createRoot(document.getElementById("root")!).render(
+createRendererRoot(document.getElementById("root")!, browserRendererIO()).render(
   <div className="min-h-screen bg-paper p-6">
     <div className="relative w-[280px]">
       <ProgramMenu rows={rows} currentId="pi" placement="below" onChoose={() => {}}>

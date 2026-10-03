@@ -2,7 +2,7 @@
  * authored source as data over one private MessagePort and imports it here;
  * this realm has no phone IndexedDB key or parent DOM access. */
 import "../../../../packages/kit/src/design-system.css"
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../../../packages/renderer/src/platform/renderer-io"
 import { Component, Fragment, createElement, useEffect, type ComponentType, type ReactNode } from "react"
 import { TendViewProvider, type RegionProps, type RegionStage } from "../../../../packages/kit/src/index"
 import type { TendBoardStation } from "../../../../packages/protocol/src/client"
@@ -11,7 +11,7 @@ import { viewPayloadFits } from "../../../../packages/renderer/src/stations/isol
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("The isolated view has no root.")
-const root = createRoot(rootElement)
+const root = createRendererRoot(rootElement, browserRendererIO())
 const stage: RegionStage = { key: null, open: () => {}, close: () => {} }
 let port: MessagePort | null = null
 let generation = 0

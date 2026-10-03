@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render } from "../../test-support/render"
 import { SessionSurface } from "./SessionSurface"
 import { createMobileStreamingWorld } from "../../../../tooling/benchmarks/test-support/mobile-streaming-world"
 

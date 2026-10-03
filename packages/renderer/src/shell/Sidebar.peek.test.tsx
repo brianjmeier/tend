@@ -7,7 +7,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, within } from "@testing-library/react"
+import { cleanup, render, within } from "../../test-support/render"
 
 import { Sidebar, type SidebarHandlers } from "./Sidebar"
 import type { SidebarSectionModel } from "./sidebar-model"

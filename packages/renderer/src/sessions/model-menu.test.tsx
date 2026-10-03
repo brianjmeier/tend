@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import { ModelMenu } from "./model-menu"
 import type { ModelChoice } from "./use-chat"

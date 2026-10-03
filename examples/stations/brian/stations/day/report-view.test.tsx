@@ -1,7 +1,7 @@
 import "../../testing/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "../../../../../packages/renderer/test-support/render"
 
 import { setScreenWidth } from "../../testing/test-dom"
 import type { ReportDraft, ProposedBacklogChange } from "./report"

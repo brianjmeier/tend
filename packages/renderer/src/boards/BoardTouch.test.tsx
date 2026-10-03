@@ -10,7 +10,7 @@ import { setCoarsePointer } from "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "../../test-support/render"
 import { compile } from "tailwindcss"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"

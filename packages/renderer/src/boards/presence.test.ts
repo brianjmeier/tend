@@ -7,7 +7,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render } from "../../test-support/render"
 import { createElement } from "react"
 
 import { createFakeTendClient, type TendBoardPresencePort } from "../../../protocol/src/client"

@@ -12,10 +12,11 @@ import { presentFixtureStation } from "../../../../tooling/visual/src/presentati
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { afterEach, describe, expect, test } from "bun:test"
 import type { ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort } from "../../../protocol/src/client"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
@@ -189,10 +190,10 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const surface = (
     <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
-  const view = render(
+  const { view, advanceSettled } = renderOnClock(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
   )
-  return { view, spoken, client }
+  return { view, spoken, client, advanceSettled }
 }
 
 const neverVerbs = {
@@ -437,11 +438,12 @@ describe("the composer", () => {
     const delivery = Promise.withResolvers<void>()
     const saved = Promise.withResolvers<void>()
     const drafts: string[] = []
-    const { view } = mount({ status: "idle", items: [] }, {
+    const { view, advanceSettled } = mount({ status: "idle", items: [] }, {
       chat: { prompt: () => delivery.promise, draft: async (_id, text) => { drafts.push(text); await saved.promise } },
     })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "Please check the tests" } })
+    await advanceSettled(350)
     await waitFor(() => expect(drafts).toContain("Please check the tests"))
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(field(view).value).toBe("")
@@ -1338,7 +1340,7 @@ describe("the transcript", () => {
   test("a child card's age moves with the shell's minute clock", async () => {
     const timers = manualTimers()
     let stamp = Date.parse("2026-09-03T12:00:00Z")
-    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
     const { view } = mount(
       { status: "running", items: [say("Delegated.")] },
       {

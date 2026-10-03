@@ -8,7 +8,7 @@ import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"

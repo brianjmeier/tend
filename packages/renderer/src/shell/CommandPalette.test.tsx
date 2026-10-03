@@ -2,7 +2,7 @@ import "../../test-support/test-dom"
 
 import { useState } from "react"
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import { CommandPalette } from "./CommandPalette"
 import type { PaletteEntry, PaletteSectionModel } from "./palette-index"

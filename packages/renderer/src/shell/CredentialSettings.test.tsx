@@ -9,7 +9,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
 import type { CredentialListing } from "../../../protocol/src/credentials-wire"
 import { WAIT_DELAY_MS } from "../../../kit/src/loader"

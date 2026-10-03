@@ -7,7 +7,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "../../renderer/test-support/render"
 import { useState } from "react"
 
 import { Press, createIntents, useControls, useIntents, type Projection } from "./index"

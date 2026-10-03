@@ -14,7 +14,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, waitFor } from "@testing-library/react"
+import { cleanup, render, waitFor } from "../../test-support/render"
 
 import { BOARD_COLORS } from "../../../boards/src/board-geometry"
 

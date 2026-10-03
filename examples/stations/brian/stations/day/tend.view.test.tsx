@@ -3,7 +3,7 @@
 import "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, renderOnIO, waitFor, within } from "../../../../../packages/renderer/test-support/render"
 
 import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit"
 
@@ -165,7 +165,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
       <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={on} />
     </TendViewProvider>
   )
-  const view = render(tree(staged))
+  const { view, advance } = renderOnIO(tree(staged))
   /** The station's ⋯ asking this page to open what it owns: a standing request on the stage, as the shell stands one. */
   const consumed: number[] = []
   let asked = 0
@@ -173,7 +173,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     asked += 1
     view.rerender(tree({ ...on, openRequest: { id: asked, key }, consumeOpenRequest: (id) => { consumed.push(id) } }))
   }
-  return { view, dispatched, slot, openThroughMenu, consumed }
+  return { view, dispatched, slot, openThroughMenu, consumed, advance }
 }
 
 const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => view.container.querySelector(selector) as HTMLElement
@@ -1733,17 +1733,15 @@ describe("⌘Z and ⌘⇧Z", () => {
     expect(view.container.querySelector("[data-suggestion]")).toBeNull()
   })
 
-  test("a corner let go stays gone when the same act is drawn again; the next act raises its own", () => {
-    const { view } = mount({ ...draw, corner: moved })
+  test("a corner let go stays gone when the same act is drawn again; the next act raises its own", async () => {
+    const { view, advance } = mount({ ...draw, corner: moved })
     fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
     const redraw = (drawn: DayDrawLike) => view.rerender(<TendViewProvider runtime={runtimeOf(drawn, slotOf())}><DayView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} /></TendViewProvider>)
-    return new Promise<void>((done) => setTimeout(() => {
-      redraw({ ...draw, corner: moved })
-      expect(view.container.querySelector("[data-suggestion]")).toBeNull()
-      redraw({ ...draw, corner: { ...moved, key: "undo:1", words: "undone · moved Close the loop to 14:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } } })
-      expect(q(view, "[data-suggestion]").textContent).toContain("undone · moved Close the loop to 14:00")
-      done()
-    }, 200))
+    await advance(200)
+    redraw({ ...draw, corner: moved })
+    expect(view.container.querySelector("[data-suggestion]")).toBeNull()
+    redraw({ ...draw, corner: { ...moved, key: "undo:1", words: "undone · moved Close the loop to 14:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } } })
+    expect(q(view, "[data-suggestion]").textContent).toContain("undone · moved Close the loop to 14:00")
   })
 
   test("a refused step's corner carries its reason for the pointer, and its press tries the step again", () => {

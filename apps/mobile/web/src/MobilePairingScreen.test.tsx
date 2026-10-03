@@ -1,6 +1,6 @@
 import "../../../../packages/renderer/test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "../../../../packages/renderer/test-support/render"
 import { MobilePairingScreen } from "./MobilePairingScreen"
 import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"

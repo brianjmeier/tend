@@ -7,7 +7,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { cleanup, render, waitFor } from "@testing-library/react"
+import { cleanup, render, waitFor } from "../../test-support/render"
 
 import { fireEvent } from "@testing-library/react"
 

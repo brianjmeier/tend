@@ -1,4 +1,4 @@
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../platform/renderer-io"
 
 import { TendApp } from "../app/App"
 import { applyRememberedAppearance } from "../boards/board-preferences"
@@ -34,7 +34,7 @@ const client = createPageTendClient({
 
 const detachedSubject = detachedSubjectFromSearch(window.location.search)
 
-createRoot(rootElement).render(
+createRendererRoot(rootElement, browserRendererIO()).render(
   detachedSubject?.kind === "boards" ? (
     <DetachedBoardWindow
       client={client}

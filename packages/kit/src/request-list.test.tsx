@@ -1,7 +1,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "../../renderer/test-support/render"
 import { useCallback, useRef, useState } from "react"
 
 import { RequestList, type RequestListRow, type RequestRefuseHand } from "./request-list"

@@ -1,6 +1,6 @@
 import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../test-support/render"
 import type { CommandCenterMode } from "../../../kit/src/index"
 import { StationCommandCenter } from "./StationCommandCenter"
 

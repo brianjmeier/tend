@@ -1,6 +1,6 @@
 import "../../renderer/test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../renderer/test-support/render"
 import { IconButton, Press } from "./primitives"
 import { PrRow, Row } from "./rows"
 import { Link, TendViewProvider } from "./view"

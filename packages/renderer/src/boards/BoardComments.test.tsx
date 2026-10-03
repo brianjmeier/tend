@@ -10,7 +10,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import type { BoardComment } from "../../../boards/src/board-comments"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, COMPOSER_MAX_PX, PANEL_FLOAT_PX, PANEL_RESERVE_PX, panelReserveOf, PIN_SMALL_PX, type PinView } from "./BoardComments"

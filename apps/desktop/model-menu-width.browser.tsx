@@ -1,4 +1,4 @@
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../packages/renderer/src/platform/renderer-io"
 
 import "../../packages/kit/src/design-system.css"
 import { ModelMenu } from "../../packages/renderer/src/sessions/model-menu"
@@ -14,7 +14,7 @@ declare global {
 }
 window.modelMenuProof = {}
 
-createRoot(document.getElementById("root")!).render(
+createRendererRoot(document.getElementById("root")!, browserRendererIO()).render(
   <div className="flex flex-col gap-8 bg-paper p-2">
     {[320, 280].map(width => <div key={width} data-case={String(width)} style={{ width }}>
       <ModelMenu rows={rows} current={rows[0]!.value} defaultKey={null}

@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import { createFakeTendClient } from "../../../protocol/src/client"
 import {

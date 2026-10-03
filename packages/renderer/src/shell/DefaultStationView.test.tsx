@@ -8,7 +8,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "../../test-support/render"
 
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { TendViewProvider, type RegionStage } from "../../../kit/src/index"
@@ -124,7 +124,7 @@ describe("the default interior's rows", () => {
   test("the ages move on an idle board", async () => {
     const timers = manualTimers()
     let stamp = START
-    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
     const view = render(
       <ClockContext.Provider value={clock}>
         <TendViewProvider runtime={{ station: station([session("p", "Extract", { createdAt: new Date(START - 2 * MINUTE_MS).toISOString() })]), titleId: "workers-title", now: START }}>

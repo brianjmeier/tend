@@ -10,7 +10,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "../../test-support/render"
 
 import { PenProbe, type ProbeViewport } from "./PenProbe"
 import type { ProbeSample } from "./pen-probe"

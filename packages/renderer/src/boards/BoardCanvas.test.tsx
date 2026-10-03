@@ -10,7 +10,7 @@ import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, createEvent, fireEvent, render, within } from "../../test-support/render"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { mermaidFlowchart } from "../../../kit/src/board-authoring/mermaid-flowchart"

@@ -15,7 +15,7 @@ import {
   waitFor,
   within,
   type RenderResult,
-} from "@testing-library/react"
+} from "../../test-support/render"
 
 import { TendApp } from "./App"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
@@ -2155,7 +2155,7 @@ describe("explicit reload", () => {
         return { fingerprint: "retry-b", revision: 2 }
       },
     })
-    const view = renderBoard(client)
+    const { view, passBackoff } = renderBoardOnClock(client)
     await waitFor(() => expect(view.getByText("old retry view")).toBeDefined())
 
     reloadAll(view)
@@ -2178,6 +2178,7 @@ describe("explicit reload", () => {
     expect(reloadInFlight(view)).toBe(true)
 
     releaseRetry()
+    await passBackoff()
     await waitFor(
       () => expect(view.getByText("new retry view")).toBeDefined(),
       { timeout: 1_500 },

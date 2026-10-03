@@ -1,6 +1,6 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 import type { UpdateSnapshot, UpdatesPort } from "../platform/updates"
 import { UpdateSettings } from "./UpdateSettings"
 afterEach(cleanup)

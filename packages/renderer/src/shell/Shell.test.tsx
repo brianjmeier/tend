@@ -10,7 +10,7 @@ import { presentFixtureStation } from "../../../../tooling/visual/src/presentati
 import { overrideWindowDimensions, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "../../test-support/render"
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
@@ -1326,7 +1326,7 @@ describe("the sidebar and the panes", () => {
     const start = Date.parse("2026-09-09T12:00:00Z")
     const timers = manualTimers()
     let stamp = start
-    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
     const state = world()
     const workers = boardStation("workers", "Workers", [
       { ...session("w1", "Extract Sprint"), createdAt: new Date(start - 2 * MINUTE_MS).toISOString() },

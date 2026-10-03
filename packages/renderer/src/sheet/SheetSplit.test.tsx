@@ -7,7 +7,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../test-support/render"
 
 import { DRAWN_SHEET_SHARE, draggedShare, EQUAL_SHEET_SHARE } from "./divider"
 import { SheetSplit } from "./SheetSplit"

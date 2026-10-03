@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { StrictMode } from "react"
-import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "../../test-support/render"
 import type { ConversationProgram, ConversationProgramsAnswer } from "../../../tend/src/index"
 import type { TendChatPort } from "../../../protocol/src/client"
 import { createChatController } from "../chat/chat-session"

@@ -10,7 +10,7 @@ import "../../renderer/test-support/test-dom"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { useEffect, useState } from "react"
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import {
   EMPTY_REGION_LAYOUT,

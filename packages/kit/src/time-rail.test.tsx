@@ -1,7 +1,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render } from "../../renderer/test-support/render"
 
 import { Row } from "./rows"
 import { HourRail, TimeBand, type RailBounds } from "./time-rail"

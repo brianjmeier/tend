@@ -10,7 +10,7 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
 import type { RegionStage } from "../../../kit/src/index"

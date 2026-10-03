@@ -1,7 +1,7 @@
 import "../../testing/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "../../../../../packages/renderer/test-support/render"
 import { useState } from "react"
 
 import { CalendarPicker } from "./calendar-picker"

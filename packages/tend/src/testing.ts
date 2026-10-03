@@ -1,3 +1,5 @@
+export { testClock, type TestClock } from "../../protocol/src/test-clock"
+
 /**
  * `tend/testing` — the one way to test code that drives conversations.
  *

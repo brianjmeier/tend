@@ -1,7 +1,7 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "@ui/test-support/render"
 import { TendViewProvider, type TendBoardStation } from "tend/kit"
 
 import PrBabysittersView from "./tend.view"

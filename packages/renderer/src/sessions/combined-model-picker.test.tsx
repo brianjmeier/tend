@@ -1,6 +1,6 @@
 import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 import { useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import type { ProgramMenuTimers } from "../../../kit/src/index"

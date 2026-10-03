@@ -1,5 +1,5 @@
 import { DesignAdoptionFixture } from "./design-adoption-fixture"
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../../packages/renderer/src/platform/renderer-io"
 import { ConversationPagesFixture } from "./ConversationPagesFixture"
 
 import { TendApp } from "../../../packages/renderer/src/app/App"
@@ -39,28 +39,28 @@ if (rootElement === null) throw new Error("Tend visual root is missing")
 
 /* Page 3 M1: the phone's pairing screen, on its own. */
 if (stateName === "configurable-chat") {
-  createRoot(rootElement).render(<ConfigurableChatFixture />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<ConfigurableChatFixture />)
 } else if (stateName === "design-adoption") {
-  createRoot(rootElement).render(<DesignAdoptionFixture />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<DesignAdoptionFixture />)
 } else if (stateName === "chat-send") {
-  createRoot(rootElement).render(<ChatSendFixture />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<ChatSendFixture />)
 } else if (stateName === "station-code" || stateName === "station-code-dark") {
   /* ST-11 / ST-01 4:00: the station's whole shape, one screen, in Tend's editor. */
   document.documentElement.dataset.appearance = stateName === "station-code" ? "light" : "dark"
-  createRoot(rootElement).render(<StationCodeFixture />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<StationCodeFixture />)
 } else if (stateName === "conversation-pages") {
-  createRoot(rootElement).render(<ConversationPagesFixture />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<ConversationPagesFixture />)
 } else if (stateName === "pairing" || stateName === "pairing-native") {
-  createRoot(rootElement).render(<PairingScreen pending={false} refusal={null} onPair={() => {}} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<PairingScreen pending={false} refusal={null} onPair={() => {}} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
 } else
 /* The design-system sheet stands on its own: no board, no client. */
 if (stateName === "kit" || stateName === "kit-dark") {
   const appearance = stateName === "kit" ? "light" : "dark"
   document.documentElement.dataset.appearance = appearance
   document.documentElement.dataset.sheet = "kit"
-  createRoot(rootElement).render(<KitSheet appearance={appearance} />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<KitSheet appearance={appearance} />)
 } else if (params.get("layout") === "j1decided") {
-  createRoot(rootElement).render(<DecidedStationStage />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<DecidedStationStage />)
 } else {
   renderApp()
 }
@@ -650,8 +650,8 @@ const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
     : undefined
 
 if (layoutParam === "s2window") {
-  createRoot(rootElement!).render(<DetachedBoardWindow client={client} windowId="win" />)
-} else createRoot(rootElement!).render(
+  createRendererRoot(rootElement!, browserRendererIO()).render(<DetachedBoardWindow client={client} windowId="win" />)
+} else createRendererRoot(rootElement!, browserRendererIO()).render(
   <TendApp
     client={client}
     directorySuggestions={{

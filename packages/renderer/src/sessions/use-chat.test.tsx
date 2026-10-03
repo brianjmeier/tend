@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { expect, test } from "bun:test"
-import { act, cleanup, render, waitFor } from "@testing-library/react"
+import { act, cleanup, render, waitFor } from "../../test-support/render"
 
 import type { TendChatPort } from "../../../protocol/src/client"
 import { modelsFromInfo, paletteOf, useChatController } from "./use-chat"

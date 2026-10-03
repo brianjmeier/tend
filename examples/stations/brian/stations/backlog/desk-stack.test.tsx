@@ -5,7 +5,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "../../../../../packages/renderer/test-support/render";
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
 

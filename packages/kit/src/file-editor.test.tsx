@@ -22,7 +22,7 @@ import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { StrictMode } from "react"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../renderer/test-support/render"
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
 import { syntaxTree } from "@codemirror/language"

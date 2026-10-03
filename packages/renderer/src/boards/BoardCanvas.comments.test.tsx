@@ -13,7 +13,7 @@ import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
 import type { BoardComment } from "../../../boards/src/board-comments"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
@@ -24,7 +24,7 @@ import { PIN_PX } from "./board-comment-layout"
 
 afterEach(cleanup)
 
-const NOW = Date.now()
+const NOW = 0
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
 
 const draft: BoardComment = {

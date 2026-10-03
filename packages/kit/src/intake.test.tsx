@@ -6,7 +6,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../renderer/test-support/render"
 
 import { EmptyState, Intake, IntakeChoice, IntakeField, IntakeText, Row } from "./index"
 

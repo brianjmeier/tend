@@ -14,7 +14,7 @@ import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { mermaidDigest } from "../../../boards/src/board-mermaid"

@@ -6,7 +6,7 @@
  * (use-phone-credential.ts), which PairedRoot composes with the page's ports.
  */
 
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../../../packages/renderer/src/platform/renderer-io"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
 import { applyRememberedAppearance } from "../../../../packages/renderer/src/boards/board-preferences"
@@ -65,4 +65,4 @@ const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("Tend mobile root is missing")
 installPhonePageViewport(rootElement, document, window.visualViewport ?? undefined, androidSystemBars(window))
 
-createRoot(rootElement).render(<MobileRoot />)
+createRendererRoot(rootElement, browserRendererIO()).render(<MobileRoot />)

@@ -17,7 +17,7 @@ afterRuntime(() => runtime.dispose())
 import { setScreenWidth } from "../../../../packages/renderer/test-support/test-dom"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "../../../../packages/renderer/test-support/render"
 import { mkdir, mkdtemp as createTemporaryDirectory, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

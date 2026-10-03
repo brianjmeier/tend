@@ -1,6 +1,6 @@
 import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../renderer/test-support/render"
 import { lazy } from "react"
 import { Composer } from "./chat"
 import { ConversationPart, DefaultConversationFooter, DefaultConversationInitialLoading, resolveConversationPresentation, type ConversationFooterProps } from "./conversation"

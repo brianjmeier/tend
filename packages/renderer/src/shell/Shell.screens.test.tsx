@@ -12,7 +12,7 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "../../test-support/render"
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"

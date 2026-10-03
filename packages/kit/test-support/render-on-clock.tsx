@@ -10,8 +10,8 @@
  *   render(standKit(<Tip …/>, { tipDelay: 0 }))   // the delay alone
  */
 
-import { act, render, type RenderResult } from "@testing-library/react"
-import type { ReactElement } from "react"
+import { act, render, type RenderResult } from "../../renderer/test-support/render"
+import type { ReactElement, ReactNode } from "react"
 
 import { TimersContext, type KitTimers } from "../src/clock"
 import { TipDelayContext } from "../src/tip"
@@ -54,12 +54,13 @@ export const renderOnClock = (
   options: { readonly tipDelay?: number; readonly mount?: (tree: ReactElement) => RenderResult } = {},
 ): ClockedView => {
   const clock = manualClock()
-  const stand = (next: ReactElement) => standKit(next, { timers: clock.timers, tipDelay: options.tipDelay })
+  const stand = (next: ReactNode) => standKit(<>{next}</>, { timers: clock.timers, tipDelay: options.tipDelay })
   const view = (options.mount ?? render)(stand(element))
+  const rerender = (next: ReactNode) => { act(() => view.rerender(stand(next))) }
   return {
-    view,
+    view: { ...view, rerender },
     clock,
-    rerender: (next) => { act(() => view.rerender(stand(next))) },
+    rerender,
     advance: (ms) => { act(() => clock.advance(ms)) },
     advanceSettled: (ms) => act(async () => clock.advance(ms)),
   }

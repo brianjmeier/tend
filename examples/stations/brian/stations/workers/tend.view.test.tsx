@@ -13,7 +13,7 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render"
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
 import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"

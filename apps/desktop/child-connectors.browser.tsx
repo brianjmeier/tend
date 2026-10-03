@@ -1,9 +1,9 @@
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../packages/renderer/src/platform/renderer-io"
 
 import "../../packages/kit/src/design-system.css"
 import { Row } from "../../packages/kit/src/rows"
 
-createRoot(document.getElementById("root")!).render(
+createRendererRoot(document.getElementById("root")!, browserRendererIO()).render(
   <main className="min-h-screen bg-paper p-8 text-ink">
     <section className="w-[560px] rounded-menu border border-line bg-surface p-3">
       <h1 className="m-0 px-3 pb-2 text-ui font-semibold">Nested session connectors</h1>

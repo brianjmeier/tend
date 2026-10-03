@@ -16,7 +16,7 @@ import { setScreenWidth } from "../../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { useEffect, useState, type ReactNode, type ComponentType } from "react"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, renderOnIO, waitFor, within } from "../../../../../../packages/renderer/test-support/render"
 
 import { BOARD_CARD_DRAG_TYPE, cardKindType } from "tend/kit"
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
@@ -450,8 +450,8 @@ function mountDesk({
     }
     return <WorkerDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...arranged} />
   }
-  const view = render(mount({}))
-  return { view, props, rerender: (next: Over) => view.rerender(mount(next)) }
+  const { view, advance } = renderOnIO(mount({}))
+  return { view, props, advance, rerender: (next: Over) => view.rerender(mount(next)) }
 }
 
 /** The selection bubble's one verb (DK-03): it hangs at the selection and
@@ -826,7 +826,7 @@ describe("the desk", () => {
 
   test("⌘P lists the symbols the language server knows and the lines holding the words under the files, # and > ask for one alone, and choosing one opens the file at that place", async () => {
     const daemon = fakeDaemon()
-    const { view } = mountDesk({ daemon })
+    const { view, advance } = mountDesk({ daemon })
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
     const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
     const field = within(door).getByRole("combobox") as HTMLInputElement
@@ -834,6 +834,7 @@ describe("the desk", () => {
     /* Three sections for three readings of one word. Files first: the
        highlight is on the best-named file. */
     fireEvent.input(field, { target: { value: "scope" } })
+    await advance(150)
     await waitFor(() => expect(within(door).getByText("Symbols")).toBeDefined())
     await waitFor(() => expect(within(door).getByText("Content")).toBeDefined())
     await waitFor(() => expect(within(door).getByText("constant · apps/dashboard/focus.tsx:1")).toBeDefined())
@@ -848,19 +849,23 @@ describe("the desk", () => {
 
     /* `#` asks for symbols alone; `>` for lines alone. */
     fireEvent.input(field, { target: { value: "#pref" } })
+    await advance(150)
     await waitFor(() => expect(within(door).getByText("constant · apps/dashboard/prefetch.ts:1")).toBeDefined())
     expect(within(door).queryByText("Files")).toBeNull()
     expect(within(door).queryByText("Content")).toBeNull()
     fireEvent.input(field, { target: { value: ">readme" } })
+    await advance(150)
     await waitFor(() => expect(within(door).getByText("README.md:1")).toBeDefined())
     expect(within(door).queryByText("Files")).toBeNull()
     expect(within(door).queryByText("Symbols")).toBeNull()
     /* Words nothing holds, in words. */
     fireEvent.input(field, { target: { value: ">nowhere" } })
+    await advance(150)
     await waitFor(() => expect(within(door).getByText("No line holds “nowhere”")).toBeDefined())
 
     /* ↵ on a line opens the file there: the editor selects the words. */
     fireEvent.input(field, { target: { value: ">scope" } })
+    await advance(150)
     await waitFor(() => expect(within(door).getByText("focus.tsx:1")).toBeDefined())
     fireEvent.keyDown(field, { key: "Enter" })
     expect(view.container.querySelector("[data-desk-file-door]")).toBeNull()
@@ -873,6 +878,7 @@ describe("the desk", () => {
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
     const again = view.container.querySelector("[data-desk-file-door]") as HTMLElement
     fireEvent.input(within(again).getByRole("combobox"), { target: { value: "#scope" } })
+    await advance(150)
     await waitFor(() => expect(daemon.of("filesSymbols").at(-1)!.input.anchorPath).toBe("apps/dashboard/focus.tsx"))
   })
 

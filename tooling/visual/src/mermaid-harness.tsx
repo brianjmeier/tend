@@ -19,7 +19,7 @@
 
 import "../../../packages/kit/src/design-system.css"
 
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../../packages/renderer/src/platform/renderer-io"
 
 import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board-geometry"
 import type { BoardOp } from "../../../packages/tend/src/handle"
@@ -102,7 +102,7 @@ let board: BoardRecord = { name: "types", revision: 2, shapes, ...(params.get("s
 const root = document.querySelector("#root")
 if (root === null) throw new Error("Tend harness root is missing")
 root.setAttribute("style", "position:fixed;inset:0;display:flex")
-const mount = createRoot(root)
+const mount = createRendererRoot(root, browserRendererIO())
 const apply = (ops: readonly BoardOp[]) => {
   let next = [...board.shapes]
   let selection = board.selection

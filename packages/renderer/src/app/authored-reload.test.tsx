@@ -1,6 +1,6 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 import { TendApp } from "./App"
 import { reloadBoardPreferences } from "../boards/board-preferences"
 import { createFakeTendClient, type TendBoardStation, type TendClientState } from "../../../protocol/src/client"

@@ -1,6 +1,6 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "../../test-support/render"
 import { Sidebar, type SidebarHandlers } from "./Sidebar"
 import type { SidebarSectionModel } from "./sidebar-model"
 import { validPresentation } from "../stations/presentation-validation"

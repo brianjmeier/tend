@@ -8,7 +8,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation } from "../../../protocol/src/client"
 import { StationPage } from "./StationPage"

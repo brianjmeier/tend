@@ -9,8 +9,6 @@
  * open pane. An authored view never imports the shell, so the
  * same stamp reaches it as `now` on the kit's view runtime (`useNow` from
  * `tend/kit`), which is what `@ui/session-rows` prints its ages against.
- * A surface outside the shell's tree — a harness, a test — falls back to
- * this machine's clock, as it always did.
  *
  * The tick is armed only while something is listening, so a shell with no
  * ages on screen holds no timer at all.
@@ -18,12 +16,9 @@
 
 import { createContext, useContext, useSyncExternalStore } from "react"
 
-/** The same shape the page client's ladder takes, so a test can hand the
- *  clock `manualTimers().timers` and step it by hand. */
-export type ClockTimers = {
-  readonly setTimeout: (callback: () => void, ms: number) => unknown
-  readonly clearTimeout: (handle: unknown) => void
-}
+import type { Timers } from "../../../protocol/src/timers"
+
+export type ClockTimers = Timers
 
 /** The age words change no faster than a minute (kit `ageOf`). */
 export const MINUTE_MS = 60_000
@@ -35,20 +30,15 @@ export type Clock = {
   readonly subscribe: (listener: () => void) => () => void
 }
 
-const hostTimers: ClockTimers = {
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-}
-
 export const makeMinuteClock = ({
-  timers = hostTimers,
-  read = () => Date.now(),
-  period = MINUTE_MS,
+  timers,
+  read,
+  period,
 }: {
-  readonly timers?: ClockTimers
-  readonly read?: () => number
-  readonly period?: number
-} = {}): Clock => {
+  readonly timers: ClockTimers
+  readonly read: () => number
+  readonly period: number
+}): Clock => {
   const listeners = new Set<() => void>()
   let stamp = read()
   let handle: unknown
@@ -81,15 +71,11 @@ export const makeMinuteClock = ({
   }
 }
 
-/** The window's clock: one for the shell, shared by every age on screen. */
-export const minuteClock: Clock = makeMinuteClock()
-
-/** The clock the surfaces under it read: the window's, unless a test (or a
- *  harness) stands another one over them. */
-export const ClockContext = createContext<Clock>(minuteClock)
+export const ClockContext = createContext<Clock | null>(null)
 
 /** The now the ages print against, re-read once a minute. */
 export const useNow = (): number => {
   const clock = useContext(ClockContext)
+  if (clock === null) throw new Error("ClockContext.Provider is required at the renderer root.")
   return useSyncExternalStore(clock.subscribe, clock.now, clock.now)
 }

@@ -16,7 +16,7 @@ afterRuntime(() => runtime.dispose())
 import "../../../../packages/renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render } from "../../../../packages/renderer/test-support/render"
 import { mkdir, mkdtemp as createTemporaryDirectory, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"

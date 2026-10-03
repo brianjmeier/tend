@@ -1,8 +1,9 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
 import { AnnotationContext, annotationText } from "../chat/DiffAnnotation"
 import type { ChatEntry } from "../chat/chat-session"
@@ -43,12 +44,13 @@ describe("the leaf's calm working words", () => {
   })
 
   test("rotates to another phrase without changing the leaf's accessible state", async () => {
-    const view = render(<TailLoader word="working" random={() => 0} rotateEveryMs={100} />)
+    const { view, advance } = renderOnClock(<TailLoader word="working" random={() => 0} rotateEveryMs={100} />)
 
     expect(view.getByText("Tending")).toBeDefined()
     expect(view.getByRole("status", { name: "working" })).toBeDefined()
 
-    await waitFor(() => expect(view.getByText("Meditating")).toBeDefined())
+    advance(100)
+    expect(view.getByText("Meditating")).toBeDefined()
     expect(view.getByRole("status", { name: "working" })).toBeDefined()
   })
 })

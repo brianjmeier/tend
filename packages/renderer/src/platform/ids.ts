@@ -8,8 +8,10 @@ export const mintId = (): string =>
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2)
 
-/** Where the surfaces under it draw their ids from: the window's own,
- *  unless a test (or a harness) stands a counted source over them. */
-export const IdsContext = createContext<() => string>(mintId)
+export const IdsContext = createContext<(() => string) | null>(null)
 
-export const useMintId = (): (() => string) => useContext(IdsContext)
+export const useMintId = (): (() => string) => {
+  const mint = useContext(IdsContext)
+  if (mint === null) throw new Error("IdsContext.Provider is required at the renderer root.")
+  return mint
+}

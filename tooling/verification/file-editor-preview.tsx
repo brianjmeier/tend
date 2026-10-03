@@ -16,7 +16,7 @@
  */
 
 import { StrictMode } from "react"
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../packages/renderer/src/platform/renderer-io"
 
 import "../../packages/kit/src/design-system.css"
 import { BoardTabs, Presence, ZoomPill } from "../../packages/kit/src/index"
@@ -159,7 +159,7 @@ function Preview() {
   )
 }
 
-createRoot(document.querySelector("#root")!).render(
+createRendererRoot(document.querySelector("#root")!, browserRendererIO()).render(
   <StrictMode>
     <Preview />
   </StrictMode>,

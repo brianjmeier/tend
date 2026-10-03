@@ -1,5 +1,5 @@
 import { realTimers } from "../../../packages/protocol/src/timers"
-import { createRoot } from "react-dom/client"
+import { browserRendererIO, createRendererRoot } from "../../../packages/renderer/src/platform/renderer-io"
 
 import {
   createTauriNativeAppearancePort,
@@ -75,7 +75,7 @@ installBoardZoomPort(createTauriBoardZoomPort())
 // The visibility port the App's attachment windows read.
 const mainWindowVisibility = createTauriMainWindowVisibilityPort()
 
-createRoot(rootElement).render(
+createRendererRoot(rootElement, browserRendererIO()).render(
   detachedSubject?.kind === "boards" ? (
     <DetachedBoardWindow
       client={createTauriTendClient(undefined, { timers: realTimers })}
