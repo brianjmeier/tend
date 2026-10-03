@@ -1947,7 +1947,91 @@ describe("New worker at the press", () => {
     await act(async () => { d.answer({ status: "accepted", slot: "new-slot" }) })
     const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
     view.rerender(newWorkerDesk(d, [newest, standing], opened))
-    await waitFor(() => expect(d.calls.at(-1)).toEqual({ action: "replyToWorker", input: { workerId: "w-new", text: "Fix the flaky test" } }))
+    await waitFor(() => expect(d.calls.at(-1)).toMatchObject({ action: "replyToWorker", input: { workerId: "w-new", text: "Fix the flaky test", requestId: expect.any(String) } }))
+    expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }])
+  })
+
+  test("a rejected first send keeps its words and refusal on the draft, and retry opens the Worker only after delivery", async () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const first = Promise.withResolvers<object>()
+    const second = Promise.withResolvers<object>()
+    let deliveries = 0
+    const d = {
+      dispatch: (action: string): Promise<object> => {
+        if (action === "newWorker") return Promise.resolve({ slot: "new-slot" })
+        if (action === "replyToWorker") return ++deliveries === 1 ? first.promise : second.promise
+        return Promise.resolve({})
+      },
+    }
+    const mount = (people: Session[]) => <TendViewProvider runtime={stationWith(people)}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={region} sessions={people} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>
+    const view = render(mount([newest]))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Fix the flaky test" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+    await act(async () => { view.rerender(mount([newest, standing])) })
+    expect(opened).toEqual([])
+    await act(async () => { first.reject(new Error("The Worker could not receive the message.")) })
+    expect(opened).toEqual([])
+    expect(view.getByRole("alert").textContent).toBe("The Worker could not receive the message.")
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Fix the flaky test")
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(opened).toEqual([])
+    await act(async () => { second.resolve({}) })
+    expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }])
+  })
+
+  test("a refused draft hold keeps edited words here until a successful retry moves them into the session composer", async () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    let holds = 0
+    const d = {
+      dispatch: (action: string): Promise<object> => {
+        if (action === "newWorker") return Promise.resolve({ slot: "new-slot" })
+        if (action === "holdDraftWords") return ++holds === 1 ? Promise.reject(new Error("The draft could not be saved.")) : Promise.resolve({})
+        return Promise.resolve({})
+      },
+    }
+    const mount = (people: Session[]) => <TendViewProvider runtime={stationWith(people)}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={region} sessions={people} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>
+    const view = render(mount([newest]))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Keep this draft" } })
+    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+    await act(async () => { view.rerender(mount([newest, standing])) })
+    expect(opened).toEqual([])
+    expect(view.getByRole("alert").textContent).toBe("The draft could not be saved.")
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Keep this draft")
+    fireEvent.click(view.getByRole("button", { name: "Keep draft and open Worker" }))
+    await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }]))
+  })
+
+  test("words typed while the first send awaits its answer are kept until the new draft is acknowledged", async () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const first = Promise.withResolvers<object>()
+    const later = Promise.withResolvers<object>()
+    const calls: string[] = []
+    const dispatch = (action: string): Promise<object> => {
+      calls.push(action)
+      if (action === "newWorker") return Promise.resolve({ slot: "new-slot" })
+      if (action === "replyToWorker") return first.promise
+      if (action === "holdDraftWords") return later.promise
+      return Promise.resolve({})
+    }
+    const mount = (people: Session[]) => <TendViewProvider runtime={stationWith(people)}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={region} sessions={people} dispatch={dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>
+    const view = render(mount([newest]))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "First task" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+    await act(async () => { view.rerender(mount([newest, standing])) })
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "One more detail" } })
+    await act(async () => { first.resolve({}) })
+    expect(calls).toContain("holdDraftWords")
+    expect(opened).toEqual([])
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("One more detail")
+    await act(async () => { later.resolve({}) })
     expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }])
   })
 

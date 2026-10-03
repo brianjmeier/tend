@@ -21,7 +21,6 @@ const world = (seed: RosterEntry[]) => {
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
-			draft: async ({ id, draft: words }) => { calls.push(`draft ${id} ${words}`); },
 		},
 	};
 	const drafts = createWorkerDrafts({
@@ -108,13 +107,6 @@ test("the reap keeps every draft and lets go only an unlisted session no draft o
 	});
 	expect(w.calls).toEqual(["delete sess-orphan"]);
 	expect(w.entries()).toHaveLength(2);
-});
-
-test("words typed before the session stood become the draft's composer draft", async () => {
-	const w = world([draft("a", "sess-a")]);
-	await w.drafts.hold(w.tend, "sess-a", "half a thought");
-	expect(w.calls).toEqual(["draft sess-a half a thought"]);
-	await expect(w.drafts.hold(w.tend, "sess-z", "x")).rejects.toThrow(/no New worker draft/);
 });
 
 test("a draft whose launch failed is never reopened and is let go by the reap; an archived draft is an archived Worker, kept for its Restore", async () => {

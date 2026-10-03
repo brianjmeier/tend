@@ -21,6 +21,7 @@ export const replyToWorkerInput = {
 	workerId: { type: "string", description: "The Worker session being answered; a double is confined to its one granted Worker." },
 	claimId: { type: "string", optional: true, description: "For a double: the Day claim being answered; retry with the same id and words." },
 	text: { type: "string", description: "The reply to the Worker." },
+	requestId: { type: "string", optional: true, description: "The person's stable delivery id; retry the same words with the same id after an uncertain answer." },
 	expectedInputRevision: { type: "number", optional: true, description: "For a double's timed default: send only if this Worker has received no newer person input." },
 	attachments: { type: "array", optional: true, description: "Files already uploaded by the person's composer; doubles cannot attach files.", items: { type: "object", properties: { type: { type: "string", enum: ["file"] as const }, machine: "string", id: "string", name: "string", mimeType: "string", sizeBytes: "number" } } },
 	mode: { type: "string", optional: true, description: "A delivery mode chosen by the person's composer, such as the program's declared steer or follow-up mode; doubles cannot choose one." },
@@ -56,8 +57,8 @@ export const prestartInput = (profile: WorkflowProfile) => {
 
 export const draftInput = { slot: { type: "string", description: "The draft's slot." } } as const;
 export const draftWordsInput = {
-	workerId: { type: "string", description: "The draft's session." },
-	words: { type: "string", description: "What the person typed before the session stood." },
+	workerId: { type: "string", description: "The Worker's session." },
+	words: { type: "string", description: "What the person typed while the Worker started or its first message was being sent." },
 } as const;
 
 export const doneInput = {

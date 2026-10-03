@@ -824,6 +824,72 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   expect(f.draws.at(-1)!.workers.some((worker) => worker.slot === answer.slot)).toBe(true)
 })
 
+test("a refused first message leaves the New worker unlisted and discardable; a later delivery names it", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const { slot } = await f.invoke("prestart", { requestId: "draft-refused", workspace: { mode: "conversation" } }) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  const prompt = f.tend.sessions.prompt.bind(f.tend.sessions)
+  Object.assign(f.tend.sessions, { prompt: async () => { throw new Error("The Worker could not receive the message.") } })
+  await expect(f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the flaky test" })).rejects.toThrow("The Worker could not receive the message.")
+  expect(lane.unlisted).toBe(true)
+  expect(lane.displayName).toBe(`worker:${slot} · New worker`)
+  expect((await f.roster.entries()).find((entry) => entry.slot === slot)?.provisional).toBe(true)
+  Object.assign(f.tend.sessions, { prompt })
+  await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the flaky test" })
+  expect(lane.unlisted).toBeUndefined()
+  expect(lane.prompts).toEqual([{ message: "Fix the flaky test", recall: "Fix the flaky test" }])
+})
+
+test("a first-message refusal still lets the person discard the draft", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const { slot } = await f.invoke("prestart", { requestId: "draft-discard-after-refusal", workspace: { mode: "conversation" } }) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  Object.assign(f.tend.sessions, { prompt: async () => { throw new Error("The Worker could not receive the message.") } })
+  await expect(f.invoke("replyToWorker", { workerId: lane.id, text: "Try this" })).rejects.toThrow("The Worker could not receive the message.")
+  await f.invoke("discardDraft", { slot })
+  expect(f.kit.props().some((session) => session.id === lane.id)).toBe(false)
+  expect((await f.roster.entries()).some((entry) => entry.slot === slot)).toBe(false)
+})
+
+test("an uncertain first-message answer can be retried without sending the Worker two copies", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  await f.invoke("prestart", { requestId: "draft-uncertain", workspace: { mode: "conversation" } })
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  const prompt = f.tend.sessions.prompt.bind(f.tend.sessions)
+  Object.assign(f.tend.sessions, { prompt: async (input: Parameters<typeof prompt>[0]) => {
+    await prompt(input)
+    throw new Error("The delivery answer was lost.")
+  } })
+  const input = { workerId: lane.id, text: "Fix the flaky test", requestId: "first-draft-uncertain" }
+  await expect(f.invoke("replyToWorker", input)).rejects.toThrow("The delivery answer was lost.")
+  expect(lane.unlisted).toBe(true)
+  Object.assign(f.tend.sessions, { prompt })
+  await f.invoke("replyToWorker", input)
+  expect(lane.prompts).toEqual([{ message: "Fix the flaky test", recall: "Fix the flaky test" }])
+  expect(lane.unlisted).toBeUndefined()
+})
+
+test("words typed during a first send stay in the same Worker's composer after that send lists it", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  await f.invoke("prestart", { requestId: "draft-more", workspace: { mode: "conversation" } })
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  await f.invoke("replyToWorker", { workerId: lane.id, text: "First task", requestId: "first-draft-more" })
+  await f.invoke("holdDraftWords", { workerId: lane.id, words: "One more detail" })
+  expect(lane.draft).toBe("One more detail")
+})
+
 test("a discarded draft leaves no Worker and no session behind", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()

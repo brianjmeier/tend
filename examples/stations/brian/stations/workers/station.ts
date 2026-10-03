@@ -831,8 +831,8 @@ export const createWorkersStation = (
 				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
 					/* A draft's first word from the person locks it into the Worker it asks for. */
 					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && session.unlisted === true);
-					const isLocked = isDraft && (await workerController.drafts.lock(tend, input.workerId, input.text));
 					const answered = await interactionFor(ctx).reply(tend, input);
+					const isLocked = isDraft && (await workerController.drafts.lock(tend, input.workerId, input.text));
 					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 					return answered;
 				},
@@ -873,12 +873,13 @@ export const createWorkersStation = (
 				},
 			},
 			holdDraftWords: {
-				description: "Carry words typed into a New worker draft before its session stood into that session's composer. User only.",
+				description: "Carry words typed while a New worker was starting into its session's composer, including words typed as its first message was sent. User only.",
 				input: draftWordsInput,
 				access: "user",
 				delegable: true,
-				run: async (tend, input: InferActionInput<typeof draftWordsInput>) => {
-					await workerController.drafts.hold(tend, input.workerId, input.words);
+				run: async (tend, input: InferActionInput<typeof draftWordsInput>, ctx) => {
+					if (!ctx.sessions.some((session) => session.id === input.workerId)) throw new Error("That Worker session is not on Workers' board.");
+					await tend.sessions.draft({ id: input.workerId, draft: input.words });
 					return {};
 				},
 			},

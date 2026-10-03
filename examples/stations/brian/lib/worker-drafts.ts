@@ -25,7 +25,6 @@ export interface DraftTend {
 		revive(id: string): Promise<unknown>;
 		show(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
-		draft(input: { id: string; draft: string }): Promise<void>;
 	};
 }
 
@@ -120,13 +119,7 @@ export const createWorkerDrafts = ({
 		await Promise.all(unlisted.filter((session) => !isOwned(session)).map((session) => quietly(tend.sessions.delete(session.id))));
 	};
 
-	/** Words typed before the draft's session stood: its composer's draft. */
-	const hold = async (tend: DraftTend, sessionId: string, words: string): Promise<void> => {
-		if ((await draftOf(sessionId)) === undefined) throw new Error("That session is no New worker draft.");
-		await tend.sessions.draft({ id: sessionId, draft: words });
-	};
-
-	return { discard, hold, lock, reap, reopen, rest, revive };
+	return { discard, lock, reap, reopen, rest, revive };
 };
 
 export type WorkerDrafts = ReturnType<typeof createWorkerDrafts>;

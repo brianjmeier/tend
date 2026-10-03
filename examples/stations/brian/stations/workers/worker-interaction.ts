@@ -70,6 +70,7 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 			id: input.workerId,
 			message: personReplyText(input.text, attachments.length > 0),
 			recall: input.text,
+			...(input.requestId === undefined ? {} : { requestId: input.requestId }),
 			...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
 			...(input.mode === undefined ? {} : { mode: input.mode }),
 		})

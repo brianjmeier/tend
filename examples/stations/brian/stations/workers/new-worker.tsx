@@ -11,7 +11,7 @@
  * its words where it left them.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { Composer, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps, type TendBoardSession } from "tend/kit";
+import { Composer, Press, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps, type TendBoardSession } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
@@ -37,6 +37,7 @@ export type PendingDraft = {
 	readonly sent: string | null;
 	readonly slot: string | null;
 	readonly sessionId: string | null;
+	readonly handoff: "waiting" | "sending" | "refused-send" | "refused-hold";
 	readonly refusal: string | null;
 };
 
@@ -112,7 +113,7 @@ export const beginNewWorker = ({ dispatch, draw, sessions, requestId }: {
 	if (pending !== null && pending.refusal === null) return;
 	const standing = standingDraftOf(draw, sessions);
 	const workspace = standing?.workspace ?? defaultWorkspaceOf(draw);
-	publish({ requestId, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, refusal: null });
+	publish({ requestId, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, handoff: "waiting", refusal: null });
 	ask(dispatch, "newWorker", requestId, workspace);
 };
 
@@ -135,19 +136,44 @@ const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions
 	const slot = slotFromDisplayName(session.displayName) ?? draft.slot;
 	if (!sameWorkspace(draft.chosen, draft.workspace)) {
 		const next = requestId();
-		publish({ ...draft, requestId: next, workspace: draft.chosen, slot: null, sessionId: null });
+		publish({ ...draft, requestId: next, workspace: draft.chosen, slot: null, sessionId: null, handoff: "waiting" });
 		if (slot !== null) letDraftGo(dispatch, slot);
 		ask(dispatch, "prestart", next, draft.chosen);
 		return;
 	}
-	publish(null);
-	if (draft.sent !== null) void dispatch("replyToWorker", { workerId: session.id, text: draft.sent }).catch(() => {});
-	else if (draft.words !== "") void dispatch("holdDraftWords", { workerId: session.id, words: draft.words }).catch(() => {});
-	stage.open(sessionKey(session.id), "replace");
-	for (const other of sessions) {
-		const otherSlot = other.unlisted === true ? slotFromDisplayName(other.displayName) : undefined;
-		if (otherSlot !== undefined && otherSlot !== slot) letDraftGo(dispatch, otherSlot);
-	}
+	if (draft.handoff !== "waiting") return;
+	change(draft.requestId, { handoff: "sending" });
+	let carry: Promise<unknown> = Promise.resolve();
+	if (draft.sent !== null) carry = dispatch("replyToWorker", { workerId: session.id, text: draft.sent, requestId: `first-${draft.requestId}` });
+	else if (draft.words !== "") carry = dispatch("holdDraftWords", { workerId: session.id, words: draft.words });
+	void carry.then(() => {
+		const current = pending;
+		if (current?.requestId !== draft.requestId) return;
+		if (draft.sent !== null && current.words !== "") {
+			change(draft.requestId, { sent: null, handoff: "waiting" });
+			return;
+		}
+		if (draft.sent === null && (current.words !== draft.words || current.sent !== null)) {
+			change(draft.requestId, { handoff: "waiting" });
+			return;
+		}
+		publish(null);
+		stage.open(sessionKey(session.id), "replace");
+		for (const other of sessions) {
+			const otherSlot = other.unlisted === true ? slotFromDisplayName(other.displayName) : undefined;
+			if (otherSlot !== undefined && otherSlot !== slot) letDraftGo(dispatch, otherSlot);
+		}
+	}, (error: unknown) => {
+		const current = pending;
+		if (current?.requestId !== draft.requestId) return;
+		if (draft.sent === null && current.sent !== null) {
+			change(draft.requestId, { handoff: "waiting" });
+			return;
+		}
+		let words = current.words;
+		if (current.sent !== null) words = current.words === "" ? current.sent : `${current.sent}\n${current.words}`;
+		change(draft.requestId, { words, sent: null, handoff: draft.sent === null ? "refused-hold" : "refused-send", refusal: messageOf(error) });
+	});
 };
 
 /** Let the draft go, landed or not, and close its desk. */
@@ -191,14 +217,14 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 	}, []);
 	useEffect(() => {
 		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, stage, requestId);
-	}, [draft?.requestId, landed?.id, draft?.chosen]);
+	}, [draft?.requestId, landed?.id, draft?.chosen, draft?.handoff, draft?.sent, failure]);
 	if (draft === null) return null;
 	const face = launchFaceOf(station);
 	const refusal = draft.refusal ?? failure ?? null;
 	const send = () => {
 		const text = draft.words.trim();
 		if (text === "" || draft.sent !== null) return;
-		change(draft.requestId, { sent: text, words: "" });
+		change(draft.requestId, { sent: text, words: "", handoff: "waiting", refusal: null });
 	};
 	return <section aria-label="New worker draft" data-new-worker="" className="flex min-h-0 min-w-0 flex-1 flex-col">
 		<DraftBar
@@ -208,6 +234,9 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 			onDiscard={() => discard(draft, dispatch, stage)}
 			refusal={refusal}
 		/>
+		{draft.handoff !== "refused-hold" || draft.words === "" || landed === undefined ? null : (
+			<div className="mx-auto w-full max-w-[680px] px-4"><Press kind="ghost" size="sm" icon="send" onClick={() => change(draft.requestId, { handoff: "waiting", refusal: null })}>Keep draft and open Worker</Press></div>
+		)}
 		<div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col justify-end px-4">
 			{draft.sent === null ? null : <UserTurn pending>{draft.sent}</UserTurn>}
 		</div>
