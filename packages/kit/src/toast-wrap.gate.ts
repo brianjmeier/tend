@@ -31,6 +31,8 @@ import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
 import { tailwindCandidatesFrom } from "../../../apps/daemon/src/stations/station-view-styles"
 import designSystemCss from "./design-system.css" with { type: "text" }
 import { Toast } from "./overlays"
+import { TimersContext } from "./clock"
+import { testClock } from "../../protocol/src/test-clock"
 
 /** The toast's own source, for the classes the sheet must carry. */
 const overlaysSource = await Bun.file(new URL("./overlays.tsx", import.meta.url)).text()
@@ -111,7 +113,12 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 })
   try {
     const phone = width < 600 ? " data-phone" : ""
-    const markup = renderToStaticMarkup(createElement(Toast, null, sentence))
+    const clock = testClock({ now: 0 })
+    const markup = renderToStaticMarkup(createElement(
+      TimersContext.Provider,
+      { value: { ...clock.timers, now: clock.now } },
+      createElement(Toast, null, sentence),
+    ))
     await page.setContent(
       `<!doctype html><html data-appearance="${appearance}"${phone}><head><meta name="viewport" content="width=device-width"><style>${sheet}</style></head><body>${markup}</body></html>`,
       { waitUntil: "load" },
