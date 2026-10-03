@@ -21,7 +21,7 @@ export default deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.
   await world.host.tick()
   expect(world.writer.current().stations.find(station => station.id === "dir:coordinator")).toMatchObject({
     title: "coordinator",
-    conditions: [{ kind: "reload-failing", detail: expect.stringContaining('imports "../delivery-workflow/station", which resolves outside that station') }],
+    conditions: [{ kind: "reload-failing", detail: expect.stringContaining('imports "../delivery-workflow/state", which resolves outside that station') }],
   })
   expect(world.host.declaredFacts("coordinator")).toBeUndefined()
 },30_000)
