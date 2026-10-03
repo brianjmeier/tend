@@ -18,7 +18,7 @@ import { afterEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { dirname, join, relative } from "node:path"
 
 import { claudeCode, codex, opencode, pi } from "../../../../packages/tend/src/agents"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
@@ -49,7 +49,7 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
   }))
   const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(directory, "state", "files") })
-  const host = createConversationHost({
+  const host = createConversationHost({ environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,

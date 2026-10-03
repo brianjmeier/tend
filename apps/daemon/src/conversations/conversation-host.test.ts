@@ -303,6 +303,8 @@ describe("answerOf resolves the program's own options", () => {
   })
 })
 
+const TEST_ENVIRONMENT: Record<string, string | undefined> = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }
+
 const fixtureDirectories: string[] = []
 const fixtureDirectory = (prefix: string) => {
   const directory = mkdtempSync(join(tmpdir(), prefix))
@@ -382,7 +384,7 @@ const world = async (fileOptions: {
   })
   const owner = runtime.scope("services")
   const faults: WriterFaults = {}
-  const host = createConversationHost({
+  const host = createConversationHost({ environment: () => TEST_ENVIRONMENT,
     scope: owner,
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
@@ -419,7 +421,7 @@ const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({
+  const host = createConversationHost({ environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,
@@ -718,7 +720,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -3689,7 +3691,7 @@ describe("configured agent launch storage", () => {
     const launches: ChildSpawn[] = []
     const logs: string[] = []
     const report: Report = (message: string, detail?: unknown) => { logs.push(`${message} ${String(detail)}`) }
-    process.env.TEND_CANARY_INHERITED = secret
+    TEST_ENVIRONMENT.TEND_CANARY_INHERITED = secret
     try {
       const base = fakeAgent()
       const program: AgentProgram = {
@@ -3717,39 +3719,39 @@ describe("configured agent launch storage", () => {
       expect(logs.join("\n")).not.toContain(secret)
       await host.rest(id)
     } finally {
-      delete process.env.TEND_CANARY_INHERITED
+      delete TEST_ENVIRONMENT.TEND_CANARY_INHERITED
     }
   })
 
-  test("a launch reads one environment snapshot before any await, so a later process.env change cannot reach the child", async () => {
+  test("a launch reads one environment snapshot before any await, so a later TEST_ENVIRONMENT change cannot reach the child", async () => {
     const launches: ChildSpawn[] = []
     const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
-    const previous = process.env.TEND_SNAPSHOT
-    process.env.TEND_SNAPSHOT = "captured"
+    const previous = TEST_ENVIRONMENT.TEND_SNAPSHOT
+    TEST_ENVIRONMENT.TEND_SNAPSHOT = "captured"
     try {
       const program: AgentProgram = {
         ...fakeProgram,
         command: (input) => {
-          process.env.TEND_SNAPSHOT = "mutated-in-command"
+          TEST_ENVIRONMENT.TEND_SNAPSHOT = "mutated-in-command"
           return fakeProgram.command(input)
         },
       }
       const pending = host.spawnInto("workers", { displayName: "Snapshot", program })
-      process.env.TEND_SNAPSHOT = "mutated-after-call"
+      TEST_ENVIRONMENT.TEND_SNAPSHOT = "mutated-after-call"
       const { id } = await pending
       expect(launches[0]!.env!.TEND_SNAPSHOT).toBe("captured")
       await host.rest(id)
     } finally {
-      if (previous === undefined) delete process.env.TEND_SNAPSHOT
-      else process.env.TEND_SNAPSHOT = previous
+      if (previous === undefined) delete TEST_ENVIRONMENT.TEND_SNAPSHOT
+      else TEST_ENVIRONMENT.TEND_SNAPSHOT = previous
     }
   })
 
   test("the adapter derives its configuration from the captured base, so a caller HOME override is respected", async () => {
     const launches: ChildSpawn[] = []
     const { host } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
-    const previous = process.env.HOME
-    process.env.HOME = "/daemon/home"
+    const previous = TEST_ENVIRONMENT.HOME
+    TEST_ENVIRONMENT.HOME = "/daemon/home"
     try {
       const program: AgentProgram = {
         ...fakeProgram,
@@ -3763,8 +3765,8 @@ describe("configured agent launch storage", () => {
       expect(launches[0]!.env!.HOME).toBe("/caller/home")
       await host.rest(id)
     } finally {
-      if (previous === undefined) delete process.env.HOME
-      else process.env.HOME = previous
+      if (previous === undefined) delete TEST_ENVIRONMENT.HOME
+      else TEST_ENVIRONMENT.HOME = previous
     }
   })
 
@@ -3977,8 +3979,8 @@ describe("configured agent launch storage", () => {
 
   test("an explicit inheritedPath outranks the captured ambient PATH, and a derived PATH outranks the explicit one", async () => {
     const launches: ChildSpawn[] = []
-    const previous = process.env.PATH
-    process.env.PATH = "/ambient/bin"
+    const previous = TEST_ENVIRONMENT.PATH
+    TEST_ENVIRONMENT.PATH = "/ambient/bin"
     const bunDirectory = dirname(process.execPath)
     try {
       const { host, writer, directory } = await world({
@@ -4001,8 +4003,8 @@ describe("configured agent launch storage", () => {
       expect(launches.at(-1)!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/derived/bin`)
       await host.rest(id)
     } finally {
-      if (previous === undefined) delete process.env.PATH
-      else process.env.PATH = previous
+      if (previous === undefined) delete TEST_ENVIRONMENT.PATH
+      else TEST_ENVIRONMENT.PATH = previous
     }
   })
 
@@ -4011,7 +4013,7 @@ describe("configured agent launch storage", () => {
     const launches: ChildSpawn[] = []
     const logs: string[] = []
     const report: Report = (message: string, detail?: unknown) => { logs.push(`${message} ${String(detail)}`) }
-    process.env.TEND_ARCHIVE_CANARY = secret
+    TEST_ENVIRONMENT.TEND_ARCHIVE_CANARY = secret
     try {
       const base = fakeAgent()
       const program: AgentProgram = {
@@ -4057,7 +4059,7 @@ describe("configured agent launch storage", () => {
       expect(logs.join("\n")).not.toContain(secret)
       await host.rest(id)
     } finally {
-      delete process.env.TEND_ARCHIVE_CANARY
+      delete TEST_ENVIRONMENT.TEND_ARCHIVE_CANARY
     }
   })
 })
@@ -4068,10 +4070,10 @@ describe("legacy launch storage", () => {
     const logs: string[] = []
     const seen: Readonly<Record<string, string>>[] = []
     const report: Report = (message: string, detail?: unknown) => { logs.push(`${message} ${String(detail)}`) }
-    const previousHome = process.env.HOME
-    const previousConfig = process.env.TEND_LEGACY_CONFIG
-    process.env.HOME = "/ambient/home"
-    process.env.TEND_LEGACY_CONFIG = "/ambient/config"
+    const previousHome = TEST_ENVIRONMENT.HOME
+    const previousConfig = TEST_ENVIRONMENT.TEND_LEGACY_CONFIG
+    TEST_ENVIRONMENT.HOME = "/ambient/home"
+    TEST_ENVIRONMENT.TEND_LEGACY_CONFIG = "/ambient/config"
     try {
       const { host, writer, directory } = await world({ report, spawnProcess: spawnCapturing((input) => launches.push(input)) })
       const id = "sess-legacy-derived-env"
@@ -4124,7 +4126,7 @@ describe("legacy launch storage", () => {
       expect(seen[0]!.TEND_LEGACY_CONFIG).toBe("/stored/config")
       expect(Object.isFrozen(seen[0])).toBe(true)
       expect(seen[0]).not.toBe(recorded.env)
-      expect(seen[0]).not.toBe(process.env)
+      expect(seen[0]).not.toBe(TEST_ENVIRONMENT)
       const child = launches.at(-1)!
       expect(child.args).toContain("--home=/stored/home")
       expect(child.args).toContain("--config=/stored/config")
@@ -4142,10 +4144,10 @@ describe("legacy launch storage", () => {
       expect(logs.join("\n")).not.toContain(derivedCanary)
       await host.rest(id)
     } finally {
-      if (previousHome === undefined) delete process.env.HOME
-      else process.env.HOME = previousHome
-      if (previousConfig === undefined) delete process.env.TEND_LEGACY_CONFIG
-      else process.env.TEND_LEGACY_CONFIG = previousConfig
+      if (previousHome === undefined) delete TEST_ENVIRONMENT.HOME
+      else TEST_ENVIRONMENT.HOME = previousHome
+      if (previousConfig === undefined) delete TEST_ENVIRONMENT.TEND_LEGACY_CONFIG
+      else TEST_ENVIRONMENT.TEND_LEGACY_CONFIG = previousConfig
     }
   })
 
@@ -4679,12 +4681,12 @@ describe("transcript access", () => {
     const program: AgentProgramSpawn = {
       ...probe,
       transcriptRoots: (input) => {
-        process.env.TEND_ROOTS_PROBE = "from-callback"
+        TEST_ENVIRONMENT.TEND_ROOTS_PROBE = "from-callback"
         seen.push(input)
         return [external]
       },
       command: (input) => {
-        process.env.TEND_ROOTS_PROBE = "from-command"
+        TEST_ENVIRONMENT.TEND_ROOTS_PROBE = "from-command"
         return probe.command(input)
       },
     }
@@ -4697,7 +4699,7 @@ describe("transcript access", () => {
       expect(input.environment.TEND_SOCKET).toBeDefined()
       expect(Object.isFrozen(input.environment)).toBe(true)
     } finally {
-      delete process.env.TEND_ROOTS_PROBE
+      delete TEST_ENVIRONMENT.TEND_ROOTS_PROBE
     }
   })
 
@@ -5053,13 +5055,13 @@ describe("the fourth program through the same host: Codex", () => {
   let previousHome: string | undefined
   let home = ""
   beforeEach(() => {
-    previousHome = process.env.CODEX_HOME
+    previousHome = TEST_ENVIRONMENT.CODEX_HOME
     home = fixtureDirectory("tend-codex-home-")
-    process.env.CODEX_HOME = home
+    TEST_ENVIRONMENT.CODEX_HOME = home
   })
   afterEach(() => {
-    if (previousHome === undefined) delete process.env.CODEX_HOME
-    else process.env.CODEX_HOME = previousHome
+    if (previousHome === undefined) delete TEST_ENVIRONMENT.CODEX_HOME
+    else TEST_ENVIRONMENT.CODEX_HOME = previousHome
   })
 
   const settledOnRecord = (host: ConversationHost, writer: StateWriter, id: string, text: string) =>
@@ -5228,11 +5230,11 @@ describe("the third program through the same host: Claude Code", () => {
   /* A temporary home, so the child and its transcript never touch the real
      provider config. */
   const CLAUDE_CONFIG = temporary.createSync("tend-claude-config-")
-  const priorClaudeConfigDir = process.env.CLAUDE_CONFIG_DIR
-  beforeAll(() => { process.env.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
+  const priorClaudeConfigDir = TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR
+  beforeAll(() => { TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
   afterAll(() => {
-    if (priorClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR
-    else process.env.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
+    if (priorClaudeConfigDir === undefined) delete TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR
+    else TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
   })
 
   /** The session's transcript, under the captured grant when it has one and
@@ -5609,11 +5611,11 @@ describe("Claude live transcript custody", () => {
   const FAKE_CLAUDE = new URL("../../../../tests/acceptance/agents/fake-claude", import.meta.url).pathname
   const program = claudeCode({ executable: FAKE_CLAUDE })
   const CLAUDE_CONFIG = temporary.createSync("tend-claude-custody-")
-  const priorClaudeConfigDir = process.env.CLAUDE_CONFIG_DIR
-  beforeAll(() => { process.env.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
+  const priorClaudeConfigDir = TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR
+  beforeAll(() => { TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
   afterAll(() => {
-    if (priorClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR
-    else process.env.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
+    if (priorClaudeConfigDir === undefined) delete TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR
+    else TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
   })
   const INJECTED = JSON.stringify({
     type: "user",
@@ -6551,7 +6553,7 @@ describe("actual child working directory", () => {
       },
     }
     let daemonCwd = first
-    const previous = process.env.TEND_REVIVE_SNAPSHOT
+    const previous = TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT
     try {
       const { host, writer } = await world({ spawnProcess: spawns.spawn, cwd: () => daemonCwd })
       const { id } = await host.spawnInto("workers", { displayName: "Revive snapshot", program, cwd: "leaf" })
@@ -6560,10 +6562,10 @@ describe("actual child working directory", () => {
       rootCwds.length = 0
       rootEnvironments.length = 0
       spawns.calls.length = 0
-      process.env.TEND_REVIVE_SNAPSHOT = "before-revive"
+      TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "before-revive"
       const pending = host.revive(id, { program })
       daemonCwd = second
-      process.env.TEND_REVIVE_SNAPSHOT = "after-call"
+      TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "after-call"
       await pending
       const expected = await realpath(join(first, "leaf"))
       expect(rootCwds).toEqual([expected])
@@ -6578,8 +6580,8 @@ describe("actual child working directory", () => {
       expect(JSON.stringify(recordOf(writer, id))).not.toContain("TEND_REVIVE_SNAPSHOT")
       await host.rest(id)
     } finally {
-      if (previous === undefined) delete process.env.TEND_REVIVE_SNAPSHOT
-      else process.env.TEND_REVIVE_SNAPSHOT = previous
+      if (previous === undefined) delete TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT
+      else TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = previous
     }
   })
 

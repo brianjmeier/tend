@@ -105,7 +105,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       machineId: "local",
       directory: join(world.stateDirectory, "files"),
     })
-    const conversations = createConversationHost({ timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
+    const conversations = createConversationHost({ environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),

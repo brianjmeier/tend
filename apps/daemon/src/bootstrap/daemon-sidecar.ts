@@ -381,7 +381,7 @@ const boot = bootDaemonWithRollback({
     })
     await machineFiles.start()
     runtime.checkpoint()
-    const conversations = createConversationHost({ scope: runtime.scope("services"),
+    const conversations = createConversationHost({ environment: () => process.env, scope: runtime.scope("services"),
       writer,
       timers: realTimers,
       clock: realClock,

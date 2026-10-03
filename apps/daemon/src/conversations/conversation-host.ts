@@ -1412,6 +1412,8 @@ export const createConversationHost = (options: {
   /** Where a failure with no caller left goes — the host's, its children's
    *  and their transport clients'. Production reports to the daemon log. */
   report?: Report
+  /** Read at each launch and captured before its first await. */
+  environment: () => Readonly<Record<string, string | undefined>>
   /** The daemon's own working directory, read once per launch: the parent a
    *  relative authored cwd resolves against. Production reads the process's. */
   cwd?: () => string
@@ -1644,7 +1646,8 @@ export const createConversationHost = (options: {
    *  begins — so nothing that mutates `process.env` during an await or
    *  inside a program's `command` can reach this child. */
   const captureInherited = (): Readonly<Record<string, string>> =>
-    Object.freeze({ ...(process.env as Record<string, string>) })
+    Object.freeze(Object.fromEntries(Object.entries(options.environment())
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string")))
 
   /** The one canonical directory a launch runs in: the authored cwd resolved
    *  against the captured parent, or the parent itself when none was given,

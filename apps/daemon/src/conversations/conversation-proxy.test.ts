@@ -17,7 +17,7 @@ const mkdtempSync = (prefix: string): string => {
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync as createTemporaryDirectory } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { realClock, realTimers } from "../runtime/timers"
@@ -77,7 +77,7 @@ const hostingWorld = async (): Promise<{
   }))
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
-  const host = createConversationHost({
+  const host = createConversationHost({ environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,
