@@ -530,4 +530,3 @@ fresh scoped comment review is still a separate checkpoint. Complete release
 proof remains blocked by enabled acceptance, the unmerged denied #511,
 denied setup copy/publication, incomplete CQ audits, native/device/real SSH
 and Pantry/cutover evidence. Local source integration is not those outcomes.
-
