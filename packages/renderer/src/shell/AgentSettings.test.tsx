@@ -4,7 +4,7 @@ import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
-import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
+import type { AgentLaunchPreview, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort, TendStationDefaultsChange } from "../../../protocol/src/client"
 import { WAIT_DELAY_MS } from "../../../kit/src/loader"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
@@ -16,16 +16,23 @@ const catalogOf = (models: ReadonlyArray<{ value: string; label: string }>) => (
 
 const STAYING = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } as const
 
+const preview = (model: AgentLaunchPreview["model"], effort: AgentLaunchPreview["effort"]): AgentLaunchPreview => ({
+  program: { id: "claude-code", label: "Claude Code" },
+  model, effort,
+})
+
 const HERE: AgentPolicyHost = {
   machine: "brian@dev-brian",
   local: true,
   default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
+  defaultPreview: preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "named", name: "medium" }),
   fallback: { rungs: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }], rules: STAYING },
   handoff: "compact-on-target",
   stations: [{
     stationId: "workers",
     title: "Workers",
     declared: "pi",
+    launchPreview: preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "named", name: "medium" }),
     effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
     programs: [
       { id: "pi", label: "Pi", state: "installed", available: true, catalog: catalogOf([{ value: "litellm/sol", label: "Sol" }]) },
@@ -59,8 +66,9 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
     configure: async (change: AgentPolicyChange) => {
       calls.push(["configure", change])
       if (options.refusal !== undefined) throw new Error(options.refusal)
-      hostsWith(({ default: _default, ...host }) => ({
+      hostsWith(({ default: _default, defaultPreview, ...host }) => ({
         ...host,
+        ...(change.default === undefined && defaultPreview !== undefined ? { defaultPreview } : {}),
         ...(change.default === null ? {} : { default: change.default ?? _default! }),
         fallback: change.fallback === undefined ? host.fallback : change.fallback,
       }))
@@ -183,16 +191,89 @@ test("the default can be any program some machine runs, even one the first machi
 
   await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "codex" } }]))
   expect(await within(view.getByRole("group", { name: "Default" })).findByRole("button", { name: "Provider: Codex" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Default model: Choose a model" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
   expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
 })
 
-test("a saved model reads by name — the catalog's when it lists it, the id's own otherwise — and a choice naming none reads as the program's first model", async () => {
+test("an effort-only station override shows its inherited resolved model, not the catalog's first row", async () => {
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "medium" },
+    defaultPreview: preview({ kind: "named", value: "claude-sonnet-5", name: "Sonnet 5" }, { kind: "named", name: "medium" }),
+    stations: [{
+      ...HERE.stations[0]!, override: { effort: "low" },
+      effective: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "low" },
+      launchPreview: preview({ kind: "named", value: "claude-sonnet-5", name: "Sonnet 5" }, { kind: "named", name: "low" }),
+    }],
+  }
+  const { client, calls } = daemon({ hosts: [host], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(within(policy).getByRole("button", { name: "Default model: Sonnet 5" })).toBeDefined()
+  const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
+  expect(within(workers).getByText("Claude Code · Sonnet 5 · low")).toBeDefined()
+  fireEvent.click(within(workers).getByRole("button", { name: "Change Workers's agent" }))
+  expect(within(workers).getByRole("button", { name: "Workers override model: Sonnet 5" })).toBeDefined()
+  expect(within(workers).getByRole("group", { name: "Workers override effort" }).textContent).toContain("low")
+  fireEvent.click(within(workers).getByRole("button", { name: "Clear Workers's override" }))
+  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureStationDefaults")).toEqual([["configureStationDefaults", "workers", { agent: null }]]))
+})
+
+test("unknown inherited model and effort remain unknown rather than taking a catalog row", async () => {
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "claude-code" },
+    defaultPreview: preview({ kind: "unknown" }, { kind: "unknown" }),
+    stations: [{ ...HERE.stations[0]!, effective: { program: "claude-code" }, launchPreview: preview({ kind: "unknown" }, { kind: "unknown" }) }],
+  }
+  const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(within(policy).getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+  const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
+  expect(within(workers).getByText("Claude Code · model not known · effort not known")).toBeDefined()
+  fireEvent.click(within(workers).getByRole("button", { name: "Change Workers's agent" }))
+  expect(within(workers).getByRole("button", { name: "Workers override model: Model not known" })).toBeDefined()
+  expect(view.container.textContent).not.toContain("Opus 5.5")
+})
+
+test("an old daemon without preview facts leaves its model unknown instead of inventing its first catalog row", async () => {
+  const { defaultPreview: _preview, ...legacy } = HERE
+  const view = render(<AgentSettings client={daemon({ hosts: [{ ...legacy, default: { program: "claude-code" } }], unreachable: [] }).client} />)
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(within(policy).getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+})
+
+test("an explicit opaque alias stays unknown until the program proves its name", async () => {
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "claude-code", model: { modelId: "default" } },
+    defaultPreview: preview({ kind: "unknown" }, { kind: "unknown" }),
+  }
+  const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(within(policy).getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+  expect(within(policy).queryByRole("button", { name: "Default model: default" })).toBeNull()
+})
+
+test("a reported native alias names its actual model without showing the raw alias", async () => {
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "claude-code", model: { modelId: "default" } },
+    defaultPreview: preview({ kind: "named", value: "default", name: "Opus 5.5" }, { kind: "unknown" }),
+  }
+  const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(within(policy).getByRole("button", { name: "Default model: Opus 5.5" })).toBeDefined()
+  expect(within(policy).queryByRole("button", { name: "Default model: default" })).toBeNull()
+})
+
+test("a saved model reads by name, while a choice without one never guesses the catalog's first", async () => {
   const host: AgentPolicyHost = {
     ...HERE,
     default: { program: "claude-code", model: { modelId: "claude-opus-4-8" } },
+    defaultPreview: preview({ kind: "named", value: "claude-opus-4-8", name: "Opus 4.8" }, { kind: "unknown" }),
     fallback: { rungs: [{ program: "claude-code", model: { modelId: "claude-sonnet-5" } }, { program: "claude-code" }], rules: STAYING },
-    stations: [{ ...HERE.stations[0]!, effective: { program: "claude-code", model: { modelId: "claude-opus-4-8" } } }],
+    stations: [{ ...HERE.stations[0]!, effective: { program: "claude-code", model: { modelId: "claude-opus-4-8" } }, launchPreview: preview({ kind: "named", value: "claude-opus-4-8", name: "Opus 4.8" }, { kind: "unknown" }) }],
   }
   const { client } = daemon({ hosts: [host], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
@@ -200,9 +281,9 @@ test("a saved model reads by name — the catalog's when it lists it, the id's o
 
   expect(view.getByRole("button", { name: "Default model: Opus 4.8" })).toBeDefined()
   expect(view.getByRole("button", { name: "Fallback 1 model: Sonnet 5" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Fallback 2 model: Opus 5.5" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Fallback 2 model: Model not known" })).toBeDefined()
   const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
-  expect(within(workers).getByText("Claude Code · Opus 4.8")).toBeDefined()
+  expect(within(workers).getByText("Claude Code · Opus 4.8 · effort not known")).toBeDefined()
   expect(view.container.textContent).not.toContain("claude-")
   expect(view.container.textContent).not.toContain("default model")
 })
@@ -231,10 +312,11 @@ test("the account a choice names by naming none reads as this machine's sign-in,
 })
 
 test("a program whose catalog cannot be read says why instead of offering models", async () => {
-  const { client } = daemon({ hosts: [{ ...HERE, default: { program: "codex" } }], unreachable: [] })
+  const { defaultPreview: _preview, ...host } = HERE
+  const { client } = daemon({ hosts: [{ ...host, default: { program: "codex" } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const choice = await view.findByRole("group", { name: "Default" })
-  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Choose a model" }))
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Model not known" }))
   const menu = view.getByRole("menu", { name: "Default model" })
   expect(within(menu).getByText("Codex's catalog is unavailable; retry shortly.")).toBeDefined()
   expect(within(menu).queryByRole("menuitemradio")).toBeNull()

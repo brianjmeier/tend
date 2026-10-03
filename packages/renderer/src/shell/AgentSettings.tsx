@@ -17,7 +17,7 @@ import {
   useDismiss,
   Wait,
 } from "../../../kit/src/index"
-import type { AgentAccountRow, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
+import type { AgentAccountRow, AgentLaunchPreview, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
 import { modelNameOf, modelOfValue, modelValueOf, WARNING_MOVES, type AgentChoice, type AgentModel, type AgentOverride, type FallbackRules, type WarningMove } from "../../../tend/src/index"
 import { ModelMenu } from "../sessions/model-menu"
@@ -74,6 +74,21 @@ const modelWordOf = (program: AgentStationProgram | undefined, model: AgentModel
   return modelsFromInfo(program?.catalog).find((row) => row.value === value)?.name ?? modelNameOf(model.modelId)
 }
 
+const previewModelWord = (preview: AgentLaunchPreview | undefined): string => {
+  if (preview === undefined || preview.model.kind === "unknown") return "Model not known"
+  return preview.model.kind === "named" ? preview.model.name : preview.model.value
+}
+
+const previewEffortWord = (preview: AgentLaunchPreview | undefined): string => {
+  if (preview === undefined || preview.effort.kind === "unknown") return "effort not known"
+  return preview.effort.kind === "not-offered" ? "no effort setting" : preview.effort.name
+}
+
+const previewWords = (preview: AgentLaunchPreview | undefined): string => {
+  if (preview === undefined) return "Launch not known"
+  const model = preview.model.kind === "unknown" ? "model not known" : previewModelWord(preview)
+  return [preview.program.label, model, previewEffortWord(preview)].join(" · ")
+}
 const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
   const program = programs.find((candidate) => candidate.id === choice.program)
   return [
@@ -93,6 +108,7 @@ function AgentChoiceEditor({
   label,
   value,
   inherited,
+  preview,
   programs,
   accounts,
   onChange,
@@ -100,6 +116,7 @@ function AgentChoiceEditor({
   readonly label: string
   readonly value: AgentOverride
   readonly inherited?: string
+  readonly preview?: AgentLaunchPreview
   readonly programs: readonly AgentStationProgram[]
   readonly accounts: readonly AgentAccountRow[]
   readonly onChange: (next: AgentOverride) => void
@@ -107,7 +124,7 @@ function AgentChoiceEditor({
   const [open, setOpen] = useState<"program" | "model" | null>(null)
   const root = useRef<HTMLDivElement | null>(null)
   useDismiss(open !== null, (target) => target instanceof Node && root.current?.contains(target) === true, () => setOpen(null))
-  const programId = value.program ?? inherited ?? programs[0]?.id ?? ""
+  const programId = value.program ?? preview?.program.id ?? inherited ?? ""
   const program = programs.find((candidate) => candidate.id === programId)
   const models = modelsFromInfo(program?.catalog)
   const age = catalogAgeFromInfo(program?.catalog)
@@ -117,7 +134,12 @@ function AgentChoiceEditor({
   const efforts = value.effort === undefined || listed.includes(value.effort) ? listed : [...listed, value.effort]
   const programAccounts = accounts.filter((account) => account.program === programId)
   const model = value.model
-  const modelWord = model === undefined ? models[0]?.name ?? "Choose a model" : modelWordOf(program, model)
+  const resolved = preview?.program.id === programId ? preview : undefined
+  let modelWord = previewModelWord(resolved)
+  if (resolved === undefined && model !== undefined) modelWord = modelWordOf(program, model)
+  if (resolved !== undefined && resolved.model.kind !== "unknown" && model !== undefined && modelValueOf(model) !== resolved.model.value) {
+    modelWord = modelWordOf(program, model)
+  }
   const choose = (next: AgentOverride) => {
     setOpen(null)
     onChange(next)
@@ -158,7 +180,7 @@ function AgentChoiceEditor({
         <span role="group" aria-label={`${label} effort`}>
           <IntakeChoice
             icon="brain"
-            value={value.effort ?? "default effort"}
+            value={value.effort ?? (resolved?.effort.kind === "named" ? resolved.effort.name : "Effort not known")}
             options={[{ label: "default effort", value: DEFAULT_EFFORT }, ...efforts.map((effort) => ({ label: effort, value: effort }))]}
             onChoose={(effort) => {
               const { effort: _effort, ...withoutEffort } = value
@@ -284,7 +306,7 @@ export function AgentSettings({
           ) : (
             <>
               <div className="min-w-0 flex-1">
-                <AgentChoiceEditor label="Default" value={held.default} programs={programs} accounts={accounts} onChange={(next) => configure({ default: { ...next, program: next.program ?? held.default!.program } })} />
+                <AgentChoiceEditor label="Default" value={held.default} preview={held.defaultPreview} programs={programs} accounts={accounts} onChange={(next) => configure({ default: { ...next, program: next.program ?? held.default!.program } })} />
               </div>
               <IconButton name="x" label="Clear the default" size={13} box={24} tone="faint" onClick={() => configure({ default: null })} />
             </>
@@ -368,7 +390,7 @@ export function AgentSettings({
           <StateDot state={station.refusal === undefined ? "settled" : "broken"} size={6} />
           <span className="min-w-0 flex-1 truncate">{station.title}</span>
           <span className="truncate font-mono text-fact text-muted">
-            {station.effective === undefined ? "refused" : choiceWords(station.effective, station.programs)}
+            {station.refusal !== undefined ? "refused" : previewWords(station.launchPreview)}
           </span>
           {hasOverride ? <span className="font-mono text-fact text-accent">override</span> : null}
           <IconButton name="pencil" label={`Change ${station.title}'s agent`} size={13} box={24} tone="faint" active={isEditing} onClick={() => setEditing((held) => (held === key ? null : key))} />
@@ -383,6 +405,7 @@ export function AgentSettings({
             <AgentChoiceEditor
               label={`${station.title} override`}
               value={station.override ?? NO_OVERRIDE}
+              preview={station.launchPreview}
               {...(station.effective === undefined ? {} : { inherited: station.effective.program })}
               programs={station.programs}
               accounts={host.accounts}
