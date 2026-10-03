@@ -359,6 +359,53 @@ directory boundary, and ten direct process calls belong to bootstrap or named
 process adapters. No cross-daemon `Files` interface was added, no installed or
 live state was touched, and no new global mocks were introduced.
 
+2026-10-03 — Parked code head **`c8e8a2d54`** after the paired optional-IO
+constructor slices: liveness, device-session clocks/entropy, relay environment,
+and state-writer clock are now explicit. The normalized current scan has
+**88** ambient clock/timer/id/environment/default sites: **36** composition-
+root/real-adapter/zero-delay-ordering sites and **52 still requiring owner
+migration**. The exact grouped production paths below are all under
+`apps/daemon/src/`; numbers are source lines at this checkpoint. No unresolved
+row is called an allowed exception merely because tests pass.
+
+| Remaining owner path | Lines | Why left at the parked checkpoint |
+| --- | --- | --- |
+| `conversations/child.ts` | 130, 152 | Clock/Timers defaults require child and driver caller migration. |
+| `conversations/conversation-pages.ts` | 241 | Pager incarnation still defaults to ambient entropy. |
+| `conversations/transport-client.ts` | 137 | Driver timer default still needs explicit owner wiring. |
+| `machines/machine-files.ts` | 114, 121, 144, 347, 349 | Clock/timer and file-id/temp-id sources remain. |
+| `machines/machine-provisioner.ts` | 1116, 1117, 1579, 1582, 2181, 2187 | Readiness sleep/clock and staging/lock/generation ids remain. |
+| `machines/machine-ssh.ts` | 147, 550 | Retirement/pool sleep defaults remain; command/drain timers are injected. |
+| `machines/remote-hosting.ts` | 277, 1003, 1108 | Staging/publication temporary ids remain. |
+| `machines/remote-machine-supervisor.ts` | 70 | Supervisor clock still has a wall-time fallback. |
+| `machines/remote-maintenance-bootstrap-ssh.ts` | 251, 252 | Phone-readiness retry logic still reads wall time outside its root binding. |
+| `machines/remote-ownership.ts` | 262, 289 | Ledger replacement temporary ids remain. |
+| `phone/phone-gateway.ts` | 203, 667, 965 | Pairing/gateway now defaults and paired-device id remain. |
+| `phone/relay-link.ts` | 144, 147 | Relay clock/timer defaults remain. |
+| `phone/seal-client.ts` | 88 | Sealed-client timer default remains. |
+| `phone/sealed-door.ts` | 68, 69 | Door clock/timer defaults remain. |
+| `runtime/foreign-work.ts` | 49 | Bounded foreign-join timer default remains. |
+| `sessions/grant-journal.ts` | 222 | Journal id source still defaults to entropy. |
+| `sessions/grant-store.ts` | 231 | Grant id source still defaults to entropy. |
+| `sessions/session-host.ts` | 739 | Inherited PATH default remains; file is released to accepted-account owner. |
+| `sessions/terminal-attachments.ts` | 37 | Real PTY environment still needs an explicit inherited record. |
+| `state/owner-file.ts` | 50 | Atomic owner-file temporary id remains. |
+| `state/station-layout-migration.ts` | 128 | Layout migration temporary id remains. |
+| `stations/loop-host.ts` | 81 | Loop timer default remains. |
+| `stations/program-preflight-runner.ts` | 46 (two references), 208 | Version-probe environment/timer defaults remain. |
+| `stations/station-build.ts` | 209 | Build timer default remains. |
+| `stations/station-hosting.ts` | 777, 3414, 3854, 3903 | Hosting timer and reload/customization/settings ids remain; active launch-preview owner is excluded. |
+| `stations/station-pin.ts` | 148 | Pin staging id remains. |
+| `transport/daemon-channel-client.ts` | 419, 420 | Channel clock/timer defaults remain; active preview decoder owner is excluded. |
+
+The protocol encoder transfer id (`packages/protocol/src/stream-objects.ts:143`)
+is additional shared work, not included in the daemon/CLI count. The paused
+broader CQ phase also excludes active `agent-policy.ts`,
+`managed-model-discovery.ts`, `agent-settings.ts`, and launch-preview schema/
+projection owners. No nonoptional ambient domain IO is declared complete;
+parking follows the required release-unblock priority, not a safety bypass.
+All later CQ commits remain local after the publication denial.
+
 2026-10-02 — Shared packages pass (kit, renderer, protocol, boards, tend).
 Pushed to main 4a3b96321…9b3e7e1a4:
 - The page client requires `fetch`, `timers`, `now` and `leaseId` (top-10

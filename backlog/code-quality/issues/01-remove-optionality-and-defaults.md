@@ -37,4 +37,25 @@ invoke an action with nothing and get behaviour nobody chose.
 
 ## Comments
 
+2026-10-03 — Daemon/CLI private-dependency phase, local only, parked for the
+required release unblock. Four owner slices were characterized first and kept
+behavioral assertions stable:
+
+| Owner | Classification and change | Local checkpoints |
+| --- | --- | --- |
+| `runtime/liveness.ts` | Replaceable: implicit `now`/optional reaper bags and default `heard`/`expire` instants. Callers now pass instants and choose `{kind:"caller"}` or `{kind:"timer",clock,onExpired}`; periodic sweeps require `again`. Missing ledger entries remain genuine absence. | `e988f1daa`, `c42ac4806` |
+| `phone/device-sessions.ts` | Replaceable: optional `now`/`timers`/`random` silently selected real IO. Requires `OwnerClock` and `RandomBytes`; proof, audience and cookie compatibility is unchanged. | `bbb227fea`, `f24df8f97` |
+| `phone/relay-url.ts` | Replaceable: the environment parameter defaulted to `process.env`. It is required at roots. Needed: absent/blank override inherits the stored relay, and absent/blank stored choice keeps the product relay; those defaults remain deliberately. | `e1e21bf87`, `4e72bc4a4` |
+| `state/state-writer.ts` | Replaceable: optional migration/quarantine `now` silently selected the wall clock. It is required; all owned test callers use controlled clocks. Stored version ladders, decoder compatibility and migration results remain unchanged. | `c8e8a2d54` |
+
+Types, dependencies and runtime ownership pass. The full daemon/CLI plus
+mandatory changed-caller suites report **3,747 pass, 96 guarded Linux/tool
+contract skips, zero failures**, 25,161 assertions, 189 files, 339.50 seconds
+(`.cache/cq02-daemon/writer-full.log` in the IO worktree). This is not completion
+of the area's optionality inventory or of CQ-02: 52 grouped ambient IO/default
+sites remain, listed under CQ-02. No remote writes, new branch, installation,
+power change or live-state access was used. Active launch-preview/policy owners
+and accepted-account forwarding remain with the New worker owner; this pass
+only changed mandatory bootstrap environment/clock wiring, not their behavior.
+
 2026-10-01 — Filed from Brian's ruling during the DAY-05 review.
