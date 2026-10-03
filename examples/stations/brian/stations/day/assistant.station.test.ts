@@ -44,7 +44,8 @@ type Spawned = { displayName: string; refs?: { kind: string; id: string }[]; con
 type Minted = { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string; review?: string }
 
 /** A Tend handle that records what Day asked of sessions and grants. */
-const harness = () => {
+const harness = (waits: ReadonlySet<Promise<unknown>> = new Set()) => {
+  const managed: Promise<unknown>[] = []
   const draws: DayDraw[] = []
   const spawned: Spawned[] = []
   const sent: { id: string; body: string; requestId?: string }[] = []
@@ -54,7 +55,11 @@ const harness = () => {
   const requests = requestTestKit({ stations: ["day", "backlog"] })
   const tend = {
     draw: async (draw: DayDraw) => { draws.push(draw) },
-    manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
+    manage: (start: () => ManagedWork<unknown>) => {
+      const work = start()
+      if (!waits.has(work.result)) managed.push(work.result)
+      return work.result.finally(work.teardown)
+    },
     requests: requests.handle("day"),
     sessions: {
       spawn: async (input: Spawned) => { spawned.push(input); return { id: `s-${spawned.length}` } },
@@ -68,7 +73,7 @@ const harness = () => {
       calls: async () => ({ calls: [], next: null }),
     },
   } as unknown as Tend<DayDraw>
-  return { tend, draws, spawned, sent, revived, minted, revoked }
+  return { tend, draws, spawned, sent, revived, minted, revoked, joinManaged: async () => { for (const result of managed) await result } }
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
@@ -81,15 +86,6 @@ const assistantSession: SessionSummary = { id: "s-1", displayName: "Day assistan
 const propsWith = (sessions: SessionSummary[], caller: { kind: "user" } | { kind: "agent"; sessionId: string } = { kind: "user" }) =>
   ({ machine: "m", id: "day", title: "Day", sessions, requests: [], asked: [], caller }) as never
 const loopProps = (sessions: SessionSummary[]) => ({ machine: "m", id: "day", title: "Day", sessions, requests: [], asked: [] }) as never
-
-/* A deadline, not a count of turns: the report and the plan fsync their files, which a loaded machine makes slower than any fixed number of turns. */
-const waitFor = async (ready: () => boolean | Promise<boolean>): Promise<void> => {
-  const deadline = Date.now() + 5_000
-  while (!(await ready())) {
-    if (Date.now() > deadline) throw new Error("waited too long")
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-}
 
 describe("the one standing assistant", () => {
   test("a Day with an assistant runs where an agent can", () => {
@@ -266,16 +262,24 @@ describe("the grants over every worker (ruling 15)", () => {
 
 describe("the morning planner (Q4)", () => {
   test("once the 08:00 report stands, the assistant is asked once to plan today", async () => {
-    const station = dayWith({ sweep: { run: async () => ({ sessionId: "report-1", recap: "Two workers landed.", changes: [] }) } })
-    const { tend, sent, spawned } = harness()
+    const waits = new Set<Promise<unknown>>()
+    const station = dayWith({
+      sweep: { run: async () => ({ sessionId: "report-1", recap: "Two workers landed.", changes: [] }) },
+      sleep: () => {
+        const result = new Promise<void>(() => {})
+        waits.add(result)
+        return { result, teardown: () => {} }
+      },
+    })
+    const { tend, sent, spawned, joinManaged } = harness(waits)
     await station.loop!.run(tend, loopProps([]))
-    await waitFor(() => sent.length > 0)
+    await joinManaged()
     expect(spawned).toHaveLength(1)
     expect(sent).toMatchObject([{ id: "s-1", requestId: "day-assistant-plan-2026-09-30" }])
     expect(sent[0]!.body).toContain("proposeCut")
-    await waitFor(async () => (await createDayStore(join(root, "day.json")).load()).ran["assistant-plan"] === "2026-09-30")
+    expect((await createDayStore(join(root, "day.json")).load()).ran["assistant-plan"]).toBe("2026-09-30")
     await station.loop!.run(tend, loopProps([assistantSession]))
-    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    await joinManaged()
     expect(sent).toHaveLength(1)
   })
 })

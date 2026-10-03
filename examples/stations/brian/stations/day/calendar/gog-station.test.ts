@@ -29,7 +29,7 @@ test("the calendar picker uses its supplied runner for gog", async () => {
     calls.push([...argv])
     return { exitCode: 0, stdout: '{"items":[{"id":"work","summary":"Work"}]}', stderr: "" }
   } }
-  const calendar = createGogDayCalendar({ account: "brian@example.com", now: Date.now }, tend, runner)
+  const calendar = createGogDayCalendar({ account: "brian@example.com", now: () => Date.parse("2026-09-27T12:00:00Z") }, tend, runner)
   await expect(calendar.listCalendars!()).resolves.toEqual([{ id: "work", label: "Work" }])
   expect(calls[0]!.join(" ")).toContain("calendar.calendarList.list")
 })
@@ -43,7 +43,7 @@ test("a named gog client and home remain effective for auth, calendar list and r
       : JSON.stringify({ stored: true, email: "brian@example.com", services: ["calendar"], client: "day-qa" }), stderr: "" }
     return { exitCode: 0, stdout: '{"items":[]}', stderr: "" }
   } }
-  const calendar = createGogDayCalendar({ account: "  brian@example.com  ", now: Date.now,
+  const calendar = createGogDayCalendar({ account: "  brian@example.com  ", now: () => Date.parse("2026-09-27T12:00:00Z"),
     client: "day-qa", home: "/private/day-qa-gog" }, tend, runner)
   await calendar.authorization!.begin()
   await calendar.authorization!.complete("http://localhost:1/?state=once&code=secret")

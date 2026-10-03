@@ -2143,7 +2143,8 @@ describe("Wrap up (A9)", () => {
       },
     })
     const draws: DayDraw[] = []
-    const tend = { draw: async (draw: DayDraw) => { draws.push(draw) }, manage: <T>(start: () => ManagedWork<T>) => start().result } as unknown as Tend<DayDraw>
+    const wrapped = Promise.withResolvers<void>()
+    const tend = { draw: async (draw: DayDraw) => { draws.push(draw); if (draw.wrapUp.state === "settled") wrapped.resolve() }, manage: <T>(start: () => ManagedWork<T>) => start().result } as unknown as Tend<DayDraw>
     const run = async (verb: string) => {
       await station.actions![verb]!.run(tend, {} as never, user)
       return draws.at(-1)!
@@ -2153,7 +2154,7 @@ describe("Wrap up (A9)", () => {
       return draws.at(-1)!
     }
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
-    return { station, path: at, clock, calls, reports, timers, draws, run, tick, settle }
+    return { station, path: at, clock, calls, reports, timers, draws, run, tick, settle, wrapped: wrapped.promise }
   }
 
   test("Wrap up and Skip tonight are Brian's presses and ask for nothing", async () => {
@@ -2221,14 +2222,13 @@ describe("Wrap up (A9)", () => {
   })
 
   test("a tick arms one timer for the Wrap up time through tend.manage, converted from local time; when it fires, Wrap up runs", async () => {
-    const { path, clock, timers, reports, draws, tick } = await stationWith()
+    const { path, clock, timers, reports, draws, tick, wrapped } = await stationWith()
     await tick()
     await tick()
     expect(timers.map((timer) => timer.ms)).toEqual([FIVE - TEN])
     clock.at = FIVE
     timers[0]!.fire()
-    const deadline = Date.now() + 2_000
-    while (draws.at(-1)?.wrapUp.state !== "settled" && Date.now() < deadline) await Bun.sleep(5)
+    await wrapped
     expect((await createDayStore(path).load()).later.map((row) => row.id)).toEqual(["b-loop"])
     expect(reports).toEqual(["2026-09-21"])
     expect(draws.at(-1)!.wrapUp.state).toBe("settled")
