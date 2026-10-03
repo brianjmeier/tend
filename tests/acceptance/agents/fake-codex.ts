@@ -287,12 +287,10 @@ const compact = (): void => {
   complete("completed")
 }
 
-/** One turn: started, then acknowledged to whoever asked for it (the
- *  `turn/start` answer names the turn), then played out. */
+const lastPromptLine = (text: string | undefined): string => text?.split("\n").at(-1) ?? ""
+
 const playTurn = (text: string | undefined, facts: Json, acknowledge?: (turn: Turn) => void): void => {
-  /* Cues are read from the message's last line: history a message carries
-     ahead of the person's words scripts nothing. The echo is the whole message. */
-  const cue = text?.split("\n").at(-1) ?? ""
+  const cue = lastPromptLine(text)
   startTurn(text, facts)
   acknowledge?.(running!.turn)
   if (text === undefined) {

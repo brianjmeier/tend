@@ -422,7 +422,6 @@ const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as co
 const CHAT_DELIVERY_FAILED_AFTER = CHAT_DELIVERY_RETRY_DELAYS_MS.length
 
 export const COMPACT_SETTING = "compact"
-/** Offered only when the program can continue a manually interrupted turn. */
 export const CONTINUE_SETTING = "continue"
 
 type LivePart = { kind: "text" | "thinking"; text: string; open: boolean } | { kind: "tool"; callId: string }

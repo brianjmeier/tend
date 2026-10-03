@@ -112,9 +112,6 @@ const handDrivenPiChild = () => {
   }
 }
 
-/** A pi child a test drives frame by frame. It answers every command at once
- *  except the `get_state` proof read behind a `respond`, which it holds until
- *  `release`/`refuse` — so the acknowledgement seam can be observed. */
 const controlledPiChild = (heldVerb: "respond" | "abort" = "respond") => {
   const encoder = new TextEncoder()
   let emit = (_bytes: Uint8Array): void => {}
@@ -469,7 +466,6 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
 
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
 
-/** The same Continue contract for every transport, including authored ones. */
 const assertFallbackContinuation = async (host: ConversationHost, writer: StateWriter, program: AgentProgramSpawn): Promise<void> => {
   const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: "hello continuation" })
   const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")

@@ -96,22 +96,34 @@ export const REASONING_EFFORTS: readonly string[] = Object.freeze(["minimal", "l
 
 const RESERVED = Object.freeze({ model: "model", effort: "effort", serviceTier: "serviceTier", permissionMode: "permissionMode", compact: "compact", fork: "fork", continue: "continue" })
 
-/** The step a request serves, carried in its id: `<commandId>#<step>`. A
- *  configure's id also carries what it set: `<commandId>#configure#<setting>=<value>`. */
 type Step = "initialize" | "skills" | "config" | "thread" | "describe" | "history" | "prompt" | "steer" | "abort" | "continue" | "compact" | "respond" | "configure"
 const STEPS: readonly Step[] = ["initialize", "skills", "config", "thread", "describe", "history", "prompt", "steer", "abort", "continue", "compact", "respond", "configure"]
 
-const idOf = (commandId: string, step: Step, setting?: { readonly id: string; readonly value: string }): string =>
-  setting === undefined ? `${commandId}#${step}` : `${commandId}#${step}#${setting.id}=${encodeURIComponent(setting.value)}`
+type RequestCorrelation =
+  | { readonly kind: "setting"; readonly id: string; readonly value: string }
+  | { readonly kind: "stopped-turn"; readonly turnId: string }
 
-const parseId = (id: unknown): { commandId: string; step: Step; setting?: { id: string; value: string } } | undefined => {
+const idOf = (commandId: string, step: Step, correlation?: RequestCorrelation): string => {
+  const base = `${commandId}#${step}`
+  if (correlation === undefined) return base
+  return correlation.kind === "stopped-turn"
+    ? `${base}#turn=${encodeURIComponent(correlation.turnId)}`
+    : `${base}#${correlation.id}=${encodeURIComponent(correlation.value)}`
+}
+
+const parseId = (id: unknown): { commandId: string; step: Step; correlation?: RequestCorrelation } | undefined => {
   if (typeof id !== "string") return undefined
   const [commandId, step, rest] = id.split("#", 3) as [string, string | undefined, string | undefined]
   if (commandId === "" || step === undefined || !STEPS.includes(step as Step)) return undefined
   if (rest === undefined) return { commandId, step: step as Step }
   const equals = rest.indexOf("=")
   if (equals <= 0) return undefined
-  return { commandId, step: step as Step, setting: { id: rest.slice(0, equals), value: decodeURIComponent(rest.slice(equals + 1)) } }
+  const key = rest.slice(0, equals)
+  const value = decodeURIComponent(rest.slice(equals + 1))
+  const correlation: RequestCorrelation = key === "turn" && (step === "abort" || step === "continue")
+    ? { kind: "stopped-turn", turnId: value }
+    : { kind: "setting", id: key, value }
+  return { commandId, step: step as Step, correlation }
 }
 
 const call = (id: string, method: string, params?: Record<string, unknown>): Record<string, unknown> =>
@@ -129,7 +141,7 @@ export type CodexTransportOptions = {
 }
 
 const proof = (memo: CodexMemo, commandId: string, step: Step, setting?: { readonly id: string; readonly value: string }): Record<string, unknown> =>
-  call(idOf(commandId, step, setting), "thread/read", { threadId: needThread(memo), includeTurns: false })
+  call(idOf(commandId, step, setting === undefined ? undefined : { kind: "setting", ...setting }), "thread/read", { threadId: needThread(memo), includeTurns: false })
 
 const needThread = (memo: CodexMemo): string =>
   memo.threadId ?? speakably("Codex has no thread yet: the describe probe starts one before anything else is asked.")
@@ -374,12 +386,12 @@ const RESUME_SETTING = "resume"
 const threadCall = (commandId: string, threadId: string | undefined, facts: Record<string, unknown>): Record<string, unknown> =>
   threadId === undefined
     ? call(idOf(commandId, "thread"), "thread/start", facts)
-    : call(idOf(commandId, "thread", { id: RESUME_SETTING, value: threadId }), "thread/resume", { threadId, ...facts })
+    : call(idOf(commandId, "thread", { kind: "setting", id: RESUME_SETTING, value: threadId }), "thread/resume", { threadId, ...facts })
 
 const describeStartup = (commandId: string, threadId: string | undefined, options: CodexTransportOptions): Record<string, unknown>[] => [
   ...(options.guidance === undefined
     ? [threadCall(commandId, threadId, threadFactsOf(options))]
-    : [call(idOf(commandId, "config", threadId === undefined ? undefined : { id: RESUME_SETTING, value: threadId }), "config/read", { cwd: "." })]),
+    : [call(idOf(commandId, "config", threadId === undefined ? undefined : { kind: "setting", id: RESUME_SETTING, value: threadId }), "config/read", { cwd: "." })]),
   call(idOf(commandId, "describe"), "model/list", {}),
 ]
 
@@ -395,7 +407,7 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
       ]),
     ]
     if (memo.threadId !== undefined) frames.push(call(idOf(commandId, "describe"), "model/list", {}))
-    else if (skills !== undefined) frames.push(call(idOf(commandId, "skills", named === undefined ? undefined : { id: RESUME_SETTING, value: named.threadId }), "skills/extraRoots/set", { extraRoots: [skillsFolderOf(skills)] }))
+    else if (skills !== undefined) frames.push(call(idOf(commandId, "skills", named === undefined ? undefined : { kind: "setting", id: RESUME_SETTING, value: named.threadId }), "skills/extraRoots/set", { extraRoots: [skillsFolderOf(skills)] }))
     else frames.push(...describeStartup(commandId, named?.threadId, options))
     return frames
   }
@@ -411,8 +423,7 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
         return [call(idOf(commandId, "prompt"), "turn/start", { threadId, input: inputOf(request), ...turnFactsOf(memo, options) })]
       }
       case "abort":
-        /* Nothing running is nothing to interrupt: accepted as done. */
-        return memo.turnId === undefined ? [] : [call(idOf(commandId, "abort", { id: "turn", value: memo.turnId }), "turn/interrupt", { threadId: needThread(memo), turnId: memo.turnId })]
+        return memo.turnId === undefined ? [] : [call(idOf(commandId, "abort", { kind: "stopped-turn", turnId: memo.turnId }), "turn/interrupt", { threadId: needThread(memo), turnId: memo.turnId })]
       case "respond":
         return [encodeAnswer(request), proof(memo, commandId, "respond")]
       case "configure":
@@ -424,7 +435,7 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
             if (request.value !== null) speakably("Continue takes no value.")
             /* An empty turn starts the agent again from its existing history;
                no user message is invented or replayed. */
-            return [call(idOf(commandId, "continue", { id: "turn", value: memo.interruptedTurnId! }), "turn/start", { threadId: needThread(memo), input: [], ...turnFactsOf(memo, options) })]
+            return [call(idOf(commandId, "continue", { kind: "stopped-turn", turnId: memo.interruptedTurnId! }), "turn/start", { threadId: needThread(memo), input: [], ...turnFactsOf(memo, options) })]
           case RESERVED.model:
             return [proof(memo, commandId, "configure", { id: RESERVED.model, value: modelOf(memo, request.value) })]
           case RESERVED.effort: {
@@ -483,8 +494,6 @@ export type CodexMemo = {
    *  A build that writes its rollout lazily (0.157) refuses to list the
    *  turns of a thread that holds none, so its history is read without. */
   readonly hasTurns: boolean
-  /** Correlate the person's stop with the exact turn that interrupted,
-   *  regardless of which arrives first: the ack or the completion. */
   readonly abortTurnId?: string
   readonly interruptedTurnId?: string
   readonly canContinue?: true
@@ -922,7 +931,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
   if (isRecord(frame.error)) {
     const refused = stringOf(frame.error.message) ?? `Codex refused the ${step}.`
     const understood = step !== "initialize" && memo.initialized && typeof frame.error.code === "number" && !NOT_UNDERSTOOD.includes(frame.error.code)
-    const resumed = step === "thread" && parsed.setting?.id === RESUME_SETTING ? parsed.setting.value : undefined
+    const resumed = step === "thread" && parsed.correlation?.kind === "setting" && parsed.correlation.id === RESUME_SETTING ? parsed.correlation.value : undefined
     const message = step === "config"
       ? `Codex could not read its configuration, so Tend did not start a thread that would replace your developer instructions: ${refused}`
       : understood && resumed !== undefined
@@ -941,7 +950,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
   const result = isRecord(frame.result) ? frame.result : {}
   switch (step) {
     case "skills":
-      return { events: [], memo, reply: describeStartup(commandId, parsed.setting?.id === RESUME_SETTING ? parsed.setting.value : undefined, options) }
+      return { events: [], memo, reply: describeStartup(commandId, parsed.correlation?.kind === "setting" && parsed.correlation.id === RESUME_SETTING ? parsed.correlation.value : undefined, options) }
     case "initialize": {
       const agent = stringOf(result.userAgent)
       return nothing({ ...memo, initialized: true, facts: { ...memo.facts, ...(typeof result.codexHome === "string" ? { codexHome: result.codexHome } : {}), ...(agent === undefined ? {} : { version: agent }) } })
@@ -950,7 +959,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       const config = isRecord(result.config) ? result.config : {}
       const configured = stringOf(config.developer_instructions)
       const guidance = options.guidance ?? ""
-      const threadId = parsed.setting?.id === RESUME_SETTING ? parsed.setting.value : undefined
+      const threadId = parsed.correlation?.kind === "setting" && parsed.correlation.id === RESUME_SETTING ? parsed.correlation.value : undefined
       return {
         events: [],
         memo,
@@ -990,7 +999,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       return { events: [{ kind: "history", items, commandId }, { kind: "accepted", commandId }], memo }
     }
     case "configure": {
-      const setting = parsed.setting
+      const setting = parsed.correlation?.kind === "setting" ? parsed.correlation : undefined
       if (setting === undefined) return { events: [{ kind: "accepted", commandId }], memo }
       const configured: CodexConfigured = {
         ...configuredOf(memo),
@@ -1005,7 +1014,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
     case "compact":
       return { events: [{ kind: "accepted", commandId }], memo: { ...memo, compacting: true } }
     case "abort": {
-      const turnId = parsed.setting?.id === "turn" ? parsed.setting.value : undefined
+      const turnId = parsed.correlation?.kind === "stopped-turn" ? parsed.correlation.turnId : undefined
       const matches = turnId !== undefined && (turnId === memo.turnId || turnId === memo.interruptedTurnId)
       const next: CodexMemo = matches ? {
         ...memo,
@@ -1018,7 +1027,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
       ], memo: next }
     }
     case "continue": {
-      const consumed = parsed.setting?.id === "turn" && parsed.setting.value === memo.interruptedTurnId
+      const consumed = parsed.correlation?.kind === "stopped-turn" && parsed.correlation.turnId === memo.interruptedTurnId
       const next: CodexMemo = consumed ? { ...memo, canContinue: undefined, abortTurnId: undefined, interruptedTurnId: undefined } : memo
       return { events: [
         ...(consumed ? [{ kind: "described" as const, program: descriptionOf(next) }] : []),

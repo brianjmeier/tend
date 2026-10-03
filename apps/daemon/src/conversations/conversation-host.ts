@@ -940,19 +940,11 @@ type Running = {
   client: TransportClient
   readonly transport: ConversationTransport
   state: ConversationState
-  reconcileGeneration: number
+  transcriptReadGeneration: number
   stop: ConversationStop
-  /** The turn this child is running, advanced only when new work starts. */
   turnSequence: number
-  /** A stop explicitly requested through the SDK, confirmed independently
-   *  by its acknowledgement and the settlement of that same turn. */
   continuationStop?: { readonly turn: number; accepted: boolean; settled: boolean }
-  /** The program's own advertised action, before the shared affordance is
-   *  projected onto its description. No program identity is inspected. */
   nativeContinue: boolean
-  /** A switched conversation's durable display prefix, ahead of the
-   *  standing provider's own rows. Empty for a conversation that never
-   *  switched. */
   prefix: readonly ConversationPrefixRow[]
   handoff: ConversationHandoffRecord | undefined
   readonly stateDir: string | undefined
@@ -1574,10 +1566,12 @@ export const createConversationHost = (options: {
 
   type ReconcileOutcome = "replaced" | "superseded" | "incomplete"
 
+  const invalidateTranscriptReads = (entry: Running): number => ++entry.transcriptReadGeneration
+
   const reconcile = async (entry: Running): Promise<ReconcileOutcome> => {
-    const generation = (entry.reconcileGeneration += 1)
+    const generation = invalidateTranscriptReads(entry)
     const [read] = await Promise.all([readHistory(entry), refreshFacts(entry)])
-    if (running.get(entry.sessionId) !== entry || entry.reconcileGeneration !== generation) return "superseded"
+    if (running.get(entry.sessionId) !== entry || entry.transcriptReadGeneration !== generation) return "superseded"
     if (read.kind === "incomplete") {
       if (read.failure !== undefined) {
         entry.state = withReadFailure(entry.state, read.failure)
@@ -1644,6 +1638,19 @@ export const createConversationHost = (options: {
     writeSummaryReported(entry)
   }
 
+  const consumeStoppedTurnIfCurrent = (entry: Running, stopped: Running["continuationStop"]): void => {
+    if (entry.continuationStop !== stopped) return
+    entry.continuationStop = undefined
+    publishContinuation(entry)
+  }
+
+  const canRetryStoppedTurn = (
+    entry: Running,
+    stopped: NonNullable<Running["continuationStop"]>,
+    refusal: Extract<CommandOutcome, { kind: "refused" }>,
+  ): boolean => refusal.untaken === true && running.get(entry.sessionId) === entry &&
+    entry.turnSequence === stopped.turn && entry.continuationStop === undefined
+
   const handleDecoded = (entry: Running, decoded: DecodedFrame): void => {
     if (running.get(entry.sessionId) !== entry) return
     let coarse = false
@@ -1655,9 +1662,7 @@ export const createConversationHost = (options: {
       if (event.kind === "resume") { persistResume(entry, event.resume); continue }
       if (event.kind === "exited") { exited = { code: event.code, ...(event.reason === undefined ? {} : { reason: event.reason }) }; continue }
       hearContinuation(entry, event)
-      /* A reconcile read still in flight when the next turn starts or
-         speaks must not replace what the turn delivered. */
-      if (event.kind === "item" || (event.kind === "status" && event.status === "running")) entry.reconcileGeneration += 1
+      if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status" && event.status !== "running") entry.stop = "none"
       if (event.kind === "settled") settled = true
       if (event.kind === "limit") {
@@ -1754,7 +1759,7 @@ export const createConversationHost = (options: {
         status: "idle",
         items: input.prefix === undefined ? [] : [...input.prefix],
       },
-      reconcileGeneration: 0,
+      transcriptReadGeneration: 0,
       stop: "none",
       turnSequence: 0,
       nativeContinue: false,
@@ -2634,13 +2639,7 @@ export const createConversationHost = (options: {
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     }
     if (outcome.kind === "accepted") {
-      /* Acceptance may precede the start event. The old stopped turn is
-         already superseded by admitted new work, but a newer stop that
-         raced this acknowledgement belongs to that newer turn. */
-      if ((hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) && entry.continuationStop === stopped) {
-        entry.continuationStop = undefined
-        publishContinuation(entry)
-      }
+      if (hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) consumeStoppedTurnIfCurrent(entry, stopped)
       const hasOldInterruption = writer.current().stations.some(station =>
         station.sessions.some(session =>
           session.id === entry.sessionId &&
@@ -3646,9 +3645,7 @@ export const createConversationHost = (options: {
         ? await live.client.send({ kind: "configure", setting: RESERVED_SETTINGS.continue, value: null })
         : await sendPrompt(live, { kind: "prompt", message: CONTINUE_INSTRUCTION })
       if (outcome.kind === "refused") {
-        /* Only a proven refusal is retryable. A lost acknowledgement must
-           not offer a second start while the first may still be running. */
-        if (outcome.untaken === true && running.get(id) === live && live.turnSequence === stopped.turn && live.continuationStop === undefined) {
+        if (canRetryStoppedTurn(live, stopped, outcome)) {
           live.continuationStop = stopped
           publishContinuation(live)
         }

@@ -95,8 +95,6 @@ export const withConversationDraft = (
     ? state
     : { ...state, revision: state.revision + 1, draft }
 
-/** Continue is the shared manual-stop affordance. A program's own action
- *  supplies native continuation; its absence uses the shared prompt fallback. */
 export const withContinueAction = (state: ConversationState, available: boolean): ConversationState => {
   const current = settingOf(state.program, RESERVED_SETTINGS.continue)
   if (available ? current?.kind === "action" : current === undefined) return state
