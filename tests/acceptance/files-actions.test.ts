@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { cp, mkdir, writeFile, readFile, realpath, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { closeWorlds, expectOk, installTerminal, openWorld, region, rpc, sessionById, TEST_TIMEOUT_MS } from './world'
+import { closeWorlds, expectOk, installTerminal, openWorld, region, rpc, sessionById, TEST_TIMEOUT_MS, type World } from './world'
 import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from '../../examples/file-authoring/rooted-read'
 import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from '../../examples/file-authoring/typescript-completion'
 
@@ -20,10 +20,9 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
     : undefined
   if (completionUnavailable) test.skip(`files completion acceptance needs a capability this host lacks: ${completionUnavailable}`, () => {})
   const completionTest = completionUnavailable ? test.skip : test
-  const setup = async (lsp = false) => {
-    const world = await openWorld()
-    const directory = join(world.stationsRoot, 'files')
-    const root = join(world.root, 'sources')
+  const setup = async (world: World, stationId: string, lsp: boolean) => {
+    const directory = join(world.stationsRoot, stationId)
+    const root = join(world.root, `${stationId}-sources`)
     await mkdir(root); await mkdir(join(directory, 'source/stations/files'), {recursive:true})
     await mkdir(join(directory,'source/file-authoring'),{recursive:true})
     const terminal = await installTerminal(world, directory)
@@ -39,20 +38,20 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
 import { defineStation } from 'tend'
 import { filesStation } from './source/stations/files/tend.station'
 const desk = filesStation({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
-export default defineStation({ ...desk, actions: { ...desk.actions,
+export default defineStation({ ...desk, id: ${JSON.stringify(stationId)}, actions: { ...desk.actions,
   redraw: { description: 'Redraw the current file cues.', access: 'user', input: {}, run: (tend, _input, ctx) => desk.loop.run(tend, ctx) },
   grantReveal: {
   description: 'Grant this session its reveal cue.', access: 'user', input: { sessionId: 'string' },
-  run: (tend, input) => tend.grants.mint({ sessionId: input.sessionId, for: 'session', resources: ['@action'], operations: ['actions.files.filesReveal'], epoch: 'files-reveal' }),
+  run: (tend, input) => tend.grants.mint({ sessionId: input.sessionId, for: 'session', resources: ['@action'], operations: [${JSON.stringify(`actions.${stationId}.filesReveal`)}], epoch: 'files-reveal' }),
 } } })
 `)
     await world.host.tick()
-    const session = await expectOk(world,'sessions.spawn',{stationId:'files',displayName:'Pair',launch:{executable:'/bin/sleep',args:['60']}})
+    const session = await expectOk(world,'sessions.spawn',{stationId,displayName:'Pair',launch:{executable:'/bin/sleep',args:['60']}})
     const recorded = sessionById(world, session.id)
     return {world,root,input:{sessionId:session.id,machine:'local',root:'project',path:'a.ts'},token:recorded.token}
   }
   test('the actual file actions bind files and reveal to the real session credential', async () => {
-    const {world,root,input,token} = await setup()
+    const {world,root,input,token} = await setup(await openWorld(), 'files', false)
     const exact = '\uFEFFhello😀\r\n'; await writeFile(join(root,'a.ts'),exact)
     await symlink('a.ts',join(root,'link.ts'))
     const listed = await expectOk(world,'actions.files.filesList',{sessionId:input.sessionId,root:'project',path:''})
@@ -88,8 +87,29 @@ export default defineStation({ ...desk, actions: { ...desk.actions,
     expect((await rpc(world,'actions.files.filesSave',{...input,text:'x'.repeat(8193),expectedRevision:current.revision})).status).toBe(400)
   }, TEST_TIMEOUT_MS)
 
+  test('two Files declarations keep their roots and reveal cues separate', async () => {
+    const world = await openWorld()
+    const first = await setup(world, 'files', false)
+    const second = await setup(world, 'other-files', false)
+    await writeFile(join(first.root,'a.ts'),'first root')
+    await writeFile(join(second.root,'a.ts'),'second root')
+    expect((await expectOk(world,'actions.files.filesRead',first.input)).text).toBe('first root')
+    expect((await expectOk(world,'actions.other-files.filesRead',second.input)).text).toBe('second root')
+    expect((await rpc(world,'actions.files.filesRead',second.input)).status).toBe(400)
+    expect((await rpc(world,'actions.other-files.filesRead',first.input)).status).toBe(400)
+    const cue = {root:'project',path:'a.ts'}
+    await expectOk(world,'actions.files.grantReveal',{sessionId:first.input.sessionId})
+    await expectOk(world,'actions.other-files.grantReveal',{sessionId:second.input.sessionId})
+    const firstCue = await expectOk(world,'actions.files.filesReveal',{...cue,note:'First cue'},first.token)
+    const secondCue = await expectOk(world,'actions.other-files.filesReveal',{...cue,note:'Second cue'},second.token)
+    await expectOk(world,'actions.files.redraw')
+    await expectOk(world,'actions.other-files.redraw')
+    expect(region(world,'files').reveal).toEqual({[first.input.sessionId]:{...cue,note:'First cue',by:'agent',at:firstCue.at}})
+    expect(region(world,'other-files').reveal).toEqual({[second.input.sessionId]:{...cue,note:'Second cue',by:'agent',at:secondCue.at}})
+  }, TEST_TIMEOUT_MS)
+
   completionTest('two real editors complete independent versions through one TypeScript owner', async () => {
-    const {world,root,input} = await setup(true)
+    const {world,root,input} = await setup(await openWorld(), 'files', true)
     await writeFile(join(root,'a.ts'),'export {}')
     const a = {...input,editorId:'editor-a',version:20,text:'const fruit = { apple: 1 }; fruit.ap',line:1,column:34}
     a.column = a.text.length
@@ -108,11 +128,19 @@ export default defineStation({ ...desk, actions: { ...desk.actions,
     const tsx = 'const Card = (props: { title: string }) => <div>{props.ti}</div>'
     const tsxReply = await expectOk(world,'actions.files.filesComplete',{...input,path:'component.tsx',editorId:'editor-c',version:1,text:tsx,line:1,column:tsx.indexOf('props.ti')+'props.ti'.length})
     expect(tsxReply.items.some((item:any)=>item.label==='title')).toBe(true)
-    const pids = (await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n').map(Number)
-    for (const pid of pids) expect(() => process.kill(-pid,0)).not.toThrow()
     const saved = await expectOk(world,'actions.files.filesRead',input)
     expect(saved.text).toBe('export {}')
     expect((await expectOk(world,'actions.files.filesSave',{...input,expectedRevision:saved.revision,text:'independent save'})).kind).toBe('saved')
+    const entry = join(world.stationsRoot,'files','tend.station.ts')
+    await writeFile(entry, `${await readFile(entry,'utf8')}\n// reload the Files declaration\n`)
+    await world.host.tick()
+    const pending = world.writer.current().stations.find(station => station.id === 'files')?.pendingVersion
+    if (!pending) throw new Error('The Files declaration did not offer its replacement.')
+    await world.host.reload('files',pending.fingerprint)
+    const reset = await expectOk(world,'actions.files.filesComplete',{...a,version:19})
+    expect(reset.version).toBe(19)
+    expect(reset.items.some((item:any)=>item.label==='apple')).toBe(true)
+    const pids = (await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n').map(Number)
     await world.runtime.dispose()
     for (const pid of pids) {
       let stopped = false
