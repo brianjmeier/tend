@@ -10,7 +10,6 @@ import {
   unlink,
 } from "node:fs/promises"
 import { createHash, randomUUID } from "node:crypto"
-import { homedir } from "node:os"
 import { basename, dirname, join, resolve, sep } from "node:path"
 
 import {
@@ -72,14 +71,20 @@ const configuredRepository = (
   return { owner, name, identity: `github.com/${owner}/${name}` }
 }
 
+const stateHomeOf = (environment: Readonly<Record<string, string | undefined>>): string => {
+  if (environment.XDG_STATE_HOME?.trim()) return environment.XDG_STATE_HOME.trim()
+  if (environment.HOME?.trim()) return join(environment.HOME.trim(), ".local", "state")
+  throw new Error("Review workspaces need XDG_STATE_HOME or HOME in their supplied environment.")
+}
+
 export const reviewWorkspaceRoot = (
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: Readonly<Record<string, string | undefined>>,
   repositoryName = repository,
   stationId = reviewerStationId,
 ): string => {
   const configured = configuredRepository(repositoryName)
   return join(
-    environment.XDG_STATE_HOME?.trim() || join(homedir(), ".local", "state"),
+    stateHomeOf(environment),
     "tend",
     configuredStationId(stationId),
     "github.com",
@@ -502,21 +507,20 @@ export const createReviewWorkspaces = ({
   runner,
   repositoryName = repository,
   stationId = reviewerStationId,
-  environment = process.env,
+  environment,
   beforeMutation = async () => {},
 }: {
   root?: string
   runner?: CommandRunner
   repositoryName?: string
   stationId?: string
-  environment?: Readonly<Record<string, string | undefined>>
+  environment: Readonly<Record<string, string | undefined>>
   beforeMutation?: (phase: MutationPhase) => Promise<void>
-} = {}): ReviewWorkspaces => {
+}): ReviewWorkspaces => {
   const configured = configuredRepository(repositoryName)
   const configuredRoot =
     root ?? reviewWorkspaceRoot(environment, repositoryName, stationId)
-  const stateBase =
-    environment.XDG_STATE_HOME?.trim() || join(homedir(), ".local", "state")
+  const stateBase = root === undefined ? stateHomeOf(environment) : ""
   const rootConfiguration =
     root === undefined
       ? {

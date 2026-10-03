@@ -58,7 +58,7 @@ describe("review workspaces", () => {
     const root = join(parent, "reviews")
     await symlink(outside, root)
 
-    await expect(createReviewWorkspaces({ root }).remove(42)).rejects.toThrow(
+    await expect(createReviewWorkspaces({ environment: {}, root }).remove(42)).rejects.toThrow(
       "The review workspace is not owned state.",
     )
     expect(await readFile(join(victim, "keep.txt"), "utf8")).toBe(
@@ -74,7 +74,7 @@ describe("review workspaces", () => {
     await symlink(canonical, alias)
 
     await expect(
-      createReviewWorkspaces({ root: join(alias, "reviews") }).remove(42),
+      createReviewWorkspaces({ environment: {}, root: join(alias, "reviews") }).remove(42),
     ).resolves.toBeUndefined()
     const info = await lstat(join(canonical, "reviews"))
     expect(info.isDirectory()).toBe(true)
@@ -113,7 +113,7 @@ describe("review workspaces", () => {
     const runner = repositoryRunner({ head: "a".repeat(40) })
 
     await expect(
-      createReviewWorkspaces({ root, runner }).prepare(42),
+      createReviewWorkspaces({ environment: {}, root, runner }).prepare(42),
     ).rejects.toThrow("The review workspace is not owned state.")
     expect(await readFile(victim, "utf8")).toBe("outside bytes")
   })
@@ -145,7 +145,7 @@ describe("review workspaces", () => {
       })
 
       await expect(
-        createReviewWorkspaces({ root, runner }).prepare(42),
+        createReviewWorkspaces({ environment: {}, root, runner }).prepare(42),
       ).rejects.toThrow("The review workspace is not owned state.")
       expect(await readFile(victim, "utf8")).toBe("outside bytes")
     }
@@ -159,7 +159,7 @@ describe("review workspaces", () => {
       const victim = join(outside, "victim.txt")
       await writeFile(victim, "outside bytes")
       const runner = repositoryRunner({ head: "a".repeat(40) })
-      const workspaces = createReviewWorkspaces({
+      const workspaces = createReviewWorkspaces({ environment: {},
         root,
         runner,
         beforeMutation: async (phase) => {
@@ -208,7 +208,7 @@ describe("review workspaces", () => {
             ? "https://github.com/other/project.git"
             : `https://github.com/${repository}.git`,
       })
-      const workspaces = createReviewWorkspaces({ root, runner })
+      const workspaces = createReviewWorkspaces({ environment: {}, root, runner })
 
       if (mismatch === "origin") {
         await expect(workspaces.prepare(42)).rejects.toThrow(
@@ -240,7 +240,7 @@ describe("review workspaces", () => {
       await mkdir(join(root, "pr-42", ".git"), { recursive: true })
 
       await expect(
-        createReviewWorkspaces({
+        createReviewWorkspaces({ environment: {},
           root,
           runner: repositoryRunner({ head: "a".repeat(40), remote }),
         }).prepare(42),
@@ -254,7 +254,7 @@ describe("review workspaces", () => {
     const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
     roots.push(root)
     const runner = repositoryRunner({ head: "a".repeat(40) })
-    const workspaces = createReviewWorkspaces({ root, runner })
+    const workspaces = createReviewWorkspaces({ environment: {}, root, runner })
 
     await workspaces.prepare(42)
     await workspaces.prepare(42)
@@ -278,13 +278,13 @@ describe("review workspaces", () => {
     roots.push(attachedRoot, dirtyRoot)
     const attached = repositoryRunner({ head: "a".repeat(40), attached: true })
 
-    await createReviewWorkspaces({ root: attachedRoot, runner: attached }).prepare(42)
+    await createReviewWorkspaces({ environment: {}, root: attachedRoot, runner: attached }).prepare(42)
     expect(
       attached.calls.some((argv) => argv.slice(0, 3).join(" ") === "gh pr checkout"),
     ).toBe(true)
 
     await expect(
-      createReviewWorkspaces({
+      createReviewWorkspaces({ environment: {},
         root: dirtyRoot,
         runner: repositoryRunner({ head: "a".repeat(40), dirty: true }),
       }).prepare(42),
@@ -298,7 +298,7 @@ describe("review workspaces", () => {
       head: "a".repeat(40),
       currentHead: "b".repeat(40),
     })
-    const workspaces = createReviewWorkspaces({ root, runner })
+    const workspaces = createReviewWorkspaces({ environment: {}, root, runner })
 
     const prepared = await workspaces.prepare(42)
     const canonicalRoot = await realpath(root)
@@ -332,7 +332,7 @@ describe("review workspaces", () => {
   test("re-prepares the checkout a removal deleted, so a restore can return it", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
     roots.push(root)
-    const workspaces = createReviewWorkspaces({
+    const workspaces = createReviewWorkspaces({ environment: {},
       root,
       runner: repositoryRunner({ head: "a".repeat(40) }),
     })
@@ -355,7 +355,7 @@ describe("review workspaces", () => {
     const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
     roots.push(root)
     let interrupt = true
-    const workspaces = createReviewWorkspaces({
+    const workspaces = createReviewWorkspaces({ environment: {},
       root,
       runner: repositoryRunner({ head: "a".repeat(40) }),
       beforeMutation: async (phase) => {
@@ -380,7 +380,7 @@ describe("review workspaces", () => {
     roots.push(root, outside)
     await mkdir(join(outside, ".git"))
     await symlink(outside, join(root, "pr-42"))
-    const workspaces = createReviewWorkspaces({ root })
+    const workspaces = createReviewWorkspaces({ environment: {}, root })
 
     await expect(workspaces.prepare(42)).rejects.toThrow(
       "The review workspace is not owned state.",
@@ -429,7 +429,7 @@ describe("review workspaces", () => {
         return { exitCode: 0, stdout: "", stderr: "" }
       },
     }
-    const workspaces = createReviewWorkspaces({ root, runner })
+    const workspaces = createReviewWorkspaces({ environment: {}, root, runner })
 
     await expect(workspaces.prepare(42)).rejects.toThrow(
       "gh exited with status 1. checkout failed",

@@ -98,6 +98,7 @@ export const startReview = async (
   ctx: StationProps,
   number: number,
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
+    environment: process.env,
     runner: createCommandRunner(tend, commandIo),
   }),
   readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
@@ -136,6 +137,7 @@ export const removeReviewCheckout = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   session: { displayName: string },
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
+    environment: process.env,
     runner: createCommandRunner(tend, commandIo),
   }),
 ): Promise<void> => {
@@ -148,6 +150,7 @@ export const restoreReviewCheckout = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   session: { displayName: string },
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
+    environment: process.env,
     runner: createCommandRunner(tend, commandIo),
   }),
 ): Promise<void> => {
