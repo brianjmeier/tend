@@ -26,7 +26,7 @@ The New worker, archive, Day, model catalog and station recovery fixes landed in
 | Surface | Observable outcome | Evidence |
 | --- | --- | --- |
 | New worker | Composer opens at the press with the actual effective program/model/effort; a policy different from the latest session does not display a guess | pending |
-| Worker provisioning | Claim does not wait on a fetch; background catch-up never changes committed or uncommitted Worker work | slice tests passed; integrated check pending |
+| Worker provisioning | Claim does not wait on a fetch; background catch-up never changes Worker HEAD, branch, index or files | custody/reaping/outcome regressions passed at `7db9c99e8`; integrated/live check pending |
 | Worker archive | Parent and descendants leave every surface together; refusal restores their tree and shows the reason | slice tests passed; integrated check pending |
 | Agents settings | Program selection sticks, models load at rest, names replace raw ids; an inherited model is not falsely described by the catalog's first row | local consumer test: 23 pass at `93052eb3e`; integrated desktop/phone check pending |
 | Day page | Rail includes proposed blocks, decisions are labeled once, calendar setup is findable, and there is one Talk to Day entry | prior screenshots; integrated check pending |
@@ -58,7 +58,7 @@ During the examples IO pass, a remaining default asks path wrote three test asks
 
 ### Background clone work outlives mutation custody
 
-Independent behavior review found two custody races in the spare-claim change. An in-flight warm can retain its cwd after the spare is renamed and continue rewriting a checkout already handed to the Worker. Separately, an untouched check followed by `merge --ff-only` does not fence a Worker branch/edit between check and merge. Brian approved skipping the claim fetch and fetching in the background; they did not require an unsynchronized background worktree merge. The correction warms private generations, publishes only immutable ready checkouts, and fetches refs without changing a Worker-owned worktree. Failed catch-up must remain observable without making claim wait. Assigned to the resumed spare owner; regression fixes pending.
+Independent behavior review found two custody races in the spare-claim change. An in-flight warm can retain its cwd after the spare is renamed and continue rewriting a checkout already handed to the Worker. Separately, an untouched check followed by `merge --ff-only` does not fence a Worker branch/edit between check and merge. Brian approved skipping the claim fetch and fetching in the background; they did not require an unsynchronized background worktree merge. The correction warms private generations, publishes only immutable ready checkouts, and fetches refs without changing a Worker-owned worktree. Failed catch-up must remain observable without making claim wait. Corrected in `7db9c99e8`; controlled custody/reaping/outcome regressions pass. The original race findings were source-traced, not executed old-code mutation probes; the new test evidence and remaining live scope are recorded below.
 
 ### A failed draft handoff discards the person's words
 
@@ -335,3 +335,77 @@ configuration, app state, installation or actual devbox was touched.
 - `/opt/homebrew/bin/bun run check-types` and `check-deps` pass (1,101 modules; 188 daemon ownership modules). `CLAUDECODE= /opt/homebrew/bin/bun test packages`: **3,737 pass, 18 todo, 0 fail**; all todos are the drawing-scorecard BD-27 (1), BD-38 (1), BD-29 (11), BD-33 (5) cases, not skipped work. The prior full examples/mobile/phone and walking-skeleton run had 3,452 pass, 5 explicit skips, 0 fail: one Darwin-supported-platform negative test and four disabled external Linear smoke tests (three reads, one write). These counts are not a later combined acceptance run.
 - `/opt/homebrew/bin/bun run build` and `build:mobile` both succeed at `93052eb3e` with nonfatal >500 kB chunk warnings. They write only ignored worktree build output and install nothing. Worker policy, station hosting and the Brian Workers view/station targeted suites pass **364 tests, 0 fail** (four files); a live New worker launch and desktop/phone interaction still need controlled integrated QA.
 - External publication was denied after `f34c84798`; unpublished ID, phone, presence, session-clock, board-name and resolved-launch consumer changes remain local. No push, pull, force, daily-driver install/state change or test cleanup in live locations occurred after the denial.
+
+2026-10-02 — Worker spare custody verification at **`7db9c99e8`**:
+
+- Nine `workspace-spares.test.ts` behavioral regressions pass through the
+  public `ManagedWorkspaces.prepare` interface. Private repositories and
+  injected storage/process/lifecycle/outcome ports keep every operation out
+  of user checkouts, daily-driver configuration and real station state.
+  There are no sleeps, ambient test clocks or prohibited reset commands.
+- The late-write fixture starts a harmless private subprocess, waits for its
+  cwd-acquired signal, and holds its reaping after the command result has
+  settled. Claim returns the previous standing generation immediately; the
+  Worker's new branch and draft remain unchanged throughout and afterwards.
+  The private generation does not become claimable until actual reaping.
+- Ref-only catch-up preserves Worker HEAD, branch, index and files, including
+  a branch switch while fetch is held and a pristine checkout. Failed fetch
+  is an owner-visible outcome while claim succeeds. Failed private warm
+  preserves the prior ready spare. Retirement joins reaping and prevents
+  late publication; primary, reaping and cleanup failures remain visible
+  in order. A queued warm replenishes the ready spare; concurrent claims
+  deliver distinct checkouts.
+- Executed red/green evidence: the pre-fix failure-outcome test failed because
+  claim succeeded but no owner outcome arrived. Removing the reaping join
+  made the initial cwd-held generation test fail on premature publication.
+  Adding a background merge made the switched-branch test fail on Worker HEAD advance.
+  Both deliberate mutations were restored. The independent review's original
+  warm/merge races were source findings, not executed destructive probes.
+- Frozen-lockfile install changed nothing. `check-types:examples`, `check-deps`
+  and `check-runtime` pass (1,100 source modules and 188 daemon modules).
+  Touched tests: **37 pass, zero fail**, 107 assertions, four files.
+- `cd examples && CLAUDECODE= /opt/homebrew/bin/bun test stations/brian`:
+  **2,973 pass, four declared manual Linear skips, zero fail**, 11,604
+  assertions, 720 files, 43.32 seconds. Evidence:
+  `.cache/spare-custody-qa/examples-rebased.log` in the spare owner worktree.
+- New custody-safe claims against three isolated GitHub clones on the Mac
+  took **27 / 27 / 26 ms**; the previously measured restart-case baseline
+  was **2321 / 2329 / 2282 ms**. These are claim measurements, not New worker
+  UI timings. The earlier dev-brian monorepo trace was about 9.5 s; post-fix
+  dev-brian timing remains unmeasured.
+
+This proves the custody slice, not integrated desktop/phone behavior. Setup
+mirror preparation is local only: all Tend/ai-sharing publication and dev-brian
+pulls are stopped after the coordinator's safety denials. The corrected source
+is not published or claimed as running on dev-brian; no install or reload was
+performed. Local mirror integration waits for the examples owner's compatible
+required-IO baseline; the old setup profile/runner/shell APIs must not be
+silently overwritten with an incompatible custody-only subset.
+
+2026-10-03 — Final local custody checkpoint at **`983890512`**, atop
+`7db9c99e8`, with diff base **`adc891b161fe3f6b2328f284c22ea6929fb80908`**:
+
+- Ten custody regressions pass; all touched suites total **38 pass, zero
+  fail**, 108 assertions. The strengthened two-prepare test failed under the
+  deliberate no-reaping mutation because the released writer's sentinel
+  appeared in the second delivered Worker checkout. With the join restored,
+  both Worker's files remain untouched. Different repository/branch warms
+  report `skipped`, not a false ready generation.
+- One final local gate after the watchdog interruption completed normally:
+  `check-types:examples` and `check-deps` (including runtime ownership) pass;
+  `cd examples && CLAUDECODE= /opt/homebrew/bin/bun test stations/brian`
+  reports **2974 pass, four declared manual Linear skips, zero fail**,
+  11,604 assertions, 720 files, 38.63 seconds. Log:
+  `.cache/spare-custody-qa/examples-final.log` in the spare owner worktree.
+- Saved-head and process inspection found no owned test, benchmark or
+  late-writer subprocess still running before this final gate. No test was
+  duplicated or left running; no further runtime stall occurred.
+- Both corrective commits remain local, not published. Last published
+  custody implementation is the original `0266d4b2f` / setup `4a7c9caa1`.
+  No remote operation, install, reload, live-state mutation or extra mirror
+  wave was performed after the safety stop. The setup was left untouched:
+  81 local mirror candidates exposed 53 conflicts against old profile,
+  runner and shell APIs. The examples owner is establishing their compatible
+  required-IO baseline before custody files can be applied across all copies.
+  Integrated desktop/phone QA, local mirror validation, publication and
+  dev-brian timing remain pending.
