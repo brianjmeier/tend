@@ -34,9 +34,9 @@ The New worker, archive, Day, model catalog and station recovery fixes landed in
 | Remote grants | Reading daemon admits and journals; hosting daemon enforces its access/confirmation; ungranted and invalid forwarded calls refuse | isolated acceptance slice passed |
 | Station recovery | Failed running build with ready successor reloads once; failure remains visible without retry loop; stale load records do not block boot | slice tests passed |
 | Pantry | One controlled lease preserves existing environment lines and releases on archive | controlled test passed; real dev-brian lease pending |
-| Board ids | Distinct minted identities with the same six-character prefix create distinct boards/shapes | regression fix pending |
-| Isolated phone views | Authored ages/deadlines advance with the shell clock without relaxing frame isolation | regression fix pending |
-| Files | Editor versions and reveal cues survive distinct action handles and loops; state is isolated by declaration/activation; owned LSPs retire | ownership regression tests in progress |
+| Board ids | Distinct minted identities with the same six-character prefix create distinct boards/shapes | fixed in `9b65c2a42`; public collision regression passed |
+| Isolated phone views | Authored ages/deadlines advance with the shell clock without relaxing frame isolation | fixed in `34189c62a`; actual iframe/browser gates passed |
+| Files | Editor versions and reveal cues survive distinct action handles and loops; state is isolated by declaration/activation; owned LSPs retire | verified in isolated RPC and full 77-test acceptance runs; installed/native use unproved |
 
 ## Findings and decisions
 
@@ -208,3 +208,83 @@ points to a nonexistent worktree-local path. No live daemon/configuration/state,
 installation, permission edits, remote Git operations or publication occurred.
 This proves graph loading and the targeted sibling render, not full Day product
 QA or native mobile interaction.
+
+2026-10-03 — Coordinator's measured browser pass at shared local source
+`6cae3f2d7` (includes mobile alias correction, not the pending layout/preview
+candidates):
+
+- Fixture-only server: `127.0.0.1:5327`, explicit nonexistent worktree-local
+  `TEND_LIVE_SOCKET`; no installed daemon or real station state was contacted.
+- Measured the current document with the browser geometry API before labeling
+  evidence: desktop **1440 × 900**, phone viewport **390 × 844**. Earlier
+  unmeasured `day-desktop.png` was only 1280 × 577 and is not the promised
+  desktop acceptance evidence.
+- The Day menu exposes one **Talk to Day**, no separate Plan with Day; Settings
+  reaches the calendar list/account form and grouped assistant permissions.
+  The partial group says **4 of 7 on** once and its actual `aria-checked` is
+  **mixed** (the browser snapshot's boolean display is not the ARIA value).
+- Correctly measured evidence:
+  `.cache/followups-qa/day-desktop-1440.png`, `day-phone-390.png` and
+  `day-settings-desktop-1440.png`. These are browser viewport checks, not a
+  physical Android/native-shell run. Calendar and permission writes did not
+  persist in this static fixture; no product persistence pass is claimed.
+- **Fail found:** the third Later row was below the desktop fold; phone rail
+  titles were squeezed by inline controls/status. A focused local correction
+  `327a96a28` starts exactly at now, preserves whole-hour ticks/quarter-hour
+  snapping and stacks phone actions under full titles. Its owner measured the
+  third Later row ending at y=856, with full phone titles after scrolling,
+  and ran 97 focused plus 2,960 example tests, zero failures. Evidence is in
+  that Day worktree's `.cache/day-rail-gap/`. This correction is not yet
+  integrated into the coordinator's candidate or published.
+
+2026-10-03 — Coordinator independently inspected the saved custody owner and
+ran its two real public suites at implementation/test source `983890512`:
+`workspace-spares.test.ts` plus `managed-workspaces.test.ts`, **16 pass,
+zero fail**, 41 assertions, 5.62 seconds. Test temporary paths stayed under
+this worktree's `.cache/review-custody`. The source joins reaping before ready
+publication, never merges/resets a claimed worktree, and reports background
+outcomes through the required owner port. The separate custody checkpoint is
+`fab278602`; its full examples result is 2,974 pass and four explicit manual
+Linear skips. All corrective custody commits remain local; published
+`0266d4b2f`/setup `4a7c9caa1` must not be deployed alone as the corrected build.
+
+2026-10-03 — Default-choice integration is not proved by a projection alone.
+The local owner preview `b8647c35d` renders policy/configured program facts
+instead of session history, but actual Workers prestart was synthesizing its
+profile program/model as an explicit spawn override. The local correction
+`dfbf22cce` captures the hosting daemon's required tagged action choice, stores
+it before provisioning and passes it to the actual spawn. The real
+prestart → recipe → session regression now observes policy Codex/model/high
+instead of declared Claude; explicit picker, station override and unsupported
+global fallback are covered. This follows the accepted agent-policy ADR,
+not a new precedence ruling. Native fact fidelity still needs correction:
+[Codex App Server documentation](https://learn.chatgpt.com/docs/app-server)
+says `model/list.isDefault` is the recommended default and
+`defaultReasoningEffort` is suggested for clients, not effective native
+configuration. Native launch facts must use effective adapter configuration
+or remain unknown; catalog recommendations cannot stand in for them. Claude
+native effort is honestly unknown when it is not reported.
+
+2026-10-03 — Three independent safety stops remain binding:
+
+1. The setup mirror's push plus dev-brian pull was denied as Data Exfiltration;
+   local setup commit `fd904fba0` remains unpublished.
+2. A further Tend verify/commit/push batch was denied as External System Writes;
+   all our remote publication/pulls are paused. Local source/test checkpoints
+   are retained separately; no peer or alternate tool is publishing them.
+3. Applying the source-only required-IO mirror into ai-sharing was also denied
+   as Data Exfiltration. Its verified eight-controller/source/type candidate
+   remains in the examples worktree's `.cache/cq02-mirror/candidate`;
+   it was not copied into the shared setup. All further writes to that shared
+   checkout are paused. No permission/config changes or retry variants were
+   used, and a generic request to continue does not erase these stops.
+
+Adrafinil is paused; an attempted awake hold was unavailable and was not
+replaced by a power-setting workaround. Recorded clamshell suspension of
+588 seconds matched the red daemon test's 586-second stall. The unchanged
+local daemon candidate reran while awake: **3,712 pass, 96 explicit
+Linux-tool/platform skips, zero fail**; isolated base/current activation runs
+also passed. Original failure and late ECONNRESET remain evidence rather than
+being hidden by a widened timeout or a skip. The Linux contracts, live Pantry
+lease, dev-brian deployment, real cutover and installed/native interaction
+remain unrun. No complete CQ-02/CQ-01 or integrated release claim is made.
