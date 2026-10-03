@@ -313,15 +313,7 @@ export const TEND_TOOL_DEFINITIONS = [
             prompt: { type: "string" },
             cwd: { type: "string" },
             env: stringMapToolSchema,
-            skills: {
-              type: "array",
-              items: {
-                type: "object",
-                additionalProperties: false,
-                required: ["name", "source"],
-                properties: { name: { type: "string" }, source: { type: "string" } },
-              },
-            },
+            skills: stringMapToolSchema,
             model: {
               type: "object",
               additionalProperties: false,

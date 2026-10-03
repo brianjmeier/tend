@@ -3,18 +3,18 @@ import { expect, test } from "bun:test"
 import { createWorkersStation } from "./station"
 import { admissionOf } from "./lib/delegation-admission"
 import { admissionPolicyOf } from "./lib/profile-workers"
-import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createWorkersProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 
 test("Workers' settings answer with their defaults: no machine means local, and the first repository is the default", () => {
   const settings = workersSettingsOf({ login: "me", repositories: ["me/app"] })
   expect(settings.machine).toBe("local")
   expect(settings.repositories).toEqual(["me/app"])
-  expect(createWorkflowProfile(settings).repositories.default).toBe("app")
+  expect(createWorkersProfile(settings).repositories.default).toBe("app")
 })
 
 test("several managed repositories require a choice even though the profile names its first for display", () => {
-  const profile = createWorkflowProfile(workersSettingsOf({ repositories: ["me/app", "me/other"] }))
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app", "me/other"] }))
   expect(profile.repositories.default).toBe("app")
   const admission = admissionOf(admissionPolicyOf(profile))
   expect(() => admission.assertAllowedRepository({ mode: "isolated" })).toThrow("Choose a repository")
@@ -22,15 +22,15 @@ test("several managed repositories require a choice even though the profile name
 })
 
 test("a local station declares zellij and pi; a named host declares ssh to it", () => {
-  const local = createWorkflowProfile(workersSettingsOf({ login: "me", repositories: ["me/app"] }))
+  const local = createWorkersProfile(workersSettingsOf({ login: "me", repositories: ["me/app"] }))
   expect(local.execution.machine()).toMatchObject({ transport: "local" })
   expect(local.execution.machine().agent?.id).toBe("pi")
-  const box = createWorkflowProfile(workersSettingsOf({ machine: "box", login: "me", repositories: ["me/app"] }))
+  const box = createWorkersProfile(workersSettingsOf({ machine: "box", login: "me", repositories: ["me/app"] }))
   expect(box.execution.machine()).toMatchObject({ transport: "ssh", host: "box" })
 })
 
 test("the providers are switches: a Workers with nothing configured has every one off", () => {
-  const profile = createWorkflowProfile(workersSettingsOf({}))
+  const profile = createWorkersProfile(workersSettingsOf({}))
   expect(profile.providers).toEqual({ gcloudAuth: false, tunnels: false, pantry: false })
 })
 
@@ -38,7 +38,7 @@ test("a Workers with nothing configured stands at import on this machine and ref
   const settings = workersSettingsOf({})
   expect(settings.machine).toBe("local")
   expect(settings.repositories).toEqual([])
-  const profile = createWorkflowProfile(settings)
+  const profile = createWorkersProfile(settings)
   expect(profile.repositories.default).toBeUndefined()
   expect(profile.execution.machine()).toMatchObject({ transport: "local" })
   expect(profile.execution.machine().agent?.id).toBe("pi")

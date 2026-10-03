@@ -34,7 +34,7 @@ import {
   CODEX_THREAD_ID,
   CODEX_USAGE_EXHAUSTED_TAPE,
 } from "./codex-transport.fixtures"
-import { TEND_CLI_GUIDANCE } from "./cli-guidance"
+import { TEND_CLI_PRESENCE } from "./cli-guidance"
 import type { AgentProgram, ChildTransport, ConversationEvent } from "./index"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
@@ -665,15 +665,64 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(() => transport.encode({ kind: "probe", probe: { kind: "history" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 })).toThrow(/probe describe first/)
   })
 
-  test("a conversation's skills are a root Codex reads skills from, set before its thread; a refusal refuses the describe", () => {
+  test("a conversation with skills cannot start its thread or accept the probe until Codex registers them", () => {
     const skills = { root: "/state/sess-1/tend-skills", names: ["day-assistant"] }
     const fresh = transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0, skills }) as { id?: string; method: string; params?: unknown }[]
-    expect(fresh.map(frame => frame.method)).toEqual(["initialize", "initialized", "skills/extraRoots/set", "config/read", "model/list"])
-    expect(fresh[2]).toEqual({ id: "tend-cmd-1#skills", method: "skills/extraRoots/set", params: { extraRoots: ["/state/sess-1/tend-skills/skills"] } })
-    expect(transport.encode({ kind: "describe" }, { commandId: "tend-cmd-3", memo, skills })).toEqual([{ id: "tend-cmd-3#describe", method: "model/list", params: {} }])
-    expect(transport.decode({ id: "tend-cmd-1#skills", result: {} }, CODEX_MEMO0).events).toEqual([])
-    const refused = transport.decode({ id: "tend-cmd-1#skills", error: { code: -32601, message: "Method not found: skills/extraRoots/set" } }, { ...CODEX_MEMO0, describeWaiting: "tend-cmd-1" })
-    expect(refused.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: skills/extraRoots/set" }])
+    expect(fresh).toEqual([
+      { id: "tend-cmd-1#initialize", method: "initialize", params: { clientInfo: { name: "tend", title: "Tend", version: "0" }, capabilities: {} } },
+      { method: "initialized" },
+      { id: "tend-cmd-1#skills", method: "skills/extraRoots/set", params: { extraRoots: ["/state/sess-1/tend-skills/skills"] } },
+    ])
+    const initialized = transport.decode({ id: "tend-cmd-1#initialize", result: {} }, CODEX_MEMO0)
+    const registered = transport.decode({ id: "tend-cmd-1#skills", result: {} }, initialized.memo)
+    expect(registered.events).toEqual([])
+    expect(registered.reply).toEqual([
+      { id: "tend-cmd-1#config", method: "config/read", params: { cwd: "." } },
+      { id: "tend-cmd-1#describe", method: "model/list", params: {} },
+    ])
+    expect(codexTransport().decode({ id: "tend-cmd-1#skills", result: {} }, initialized.memo).reply).toEqual([
+      { id: "tend-cmd-1#thread", method: "thread/start", params: {} },
+      { id: "tend-cmd-1#describe", method: "model/list", params: {} },
+    ])
+    const configured = transport.decode({ id: "tend-cmd-1#config", result: { config: { developer_instructions: "Always answer in French." } } }, registered.memo)
+    expect(configured.reply).toEqual([
+      { id: "tend-cmd-1#thread", method: "thread/start", params: { developerInstructions: "Always answer in French.\n\n# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } },
+    ])
+    const models = transport.decode({ id: "tend-cmd-1#describe", result: { data: [] } }, configured.memo)
+    expect(of(models.events, "accepted")).toEqual([])
+    const threaded = transport.decode({ id: "tend-cmd-1#thread", result: { thread: { id: CODEX_THREAD_ID } } }, models.memo)
+    expect(of(threaded.events, "accepted")).toEqual([{ kind: "accepted", commandId: "tend-cmd-1" }])
+    expect(of(threaded.events, "described")[0]).toMatchObject({ commandId: "tend-cmd-1", program: { label: "Codex" } })
+    expect(transport.encode({ kind: "describe" }, { commandId: "tend-cmd-3", memo: threaded.memo, skills })).toEqual([{ id: "tend-cmd-3#describe", method: "model/list", params: {} }])
+  })
+
+  test("a skills refusal rejects the whole describe without starting a thread", () => {
+    const initialized = transport.decode({ id: "tend-cmd-1#initialize", result: {} }, CODEX_MEMO0)
+    const absent = transport.decode({ id: "tend-cmd-1#skills", error: { code: -32601, message: "Method not found: skills/extraRoots/set" } }, initialized.memo)
+    expect(absent.reply ?? []).toEqual([])
+    expect(absent.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: skills/extraRoots/set" }])
+    const declined = transport.decode({ id: "tend-cmd-1#skills", error: { code: -32600, message: "Cannot register skills" } }, initialized.memo)
+    expect(declined.reply ?? []).toEqual([])
+    expect(of(declined.events, "accepted")).toEqual([])
+    expect(of(declined.events, "refused")).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Cannot register skills" }])
+  })
+
+  test("a delayed skills acknowledgement resumes the thread named on the record", () => {
+    const skills = { root: "/state/sess-1/tend-skills", names: ["day-assistant"] }
+    const fresh = transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0, resume: { threadId: CODEX_THREAD_ID }, skills }) as { id?: string; method: string }[]
+    const skillsId = `tend-cmd-1#skills#resume=${encodeURIComponent(CODEX_THREAD_ID)}`
+    expect(fresh.map(frame => frame.method)).toEqual(["initialize", "initialized", "skills/extraRoots/set"])
+    expect(fresh[2]!.id).toBe(skillsId)
+    const registered = transport.decode({ id: skillsId, result: {} }, CODEX_MEMO0)
+    const configId = `tend-cmd-1#config#resume=${encodeURIComponent(CODEX_THREAD_ID)}`
+    expect(registered.reply).toEqual([
+      { id: configId, method: "config/read", params: { cwd: "." } },
+      { id: "tend-cmd-1#describe", method: "model/list", params: {} },
+    ])
+    const configured = transport.decode({ id: configId, result: { config: { developer_instructions: "Keep it short." } } }, registered.memo)
+    expect(configured.reply).toEqual([
+      { id: `tend-cmd-1#thread#resume=${encodeURIComponent(CODEX_THREAD_ID)}`, method: "thread/resume", params: { threadId: CODEX_THREAD_ID, developerInstructions: "Keep it short.\n\n# Tend\n\nReach Tend through `tend`.", model: "gpt-5.3-codex" } },
+    ])
   })
 
   test("explicit launch options ride the thread start and every turn exactly; provider-reported facts never do", () => {
@@ -894,10 +943,8 @@ describe("codex() is a whole program with its transport", () => {
     expect(program.transport.transcript!.file("/s", { threadId: CODEX_THREAD_ID, rollout: "sessions/a.jsonl" })).toBe("/s/codex/sessions/a.jsonl")
     expect(program.files).toBeUndefined()
     const start = threadRequestOf(program.transport as ChildTransport)
-    expect(start.params.developerInstructions).toBe(TEND_CLI_GUIDANCE)
-    expect(start.params.developerInstructions).not.toContain("Visual pairing")
-    expect(threadRequestOf(codex({ guidance: false }).transport as ChildTransport).params.developerInstructions).not.toContain("Visual pairing")
-    expect(threadRequestOf(codex({ guidance: { source: "# Mine" } }).transport as ChildTransport).params.developerInstructions).toEndWith("# Mine")
+    expect(start.params.developerInstructions).toBe(TEND_CLI_PRESENCE)
+    expect(threadRequestOf(codex({ guidance: false }).transport as ChildTransport).params.developerInstructions).toBe(TEND_CLI_PRESENCE)
   })
 
   test("the launch: app-server with the extra args passed exactly, the same argv and no forced environment at every revive", () => {
@@ -998,7 +1045,7 @@ describe("fake-codex at truth", () => {
       await until(seen => seen.some(event => event.kind === "settled"))
       said = JSON.stringify(seen.filter(event => event.kind === "item"))
     })
-    expect(said).toContain(JSON.stringify(`Your developer instructions: ${mine}\n\n${TEND_CLI_GUIDANCE}`).slice(1, -1))
+    expect(said).toContain(JSON.stringify(`Your developer instructions: ${mine}\n\n${TEND_CLI_PRESENCE}`).slice(1, -1))
   })
 
   test("the probe, a turn, a command approved, a file change declined, a question chosen, permissions granted for the turn, an MCP form answered, a steer, an interrupt, a compaction — and the rollout the transport reads at rest", async () => {

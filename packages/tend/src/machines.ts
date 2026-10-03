@@ -3,6 +3,7 @@
  * and where a station runs — written explicitly in every station.
  */
 
+import { validSkills, type LaunchSkills, type Skills } from "./skills"
 import type { Launch, UsageLimit } from "./handle"
 import {
   isProgramIcon,
@@ -156,15 +157,10 @@ export type AgentLaunchInput = {
    *  that takes them only on its command line. Absent, the program's own
    *  options stand. */
   readonly wear?: AgentWear
-  /** The skills this conversation carries, absent when it carries none:
-   *  `root` is a folder holding each as `skills/<name>/SKILL.md` — the
-   *  Agent Skills layout, and a plugin root as it stands. */
+  /** The skills this launch carries — the program's own and the
+   *  conversation's — absent when it carries none. The program's adapter
+   *  alone says how the program reads them. */
   readonly skills?: LaunchSkills
-}
-
-export type LaunchSkills = {
-  readonly root: string
-  readonly names: readonly string[]
 }
 
 export type AgentWear = {
@@ -195,6 +191,9 @@ export interface AgentProgram {
   readonly icon?: string
   /** Source data copied to private immutable files for this session's launch. */
   readonly files?: Readonly<Record<string, string>>
+  /** The skills every conversation on this program carries, pinned to a
+   *  conversation when it starts on the program. */
+  readonly skills?: Skills
   /** How to get the program when it is not installed — one line, finishing
    *  the sentence a missing program's row and a refused spawn say. */
   readonly install?: string
@@ -753,6 +752,7 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   if (agent.efforts !== undefined && (!Array.isArray(agent.efforts) || agent.efforts.length === 0 || !agent.efforts.every(oneLine))) {
     speakably(`${where} needs efforts as a non-empty list of one-line words.`)
   }
+  if (agent.skills !== undefined) validSkills(agent.skills)
   if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
     speakably(`${where} needs a model catalog read function.`)
   }

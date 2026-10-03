@@ -49,7 +49,7 @@ const TRY_AGAIN_LEDGER: Readonly<Record<string, number>> = {
   "examples/stations/brian/stations/backlog/store.ts": 2,
   "examples/stations/brian/stations/prs/lanes.ts": 2,
   "examples/stations/brian/stations/prs/store.ts": 1,
-  "examples/stations/brian/stations/workers/gcloud-auth.ts": 1,
+  "examples/stations/brian/lib/gcloud-auth.ts": 1,
   "packages/renderer/src/platform/terminal-attachment.ts": 1,
   "packages/renderer/src/sessions/SessionSurface.tsx": 1,
   "packages/renderer/src/shell/PhoneSettings.tsx": 1,

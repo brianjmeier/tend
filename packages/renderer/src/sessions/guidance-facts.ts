@@ -21,10 +21,9 @@ export type GuidanceFact = {
   readonly line: string
 }
 
-/* The conversation owner materializes program files under a private
-   `<session>.launch-files` directory (apps/daemon launch-files). A skill whose
-   recorded source is inside one was supplied by Tend for this process. */
-const LAUNCH_FILES = /[\\/]sess-[A-Za-z0-9-]+\.launch-files(?:[\\/]|$)/
+/* The current native skill layout and earlier flat launch files both belong
+   to the conversation's private source custody. */
+const SUPPLIED_SKILL = /[\\/]sess-[A-Za-z0-9-]+(?:\.launch-files(?:[\\/]|$)|[\\/]tend-skills[\\/]skills[\\/])/
 
 const PROOF = "registration only, not proof a model read or followed it"
 
@@ -50,7 +49,7 @@ export const guidanceFactOf = (answer: unknown): GuidanceFact | null => {
     if (typeof entry !== "object" || entry === null) continue
     const { name, source, location, sourceInfo } = entry as Record<string, unknown>
     if (source !== "skill" || typeof name !== "string" || name.length === 0) continue
-    const launched = [...stringsOf(location), ...stringsOf(sourceInfo)].some((text) => LAUNCH_FILES.test(text))
+    const launched = [...stringsOf(location), ...stringsOf(sourceInfo)].some((text) => SUPPLIED_SKILL.test(text))
     ;(launched ? supplied : discovered).push(skillNameOf(name))
   }
   return { supplied, discovered, line: lineOf(supplied, discovered) }

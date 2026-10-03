@@ -34,6 +34,23 @@ the same reading. The first thing AG-02 owes is a recording of the
 installed binary through this adapter, and the list at the end of this page
 names what only that can settle.
 
+
+## Instruction interface
+
+Standing instructions use the shared [skills interface](../adr/2026-10-02-program-instruction-port.md):
+`AgentProgram.skills` for program/station skills, and `conversation.skills`
+for this conversation's own. They reach the program together, through its
+adapter. `guidance: { source }` selects a replacement pairing **skill** with
+name and description frontmatter; it does not append a station brief to the
+system prompt. Omitted or `false` adds no pairing skill for this program.
+Only the short Tend presence paragraph remains always in context.
+
+Codex receives the prepared root through `skills/extraRoots/set` before its
+thread opens. Its own developer instructions are preserved; only the short
+Tend presence is appended there. Extra-root discovery was verified with
+`skills/list` on 0.157.1, without a model turn.
+
+
 ## Setup
 
 1. **Install Codex** — `codex` on the `PATH` of the machine that runs the
@@ -55,7 +72,7 @@ names what only that can settle.
 | `approvalPolicy` | The provider's own approval policy (`"on-request"`, `"untrusted"`, `"never"`, …), relayed exactly. Omitted, no policy is stated and the program's own `config.toml` decides; a policy the program reports is shown on the card and never rewritten. |
 | `sandbox` | The provider's own sandbox mode (`"read-only"`, `"workspace-write"`, `"danger-full-access"`), relayed exactly. Omitted, no sandbox is stated and the program's own configuration decides. |
 | `effort` | `minimal` … `xhigh`, worn from the first turn (`turn/start.effort`). |
-| `guidance` | `{ source }` replaces the neutral capability reference's pairing preferences. Omitted or `false` ships only the capability reference: how to reach Tend's tools. |
+| `guidance` | `{ source }` selects a pairing SKILL.md, with matching name and description frontmatter. Omitted or `false` adds no pairing skill; Tend’s CLI and board skills remain. |
 
 Tend grants and limits nothing about the provider's permissions. What the
 program's own configuration allows — its approval policy, its sandbox, its
@@ -76,14 +93,17 @@ MCP servers) and copies no credential out of it. Everything Tend adds rides
 on that one process or that one thread:
 
 - The thread's `developerInstructions` at `thread/start`: your own
-  configured `developer_instructions` first, then Tend's guidance (how to
-  reach its tools through `tend`), for this thread only. Codex takes a
+  configured `developer_instructions` first, then Tend's short presence
+  paragraph naming the `tend-cli` skill, for this thread only. Codex takes a
   thread's `developerInstructions` *in place of* the configured value, never
   beside it, so Tend first asks the server what the thread would wear
   (`config/read` of the server's own working directory: your user, project
   and `-c` layers) and hands both, yours first. If that read fails, no
   thread is started: the spawn refuses with Codex's reason rather than drop
   your instructions.
+- `skills/extraRoots/set` registers this run's verified program and
+  conversation skills. Its acknowledgement is required before the thread
+  starts; a refusal refuses startup rather than omitting instructions.
 - `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
   environment: the credentialed `tend` launcher, for this process only.
 - A model, approval policy or sandbox only when your declaration names one,
@@ -129,7 +149,7 @@ first message.
   `config/read` (`cwd: "."`, which the server resolves against its own
   directory, the one a thread started without a cwd runs in) and
   `model/list`. The configuration's answer sends `thread/start` — your
-  configured `developer_instructions` followed by the guidance as the
+  configured `developer_instructions` followed by the short presence as the
   thread's `developerInstructions`, plus only the model, approval policy
   and sandbox the declaration names — or `thread/resume` on the thread the
   record's `resume` names, with the same instructions. The describe is
@@ -248,11 +268,9 @@ first message.
 
 Tend registers no MCP server and no dynamic tool. The daemon puts a
 credentialed `tend` launcher on every conversation's `PATH`, with
-`TEND_SOCKET` and `TEND_SESSION_TOKEN` in its environment, and the guidance
-the thread is started with as its developer instructions — the same
-capability reference Claude Code is appended
-(`packages/tend/src/cli-guidance.ts`) — tells the program how to use
-it:
+`TEND_SOCKET` and `TEND_SESSION_TOKEN` in its environment. The same
+`tend-cli` skill every CLI adapter carries
+(`packages/tend/src/cli-guidance.ts`) tells the program how to use it:
 
 ```
 tend tools                                   the catalogue, or one entry's schema

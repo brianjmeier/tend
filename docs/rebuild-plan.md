@@ -1330,13 +1330,18 @@ a safe default in Tend's shipped source, not a hidden runtime restriction:
 after copying, the source is the user's, and an author may deliberately run raw
 unmanaged work when they choose to own its lifetime outside the activation.
 
-Program guidance follows the same copy-owned deal. `pi()` selects shipped pairing
-preferences, authored skill source, or no pairing preferences, separately from
-the neutral capability reference. Optional generic `AgentProgram.files` source
-data becomes private immutable launch files; the recorded digest manifest and
-argv survive restart/revive. Station code owns any response to later source edits.
-No guidance grants tools or adds a workflow policy. See the
-[program guidance decision](adr/2026-09-05-program-guidance-sources.md).
+Program instructions follow the same copy-owned deal, through one skill
+interface. `AgentProgram.skills` declares a name-to-`SKILL.md` source map;
+`withSkills` adds station skills to any program; `conversation.skills` at spawn
+adds the conversation's own. The daemon prepares and pins both behind one
+`LaunchSkills` interface. Each program adapter alone owns how its program reads
+those skills. A revive keeps pinned sources; a switch takes the target program's
+skills and carries the conversation's own; a collision refuses. Workers and Day
+use this same route, never program-specific wrappers or a flattened system
+prompt. Only the short presence note for CLI programs stays always in context.
+Optional `AgentProgram.files` remains for non-skill launch sources, such as
+extensions. No instruction grants tools or adds workflow policy. See the
+[instruction-port decision](adr/2026-10-02-program-instruction-port.md).
 
 ## 10. Machines and terminals
 
@@ -1432,7 +1437,8 @@ vocabulary spoken over the child's stdio.
 interface AgentProgram {
   readonly id: string                        // a program universe — compared, never interpreted
   readonly label?: string                    // the name a person reads, printed as given
-  readonly files?: Readonly<Record<string, string>>   // copied to private immutable launch files
+  readonly files?: Readonly<Record<string, string>>   // non-skill sources copied to private immutable launch files
+  readonly skills?: Skills                    // name -> SKILL.md source; one route for every program
   readonly install?: string                  // how to get it: ends a missing row's and a refused spawn's sentence
   readonly status?: {                        // a cheap, non-interactive, side-effect-free login-status command; no model call
     args: readonly string[]
@@ -1443,7 +1449,9 @@ interface AgentProgram {
   transcriptRoots?(input: TranscriptRootsInput): readonly string[]   // extra resting-read roots, captured once
   readonly transport: ConversationTransport  // today: ChildTransport, kind "child", framing "ndjson"
 }
-type AgentLaunchInput = { stateDir: string; files?: Readonly<Record<string, string>>; resume?: unknown; environment?: Readonly<Record<string, string>> }
+type Skills = Readonly<Record<string, string>>
+type LaunchSkills = { root: string; names: readonly string[] }
+type AgentLaunchInput = { stateDir: string; files?: Readonly<Record<string, string>>; skills?: LaunchSkills; resume?: unknown; environment?: Readonly<Record<string, string>> }
 type TranscriptRootsInput = { stateDir: string; cwd?: string; environment: Readonly<Record<string, string>> }  // cwd is the canonical child directory, not the authored string
 
 interface ChildTransport {

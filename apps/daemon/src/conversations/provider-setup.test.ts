@@ -194,7 +194,8 @@ test("every shipped program's guidance reaches it through its own launch alone: 
   const filesOf = (program: AgentProgram) =>
     Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `${prepared}/${name}`]))
   for (const program of [pi(), claudeCode(), codex(), opencode()]) {
-    const launch = program.command({ stateDir, files: filesOf(program), environment })
+    const skills = { root: join(stateDir, "tend-skills"), names: Object.keys(program.skills ?? {}) }
+    const launch = program.command({ stateDir, files: filesOf(program), environment, skills })
     /* Every absolute path the launch names is Tend's own: its prepared
        files or the conversation's state directory — never the home. */
     const paths = launch.args.filter((arg) => arg.startsWith("/"))

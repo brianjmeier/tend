@@ -244,12 +244,11 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 - `lib/recovery-actions.ts` — diagnostics and recovery, each the delegation's
   own (`inspect`, `models`, `logs`, `cancel`, `wait`, `retry`,
   `clearSettled`, `clones`, `stopTree`).
-- `worker-program.ts` — the profile's machine with every program a Worker
-  may run on taught its skills (`*-guidance.ts`): pi through `--skill` files
-  (`launch-files.ts`) and, when `gcloudAuth` is on, the gcloud extension;
-  Claude Code, Codex and OpenCode through their own `guidance` option, which
-  each hands the program at launch (appended system prompt, developer
-  instructions, the `OPENCODE_CONFIG_CONTENT` layer).
+- `worker-program.ts` — every offered program carrying the same Workers
+  skills (`*-guidance.ts`) through `withSkills`. Each program's adapter owns
+  its native instruction route; Workers neither lists programs nor knows
+  their flags. `lib/workflow-profile.ts` composes the programs, including
+  pi's extensions, and the generic dev-shell wrapper preserves them.
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
   pairing facts (`workerRoot`, `withDeskFacts`).
 
@@ -433,8 +432,8 @@ bounds, the store, the tick over a fake Tend, the four actions' decisions).
 ## Google Cloud, on the person's say-so
 
 When the `gcloudAuth` switch is on, a Worker's pi program carries one
-extension of its own (`stations/workers/gcloud-auth.ts`, ridden in by
-`withGcloudAuth` beside the skills):
+extension of its own (`lib/gcloud-auth.ts`, configured through pi's
+`extensions` option in `lib/workflow-profile.ts`):
 `ask_gcloud_auth { mode, scope }` and `ask_gcloud_revoke { mode }`, `mode`
 being `login` (the gcloud CLI's account) or `application-default` (ADC for
 client libraries). The tool's prompt guidelines make the scope a promise the

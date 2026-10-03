@@ -180,7 +180,7 @@ describe("the Station builder station", () => {
 
   test("the shipped Builder serves its selected guidance through Pi", () => {
     expect(stationBuilder.machine.agent?.id).toBe("pi")
-    expect(stationBuilder.machine.agent?.files?.["tend-pairing.md"]).toBe(guidance)
+    expect(stationBuilder.machine.agent?.skills?.["station-builder"]).toBe(guidance)
   })
 
   test("start spawns one takeable builder conversation in the drafts root, for the user alone", async () => {

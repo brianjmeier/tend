@@ -354,6 +354,16 @@ describe("the transport driver against the fake agent", () => {
     return { executable: FAKE_CODEX, args: ["app-server", ...args], cwd: home, env: { ...process.env as Record<string, string>, CODEX_HOME: home } }
   }
 
+  test("a Codex build without skills registration refuses the probe before trusting the conversation", async () => {
+    const owner = runtime.scope("services")
+    await expect(spawnTransport(codexSpawn("--without-skills"), {
+      scope: owner,
+      transport: codexTransport({ guidance: "Reach Tend through `tend`." }),
+      skills: { root: "/state/sess-1/tend-skills", names: ["day-assistant"] },
+    })).rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: skills\/extraRoots\/set\)\.$/)
+    expect(owner.activeChildren).toBe(0)
+  })
+
   test("a Codex revive whose thread is gone is refused as a revive with its thread kept, with guidance or without", async () => {
     for (const transport of [codexTransport({}), codexTransport({ guidance: "be nice" })]) {
       const owner = runtime.scope("services")

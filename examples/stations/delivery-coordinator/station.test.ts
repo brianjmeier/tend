@@ -92,8 +92,8 @@ test("submission scope and submission ID prevent evidence replacement",async()=>
 
 test("authored guidance uses the existing public source selection and prepared launch paths",()=>{
   const program=pi({guidance:{source:guidance}})
-  expect(program.files?.["tend-pairing.md"]).toBe(guidance)
-  const command=program.command({stateDir:"/private/tmp/owned-session",files:{"tend-board.md":"/private/tmp/owned-board.md","tend-pairing.md":"/private/tmp/owned-guidance.md"}})
-  expect(command.args).toContain("/private/tmp/owned-guidance.md")
-  expect(command.args).toContain("/private/tmp/owned-board.md")
+  expect(program.skills?.["delivery-coordination"]).toBe(guidance)
+  const command=program.command({stateDir:"/owned-session",skills:{root:"/owned-session/tend-skills",names:Object.keys(program.skills!)}})
+  expect(command.args).toContain("/owned-session/tend-skills/skills/delivery-coordination")
+  expect(command.args).toContain("/owned-session/tend-skills/skills/tend-board")
 })

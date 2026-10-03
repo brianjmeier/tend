@@ -1,79 +1,49 @@
-import { local, ssh, type AgentProgram } from "tend";
-import { claudeCode, codex, opencode, pi, TEND_CLI_PAIRING } from "tend/agents";
+import { local, ssh, skillNameOf, type AgentProgram, type Skills } from "tend";
+import { agentProgramsFor, TEND_PAIRING_SKILL, withSkills } from "tend/agents";
 
-import { boardGuidance, withBoardGuidance } from "./board-guidance";
-import { withGcloudAuth } from "./gcloud-guidance";
+import { boardGuidance } from "./board-guidance";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { delegationGuidance, withDelegationGuidance } from "./delegation-guidance";
-import { monitorGuidance, withMonitorGuidance } from "./monitor-guidance";
-import { pantryGuidance, withPantryGuidance } from "./pantry-guidance";
+import { delegationGuidance } from "./delegation-guidance";
+import { monitorGuidance } from "./monitor-guidance";
+import { pantryGuidance } from "./pantry-guidance";
 import { withPathFront } from "./supabase-shim";
-import { tendGuidance, withTendGuidance } from "./tend-guidance";
-import { withWorkflowGuidance, workflowGuidance } from "./workflow-guidance";
+import { tendGuidance } from "./tend-guidance";
+import { workflowGuidance } from "./workflow-guidance";
 
-/** Workers' own skills, in the order pi is taught them; the databases skill
- *  joins them when the station's Pantry switch is on. */
-const WORKER_SKILLS = [boardGuidance, monitorGuidance, delegationGuidance, workflowGuidance, tendGuidance] as const;
+/** Skills by the names their own frontmatter gives them. */
+const skillsNamed = (sources: readonly string[]): Skills =>
+	Object.fromEntries(sources.map((source) => {
+		const name = skillNameOf(source);
+		if (name === undefined) throw new Error("A Workers skill needs a name in its frontmatter.");
+		return [name, source];
+	}));
 
-const workerSkills = (pantry: boolean): readonly string[] => (pantry ? [...WORKER_SKILLS, pantryGuidance] : WORKER_SKILLS);
-
-const FRONTMATTER = /^---\nname: (.+)\ndescription: (.+)\n---\n/;
-
-/** One pi skill as a section of a program's guidance: its name and its
- *  "use when" head it, so "the worker-monitors skill" still names what the
- *  program was handed; its own headings sit under it. */
-export const skillSection = (skill: string): string => {
-	const head = FRONTMATTER.exec(skill);
-	if (head === null) throw new Error("A Workers skill needs name and description frontmatter.");
-	const body = skill.slice(head[0].length).trim().replace(/^(#+) /gm, "##$1 ");
-	return `## The ${head[1]} skill\n\n${head[2]}\n\n${body}`;
-};
-
-/** What a program other than pi is taught, as one Markdown source: the
- *  pairing preferences every Tend conversation keeps, then Workers' skills.
- *  Each program takes it through its own launch (C3): Claude Code as its
- *  appended system prompt file, Codex as the thread's developer
- *  instructions, OpenCode as its launch's OPENCODE_CONFIG_CONTENT layer —
- *  never a file in the person's provider setup. */
-export const workerGuidanceSource = (pantry = false): string =>
-	[TEND_CLI_PAIRING, "# Workers", ...workerSkills(pantry).map(skillSection)].join("\n\n");
-
-/** pi's route: each skill a `--skill` launch file, the databases skill
- *  when the Pantry switch is on, and the gcloud extension when the
- *  sign-in switch is on. */
-const teachPi = (agent: AgentProgram, gcloudAuth: boolean, pantry: boolean): AgentProgram => {
-	const base = withTendGuidance(withWorkflowGuidance(withDelegationGuidance(withMonitorGuidance(withBoardGuidance(agent)))));
-	const taught = pantry ? withPantryGuidance(base) : base;
-	return gcloudAuth ? withGcloudAuth(taught) : taught;
-};
-
-/** The shipped programs other than pi, each taught Workers' guidance. */
-const taughtPeers = (pantry: boolean): AgentProgram[] => {
-	const guidance = { source: workerGuidanceSource(pantry) };
-	return [claudeCode({ guidance }), codex({ guidance }), opencode({ guidance })];
-};
+/** The skills every Worker carries, on whichever program it runs: the
+ *  pairing preferences, and Workers' own — the databases skill when the
+ *  station's Pantry switch is on. */
+export const workerSkillsOf = (pantry: boolean): Skills =>
+	skillsNamed([TEND_PAIRING_SKILL, boardGuidance, monitorGuidance, delegationGuidance, workflowGuidance, tendGuidance, ...(pantry ? [pantryGuidance] : [])]);
 
 /**
- * The profile's machine with every program a Worker may run on taught its
- * skills: the program the station names (pi unless its settings say
- * otherwise) starts new Workers, and the rest are the machine's catalog, so
- * a Worker switched from its Provider menu keeps Workers' guidance on any
- * of them. pi keeps its `--skill` files; a machine with no agent is left as
- * it is.
+ * The profile's machine with every program a Worker may run on carrying
+ * Workers' skills: the program the station names starts new Workers, and
+ * the rest are the machine's catalog, so a Worker switched from its
+ * Provider menu keeps them on any of them — every program the machine
+ * offers, the shipped ones included. A machine with no agent is left as it
+ * is.
  */
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.machine();
 	if (!base.agent) return base;
-	const { gcloudAuth, pantry } = profile.providers;
+	const { pantry } = profile.providers;
+	const skills = workerSkillsOf(pantry);
 	/* With Pantry on, every program finds the supabase shim first on its PATH. */
-	const fronted = (program: AgentProgram): AgentProgram => (pantry ? withPathFront(program) : program);
-	const peers = taughtPeers(pantry).map(profile.execution.wrapProgram);
-	const chosen = peers.find((peer) => peer.id === base.agent?.id) ?? teachPi(base.agent, gcloudAuth, pantry);
-	const agent = fronted(chosen);
-	const agents = [
-		...(chosen.id === "pi" ? [] : [teachPi(profile.execution.wrapProgram(pi()), gcloudAuth, pantry)]),
-		...peers.filter((peer) => peer.id !== chosen.id),
-	].map(fronted);
+	const taught = (program: AgentProgram): AgentProgram => {
+		const skilled = withSkills(program, skills);
+		return pantry ? withPathFront(skilled) : skilled;
+	};
+	const agent = taught(base.agent);
+	const agents = agentProgramsFor(base).filter((program) => program.id !== agent.id).map(taught);
 	if (base.transport === "local") return local({ terminal: base.terminal, agent, agents });
 	return ssh({ host: base.host, terminal: base.terminal, agent, agents });
 };

@@ -26,6 +26,23 @@ transport (`packages/tend/src/opencode-transport.ts`), pure code against the
 published `ChildTransport` interface, shipped under the same copy-and-own
 deal as the terminal adapters.
 
+
+## Instruction interface
+
+Standing instructions use the shared [skills interface](../adr/2026-10-02-program-instruction-port.md):
+`AgentProgram.skills` for program/station skills, and `conversation.skills`
+for this conversation's own. They reach the program together, through its
+adapter. `guidance: { source }` selects a replacement pairing **skill** with
+name and description frontmatter; it does not append a station brief to the
+system prompt. Omitted or `false` adds no pairing skill for this program.
+Only the short Tend presence paragraph remains always in context.
+
+OpenCode receives the prepared root in the captured configuration's
+`skills.paths`, preserving its existing paths and URLs. Invalid inherited
+skill configuration is refused rather than filtered. Discovery was verified
+with `debug skill` on 1.18.33.
+
+
 ## Setup
 
 1. **Install OpenCode** — `opencode` 1.18 or newer on the `PATH` of the
@@ -47,7 +64,7 @@ deal as the terminal adapters.
 | `args` | Extra argv carried after `acp` byte-for-byte — `["--pure"]` to run without external plugins. A flag that approves every permission is the user's own decision in their own context file; Tend relays it unchanged and takes no view. What the program accepts stays the program's. |
 | `model` | The model to launch on, as `provider/model` (`"anthropic/claude-sonnet-4-5"`). The lane's worn `model` setting re-applies over it at every revive. |
 | `agent` | The program's agent to run (`"build"`, `"plan"`, one of your own), written as OpenCode's `default_agent`. Your own `agent` definitions are left as they are. The lane's worn `permissionMode` setting (the program's *mode*) re-applies over it. |
-| `guidance` | Omitted or `false` ships the neutral capability reference alone; `{ source }` appends the supplied pairing preferences to it. The CLI and board guidance always ship (below). |
+| `guidance` | `{ source }` selects a pairing SKILL.md, with matching name and description frontmatter. Omitted or `false` adds no pairing skill; Tend’s CLI and board skills remain. |
 
 ## What Tend changes in your setup: nothing
 
@@ -56,9 +73,9 @@ database, and copies no credential out of them. Everything Tend adds rides
 on the launch of that one process:
 
 - `OPENCODE_CONFIG_CONTENT` in the child's environment: the launch
-  environment's own layer, if it held one, kept whole, with Tend's guidance
-  file (a file in the conversation's own state directory) appended to its
-  `instructions`, plus a `model` or `default_agent` only when your
+  environment's own layer, if it held one, kept whole, with Tend's short
+  presence file appended to `instructions` and this run's skill root added
+  to `skills.paths`, plus a `model` or `default_agent` only when your
   declaration names one. This is an environment variable for this process only, not a
   file you own; OpenCode merges it over your `opencode.json` for that run
   (below).
@@ -87,7 +104,7 @@ session with the same sentence.
   the launch's captured environment — the environment the child runs with,
   taken once before the launch is built. A config already in that captured
   environment is kept whole — its permission rules, plugins and provider
-  settings included — with Tend's guidance file appended to its
+  settings included — with Tend's short presence file appended to its
   `instructions` in order; only a `model` or an `agent` named in the
   declaration replaces one (the agent as `default_agent`, the name OpenCode
   starts on; its `agent` map of definitions is never touched). A captured environment holding no
@@ -203,10 +220,9 @@ session with the same sentence.
 
 Tend registers no MCP server. The daemon puts a credentialed `tend`
 launcher on every conversation's `PATH`, with `TEND_SOCKET` and
-`TEND_SESSION_TOKEN` in its environment, and the guidance file the launch
-hands the program as an instructions file
-(`packages/tend/src/cli-guidance.ts` — the same file Claude Code
-gets; it names no program) tells it how to use it:
+`TEND_SESSION_TOKEN` in its environment. The same `tend-cli` skill every
+CLI adapter carries (`packages/tend/src/cli-guidance.ts`) tells it how to
+use the command:
 
 ```
 tend tools                                   the catalogue, or one entry's schema

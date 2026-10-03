@@ -4,8 +4,9 @@ import { createSessionHost } from "../sessions/session-host"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { chmod, realpath, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import { realpathSync } from "node:fs"
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { Readable } from "node:stream"
@@ -865,7 +866,7 @@ describe("the conversation host", () => {
     /* Only the author's explicit session override is durable; the program's
        derived environment — here a prepared-file path — never lands on the
        record. */
-    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", env: { SELECTED: "spawn" } })
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "spawn" } })
     expect(JSON.stringify(recordOf(writer, id))).not.toContain("PROGRAM_SOURCE")
     sources["instructions.md"] = "later station edit"
     await host.stop()
@@ -879,7 +880,7 @@ describe("the conversation host", () => {
     await restarted.host.revive(id, { program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
       ({ ...fakeProgram.command({ stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
-    expect(recordOf(restarted.writer, id)?.launch).toEqual({ kind: "configured-agent", env: { SELECTED: "spawn" } })
+    expect(recordOf(restarted.writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "spawn" } })
     await restarted.host.rest(id)
     await restarted.host.deleteArchived(id, runOf(restarted.writer, id))
     expect(await Bun.file(supplied!).exists()).toBe(false)
@@ -989,7 +990,7 @@ describe("the conversation host", () => {
     expect(record.run).not.toHaveProperty("sessionFile")
     /* The new shape records only the program id and the author's explicit
        overrides — no derived executable, argv or environment. */
-    expect(record.launch).toEqual({ kind: "configured-agent" })
+    expect(record.launch).toEqual({ kind: "configured-agent", skills: {} })
     /* The credential is in the record and never in the launch. */
     expect(JSON.stringify(record.launch)).not.toContain(record.token)
 
@@ -1086,9 +1087,96 @@ describe("the conversation host", () => {
     expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
   })
 
-  test("a conversation's skills are written into its state, recorded by name, and handed to its program at spawn, at revive and after a program switch", async () => {
+  test("a newly empty run stays empty at revive even when its program gains defaults", async () => {
     const { host, writer } = await world()
-    const source = "---\nname: day-assistant\ndescription: Read first.\n---\nYou are the assistant.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Empty", program: fakeProgram })
+    expect(runOf(writer, id).skills).toEqual({})
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
+    await host.rest(id)
+    const later = "---\nname: later\ndescription: Added later.\n---\nNew defaults.\n"
+    const program: AgentProgram = {
+      ...fakeProgram,
+      skills: { later },
+      command: (input) => {
+        if (input.skills !== undefined) throw new Error("An empty run acquired new defaults.")
+        return fakeProgram.command(input)
+      },
+    }
+    await host.revive(id, { program })
+    expect(runOf(writer, id).skills).toEqual({})
+    await host.rest(id)
+  })
+
+  test("name-only records migrate both pins from their original files, not later declarations", async () => {
+    const { host, writer } = await world()
+    const own = "---\nname: own\ndescription: Program rule.\n---\nOriginal program.\n"
+    const carried = "---\nname: carried\ndescription: Conversation rule.\n---\nOriginal conversation.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Older names", program: { ...fakeProgram, skills: { own } }, skills: { carried } })
+    await host.rest(id)
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+      ...station, sessions: station.sessions.map(session => session.id === id && isConfiguredAgentSession(session)
+        ? { ...session, launch: { ...session.launch, skills: ["carried"] }, run: { ...session.run, skills: ["own"] } }
+        : session),
+    })) }))
+    const changed = "---\nname: own\ndescription: Program rule.\n---\nChanged program.\n"
+    await host.revive(id, { program: { ...fakeProgram, skills: { own: changed } } })
+    expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(own).digest("hex") })
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: { carried: createHash("sha256").update(carried).digest("hex") } })
+    await host.rest(id)
+  })
+
+  test("a first legacy revive refuses a new program default that takes a carried name before writing it", async () => {
+    const { host, writer } = await world()
+    const carried = "---\nname: shared\ndescription: Conversation rule.\n---\nKeep this.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Old carry", program: fakeProgram, skills: { shared: carried } })
+    await host.rest(id)
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+      ...station, sessions: station.sessions.map(session => {
+        if (session.id !== id || !isConfiguredAgentSession(session)) return session
+        const { skills: _pin, ...oldRun } = session.run
+        return { ...session, launch: { ...session.launch, skills: ["shared"] }, run: oldRun }
+      }),
+    })) }))
+    const own = "---\nname: shared\ndescription: Program rule.\n---\nDo not overwrite.\n"
+    await expect(host.revive(id, { program: { ...fakeProgram, skills: { shared: own } } })).rejects.toThrow(/program's own/)
+    expect(recordOf(writer, id)?.alive).toBe(false)
+    expect(runOf(writer, id).skills).toBeUndefined()
+    expect(await Bun.file(join(runOf(writer, id).stateDir!, "tend-skills", "skills", "shared", "SKILL.md")).text()).toBe(carried)
+  })
+
+  test("a target program cannot overwrite a carried skill during a switch", async () => {
+    const { host, writer } = await world()
+    const carried = "---\nname: shared\ndescription: Conversation rule.\n---\nKeep this.\n"
+    const other = "---\nname: shared\ndescription: Program rule.\n---\nA different skill.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Keep", program: fakeProgram, skills: { shared: carried } })
+    const before = runOf(writer, id)
+    await expect(host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b", skills: { shared: other } })).rejects.toThrow(/program's own/)
+    expect(runOf(writer, id)).toEqual(before)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    expect(await Bun.file(join(before.stateDir!, "tend-skills", "skills", "shared", "SKILL.md")).text()).toBe(carried)
+    await host.rest(id)
+  })
+
+  test("a switched run records empty defaults rather than adopting later ones", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Switch empty", program: fakeProgram })
+    const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
+    await host.switchProgram(id, target)
+    expect(runOf(writer, id).skills).toEqual({})
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
+    await host.rest(id)
+    const later = "---\nname: later\ndescription: New default.\n---\nAdded later.\n"
+    await host.revive(id, { program: { ...target, skills: { later }, command: input => {
+      if (input.skills !== undefined) throw new Error("The switched run acquired new defaults.")
+      return target.command(input)
+    } } })
+    expect(runOf(writer, id).skills).toEqual({})
+    await host.rest(id)
+  })
+
+  test("a run carries its program's skills and the conversation's own: pinned at spawn, kept at revive, the target's own after a switch", async () => {
+    const { host, writer } = await world()
+    const skill = (name: string, words: string) => `---\nname: ${name}\ndescription: Read first.\n---\n${words}\n`
     const handed: { program: string; skills: unknown }[] = []
     const watching = (program: AgentProgram): AgentProgram => ({
       ...program,
@@ -1097,34 +1185,220 @@ describe("the conversation host", () => {
         return program.command(input)
       },
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Assistant", program: watching(fakeProgram), skills: [{ name: "day-assistant", source }] })
-    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
-    const first = handed.at(-1)!.skills as { root: string; names: string[] }
-    expect(first.names).toEqual(["day-assistant"])
-    expect(first.root).toBe(join(runOf(writer, id).stateDir!, "tend-skills"))
-    expect(await Bun.file(join(first.root, "skills", "day-assistant", "SKILL.md")).text()).toBe(source)
+    const first = watching({ ...fakeProgram, skills: { "first-own": skill("first-own", "The first program's.") } })
+    const second = watching({ ...fakeAgent({ executable: process.execPath }), id: "fake-b", skills: { "second-own": skill("second-own", "The second program's.") } })
+    const assistant = skill("day-assistant", "You are the assistant.")
+    const digest = (source: string) => createHash("sha256").update(source).digest("hex")
+    const firstSource = skill("first-own", "The first program's.")
+    const secondSource = skill("second-own", "The second program's.")
+    const { id } = await host.spawnInto("workers", { displayName: "Assistant", program: first, skills: { "day-assistant": assistant } })
+    const fileOf = (root: string, name: string) => Bun.file(join(root, "skills", name, "SKILL.md")).text()
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest(assistant) } })
+    expect(runOf(writer, id).skills).toEqual({ "first-own": digest(firstSource) })
+    const spawned = handed.at(-1)!.skills as { root: string; names: string[] }
+    expect(spawned).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["first-own", "day-assistant"] })
+    expect(await fileOf(spawned.root, "day-assistant")).toBe(assistant)
+    expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
     await host.rest(id)
-    await host.revive(id, { program: watching(fakeProgram) })
-    expect(handed.at(-1)).toEqual({ program: fakeProgram.id, skills: first })
-    await host.switchProgram(id, watching({ ...fakeAgent({ executable: process.execPath }), id: "fake-b" }))
-    const switched = handed.at(-1)!
-    expect(switched.program).toBe("fake-b")
-    const moved = switched.skills as { root: string; names: string[] }
-    expect(moved).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["day-assistant"] })
-    expect(await Bun.file(join(moved.root, "skills", "day-assistant", "SKILL.md")).text()).toBe(source)
-    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
+    /* The program's skills were pinned at spawn: a later edit of the
+       program reaches the next conversation, not this one. */
+    await host.revive(id, { program: watching({ ...first, skills: { "first-own": skill("first-own", "Edited since.") } }) })
+    expect(handed.at(-1)).toEqual({ program: fakeProgram.id, skills: spawned })
+    expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
+    await host.switchProgram(id, second)
+    const switched = handed.at(-1)!.skills as { root: string; names: string[] }
+    expect(handed.at(-1)!.program).toBe("fake-b")
+    expect(switched).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["second-own", "day-assistant"] })
+    expect(await fileOf(switched.root, "day-assistant")).toBe(assistant)
+    expect(runOf(writer, id).skills).toEqual({ "second-own": digest(secondSource) })
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest(assistant) } })
     await host.rest(id)
+  })
+
+  test("a run pinned before programs carried skills takes its program's at its first revive", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Older", program: fakeProgram })
+    await host.rest(id)
+    await writer.write((document) => ({ ...document, stations: document.stations.map(station => ({
+      ...station, sessions: station.sessions.map(session => {
+        if (session.id !== id || !isConfiguredAgentSession(session)) return session
+        const { skills: _pin, ...oldRun } = session.run
+        const { skills: _ownPin, ...oldLaunch } = session.launch
+        return { ...session, launch: oldLaunch, run: oldRun }
+      }),
+    })) }))
+    expect(runOf(writer, id).skills).toBeUndefined()
+    let handed: unknown
+    const source = "---\nname: later-own\ndescription: Read first.\n---\nLater.\n"
+    await host.revive(id, { program: { ...fakeProgram, skills: { "later-own": source }, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
+    expect(handed).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["later-own"] })
+    expect(runOf(writer, id).skills).toEqual({ "later-own": createHash("sha256").update(source).digest("hex") })
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
+    await host.rest(id)
+  })
+
+  test("a failed first legacy revive can replace its unpinned default without touching carried pins", async () => {
+    const { host, writer } = await world()
+    const carried = "---\nname: carried\ndescription: Conversation rule.\n---\nPinned conversation.\n"
+    const older = "---\nname: own\ndescription: Program rule.\n---\nFirst attempt.\n"
+    const corrected = "---\nname: own\ndescription: Program rule.\n---\nCorrected default.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Legacy retry", program: fakeProgram, skills: { carried } })
+    await host.rest(id)
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+      ...station, sessions: station.sessions.map(session => {
+        if (session.id !== id || !isConfiguredAgentSession(session)) return session
+        const { skills: _pin, ...oldRun } = session.run
+        return { ...session, run: oldRun }
+      }),
+    })) }))
+    const recordedLaunch = recordOf(writer, id)!.launch
+    await expect(host.revive(id, { program: {
+      ...fakeProgram, skills: { own: older }, command: () => { throw new Error("the old default prevented launch") },
+    } })).rejects.toThrow(/old default prevented launch/)
+    expect(runOf(writer, id).skills).toBeUndefined()
+    expect(recordOf(writer, id)?.launch).toEqual(recordedLaunch)
+    const folder = join(runOf(writer, id).stateDir!, "tend-skills", "skills")
+    expect(await Bun.file(join(folder, "own", "SKILL.md")).text()).toBe(older)
+    expect(await Bun.file(join(folder, "carried", "SKILL.md")).text()).toBe(carried)
+
+    await host.revive(id, { program: { ...fakeProgram, skills: { own: corrected } } })
+    expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(corrected).digest("hex") })
+    expect(recordOf(writer, id)?.launch).toEqual(recordedLaunch)
+    expect(await Bun.file(join(folder, "own", "SKILL.md")).text()).toBe(corrected)
+    expect(await Bun.file(join(folder, "carried", "SKILL.md")).text()).toBe(carried)
+    await host.rest(id)
+  })
+
+  test("a first legacy revive pins empty even when later program declarations gain skills", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Old empty", program: fakeProgram })
+    await host.rest(id)
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+      ...station, sessions: station.sessions.map(session => {
+        if (session.id !== id || !isConfiguredAgentSession(session)) return session
+        const { skills: _program, ...oldRun } = session.run
+        const { skills: _conversation, ...oldLaunch } = session.launch
+        return { ...session, launch: oldLaunch, run: oldRun }
+      }),
+    })) }))
+    await host.revive(id, { program: fakeProgram })
+    expect(runOf(writer, id).skills).toEqual({})
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
+    await host.rest(id)
+    const later = "---\nname: later\ndescription: New default.\n---\nAdded after migration.\n"
+    await host.revive(id, { program: { ...fakeProgram, skills: { later }, command: input => {
+      if (input.skills !== undefined) throw new Error("A migrated empty run acquired new defaults.")
+      return fakeProgram.command(input)
+    } } })
+    expect(runOf(writer, id).skills).toEqual({})
+    await host.rest(id)
+  })
+
+  test("a conversation's skill may not take its program's name", async () => {
+    const { host } = await world()
+    const source = "---\nname: shared\ndescription: Read first.\n---\nMine.\n"
+    await expect(host.spawnInto("workers", { displayName: "Clash", program: { ...fakeProgram, skills: { shared: source } }, skills: { shared: source } }))
+      .rejects.toThrow(/the program's own/)
+  })
+
+  test("the program chooser supplies a custom adapter its pinned and carried skills without rewriting sources", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: own\ndescription: Program instructions.\n---\nOriginal.\n"
+    const carried = "---\nname: notes\ndescription: Conversation instructions.\n---\nKeep notes.\n"
+    const program: AgentProgram = { ...fakeProgram, skills: { own: source }, command: (input) => {
+      if (input.skills === undefined || !input.skills.names.includes("own") || !input.skills.names.includes("notes")) throw new Error("Missing instructions.")
+      return fakeProgram.command(input)
+    } }
+    const { id } = await host.spawnInto("workers", { displayName: "Skill-dependent", program, skills: { notes: carried } })
+    const before = recordOf(writer, id)
+    const choices = await host.programs(id, [program])
+    expect(choices.programs[0]?.available).toBe(true)
+    expect(recordOf(writer, id)).toEqual(before)
+    await host.rest(id)
+  })
+
+  test("changed, missing, linked or exposed pinned sources refuse revive without changing the resting record", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: own\ndescription: Program rule.\n---\nKeep this unchanged.\n"
+    for (const condition of ["changed", "missing", "symlink", "hardlink", "exposed-directory", "linked-directory"] as const) {
+      const { id } = await host.spawnInto("workers", { displayName: condition, program: { ...fakeProgram, skills: { own: source } } })
+      await host.rest(id)
+      const before = recordOf(writer, id)!
+      const file = join(runOf(writer, id).stateDir!, "tend-skills", "skills", "own", "SKILL.md")
+      if (condition === "changed") writeFileSync(file, source.replace("unchanged", "modified"))
+      if (condition === "missing") rmSync(file)
+      if (condition === "symlink" || condition === "hardlink") {
+        const outside = join(fixtureDirectory("tend-skill-external-"), "SKILL.md")
+        writeFileSync(outside, source)
+        rmSync(file)
+        if (condition === "symlink") symlinkSync(outside, file)
+        else linkSync(outside, file)
+      }
+      if (condition === "exposed-directory") await chmod(dirname(file), 0o755)
+      if (condition === "linked-directory") {
+        const external = fixtureDirectory("tend-skill-folder-outer-")
+        writeFileSync(join(external, "SKILL.md"), source)
+        renameSync(dirname(file), `${dirname(file)}-aside`)
+        symlinkSync(external, dirname(file))
+      }
+      await expect(host.revive(id, { program: fakeProgram })).rejects.toThrow(/skill|directory/)
+      expect(recordOf(writer, id)).toEqual(before)
+    }
+  })
+
+  test("a recorded skill directory outside the conversation store is never read on revive", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: own\ndescription: Program rule.\n---\nOriginal.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Bounded", program: { ...fakeProgram, skills: { own: source } } })
+    await host.rest(id)
+    const external = fixtureDirectory("tend-skill-untrusted-")
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+      ...station, sessions: station.sessions.map(session => session.id === id && isConfiguredAgentSession(session)
+        ? { ...session, run: { ...session.run, stateDir: external } }
+        : session),
+    })) }))
+    const before = recordOf(writer, id)
+    await expect(host.revive(id, { program: fakeProgram })).rejects.toThrow(/outside Tend's conversation store/)
+    expect(recordOf(writer, id)).toEqual(before)
+  })
+
+  test("fork and switch refuse an altered carried source without changing the source run", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: carried\ndescription: Conversation rule.\n---\nOriginal.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: { carried: source } })
+    await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "fork here" }), "You said: fork here")
+    const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
+    const before = runOf(writer, id)
+    writeFileSync(join(before.stateDir!, "tend-skills", "skills", "carried", "SKILL.md"), source.replace("Original", "Changed"))
+    await expect(host.fork(id, point.cursor!, { program: fakeProgram })).rejects.toThrow(/skill/)
+    await expect(host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })).rejects.toThrow(/skill/)
+    expect(runOf(writer, id)).toEqual(before)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await host.rest(id)
+  })
+
+  test("program and conversation share one 32-skill limit at spawn", async () => {
+    const { host, writer } = await world()
+    const skills = Object.fromEntries(Array.from({ length: 32 }, (_, index) => {
+      const name = `own-${index}`
+      return [name, `---\nname: ${name}\ndescription: Program rule.\n---\nRule.\n`]
+    }))
+    await expect(host.spawnInto("workers", {
+      displayName: "Too many", program: { ...fakeProgram, skills },
+      skills: { carried: "---\nname: carried\ndescription: Conversation rule.\n---\nRule.\n" },
+    })).rejects.toThrow(/at most 32/)
+    expect(writer.current().stations[0]?.sessions).toEqual([])
   })
 
   test("a fork carries the source's skills into its own state", async () => {
     const { host, writer } = await world()
     const source = "---\nname: notes\ndescription: Read first.\n---\nKeep notes.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: [{ name: "notes", source }] })
+    const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: { notes: source } })
     await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "fork here" }), "You said: fork here")
     const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
     const forked = await host.fork(id, point.cursor!, { program: fakeProgram })
     const forkId = forked.id!
-    expect(recordOf(writer, forkId)?.launch).toEqual({ kind: "configured-agent", skills: ["notes"] })
+    expect(recordOf(writer, forkId)?.launch).toEqual({ kind: "configured-agent", skills: { notes: createHash("sha256").update(source).digest("hex") } })
     expect(await Bun.file(join(runOf(writer, forkId).stateDir!, "tend-skills", "skills", "notes", "SKILL.md")).text()).toBe(source)
     await host.rest(forkId)
     await host.rest(id)
@@ -1135,7 +1409,7 @@ describe("the conversation host", () => {
     let handed: unknown = "unset"
     const { id } = await host.spawnInto("workers", { displayName: "Plain", program: { ...fakeProgram, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
     expect(handed).toBeUndefined()
-    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent" })
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
   })
 
@@ -3434,7 +3708,7 @@ describe("configured agent launch storage", () => {
       expect(launches[0]!.env!.PROVIDER_API_KEY).toBe(secret)
       expect(launches[0]!.args).toContain(secret)
       /* ...while the record keeps only the author's explicit override. */
-      expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", env: { SELECTED: "authored" } })
+      expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "authored" } })
       expect(JSON.stringify(writer.current())).not.toContain(secret)
       expect(readFileSync(join(directory, "state-document.json"), "utf8")).not.toContain(secret)
       for (const path of filesUnder(directory)) {
@@ -3589,7 +3863,7 @@ describe("configured agent launch storage", () => {
     const { host, writer, directory } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const id = "sess-legacy"
     const stateDir = join(directory, "conversations", id)
-    mkdirSync(stateDir, { recursive: true })
+    mkdirSync(stateDir, { recursive: true, mode: 0o700 })
     const sessionFile = join(stateDir, "session.jsonl")
     await writer.write((document) => ({
       ...document,
@@ -3613,11 +3887,25 @@ describe("configured agent launch storage", () => {
           : station,
       ),
     }))
+    const source = "---\nname: legacy-own\ndescription: Read first.\n---\nFrom the matching program.\n"
     const program: AgentProgram = {
       ...fakeProgram,
-      command: (input) => ({ ...fakeProgram.command(input), env: { PROGRAM_HOME: "/derived/home", NEW_SECRET: "derived-secret" } }),
+      skills: { "legacy-own": source },
+      command: (input) => {
+        if (!input.skills?.names.includes("legacy-own")) throw new Error("The command did not receive the program skill.")
+        return { ...fakeProgram.command(input), env: { PROGRAM_HOME: "/derived/home", NEW_SECRET: "derived-secret" } }
+      },
+      transport: {
+        ...fakeProgram.transport,
+        encode: (request, station) => {
+          if (!station.skills?.names.includes("legacy-own")) throw new Error("The transport did not receive the program skill.")
+          return fakeProgram.transport.encode(request, station)
+        },
+      },
     }
     await host.revive(id, { program })
+    expect(runOf(writer, id).skills).toEqual({ "legacy-own": createHash("sha256").update(source).digest("hex") })
+    expect(await Bun.file(join(stateDir, "tend-skills", "skills", "legacy-own", "SKILL.md")).text()).toBe(source)
     const record = recordOf(writer, id)!
     /* The recorded legacy env is preserved exactly — no newly derived secret
        is merged into it — while the child still runs with it in memory. */
@@ -3678,7 +3966,7 @@ describe("configured agent launch storage", () => {
     enved.SELECTED = "mutated-by-caller"
     const { id } = await pending
     /* The recorded authored overrides are the captured version... */
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", env: { SELECTED: "authored" } })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "authored" } })
     /* ...the adapter's base was the same captured version... */
     expect(launches[0]!.args).toContain("--selected=authored")
     /* ...and the child's own environment carries neither mutation. */
@@ -3759,7 +4047,7 @@ describe("configured agent launch storage", () => {
       })
       const restored = recordOf(writer, id)!
       expect(restored.alive).toBe(false)
-      expect(restored.launch).toEqual({ kind: "configured-agent" })
+      expect(restored.launch).toEqual({ kind: "configured-agent", skills: {} })
       await host.revive(id, { program })
       expect(launches.at(-1)!.env!.ARCHIVE_KEY).toBe(secret)
       expect(JSON.stringify(writer.current())).not.toContain(secret)
@@ -3930,7 +4218,7 @@ describe("legacy launch storage", () => {
    *  session file at the store root. */
   const mainPiRecord = async (directory: string, id: string, cwd: string) => {
     const conversations = join(directory, "conversations")
-    mkdirSync(conversations, { recursive: true })
+    mkdirSync(conversations, { recursive: true, mode: 0o700 })
     const source = pi({ executable: FAKE_PI_BIN })
     const prepared = await prepareLaunchFiles(conversations, id, source.files)
     const sessionFile = join(conversations, `${id}.jsonl`)
@@ -3971,7 +4259,7 @@ describe("legacy launch storage", () => {
 
     const switched = recordOf(writer, id)!
     /* pi's own derived flag is told apart by asking pi; the author's stays. */
-    expect(switched.launch).toEqual({ kind: "configured-agent", cwd, env: { AUTHORED_FLAG: "kept" } })
+    expect(switched.launch).toEqual({ kind: "configured-agent", skills: {}, cwd, env: { AUTHORED_FLAG: "kept" } })
     expect(switched.alive).toBe(true)
     const run = runOf(writer, id)
     expect(run.program).toBe("fake-b")
@@ -4007,7 +4295,7 @@ describe("legacy launch storage", () => {
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("imported answer") ? true : undefined, "the verbatim revive")
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd, env: launch.env })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd, env: launch.env })
     expect(runOf(writer, id).program).toBe("fake-b")
     expect(notesOf(host.transcript(id)?.items)).toEqual([
       "Switched from pi to fake-b. fake-b gets this conversation's earlier history with your next message. The source's launch settings could not be told apart from its program's; they were kept.",
@@ -4911,7 +5199,7 @@ describe("the fourth program through the same host: Codex", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Codex home", program, prompt: "hello home" })
     await settledOnRecord(host, writer, id, "You said: hello home")
     const run = runOf(writer, id)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent" })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {} })
     expect(run.stateDir!.startsWith(home)).toBe(false)
     const resume = run.resume as { threadId: string; rollout: string }
     expect(resume.rollout.startsWith("sessions/")).toBe(true)
@@ -6052,7 +6340,7 @@ describe("actual child working directory", () => {
     const expected = await realpath(process.cwd())
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent" })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
   })
 
@@ -6069,7 +6357,7 @@ describe("actual child working directory", () => {
     expect(expected).not.toBe(alias)
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: alias })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
     await host.rest(id)
   })
 
@@ -6085,7 +6373,7 @@ describe("actual child working directory", () => {
     const expected = await realpath(join(parent, "sub"))
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: "sub" })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: "sub" })
     await host.rest(id)
   })
 
@@ -6135,10 +6423,10 @@ describe("actual child working directory", () => {
     const program = cwdProbeProgram("cwd-configured-revive", received)
     const { id } = await host.spawnInto("workers", { displayName: "Configured", program, cwd: alias })
     await host.rest(id)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: alias })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
     await host.revive(id, { program })
     const expected = await realpath(alias)
-    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: alias })
+    expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
     expect(received).toEqual([expected, expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
     expect(reportedCwd(spawns.reports[1]!)).toBe(expected)
@@ -6286,7 +6574,7 @@ describe("actual child working directory", () => {
       expect(rootEnvironments[0]!.TEND_REVIVE_SNAPSHOT).toBe("before-revive")
       expect(spawns.calls).toHaveLength(1)
       expect(spawns.calls[0]!.env!.TEND_REVIVE_SNAPSHOT).toBe("before-revive")
-      expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: "leaf" })
+      expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: "leaf" })
       expect(JSON.stringify(recordOf(writer, id))).not.toContain("TEND_REVIVE_SNAPSHOT")
       await host.rest(id)
     } finally {

@@ -3,6 +3,7 @@
  * calls receives as `tend`, and the shapes its verbs and reads carry.
  */
 
+import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
 import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
@@ -285,20 +286,12 @@ export type ConversationSpawnDetails = {
   prompt?: string
   cwd?: string
   env?: Record<string, string>
-  /** Skills this one conversation carries, on whichever program it runs:
-   *  recorded with it, so a revive, a fork and a program switch keep them,
-   *  and handed to the program the way it takes skills. */
-  skills?: readonly ConversationSkill[]
+  /** Skills this one conversation carries beside its program's, on
+   *  whichever program it runs: recorded with it, so a revive, a fork and a
+   *  program switch keep them. */
+  skills?: Skills
   model?: AgentModel
   thinkingLevel?: string
-}
-
-/** One skill a conversation carries: a `SKILL.md` — Markdown whose
- *  frontmatter names it (`name`, equal to `name` here) and says when to use
- *  it (`description`). */
-export type ConversationSkill = {
-  name: string
-  source: string
 }
 
 /** What a conversation runs on: a program by its catalog id, and — when

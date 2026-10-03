@@ -906,7 +906,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     }
     /* Brian, 2026-10-01: the assistant works in the main checkout, a Day setting. */
     const checkout = settings.assistantCheckout.trim()
-    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { skills: [{ name: ASSISTANT_SKILL, source: assistantSkillOf(dayId, workersId, backlogId) }], ...(checkout === "" ? {} : { cwd: checkout }) } })
+    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { skills: { [ASSISTANT_SKILL]: assistantSkillOf(dayId, workersId, backlogId) }, ...(checkout === "" ? {} : { cwd: checkout }) } })
     await inTurn(async () => {
       const state = await store.load()
       const at = now()

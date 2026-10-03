@@ -1,7 +1,3 @@
-import type { AgentProgram } from "tend";
-
-import { withSkill } from "./launch-files";
-
 export const delegationGuidance = `---
 name: worker-delegation
 description: Use when another Worker delegated you — to find who you report to and report once — and whenever you delegate, message, or check on Workers of your own.
@@ -46,6 +42,3 @@ interrupts a running child, and retry creates a linked new attempt after it
 stops. A returned lifecycle state alone does not mean success; check
 result.status. Do not retry unavailable tools in a loop.
 `;
-
-export const withDelegationGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "worker-delegation.md", delegationGuidance);

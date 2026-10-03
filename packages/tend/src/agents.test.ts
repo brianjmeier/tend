@@ -1,22 +1,54 @@
 import { expect, test } from "bun:test"
-import { agentProgramsFor, claudeCode, codex, opencode, pi, SHIPPED_AGENT_CATALOG } from "./agents"
+import { agentProgramsFor, claudeCode, codex, opencode, pi, SHIPPED_AGENT_CATALOG, TEND_CLI_GUIDANCE, TEND_CLI_PAIRING, withSkills } from "./agents"
 import { local } from "./machines"
 import { fakeAgent } from "./testing"
 import type { AgentProgram } from "./index"
 
 const programWithId = (id: string): AgentProgram => ({ ...fakeAgent(), id })
 
-test("Pi selects default, replacement or no pairing guidance while keeping its capability reference", () => {
+/* The skills contract every shipped program keeps: Tend's own skills by
+   name, its pairing default, a replacement skill or none, and the launch's
+   skills reaching the program by its own route. */
+const PROGRAMS = [
+  { name: "pi", make: (guidance?: false | { source: string }) => pi(guidance === undefined ? undefined : { guidance }), pairsByDefault: true },
+  { name: "claudeCode", make: (guidance?: false | { source: string }) => claudeCode(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
+  { name: "codex", make: (guidance?: false | { source: string }) => codex(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
+  { name: "opencode", make: (guidance?: false | { source: string }) => opencode(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
+] as const
+
+test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s carries Tend's skills, its pairing default, a replacement pairing skill, or none", (_name, { make, pairsByDefault }) => {
   const custom = "---\nname: my-pairing\ndescription: My pairing preferences.\n---\nAsk before drawing.\n"
+  expect(Object.keys(make().skills!)).toContain("tend-board")
+  expect(Object.hasOwn(make().skills!, "tend-pairing")).toBe(pairsByDefault)
+  expect(Object.hasOwn(make(false).skills!, "tend-pairing")).toBe(false)
+  expect(make({ source: custom }).skills!["my-pairing"]).toBe(custom)
+  expect(() => make({ source: "" })).toThrow(/frontmatter/)
+  expect(() => make({ source: custom.replace("my-pairing", "tend-board") })).toThrow(/Tend's own skills/)
+})
+
+test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const))("the launch's skills reach %s by its own route, and none reach it without them", (_id, program) => {
+  const launch = { stateDir: "/state/s", files: { "tend-claude-code.md": "/g", "tend-opencode.md": "/g" }, environment: { HOME: "/home/me" } }
+  const skills = { root: "/state/s/tend-skills", names: ["day-assistant"] }
+  const reached = (input: Parameters<AgentProgram["command"]>[0]) => JSON.stringify([
+    program.command(input),
+    program.transport.encode({ kind: "describe" }, { commandId: "tend-cmd-1", ...(input.skills === undefined ? {} : { skills: input.skills }) }),
+  ])
+  expect(reached({ ...launch, skills })).toContain("/state/s/tend-skills")
+  expect(reached(launch)).not.toContain("tend-skills")
+})
+
+test("a program may carry more skills beside its own, whichever program it is", () => {
+  const extra = { notes: "---\nname: notes\ndescription: Keep notes.\n---\nKeep notes.\n" }
+  for (const program of SHIPPED_AGENT_CATALOG) {
+    const skilled = withSkills(program, extra)
+    expect(skilled.skills).toEqual({ ...program.skills, ...extra })
+    expect(skilled.id).toBe(program.id)
+  }
+  expect(() => withSkills(pi(), { notes: "no frontmatter" })).toThrow(/frontmatter/)
+})
+
+test("pi opens the session file its resume names, inside its own state directory", () => {
   const ordinary = pi()
-  const replacement = pi({ guidance: { source: custom } })
-  const none = pi({ guidance: false })
-  expect(Object.keys(ordinary.files!)).toEqual(["tend-board.md", "tend-pairing.md"])
-  expect(replacement.files?.["tend-pairing.md"]).toBe(custom)
-  expect(Object.keys(none.files!)).toEqual(["tend-board.md"])
-  const paths = { "tend-board.md": "/private/reference.md", "tend-pairing.md": "/private/custom.md" }
-  expect(replacement.command({ stateDir: "/state/sess-1", files: paths }).args).toContain("/private/custom.md")
-  expect(pi({ executable: "/absolute/pi", guidance: false }).command({ stateDir: "/state/sess-1", files: paths }).args).not.toContain("/private/custom.md")
   expect(ordinary.command({ stateDir: "/state/sess-1" }).args).toEqual(["--mode", "rpc", "--session", "/state/sess-1/session.jsonl"])
   /* A fork moved the session to a file beside the first: the resume names
      it, and the file of that NAME inside the state directory is opened —
@@ -29,10 +61,14 @@ test("Pi selects default, replacement or no pairing guidance while keeping its c
   for (const resume of [{ sessionFile: "/elsewhere/session.jsonl" }, { sessionFile: "/state/sess-1/deeper/session.jsonl" }, { sessionFile: "/state/sess-1/" }, { sessionFile: ".." }, "x", null]) {
     expect(ordinary.command({ stateDir: "/state/sess-1", resume }).args[3]).toBe("/state/sess-1/session.jsonl")
   }
-  expect(() => replacement.command({ stateDir: "/state/sess-1" })).toThrow("prepared")
-  expect(() => pi({ guidance: { source: "missing skill metadata" } })).toThrow("name")
-  expect(() => pi({ guidance: { source: "---\nother: value\n---\nname: fake\ndescription: This is body text." } })).toThrow("frontmatter")
-  expect(() => pi({ guidance: { source: custom.replace("my-pairing", "tend-board") } })).toThrow("tend-board")
+})
+
+test("pi loads its extensions from their prepared files, and refuses one not prepared", () => {
+  const withTools = pi({ extensions: { "tools.ts": "export default () => {}" } })
+  expect(withTools.files).toEqual({ "tools.ts": "export default () => {}" })
+  const args = withTools.command({ stateDir: "/s", files: { "tools.ts": "/prepared/tools.ts" } }).args
+  expect(args[args.indexOf("--extension") + 1]).toBe("/prepared/tools.ts")
+  expect(() => withTools.command({ stateDir: "/s" })).toThrow(/not prepared/)
 })
 
 test("the shipped catalog is one frozen list holding Pi, Claude Code, Codex and OpenCode", () => {
@@ -158,7 +194,7 @@ test("a custom program may bring its own mark: SVG path data only, checked where
 })
 
 test("the tend-board skill teaches the file card and says plainly how a change made outside Tend reaches the desk (DK-12)", () => {
-  const board = pi().files!["tend-board.md"]!
+  const board = pi().skills!["tend-board"]!
   /* The card, as the catalogue documents it. */
   expect(board).toContain("`file`: `{id, kind, x, y, w, h, source: {machine, root, path}, range?, revision?}`")
   expect(board).toMatch(/look before you\s+point/)
@@ -198,21 +234,29 @@ test("a custom program's efforts are a non-empty list of one-line words, checked
   expect(() => local({ terminal, agents: [custom(["deep\nwide"])] })).toThrow(refusal)
 })
 
-test("a conversation's skills reach each program the way it takes skills, and none when it carries none", () => {
-  const skills = { root: "/state/sess-1/tend-skills", names: ["day-assistant", "notes"] }
-  const piArgs = pi().command({ stateDir: "/state/sess-1", files: { "tend-board.md": "/b", "tend-pairing.md": "/p" }, skills }).args
-  expect(piArgs).toContain("/state/sess-1/tend-skills/skills/day-assistant")
-  expect(piArgs.filter((arg) => arg.startsWith("/state/sess-1/tend-skills")).map((arg) => piArgs[piArgs.indexOf(arg) - 1])).toEqual(["--skill", "--skill"])
-  expect(pi().command({ stateDir: "/state/sess-1" }).args.some((arg) => arg.includes("tend-skills"))).toBe(false)
 
-  const claudeLaunch = { stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: { HOME: "/home/me" } }
-  const claudeArgs = claudeCode().command({ ...claudeLaunch, skills }).args
-  expect(claudeArgs[claudeArgs.indexOf("--plugin-dir") + 1]).toBe("/state/sess-1/tend-skills")
-  expect(claudeCode().command(claudeLaunch).args).not.toContain("--plugin-dir")
 
-  const configOf = (launch: Parameters<AgentProgram["command"]>[0]) => JSON.parse(opencode().command(launch).env!.OPENCODE_CONFIG_CONTENT!) as { skills?: { paths: string[]; urls?: string[] }; instructions: string[] }
-  const inherited = JSON.stringify({ skills: { paths: ["/mine"], urls: ["https://example.com/skills/"] } })
-  const opencodeLaunch = { stateDir: "/s", files: { "tend-opencode.md": "/g" }, environment: { OPENCODE_CONFIG_CONTENT: inherited } }
-  expect(configOf({ ...opencodeLaunch, skills }).skills).toEqual({ paths: ["/mine", "/state/sess-1/tend-skills/skills"], urls: ["https://example.com/skills/"] })
-  expect(configOf(opencodeLaunch).skills).toEqual({ paths: ["/mine"], urls: ["https://example.com/skills/"] })
+test("OpenCode keeps inherited skill sources and refuses a malformed block rather than dropping it", () => {
+  const base = { stateDir: "/s", files: { "tend-opencode.md": "/presence" }, skills: { root: "/session/tend-skills", names: ["notes"] } }
+  const inherited = { paths: ["/my/skills"], urls: ["https://example.com/skills"] }
+  const launch = opencode().command({ ...base, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills: inherited }) } })
+  expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!).skills).toEqual({ ...inherited, paths: ["/my/skills", "/session/tend-skills/skills"] })
+  for (const skills of [false, [], { paths: "wrong" }, { paths: [7] }]) {
+    expect(() => opencode().command({ ...base, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills }) } })).toThrow(/skills/)
+  }
+})
+
+
+test.each([
+  ["claude-code", claudeCode], ["codex", codex], ["opencode", opencode],
+] as const)("%s accepts earlier authored Markdown through the same native skill interface", (_name, make) => {
+  const source = `${TEND_CLI_PAIRING}\n\n# Workers\n\nKeep worker notes.`
+  const program = make({ guidance: { source } })
+  expect(program.skills?.["authored-guidance"]).toStartWith("---\nname: authored-guidance\n")
+  expect(program.skills?.["authored-guidance"]).toEndWith(source)
+  expect(Object.values(program.files ?? {}).join("\n")).not.toContain("Keep worker notes.")
+  expect(program.skills?.["tend-cli"]).toContain("tend tools")
+  expect(TEND_CLI_GUIDANCE).toContain("tend call")
+  const ruled = "---\n\n# Authored notes\n\nKeep worker notes."
+  expect(make({ guidance: { source: ruled } }).skills?.["authored-guidance"]).toEndWith(ruled)
 })

@@ -14,6 +14,7 @@
  * are ignored; `--old` plays a build that refuses `initialize`, and
  * `--threadless` one that answers the handshake, `config/read` and
  * `model/list` but lacks `thread/start` and `thread/resume`.
+ * `--without-skills` plays a build lacking `skills/extraRoots/set`.
  * `CODEX_HOME` is required, as the transport sets it. `config/read` answers
  * the `developer_instructions = "…"` line of `$CODEX_HOME/config.toml` (a
  * JSON-quoted string), and a thread started or resumed with
@@ -59,6 +60,7 @@ type Json = Record<string, unknown>
 const argv = process.argv.slice(2)
 const oldCodex = argv.includes("--old")
 const threadless = argv.includes("--threadless")
+const withoutSkills = argv.includes("--without-skills")
 if (argv[0] !== "app-server") {
   process.stderr.write("fake-codex: expected `app-server`\n")
   process.exit(64)
@@ -459,7 +461,11 @@ const handle = (frame: Json): void => {
   if (!initialized) return refuse(id, "Not initialized.", -32002)
   const input = params ?? {}
   if (threadless && (method === "thread/start" || method === "thread/resume")) return refuse(id, `Method not found: ${method}`, -32601)
+  if (withoutSkills && method === "skills/extraRoots/set") return refuse(id, `Method not found: ${method}`, -32601)
   switch (method) {
+    case "skills/extraRoots/set":
+      if (!Array.isArray(input.extraRoots) || input.extraRoots.some((root) => typeof root !== "string" || !root.startsWith("/"))) return refuse(id, "Invalid request: extraRoots", -32602)
+      return answer(id, {})
     case "model/list":
       return answer(id, { data: MODELS, nextCursor: null })
     case "config/read": {

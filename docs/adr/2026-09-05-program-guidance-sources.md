@@ -1,6 +1,8 @@
 # Selectable program guidance through immutable launch files
 
-Status: adopted for CFG-03, 2026-09-05.
+Status: adopted for CFG-03, 2026-09-05. Instruction distribution superseded by
+[One instruction route for agent programs](2026-10-02-program-instruction-port.md);
+copy-owned sources and pinning remain.
 
 The generated Pi board skill previously combined capability documentation and
 pairing preferences, and every launcher invocation supplied it. Custom skill

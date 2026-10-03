@@ -30,6 +30,7 @@ import { IDLE_DAYS } from "./view-model-rows"
 afterEach(() => { cleanup(); })
 
 const machine = "brian@dev.internal"
+const AT = Date.parse("2026-10-02T12:00:00.000Z")
 
 type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number]
 const session = (id: string, displayName: string, status: "idle" | "running" = "idle"): Session => ({
@@ -41,7 +42,7 @@ const session = (id: string, displayName: string, status: "idle" | "running" = "
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
   conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
-  createdAt: new Date(Date.now() - 14 * 60_000).toISOString(),
+  createdAt: new Date(AT - 14 * 60_000).toISOString(),
 })
 const fix = session("w-fix", "Fix the wheel focus ring", "running")
 const bare = session("w-bare", "Dragged in from elsewhere")
@@ -91,7 +92,7 @@ const stageOf = (
 const runtime: TendViewRuntime = {
   station: { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"],
   titleId: "workers-title",
-  now: 0,
+  now: AT,
 }
 
 function FakeConversation({ sessionId }: { readonly sessionId: string; readonly attach?: () => string | null }) {
@@ -291,7 +292,7 @@ describe("the Workers page", () => {
      all of theirs, counted, through the station's archive (review 2 q4), the
      Idle plate says its rule (q3), and a Done row's Archive is a row verb. */
   test("plates by work — Needs you · Working · Done · Idle — Archive all N on Done and Idle archives each of its slots, Idle says its rule, a Done row offers Archive", async () => {
-    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
     const runs: Session = { ...session("w-runs", "Upgrade Bun", "running"), lastActiveAt: hours(1) }
     const done: Session = { ...session("w-done", "Inspect the trace"), lastActiveAt: hours(13) }
@@ -356,7 +357,7 @@ describe("the Workers page", () => {
      the way pressing the row does. The parent, amber for its child, has
      no Answer of its own: the child's row carries it. */
   test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
-    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const parent: Session = { ...session("w-parent", "Extract sprint grooming"), lastActiveAt: hours(2) }
     const asks: Session = { ...session("w-child", "deadline worker"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: hours(1) }
     const quiet: Session = { ...session("w-quiet", "spike worker"), lastActiveAt: hours(1) }
@@ -506,7 +507,7 @@ describe("the Workers page", () => {
      press — off this page and, through the shell, off every other surface —
      while the station archives the subtree; a refusal brings it all back. */
   test("archiving a Worker takes it and its sub-Workers off every surface at the press, and a refusal brings them back with the reason", async () => {
-    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const lead: Session = { ...session("w-lead", "Ship the importer"), lastActiveAt: hours(13) }
     const subs = ["w-sub-a", "w-sub-b", "w-sub-c"].map((id) => ({ ...session(id, `Sub ${id}`), lastActiveAt: hours(12) }))
     const head = worker("s-lead", lead.id, lead.displayName, { mode: "conversation" })
@@ -540,7 +541,7 @@ describe("the Workers page", () => {
   /* WK-03: a set of rows, built from the focused row by shift-click or
      ⇧↓, archived once from the strip over the plates. */
   test("shift-click selects a range from the focused row, the strip's Archive archives each slot, ⇧↓ extends, Esc clears", async () => {
-    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const names = ["Alpha", "Bravo", "Charlie", "Delta"]
     const all = names.map((name) => ({ ...session(`w-${name.toLowerCase()}`, name), lastActiveAt: hours(24 * 6) }))
     const workers = all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" }))
@@ -840,7 +841,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   const asking = (id: string, name: string, question: string, ask: Ask, statusLine?: string): Session => ({
     ...session(id, name),
     conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question, ask, ...(statusLine === undefined ? {} : { statusLine }) } as Session["conversation"],
-    lastActiveAt: new Date(Date.now() - 3_600_000).toISOString(),
+    lastActiveAt: new Date(AT - 3_600_000).toISOString(),
   })
   const answered = (asked: Session): Session => ({ ...asked, conversation: { program: "pi", status: "running", revision: 2, epoch: 1, pendingRequests: 0 } })
   const regionOf = (all: readonly Session[]) => draw({
@@ -1227,8 +1228,8 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   })
 
   test("an ask on the record (lib/asks): a resting Worker that asked Brian wears the amber dot and `Asks you`, the question is line two and Yes · No answer the ask's own id; a wait on a ticket wears no dot and still takes a paste", async () => {
-    const resting: Session = { ...session("w-split", "Migration builder"), alive: false, conversation: { program: "pi", status: "exited", revision: 3, epoch: 1, pendingRequests: 0 } as Session["conversation"], lastActiveAt: new Date(Date.now() - 3_600_000).toISOString() }
-    const waiting: Session = { ...session("w-export", "Export builder"), lastActiveAt: new Date(Date.now() - 3_600_000).toISOString() }
+    const resting: Session = { ...session("w-split", "Migration builder"), alive: false, conversation: { program: "pi", status: "exited", revision: 3, epoch: 1, pendingRequests: 0 } as Session["conversation"], lastActiveAt: new Date(AT - 3_600_000).toISOString() }
+    const waiting: Session = { ...session("w-export", "Export builder"), lastActiveAt: new Date(AT - 3_600_000).toISOString() }
     const asks = [
       { id: "ask:split", from: { kind: "session" as const, id: resting.id }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "you" as const }, question: "Split the migration into two PRs?", kind: "confirm" as const, options: [], askedAt: new Date().toISOString(), answer: null },
       { id: "ask:export", from: { kind: "session" as const, id: waiting.id }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: new Date().toISOString(), answer: null },
@@ -1370,7 +1371,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   })
 
   test("a needs row without a dialog keeps Answer, the desk; the phone's one line says the ask where the state word stood and the tap opens the desk", () => {
-    const wrote = { ...session("w-wrote", "Grooming"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: new Date(Date.now() - 3_600_000).toISOString() }
+    const wrote = { ...session("w-wrote", "Grooming"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: new Date(AT - 3_600_000).toISOString() }
     const asks = asking("w-phone", "Previews V2", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: [{ value: "dashboard", label: "dashboard-only" }, { value: "shared", label: "shared" }] })
     const opened: Array<{ key: string; how: string | undefined }> = []
     const view = render(

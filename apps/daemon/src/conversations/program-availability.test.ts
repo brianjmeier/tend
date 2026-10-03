@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test"
-import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { launchSkillsOf } from "./conversation-skills"
 import type { AgentProgram, ConversationTransport } from "../../../../packages/tend/src/index"
 import {
   createProgramStatusReader,
@@ -56,6 +57,7 @@ const inputFor = (
   stateDir: "/tmp/tend-availability-state",
   cwd: "/tmp/tend-availability-cwd",
   launchEnvironment: {},
+  skillsFor: (program) => launchSkillsOf("/tmp/tend-availability-state", Object.keys(program.skills ?? {}), undefined),
   environmentFor: (derived) => ({ PATH: "", ...derived }),
   pathFor: (derived) => derived?.PATH,
   ...overrides,
@@ -393,4 +395,20 @@ test("a status read that throws is the program's problem, never the menu's", asy
     status: createProgramStatusReader({ run, now: () => 0 }),
   }))
   expect(rows[0]).toEqual({ id: "thrower", label: "thrower", state: "installed", available: true, reason: "Sign-in status unavailable." })
+})
+
+
+test("a skill-dependent custom program is selectable without writing its prepared sources", async () => {
+  const directory = await scratch()
+  await executableAt(directory, "program")
+  const before = await readdir(directory)
+  const program = candidate("future-program", ({ skills }) => {
+    if (skills === undefined || !skills.names.includes("notes")) throw new Error("No instructions supplied.")
+    return { executable: join(skills.root, "program"), args: [] }
+  })
+  const rows = await programAvailability(inputFor([program], {
+    skillsFor: () => ({ root: directory, names: ["notes"] }),
+  }))
+  expect(rows[0]).toEqual({ id: "future-program", label: "future-program", state: "installed", available: true })
+  expect(await readdir(directory)).toEqual(before)
 })

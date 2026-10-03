@@ -86,7 +86,6 @@ import type {
   ConversationAnswer,
   ConversationQuestionAnswer,
   ConversationSettingChange,
-  ConversationSkill,
   ConversationSpawnDetails,
   ConversationTranscriptAnswer,
   ConversationTranscriptInput,
@@ -104,7 +103,9 @@ import type {
   SessionRemovalReason,
   SessionReviveOptions,
   Terminal,
+  Skills,
 } from "../../../../packages/tend/src/index"
+import { validSkills } from "../../../../packages/tend/src/skills"
 import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
@@ -117,7 +118,6 @@ import {
   type ConversationState,
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
-import { validConversationSkills } from "../conversations/conversation-skills"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
@@ -256,7 +256,7 @@ const identityPatchOf =
   }
 
 const conversationDetailsOf = (details: ConversationSpawnDetails): ConversationSpawnDetails =>
-  details.skills === undefined ? details : { ...details, skills: validConversationSkills(details.skills) }
+  details.skills === undefined ? details : { ...details, skills: validSkills(details.skills) }
 
 const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
@@ -463,7 +463,7 @@ export type ConversationCustody = {
       prompt?: string
       cwd?: string
       env?: Record<string, string>
-      skills?: readonly ConversationSkill[]
+      skills?: Skills
       lifecycleOwner?: { stationId: string }
       /** Runs inside the record commit — the lease's recheck. */
       guard?: () => void

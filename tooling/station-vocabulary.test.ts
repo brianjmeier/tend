@@ -24,6 +24,7 @@ const FILES: readonly (readonly [RegExp, string])[] = [
   [/^apps\/daemon\/src\/state\/(state-document|state-writer)\.test\.ts$/, "pre-rename documents opened by the ladder"],
   [/^apps\/daemon\/src\/machines\/remote-state-migration(\.test)?\.ts$/, "the legacy remote layout this migration moves"],
   [/^tooling\/maintenance\/(cutover-alpha47-alpha48|pi-[a-z-]*migration[a-z-]*)(\.test)?\.ts$/, "operations run against alpha.47/48 data"],
+  [/^tooling\/maintenance\/cutover-stations-directory(\.test)?\.ts$/, "migration of the pre-rename source-directory spelling"],
   [/^packages\/tend\/src\/aliases\.test\.ts$/, "the one-alpha aliases"],
   [/^examples\/stations\/pr-(babysitters|reviewers)\/github[a-z.-]*\.ts$/, "GitHub's status contexts"],
   [/^examples\/stations\/github-data\.test\.ts$/, "GitHub's status contexts"],
@@ -40,7 +41,7 @@ const IDENTIFIERS = new Set(`
 contextWindow contextPercent contextTokens context_management contextPercentOf contextFillOf modelContextWindow
 model_context_window contextCompaction contextUsage environment_context turn_context generate_context
 useContext createContext AnnotationContext ToolPresentationContext ClockContext StatusContext
-ContentContext TipDelayContext TimersContext RailContext DeskCueContext ChatLinkNoticeContext
+ContentContext TipDelayContext TimersContext IdsContext RailContext DeskCueContext ChatLinkNoticeContext
 ChatLinkMachineContext WorkerDoorContext TestContext RuntimeContext CompletionContext PiEventContext
 PiCommandContext ProcedureExecutionContext DiagnosticContext DiagnosticContextV1
 DIAGNOSTIC_CONTEXT_BYTE_LIMIT acceptedDiagnosticContext decodeNativeDiagnosticContext
@@ -92,6 +93,7 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^examples\/stations\/brian\/stations\/workers\/replacement\/station-replacement(\.test)?\.ts$/, OLD_DATA, "a replacement staged before the rename"],
   [/^apps\/daemon\/src\/sessions\/session-mail\.test\.ts$/, OLD_DATA, "a send's id hashed as before the rename"],
   [/^apps\/daemon\/src\/stations\/station-source-publications\.test\.ts$/, OLD_DATA, "custody kept in the pre-rename spelling"],
+  [/^apps\/daemon\/src\/stations\/station-hosting\.test\.ts$/, /does not know the key "contextId"/, "an old authored source that fails on the renamed SDK"],
   [/^apps\/daemon\/src\/stations\/install-station-types\.ts$/, /before the station rename is still `contexts\/`/, "editor types cover a kept pre-rename root"],
   [/^native\/tend-shell\/src\/desktop\/initial-sources\.rs$/, /contextsRoot/, "a receipt written before the rename"],
   [/^native\/tend-shell\/src\/desktop\/settings\.rs$/, /legacy_root|legacy root|pre-rename `contexts` root/, "the default keeps a pre-rename root"],

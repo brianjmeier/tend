@@ -1,7 +1,3 @@
-import type { AgentProgram } from "tend";
-
-import { withSkill } from "./launch-files";
-
 export const boardGuidance = `---
 name: board-drawing
 description: Use when the user asks for a diagram, flow, map, sketch, visual or board.
@@ -181,6 +177,3 @@ done with them is whatever they write beside the block. Treat that text as the
 truth of the file at that revision; read the file yourself before editing it,
 because their editor may hold a newer draft.
 `;
-
-export const withBoardGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "board-drawing.md", boardGuidance);

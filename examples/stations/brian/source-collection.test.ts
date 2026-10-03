@@ -37,7 +37,7 @@ for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "day
     const encoded = snapshot.files.find((file) => file.path === "lib/shell-agent.ts")?.contents
     const shared = await readFile(join(import.meta.dir, "lib", "shell-agent.ts"), "utf8")
     expect(encoded === undefined ? undefined : Buffer.from(encoded, "base64").toString("utf8")).toBe(shared)
-    expect(shared).toContain('id: "pi"')
+    expect(shared).toContain("export const inShell")
     expect(shared).toContain("exec $enter")
     expect(snapshot.files.some(file => file.path === "lib/litellm-catalog-cache.ts")).toBe(true)
   })

@@ -1,7 +1,3 @@
-import type { AgentProgram } from "tend";
-
-import { withSkill } from "./launch-files";
-
 export const pantryGuidance = `---
 name: worker-databases
 description: Call actions.workers.database before you run the app, its tests or its migrations against a local database; the Pantry station keeps the databases and points your clone's .env at yours. Never run supabase start/stop/status/db reset or bun run db:start.
@@ -39,6 +35,3 @@ names the URLs it wrote.
   never commit the database keys Pantry writes. \`done\` refuses a diff that
   does.
 `;
-
-export const withPantryGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "worker-databases.md", pantryGuidance);

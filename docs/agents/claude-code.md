@@ -24,6 +24,22 @@ shell command away inside it. The integration is the SDK-03 transport
 published `ChildTransport` interface, shipped under the same copy-and-own deal
 as the terminal adapters.
 
+
+## Instruction interface
+
+Standing instructions use the shared [skills interface](../adr/2026-10-02-program-instruction-port.md):
+`AgentProgram.skills` for program/station skills, and `conversation.skills`
+for this conversation's own. They reach the program together, through its
+adapter. `guidance: { source }` selects a replacement pairing **skill** with
+name and description frontmatter; it does not append a station brief to the
+system prompt. Omitted or `false` adds no pairing skill for this program.
+Only the short Tend presence paragraph remains always in context.
+
+Claude Code receives the prepared skill plugin with `--plugin-dir`. This
+also registers skills with `--bare` (verified through initialization on
+2.1.288, without a model turn); bare authentication still requires an API key.
+
+
 ## Setup
 
 1. **Install Claude Code** — `claude` 2.1.273 or newer on the `PATH` of the
@@ -46,7 +62,7 @@ as the terminal adapters.
 | `permissionMode` | A non-empty mode, passed as given (`default`, `acceptEdits`, `plan`, `bypassPermissions`, `dontAsk`, `auto` — the CLI's own list). Tend checks only that it is a non-empty string; the program answers for whether it supports the mode. None is supplied by default. |
 | `effort` | `low` … `max` (`--effort`), a launch fact only. The line shows it beside the model from the first describe (as the reserved `effort` setting, a text value: read, never pressed — `/effort` and ⌥↑ ⌥↓ open no picker); omitted, nothing is shown for it — the program's own default is not guessed at, and neither is the effort an earlier incarnation was launched with. |
 | `bare` | `--bare`: no hooks, no `CLAUDE.md` discovery, no keychain. The program then authenticates strictly through `ANTHROPIC_API_KEY` — a subscription login is not read (verified against 2.1.273). Default `false`. |
-| `guidance` | `false` (or omitted) ships only the neutral Tend CLI capability reference; `{ source }` is applied as supplied after it. Pairing preferences are never injected on their own. |
+| `guidance` | `{ source }` selects a pairing SKILL.md, with matching name and description frontmatter. Omitted or `false` adds no pairing skill; Tend’s CLI and board skills remain. |
 
 ## What Tend changes in your setup: nothing
 
@@ -54,9 +70,10 @@ Tend writes nothing into Claude Code's home, its settings files or its
 plugins, and copies no credential out of them. Everything Tend adds rides
 on the launch of that one process:
 
-- `--append-system-prompt-file <guidance>`: Tend's guidance (how to reach
-  its tools through `tend`), a file in the conversation's own state
-  directory, appended to the program's system prompt for this process only.
+- `--append-system-prompt-file <presence>`: the short presence note naming
+  Tend and its CLI skill, for this process only.
+- `--plugin-dir <skills-root>`: this run's verified program and conversation
+  skills; no user plugin or configuration is changed.
 - `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
   environment: the credentialed `tend` launcher, for this process only.
 - The stream-json and permission-prompt flags listed below, which are how
@@ -201,8 +218,7 @@ The conversation's Provider menu lists Claude Code in one of two states:
 
 Tend registers no MCP server and no hook. The daemon puts a credentialed
 `tend` launcher on every conversation's `PATH`, with `TEND_SOCKET` and
-`TEND_SESSION_TOKEN` in its environment, and the guidance file the launch
-appends to the system prompt (`packages/tend/src/cli-guidance.ts`)
+`TEND_SESSION_TOKEN` in its environment, and the `tend-cli` skill (`packages/tend/src/cli-guidance.ts`)
 tells the program how to use it:
 
 ```
@@ -213,8 +229,8 @@ tend board · tend sessions · tend send · tend prompt
 
 Whatever the agent can do, a shell with the same token can do — and nothing
 more: the daemon scopes both, stamps authorship from the token, and refuses
-an out-of-scope operation with a sentence the program relays. The same
-guidance carries the board practices pi's `tend-board` skill carries, with
+an out-of-scope operation with a sentence the program relays. The `tend-board`
+skill carries the board practices pi's `tend-board` skill carries, with
 the one translation (`{"command", "input"}` → `tend call <command> --input`).
 MCP, for discovery and schemas, is a later refinement.
 

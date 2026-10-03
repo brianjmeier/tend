@@ -24,6 +24,7 @@ import {
   expectConversationTransport,
   type AgentProgram,
   type ConversationProgram,
+  type LaunchSkills,
   type ProgramStatusResult,
 } from "../../../../packages/tend/src/index"
 import { isProgramIcon } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -50,6 +51,9 @@ export type ProgramAvailabilityInput = {
   readonly resume?: unknown
   readonly cwd: string
   readonly launchEnvironment: Readonly<Record<string, string>>
+  /** The candidate's program and carried conversation skills, resolved by
+   *  the custody owner without preparing or writing any files. */
+  readonly skillsFor: (program: AgentProgram) => LaunchSkills | undefined
   /** The launch PATH policy a revive would enforce, called to validate the
    *  candidate's PATH; a refusal disables that row. Its output carries the
    *  daemon's adapter shim, so it is never the presence lookup itself. */
@@ -172,8 +176,10 @@ const candidateState = async (
   try {
     expectConversationTransport(program.transport, `The agent program "${program.id}"`)
     const files = launchFilePaths(input.root, input.sessionId, launchFileManifest(program.files))
+    const skills = input.skillsFor(program)
     const derived = program.command({
       stateDir: input.stateDir,
+      ...(skills === undefined ? {} : { skills }),
       ...(files === undefined ? {} : { files }),
       ...(program.id === input.currentProgram && input.resume !== undefined
         ? { resume: input.resume }

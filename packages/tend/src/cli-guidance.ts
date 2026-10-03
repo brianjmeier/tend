@@ -1,35 +1,50 @@
 /**
- * The guidance a CLI program — Claude Code, Codex, OpenCode — is handed in
- * a Tend conversation: how Tend's tools are reached from its shell, and the
- * board it can draw on. It reaches each program only through that one
- * process's launch (C3): Claude Code's `--append-system-prompt-file` from a
- * private launch file, Codex's `developerInstructions` at thread start,
- * OpenCode's `OPENCODE_CONFIG_CONTENT` instructions in its environment —
- * never a hook, never an MCP server, never a file in the program's home.
- * The credentialed `tend` CLI on PATH is the whole integration (Brian's
- * decision; MCP is a later refinement for discovery and schemas).
+ * What a CLI program — Claude Code, Codex, OpenCode — is handed in a Tend
+ * conversation: one always-on paragraph saying it is in Tend and that the
+ * `tend` command is how Tend is reached, and the skills that say how —
+ * `tend-cli`, the commands; `tend-board`, the board practices read through
+ * the CLI. Each program's adapter takes the paragraph and the skills its own
+ * way, through that one process's launch (C3) — never a hook, never an MCP
+ * server, never a file in the program's home.
  *
- * Editable default source, under the same deal as the pi skills: copy it
- * into your configuration and pass your own through `claudeCode({ guidance })`,
- * `codex({ guidance })` or `opencode({ guidance })`.
+ * Editable default sources, under the same deal as the pi skills.
  */
 
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 
-/** A pi skill's body without its frontmatter: the same practices, read as
- *  plain instructions. */
-const bodyOf = (skill: string): string => skill.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").trim()
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
 
-export const TEND_CLI_GUIDANCE = `# Tend
+/** A skill's body without its frontmatter. */
+const bodyOf = (skill: string): string => skill.replace(FRONTMATTER, "").trim()
+
+/** A skill's frontmatter lines, to carry its name and description over. */
+const frontmatterOf = (skill: string): string => FRONTMATTER.exec(skill)?.[1] ?? ""
+
+/** The presence paragraph: this is Tend, and this skill says how to reach it. */
+export const TEND_CLI_PRESENCE = `# Tend
 
 You are running inside a Tend conversation. Tend is the workspace the person
 is watching you from: a board of sessions, a card for this conversation, a
 whiteboard the two of you share, and a mailbox. You reach every one of them
-through the \`tend\` command on your PATH. Your shell already carries the
-credential (\`TEND_SOCKET\` and \`TEND_SESSION_TOKEN\`); do not print, move or
-change those variables. Every call is stamped as yours and scoped to what
-this conversation may do — an operation outside that scope is refused with a
-sentence, which you should relay rather than work around.
+through the \`tend\` command on your PATH. Read the \`tend-cli\` skill before
+your first \`tend\` call.
+`
+
+export const TEND_CLI_SKILL_NAME = "tend-cli"
+
+/** How Tend is reached from a shell: the credential and the commands. */
+export const TEND_CLI_SKILL = `---
+name: ${TEND_CLI_SKILL_NAME}
+description: How to reach Tend — its board, this conversation's card, the whiteboard and the mailbox — through the \`tend\` command. Read before your first \`tend\` call in a conversation.
+---
+
+# Reaching Tend
+
+Your shell already carries the credential (\`TEND_SOCKET\` and
+\`TEND_SESSION_TOKEN\`); do not print, move or change those variables. Every
+call is stamped as yours and scoped to what this conversation may do — an
+operation outside that scope is refused with a sentence, which you should
+relay rather than work around.
 
 ## The commands
 
@@ -52,8 +67,15 @@ sentence, which you should relay rather than work around.
 
 Prefer \`tend call\` with an exact input over the shorthands when the schema
 matters. Never guess an operation's name: read \`tend tools\`.
+`
 
-## Where this guidance says "call \`tend\`"
+/** The board practices, read through the CLI: the pi skill's own words,
+ *  with how its tool calls read in a shell. */
+export const TEND_CLI_BOARD_SKILL = `---
+${frontmatterOf(TEND_BOARD_SKILL)}
+---
+
+## Where these practices say "call \`tend\`"
 
 The board practices below were written for an agent whose one tool is
 \`tend {command, input}\`. In your shell that reads:
@@ -67,5 +89,7 @@ shell; a heredoc is fine for a large patch.
 ${bodyOf(TEND_BOARD_SKILL)}
 `
 
-/** The default pairing preferences, as plain instructions. */
+/** @deprecated Copy-owned legacy source exports. They are data only;
+ *  CLI guidance selections are normalized into native skills. */
+export const TEND_CLI_GUIDANCE = `${bodyOf(TEND_CLI_SKILL)}\n\n${bodyOf(TEND_CLI_BOARD_SKILL)}`
 export const TEND_CLI_PAIRING = bodyOf(TEND_PAIRING_SKILL)

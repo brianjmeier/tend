@@ -49,6 +49,7 @@ import {
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
+import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
 import {
@@ -88,9 +89,8 @@ export type ConfiguredAgentLaunchRecord = {
   kind: "configured-agent"
   cwd?: string
   env?: Record<string, string>
-  /** The names of the skills the conversation carries; their files live in
-   *  its state directory. */
-  skills?: readonly string[]
+  /** The conversation's pinned skill digests; older records carry names. */
+  skills?: StoredSkills
 }
 
 /** What a session's `launch` may be: a raw, verbatim launch (terminals and
@@ -293,6 +293,8 @@ export type ConversationRunRecord = {
   resume?: unknown
   /** Private immutable program source manifest: basename to SHA-256. */
   files?: Readonly<Record<string, string>>
+  /** The program's pinned skill digests; older records carry names. */
+  skills?: StoredSkills
   summary: ConversationSummary
   /** The user's unsent composer words. Private record state: it rides
    *  the conversation stream, never the board snapshot. Absent = empty. */
@@ -1008,9 +1010,9 @@ const decodeLaunchEnv = (
   return env
 }
 
-const decodeLaunchSkills = (value: unknown, where: string): readonly string[] => {
-  if (!Array.isArray(value)) refuse(`${where} must be an array`)
-  return value.map((name, index) => expectString(name, `${where}[${String(index)}]`))
+const decodeLaunchSkills = (value: unknown, where: string): StoredSkills => {
+  try { return validStoredSkills(value) }
+  catch (error) { return refuse(`${where}: ${(error as Error).message}`) }
 }
 
 const decodeLaunch = (value: unknown, where: string): SessionLaunch => {
@@ -1438,6 +1440,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "sent",
         "configured",
         "files",
+        "skills",
         "boards",
         "archivedBoards",
         "boardViewers",
@@ -1521,6 +1524,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : { sessionFile: expectString(record.sessionFile, `${where}.sessionFile`) }),
       ...(Object.hasOwn(record, "resume") ? { resume: structuredClone(record.resume) } : {}),
       ...(files === undefined ? {} : { files }),
+      ...(Object.hasOwn(record, "skills") ? { skills: decodeLaunchSkills(record.skills, `${where}.skills`) } : {}),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
       ...(draft === undefined ? {} : { draft }),
       ...(sent === undefined ? {} : { sent }),
@@ -1667,6 +1671,8 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     if (stateDir === undefined) {
       refuse(`${where}.launch is a configured agent launch, which needs a state directory`)
     }
+    try { combinedSkillNames(run.skills ?? {}, launch.skills ?? {}) }
+    catch (error) { refuse(`${where}.skills: ${(error as Error).message}`) }
     return { ...common, launch, run: { ...run, stateDir } }
   }
   return { ...common, launch, ...(run === undefined ? {} : { run }) }

@@ -35,7 +35,7 @@ import {
   CLAUDE_SESSION_LINES,
   CLAUDE_TAPE,
 } from "./claude-code-transport.fixtures"
-import { TEND_CLI_GUIDANCE } from "./cli-guidance"
+import { TEND_CLI_PRESENCE } from "./cli-guidance"
 import { decodeConversationAskRequest } from "../../protocol/src/conversation-wire"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import type { ChildTransport, ConversationAnswer, ConversationEvent } from "./index"
@@ -1011,18 +1011,8 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(program.transport.liveHistory).toBe("transcript")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" })).toBe("/s/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" }, ["/auth/claude/projects/-w"])).toBe("/auth/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
-    expect(program.files).toEqual({ "tend-claude-code.md": expect.stringContaining("tend call <command>") })
-    expect(program.files!["tend-claude-code.md"]).toContain(TEND_CLI_GUIDANCE)
-    /* Pairing preferences are opt-in: the neutral Tend CLI reference alone. */
-    expect(program.files!["tend-claude-code.md"]).not.toContain("Visual pairing")
-  })
-
-  test("pairing preferences are opt-in: the default and false carry only the Tend CLI reference, an explicit source as supplied", () => {
-    const reference = claudeCode().files!["tend-claude-code.md"]!
-    expect(reference).toBe(TEND_CLI_GUIDANCE)
-    expect(claudeCode({ guidance: false }).files!["tend-claude-code.md"]).toBe(reference)
-    const source = "# Mine\n\nDraw nothing."
-    expect(claudeCode({ guidance: { source } }).files!["tend-claude-code.md"]).toBe(`${TEND_CLI_GUIDANCE}\n\n${source}`)
+    /* The presence is appended to its system prompt; what to do lives in skills. */
+    expect(program.files).toEqual({ "tend-claude-code.md": TEND_CLI_PRESENCE })
   })
 
   test("the launch: stream-json both ways, approvals over stdio, the guidance appended, no config override, a fresh session id or the resume", () => {
@@ -1048,7 +1038,7 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(revived.args[revived.args.indexOf("--resume") + 1]).toBe("88888888-8888-4888-8888-888888888888")
     expect(revived.args).not.toContain("--session-id")
     expect(claudeCode({ bare: true }).command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args).toContain("--bare")
-    expect(() => program.command({ stateDir: "/s", environment: home })).toThrow(/prepared guidance file/)
+    expect(() => program.command({ stateDir: "/s", environment: home })).toThrow(/prepared presence file/)
   })
 
   test("the home is the captured environment's: an explicit config wins, a missing one refuses clearly, a recorded private home is honored", () => {
@@ -1150,7 +1140,6 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(() => claudeCode({ bare: "yes" } as never)).toThrow(/bare must be a boolean/)
     expect(() => claudeCode({ session: "x" } as never)).toThrow(/does not know the key "session"/)
     expect(() => claudeCode({ guidance: { source: "" } })).toThrow(/guidance needs/)
-    expect(claudeCode({ guidance: { source: "# Mine\n\nDraw nothing." } }).files!["tend-claude-code.md"]).toEndWith("# Mine\n\nDraw nothing.")
   })
 })
 

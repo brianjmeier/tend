@@ -1,7 +1,3 @@
-import type { AgentProgram } from "tend";
-
-import { withSkill } from "./launch-files";
-
 export const tendGuidance = `---
 name: worker-tend-changes
 description: Use when asked to change Tend itself — a station (Workers, PRs, Backlog, Shells, Retrospective, Tunnels), how it behaves, what it draws, what a Worker is told. The change is made in place through three Workers actions — stationSource, replaceStation, landReplacement — behind one press of the person's. Never a repository hunt.
@@ -79,6 +75,3 @@ is theirs, not yours.
 - A change to the daemon or the desktop app itself is not a station
   replacement; tell the person and stop.
 `;
-
-export const withTendGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "worker-tend-changes.md", tendGuidance);

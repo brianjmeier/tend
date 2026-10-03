@@ -22,10 +22,10 @@ test("each shipped source passes pi() frontmatter validation under a unique name
 
 test("selecting one source supplies exactly the capability reference plus that source; guidance:false supplies the reference alone", () => {
   for (const source of Object.values(sources)) {
-    expect(pi({ guidance: { source } }).files).toEqual({ "tend-board.md": TEND_BOARD_SKILL, "tend-pairing.md": source })
+    expect(pi({ guidance: { source } }).skills).toEqual({ "tend-board": TEND_BOARD_SKILL, [nameOf(source)!]: source })
   }
-  expect(pi({ guidance: false }).files).toEqual({ "tend-board.md": TEND_BOARD_SKILL })
-  expect(Object.keys(pi().files!)).toEqual(["tend-board.md", "tend-pairing.md"])
+  expect(pi({ guidance: false }).skills).toEqual({ "tend-board": TEND_BOARD_SKILL })
+  expect(Object.keys(pi().skills!)).toEqual(["tend-board", "tend-pairing"])
 })
 
 test("no source grants a tool or SDK authority", () => {

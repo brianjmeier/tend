@@ -1,9 +1,9 @@
 import values from "tend/settings"
-import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createWorkersProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { createWorkersStation } from "./station"
 
-export default createWorkersStation(createWorkflowProfile(workersSettingsOf(values)), {
+export default createWorkersStation(createWorkersProfile(workersSettingsOf(values)), {
   clock: {
     now: () => Date.now(),
     setTimeout: (callback, ms) => setTimeout(callback, ms),

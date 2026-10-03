@@ -1,26 +1,24 @@
 /**
- * A39 / AG-02: Workers runs on any program the catalog offers, and its own
- * guidance reaches each one the way that program takes guidance at launch —
- * pi by `--skill` files, Claude Code by its appended system prompt file,
- * Codex by the thread's developer instructions, OpenCode by its launch's
- * OPENCODE_CONFIG_CONTENT layer — never a file in the person's setup.
+ * A39 / AG-02: Workers runs on any program the catalog offers, and every one
+ * of them carries Workers' skills; how each program reads skills is its own
+ * adapter's, never Workers'.
  */
 
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import type { AgentProgram } from "tend"
+import { local, type AgentProgram } from "tend"
+import { fakeAgent } from "tend/testing"
 import { agentProgramsFor } from "../../../../../packages/tend/src/agents"
-import { CODEX_MEMO0 } from "../../../../../packages/tend/src/codex-transport"
 
 import { createWorkersStation } from "./station"
-import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createWorkersProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
-import { guidedMachine, skillSection } from "./worker-program"
+import { guidedMachine } from "./worker-program"
 
-const SKILLS = ["board-drawing", "worker-monitors", "worker-delegation", "worker-workflows", "worker-tend-changes"]
+const SKILLS = ["tend-pairing", "board-drawing", "worker-monitors", "worker-delegation", "worker-workflows", "worker-tend-changes"]
 
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
-  guidedMachine(createWorkflowProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra })))
+  guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra })))
 
 /** Every launch file a program declares, prepared where the daemon would. */
 const prepared = (program: AgentProgram): Record<string, string> =>
@@ -32,46 +30,15 @@ const launchOf = (program: AgentProgram) => program.command({
   environment: { HOME: "/home/me", PATH: "/usr/bin" },
 })
 
-/** What the program is taught, read from where its launch hands it. */
-const taughtTo = (program: AgentProgram): string => {
-  const launch = launchOf(program)
-  const sourceAt = (path: string): string => {
-    const name = Object.entries(prepared(program)).find(([, preparedPath]) => preparedPath === path)?.[0]
-    return name === undefined ? "" : program.files?.[name] ?? ""
-  }
-  switch (program.id) {
-    case "claude-code": {
-      const at = launch.args.indexOf("--append-system-prompt-file")
-      expect(at).toBeGreaterThan(-1)
-      const name = Object.keys(program.files ?? {}).find((file) => prepared(program)[file] === launch.args[at + 1])
-      return program.files![name!]!
-    }
-    case "codex": {
-      /* The describe reads the configuration first; the thread request the
-         answer starts carries the developer instructions. */
-      const frames = program.transport.encode({ kind: "describe" }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 }) as { id?: string; method: string }[]
-      const read = frames.find((frame) => frame.method === "config/read")
-      expect(read).toBeDefined()
-      const answered = program.transport.decode({ id: read!.id, result: { config: { developer_instructions: null }, origins: {} } }, program.transport.memo0)
-      return (answered.reply ?? []).map((frame) => (frame as { params?: { developerInstructions?: string } }).params?.developerInstructions ?? "").join("")
-    }
-    case "opencode": {
-      const layer = JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!) as { instructions: string[] }
-      return layer.instructions.map(sourceAt).join("")
-    }
-    default: {
-      const skills = launch.args.flatMap((arg, index) => launch.args[index - 1] === "--skill" ? [arg] : [])
-      return skills.map(sourceAt).join("")
-    }
-  }
-}
+/** The skills a program carries, by name. */
+const taughtTo = (program: AgentProgram): readonly string[] => Object.keys(program.skills ?? {})
 
 test("a station names the program new Workers start on; pi when it names none; an unknown one is refused when the station loads", () => {
   expect(machineOn().agent?.id).toBe("pi")
   expect(machineOn("claude-code").agent?.id).toBe("claude-code")
   expect(machineOn("codex").agent?.id).toBe("codex")
   expect(machineOn("opencode").agent?.id).toBe("opencode")
-  expect(() => createWorkersStation(createWorkflowProfile(workersSettingsOf({ program: "gpt-cli" })), { clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} }, fetch: (async () => { throw new Error("no HTTP here") }) as unknown as typeof fetch, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }))
+  expect(() => createWorkersStation(createWorkersProfile(workersSettingsOf({ program: "gpt-cli" })), { clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} }, fetch: (async () => { throw new Error("no HTTP here") }) as unknown as typeof fetch, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }))
     .toThrow('Workers runs on pi, claude-code, codex, opencode; "gpt-cli" is none of them.')
 })
 
@@ -89,10 +56,6 @@ test("remote Pi in the dev shell replaces the shipped Pi in one provider slot", 
     expect(candidate.executable).toBe("/bin/sh")
     expect(candidate.args[1]).toContain("nix develop --command")
   }
-  const launch = launchOf(catalog[0]!)
-  expect(launch.executable).toBe("/bin/sh")
-  expect(launch.args[1]).toContain("nix develop --command")
-  expect(launch.args).toContain("--skill")
   const taught = taughtTo(catalog[0]!)
   for (const skill of SKILLS) expect(taught).toContain(skill)
 })
@@ -117,22 +80,23 @@ test.each([undefined, "claude-code", "codex", "opencode"])("on %s, every catalog
   }
 })
 
-test("pi keeps its --skill launch files and the gcloud extension; the other programs carry none of pi's flags", () => {
-  const catalog = agentProgramsFor(machineOn("claude-code", { gcloudAuth: true }))
-  const piLaunch = launchOf(catalog.find((program) => program.id === "pi")!)
-  expect(piLaunch.args.filter((arg) => arg === "--skill").length).toBeGreaterThanOrEqual(SKILLS.length)
-  expect(piLaunch.args).toContain("--extension")
-  for (const program of catalog.filter((entry) => entry.id !== "pi")) {
-    const launch = launchOf(program)
-    expect(launch.args).not.toContain("--skill")
-    expect(launch.args).not.toContain("--extension")
+test("Workers teaches an unfamiliar program without knowing its identity or instruction flags", () => {
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: [] }))
+  const original = profile.execution.machine()
+  const future = { ...fakeAgent(), id: "future-program", skills: { "future-own": "---\nname: future-own\ndescription: Read first.\n---\nMy instructions." } }
+  const extended = { ...profile, execution: { ...profile.execution, machine: () => local({ terminal: original.terminal, agent: future, agents: [original.agent!, ...(original.agents ?? [])] }) } }
+  const machine = guidedMachine(extended)
+  expect(machine.agent?.id).toBe("future-program")
+  expect(machine.agent?.skills?.["future-own"]).toBe(future.skills["future-own"])
+  for (const program of agentProgramsFor(machine)) {
+    for (const skill of SKILLS) expect(program.skills).toHaveProperty(skill)
   }
 })
 
-test("a skill becomes a section that keeps its name, its use and its words, its headings under the section", () => {
-  const section = skillSection("---\nname: worker-monitors\ndescription: Use when waiting.\n---\n\n# Monitors\n\nAdd one.\n\n## Contract\n\nReturn a status.\n")
-  expect(section).toBe("## The worker-monitors skill\n\nUse when waiting.\n\n### Monitors\n\nAdd one.\n\n#### Contract\n\nReturn a status.")
-  expect(() => skillSection("# No frontmatter")).toThrow("frontmatter")
+test("with gcloud sign-in on, pi loads the gcloud extension; no other program is handed a pi extension", () => {
+  const catalog = agentProgramsFor(machineOn("claude-code", { gcloudAuth: true }))
+  expect(launchOf(catalog.find((program) => program.id === "pi")!).args).toContain("--extension")
+  for (const program of catalog.filter((entry) => entry.id !== "pi")) expect(launchOf(program).args).not.toContain("--extension")
 })
 
 test.each([

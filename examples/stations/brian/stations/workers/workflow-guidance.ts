@@ -1,7 +1,3 @@
-import type { AgentProgram } from "tend";
-
-import { withSkill } from "./launch-files";
-
 export const workflowGuidance = `---
 name: worker-workflows
 description: Use when a task has distinct stages worth seeing — research → build → review, or parallel chunks — each best done by its own sub-Worker, possibly on a different program (Claude Code, Codex, OpenCode, Pi). You orchestrate from Workers; the stages are boxes on your board the person watches live and taps into.
@@ -72,6 +68,3 @@ workflow: do it yourself.
 - Your workflow dies with you; its nodes and handoffs go when you are
   archived.
 `;
-
-export const withWorkflowGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "worker-workflows.md", workflowGuidance);

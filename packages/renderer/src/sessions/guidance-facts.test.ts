@@ -28,6 +28,15 @@ test("a skill registered from Tend's private launch files is the supplied-guidan
   expect(fact!.line).toMatch(/not proof/)
 })
 
+test.each([
+  "/state/conversations/sess-1/tend-skills/skills/day-assistant/SKILL.md",
+  "/state/conversations/sess-1-switch/tend-skills/skills/day-assistant/SKILL.md",
+])("a skill registered from a run's native layout is supplied by Tend: %s", (path) => {
+  const fact = guidanceFactOf({ commands: [skill("day-assistant", path)] })
+  expect(fact!.supplied).toEqual(["day-assistant"])
+  expect(fact!.discovered).toEqual([])
+})
+
 test("the location string alone can name the launch file", () => {
   const fact = guidanceFactOf({ commands: [skill("authored", launchFile("tend-pairing.md"), "location")] })
   expect(fact!.supplied).toEqual(["authored"])

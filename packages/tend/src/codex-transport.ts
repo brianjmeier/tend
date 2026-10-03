@@ -98,6 +98,7 @@
  */
 
 import { isAbsolute, join, resolve } from "node:path"
+import { skillsFolderOf } from "./skills"
 
 import type {
   ChildTransport,
@@ -560,6 +561,13 @@ const threadCall = (commandId: string, threadId: string | undefined, facts: Reco
     ? call(idOf(commandId, "thread"), "thread/start", facts)
     : call(idOf(commandId, "thread", { id: RESUME_SETTING, value: threadId }), "thread/resume", { threadId, ...facts })
 
+const describeStartup = (commandId: string, threadId: string | undefined, options: CodexTransportOptions): Record<string, unknown>[] => [
+  ...(options.guidance === undefined
+    ? [threadCall(commandId, threadId, threadFactsOf(options))]
+    : [call(idOf(commandId, "config", threadId === undefined ? undefined : { id: RESUME_SETTING, value: threadId }), "config/read", { cwd: "." })]),
+  call(idOf(commandId, "describe"), "model/list", {}),
+]
+
 /** JSON-RPC's answers for a request the server did not take in at all: a
  *  line it could not parse, a method it lacks, parameters it cannot read.
  *  A step refused with one of these was not understood — the build does
@@ -569,25 +577,16 @@ const NOT_UNDERSTOOD = Object.freeze([-32700, -32601, -32602])
 const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] => {
   const describe = (memo: CodexMemo, commandId: string, resume: unknown, skills: LaunchSkills | undefined): readonly unknown[] => {
     const named = codexResumeOf(resume)
-    /* With guidance to hand, the thread waits for the configuration read:
-       `config/read` with the server's own working directory (".", which it
-       resolves against its current directory, as a thread started without
-       a cwd does) answers the effective `developer_instructions` — user,
-       project and command-line layers — and the decode of that answer
-       starts or resumes the thread with those followed by Tend's. */
-    const thread = options.guidance === undefined
-      ? [threadCall(commandId, named?.threadId, threadFactsOf(options))]
-      : [call(idOf(commandId, "config", named === undefined ? undefined : { id: RESUME_SETTING, value: named.threadId }), "config/read", { cwd: "." })]
-    return [
+    const frames: Record<string, unknown>[] = [
       ...(memo.initialized ? [] : [
         call(idOf(commandId, "initialize"), "initialize", { clientInfo: { name: "tend", title: "Tend", version: "0" }, capabilities: {} }),
         notify("initialized"),
       ]),
-      /* The conversation's own skills, as a root Codex reads skills from, before its thread. */
-      ...(memo.threadId !== undefined || skills === undefined ? [] : [call(idOf(commandId, "skills"), "skills/extraRoots/set", { extraRoots: [join(skills.root, "skills")] })]),
-      ...(memo.threadId !== undefined ? [] : thread),
-      call(idOf(commandId, "describe"), "model/list", {}),
     ]
+    if (memo.threadId !== undefined) frames.push(call(idOf(commandId, "describe"), "model/list", {}))
+    else if (skills !== undefined) frames.push(call(idOf(commandId, "skills", named === undefined ? undefined : { id: RESUME_SETTING, value: named.threadId }), "skills/extraRoots/set", { extraRoots: [skillsFolderOf(skills)] }))
+    else frames.push(...describeStartup(commandId, named?.threadId, options))
+    return frames
   }
   const encode: ChildTransport["encode"] = (request, { commandId, memo: previous, resume, skills }) => {
     const memo = memoOf(previous)
@@ -1181,7 +1180,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
   const result = isRecord(frame.result) ? frame.result : {}
   switch (step) {
     case "skills":
-      return nothing(memo)
+      return { events: [], memo, reply: describeStartup(commandId, parsed.setting?.id === RESUME_SETTING ? parsed.setting.value : undefined, options) }
     case "initialize": {
       const agent = stringOf(result.userAgent)
       return nothing({ ...memo, initialized: true, facts: { ...memo.facts, ...(typeof result.codexHome === "string" ? { codexHome: result.codexHome } : {}), ...(agent === undefined ? {} : { version: agent }) } })

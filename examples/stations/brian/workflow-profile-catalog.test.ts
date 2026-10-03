@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { agentProgramsFor } from "../../../packages/tend/src/agents";
 import { programAvailability } from "../../../apps/daemon/src/conversations/program-availability";
+import { launchSkillsOf } from "../../../apps/daemon/src/conversations/conversation-skills";
 
-import { createWorkflowProfile } from "./lib/workflow-profile";
+import { createWorkersProfile, createWorkflowProfile } from "./lib/workflow-profile";
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 
 test.each(["pi", "claude-code", "codex", "opencode"])("a remote %s profile offers all four programs through its authored dev shell", (selected) => {
   const profile = createWorkflowProfile({ machine: "dev-brian", agentShell: "nix develop --command", program: selected, repositories: [], gcloudAuth: false, tunnels: false });
@@ -19,12 +21,22 @@ test.each(["pi", "claude-code", "codex", "opencode"])("a remote %s profile offer
   }
 });
 
+test("Google Cloud tools belong only to Workers' composition, never shared Day or PRs programs", () => {
+  expect(EXAMPLE_WORKFLOW_SETTINGS.gcloudAuth).toBe(true);
+  const shared = agentProgramsFor(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS).execution.machine());
+  for (const program of shared) expect(Object.keys(program.files ?? {})).not.toContain("worker-gcloud-auth.ts");
+  const workers = agentProgramsFor(createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS).execution.machine());
+  expect(Object.keys(workers.find((program) => program.id === "pi")?.files ?? {})).toContain("worker-gcloud-auth.ts");
+  for (const program of workers.filter((program) => program.id !== "pi")) expect(Object.keys(program.files ?? {})).not.toContain("worker-gcloud-auth.ts");
+});
+
 test("the remote provider chooser judges the same shell executable each program launches", async () => {
   const profile = createWorkflowProfile({ machine: "dev-brian", agentShell: "nix develop --command", repositories: [], gcloudAuth: false, tunnels: false });
   const programs = agentProgramsFor(profile.execution.machine());
   const rows = await programAvailability({
     root: "/state/conversations", sessionId: "sess-123", programs, currentProgram: "pi", stateDir: "/state/conversations/sess-123",
     cwd: "/workspace", launchEnvironment: { HOME: "/home/me", PATH: "/usr/bin:/bin" },
+    skillsFor: (program) => launchSkillsOf("/state/conversations/sess-123", Object.keys(program.skills ?? {}), undefined),
     environmentFor: () => ({ PATH: "/adapter:/usr/bin:/bin", TEND_PI_PARENT_PATH: "/usr/bin:/bin" }),
     pathFor: () => "/usr/bin:/bin",
   });

@@ -29,7 +29,7 @@ import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
-import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
+import { createWorkersProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { dayWorkerFeedRoot, readDayWorkerFeed } from "./lib/day-worker-feed"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
@@ -58,7 +58,7 @@ const io = () => {
   return { clock: { now: clock.now, ...clock.timers }, fetch: noFetch, environment }
 }
 
-const work = (): WorkflowProfile => createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+const work = (): WorkflowProfile => createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS)
 
 /** The station over a private state root, the kit's sessions on its board,
  *  and the roster it reads — seeded the way delegation would have left it. */
@@ -127,7 +127,7 @@ test("the five actions stand beside every Workers action that was there, with th
 
 test("Workers' models action reads the selected station cache before any Worker exists", async () => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-zero-models-") }
-  const station = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] })), io())
+  const station = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] })), io())
   const calls: unknown[] = []
   const tend = { stations: { models: async (input: unknown) => {
     calls.push(input)
@@ -141,7 +141,7 @@ test("Workers' models action reads the selected station cache before any Worker 
 
 test("Workers discovers only the selected program's routes and admits an OpenCode Go start beside a live Pi conversation", async () => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-models-") }
-  const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] }))
+  const profile = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] }))
   const station = createWorkersStation(profile, io())
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const pi = {
@@ -231,7 +231,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   git("add", "README.md")
   git("-c", "user.name=Tend Test", "-c", "user.email=tend@example.test", "commit", "-m", "seed")
 
-  const base = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["test/repo"] }))
+  const base = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["test/repo"] }))
   const profile: WorkflowProfile = { ...base, repositories: { default: "repo", allowed: ["repo"], catalog: { repo: { origin, defaultBranch: "main" } } } }
   const station = createWorkersStation(profile, io())
   expect(station.actions?.delegate?.input).toHaveProperty("program")
@@ -346,23 +346,23 @@ test("the person's providers are switches: the example settings carry the tunnel
   expect(on.actions).toHaveProperty("requestTunnel")
   expect(on.actions).toHaveProperty("releaseTunnel")
   expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-gcloud-auth.ts")
-  const off = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })), io())
+  const off = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] })), io())
   expect(off.actions).not.toHaveProperty("requestTunnel")
   expect(off.actions).not.toHaveProperty("releaseTunnel")
   expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
 })
 
 test("the Pantry switch carries the database verbs, published to every station's lanes like delegate; off, Workers has none", () => {
-  const on = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [], pantry: true })), io())
+  const on = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [], pantry: true })), io())
   expect(on.actions?.database).toMatchObject({ access: "all" })
   expect(on.actions?.releaseDatabase).toMatchObject({ access: "all" })
-  expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-databases.md")
+  expect(Object.keys(on.machine.agent?.skills ?? {})).toContain("worker-databases")
   expect(createWorkersStation(work(), io()).actions).not.toHaveProperty("database")
 })
 
 test("a fresh install's Workers draws: with the shipped settings (no login, no repository) its region omits both rather than carrying undefined, so the daemon paints it (LD-09)", async () => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
-  const fresh = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })), io())
+  const fresh = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] })), io())
   const kit = conversationTestKit()
   const draws: WorkerRegion[] = []
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
@@ -374,7 +374,7 @@ test("a fresh install's Workers draws: with the shipped settings (no login, no r
   /* The daemon's own paint: it refuses an explicit undefined, and must not refuse this draw. */
   expect(toJsonPaint(drawn, "draw")).toEqual(JSON.parse(JSON.stringify(drawn)))
   /* A configured login still rides the draw. */
-  const configured = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" })), io())
+  const configured = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" })), io())
   await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)).toMatchObject({ login: "brian", defaultRepository: "tend" })
 })
@@ -653,7 +653,7 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
 
 test("a Day request for a conversation-only Worker is admitted with no configured repository", async () => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
-  const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] }))
+  const profile = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] }))
   const workers = createWorkersStation(profile, io())
   const requests = requestTestKit({ stations: ["day", "workers"] })
   await requests.handle("day").open({ to: "workers", kind: "delegate", id: "start-talk", input: {

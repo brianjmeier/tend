@@ -1013,10 +1013,35 @@ describe("decodeStateDocument", () => {
     /* The minimal shape is legal: the whole point is that no derived
        executable, argv or environment is part of it. */
     expect(decodeStateDocument(configured({ kind: "configured-agent" })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent" })
-    /* The skills it carries are kept by name; their files live in its state directory. */
+    /* Earlier name arrays remain readable; new records pin SHA-256 digests. */
+    const digest = "a".repeat(64)
     expect(decodeStateDocument(configured({ kind: "configured-agent", skills: ["day-assistant"] })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
-    expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: "day-assistant" }))).toThrow(/skills must be an array/)
-    expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: [7] }))).toThrow(/skills\[0\]/)
+    expect(decodeStateDocument(configured({ kind: "configured-agent", skills: { "day-assistant": digest } })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest } })
+    expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: "day-assistant" }))).toThrow(/skills/)
+    expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: [7] }))).toThrow(/\[0\]/)
+    for (const names of [["../escape"], [""], ["nested/skill"], ["duplicate", "duplicate"], Array.from({ length: 33 }, (_, at) => `skill-${at}`)]) {
+      expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: names }))).toThrow(/skills/)
+    }
+    for (const manifest of [{ "../escape": digest }, { "": digest }, { ok: "not-a-digest" }, Object.fromEntries(Array.from({ length: 33 }, (_, at) => [`skill-${at}`, digest]))]) {
+      expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: manifest }))).toThrow(/skills/)
+    }
+    expect(() => decodeStateDocument(withSession((session) => {
+      session.launch = { kind: "configured-agent", skills: {} }
+      session.run = { kind: "conversation", program: "pi", stateDir, summary, skills: ["../outside"] }
+    }))).toThrow(/skills/)
+    expect(() => decodeStateDocument(withSession((session) => {
+      session.launch = { kind: "configured-agent", skills: {} }
+      session.run = { kind: "conversation", program: "pi", stateDir, summary, skills: { notes: "wrong" } }
+    }))).toThrow(/digest/)
+    expect(() => decodeStateDocument(withSession((session) => {
+      session.launch = { kind: "configured-agent", skills: { shared: digest } }
+      session.run = { kind: "conversation", program: "pi", stateDir, summary, skills: { shared: digest } }
+    }))).toThrow(/skills/)
+    expect(() => decodeStateDocument(withSession((session) => {
+      session.launch = { kind: "configured-agent", skills: { extra: digest } }
+      session.run = { kind: "conversation", program: "pi", stateDir, summary,
+        skills: Object.fromEntries(Array.from({ length: 32 }, (_, at) => [`skill-${at}`, digest])) }
+    }))).toThrow(/at most 32/)
 
     /* A raw key inside the configured shape is refused, and a raw shape
        cannot smuggle the discriminant. */

@@ -1,7 +1,3 @@
-import type { AgentProgram } from "tend";
-
-import { withSkill } from "./launch-files";
-
 export const monitorGuidance = `---
 name: worker-monitors
 description: Add a Tend monitor (actions.workers.addMonitor) whenever you are waiting on an external condition — CI, a review, a merge, a deploy, a job, a database row, a URL — instead of polling or sleeping in the conversation; it runs while you rest and sends you a coordination message on change.
@@ -85,6 +81,3 @@ saying why; fix it (remove and add again) or enable it again. Your monitors are
 deleted when you are archived. Remove a monitor as soon as you no longer need
 it.
 `;
-
-export const withMonitorGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "worker-monitors.md", monitorGuidance);

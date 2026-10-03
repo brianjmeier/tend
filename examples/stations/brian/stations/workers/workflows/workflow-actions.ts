@@ -69,7 +69,7 @@ const defineInput = {
 				id: { type: "string" as const, description: "1–24 lowercase letters, digits and hyphens, unique in this workflow." },
 				shape: { type: "string" as const, description: "The box's id on the board." },
 				prompt: { type: "string" as const, description: "What any sub-Worker does in this node." },
-				program: { type: "string" as const, optional: true, description: "The program a sub-Worker delegated here starts on — pi, claude-code, codex, opencode. Absent: Workers' default." },
+				program: { type: "string" as const, optional: true, description: "The offered program a sub-Worker delegated here starts on, by catalog id. Absent: Workers' default." },
 				model: { type: "string" as const, optional: true, description: "An exact model id from `models` for that program." },
 				thinkingLevel: { type: "string" as const, optional: true, description: "The node's effort." },
 				produces: { type: "array" as const, optional: true, description: "The artefacts a sub-Worker here hands on.", items: artefactInput },
