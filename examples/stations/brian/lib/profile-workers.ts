@@ -124,7 +124,7 @@ export const createProfileWorkers = (
 		cloneNamespace,
 		monitors: createMonitorStore({ root: rosterRoot }),
 		delegation: createWorkerDelegation({
-			ownerStationId: profile.state.stationId(namespace),
+			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
 			workersStationId: profile.state.stationId("workers"),
 			actionStationIds: {
 				day: profile.state.stationId("day"),

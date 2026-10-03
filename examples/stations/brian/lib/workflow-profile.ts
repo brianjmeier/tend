@@ -24,6 +24,7 @@ export type WorkflowProfile = Readonly<{
 	execution: {
 		commands: StationIo["commands"];
 		workspaceStorage: StationIo["workspaceStorage"];
+		newId: StationIo["newId"];
 		machine(withAgent?: boolean): ProfileMachine;
 		typescript: { executable: string; args: readonly string[] };
 	};
@@ -84,6 +85,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 		execution: {
 			commands: io.commands,
 			workspaceStorage: io.workspaceStorage,
+			newId: io.newId,
 			machine: (withAgent = true) =>
 				settings.machine === "local"
 					? local({ terminal: zellij(), ...(withAgent ? { agent, agents } : {}) })

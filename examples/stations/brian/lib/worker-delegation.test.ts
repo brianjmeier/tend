@@ -34,7 +34,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Name this work" }] } }] }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
@@ -63,7 +63,7 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 		transcript: async ({ id }: { id: string }) => { read.push(id); throw new Error(`The session "${id}" does not exist.`) },
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
@@ -105,7 +105,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 
 test("a new shared checkout is refused before admission", async () => {
 	const { roster, read } = rosterOf([])
-	const delegation = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
+	const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId, now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -156,7 +156,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(entries).toEqual([])
 	expect(prepared).toBe(0)
 	expect(spawned).toEqual([])
-	const refusing = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
+	const refusing = createWorkerDelegation({ createSlot: stationIoFixture().io.newId, now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
@@ -268,7 +268,7 @@ const worker = (slot: string, sessionId: string, over: Record<string, unknown> =
 const standing = (entries: any[]) => {
 	const { roster, read } = rosterOf(entries)
 	const clones = clonesOf(entries.map((entry) => entry.slot))
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -361,7 +361,7 @@ test("a Worker's log keeps speech, notices, and failed tool markers in order —
 		transcript: async () => ({ items, revision: 2, epoch: 1 }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -416,7 +416,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		supervisor: "supervisor", root: "slot-1", goal: "Build it", workspace: { mode: "conversation" },
 		recipe: { workspace: { mode: "conversation" }, link: { session: "linked", board: "plan", shape: "box" } },
 	}
-	const delegation = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
+	const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId, now: () => "2026-10-02T12:00:00.000Z",
 		roster: { entries: async () => [entry] } as never,
 		cleanup: {} as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -442,13 +442,13 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.prompt")
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("requests.settle")
 	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
-	const occupied = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
+	const occupied = createWorkerDelegation({ createSlot: stationIoFixture().io.newId, now: () => "2026-10-02T12:00:00.000Z",
 		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)),
 	})
 	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
-	const backlog = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
+	const backlog = createWorkerDelegation({ createSlot: stationIoFixture().io.newId, now: () => "2026-10-02T12:00:00.000Z",
 		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)),

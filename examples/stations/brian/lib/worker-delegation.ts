@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
@@ -42,7 +41,7 @@ export const createWorkerDelegation = ({
 	roster,
 	cleanup,
 	workspacesFor,
-	createSlot = randomUUID,
+	createSlot,
 	now,
 	depthLimit,
 	thinkingLevel,
@@ -62,7 +61,7 @@ export const createWorkerDelegation = ({
 	ownerStationId?: string;
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
-	createSlot?: () => string;
+	createSlot: () => string;
 	now: () => string;
 	namerFor?(tend: WorkerTend): ConversationNamer;
 	depthLimit?: number;

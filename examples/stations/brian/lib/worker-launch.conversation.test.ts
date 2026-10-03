@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation";
