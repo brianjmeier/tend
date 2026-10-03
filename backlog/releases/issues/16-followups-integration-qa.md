@@ -137,3 +137,37 @@ reveal leakage and refused a cross-session read. The reviewer checked source
 at `96f43b19d`, unchanged in rebased product commit `d451d97be`. Restoring the
 per-handle WeakMap would restore the demonstrated state-loss bug, not improve
 isolation. This resolves the earlier automated cross-context hypothesis.
+
+2026-10-02 — Fixture-view QA tool repair at source checkpoint **`05ccac532`**:
+
+- Red command:
+  `PATH=/opt/homebrew/bin:$PATH /opt/homebrew/bin/bun run tooling/visual/fixture-views.ts /Users/brianmeier/dev/tend/.claude/worktrees/followups-orchestration/examples/stations/brian/stations`.
+  The fixed five-name inventory requested nonexistent `planner` and
+  `toolwrights`, so valid views built but the command exited 1.
+- The builder now discovers authored views from actual child directories of
+  the explicitly supplied root. It retains linked source directories and the
+  four explicit Brian harness aliases; no station controller is evaluated and
+  no workflow data is inferred. The existing optional CLI setup-root default
+  is unchanged; QA always names this worktree's source root.
+- The same command now exits **0**, emitting exactly:
+  `backlog`, `day`, `pantry`, `prs`, `retrospective`, `shells`, `tunnels`,
+  `workers`, `brian-workers`, `brian-backlog`, `brian-day`,
+  `brian-retrospective`.
+- Builder tests: **8 pass, zero fail**, 29 assertions. They use the CLI's real
+  public builder with required filesystem/compiler/output ports. The real
+  filesystem/compiler case builds linked view sources without evaluating a
+  throwing controller and reports a present malformed alias as failed, never
+  skipped. Other coverage proves dynamic inventory, stable aliases, optional
+  alias absence, and missing/blank/no-view input refusal.
+- CLI failure checks independently exit **1** with `Cannot read stations
+  directory ...` for a missing root, `No authored station views found ...`
+  for an empty root, and `Supply a nonempty stations directory.` for an
+  explicit blank argument. Available examples never mask an invalid input root.
+- Harness contract checks: 61 tests passed across builder, entry URL,
+  browser-safe bundle and fixture-state suites. Type and dependency/runtime
+  gates pass. Disposable compiled assets remain ignored.
+
+No browser, app, installation or listening preview server was launched. Entry
+URL tests use closed middleware-only Vite transformations, not a live preview.
+No live configuration/state, controller implementation or other builder slice
+was changed. Browser QA follows separately.
