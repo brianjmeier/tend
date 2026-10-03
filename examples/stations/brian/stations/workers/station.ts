@@ -242,7 +242,7 @@ export const createWorkersStation = (
 		clock: io.clock,
 		fetch: io.fetch,
 	});
-	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner, now: stamp });
+	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner, now: stamp, createId: profile.execution.newId });
 	let standingMonitors: MonitorFacts = {};
 	const wornChips = new Map<string, string>();
 	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts, waiting: ReadonlyMap<string, string>) => {
@@ -494,7 +494,7 @@ export const createWorkersStation = (
 		delete: (tend, slot) => deleteWorker(tend, { workerId: slot, confirmed: true }),
 	};
 
-	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now });
+	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
 	return defineWorkerStation<WorkerRegion, WorkerCard>(workerController, {
 		id,

@@ -98,6 +98,25 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   return { station, stationIo, kit, draws, cards, mail, transcriptReads, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
 }
 
+test("a new folder keeps the profile's identity after a station reload", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, execution: { ...base.execution, newId: () => "folder-owned-id" } }
+  const f = await fixture(profile)
+  expect(await f.invoke("newFolder", { label: "Fixes" })).toEqual({ id: "folder-owned-id", label: "Fixes" })
+  const reloaded = createWorkersStation(profile, io())
+  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: noAgentChoice }
+  expect(await reloaded.actions!.folders!.run(f.tend, {} as never, ctx)).toMatchObject({ folders: [{ id: "folder-owned-id", label: "Fixes" }] })
+})
+
+test("a monitor's returned identity names the persisted monitor", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, execution: { ...base.execution, newId: () => "monitor-owned-id" } }
+  const f = await fixture(profile)
+  const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, notify: "change" }, { kind: "agent", sessionId: f.isolated.id })
+  expect(added).toMatchObject({ monitorId: "monitor-owned-id", name: "ready", first: { status: "ok", summary: "Ready" } })
+  expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", name: "ready" }] })
+})
+
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a station's agent", async () => {
   const { station } = await fixture()
   const actions = station.actions ?? {}

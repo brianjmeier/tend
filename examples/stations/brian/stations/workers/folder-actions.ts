@@ -12,7 +12,7 @@ import {
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./folders/folder-access";
 import { handOf } from "./lib/caller";
-import { createFolderId, type FolderStore } from "./folders/worker-folders-store";
+import type { FolderStore } from "./folders/worker-folders-store";
 import {
 	addFolder,
 	groupWorkersBy,
@@ -40,6 +40,7 @@ export const folderActions = ({
 	redrawn,
 	redrawing,
 	now,
+	newId,
 }: {
 	roster: Pick<WorkerRoster, "entries">;
 	folders: FolderStore;
@@ -47,6 +48,7 @@ export const folderActions = ({
 	redrawn: (tend: Handle, ctx: StationProps) => Promise<void>;
 	redrawing: (section: Section) => Section;
 	now: () => number;
+	newId: () => string;
 }) => {
 	const stamp = (): string => new Date(now()).toISOString();
 	const filingWorkers = async (): Promise<readonly FilingWorker[]> => {
@@ -95,7 +97,7 @@ export const folderActions = ({
 	};
 	const applyDirect = async (proposal: DirectProposal): Promise<void> => {
 		if (proposal.kind === "newFolder") {
-			await folders.update((held) => addFolder(held, proposal.name, createFolderId).record);
+			await folders.update((held) => addFolder(held, proposal.name, newId).record);
 			return;
 		}
 		if (proposal.kind === "renameFolder") {
@@ -168,7 +170,7 @@ export const folderActions = ({
 			run: async (_tend, input: InferActionInput<typeof newFolderInput>) => {
 				let made: { id: string; label: string } | undefined;
 				await folders.update((held) => {
-					const next = addFolder(held, input.label, createFolderId);
+					const next = addFolder(held, input.label, newId);
 					made = next.folder;
 					return next.record;
 				});

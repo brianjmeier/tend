@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import type { Caller } from "../lib/caller";
 import { omit, opt } from "../lib/decode";
 import { isLive, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./monitor-runner";
@@ -70,14 +68,14 @@ export const createMonitorActions = ({
 	roster,
 	runner,
 	now,
-	createId = randomUUID,
+	createId,
 	compile = compileMonitor,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runner: Pick<MonitorRunner, "attempt">;
 	now: () => string;
-	createId?: () => string;
+	createId: () => string;
 	compile?: (source: string) => MonitorChecker;
 }): MonitorActions => {
 	const entryOf = async (caller: Caller, refusal: string): Promise<RosterEntry | undefined> => {

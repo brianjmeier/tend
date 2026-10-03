@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import {
 	ensurePrivateDirectory,
 	readPrivateJson,
@@ -12,8 +10,6 @@ import { folderRecordOf, type FolderRecord } from "./worker-folders";
 const MAX_BYTES = 256 * 1024;
 export const FOLDER_STATE_ERROR = "The Workers folder record is not owned state.";
 export const FOLDER_SHAPE_ERROR = "The Workers folder record is not readable.";
-
-export const createFolderId = (): string => randomUUID();
 
 export type FolderStore = {
 	read(): Promise<FolderRecord>;
