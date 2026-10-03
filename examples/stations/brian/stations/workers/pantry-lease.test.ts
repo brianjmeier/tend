@@ -4,9 +4,10 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { requestTestKit } from "tend/testing";
+import { requestTestKit, testClock } from "tend/testing";
 
-import { createDatabases } from "./database";
+import { createDatabases, DATABASE_WAIT_MS } from "./database";
+import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createDatabaseWrites } from "./lib/database-writes";
 import type { SupabaseDriver } from "../pantry/kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, type PoolState } from "../pantry/pool";
@@ -23,8 +24,8 @@ const scratch = async (): Promise<string> => {
 };
 
 const world = async () => {
-	let at = Date.parse("2026-10-02T10:00:00.000Z");
-	const kit = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(at).toISOString() });
+	const clock = testClock({ startsAt: Date.parse("2026-10-02T10:00:00.000Z") });
+	const kit = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(clock.now()).toISOString() });
 	const clone = await scratch();
 	const state = join(await scratch(), "state");
 	await mkdir(state, { mode: 0o700 });
@@ -52,7 +53,7 @@ const world = async () => {
 		workers: "workers",
 		settings: DEFAULT_POOL_SETTINGS,
 		newId: () => String(++minted),
-		now: () => at,
+		now: clock.now,
 	});
 	const pantryPass = async () => {
 		await pantry.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } });
@@ -61,13 +62,16 @@ const world = async () => {
 
 	let standing = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }];
 	const databases = createDatabases({
+		adapters: DATABASE_ADAPTERS,
+		waitMs: DATABASE_WAIT_MS,
+		report: () => {},
 		pantry: "pantry",
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => standing.map((holder) => holder.sessionId),
 		writes: createDatabaseWrites({ root: state }),
-		sleep: async (ms) => { at += ms; await pantryPass(); },
-		now: () => at,
+		sleep: async (ms) => { await clock.advance(ms); await pantryPass(); },
+		now: clock.now,
 		newId: () => String(++minted),
 	});
 	const archive = async (sessionId: string) => {

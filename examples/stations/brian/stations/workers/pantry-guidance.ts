@@ -14,7 +14,8 @@ names the URLs it wrote.
 - Call \`database\` before anything that needs a database: the app, tests,
   \`db:migrate\`, \`db:seed\`. Call it again after you add or change a
   migration — your schema changed, so you get a database of the new schema.
-- \`mode: "shared"\` (the default) puts you on the one database every Worker
+- Choose \`mode\` explicitly on every call.
+- \`mode: "shared"\` puts you on the one database every Worker
   with exactly your schema uses. The data only has to exist there.
 - \`mode: "isolated"\` gets a database nobody else touches, gone when you
   release it. Ask for it when you write migrations, reset, truncate, or load

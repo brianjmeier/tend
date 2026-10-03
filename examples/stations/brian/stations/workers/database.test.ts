@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
 import { createDatabases, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createDatabaseWrites, putClonesBack, type DatabaseWritesReader, type DatabaseWritesStore } from "./lib/database-writes";
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import type { ManagedCommandRunner } from "./lib/managed-command";
@@ -45,6 +46,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	let whileReadingHolders = async () => {};
 	let minted = 0;
 	const databases = createDatabases({
+		adapters: DATABASE_ADAPTERS,
 		pantry: "pantry",
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
@@ -229,7 +231,7 @@ describe("putting the clone back", () => {
 				},
 			},
 		});
-		const slot = crypto.randomUUID();
+		const slot = "33333333-3333-4333-8333-333333333333";
 		const { checkout } = await workspaces.prepare({ slot, repository: "monorepo", warmSpare: false });
 		const s = await setup([], checkout);
 		await s.leased();
@@ -609,8 +611,8 @@ describe("done's gate", () => {
 
 	test("a Worker whose diff carries a local project_id is told to revert it; a clean one, or one with no checkout, passes", async () => {
 		const holder = { sessionId: "worker-a", station: "workers", cwd: "/clones/a", repository: "monorepo" };
-		await expect(refuseDatabaseDrift(runner('-project_id = "monorepo"\n+project_id = "the5324fix"\n'), holder)).rejects.toThrow("Not done yet: supabase/config.toml carries a local project_id or port change");
-		await expect(refuseDatabaseDrift(runner(""), holder)).resolves.toBeUndefined();
-		await expect(refuseDatabaseDrift(runner('+project_id = "x"\n'), null)).resolves.toBeUndefined();
+		await expect(refuseDatabaseDrift(runner('-project_id = "monorepo"\n+project_id = "the5324fix"\n'), holder, DATABASE_ADAPTERS)).rejects.toThrow("Not done yet: supabase/config.toml carries a local project_id or port change");
+		await expect(refuseDatabaseDrift(runner(""), holder, DATABASE_ADAPTERS)).resolves.toBeUndefined();
+		await expect(refuseDatabaseDrift(runner('+project_id = "x"\n'), null, DATABASE_ADAPTERS)).resolves.toBeUndefined();
 	});
 });

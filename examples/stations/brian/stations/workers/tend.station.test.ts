@@ -377,6 +377,20 @@ test("the Pantry switch carries the database verbs, published to every station's
   expect(createWorkersStation(work(), io()).actions).not.toHaveProperty("database")
 })
 
+test("a database request refuses an unspecified mode before reaching Pantry", async () => {
+  const base = work()
+  const f = await fixture({ ...base, providers: { ...base.providers, pantry: true } })
+  await f.roster.patch("iso", entry => ({ ...entry, workspace: { mode: "isolated", cwd: f.clone, repository: "monorepo", branch: "main" } }))
+  const requests = requestTestKit({ stations: ["workers", "pantry"] })
+  const boundary = requests.handle("workers")
+  f.tend.requests = { ...boundary, open: async input => {
+    await boundary.open(input)
+    throw new Error("A database request reached Pantry without a chosen mode.")
+  } }
+  await expect(f.invoke("database", {}, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("Choose shared or isolated")
+  expect(requests.props("pantry").requests).toEqual([])
+})
+
 test("an unreadable PRs roster on a fresh Workers activation preserves its active lease and env until authority recovers", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }

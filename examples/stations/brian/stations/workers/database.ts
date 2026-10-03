@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import type { StationRequest, Tend } from "tend";
 
-import { adapterFor, DATABASE_ADAPTERS, type DatabaseAdapter } from "./lib/database-adapters";
+import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
 import { configureClone, databaseRestoreChips, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
@@ -32,8 +32,7 @@ export const databaseInput = {
 	mode: {
 		type: "string",
 		enum: ["shared", "isolated"],
-		optional: true,
-		description: "shared (default): the one database every Worker on your exact schema uses. isolated: one nobody else touches, gone when you release it — for migrations, resets, truncation or bulk data.",
+		description: "shared: the one database every Worker on your exact schema uses. isolated: one nobody else touches, gone when you release it — for migrations, resets, truncation or bulk data.",
 	},
 } as const;
 
@@ -42,7 +41,7 @@ export type DatabaseAnswer =
 	| { state: "waiting"; text: string };
 
 const POLL_MS = 2_000;
-const WAIT_MS = 8 * 60_000;
+export const DATABASE_WAIT_MS = 8 * 60_000;
 const RENEW_MS = 10 * 60_000;
 
 const ordinal = (n: number): string => {
@@ -65,17 +64,14 @@ export const createDatabases = (deps: {
 	holderOf(sessionId: string): Promise<DatabaseHolder | null>;
 	liveHolders(): Promise<string[]>;
 	writes: DatabaseWritesStore;
-	adapters?: readonly DatabaseAdapter[];
-	report?: (line: string) => void;
+	adapters: readonly DatabaseAdapter[];
+	report: (line: string) => void;
 	sleep: (ms: number) => Promise<void>;
 	now: () => number;
 	newId: () => string;
-	waitMs?: number;
+	waitMs: number;
 }) => {
-	const adapters = deps.adapters ?? DATABASE_ADAPTERS;
-	const { sleep, now } = deps;
-	const waitMs = deps.waitMs ?? WAIT_MS;
-	const report = deps.report ?? ((line: string) => console.error(`[${deps.workers}] ${line}`));
+	const { adapters, sleep, now, waitMs, report } = deps;
 	const active = new Set<string>();
 	let renewedAt = Number.NEGATIVE_INFINITY;
 
@@ -246,7 +242,7 @@ export const createDatabases = (deps: {
 
 export type Databases = ReturnType<typeof createDatabases>;
 
-export const refuseDatabaseDrift = async (runner: ManagedCommandRunner, holder: DatabaseHolder | null, adapters: readonly DatabaseAdapter[] = DATABASE_ADAPTERS): Promise<void> => {
+export const refuseDatabaseDrift = async (runner: ManagedCommandRunner, holder: DatabaseHolder | null, adapters: readonly DatabaseAdapter[]): Promise<void> => {
 	if (holder === null) return;
 	const adapter = holder.repository === undefined ? undefined : adapterFor(holder.repository, adapters);
 	const drift = await databaseConfigDrift(runner, holder.cwd, adapter);

@@ -16,7 +16,8 @@ import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-prof
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 import { settingsOf } from "./lib/prs-settings";
 import { createPrsStation } from "./station";
-import { createDatabases } from "../workers/database";
+import { createDatabases, DATABASE_WAIT_MS } from "../workers/database";
+import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createProfileWorkers } from "./lib/profile-workers";
 import { workerCard, type WorkerCard } from "./lib/worker-delegation";
 import { mailboxOf } from "./lib/lanes/mailbox";
@@ -92,7 +93,7 @@ const cardWorld = async () => {
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
 	let minted = 0;
 	const newId = () => String(++minted);
-	const controller = () => createDatabases({ pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], report: () => {} });
+	const controller = () => createDatabases({ adapters: DATABASE_ADAPTERS, waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], report: () => {} });
 	return { id, kit, clock, newId, checkout, writes, cards, requests, owner, controller };
 };
 
@@ -121,6 +122,7 @@ test("PRs' card owner wears persisted restore failures across fresh controllers 
 });
 
 test("a PRs lane that leased a database, archived, leaves no Pantry keys and its clean clone is reclaimed; Workers then gives the lease back and drops the record", async () => {
+	const clock = testClock({ startsAt: 0 });
 	const seed = join(scratch, "seed");
 	await mkdir(seed);
 	await writeFile(join(seed, ".gitignore"), ".env\n");
@@ -137,28 +139,28 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 		host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
 		report: outcome => { if ("error" in outcome) throw outcome.error; },
 	});
-	const slot = crypto.randomUUID();
+	const slot = "22222222-2222-4222-8222-222222222222";
 	const { checkout } = await workspaces.prepare({ slot, repository: "repo", warmSpare: false });
 	const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog });
 	await roster.mutate(() => ({
-		entries: [{ slot, sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace: { mode: "isolated", cwd: checkout, repository: "repo", branch: "main" }, createdAt: "2026-10-01T00:00:00.000Z" }],
+		entries: [{ slot, sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace: { mode: "isolated", cwd: checkout, repository: "repo", branch: "main" }, createdAt: new Date(clock.now()).toISOString() }],
 		result: undefined,
 	}));
 	const writes = databaseWritesOf(profile, environment);
 	let minted = 0;
 	const newId = () => String(++minted);
-	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, () => 0, newId);
+	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, clock.now, newId);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
-	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment, sleep: async () => {}, random: () => 0 });
+	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0 });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 
 	expect(await stat(checkout).then(() => "kept", () => "reclaimed")).toBe("reclaimed");
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
 
-	const kit = requestTestKit({ stations: ["workers", "pantry"] });
-	const databases = createDatabases({ pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes, sleep: async () => {}, now: () => 0, newId });
+	const kit = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(clock.now()).toISOString() });
+	const databases = createDatabases({ adapters: DATABASE_ADAPTERS, waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes, sleep: clock.wait, now: clock.now, newId, report: () => {} });
 	await databases.tick({ requests: kit.handle("workers"), sessions: { send: async () => undefined } }, kit.props("workers"));
 	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [] }]);
 	expect(await writes.list()).toEqual([]);

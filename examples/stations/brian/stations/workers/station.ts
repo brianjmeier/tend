@@ -67,7 +67,8 @@ import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./lib/recovery-actions";
 import { createTidyStore, type DaySuggestion } from "./tidy-proposals";
 import { WORKERS_SETTINGS } from "./settings";
-import { createDatabases, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, type LeaseMode } from "./lib/pantry-protocol";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
@@ -164,7 +165,10 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 			}
 		: {};
 
-const modeOf = (mode: string | undefined): LeaseMode => (mode === "isolated" ? "isolated" : "shared");
+const modeOf = (mode: unknown): LeaseMode => {
+	if (mode !== "shared" && mode !== "isolated") throw new Error("Choose shared or isolated for the database request.");
+	return mode;
+};
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	if (caller.kind === "agent") return caller.sessionId;
@@ -273,6 +277,9 @@ export const createWorkersStation = (
 	};
 	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => (await standingIn()).find((holder) => holder.sessionId === sessionId) ?? null;
 	const databases = createDatabases({
+		adapters: DATABASE_ADAPTERS,
+		waitMs: DATABASE_WAIT_MS,
+		report: line => console.error(`[${id}] ${line}`),
 		pantry: profile.state.stationId("pantry"),
 		workers: id,
 		holderOf,
@@ -289,7 +296,7 @@ export const createWorkersStation = (
 						description: "Get a local database for your checkout from the Pantry station and point your clone's .env at it; answers with the URLs. Call it before running the app, tests or migrations, and again after changing a migration. mode isolated for migrations, resets, truncation or bulk data. Never run supabase start/stop/status/db reset yourself. See the worker-databases skill.",
 						access: "all" as const,
 						input: databaseInput,
-						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode?: string }, ctx: ActionProps) =>
+						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode }, ctx: ActionProps) =>
 							databases.ask(tend.requests, agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it."), modeOf(input.mode)),
 					},
 					releaseDatabase: {
@@ -570,7 +577,7 @@ export const createWorkersStation = (
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
 				input: doneInput,
 				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
-					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId));
+					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId), DATABASE_ADAPTERS);
 					return workerController.done(ctx, input, originOf(ctx.caller));
 				},
 			}),
