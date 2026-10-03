@@ -116,6 +116,16 @@ const renderedTextPaint = (page: Page, labels: readonly string[]) =>
   page.evaluate((wanted) => {
     const mount = document.querySelector("[data-diagram-mount]")
     if (mount === null) throw new Error("The diagram has no drawing.")
+    const root = mount.closest("svg")
+    const paintOf = (element: Element) => {
+      const style = getComputedStyle(element)
+      const opacityOf = (value: string) => value.endsWith("%") ? Number.parseFloat(value) / 100 : Number(value)
+      let opacity = opacityOf(style.fillOpacity)
+      for (let owner: Element | null = element; owner !== null && owner !== root; owner = owner.parentElement) {
+        opacity *= opacityOf(getComputedStyle(owner).opacity)
+      }
+      return { fill: style.fill, opacity }
+    }
     const shapes = [...mount.querySelectorAll<SVGGeometryElement>("rect,path,circle,ellipse,polygon")]
     return wanted.map((label) => {
       const text = [...mount.querySelectorAll<SVGTextElement>("text")].find((candidate) => candidate.textContent?.trim() === label)
@@ -123,23 +133,28 @@ const renderedTextPaint = (page: Page, labels: readonly string[]) =>
       const rect = text.getBoundingClientRect()
       const point = new DOMPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
       const fills = shapes.filter((shape) => {
+        if (!(shape.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
         const matrix = shape.getScreenCTM()
         return matrix !== null && shape.isPointInFill(point.matrixTransform(matrix.inverse()))
-      }).map((shape) => getComputedStyle(shape).fill)
+      }).map(paintOf)
       const board = document.querySelector<SVGRectElement>("rect[data-diagram]")
       if (board === null) throw new Error("The diagram has no paper.")
-      return { label, ink: getComputedStyle(text).fill, paper: getComputedStyle(board).fill, fills }
+      const ink = paintOf(text)
+      return { label, ink: ink.fill, inkOpacity: ink.opacity, paper: getComputedStyle(board).fill, fills }
     })
   }, labels)
 
 const contrastOnRenderedShape = (paint: Awaited<ReturnType<typeof renderedTextPaint>>[number]): number => {
   let backing = paint.paper
-  for (const fill of paint.fills) {
+  for (const { fill, opacity } of paint.fills) {
     const color = parseCssColor(fill)
     const below = parseCssColor(backing)
-    if (color !== undefined && below !== undefined && color.a > 0) backing = compositeOver(color, below)
+    if (color !== undefined && below !== undefined && color.a > 0) backing = compositeOver({ ...color, a: color.a * opacity }, below)
   }
-  return contrastRatio(paint.ink, backing)
+  const ink = parseCssColor(paint.ink)
+  const below = parseCssColor(backing)
+  if (ink === undefined || below === undefined) throw new Error("The rendered SVG paint has no measurable color.")
+  return contrastRatio(compositeOver({ ...ink, a: ink.a * paint.inkOpacity }, below), backing)
 }
 
 const MERMAID_CHUNK = /\/assets\/mermaid(-parser)?-[A-Za-z0-9_-]{8}\.js$/
@@ -252,6 +267,41 @@ describe("the chunks", () => {
 })
 
 describe("real diagram text on its rendered backing", () => {
+  test.each([
+    { name: "transparent SVG paint", fillOpacity: 0.5, shapeOpacity: 0.5, groupOpacity: 0.5, readable: true },
+    { name: "opaque low-contrast SVG paint", fillOpacity: 1, shapeOpacity: 1, groupOpacity: 1, readable: false },
+  ])("$name is measured against its actual composited backing", async ({ fillOpacity, shapeOpacity, groupOpacity, readable }) => {
+    const page = await browser.newPage()
+    try {
+      await page.setContent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="160">
+        <rect data-diagram="drawn" width="200" height="160" fill="#ffffff"/>
+        <g data-diagram-mount="">
+          <g opacity="${groupOpacity}"><rect width="200" height="160" fill="#000000" fill-opacity="${fillOpacity}" opacity="${shapeOpacity}"/></g>
+          <text x="20" y="70" fill="#4a4a4f">Viable</text>
+        </g>
+      </svg>`)
+      const pixel = await page.evaluate(async () => {
+        const source = document.querySelector("svg")!.outerHTML
+        const image = new Image()
+        const loaded = new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = reject })
+        image.src = `data:image/svg+xml;base64,${btoa(source)}`
+        await loaded
+        const canvas = document.createElement("canvas")
+        canvas.width = 200; canvas.height = 160
+        const raster = canvas.getContext("2d")!
+        raster.drawImage(image, 0, 0)
+        return [...raster.getImageData(180, 100, 1, 1).data]
+      })
+      expect(pixel[3]).toBe(255)
+      const backing = `rgb(${pixel.slice(0, 3).join(",")})`
+      const [paint] = await renderedTextPaint(page, ["Viable"])
+      const measured = contrastOnRenderedShape(paint!)
+      expect(measured).toBeCloseTo(contrastRatio(paint!.ink, backing), 1)
+      if (readable) expect(measured).toBeGreaterThanOrEqual(AA_CONTRAST)
+      else expect(measured).toBeLessThan(AA_CONTRAST)
+    } finally { await page.close() }
+  })
+
   const cases = [
     { fixture: "26-eventmodeling.mmd", labels: ["UI/Automation", "CartUI", "AddItem"] },
     { fixture: "23-kanban.mmd", labels: ["Column Title", "Task Description"] },
