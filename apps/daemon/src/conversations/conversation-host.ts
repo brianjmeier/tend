@@ -995,9 +995,9 @@ const mapConversationRecord = (
   return { document: next, changed }
 }
 
-const boundedStatusRun: ProgramStatusRun = async (argv, { env, cwd }) => {
+const boundedStatusRun = (timers: Timers): ProgramStatusRun => async (argv, { env, cwd }) => {
   try {
-    return await createVersionProbeRunner({ environment: env, cwd }).run(argv)
+    return await createVersionProbeRunner({ timers, environment: env, cwd }).run(argv)
   } catch (failure) {
     if (failure instanceof Error) failure.message = failure.message.replace(/^The version probe/, "The status command")
     throw failure
@@ -1034,7 +1034,7 @@ export const createConversationHost = (options: {
   const diagnose: Report = options.report ?? defaultReport
   const daemonCwd = options.cwd ?? (() => process.cwd())
   const now = (): number => options.clock.now()
-  const programStatus = createProgramStatusReader({ run: options.statusRun ?? boundedStatusRun, now })
+  const programStatus = createProgramStatusReader({ run: options.statusRun ?? boundedStatusRun(options.timers), now })
   const policy = options.policy
   const pathPolicy =
     options.programAdapterBinDirectory === undefined

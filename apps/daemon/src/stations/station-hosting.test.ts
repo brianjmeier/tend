@@ -7444,7 +7444,7 @@ export default defineStation({
 
   test("a station that declares programs it cannot find wears only its terminal's install guidance, before anything spawns", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ environment: { PATH: path.directory }, timers: fixtureClock, path: path.directory }) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await eventually(() => {
@@ -7460,7 +7460,7 @@ export default defineStation({
   test("a present terminal with a missing configured agent wears no global problem", async () => {
     const path = await fakePath()
     await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ environment: { PATH: path.directory }, timers: fixtureClock, path: path.directory }) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await host.stop()
@@ -7470,7 +7470,7 @@ export default defineStation({
 
   test("a reload checks again: an installed program leaves the frame, an old one is named by its version", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ environment: { PATH: path.directory }, timers: fixtureClock, path: path.directory }) })
     const directory = await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await eventually(() => expect(frameOf(writer)?.detail).toContain("zellij is not on PATH"))
@@ -7498,7 +7498,7 @@ export default defineStation({
 
   test("a reload failure takes precedence over the programs it cannot find on the frame", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ environment: { PATH: path.directory }, timers: fixtureClock, path: path.directory }) })
     const directory = await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await writeFile(join(stationsRoot, "outside.ts"), "export const value = 1")
     await host.tick()
@@ -7539,7 +7539,7 @@ export default defineStation({
 
   test("an unchanged station does not reload, so an install after the check waits for a changed source or a restart", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ environment: { PATH: path.directory }, timers: fixtureClock, path: path.directory }) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await eventually(() => expect(frameOf(writer)?.detail).toContain("zellij is not on PATH"))
@@ -7558,7 +7558,7 @@ export default defineStation({
     await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
     try {
       const { stationsRoot, host } = await openWorld({
-        programs: createProgramPreflight({ path: path.directory }),
+        programs: createProgramPreflight({ environment: { PATH: path.directory }, timers: fixtureClock, path: path.directory }),
       })
       await writeStationDirectory(stationsRoot, "first-run", terminalOnlySource("First run"))
       await host.tick()

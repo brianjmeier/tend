@@ -1,6 +1,6 @@
 import type { CommandResult, CommandRunner } from "../../../../packages/tend/src/terminals"
 import { stopByLadder } from "../runtime/disposable-subprocess"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 
 export const VERSION_PROBE_TIMEOUT_MS = 2_000
 export const VERSION_PROBE_OUTPUT_LIMIT = 64 * 1024
@@ -34,14 +34,6 @@ type BoundedReader = {
 const CANCEL_BOUNDARY = Symbol("cancelBoundary")
 
 const spawnWithBun: VersionProbeSpawn = (argv, options) => Bun.spawn(argv, options)
-
-const environmentFor = (
-  path: string | undefined,
-  environment: Readonly<Record<string, string>> | undefined,
-): Record<string, string | undefined> => {
-  if (environment !== undefined) return { ...environment }
-  return path === undefined ? { ...process.env } : { ...process.env, PATH: path }
-}
 
 const cancelledError = (): Error =>
   new Error("The version probe was cancelled before it finished.")
@@ -190,17 +182,16 @@ const stopProbe = async (
 }
 
 export const createVersionProbeRunner = (options: {
-  readonly path?: string
-  readonly environment?: Readonly<Record<string, string>>
+  readonly environment: Readonly<Record<string, string | undefined>>
   readonly cwd?: string
   readonly signal?: AbortSignal
-  readonly timers?: Timers
+  readonly timers: Timers
   readonly timeoutMs?: number
   readonly outputLimitBytes?: number
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly spawn?: VersionProbeSpawn
-} = {}): CommandRunner => {
-  const timers = options.timers ?? realTimers
+}): CommandRunner => {
+  const timers = options.timers
   const timeoutMs = options.timeoutMs ?? VERSION_PROBE_TIMEOUT_MS
   const outputLimitBytes = options.outputLimitBytes ?? VERSION_PROBE_OUTPUT_LIMIT
   const signal = options.signal
@@ -211,7 +202,7 @@ export const createVersionProbeRunner = (options: {
     run: async (argv: readonly string[]): Promise<CommandResult> => {
       if (signal !== undefined && signal.aborted) throw cancelledError()
       const child = spawn([...argv], {
-        env: environmentFor(options.path, options.environment),
+        env: { ...options.environment },
         ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
         stdin: "ignore",
         stdout: "pipe",

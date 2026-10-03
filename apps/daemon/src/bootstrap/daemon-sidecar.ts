@@ -425,7 +425,7 @@ const boot = bootDaemonWithRollback({
       machineId,
       remoteStations,
       changes: stationChanges,
-      programs: createProgramPreflight({
+      programs: createProgramPreflight({ timers: realTimers, environment: process.env,
         path: process.env.PATH,
         launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
       }),

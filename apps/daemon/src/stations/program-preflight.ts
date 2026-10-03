@@ -1,3 +1,4 @@
+import type { Timers } from "../runtime/timers"
 
 import { access, constants, stat } from "node:fs/promises"
 import { basename, isAbsolute, join } from "node:path"
@@ -78,16 +79,13 @@ export const missingTerminalProgram = async (
 export const createProgramPreflight = (options: {
   path: string | undefined
   launchPath?: Pick<ProgramAdapterPathPolicy, "environmentFor">
-  runner?: CommandRunner
   known?: Readonly<Record<string, ProgramRequirement>>
-}): ProgramPreflight => {
+} & ({ runner: CommandRunner } | { environment: Readonly<Record<string, string | undefined>>; timers: Timers })): ProgramPreflight => {
   const known = options.known ?? SHIPPED_PROGRAMS
 
   const runnerFor = (signal: AbortSignal | undefined): CommandRunner => {
-    if (options.runner !== undefined) return options.runner
-    return signal === undefined
-      ? createVersionProbeRunner({ path: options.path })
-      : createVersionProbeRunner({ path: options.path, signal })
+    if ("runner" in options) return options.runner
+    return createVersionProbeRunner({ environment: options.environment, timers: options.timers, ...(signal === undefined ? {} : { signal }) })
   }
 
   const launchPathProblem = (): string | undefined => {
