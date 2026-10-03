@@ -388,6 +388,39 @@ test("OpenCode's captured config supplies its model without leaking the config i
   expect(JSON.stringify(inventory)).not.toContain("permission")
 })
 
+test("discovery freezes its launch environment before file preparation", async () => {
+  const preparing = Promise.withResolvers<void>()
+  const prepared = Promise.withResolvers<void>()
+  const accepted = JSON.stringify({ model: "provider/accepted" })
+  const environment = { OPENCODE_CONFIG_CONTENT: accepted }
+  let launchedConfiguration: string | undefined
+  const waiting = discoverModelInventory(opencode(), process.cwd(), new AbortController().signal, {
+    files: { lease: async () => {
+      preparing.resolve()
+      await prepared.promise
+      return { files: { "tend-opencode.md": "/private/prepared-presence.md" }, close: async () => {} }
+    } },
+    spawn: (_command, options) => {
+      launchedConfiguration = options.env.OPENCODE_CONFIG_CONTENT
+      return {
+        pid: 0, exitCode: 0,
+        stdout: new ReadableStream<Uint8Array>({ start(controller) {
+          controller.enqueue(new TextEncoder().encode("provider/accepted\nprovider/changed\n"))
+          controller.close()
+        } }),
+        stdin: { write() {}, flush: async () => {} }, exited: Promise.resolve(0), kill() {},
+      } as never
+    },
+    timers: testClock({ startsAt: 0 }).timers, environment, groupSignals: hostProcessGroupSignals,
+  })
+  await preparing.promise
+  environment.OPENCODE_CONFIG_CONTENT = JSON.stringify({ model: "provider/changed" })
+  prepared.resolve()
+  const inventory = await waiting
+  expect(launchedConfiguration).toBe(accepted)
+  expect(inventory.nativeDefault?.model?.value).toBe("provider/accepted")
+})
+
 test("OpenCode inventory retains exact CLI routes without invented prices", () => {
   expect(opencodeModelRows("a/one\nb/two-with/slash\n")).toEqual([
     { value: "a/one", provider: "a", id: "one", name: "one" },

@@ -55,9 +55,10 @@ export const discoverModelInventory = async (
   program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
 ): Promise<AgentModelInventory> => {
   if (signal.aborted || program.modelDiscovery === undefined) throw unavailable()
-  if (program.files === undefined) return discoverPreparedInventory(program, cwd, signal, io, {})
+  const environment = Object.freeze(Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
+  if (program.files === undefined) return discoverPreparedInventory(program, cwd, signal, io, { environment, files: {} })
   const lease = await io.files.lease(program.files)
-  const outcome = await discoverPreparedInventory(program, cwd, signal, io, lease.files).then(
+  const outcome = await discoverPreparedInventory(program, cwd, signal, io, { environment, files: lease.files }).then(
     inventory => ({ kind: "complete" as const, inventory }),
     (error: unknown) => ({ kind: "failed" as const, error }),
   )
@@ -73,14 +74,15 @@ export const discoverModelInventory = async (
 }
 
 const discoverPreparedInventory = async (
-  program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo, files: Readonly<Record<string, string>>,
+  program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
+  input: Parameters<NonNullable<AgentProgram["modelDiscovery"]>["command"]>[0],
 ): Promise<AgentModelInventory> => {
   const { spawn, groupSignals, timers } = io
   const discovery = program.modelDiscovery
   if (!discovery) throw unavailable()
-  const environment = Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+  const { environment } = input
   if (signal.aborted) throw unavailable()
-  const command = discovery.command({ environment, files })
+  const command = discovery.command(input)
   const chosen = discovery.nativeChoice?.({ environment })
   const env = { ...environment, ...command.env }
   if (discovery.protocol === "claude-initialize") {
