@@ -74,8 +74,8 @@ describe("workerSearchRow", () => {
 });
 
 describe("presentProfileWorkers", () => {
-	/* The presenter reads the wall clock, so these ages do too. */
-	const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+	/* Fixtures and the presenter read the same injected instant. */
+	const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 	const session = (id: string, displayName: string) => ({
 		id,
 		displayName,
@@ -104,7 +104,7 @@ describe("presentProfileWorkers", () => {
 	};
 
 	test("⌘K's rows are the sidebar's rows with their state, work word and age; both open the same desk", () => {
-		const presented = presentProfileWorkers({ draw, sessions: [one], now: 0 });
+		const presented = presentProfileWorkers({ draw, sessions: [one], now: NOW });
 		const [section] = presented.search ?? [];
 		expect(section?.label).toBe("Workers");
 		expect(section?.rows.map((entry) => [entry.id, entry.title, entry.target])).toEqual(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.target]) ?? []);
@@ -114,8 +114,8 @@ describe("presentProfileWorkers", () => {
 	});
 
 	test("the subtitle names the configured local machine", () => {
-		expect(presentProfileWorkers({ draw: { ...draw, machine: "local" }, sessions: [one], now: 0 }).subtitle).toBe("Work · Local · 1 worker");
-		expect(presentProfileWorkers({ draw: { ...draw, machine: "dev-brian" }, sessions: [one], now: 0 }).subtitle).toBe("Work · dev-brian · 1 worker");
+		expect(presentProfileWorkers({ draw: { ...draw, machine: "local" }, sessions: [one], now: NOW }).subtitle).toBe("Work · Local · 1 worker");
+		expect(presentProfileWorkers({ draw: { ...draw, machine: "dev-brian" }, sessions: [one], now: NOW }).subtitle).toBe("Work · dev-brian · 1 worker");
 	});
 
 	test("a parent whose background child asks is amber in the sidebar and ⌘K, and says the count the page's row says", () => {
@@ -127,7 +127,7 @@ describe("presentProfileWorkers", () => {
 			groups: [{ head: draw.groups[0]!.head, members: [draw.groups[0]!.members[0]!, { slot: "s-2", sessionId: child.id, role: "background", depth: 1, status: "running", goal: child.displayName }] }],
 			workers: [...draw.workers, inside],
 		};
-		const presented = presentProfileWorkers({ draw: nested, sessions: [parent, child], now: 0 });
+		const presented = presentProfileWorkers({ draw: nested, sessions: [parent, child], now: NOW });
 		expect(presented.navigation?.rows.map((entry) => [entry.id, entry.state])).toEqual([["w1", "needs"], ["w2", "needs"]]);
 		expect(presented.search?.[0]?.rows.map((entry) => [entry.id, entry.state, entry.word])).toEqual([["w1", "needs", "needs you · 1 of 1"], ["w2", "needs", "needs you"]]);
 	});
