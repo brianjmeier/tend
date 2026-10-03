@@ -396,7 +396,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const actions = {
-    fix:       (n: number, words: string | null = null, caller: CallerKind = "user") => {
+    fix:       (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)
       if (caller === "agent" && pr?.gh.isAdr) {
         if (pr.memory.landing?.by === "fix" && pr.memory.landing.land === false)
@@ -426,7 +426,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await core.write(n, presses.release(core.memoryOf(n), routeOf(pr, io.settings.me).lane, draft.head))
     },
     stop:      core.actions.stop,
-    push:      async (n: number, caller: "user" | "agent" = "user") => {
+    push:      async (n: number, caller: "user" | "agent") => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       const pr = core.subjectOf(n)
       if (pr === undefined || !isHeldAt(pr.memory, pr.gh.head, "fix")) throw new Error(`PR #${n} has no fix held at its head: the fixer already pushed it, or is still working.`)

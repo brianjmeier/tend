@@ -46,7 +46,7 @@ export const defineWorkerStation = <Region, Card>(
 });
 
 export type ProfileWorkersOptions = {
-	namespace?: Parameters<WorkflowProfile["state"]["stationId"]>[0];
+	namespace: Parameters<WorkflowProfile["state"]["stationId"]>[0];
 	environment: Readonly<Record<string, string | undefined>>;
 	now: () => number;
 	runnerFor?(tend: WorkerTend): ManagedCommandRunner;
@@ -75,8 +75,7 @@ export const createProfileWorkers = (
 	profile: WorkflowProfile,
 	options: ProfileWorkersOptions,
 ): ProfileWorkers => {
-	const namespace = options.namespace ?? "workers";
-	const { environment } = options;
+	const { namespace, environment } = options;
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
 	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog });
 	const sibling = namespace === "prs" ? "workers" : "prs";

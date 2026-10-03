@@ -147,7 +147,7 @@ export const backlogIo = (world: IoWorld): Io => {
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {
         const { tend, ctx } = current()
-        await delegation.archive(tend, ctx, { sessionId: session.id })
+        await delegation.archive(tend, ctx, { sessionId: session.id }, { kind: "user" })
       },
     },
     reports: { take: async (session) => (await reports.take(session.id)) ?? builders.take(session) },

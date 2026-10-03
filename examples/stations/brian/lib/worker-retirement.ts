@@ -44,9 +44,7 @@ export const createWorkerRetirement = ({
 		tend: WorkerTend,
 		ctx: WorkerStation,
 		input: { workerId?: string; sessionId?: string; slot?: string },
-		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }> = {
-			kind: "user",
-		},
+		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		standing?: WorkersProjection,
 	): Promise<{ slot: string; sessionId: string | null; role: WorkerRole }> => {
 		const named = await archiveNameOf(ctx, input, requestedBy);

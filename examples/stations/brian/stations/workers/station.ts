@@ -195,6 +195,7 @@ export const createWorkersStation = (
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
+		namespace: "workers",
 		environment,
 		now,
 		machine,

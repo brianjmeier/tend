@@ -300,7 +300,7 @@ test("archiving a Worker takes its background subworker along through the lifecy
 		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
 		worker("c", "sess-c"),
 	])
-	await delegation.archive(tend, ctx, { sessionId: "sess-a" })
+	await delegation.archive(tend, ctx, { sessionId: "sess-a" }, { kind: "user" })
 	expect(discarded).toEqual([])
 	const after = read()
 	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
