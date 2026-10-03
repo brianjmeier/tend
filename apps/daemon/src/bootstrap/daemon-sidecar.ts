@@ -5,6 +5,7 @@ import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
+import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
@@ -411,6 +412,7 @@ const boot = bootDaemonWithRollback({
       modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
         spawn: (command, options) => Bun.spawn(command, options),
         environment: process.env,
+        files: discoveryFileLeases(join(stateDirectory, "model-discovery"), () => crypto.randomUUID()),
         timers: realTimers,
         groupSignals: hostProcessGroupSignals,
       }), clock: realClock, timers: realTimers },

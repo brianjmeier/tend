@@ -7,6 +7,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import type { Clock, Timers } from "../runtime/timers"
+import type { ProgramFileLeases } from "./launch-files"
 import { type ProcessGroupSignals } from "./process-groups"
 
 const REFRESH_MS = 60 * 60 * 1_000
@@ -17,7 +18,7 @@ const MAX_BYTES = 1024 * 1024
 const MAX_ROWS = 512
 const unavailable = () => new Error("The model catalog is unavailable; retry shortly.")
 class DiscoveryCleanupFailure extends Error {
-  constructor(cause: unknown) { super("Managed model discovery could not fully join its child and exchange.", { cause }) }
+  constructor(cause: unknown) { super("Managed model discovery could not retire all owned resources.", { cause }) }
 }
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -47,17 +48,39 @@ export type ModelDiscoveryIo = {
   readonly groupSignals: ProcessGroupSignals
   readonly timers: Timers
   readonly environment: Readonly<Record<string, string | undefined>>
+  readonly files: ProgramFileLeases
 }
 
 export const discoverModelInventory = async (
   program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
+): Promise<AgentModelInventory> => {
+  if (signal.aborted || program.modelDiscovery === undefined) throw unavailable()
+  if (program.files === undefined) return discoverPreparedInventory(program, cwd, signal, io, {})
+  const lease = await io.files.lease(program.files)
+  const outcome = await discoverPreparedInventory(program, cwd, signal, io, lease.files).then(
+    inventory => ({ kind: "complete" as const, inventory }),
+    (error: unknown) => ({ kind: "failed" as const, error }),
+  )
+  if (outcome.kind === "failed" && outcome.error instanceof DiscoveryCleanupFailure) throw outcome.error
+  try {
+    await withDeadline(lease.close(), { ms: CLOSE_MS, timers: io.timers, expired: () => { throw new ForeignWorkUnjoinedError(CLOSE_MS) } })
+  }
+  catch (error) {
+    throw new DiscoveryCleanupFailure(outcome.kind === "failed" ? new AggregateError([outcome.error, error]) : error)
+  }
+  if (outcome.kind === "failed") throw outcome.error
+  return outcome.inventory
+}
+
+const discoverPreparedInventory = async (
+  program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo, files: Readonly<Record<string, string>>,
 ): Promise<AgentModelInventory> => {
   const { spawn, groupSignals, timers } = io
   const discovery = program.modelDiscovery
   if (!discovery) throw unavailable()
   const environment = Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
   if (signal.aborted) throw unavailable()
-  const command = discovery.command({ environment })
+  const command = discovery.command({ environment, files })
   const chosen = discovery.nativeChoice?.({ environment })
   const env = { ...environment, ...command.env }
   if (discovery.protocol === "claude-initialize") {

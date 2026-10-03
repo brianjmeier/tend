@@ -64,6 +64,18 @@ test("pi loads its extensions from their prepared files, and refuses one not pre
   expect(() => withTools.command({ stateDir: "/s" })).toThrow(/not prepared/)
 })
 
+test("Pi inventory carries the same prepared extensions as launch without creating a session", () => {
+  const configured = pi({ extensions: { "tools.ts": "export default () => {}" }, args: ["--model-profile", "sub"] })
+  const files = { "tools.ts": "/private/probe/tools.ts" }
+  const discovery = configured.modelDiscovery
+  expect(discovery).toBeDefined()
+  expect(discovery!.command({ environment: {}, files }).args).toEqual([
+    "--mode", "rpc", "--no-session", "--no-context-files", "--no-skills",
+    "--extension", files["tools.ts"], "--model-profile", "sub",
+  ])
+  expect(() => discovery!.command({ environment: {}, files: {} })).toThrow(/not prepared/)
+})
+
 test("the shipped catalog is one frozen list holding Pi, Claude Code, Codex and OpenCode", () => {
   expect(SHIPPED_AGENT_CATALOG.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])
   expect(SHIPPED_AGENT_CATALOG[0]!.label).toBe("Pi")
@@ -75,16 +87,16 @@ test("the shipped catalog is one frozen list holding Pi, Claude Code, Codex and 
 })
 
 test("shipped no-session discovery uses each provider's read-only entry and refuses opaque launch settings", () => {
-  expect(claudeCode({ executable: "/fake/claude" }).modelDiscovery?.command({ environment: {} }))
+  expect(claudeCode({ executable: "/fake/claude" }).modelDiscovery?.command({ environment: {}, files: {} }))
     .toEqual({ executable: "/fake/claude", args: [
       "-p", "--safe-mode", "--no-session-persistence",
       "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     ] })
   expect(claudeCode({ bare: true }).modelDiscovery).toBeUndefined()
   expect(claudeCode({ args: ["--settings", "{}"] }).modelDiscovery).toBeUndefined()
-  expect(codex({ executable: "/fake/codex", args: ["--flag"] }).modelDiscovery?.command({ environment: {} }))
+  expect(codex({ executable: "/fake/codex", args: ["--flag"] }).modelDiscovery?.command({ environment: {}, files: {} }))
     .toEqual({ executable: "/fake/codex", args: ["app-server", "--flag"] })
-  expect(opencode({ executable: "/fake/opencode" }).modelDiscovery?.command({ environment: {} }))
+  expect(opencode({ executable: "/fake/opencode" }).modelDiscovery?.command({ environment: {}, files: {} }))
     .toEqual({ executable: "/fake/opencode", args: ["--pure", "models"] })
   expect(opencode({ args: ["--pure"] }).modelDiscovery).toBeUndefined()
   expect(claudeCode().modelDiscovery?.protocol).toBe("claude-initialize")
@@ -98,7 +110,7 @@ test("configured programs expose their own launch wear without inventing a nativ
   expect(pi().effortSupported).toBe(true)
   expect(claudeCode().launchWear).toEqual({})
   expect(claudeCode().modelDiscovery?.protocol).toBe("claude-initialize")
-  expect(pi({ args: ["--model-profile", "sub"] }).modelDiscovery?.command({ environment: {} }).args)
+  expect(pi({ args: ["--model-profile", "sub"] }).modelDiscovery?.command({ environment: {}, files: {} }).args)
     .toEqual(["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", "--model-profile", "sub"])
   expect(opencode().modelDiscovery?.nativeChoice?.({ environment: { OPENCODE_CONFIG_CONTENT: '{"model":"provider/from-config","permission":{"edit":"ask"}}' } }))
     .toEqual({ model: "provider/from-config" })

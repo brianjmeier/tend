@@ -190,7 +190,7 @@ export interface AgentProgram {
    *  characters. The programs Tend ships wear their marks already; absent,
    *  an authored program wears a neutral glyph with its name's initial. */
   readonly icon?: string
-  /** Source data copied to private immutable files for this session's launch. */
+  /** Source data copied to private immutable files for launch or discovery. */
   readonly files?: Readonly<Record<string, string>>
   /** The skills every conversation on this program carries, pinned to a
    *  conversation when it starts on the program. */
@@ -228,7 +228,7 @@ export interface AgentProgram {
      * launch environment without starting a conversation. Only the selected
      * value crosses into the public inventory; never the environment. */
     readonly nativeChoice?: (input: { readonly environment: Readonly<Record<string, string>> }) => AgentWear
-    command(input: { readonly environment: Readonly<Record<string, string>> }): {
+    command(input: { readonly environment: Readonly<Record<string, string>>; readonly files: Readonly<Record<string, string>> }): {
       executable: string
       args: readonly string[]
       env?: Readonly<Record<string, string>>

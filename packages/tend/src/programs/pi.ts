@@ -58,10 +58,13 @@ export const pi = (options?: {
     ...(Object.keys(extensions).length === 0 ? {} : { files: Object.freeze({ ...extensions }) }),
     skills,
     transport: piTransport(),
-    modelDiscovery: Object.keys(extensions).length === 0 ? {
+    modelDiscovery: {
       protocol: "pi-rpc" as const,
-      command: () => ({ executable, args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", ...extra] }),
-    } : undefined,
+      command: ({ files }: Parameters<NonNullable<AgentProgram["modelDiscovery"]>["command"]>[0]) => ({
+        executable,
+        args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", ...piExtensionArgsOf(Object.keys(extensions), files), ...extra],
+      }),
+    },
     command: ({ stateDir, resume, files: prepared, skills: carried }: Parameters<AgentProgram["command"]>[0]) => ({
       executable,
       args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],

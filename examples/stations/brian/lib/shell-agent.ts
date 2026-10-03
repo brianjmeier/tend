@@ -22,18 +22,30 @@ if command -v ${executable} >/dev/null 2>&1; then
 fi`;
 };
 
-export const withPinnedModelDiscovery = (program: AgentProgram): AgentProgram => ({
-	...program,
-	command: (input) => {
-		const extension = input.files?.[MODEL_DISCOVERY_FILE];
-		if (extension === undefined || basename(extension) !== `${LITELLM_MODEL_DISCOVERY_SHA256}-${MODEL_DISCOVERY_FILE}`) {
-			throw new Error("The session's Pi model extension is outdated; migrate its pinned launch file before reviving.");
-		}
-		if (input.environment === undefined) throw new Error("The model catalog needs the conversation's captured environment.");
-		const launch = program.command(input);
-		return { ...launch, env: { ...launch.env, TEND_LITELLM_CATALOG_CACHE: join(stateRoot(input.environment, "workers", "model-catalog"), "catalog.json") } };
-	},
-});
+const pinnedModelCommand = <Command extends { readonly env?: Readonly<Record<string, string>> }>(
+	input: Pick<Parameters<AgentProgram["command"]>[0], "files" | "environment">,
+	build: () => Command,
+) => {
+	const extension = input.files?.[MODEL_DISCOVERY_FILE];
+	if (extension === undefined || basename(extension) !== `${LITELLM_MODEL_DISCOVERY_SHA256}-${MODEL_DISCOVERY_FILE}`) {
+		throw new Error("The session's Pi model extension is outdated; migrate its pinned launch file before reviving.");
+	}
+	if (input.environment === undefined) throw new Error("The model catalog needs the captured launch environment.");
+	const launch = build();
+	return { ...launch, env: { ...launch.env, TEND_LITELLM_CATALOG_CACHE: join(stateRoot(input.environment, "workers", "model-catalog"), "catalog.json") } };
+};
+
+export const withPinnedModelDiscovery = (program: AgentProgram): AgentProgram => {
+	const discovery = program.modelDiscovery;
+	return {
+		...program,
+		command: (input) => pinnedModelCommand(input, () => program.command(input)),
+		...(discovery === undefined ? {} : { modelDiscovery: {
+			...discovery,
+			command: (input: Parameters<typeof discovery.command>[0]) => pinnedModelCommand(input, () => discovery.command(input)),
+		} }),
+	};
+};
 
 const commandInShell = (launch: {
 	readonly executable: string;

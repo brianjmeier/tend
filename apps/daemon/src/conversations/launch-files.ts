@@ -8,7 +8,7 @@ import { report } from "../runtime/report"
 const digest = (source: string | Uint8Array) => createHash("sha256").update(source).digest("hex")
 const filename = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/
 const directoryFor = (root: string, id: string) => {
-  if (!/^sess-[a-zA-Z0-9-]+$/.test(id)) throw new Error("The program source session identity is invalid.")
+  if (!/^(?:sess|probe)-[a-zA-Z0-9-]+$/.test(id)) throw new Error("The program source identity is invalid.")
   return join(root, `${id}.launch-files`)
 }
 const invalid = () => new Error("Program files need simple filenames and UTF-8 source strings (at most 16 files and 256 KiB total).")
@@ -45,6 +45,24 @@ export const prepareLaunchFiles = async (
   }
   return { files: Object.freeze(files), manifest: Object.freeze(hashes) }
 }
+
+export type ProgramFileLease = {
+  readonly files: Readonly<Record<string, string>>
+  close(): Promise<void>
+}
+
+export type ProgramFileLeases = {
+  lease(sources: Readonly<Record<string, string>>): Promise<ProgramFileLease>
+}
+
+export const discoveryFileLeases = (root: string, newId: () => string): ProgramFileLeases => ({
+  lease: async sources => {
+    await mkdir(root, { recursive: true, mode: 0o700 })
+    const id = `probe-${newId()}`
+    const prepared = await prepareLaunchFiles(root, id, sources)
+    return { files: prepared.files, close: () => removeLaunchFiles(root, id) }
+  },
+})
 
 export const launchFileManifest = (
   sources: Readonly<Record<string, string>> | undefined,

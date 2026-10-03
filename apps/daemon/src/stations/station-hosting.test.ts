@@ -7618,6 +7618,7 @@ test("a declared program warms its catalog without a session", async () => {
   const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
   const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
     spawn: (command, options) => Bun.spawn(command, options), environment: {},
+    files: { lease: async () => { throw new Error("The catalog fixture declares no program files.") } },
     timers: clock.timers, groupSignals: hostProcessGroupSignals,
   }), clock, timers: clock.timers } })
   const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "config/read") console.log(JSON.stringify({ id: f.id, result: { config: { model: null, model_reasoning_effort: null }, origins: {} } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`

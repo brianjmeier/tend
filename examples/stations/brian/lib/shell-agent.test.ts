@@ -42,6 +42,18 @@ test("a pinned old pi extension refuses before a child can launch", () => {
 	expect(() => agent.command({ stateDir: "/state/worker" })).toThrow(/outdated/);
 });
 
+test("Pi inventory uses the launch's pinned model extension and public catalog cache", () => {
+	const agent = piIn("/usr/bin/env");
+	const environment = { HOME: "/home/fixture", XDG_STATE_HOME: "/state/fixture" };
+	const files = { [MODEL_DISCOVERY_FILE]: extensionAt("/private/probe") };
+	const discovery = agent.modelDiscovery!;
+	const launch = discovery.command({ environment, files });
+	expect(launch.env?.TEND_LITELLM_CATALOG_CACHE).toBe("/state/fixture/tend/workers/model-catalog/catalog.json");
+	expect(launch.args).toContain("--no-session");
+	expect(launch.args).not.toContain("--session");
+	expect(() => discovery.command({ environment, files: { [MODEL_DISCOVERY_FILE]: "/private/old-models.js" } })).toThrow(/outdated/);
+});
+
 test("every program on a devbox runs through the one dev-shell launcher", () => {
 	for (const program of programsIn("nix develop --command")) {
 		const command = program.command({ stateDir: "/state/worker", files: Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/prepared/${name === MODEL_DISCOVERY_FILE ? `${LITELLM_MODEL_DISCOVERY_SHA256}-` : ""}${name}`])), environment: { HOME: "/home/me" } });
@@ -128,7 +140,7 @@ test.each([
 	await chmod(cli, 0o700);
 	const discovery = inShell(peer, shell).modelDiscovery;
 	expect(discovery).toBeDefined();
-	const launch = discovery!.command({ environment: {} });
+	const launch = discovery!.command({ environment: {}, files: {} });
 	expect(launch.executable).toBe("/bin/sh");
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: "/usr/bin:/bin", FAKE_DEV_PATH: devBin } });
 	expect(result.status, result.stderr).toBe(0);
