@@ -87,3 +87,12 @@ Q = bug found, D = decision taken for Brian, V = verified, N = note, NQ = not ch
 - [REL-08](08-board-proof-pointer-flake.md): the `board-proof` pointer test flakes under a parallel run (Q18).
 
 ## Comments
+
+2026-10-02 — CQ-02 examples test isolation incident: one retrospective test
+called `asksRecord()` after its environment setup was moved to an explicit
+isolated root, so it wrote three fake asks (`ask:waiting`, `ask:allowed`,
+`ask:other-run`) to the real state directory. The observed asks file and
+backup contained test records; prior real records are unknown, not proven
+absent. The default path was removed and station tests now pass isolated
+state roots explicitly (20bc532e4). Cleanup was denied and was not retried;
+Brian was informed and owns cleanup. No further live-state access is allowed.
