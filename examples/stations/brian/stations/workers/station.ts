@@ -877,6 +877,7 @@ export const createWorkersStation = (
 				input: draftWordsInput,
 				access: "user",
 				delegable: true,
+				grantResource: "workerId",
 				run: async (tend, input: InferActionInput<typeof draftWordsInput>, ctx) => {
 					if (!ctx.sessions.some((session) => session.id === input.workerId)) throw new Error("That Worker session is not on Workers' board.");
 					await tend.sessions.draft({ id: input.workerId, draft: input.words });

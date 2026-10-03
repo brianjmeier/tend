@@ -888,6 +888,8 @@ test("words typed during a first send stay in the same Worker's composer after t
   await f.invoke("replyToWorker", { workerId: lane.id, text: "First task", requestId: "first-draft-more" })
   await f.invoke("holdDraftWords", { workerId: lane.id, words: "One more detail" })
   expect(lane.draft).toBe("One more detail")
+  expect(f.station.actions?.holdDraftWords).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
+  await expect(f.invoke("holdDraftWords", { workerId: "sess-elsewhere", words: "Not your composer" })).rejects.toThrow("not on Workers' board")
 })
 
 test("a discarded draft leaves no Worker and no session behind", async () => {
