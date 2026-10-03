@@ -6,7 +6,7 @@ import {
   type RenderHookOptions,
   type RenderOptions,
 } from "@testing-library/react"
-import { testClock } from "../../protocol/src/test-clock"
+import { testClock, type TestClock } from "../../protocol/src/test-clock"
 import { makeMinuteClock, MINUTE_MS } from "../src/shell/clock"
 import { RendererIOProvider, type RendererIO } from "../src/platform/renderer-io"
 
@@ -14,16 +14,14 @@ export * from "@testing-library/react"
 
 let nextRoot = 0
 
-const controlledIO = () => {
-  const clock = testClock({ now: 0 })
+const controlledIO = (clock: TestClock): RendererIO => {
   const rootId = ++nextRoot
   let nextId = 0
-  const io: RendererIO = {
+  return {
     timers: { ...clock.timers, now: clock.now },
     clock: makeMinuteClock({ timers: clock.timers, read: clock.now, period: MINUTE_MS }),
     mintId: () => `test-root-${rootId}-id-${++nextId}`,
   }
-  return { io, clock }
 }
 
 const wrapped = (io: RendererIO, Wrapper: JSXElementConstructor<{ children: ReactNode }> | null) =>
@@ -31,15 +29,17 @@ const wrapped = (io: RendererIO, Wrapper: JSXElementConstructor<{ children: Reac
     return <RendererIOProvider io={io}>{Wrapper === null ? children : <Wrapper>{children}</Wrapper>}</RendererIOProvider>
   }
 
-export const renderOnIO = (element: ReactNode, options?: RenderOptions) => {
-  const { io, clock } = controlledIO()
+export const renderWithClock = (element: ReactNode, clock: TestClock, options?: RenderOptions) => {
+  const io = controlledIO(clock)
   const view = renderDOM(element, { ...options, wrapper: wrapped(io, options?.wrapper ?? null) })
   return { view, clock, advance: (ms: number) => act(async () => clock.advance(ms)) }
 }
 
+export const renderOnIO = (element: ReactNode, options?: RenderOptions) => renderWithClock(element, testClock({ now: 0 }), options)
+
 export const render = (element: ReactNode, options?: RenderOptions) => renderOnIO(element, options).view
 
 export const renderHook = <Result, Props>(hook: (props: Props) => Result, options?: RenderHookOptions<Props>) => {
-  const { io } = controlledIO()
+  const io = controlledIO(testClock({ now: 0 }))
   return renderDOMHook(hook, { ...options, wrapper: wrapped(io, options?.wrapper ?? null) })
 }

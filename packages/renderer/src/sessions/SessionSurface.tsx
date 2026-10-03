@@ -223,7 +223,6 @@ export type SessionSurfaceProps = {
   readonly openSessionIds?: ReadonlySet<string>
   readonly drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }
   readonly className?: string
-  readonly now?: () => number
   readonly recents?: readonly TendModelRef[]
 }
 
@@ -261,7 +260,6 @@ function Connected({
   openSessionIds,
   drawer,
   className,
-  now,
   recents,
   active,
   controller,
@@ -270,8 +268,7 @@ function Connected({
   onPrompt,
 }: SessionSurfaceProps & { readonly controller: ChatController; readonly parts: ReturnType<typeof resolveConversationPresentation>; readonly presentationError: string | undefined }) {
   const phone = useScreen().kind === "phone"
-  const ticking = useNow()
-  const stamp = now === undefined ? ticking : now()
+  const stamp = useNow()
   const sessionId = session.id
   const alive = session.alive
   const surfaceActive = active !== false

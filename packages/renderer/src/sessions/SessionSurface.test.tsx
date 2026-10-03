@@ -4,11 +4,10 @@ import { presentFixtureStation } from "../../../../tooling/visual/src/presentati
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
-import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { afterEach, describe, expect, test } from "bun:test"
 import type { ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
-import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
+import { act, cleanup, fireEvent, renderWithClock, waitFor, within } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort } from "../../../protocol/src/client"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
@@ -19,11 +18,15 @@ import { SessionSurface } from "./SessionSurface"
 import { Ask } from "./Transcript"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
 import { manualTimers } from "../shell/manual-timers.test-support"
+import { testClock } from "../../../protocol/src/test-clock"
 
 afterEach(() => {
   cleanup()
   installMachineFileLinkPort()
 })
+
+const SURFACE_START = Date.parse("2026-09-03T12:00:00Z")
+const render = (element: ReactNode) => renderWithClock(element, testClock({ now: SURFACE_START })).view
 
 const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
   id,
@@ -167,12 +170,13 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
   const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
+    <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
-  const { view, advanceSettled } = renderOnClock(
+  const { view, advance } = renderWithClock(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
+    testClock({ now: SURFACE_START }),
   )
-  return { view, spoken, client, advanceSettled }
+  return { view, spoken, client, advanceSettled: advance }
 }
 
 const neverVerbs = {
@@ -517,7 +521,6 @@ describe("the composer", () => {
         session={session("s1")}
         station={boardStation()}
         sessions={new Map([["s1", session("s1")]])}
-        now={() => Date.parse("2026-09-03T12:00:00Z")}
       />,
     )
 
@@ -2501,7 +2504,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: { ...chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), programs: async () => { reads += 1; return { currentProgram: "claude-code", programs: [] } } }, sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
     await line(view)
     expect(reads).toBe(0)
   })
@@ -2514,7 +2517,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
         { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
         { chat: chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
       )
-      const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+      const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
       await line(view)
       expect(view.container.querySelector("[data-phone-composer] [data-print-line] [data-provider-control]")).not.toBeNull()
     } finally {
@@ -2529,7 +2532,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
     const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Acme agent/ }))
     expect(trigger.querySelector("path")?.getAttribute("d")).toBe(d)
   })
@@ -2545,7 +2548,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
     await line(view)
     await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ }))
@@ -2567,7 +2570,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
     const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
     const toolbar = trigger.closest("[data-composer]") as HTMLElement
     await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: Claude Code, Opus/ })).toBeDefined())
@@ -2609,7 +2612,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
           sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} },
         },
       )
-      const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+      const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
       const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: pi/ }))
       const toolbar = trigger.closest("[data-composer]") as HTMLElement
       expect(within(toolbar).getByRole("button", { name: /Provider and model: .*Kimi K2/ })).toBeDefined()
