@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -116,7 +117,7 @@ const refusingLoad = async (): Promise<StationLoadReceipt> => {
 
 const harness = async (compile: Compiler | undefined, load: (input: StationLoadInput) => Promise<StationLoadReceipt> = refusingLoad) => {
   const paths = await setup()
-  const station = createStationBuilder({ terminal, templatesRoot: paths.templatesRoot, draftsRoot: paths.draftsRoot, ...(compile === undefined ? {} : { compiler: () => compile }) })
+  const station = createStationBuilder({ timers: testClock({ now: 0 }).timers, terminal, templatesRoot: paths.templatesRoot, draftsRoot: paths.draftsRoot, ...(compile === undefined ? {} : { compiler: () => compile }) })
   const fake = fakeTend(load)
   const run = (action: string, input: object = {}) => station.actions![action]!.run(fake.tend, input as never, props)
   return { ...paths, ...fake, station, run }
@@ -126,7 +127,7 @@ const compiles: Compiler = async () => ({ status: "compiles" })
 
 const compilerHarness = async () => {
   const fixture = await harness(undefined)
-  const compile = bunCompiler(fixture.tend, { bun: process.execPath })
+  const compile = bunCompiler(fixture.tend, { bun: process.execPath, timers: testClock({ now: 0 }).timers })
   await fixture.run("create", { id: "notes", template: "starter" })
   const directory = join(fixture.draftsRoot, "notes")
   const failing = async (): Promise<string> => {
@@ -226,7 +227,7 @@ describe("the Station builder station", () => {
 
   test("an unreadable templates root is a fact on the draw and a refusal from listTemplates", async () => {
     const paths = await setup()
-    const station = createStationBuilder({ terminal, templatesRoot: join(paths.root, "missing"), draftsRoot: paths.draftsRoot, compiler: () => compiles })
+    const station = createStationBuilder({ timers: testClock({ now: 0 }).timers, terminal, templatesRoot: join(paths.root, "missing"), draftsRoot: paths.draftsRoot, compiler: () => compiles })
     const { tend, last } = fakeTend(refusingLoad)
     await expect(station.actions!.listTemplates!.run(tend, {} as never, props)).rejects.toThrow(/templates root .*missing cannot be read/)
     await station.loop!.run(tend, props)
@@ -393,7 +394,7 @@ describe("the Station builder station", () => {
 
   test("the shipped compiler runs the bundler over a draft and reports its sentences as facts", async () => {
     const { run, tend, draftsRoot } = await harness(undefined)
-    const compile = bunCompiler(tend, { bun: process.execPath })
+    const compile = bunCompiler(tend, { bun: process.execPath, timers: testClock({ now: 0 }).timers })
     await run("create", { id: "notes", template: "starter" })
     const directory = join(draftsRoot, "notes")
     expect(await compile({ directory })).toEqual({ status: "compiles" })

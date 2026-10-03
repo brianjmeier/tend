@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -9,6 +10,7 @@ import type { CompileFacts } from "./types"
 export type Compiler = (draft: { readonly directory: string }) => Promise<CompileFacts>
 
 export type BunCompilerOptions = {
+  readonly timers: Pick<KitTimers, "setTimeout" | "clearTimeout">
   readonly bun?: string
   readonly timeoutMs?: number
   readonly maxOutputBytes?: number
@@ -197,6 +199,7 @@ const runBounded = (
   tend: Pick<Tend, "manage">,
   argv: readonly string[],
   bounds: { readonly timeoutMs: number; readonly maxOutputBytes: number },
+  timers: BunCompilerOptions["timers"],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> =>
   tend.manage(() => {
     const child = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
@@ -211,17 +214,17 @@ const runBounded = (
       },
     )
     let timeOut!: (error: Error) => void
-    const timer = setTimeout(() => timeOut(new Error(`${argv[0]} timed out after ${bounds.timeoutMs}ms.`)), bounds.timeoutMs)
+    const timer = timers.setTimeout(() => timeOut(new Error(`${argv[0]} timed out after ${bounds.timeoutMs}ms.`)), bounds.timeoutMs)
     const result = Promise.race([
       completed.then(([exitCode, stdout, stderr]) => ({ exitCode, stdout, stderr })),
       new Promise<never>((_, reject) => {
         timeOut = reject
       }),
-    ]).finally(() => clearTimeout(timer))
+    ]).finally(() => timers.clearTimeout(timer))
     return {
       result,
       teardown: async () => {
-        clearTimeout(timer)
+        timers.clearTimeout(timer)
         if (!settled) child.kill("SIGKILL")
         await completed.catch(() => {})
       },
@@ -248,7 +251,7 @@ export const previewTablesFor = (directory: string): PreviewTables => ({
   testingRefusal: TESTING_REFUSAL,
 })
 
-export const bunCompiler = (tend: Pick<Tend, "manage">, options: BunCompilerOptions = {}): Compiler => {
+export const bunCompiler = (tend: Pick<Tend, "manage">, options: BunCompilerOptions): Compiler => {
   const bun = options.bun ?? "bun"
   const bounds = { timeoutMs: options.timeoutMs ?? 30_000, maxOutputBytes: options.maxOutputBytes ?? 1_024 * 1_024 }
   return async ({ directory }) => {
@@ -256,7 +259,7 @@ export const bunCompiler = (tend: Pick<Tend, "manage">, options: BunCompilerOpti
     try {
       const worker = join(workdir, "preview.ts")
       await writeFile(worker, PREVIEW_WORKER)
-      const run = await runBounded(tend, [bun, worker, directory, JSON.stringify(previewTablesFor(directory))], bounds)
+      const run = await runBounded(tend, [bun, worker, directory, JSON.stringify(previewTablesFor(directory))], bounds, options.timers)
       let answer: unknown
       try {
         answer = JSON.parse(run.stdout)
