@@ -89,6 +89,13 @@ test("a saved account must be a nonempty name", async () => {
   await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
 })
 
+test("a saved launch preview rejects a guessed model instead of rewriting it on reopen", async () => {
+  const root = rosterHolding({ ...lane, launch: { workspace: { mode: "conversation" }, launchPreview: {
+    program: { id: "claude-code", label: "Claude Code" }, model: { kind: "guessed", value: "default" }, effort: { kind: "unknown" },
+  } } })
+  await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
+})
+
 test("a saved launch recipe remains readable after its repository is removed from settings", async () => {
   const root = rosterHolding({
     ...lane,

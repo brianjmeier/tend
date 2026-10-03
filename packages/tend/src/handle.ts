@@ -1122,6 +1122,7 @@ export type ConversationGlance = {
   epoch: number
   pendingRequests: number
   model?: string
+  thinkingLevel?: string
   contextPercent?: number
   statusLine?: string
   /** What the agent is asking, in its own words, while it waits (ledger

@@ -1,3 +1,4 @@
+import type { AgentLaunchPreview } from "tend";
 import type { ManagedRepository } from "./managed-workspaces";
 import type { WorkerResult } from "./worker-diagnostics";
 
@@ -37,6 +38,7 @@ export type WorkerLaunch = {
 	account?: string;
 	model?: string;
 	thinkingLevel?: string;
+	launchPreview?: AgentLaunchPreview;
 	interactive?: boolean;
 	link?: WorkerLaunchLink;
 	refs?: WorkerLaunchRef[];
@@ -85,3 +87,35 @@ export type CleanupIntent = {
 
 export const isRetired = (entry: Pick<RosterEntry, "archived" | "departed">): boolean =>
 	entry.archived === true || entry.departed === true;
+
+export type DraftConversationWear = {
+	program: string;
+	programLabel?: string;
+	programIcon?: string;
+	model?: string;
+	thinkingLevel?: string;
+};
+
+export const draftLaunchPreview = (
+	accepted: AgentLaunchPreview | undefined,
+	current: DraftConversationWear | undefined,
+): AgentLaunchPreview | undefined => {
+	if (current === undefined) return accepted;
+	const acceptedHere = accepted?.program.id === current.program ? accepted : undefined;
+	const icon = current.programIcon ?? acceptedHere?.program.icon;
+	const program = {
+		id: current.program,
+		label: current.programLabel ?? acceptedHere?.program.label ?? current.program,
+		...(icon === undefined ? {} : { icon }),
+	};
+	let model: AgentLaunchPreview["model"] = acceptedHere?.model ?? { kind: "unknown" };
+	if (current.model !== undefined) {
+		const named = acceptedHere?.model.kind === "named" ? acceptedHere.model : undefined;
+		if (named !== undefined && (current.model === named.value || current.model === named.name)) model = named;
+		else if (acceptedHere?.model.kind === "selected" && current.model === acceptedHere.model.value) model = acceptedHere.model;
+		else model = { kind: "named", value: current.model, name: current.model };
+	}
+	let effort: AgentLaunchPreview["effort"] = acceptedHere?.effort ?? { kind: "unknown" };
+	if (current.thinkingLevel !== undefined) effort = { kind: "named", name: current.thinkingLevel };
+	return { program, model, effort };
+};

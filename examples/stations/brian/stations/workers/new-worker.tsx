@@ -5,6 +5,7 @@ import type { AgentLaunchPreview } from "../../../../../packages/protocol/src/ag
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { messageOf } from "./lib/errors";
+import { draftLaunchPreview } from "./lib/roster-entry";
 import { slotFromDisplayName } from "./lib/worker-identity";
 
 export const NEW_WORKER_DESK = "New worker";
@@ -55,11 +56,12 @@ export const forgetPendingDraft = (): void => {
 const sameWorkspace = (a: DraftWorkspace, b: DraftWorkspace): boolean =>
 	a.mode === b.mode && (a.mode === "conversation" || (b.mode === "isolated" && a.repository === b.repository));
 
-const standingDraftOf = (draw: WorkerRegion | null, sessions: Sessions): { readonly slot: string; readonly workspace: DraftWorkspace } | undefined => {
+const standingDraftOf = (draw: WorkerRegion | null, sessions: Sessions): { readonly slot: string; readonly workspace: DraftWorkspace; readonly preview: AgentLaunchPreview | null } | undefined => {
 	const drafts = (draw?.drafts ?? []).filter((draft) => draft.failure === undefined);
-	const standing = [...sessions].reverse().find((session) => session.unlisted === true && drafts.some((draft) => draft.slot === slotFromDisplayName(session.displayName)));
-	const draft = drafts.find((candidate) => candidate.slot === slotFromDisplayName(standing?.displayName ?? ""));
-	return standing === undefined || draft === undefined ? undefined : { slot: draft.slot, workspace: draftWorkspaceOf(draft.workspace) };
+	const draft = [...drafts].reverse().find((candidate) => candidate.sessionId === undefined || sessions.some((session) => session.id === candidate.sessionId && session.unlisted === true));
+	if (draft === undefined) return undefined;
+	const session = sessions.find((candidate) => candidate.id === draft.sessionId) ?? sessions.find((candidate) => candidate.unlisted === true && slotFromDisplayName(candidate.displayName) === draft.slot);
+	return { slot: draft.slot, workspace: draftWorkspaceOf(draft.workspace), preview: draftLaunchPreview(draft.launchPreview, session?.conversation) ?? null };
 };
 
 const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: string, workspace: DraftWorkspace): void => {
@@ -93,7 +95,7 @@ export const beginNewWorker = ({ dispatch, draw, sessions, requestId, preview }:
 	if (pending !== null && pending.refusal === null) return;
 	const standing = standingDraftOf(draw, sessions);
 	const workspace = standing?.workspace ?? defaultWorkspaceOf(draw);
-	publish({ requestId, preview, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, handoff: "waiting", refusal: null });
+	publish({ requestId, preview: standing === undefined ? preview : standing.preview, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, handoff: "waiting", refusal: null });
 	ask(dispatch, "newWorker", requestId, workspace);
 };
 
@@ -104,11 +106,11 @@ const landedOf = (draft: PendingDraft, sessions: Sessions): Sessions[number] | u
 const failureOf = (draft: PendingDraft, draw: WorkerRegion | null): string | undefined =>
 	draft.slot === null ? undefined : draw?.drafts?.find((candidate) => candidate.slot === draft.slot)?.failure;
 
-const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions, dispatch: Dispatch, stage: Stage, requestId: () => string): void => {
+const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions, dispatch: Dispatch, stage: Stage, requestId: () => string, preview: AgentLaunchPreview | null): void => {
 	const slot = slotFromDisplayName(session.displayName) ?? draft.slot;
 	if (!sameWorkspace(draft.chosen, draft.workspace)) {
 		const next = requestId();
-		publish({ ...draft, requestId: next, workspace: draft.chosen, slot: null, sessionId: null, handoff: "waiting" });
+		publish({ ...draft, requestId: next, preview, workspace: draft.chosen, slot: null, sessionId: null, handoff: "waiting" });
 		if (slot !== null) letDraftGo(dispatch, slot);
 		ask(dispatch, "prestart", next, draft.chosen);
 		return;
@@ -166,10 +168,10 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 		if (draft === null) beginNewWorker({ dispatch, draw, sessions, requestId: requestId(), preview: station.launchPreview ?? null });
 	}, []);
 	useEffect(() => {
-		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, stage, requestId);
+		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, stage, requestId, station.launchPreview ?? null);
 	}, [draft?.requestId, landed?.id, draft?.chosen, draft?.handoff, draft?.sent, failure]);
 	if (draft === null) return null;
-	const preview = draft.preview;
+	const preview = draftLaunchPreview(draft.preview ?? undefined, landed?.conversation) ?? null;
 	let model = "Model not known yet";
 	if (preview?.model.kind === "named") model = preview.model.name;
 	if (preview?.model.kind === "selected") model = "Model name unavailable";

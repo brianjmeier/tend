@@ -1,3 +1,4 @@
+import { decodeLaunchPreview } from "tend";
 import { exactKeys, isRecord, opt, renamedKey } from "./decode";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type {
@@ -163,13 +164,14 @@ const exactLaunchWorkflow = (value: unknown): WorkerLaunchWorkflow => {
 const RETIRED_LAUNCH_KEYS = ["node", "handoff"] as const;
 
 const exactLaunch = (value: unknown): WorkerLaunch => {
-	const record = exactly(value, ["workspace"], ["program", "account", "model", "thinkingLevel", "interactive", "link", "refs", "workflow", ...RETIRED_LAUNCH_KEYS]);
+	const record = exactly(value, ["workspace"], ["program", "account", "model", "thinkingLevel", "launchPreview", "interactive", "link", "refs", "workflow", ...RETIRED_LAUNCH_KEYS]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
 		...optional(record, "program", text),
 		...optional(record, "account", text),
 		...optional(record, "model", text),
 		...optional(record, "thinkingLevel", text),
+		...optional(record, "launchPreview", (preview) => decodeLaunchPreview(preview, "launch preview", shape)),
 		...optional(record, "interactive", flag),
 		...optional(record, "link", exactLaunchLink),
 		...optional(record, "refs", exactLaunchRefs),

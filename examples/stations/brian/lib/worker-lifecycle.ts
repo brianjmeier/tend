@@ -19,6 +19,7 @@ export type LifecycleConversationGlance = {
 	epoch: number;
 	pendingRequests: number;
 	model?: string;
+	thinkingLevel?: string;
 	contextPercent?: number;
 	statusLine?: string;
 };

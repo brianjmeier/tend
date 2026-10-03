@@ -376,6 +376,7 @@ export const createWorkersStation = (
 			origin: originOf(ctx.caller),
 			...selection,
 			account: choice.account ?? OWN_ACCOUNT,
+			launchPreview: preview,
 			...opt("workspace", workspaceChoice(input.workspace)),
 			...opt("link", input.link),
 			interactive: true,

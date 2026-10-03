@@ -1787,6 +1787,43 @@ describe("New worker at the press", () => {
     expect(within(composer).getByText("high")).toBeDefined()
   })
 
+  test("a draft waiting on its clone shows its saved unknown choices immediately, not today's different policy", () => {
+    const d = slowDaemon()
+    const drafted = { ...region, drafts: [{ slot: "held", workspace: { mode: "isolated" as const, repository: "brian/tend", branch: "main" }, launchPreview: {
+      program: { id: "claude-code", label: "Claude Code" }, model: { kind: "unknown" as const }, effort: { kind: "unknown" as const },
+    } }] }
+    const view = render(<TendViewProvider runtime={stationWith([newest])}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon())} draw={drafted} sessions={[newest]} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>)
+    const composer = view.container.querySelector("[data-composer]") as HTMLElement
+    expect(within(composer).getByRole("img", { name: "Claude Code" })).toBeDefined()
+    expect(within(composer).getByText("Model not known yet")).toBeDefined()
+    expect(within(composer).getByText("Effort not known yet")).toBeDefined()
+    expect(within(composer).queryByText("GPT Policy")).toBeNull()
+  })
+
+  test("a reopened draft's standing session supplies its current model and effort, not its old launch or current policy", () => {
+    const d = slowDaemon()
+    const saved = { slot: "own", workspace: { mode: "isolated" as const, repository: "brian/tend", branch: "main" }, launchPreview: {
+      program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named" as const, value: "sonnet", name: "Sonnet" }, effort: { kind: "named" as const, name: "medium" },
+    } }
+    const waiting = { ...region, drafts: [saved] }
+    const own = { ...claude("w-own", "worker:own · New worker", "2026-10-01T11:00:00.000Z", "Opus now", "high"), unlisted: true as const }
+    const dispatch = (action: string, input: object): Promise<object> => action === "holdDraftWords" ? new Promise(() => {}) : d.dispatch(action, input)
+    const mount = (people: Session[], drawn: WorkerRegion) => <TendViewProvider runtime={stationWith(people)}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon())} draw={drawn} sessions={people} dispatch={dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>
+    const view = render(mount([newest], waiting))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Keep these words" } })
+    view.rerender(mount([newest, own], { ...waiting, drafts: [{ ...saved, sessionId: own.id }] }))
+    const composer = view.container.querySelector("[data-composer]") as HTMLElement
+    expect(within(composer).getByRole("img", { name: "Claude Code" })).toBeDefined()
+    expect(within(composer).getByText("Opus now")).toBeDefined()
+    expect(within(composer).getByText("high")).toBeDefined()
+    expect(within(composer).queryByText("Sonnet")).toBeNull()
+    expect(within(composer).queryByText("GPT Policy")).toBeNull()
+  })
+
   test("the accepted launch updates a stale optimistic face without dropping the words typed while it waited", async () => {
     const d = slowDaemon()
     const view = render(newWorkerDesk(d, [], []))

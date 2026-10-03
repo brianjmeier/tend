@@ -1,5 +1,8 @@
+import type { AgentChoice, AgentLaunchPreview } from "tend";
 import { boundedDisplayName } from "./display-name";
 import { validGoal } from "./delegation-admission";
+import { parseModelRoute } from "./model-route";
+import { draftLaunchPreview, type WorkerLaunch } from "./roster-entry";
 import { quietly } from "./errors";
 import { goalTitle } from "./text";
 import { slotFromDisplayName, workerIdentity } from "./worker-identity";
@@ -21,6 +24,16 @@ export interface DraftTend {
 const isDraftEntry = (entry: RosterEntry): boolean => entry.provisional === true;
 const isSpentDraft = (entry: RosterEntry): boolean => isDraftEntry(entry) && entry.launchFailure !== undefined;
 
+const acceptedChoiceOf = (launch: WorkerLaunch | undefined): AgentChoice | undefined => {
+	if (launch?.program === undefined) return undefined;
+	return {
+		program: launch.program,
+		...(launch.model === undefined ? {} : { model: parseModelRoute(launch.model) ?? { modelId: launch.model } }),
+		...(launch.thinkingLevel === undefined ? {} : { effort: launch.thinkingLevel }),
+		...(launch.account === undefined ? {} : { account: launch.account }),
+	};
+};
+
 export const createWorkerDrafts = ({
 	roster,
 	discardPending,
@@ -34,13 +47,21 @@ export const createWorkerDrafts = ({
 	const sessionOf = (ctx: WorkerStation, entry: RosterEntry): WorkerSession | undefined =>
 		entry.sessionId === undefined ? undefined : ctx.sessions.find((session) => session.id === entry.sessionId);
 
-	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string } | undefined> => {
+	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string; agentChoice?: AgentChoice; launchPreview?: AgentLaunchPreview } | undefined> => {
 		const drafts = (await roster.entries()).filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry)).reverse();
 		const entry = drafts.find((candidate) => candidate.sessionId === undefined || sessionOf(ctx, candidate) !== undefined);
 		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
 		if (entry === undefined) return undefined;
 		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id));
-		return { slot: entry.slot, ...(session === undefined ? {} : { sessionId: session.id }) };
+		const launch = entry.launch ?? entry.recipe;
+		const choice = acceptedChoiceOf(launch);
+		const preview = draftLaunchPreview(launch?.launchPreview, session?.conversation);
+		return {
+			slot: entry.slot,
+			...(session === undefined ? {} : { sessionId: session.id }),
+			...(choice === undefined ? {} : { agentChoice: choice }),
+			...(preview === undefined ? {} : { launchPreview: preview }),
+		};
 	};
 
 	const draftSessionOf = async (ctx: WorkerStation, slot: string): Promise<WorkerSession | undefined> => {

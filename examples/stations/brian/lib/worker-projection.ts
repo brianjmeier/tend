@@ -1,3 +1,4 @@
+import type { AgentLaunchPreview } from "tend";
 import { identityFromDisplayName } from "./display-name";
 import type { CleanupFailure } from "./worker-lifecycle";
 import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerLaunchWorkspace, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
@@ -69,7 +70,7 @@ export type WorkersProjection = {
 	cleanupFailures: CleanupFailure[];
 };
 
-export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; failure?: string };
+export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; sessionId?: string; launchPreview?: AgentLaunchPreview; failure?: string };
 
 const MIGRATED_PREFIX = "migrated:";
 const MAX_DEPTH = 32;
@@ -303,8 +304,14 @@ export const projectWorkers = (
 		groups: groupsOf(workers),
 		workers,
 		drafts: entries.flatMap((entry) => {
-			const workspace = (entry.launch ?? entry.recipe)?.workspace;
-			return entry.provisional === true && workspace !== undefined ? [{ slot: entry.slot, workspace, ...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure.message }) }] : [];
+			const launch = entry.launch ?? entry.recipe;
+			return entry.provisional === true && launch !== undefined ? [{
+				slot: entry.slot,
+				workspace: launch.workspace,
+				...(entry.sessionId === undefined ? {} : { sessionId: entry.sessionId }),
+				...(launch.launchPreview === undefined ? {} : { launchPreview: launch.launchPreview }),
+				...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure.message }),
+			}] : [];
 		}),
 		ungrouped: unmigrated.filter((session) => !isRostered(session) && session.unlisted !== true).map((session) => session.id),
 		cleanupFailures: [...cleanupFailures],

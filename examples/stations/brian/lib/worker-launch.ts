@@ -223,6 +223,7 @@ export const createWorkerLaunches = ({
 			workspace: choice,
 			program,
 			...(input.account === undefined ? {} : { account: boundedText(input.account, "worker account", 200) }),
+			...(input.launchPreview === undefined ? {} : { launchPreview: input.launchPreview }),
 			...(model === undefined ? {} : { model }),
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),

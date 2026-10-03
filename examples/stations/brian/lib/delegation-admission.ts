@@ -1,4 +1,5 @@
 import { CONTROLS } from "./decode";
+import type { AgentLaunchPreview } from "tend";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
 import { goalTitle } from "./text";
@@ -17,6 +18,7 @@ export type DelegateWorkerInput = {
 	origin: WorkerOrigin;
 	program?: string;
 	account?: string;
+	launchPreview?: AgentLaunchPreview;
 	workspace?: WorkspaceChoice;
 	model?: string;
 	thinkingLevel?: string;

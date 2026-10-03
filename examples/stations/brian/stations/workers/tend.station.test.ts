@@ -892,7 +892,9 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   expect(lane.details.prompt).toBeUndefined()
   const drawn = f.draws.at(-1)!
   expect(drawn.workers.some((worker) => worker.slot === answer.slot)).toBe(false)
-  expect(drawn.drafts).toEqual([{ slot: answer.slot, workspace: { mode: "conversation" } }])
+  expect(drawn.drafts).toEqual([{ slot: answer.slot, workspace: { mode: "conversation" }, launchPreview: {
+    program: { id: "pi", label: "pi" }, model: { kind: "unknown" }, effort: { kind: "unknown" },
+  } }])
   expect(await f.invoke("prestart", { requestId: "draft-1", workspace: { mode: "conversation" } })).toMatchObject({ slot: answer.slot })
 
   await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
@@ -1078,13 +1080,71 @@ test("a draft stepped away from rests and stands again when its screen is back; 
   expect(lane.alive).toBe(true)
   await f.invoke("restDraft", { slot })
   expect(lane.alive).toBe(false)
-  expect(await f.invoke("newWorker", { requestId: "draft-r2", workspace: { mode: "conversation" } })).toEqual({ slot, sessionId: lane.id })
+  expect(await f.invoke("newWorker", { requestId: "draft-r2", workspace: { mode: "conversation" } })).toMatchObject({ slot, sessionId: lane.id })
   await Promise.resolve()
   expect(lane.alive).toBe(true)
   const fresh = await f.invoke("prestart", { requestId: "draft-r3", workspace: { mode: "conversation" } }) as { slot: string }
   expect(fresh.slot).not.toBe(slot)
 })
 
+test("New worker reopens its accepted unknown model and effort after policy changes; the next new draft takes the new policy", async () => {
+  const profile = createWorkersProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, program: "claude-code" }, stationIoFixture().io)
+  const f = await fixture(profile)
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const original: ActionProps["agentChoice"] = { kind: "available", choice: { program: "claude-code" }, preview: {
+    program: { id: "claude-code", label: "Claude Code" }, model: { kind: "unknown" }, effort: { kind: "unknown" },
+  } }
+  const changed: ActionProps["agentChoice"] = { kind: "available", choice: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" }, preview: {
+    program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" },
+  } }
+  const first = await f.invoke("prestart", { requestId: "first-policy", workspace: { mode: "conversation" } }, undefined, undefined, original) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  const standingCount = f.kit.conversations.length
+  f.kit.settle(lane.id, { program: "claude-code" })
+  await f.invoke("holdDraftWords", { workerId: lane.id, words: "Keep this" })
+  const reopened = await f.invoke("newWorker", { requestId: "later-policy", workspace: { mode: "conversation" } }, undefined, undefined, changed) as { slot: string; sessionId: string; agentChoice: unknown; launchPreview: unknown }
+  expect(reopened).toMatchObject({ slot: first.slot, sessionId: lane.id, agentChoice: { program: "claude-code", account: "own" }, launchPreview: original.preview })
+  expect(f.kit.get(lane.id).draft).toBe("Keep this")
+  expect(f.kit.conversations).toHaveLength(standingCount)
+  await f.invoke("discardDraft", { slot: first.slot })
+  const next = await f.invoke("newWorker", { requestId: "new-policy", workspace: { mode: "conversation" } }, undefined, undefined, changed) as { slot: string; launchPreview: unknown }
+  expect(next.slot).not.toBe(first.slot)
+  expect(next.launchPreview).toEqual(changed.preview)
+  await launched
+})
+
+test("reopening a standing draft reads its session's current model and effort instead of today's policy or its old launch", async () => {
+  const profile = createWorkersProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, program: "claude-code" }, stationIoFixture().io)
+  const f = await fixture(profile)
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const original: ActionProps["agentChoice"] = { kind: "available", choice: { program: "claude-code", model: { modelId: "sonnet" }, effort: "medium" }, preview: {
+    program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", value: "sonnet", name: "Sonnet" }, effort: { kind: "named", name: "medium" },
+  } }
+  const today: ActionProps["agentChoice"] = { kind: "available", choice: { program: "codex" }, preview: {
+    program: { id: "codex", label: "Codex" }, model: { kind: "unknown" }, effort: { kind: "unknown" },
+  } }
+  const { slot } = await f.invoke("prestart", { requestId: "own-session", workspace: { mode: "conversation" } }, undefined, undefined, original) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  f.kit.settle(lane.id, { program: "claude-code", model: "Opus now", thinkingLevel: "high" })
+  const reopened = await f.invoke("newWorker", { requestId: "other-policy", workspace: { mode: "conversation" } }, undefined, undefined, today) as { slot: string; launchPreview: unknown }
+  expect(reopened.slot).toBe(slot)
+  expect(reopened.launchPreview).toEqual({
+    program: { id: "claude-code", label: "Claude Code" },
+    model: { kind: "named", value: "Opus now", name: "Opus now" },
+    effort: { kind: "named", name: "high" },
+  })
+  f.kit.settle(lane.id, { program: "codex", model: "sonnet", thinkingLevel: "high" })
+  const switched = await f.invoke("newWorker", { requestId: "switched-program", workspace: { mode: "conversation" } }, undefined, undefined, today) as { launchPreview: unknown }
+  expect(switched.launchPreview).toEqual({
+    program: { id: "codex", label: "codex" },
+    model: { kind: "named", value: "sonnet", name: "sonnet" },
+    effort: { kind: "named", name: "high" },
+  })
+})
 
 test("the shelf's verbs keep the access they had before Day, with no granted twins; the tidy rows are the person's and delegable (everything the UI does, an agent can be granted)", async () => {
   const { station } = await fixture()
