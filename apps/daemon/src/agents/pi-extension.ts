@@ -347,6 +347,7 @@ const runTend = (
   subject: string,
   args: readonly string[],
   signal: AbortSignal | undefined,
+  environment: Readonly<Record<string, string | undefined>>,
 ): Promise<unknown> =>
   new Promise((resolve, reject) => {
     execFile(
@@ -354,7 +355,7 @@ const runTend = (
       [...args],
       {
         env: {
-          ...process.env,
+          ...environment,
           TEND_SOCKET: credential.socketPath,
           TEND_SESSION_TOKEN: credential.token,
         },
@@ -445,12 +446,13 @@ export const replayActionInvocation = async <T>(
 const createDefaultWire = (
   credential: TendCredential,
   timers: PiExtensionTimers,
+  environment: Readonly<Record<string, string | undefined>>,
   tendExecutable: string = defaultTendExecutable(),
 ): TendPiWire => ({
   /* The catalogue and every call go through the CLI — the wrapper is the
      wrapper. The board stream below stays a plain read of the socket. */
   listTools: async (signal) => ({
-    tools: await runTend(tendExecutable, credential, "tools", ["tools"], signal),
+    tools: await runTend(tendExecutable, credential, "tools", ["tools"], signal, environment),
   }),
   invoke: async (name, input, invocationId, signal) => {
     const args = [
@@ -462,7 +464,7 @@ const createDefaultWire = (
       invocationId,
     ] as const
     return replayActionInvocation(name, signal, () =>
-      runTend(tendExecutable, credential, name, args, signal),
+      runTend(tendExecutable, credential, name, args, signal, environment),
       { wait: waitForReplayOn(timers) },
     )
   },
@@ -560,7 +562,7 @@ export const createTendPiExtension = (
   const connect =
     options.connect ??
     ((credential: TendCredential) =>
-      createDefaultWire(credential, timers, options.tendExecutable))
+      createDefaultWire(credential, timers, environment, options.tendExecutable))
 
   return (pi: PiExtensionApi): void => {
     let responseStartedAt: number | null = null

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { chmod, mkdtemp, rm, rmdir, unlink, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { resolve } from "node:path"
 
@@ -187,6 +187,7 @@ const withDefaultWireTool = async (
   createTendPiExtension({
     timers: testClock().timers, now: () => 0,
     environment: {
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
       TEND_SOCKET: socketPath,
       TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
     },
@@ -1489,6 +1490,36 @@ describe("the shipped Pi program adapter", () => {
     )
     expect(String(refusal)).not.toContain(secret)
   })
+})
+
+test("the Pi CLI subprocess receives the environment the adapter was handed", async () => {
+  const directory = await mkdtemp("/tmp/tend-pi-environment-")
+  const executable = join(directory, "tend")
+  const tools = JSON.stringify([{ name: "board.read", description: "Read the board.", input: { type: "object" } }])
+  await writeFile(executable, [
+    "#!/bin/sh",
+    `if [ "$1" = tools ]; then printf '%s' '${tools}'; exit 0; fi`,
+    `printf '{"source":"%s"}\\n' "$CQ02_ENVIRONMENT"`,
+    "",
+  ].join("\n"))
+  await chmod(executable, 0o755)
+  const clock = testClock()
+  const handlers: PiHandlers = {}
+  const registrations: PiToolDefinition[] = []
+  createTendPiExtension({
+    environment: { TEND_SOCKET: join(directory, "tend.sock"), TEND_SESSION_TOKEN: "a".repeat(32), CQ02_ENVIRONMENT: "controlled" },
+    tendExecutable: executable,
+    timers: clock.timers,
+    now: clock.now,
+  })(fakePi(handlers, registrations, [["read"]]))
+  try {
+    await handlers.session_start?.()
+    const answer = await registrations[0]!.execute("env-call", { command: "board.read", input: {} }, undefined)
+    expect(answer.details).toEqual({ source: "controlled" })
+  } finally {
+    await handlers.session_shutdown?.()
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 describe("the Pi adapter's clock on the provider", () => {

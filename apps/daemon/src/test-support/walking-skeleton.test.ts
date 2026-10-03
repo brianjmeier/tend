@@ -20,7 +20,7 @@ import { cleanup, render } from "@testing-library/react"
 import { mkdir, mkdtemp as createTemporaryDirectory, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { createElement } from "react"
 
 import {
@@ -1425,6 +1425,7 @@ describe("an action over the wire — §7's complete integration", () => {
     createTendPiExtension({
       timers: testClock().timers, now: () => 0,
       environment: {
+        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
         TEND_SOCKET: world.socketPath,
         TEND_SESSION_TOKEN: token,
       },
