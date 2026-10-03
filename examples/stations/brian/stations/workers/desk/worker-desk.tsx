@@ -21,6 +21,7 @@ import {
   useDismiss,
   useNonceRequest,
   useScreen,
+  useMintId,
   type DeskProps,
   type ConversationToolBodyProps,
   type DeskRegion,
@@ -42,7 +43,7 @@ import { decodeGrepAnswer, decodeSymbolsAnswer } from "./desk-answers"
 import { FileDoor } from "./desk-file-door"
 import { FileTree, useListings } from "./desk-file-tree"
 import { labelOnBranch, useFileIndex, useTreeStatus } from "./desk-tree-status"
-import { cueResource, draftStoreFor, randomId, resourceKey, sameResource, transportFor, type HistoricalReads } from "./desk-transport"
+import { cueResource, draftStoreFor, resourceKey, sameResource, transportFor, type HistoricalReads } from "./desk-transport"
 
 import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt, type FilesGrepAnswer, type FilesSymbolsAnswer } from "../lib/desk-types"
 
@@ -174,7 +175,8 @@ function SessionDesk({
   }
   const dispatchRef = useRef(dispatch)
   dispatchRef.current = dispatch
-  const [editorId] = useState(() => `pair:${session.id}:${randomId()}`)
+  const mintId = useMintId()
+  const [editorId] = useState(() => `pair:${session.id}:${mintId()}`)
   const [store] = useState(() => drafts ?? draftStoreFor())
   const lsp = files !== undefined && files.lsp.kind === "on"
   const wire = useRef(0)

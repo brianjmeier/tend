@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Press, StateDot, sessionKey, sessionOfKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
+import { Press, StateDot, useMintId, sessionKey, sessionOfKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
@@ -96,6 +96,7 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 	readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"];
 	readonly stage: DeskProps<WorkerRegion, WorkerCard>["stage"];
 }) {
+	const mintId = useMintId();
 	const slot = slotFromDisplayName(session.displayName) ?? null;
 	const drafted = draw?.drafts?.find((candidate) => candidate.slot === slot)?.workspace;
 	const standing = drafted === undefined ? defaultWorkspaceOf(draw) : draftWorkspaceOf(drafted);
@@ -112,7 +113,7 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 		setChosen(workspace);
 		setRefusal(null);
 		try {
-			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace) });
+			const answer = await dispatch("prestart", { requestId: mintId(), workspace: workspaceWire(workspace) });
 			setPending(slotOf(answer));
 		} catch (error) {
 			setChosen(null);
