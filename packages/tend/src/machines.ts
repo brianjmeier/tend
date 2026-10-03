@@ -473,9 +473,6 @@ export type ConversationEvent =
 export type PromptDisposition = "handled" | "queued" | "started"
 export const PROMPT_DISPOSITIONS = Object.freeze(["handled", "queued", "started"] as const satisfies readonly PromptDisposition[])
 
-/** A discriminated union on day one, so a program that is a service rather
- *  than a child (one long-lived process serving many sessions over HTTP)
- *  is an additive second arm and not a custody rewrite. */
 export type ConversationTransport = ChildTransport
 
 export interface ChildTransport {
@@ -526,13 +523,6 @@ export interface ChildTransport {
    *  `command({ wear })`: the daemon never asks a standing child to wear
    *  one of them again. */
   readonly launchOnly?: readonly string[]
-  /** Where this program keeps the transcript a RESTING session is read
-   *  from, and how to shape it. `file` is handed the same two facts
-   *  `command` gets — the state directory and the program's last `resume`
-   *  — and must name a regular file inside the directory; the daemon does
-   *  every byte of I/O, refuses a path outside it, and hands parsed lines
-   *  in file order. `select` is a pure synchronous fold. A program with no
-   *  local transcript omits this. */
   readonly transcript?: {
     file(stateDir: string, resume?: unknown, roots?: readonly string[]): string
     select(

@@ -35,7 +35,7 @@ function scenario(changed: () => void) {
     draft: (_id, text) => new Promise(resolve => { drafts.push({ text, resolve }); changed() }),
     prompt: (_id, { message }) => new Promise((resolve, reject) => { prompts.push({ text: message, resolve, reject, confirmed: false, settled: false }); changed() }),
     transcript: async () => ({ ...snapshot(), held: true }),
-    fork: async () => ({ cancelled: true, text: "" }),
+    fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const session: TendBoardSession = {

@@ -1,13 +1,3 @@
-/**
- * What a desk hands a board when a card is dragged onto it (DK-04).
- *
- * The gesture crosses a seam: a desk knows what was picked up — a file, or
- * a range of one — and the board's canvas knows the camera, so it is the
- * one that decides where the card lands. This module is the contract
- * between them, and it lives in the kit because both halves read it: the
- * authored desk that writes the drag, and the renderer's canvas that
- * takes it.
- */
 
 /** The drag's own type. A card is carried on a private type so that
  *  dropping anything else on a board — a file from the desktop, a link, a

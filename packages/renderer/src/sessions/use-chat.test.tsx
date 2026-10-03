@@ -20,7 +20,7 @@ const portWithSubscriptions = () => {
     transcript: async () => ({}),
     draft: async () => {},
     prompt: async () => {},
-    fork: async () => ({ cancelled: true, text: "" }),
+    fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {},
     respond: async () => {},
     configure: async () => {},

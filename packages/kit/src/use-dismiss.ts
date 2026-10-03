@@ -75,34 +75,21 @@ export const focusIsDropped = (): boolean => {
   return active === null || active === document.body || !active.isConnected
 }
 
-/**
- * Remembers what had focus when the overlay mounted and, when the overlay
- * unmounts with focus dropped, hands it back. A pick that moved focus into
- * what it opened keeps that focus: the hook never takes it away from a
- * living element.
- *
- * Two readings of the opener, because the app's every Confirm is hung
- * from a menu row that leaves in the same commit: at render the row still
- * has focus (and is dead by the time the dialog closes); after commit the
- * closing menu's own cleanup has handed focus back to the ⋯ that hung it.
- * The first reading wins when it is still there (a live button, the ⌘K
- * key's field); the second stands in when it is not.
- */
 export const useRestoreFocus = (enabled = true): void => {
-  const [opener] = useState<Element | null>(() => (enabled && typeof document !== "undefined" ? document.activeElement : null))
-  const fallback = useRef<Element | null>(null)
+  const [focusedAtRender] = useState<Element | null>(() => (enabled && typeof document !== "undefined" ? document.activeElement : null))
+  const focusedAfterMount = useRef<Element | null>(null)
   useEffect(() => {
     if (!enabled) return
     const active = document.activeElement
-    fallback.current = active !== null && active !== document.body ? active : null
+    focusedAfterMount.current = active !== null && active !== document.body ? active : null
   }, [])
   useEffect(
     () => () => {
       if (!focusIsDropped()) return
-      const target = [opener, fallback.current].find((item) => item instanceof HTMLElement && item.isConnected)
+      const target = [focusedAtRender, focusedAfterMount.current].find((item) => item instanceof HTMLElement && item.isConnected)
       if (target instanceof HTMLElement) target.focus()
     },
-    [opener],
+    [focusedAtRender],
   )
 }
 

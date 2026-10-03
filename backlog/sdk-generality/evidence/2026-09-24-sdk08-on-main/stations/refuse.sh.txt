@@ -1,8 +1,4 @@
 #!/bin/bash
-# SDK-08 on main: an agent's refuse is rejected outside its station, and the
-# person refuses by hand in the app (Brian's ruling, 2026-09-24). A real daemon
-# on an isolated TEND_RUN (never ~/.config/tend), the tend CLI, the desktop
-# renderer and the phone entry in headless Chromium.
 set -u
 export TEND_RUN=<scratch>/q9refuse
 . <scratch>/q9kit/common.sh

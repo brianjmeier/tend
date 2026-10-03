@@ -1625,7 +1625,7 @@ describe("a view opens a session with words waiting in its composer", () => {
       prompt: async (_sessionId, input) => {
         prompts.push(input.message)
       },
-      fork: async () => ({ cancelled: true, text: "" }),
+      fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
       abort: async () => {},
       respond: async () => {},
       configure: async () => {},

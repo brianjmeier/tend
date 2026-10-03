@@ -1,7 +1,4 @@
 #!/bin/bash
-# SDK-08 evidence driver (#335's, re-run on this branch): a real daemon process
-# (sidecar-entry) on an isolated TEND_RUN (never ~/.config/tend), two stations,
-# the tend CLI.
 set -u
 export TEND_RUN=<scratch>/q9run
 . <scratch>/q9kit/common.sh

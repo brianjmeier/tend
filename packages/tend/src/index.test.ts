@@ -21,6 +21,19 @@ import {
 } from "./index"
 import { pi, piTransport } from "./agents"
 import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
+import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
+import { requestBodyBound } from "../../protocol/src/request-limits"
+import { readBoundedBody } from "../../protocol/src/bounded-body"
+
+test("a catalogue-admitted 16 KiB draft fits its JSON request through bounded transports", async () => {
+  const input = { id: "session", draft: "\u0001".repeat(CONVERSATION_DRAFT_MAX_BYTES) }
+  const admitted = decodeTendToolInput("sessions.draft", input)
+  const body = JSON.stringify(admitted)
+  const request = new Request("http://tend.local/v1/rpc/sessions.draft", { method: "POST", body })
+  const received = await readBoundedBody(request, requestBodyBound("POST", "/v1/rpc/sessions.draft"))
+  expect(received.kind).toBe("read")
+  if (received.kind === "read") expect(JSON.parse(new TextDecoder().decode(received.bytes))).toEqual(input)
+})
 
 const fakeTerminal = (): Terminal => ({
   id: "fake",

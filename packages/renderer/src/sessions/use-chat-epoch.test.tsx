@@ -10,7 +10,7 @@ const port = () => {
   const chat: TendChatPort = {
     subscribe: (_id, handlers) => { emit = handlers.onLine; return () => {} },
     transcript: async () => ({}), draft: async () => {}, prompt: async () => {},
-    fork: async () => ({ cancelled: true, text: "" }), abort: async () => {}, respond: async () => {}, configure: async () => {},
+    fork: async () => { throw new Error("Fork is unavailable in this fixture.") }, abort: async () => {}, respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "", programs: [] }),
   }
   return { chat, emit: (line: TendChatStreamLine) => emit(line) }

@@ -1,3 +1,2 @@
 #!/usr/bin/env node
-// Generated Gradle builds invoke this shim from the unified native crate.
 import "../../node_modules/@tauri-apps/cli/tauri.js"

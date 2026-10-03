@@ -1,9 +1,15 @@
+import { CONVERSATION_DRAFT_MAX_BYTES } from "./wire-vocabulary"
+
 export const REQUEST_BODY_BOUND = 64 * 1024
 export const MACHINE_UPLOAD_REQUEST_BODY_BOUND = 16 * 1024 * 1024
-export const requestBodyBound = (method: string, path: string): number =>
-  method === "POST" && path === "/v1/rpc/machines.upload"
-    ? MACHINE_UPLOAD_REQUEST_BODY_BOUND
-    : REQUEST_BODY_BOUND
+const JSON_STRING_MAX_EXPANSION = 6
+export const CONVERSATION_DRAFT_REQUEST_BODY_BOUND = REQUEST_BODY_BOUND + CONVERSATION_DRAFT_MAX_BYTES * JSON_STRING_MAX_EXPANSION
+export const requestBodyBound = (method: string, path: string): number => {
+  if (method !== "POST") return REQUEST_BODY_BOUND
+  if (path === "/v1/rpc/machines.upload") return MACHINE_UPLOAD_REQUEST_BODY_BOUND
+  if (path === "/v1/rpc/sessions.draft") return CONVERSATION_DRAFT_REQUEST_BODY_BOUND
+  return REQUEST_BODY_BOUND
+}
 
 export const REQUEST_FRAME_BOUND = Math.ceil(MACHINE_UPLOAD_REQUEST_BODY_BOUND / 3) * 4 + REQUEST_BODY_BOUND + 1
 

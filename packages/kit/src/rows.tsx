@@ -1278,19 +1278,6 @@ export function SubagentCard({
   )
 }
 
-/**
- * The deck the subagent cards ride in (Brian 2026-09-11). Three facts about
- * a busy delegation: the cards belong AT THE BOTTOM — pinned over the
- * composer, out of the transcript's scroll, where a live trace or a queued
- * turn can never push them away; six of them must not cost a screen; and
- * they must not compete with the live leaf for the one strip above the
- * composer. So the deck FOLDS (the header keeps the glance: one state chip
- * per state, counted), it takes the leaf as its `lead` and the two SHARE
- * one row, and open it lays the cards out in as many columns as its OWN
- * width allows — a `@container`, so a narrow split pane stacks them and a
- * wide one sits them side by side, under a cap so the transcript above
- * always keeps its share.
- */
 export type DeckGlance = {
   readonly state: LifeState
   readonly word: string

@@ -28,6 +28,7 @@ import type {
   BoardCommentsSendInput,
   BoardPatchInput,
   ConversationAnswer,
+  ConversationForkAnswer,
   ConversationProgramsAnswer,
   ConversationSettingChange,
   MessageDelivery,
@@ -122,9 +123,6 @@ export interface TendBoardSession {
   readonly machine: string
   /** The adapter's self-declared terminal id — same deal. */
   readonly terminal: string
-  /** The whole mail summary (§7): how far the mailbox has been spoken to
-   *  and how much it holds. Bodies never ride the snapshot — they are
-   *  fetched through `sessions.messages` when someone opens the drawer. */
   readonly mail: { readonly revision: number; readonly count: number }
   /** Two independent draws; both opaque paint. */
   readonly card: { readonly station: unknown; readonly agent: unknown }
@@ -505,7 +503,7 @@ export interface TendChatPort {
   readonly fork: (
     sessionId: string,
     entryId: string,
-  ) => Promise<{ readonly cancelled: boolean; readonly text: string; readonly id?: string }>
+  ) => Promise<ConversationForkAnswer>
   readonly abort: (sessionId: string) => Promise<void>
   readonly respond: (
     sessionId: string,

@@ -92,7 +92,7 @@ const world = (options?: {
     },
     fork: async (_id, entryId) => {
       calls.push(`fork:${entryId}`)
-      return { cancelled: false, text: "forked prompt" }
+      return { cancelled: false, text: "forked prompt", id: "forked-session" }
     },
     abort: async () => {
       calls.push("abort")
@@ -742,6 +742,7 @@ describe("the chat controller", () => {
     expect(await w.controller.fork("entry-1")).toEqual({
       cancelled: false,
       text: "forked prompt",
+      id: "forked-session",
     })
     expect(w.calls).toContain("fork:entry-1")
   })

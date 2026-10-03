@@ -8,7 +8,7 @@ import {
   decodeAgentSignInStarted,
   decodeAgentSignInStatus,
 } from "../../../protocol/src/agents-wire"
-import type { BoardPatchInput, ConversationProgramsAnswer } from "../../../tend/src/index"
+import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
@@ -558,11 +558,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         await call("sessions.draft", { id: sessionId, draft })
       },
       fork: async (sessionId, entryId) =>
-        (await call("sessions.fork", { id: sessionId, entryId })) as {
-          readonly cancelled: boolean
-          readonly text: string
-          readonly id?: string
-        },
+        (await call("sessions.fork", { id: sessionId, entryId })) as ConversationForkAnswer,
       abort: async (sessionId) => {
         await call("sessions.abort", { id: sessionId })
       },

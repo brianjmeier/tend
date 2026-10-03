@@ -740,7 +740,7 @@ describe("a station's desk", () => {
     prompt: async (_sessionId, input) => {
       spoken.push(input.message)
     },
-    fork: async () => ({ cancelled: false, text: "" }),
+    fork: async () => ({ cancelled: false, text: "", id: "forked-session" }),
     abort: async () => {},
     respond: async () => {},
     configure: async () => {},

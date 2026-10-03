@@ -442,9 +442,6 @@ export const zellijVersionProblem = async (
     : undefined
 }
 
-/** The shipped adapters' programs, for the daemon's first-run check: Tend's
- *  own code names neither program outside this module, so the sentence a
- *  missing one earns is written here beside the adapter that runs it. */
 export const SHIPPED_TERMINAL_PROGRAMS: Readonly<Record<string, ProgramRequirement>> =
   Object.freeze({
     zellij: {

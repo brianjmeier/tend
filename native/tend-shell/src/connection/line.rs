@@ -54,8 +54,7 @@ impl LineDeadlines {
         handshake: HANDSHAKE_TIMEOUT,
     };
 
-    /// its body, everything else `head`.
-    pub fn head_for(&self, method: &str, path: &str, body_bytes: usize) -> Duration {
+        pub fn head_for(&self, method: &str, path: &str, body_bytes: usize) -> Duration {
         let route = path.split('?').next().unwrap_or(path);
         if method != "POST" {
             return self.head;
@@ -155,8 +154,7 @@ pub struct LineBody {
 }
 
 impl LineBody {
-    /// home is told to stop, so a dead tunnel never parks a reader.
-    pub fn poll_chunk(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Bytes, LineError>>> {
+        pub fn poll_chunk(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Bytes, LineError>>> {
         if self.ended {
             return Poll::Ready(None);
         }
@@ -456,8 +454,7 @@ impl SealedLine {
         }
     }
 
-    /// it can answer 504 with, while the line itself carries on.
-    pub async fn request(
+        pub async fn request(
         &self,
         method: &str,
         path: &str,
@@ -573,8 +570,7 @@ impl LineKeeper {
         self.audience.as_deref()
     }
 
-    /// home, so nothing they answer may stay in its HTTP cache.
-    pub fn serves_home(&self) -> bool {
+        pub fn serves_home(&self) -> bool {
         self.audience.as_deref().and_then(|audience| audience.split_once('.')).is_some_and(|(route, _)| route == super::HOME_ROUTE)
     }
 

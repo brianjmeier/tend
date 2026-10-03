@@ -82,7 +82,7 @@ export function ConfigurableChatFixture() {
       prompt: async (_id, input) => { items.push({ item: { role: "user", parts: [{ kind: "text", text: input.message }] }, cursor: `entry-${items.length}` }); publish() },
       transcript: async () => ({ ...state(), held: true }),
       configure: async () => {}, abort: async () => { status = "idle"; publish() },
-      respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); pendingRequests = pendingRequests.filter(request => request.requestId !== requestId); publish() }, fork: async () => ({ cancelled: true, text: "" }),
+      respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); pendingRequests = pendingRequests.filter(request => request.requestId !== requestId); publish() }, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
       programs: async () => ({ currentProgram: FACES[faceRef.current]!.program, programs: [
         { id: "pi", label: "Pi", state: "ready", available: true },
         { id: "claude-code", label: "Claude Code", state: "installed", available: true },

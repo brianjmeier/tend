@@ -172,12 +172,6 @@ export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
   comment: "Comment",
 }
 
-/** The phone's strip (page 3 M5): seven tools and a ⋯; the ⋯ sheet holds
- *  the rest (diamond · ellipse · line · text · eraser · colour · undo ·
- *  redo). Eight 44px cells are all 390px holds, and reviewing is the
- *  phone's likeliest board job (D3): Comment stands in the strip, one tap
- *  away, and Text rides the sheet (a shape's words are edited by a double
- *  tap on it from any tool). */
 export const PHONE_STRIP_TOOLS: readonly ToolName[] = ["select", "hand", "smart", "rect", "arrow", "pencil", "comment"]
 export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "text", "eraser"]
 const LONG_PRESS_ALT: Partial<Record<ToolName, readonly ToolName[]>> = { rect: ["diamond", "ellipse"], arrow: ["line"] }

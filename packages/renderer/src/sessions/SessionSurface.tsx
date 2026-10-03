@@ -635,15 +635,9 @@ function Connected({
       return
     }
     const answer = await controller.fork(entryId).catch(() => null)
-    if (answer === null || answer.cancelled) return
+    if (answer === null) return
     setFork(null)
-    if (answer.id !== undefined && answer.id !== "") {
-      onOpenSession?.(answer.id, "replace")
-      return
-    }
-    boardsSeen.delete(sessionId)
-    setDraft(splitPromptBlocks(answer.text).words)
-    textarea.current?.focus()
+    onOpenSession?.(answer.id, "replace")
   }
   const runLocalCommand = (words: string): boolean => {
     if (words === "/fork") {

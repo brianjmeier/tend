@@ -1,6 +1,4 @@
 #!/bin/bash
-# SDK-08 evidence driver: a real daemon process (sidecar-entry) from this branch
-# on an isolated TEND_RUN (never ~/.config/tend), two stations, the tend CLI.
 set -u
 SP=<scratch>
 export TEND_RUN=$SP/q8 TEND_REPO=/home/user/wt-sdk08

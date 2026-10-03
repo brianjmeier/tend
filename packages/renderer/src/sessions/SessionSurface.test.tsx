@@ -142,7 +142,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     },
     fork: async (_id, entryId) => {
       spoken.forks.push(entryId)
-      return { cancelled: false, text: "the original words\n\n[tend board]\nrect a" }
+      return { cancelled: false, text: "the original words\n\n[tend board]\nrect a", id: "s9" }
     },
     abort: async () => {
       spoken.aborts += 1
@@ -1046,15 +1046,17 @@ describe("the transcript", () => {
     expect(view.getByRole("button", { name: "Revive" })).toBeDefined()
   })
 
-  test("the fork pencil on a user turn hands the original words back to the composer", async () => {
+  test("the fork pencil on a user turn opens the branch without rewriting the source composer", async () => {
+    const opened: string[] = []
     const { view, spoken } = mount({
       status: "idle",
       items: [{ item: user("the original words"), cursor: "e1" }, say("ok")],
-    })
+    }, { onOpenSession: (id) => opened.push(id) })
     await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Fork from here" }))
     await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
-    await waitFor(() => expect(field(view).value).toBe("the original words"))
+    await waitFor(() => expect(opened).toEqual(["s9"]))
+    expect(field(view).value).toBe("")
   })
 
   test("a fork naming a new conversation opens it and leaves the original draft, transcript and boards alone", async () => {
@@ -1084,27 +1086,25 @@ describe("the transcript", () => {
     expect(String((spoken.prompts[1] as { message: string }).message)).toBe("my draft")
   })
 
-  test("a fork without a new conversation id restores the words into the original draft and navigates nowhere", async () => {
-    const opened: string[] = []
+  test("a fork without a navigation callback leaves the source draft and transcript unchanged", async () => {
     const { view, spoken } = mount(
       { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
-      { onOpenSession: (id, how) => opened.push(`${id}:${how}`) },
     )
     await ready(view)
     fireEvent.input(field(view), { target: { value: "my draft" } })
     fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
     await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
-    await waitFor(() => expect(field(view).value).toBe("the original words"))
-    expect(opened).toEqual([])
+    expect(field(view).value).toBe("my draft")
+    expect(view.getByText("the original words")).toBeDefined()
   })
 
-  test("a cancelled fork leaves the draft and the transcript exactly where they were", async () => {
+  test("a refused fork leaves the draft and the transcript exactly where they were", async () => {
     const opened: string[] = []
     const { view } = mount(
       { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
       {
         onOpenSession: (id, how) => opened.push(`${id}:${how}`),
-        chat: { fork: async () => ({ cancelled: true, text: "the original words", id: "s9" }) },
+        chat: { fork: async () => { throw new Error("The fork was refused.") } },
       },
     )
     await ready(view)

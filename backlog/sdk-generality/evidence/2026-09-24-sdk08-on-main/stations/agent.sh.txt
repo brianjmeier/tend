@@ -1,6 +1,4 @@
 #!/bin/bash
-# Runs inside a Tend session a station spawned. TEND_SOCKET and
-# TEND_SESSION_TOKEN are the daemon's: this is the agent's own credential.
 ID=$1; WHO=$2; OUT=$3
 {
   echo "# inside the ${WHO}'s session: TEND_SESSION_TOKEN is set by the daemon (${#TEND_SESSION_TOKEN} characters, not shown); TEND_SOCKET=<run>/state/tend.sock"

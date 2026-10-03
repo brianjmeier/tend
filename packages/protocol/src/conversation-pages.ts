@@ -25,10 +25,6 @@ export type ConversationWidget = {
 
 export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
 
-/** What the daemon prefixes to mail it delivers into a conversation
- *  (`mail-delivery.ts`). Mail is agent-to-agent coordination, not the
- *  person speaking: the sentinel is what lets the agent read it as mail
- *  and the transcript print it as mail, on both sides of one definition. */
 export const MAIL_DELIVERY_HEADER = "[tend mail]"
 
 export const deliveredMail = (text: string): string | undefined => {

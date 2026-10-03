@@ -145,7 +145,7 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).glance.model).toBe("fireworks/kimi-k3")
   })
 
-  test("fork is recorded and starts a fresh child epoch", async () => {
+  test("fork is recorded and creates a branch without changing the source epoch", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "lane",
@@ -155,9 +155,12 @@ describe("the conversation test kit", () => {
     expect(await kit.sessions.fork({ id, entryId: "entry-1" })).toEqual({
       cancelled: false,
       text: "",
+      id: "sess-test-2",
     })
     expect(kit.get(id).forks).toEqual([{ entryId: "entry-1" }])
-    expect(kit.get(id).glance).toMatchObject({ epoch: 2, revision: 0 })
+    expect(kit.get(id).glance).toMatchObject({ epoch: 1, revision: 0 })
+    expect(kit.get("sess-test-2").glance).toMatchObject({ epoch: 1, revision: 0, status: "idle" })
+    expect(kit.get("sess-test-2").prompts).toEqual([])
   })
 
   test("an archived lane leaves the board but keeps its record", async () => {

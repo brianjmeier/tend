@@ -186,8 +186,6 @@ const blocks = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
   return out
 }
 
-/** Parsed once per text: the host re-renders for many reasons that are
- *  not the buffer's, and a re-parse for each would be wasted. */
 export const MarkdownPreview = memo(function MarkdownPreview({ text, className }: { readonly text: string; readonly className?: string }) {
   const drawn = useMemo(() => render({ text }, parser.parse(text).topNode, "md"), [text])
   return (

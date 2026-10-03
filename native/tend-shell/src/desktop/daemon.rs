@@ -145,6 +145,7 @@ struct EnsureState {
     spawned_child: Option<Child>,
     replace_attempted: bool,
     shutdown_started: bool,
+    shutdown_complete: bool,
     confirmed: bool,
     restarts: RestartPolicy,
 }
@@ -372,47 +373,30 @@ fn climb_retirement(
     Climb::Survived
 }
 
-fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
-    if let Some(child) = child {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            return;
-        }
-        let Ok(pid) = i32::try_from(child.id()) else {
-            return;
-        };
-        if pid <= 0 {
-            return;
-        }
-        if climb_retirement(
-            &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
-            |signal| signal_process(pid, signal),
-            |grace| wait_for_child_exit(child, grace),
-        ) == Climb::Survived
-        {
-            #[allow(clippy::let_underscore_must_use, reason = "reaping after SIGKILL; the exit status is not the question")]
-            let _ = child.wait();
-        }
-        return;
-    }
-
-    if !daemon_still_answers(socket_path) {
-        return;
-    }
-    let Some(pid) = daemon_lock_pid(socket_path) else {
-        return;
-    };
-    #[allow(clippy::let_underscore_must_use, reason = "the climb's outcome is not the question here; the lock is checked by the next daemon")]
-    let _ = climb_retirement(
-        &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
-        |signal| signal_process(pid, signal),
-        |grace| wait_for_retirement(socket_path, grace),
-    );
+fn climb_shutdown_retirement(signal: impl FnMut(i32) -> Result<(), i32>, exited: impl FnMut(Duration) -> bool) -> Climb {
+    climb_retirement(&[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, Some(RETIREMENT_KILL_GRACE))], signal, exited)
 }
 
-fn retire_daemon_for_owner(owner: DaemonOwner, child: Option<&mut Child>, socket_path: &Path) {
-    if owner == DaemonOwner::Shell {
-        retire_daemon_on_shutdown(child, socket_path);
+fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) -> Climb {
+    if let Some(child) = child {
+        if matches!(child.try_wait(), Ok(Some(_))) { return Climb::Exited; }
+        let Ok(pid) = i32::try_from(child.id()) else { return Climb::Refused; };
+        if pid <= 0 { return Climb::Refused; }
+        return climb_shutdown_retirement(
+            |signal| signal_process(pid, signal),
+            |grace| wait_for_child_exit(child, grace),
+        );
     }
+    if !daemon_still_answers(socket_path) { return Climb::Gone; }
+    let Some(pid) = daemon_lock_pid(socket_path) else { return Climb::Refused; };
+    climb_shutdown_retirement(
+        |signal| signal_process(pid, signal),
+        |grace| wait_for_retirement(socket_path, grace),
+    )
+}
+
+fn retire_daemon_for_owner(owner: DaemonOwner, child: Option<&mut Child>, socket_path: &Path) -> Option<Climb> {
+    (owner == DaemonOwner::Shell).then(|| retire_daemon_on_shutdown(child, socket_path))
 }
 
 fn wait_for_child_exit(child: &mut Child, grace: Duration) -> bool {
@@ -442,12 +426,15 @@ impl DaemonCoordinator {
             Ok(guard) => guard,
             Err(_) => return,
         };
-        if state.shutdown_started {
-            return;
-        }
+        if state.shutdown_complete { return; }
         state.shutdown_started = true;
-        retire_daemon_for_owner(state.owner, state.spawned_child.as_mut(), socket_path);
-        state.spawned_child = None;
+        let outcome = retire_daemon_for_owner(state.owner, state.spawned_child.as_mut(), socket_path);
+        if matches!(outcome, Some(Climb::Refused | Climb::Survived)) {
+            daemon_log::note(state_directory_of(socket_path), "error", &format!("Daemon retirement did not complete during shutdown: {outcome:?}. Its owned child remains available for retry."));
+        } else {
+            state.shutdown_complete = true;
+            state.spawned_child = None;
+        }
     }
 
     pub fn ensure(
@@ -597,6 +584,20 @@ mod tests {
         daemon_arguments, daemon_command, ensure_action, probe_tend_health,
     };
     use crate::desktop::{settings::TendSettings, wire_vocabulary};
+
+    #[test]
+    fn shutdown_observes_both_signal_outcomes_with_bounded_waits() {
+        let mut signals = Vec::new();
+        let mut waits = Vec::new();
+        let outcome = super::climb_shutdown_retirement(
+            |signal| { signals.push(signal); Ok(()) },
+            |grace| { waits.push(grace); false },
+        );
+        assert_eq!(outcome, super::Climb::Survived);
+        assert_eq!(signals, vec![libc::SIGTERM, libc::SIGKILL]);
+        assert_eq!(waits, vec![super::SHUTDOWN_TERM_GRACE, super::RETIREMENT_KILL_GRACE]);
+        assert_eq!(super::climb_shutdown_retirement(|_| Err(libc::EPERM), |_| panic!("a refused signal must not wait")), super::Climb::Refused);
+    }
 
     #[test]
     fn the_retire_ladder_reads_a_departure_between_rungs_as_gone() {

@@ -122,10 +122,7 @@ export type ConversationTestKit = {
       requestId?: string
       expectedInputRevision?: number
     }): Promise<void>
-    fork(input: { id: string; entryId: string }): Promise<{
-      cancelled: boolean
-      text: string
-    }>
+    fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     abort(id: string): Promise<void>
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
@@ -194,52 +191,54 @@ export const conversationTestKit = (): ConversationTestKit => {
       ? undefined
       : modelValueOf(details.model)
 
+  const spawn = async (input: Parameters<ConversationTestKit["sessions"]["spawn"]>[0]) => {
+    if (typeof input.displayName !== "string" || input.displayName === "") {
+      speakably("A conversation needs a display name.")
+    }
+    if (input.subtitle !== undefined && typeof input.subtitle !== "string") {
+      speakably("A conversation subtitle must be a string.")
+    }
+    if (input.refs !== undefined && !Array.isArray(input.refs)) {
+      speakably("A conversation's refs must be an array.")
+    }
+    spawned += 1
+    const id = `sess-test-${spawned}`
+    const route = routeOf(input.conversation)
+    lanes.push({
+      id,
+      displayName: input.displayName,
+      ...identityOf(input),
+      alive: true,
+      ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
+      details: input.conversation,
+      glance: {
+        program: "test",
+        status: input.conversation.prompt === undefined ? "idle" : "running",
+        revision: input.conversation.prompt === undefined ? 0 : 1,
+        epoch: 1,
+        pendingRequests: 0,
+        ...(route === undefined ? {} : { model: route }),
+      },
+      prompts:
+        input.conversation.prompt === undefined
+          ? []
+          : [{ message: input.conversation.prompt, recall: null }],
+      sends: [],
+      configures: [],
+      responses: [],
+      forks: [],
+      aborts: 0,
+      revives: 0,
+      inputRevision: 0,
+      promptRequests: new Map(),
+    })
+    onBoard.add(id)
+    return { id }
+  }
+
   return {
     sessions: {
-      spawn: async (input) => {
-        if (typeof input.displayName !== "string" || input.displayName === "") {
-          speakably("A conversation needs a display name.")
-        }
-        if (input.subtitle !== undefined && typeof input.subtitle !== "string") {
-          speakably("A conversation subtitle must be a string.")
-        }
-        if (input.refs !== undefined && !Array.isArray(input.refs)) {
-          speakably("A conversation's refs must be an array.")
-        }
-        spawned += 1
-        const id = `sess-test-${spawned}`
-        const route = routeOf(input.conversation)
-        lanes.push({
-          id,
-          displayName: input.displayName,
-          ...identityOf(input),
-          alive: true,
-          ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
-          details: input.conversation,
-          glance: {
-            program: "test",
-            status: input.conversation.prompt === undefined ? "idle" : "running",
-            revision: input.conversation.prompt === undefined ? 0 : 1,
-            epoch: 1,
-            pendingRequests: 0,
-            ...(route === undefined ? {} : { model: route }),
-          },
-          prompts:
-            input.conversation.prompt === undefined
-              ? []
-              : [{ message: input.conversation.prompt, recall: null }],
-          sends: [],
-          configures: [],
-          responses: [],
-          forks: [],
-          aborts: 0,
-          revives: 0,
-          inputRevision: 0,
-          promptRequests: new Map(),
-        })
-        onBoard.add(id)
-        return { id }
-      },
+      spawn,
       rename: async (id, identity) => {
         const lane = get(id)
         lane.displayName = identity.displayName
@@ -280,10 +279,11 @@ export const conversationTestKit = (): ConversationTestKit => {
         const lane = get(id)
         if (!lane.alive) speakably(`The conversation "${id}" is resting.`)
         lane.forks.push({ entryId })
-        lane.glance.epoch += 1
-        lane.glance.revision = 0
-        lane.glance.status = "idle"
-        return { cancelled: false, text: "" }
+        const { prompt: _initialPrompt, ...details } = lane.details
+        const branch = await spawn({ displayName: lane.displayName, ...identityOf(lane),
+          ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }), conversation: details })
+        get(branch.id).glance = { ...lane.glance, epoch: 1, revision: 0, status: "idle", pendingRequests: 0 }
+        return { cancelled: false, text: "", id: branch.id }
       },
       abort: async (id) => {
         const lane = get(id)

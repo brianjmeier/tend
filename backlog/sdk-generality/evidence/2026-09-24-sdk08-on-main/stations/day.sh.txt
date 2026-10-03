@@ -1,6 +1,4 @@
 #!/bin/bash
-# The Day station through the verb: Day asks Backlog (resolve-name, file-ticket)
-# and Workers (delegate) with tend.requests, and reads the answers off ctx.asked.
 export PATH=/root/.bun142/bin:$PATH
 R=/home/user/wt-sdk08-main; D=examples/contexts/brian/contexts/day
 cd $R

@@ -249,8 +249,6 @@ export type SessionAwaitAnswer =
   | { kind: "session"; state: SessionAwaitState }
   | { kind: "timeout" }
 
-/** The lifecycle states a wait may name. `gone` is off the board — killed
- *  or archived; either way the session is no longer there. */
 export type SessionAwaitState = "resting" | "alive" | "gone"
 
 export type SessionMessagesInput = {
@@ -365,17 +363,14 @@ export type ConversationDraftInput = {
 
 export type ConversationForkInput = {
   id: string
-  /** pi's durable session-entry id for the user message being revised. */
   entryId: string
 }
 
 export type ConversationForkAnswer = {
-  /** An extension may veto a fork through pi's session_before_fork hook. */
-  cancelled: boolean
+  cancelled: false
   /** The selected user message, restored into the caller's composer. */
   text: string
-  /** The branch the fork stood, when one stood. Absent on a vetoed fork. */
-  readonly id?: string
+  readonly id: string
 }
 
 /** The desk's closed answer to an ask, as the wire carries it: a choice
@@ -668,9 +663,6 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 
   stations: {
-    /** Verb: publish captured source and return its accepted activation. Local
-     * creation is supported; replacement and remote loading currently refuse.
-     * Trusted station code and the user hold this power; agents need an authored action. */
     load(input: StationLoadInput): Promise<StationLoadReceipt>
     /** Read: the digest and manifest of a running station's source, as the
      * configuration owner holds it — what a replacement names as

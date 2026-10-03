@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 const BRIDGE_UNAVAILABLE_MESSAGE: &str = "The Tend daemon bridge is unavailable.";
 const INVALID_REQUEST_MESSAGE: &str = "The Tend daemon request is invalid.";
+use crate::request_limits::request_body_bound;
+#[cfg(test)]
 use crate::request_limits::{REQUEST_BODY_BOUND as MAX_REQUEST_BYTES, MACHINE_UPLOAD_REQUEST_BODY_BOUND as MAX_MACHINE_UPLOAD_REQUEST_BYTES};
 const MAX_RPC_PATH_BYTES: usize = 200;
 const MAX_RESPONSE_HEADER_BYTES: usize = 16 * 1024;
@@ -403,11 +405,7 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
         (DaemonMethod::Get, "/v1/health", None) => true,
         (DaemonMethod::Get, path, None) if is_view_path(path) => true,
         (DaemonMethod::Post, path, Some(body)) if is_rpc_path(path) => {
-            let limit = if path == "/v1/rpc/machines.upload" {
-                MAX_MACHINE_UPLOAD_REQUEST_BYTES
-            } else {
-                MAX_REQUEST_BYTES
-            };
+            let limit = request_body_bound(request.method.as_str(), path);
             !body.is_empty() && body.len() <= limit
         }
         _ => false,
@@ -931,6 +929,17 @@ mod tests {
 
         let accepted = operational(DaemonMethod::Post, "/v1/rpc/actions.a_station.do-thing", body);
         assert_eq!(validate_request(&accepted), Ok(()));
+    }
+
+    #[test]
+    fn a_json_escaped_sixteen_kib_draft_reaches_the_daemon() {
+        let body = serde_json::to_vec(&serde_json::json!({
+            "id": "session", "draft": "\u{1}".repeat(16 * 1024),
+        })).expect("encode draft");
+        let request = operational(DaemonMethod::Post, "/v1/rpc/sessions.draft", Some(&body));
+        let encoded = encode_request(&request).expect("encode admitted draft request");
+        assert!(encoded.ends_with(&body));
+        assert!(validate_request(&operational(DaemonMethod::Post, "/v1/rpc/sessions.send", Some(&body))).is_err());
     }
 
     #[test]

@@ -13,7 +13,6 @@ export type LifeState =
   | "broken"
   | "lost"
 
-/** Every dot: the lifecycle plus `unread`, new activity not yet looked at (h1). */
 
 /** Optional `present` export of a station view. Only the author reads draw. */
 export type StationPresenter<Draw = unknown> = (props: {

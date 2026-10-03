@@ -47,10 +47,6 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Runs after a session is moved in (a spawn is not an arrival); its
    *  failure lands on the frame, never on the mover. */
   arrival?: ArrivalSection<Region, Card>
-  /** For sessions that own external resources (a clone, a checkout): spawn
-   *  records this station as their owner, and archive/kill/delete/restore
-   *  run its hooks first — a throw refuses the verb, so write them
-   *  idempotent. */
   sessionLifecycle?: SessionLifecycleSection<Region, Card>
   /** Handoff strategies this station supplies while it runs: the daemon's
    *  agent policy names one by `id` (Settings › Agents) to move a

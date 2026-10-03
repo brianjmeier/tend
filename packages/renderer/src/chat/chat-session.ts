@@ -8,7 +8,7 @@ import type {
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { settingOf, textOfItem, type ConversationChip, type ConversationMode, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
-import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
+import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
@@ -395,7 +395,7 @@ export type ChatController = {
     options?: { readonly steer?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
-  fork: (entryId: string) => Promise<{ cancelled: boolean; text: string; id?: string }>
+  fork: (entryId: string) => Promise<ConversationForkAnswer>
   followUp: (message: string, recall: string | null) => Promise<void>
   abort: () => Promise<void>
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>

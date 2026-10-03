@@ -18,7 +18,6 @@ const SKILL_MAX_BYTES = 128 * 1024
 export const SKILLS_AT_MOST = 32
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
 
-/** The new durable shape. Arrays of names are only earlier records to migrate. */
 export type SkillManifest = Readonly<Record<string, string>>
 export type StoredSkills = SkillManifest | readonly string[]
 

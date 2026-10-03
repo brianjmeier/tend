@@ -50,7 +50,7 @@ fn attachment_key(attachment_id: &str) -> AttachmentKey {
 trait AttachmentProcess: Send {
     fn write(&mut self, bytes: &[u8]) -> Result<(), ()>;
     fn resize(&mut self, rows: u16, cols: u16) -> Result<(), ()>;
-    fn terminate(&mut self);
+    fn terminate(&mut self) -> Result<(), ()>;
 }
 
 struct SpawnedAttachment {
@@ -104,25 +104,45 @@ impl AttachmentBackend for PortablePtyBackend {
             process: Box::new(PortablePtyProcess {
                 master: pair.master,
                 writer,
-                child,
-                terminated: false,
+                child: PtyChild { process: child, terminated: false },
             }),
         })
     }
 }
 
 struct PortablePtyProcess {
+    child: PtyChild,
     master: Box<dyn portable_pty::MasterPty + Send>,
     writer: Box<dyn Write + Send>,
-    child: Box<dyn portable_pty::Child + Send + Sync>,
+}
+
+#[derive(Debug)]
+struct PtyChild {
+    process: Box<dyn portable_pty::Child + Send + Sync>,
     terminated: bool,
+}
+
+impl PtyChild {
+    fn terminate(&mut self) -> Result<(), ()> {
+        if self.terminated { return Ok(()); }
+        if self.process.kill().is_ok() || matches!(self.process.try_wait(), Ok(Some(_))) {
+            self.terminated = true;
+            Ok(())
+        } else { Err(()) }
+    }
+}
+
+impl Drop for PtyChild {
+    fn drop(&mut self) {
+        if self.terminate().is_err() { eprintln!("{ATTACHMENT_UNAVAILABLE_MESSAGE} Child termination failed."); }
+    }
 }
 
 impl std::fmt::Debug for PortablePtyProcess {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("PortablePtyProcess")
-            .field("terminated", &self.terminated)
+            .field("terminated", &self.child.terminated)
             .finish_non_exhaustive()
     }
 }
@@ -144,18 +164,8 @@ impl AttachmentProcess for PortablePtyProcess {
             .map_err(|_| ())
     }
 
-    fn terminate(&mut self) {
-        if !self.terminated {
-            self.terminated = true;
-            #[allow(clippy::let_underscore_must_use, reason = "a child already gone is what the kill was for")]
-            let _ = self.child.kill();
-        }
-    }
-}
-
-impl Drop for PortablePtyProcess {
-    fn drop(&mut self) {
-        self.terminate();
+    fn terminate(&mut self) -> Result<(), ()> {
+        self.child.terminate()
     }
 }
 
@@ -165,12 +175,14 @@ struct ActiveAttachment {
 }
 
 impl ActiveAttachment {
-    fn terminate(&self) {
-        self.cancelled.store(true, Ordering::Release);
-        self.process
+    fn terminate(&self) -> Result<(), ()> {
+        let mut process = self.process
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .terminate();
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.cancelled.load(Ordering::Acquire) { return Ok(()); }
+        process.terminate()?;
+        self.cancelled.store(true, Ordering::Release);
+        Ok(())
     }
 }
 
@@ -291,7 +303,7 @@ impl AttachmentManager {
                 }
             })?;
         if !accepted {
-            active.terminate();
+            if active.terminate().is_err() { eprintln!("{ATTACHMENT_UNAVAILABLE_MESSAGE} Rejected attachment cleanup failed."); }
             return Err(attachment_unavailable());
         }
 
@@ -347,10 +359,11 @@ impl AttachmentManager {
                 .lock()
                 .map_err(|_| attachment_unavailable())?;
             clients.reserving.remove(&key);
-            clients.active.remove(&key)
+            clients.active.get(&key).cloned()
         };
         if let Some(active) = active {
-            active.terminate();
+            active.terminate().map_err(|_| attachment_unavailable())?;
+            remove_current(&Arc::downgrade(&self.inner), &key, &active);
         }
         Ok(())
     }
@@ -363,13 +376,13 @@ impl AttachmentManager {
                 .clients
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let active: Vec<Arc<ActiveAttachment>> =
-                clients.active.drain().map(|(_, active)| active).collect();
+            let active: Vec<(AttachmentKey, Arc<ActiveAttachment>)> =
+                clients.active.iter().map(|(key, active)| (key.clone(), active.clone())).collect();
             clients.reserving.clear();
             active
         };
-        for active in active {
-            active.terminate();
+        for (key, active) in active {
+            remove_current(&Arc::downgrade(&self.inner), &key, &active);
         }
     }
 
@@ -470,24 +483,22 @@ fn remove_current(
     key: &AttachmentKey,
     expected: &Arc<ActiveAttachment>,
 ) {
+    if expected.terminate().is_err() {
+        eprintln!("{ATTACHMENT_UNAVAILABLE_MESSAGE} Attachment cleanup failed; its child remains owned.");
+        return;
+    }
     let Some(inner) = inner.upgrade() else {
-        expected.terminate();
         return;
     };
     let mut clients = inner
         .clients
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let removed = clients
+    if clients
         .active
         .get(key)
         .is_some_and(|current| Arc::ptr_eq(current, expected))
-        .then(|| clients.active.remove(key))
-        .flatten();
-    drop(clients);
-    if let Some(removed) = removed {
-        removed.terminate();
-    }
+    { clients.active.remove(key); }
 }
 
 #[cfg(test)]
@@ -510,6 +521,108 @@ mod tests {
         SpawnedAttachment,
     };
     use crate::desktop::wire_vocabulary;
+
+    #[derive(Clone, Debug)]
+    struct FallibleChild { attempts: Arc<Mutex<usize>>, failures: usize, exited: bool }
+
+    impl portable_pty::ChildKiller for FallibleChild {
+        fn kill(&mut self) -> std::io::Result<()> {
+            let mut attempts = self.attempts.lock().unwrap();
+            *attempts += 1;
+            if *attempts <= self.failures { Err(std::io::Error::other("kill refused")) }
+            else { self.exited = true; Ok(()) }
+        }
+        fn clone_killer(&self) -> Box<dyn portable_pty::ChildKiller + Send + Sync> { Box::new(self.clone()) }
+    }
+    impl portable_pty::Child for FallibleChild {
+        fn try_wait(&mut self) -> std::io::Result<Option<portable_pty::ExitStatus>> {
+            Ok(self.exited.then(|| portable_pty::ExitStatus::with_exit_code(0)))
+        }
+        fn wait(&mut self) -> std::io::Result<portable_pty::ExitStatus> { Err(std::io::Error::other("not a blocking child")) }
+        fn process_id(&self) -> Option<u32> { None }
+    }
+    fn fallible_child(failures: usize, exited: bool) -> (super::PtyChild, Arc<Mutex<usize>>) {
+        let attempts = Arc::new(Mutex::new(0));
+        (super::PtyChild { process: Box::new(FallibleChild { attempts: attempts.clone(), failures, exited }), terminated: false }, attempts)
+    }
+    #[test]
+    fn pty_child_retries_a_failed_kill_instead_of_marking_a_live_child_terminated() {
+        let (mut child, attempts) = fallible_child(1, false);
+        assert!(child.terminate().is_err());
+        assert!(!child.terminated);
+        assert!(child.terminate().is_ok());
+        assert!(child.terminated);
+        assert!(child.terminate().is_ok());
+        assert_eq!(*attempts.lock().unwrap(), 2);
+    }
+    #[test]
+    fn pty_child_drop_retries_a_failed_explicit_kill() {
+        let (mut child, attempts) = fallible_child(1, false);
+        assert!(child.terminate().is_err());
+        drop(child);
+        assert_eq!(*attempts.lock().unwrap(), 2);
+    }
+    #[test]
+    fn pty_child_observes_an_already_exited_child_after_a_kill_refusal() {
+        let (mut child, attempts) = fallible_child(usize::MAX, true);
+        assert!(child.terminate().is_ok());
+        assert!(child.terminated);
+        drop(child);
+        assert_eq!(*attempts.lock().unwrap(), 1);
+    }
+
+    struct StartedTerminationReader { started: Option<mpsc::Sender<()>>, finished: mpsc::Receiver<()> }
+    impl Read for StartedTerminationReader {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            self.started.take().unwrap().send(()).unwrap();
+            self.finished.recv().unwrap();
+            Ok(0)
+        }
+    }
+    struct RetryTerminationProcess { attempts: Arc<Mutex<usize>>, finished: Option<mpsc::Sender<()>> }
+    impl AttachmentProcess for RetryTerminationProcess {
+        fn write(&mut self, _: &[u8]) -> Result<(), ()> { Ok(()) }
+        fn resize(&mut self, _: u16, _: u16) -> Result<(), ()> { Ok(()) }
+        fn terminate(&mut self) -> Result<(), ()> {
+            let mut attempts = self.attempts.lock().unwrap();
+            *attempts += 1;
+            if *attempts == 1 { return Err(()); }
+            if let Some(finished) = self.finished.take() { finished.send(()).unwrap(); }
+            Ok(())
+        }
+    }
+    struct RetryTerminationBackend { reader: Mutex<Option<StartedTerminationReader>>, attempts: Arc<Mutex<usize>>, finished: Mutex<Option<mpsc::Sender<()>>> }
+    impl AttachmentBackend for RetryTerminationBackend {
+        fn spawn(&self, _: AttachmentSpawnRequest) -> Result<SpawnedAttachment, ()> {
+            Ok(SpawnedAttachment { reader: Box::new(self.reader.lock().unwrap().take().ok_or(())?), process: Box::new(RetryTerminationProcess { attempts: self.attempts.clone(), finished: self.finished.lock().unwrap().take() }) })
+        }
+    }
+    fn retry_termination_manager() -> (AttachmentManager, Arc<Mutex<usize>>) {
+        let (started, observed) = mpsc::channel();
+        let (finished, waits) = mpsc::channel();
+        let attempts = Arc::new(Mutex::new(0));
+        let manager = AttachmentManager::with_backend(Arc::new(RetryTerminationBackend { reader: Mutex::new(Some(StartedTerminationReader { started: Some(started), finished: waits })), attempts: attempts.clone(), finished: Mutex::new(Some(finished)) }));
+        manager.attach("retry", any_argv(), HashMap::new(), 24, 80, |_| Ok(())).unwrap();
+        observed.recv_timeout(Duration::from_secs(2)).unwrap();
+        (manager, attempts)
+    }
+    #[test]
+    fn detach_retains_failed_termination_for_an_observable_retry() {
+        let (manager, attempts) = retry_termination_manager();
+        assert!(manager.detach("retry").is_err());
+        assert!(manager.resize("retry", 24, 80).is_ok());
+        assert!(manager.detach("retry").is_ok());
+        assert_eq!(*attempts.lock().unwrap(), 2);
+    }
+    #[test]
+    fn shutdown_retains_failed_termination_for_a_second_shutdown() {
+        let (manager, attempts) = retry_termination_manager();
+        manager.shutdown();
+        assert!(manager.resize("retry", 24, 80).is_ok());
+        manager.shutdown();
+        assert_eq!(*attempts.lock().unwrap(), 2);
+        assert!(manager.resize("retry", 24, 80).is_err());
+    }
 
     fn any_argv() -> Vec<String> {
         vec!["any-terminal".into(), "attach".into(), "session-1".into()]
@@ -540,7 +653,7 @@ mod tests {
             Ok(())
         }
 
-        fn terminate(&mut self) {}
+        fn terminate(&mut self) -> Result<(), ()> { Ok(()) }
     }
 
     struct FakeBackend {
@@ -591,7 +704,7 @@ mod tests {
             Ok(())
         }
 
-        fn terminate(&mut self) {
+        fn terminate(&mut self) -> Result<(), ()> {
             self.actions
                 .lock()
                 .expect("process actions lock")
@@ -599,6 +712,7 @@ mod tests {
             if let Some(terminate_reader) = self.terminate_reader.take() {
                 let _ = terminate_reader.send(());
             }
+            Ok(())
         }
     }
 
@@ -633,10 +747,11 @@ mod tests {
             Ok(())
         }
 
-        fn terminate(&mut self) {
+        fn terminate(&mut self) -> Result<(), ()> {
             if let Some(notify) = self.0.take() {
                 let _ = notify.send(());
             }
+            Ok(())
         }
     }
 

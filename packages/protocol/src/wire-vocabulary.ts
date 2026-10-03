@@ -79,8 +79,6 @@ export const isStationId = (value: unknown): value is string =>
 export const isIconName = (value: unknown): value is IconName =>
   typeof value === "string" && (ICON_NAMES as readonly string[]).includes(value)
 
-/** A text draft stays comfortably beneath the ordinary 64 KiB RPC body
- * ceiling after JSON framing, including multi-byte UTF-8. */
 export const CONVERSATION_DRAFT_MAX_BYTES = 16 * 1024
 
 export const CONVERSATION_SENT_MAX = 100
