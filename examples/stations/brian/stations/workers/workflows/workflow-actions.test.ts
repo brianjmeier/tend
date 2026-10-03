@@ -63,7 +63,9 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 	const entries: RosterEntry[] = [];
 	const records = workflowRecords({ root: join(temp(), "workflows") });
 	const faked = fakeTend(shapes);
-	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z" });
+	let identities = 0;
+	const newId = () => `handoff-${++identities}`;
+	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
 	return { ...faked, entries, records, actions, restart, record };
@@ -202,7 +204,7 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	await land(f, "slot-r", "sess-r", "research");
 	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
 	const workflow = f.actions.carry(delegation);
-	expect(workflow).toEqual({ owner: OWNER, node: "build", from: "research", handoff: expect.stringMatching(/^hd-/) });
+	expect(workflow).toEqual({ owner: OWNER, node: "build", from: "research", handoff: "hd-handoff-1" });
 	const launch = worker("slot-b", undefined, { supervisor: "sess-r", origin: { kind: "session", sessionId: "sess-r" }, recipe: { workspace: { mode: "conversation" }, workflow } });
 	f.entries.push(launch);
 	const moved = f.moves.length;

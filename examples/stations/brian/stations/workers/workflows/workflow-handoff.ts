@@ -29,10 +29,6 @@ export type StoredHandoff = {
 	readonly deliveredTo?: { readonly session: string; readonly at: string };
 };
 
-let sequence = 0;
-export const handoffId = (now: () => string): string =>
-	`hd-${Date.parse(now()).toString(36)}-${(sequence += 1).toString(36).padStart(4, "0")}-${Math.random().toString(36).slice(2, 8)}`;
-
 const decodeStored = (path: string, value: unknown): StoredHandoff => {
 	if (!isRecord(value) || typeof value.id !== "string" || !isRecord(value.edge) || typeof value.name !== "string") throw new Error(`${path} does not read as a stored handoff.`);
 	return value as unknown as StoredHandoff;

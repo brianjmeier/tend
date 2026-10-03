@@ -235,8 +235,8 @@ export const createWorkersStation = (
 		},
 	});
 
-	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp });
+	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId });
 	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
 
 	const monitorRunner = createMonitorRunner({

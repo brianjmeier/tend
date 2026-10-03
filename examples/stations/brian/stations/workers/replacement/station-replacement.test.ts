@@ -132,7 +132,7 @@ test("stationSource answers what last changed the station beside the digest, so 
 				...(input.files ? { files: encoded(owner) } : {}), ...(recorded === undefined ? {} : { latestChange: recorded }) }),
 		},
 	}) as unknown as Tend<unknown, unknown>;
-	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), environment });
+	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), askIdFor: () => "ask:source", environment });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" }, agentChoice: { kind: "not-requested" } };
 
 	expect(await actions.stationSource.run(tendWith(latestChange), { stationId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });

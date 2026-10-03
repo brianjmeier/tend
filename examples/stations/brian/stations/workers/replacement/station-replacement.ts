@@ -114,7 +114,7 @@ export type ReplacementActionsOptions = {
 		find(id: string): Ask | null;
 		open(ask: Omit<Ask, "askedAt" | "answer">): Ask;
 	};
-	askIdFor?: () => string;
+	askIdFor: () => string;
 	environment: Readonly<Record<string, string | undefined>>;
 };
 
@@ -130,8 +130,7 @@ const stationIdOf = (input: { stationId: string }): string => {
 };
 
 export const replacementActions = <Region, Card>(options: ReplacementActionsOptions) => {
-	const { record } = options;
-	const askIdFor = options.askIdFor ?? (() => `ask:${crypto.randomUUID()}`);
+	const { record, askIdFor } = options;
 	const stationSource: ActionSection<Region, Card> = {
 		description:
 			"Copy a running station's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count, the digest and, when the daemon has a record of one, latestChange — the last change it knows landed on it (its subject, body, author and files; absent without a record, and on a hosting machine it can lag until the next sync). Edit the draft with your ordinary tools, then replaceStation. See the worker-tend-changes skill.",

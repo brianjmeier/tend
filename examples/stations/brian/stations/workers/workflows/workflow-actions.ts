@@ -6,7 +6,7 @@ import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
 import type { RosterEntry, WorkerLaunchWorkflow } from "../lib/roster-entry";
 import { arrowShapeId, drawWorkflow, ownShapesAfter, readWorkflowBoard, type Board, type BoardShape } from "./workflow-board";
-import { checkGiven, handoffId, handoffMail, handoffStore, type GivenHandoff, type StoredHandoff } from "./workflow-handoff";
+import { checkGiven, handoffMail, handoffStore, type GivenHandoff, type StoredHandoff } from "./workflow-handoff";
 import { writeNodeTree } from "./workflow-node-tree";
 import {
 	edgeOf,
@@ -116,6 +116,7 @@ type WorkflowIo = {
 	readonly records: WorkflowRecords;
 	readonly roster: { entries(): Promise<readonly RosterEntry[]> };
 	readonly now: () => string;
+	readonly newId: () => string;
 };
 
 type Carriage = { readonly from: WorkflowNode; readonly to: WorkflowNode; readonly artefact: Artefact; readonly path?: string; readonly given: GivenHandoff };
@@ -201,7 +202,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	};
 
 	const store = (owner: string, carriage: Carriage, producedBy: string): StoredHandoff =>
-		storeOf(owner).write({ id: handoffId(now), edge: { from: carriage.from.id, to: carriage.to.id }, artefact: carriage.artefact, ...opt("path", carriage.path), producedBy, at: now(), given: carriage.given });
+		storeOf(owner).write({ id: `hd-${io.newId()}`, edge: { from: carriage.from.id, to: carriage.to.id }, artefact: carriage.artefact, ...opt("path", carriage.path), producedBy, at: now(), given: carriage.given });
 
 	const deliver = async (tend: Handle, owner: string, stored: StoredHandoff, session: string): Promise<void> => {
 		const store = storeOf(owner);
