@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+verify_helper_dir=$(cd "$(dirname "$0")" && pwd -P)
+verify_repo=$(cd "$verify_helper_dir/../../../.." && pwd -P)
+verify_bun=${VERIFY_TEND_BUN:-/opt/homebrew/bin/bun}
+if [[ ${1:-} == doctor || ${1:-} == call ]]; then
+  exec "$verify_bun" "$verify_helper_dir/verify-tend.ts" "$@"
+fi
+[[ ( ${1:-} == run || ${1:-} == serve ) && $# == 1 ]] || { echo 'Usage: verify-tend run | serve | doctor /absolute/path/to/launch.json | call /absolute/path/to/launch.json procedure input-json' >&2; exit 2; }
+verify_lock="$verify_repo/.cache/verification/dependency-link.lock"
+[[ ! -e "$verify_lock" ]] || { echo 'Another verification run owns the borrowed dependency link.' >&2; exit 2; }
+mkdir -p "$verify_repo/.cache/verification/tend"
+export VERIFY_TEND_EVIDENCE
+VERIFY_TEND_EVIDENCE=$(mktemp -d "$verify_repo/.cache/verification/tend/run-XXXXXXXX")
+verify_deps=''
+verify_child=''
+cleanup() {
+  local removed=null
+  if [[ -n "$verify_deps" ]]; then
+    removed=false
+    if [[ -L "$verify_repo/node_modules" && $(readlink "$verify_repo/node_modules") == "$verify_deps" ]]; then
+      rm "$verify_repo/node_modules"
+      rmdir "$verify_lock"
+      removed=true
+    fi
+  fi
+  printf '{"borrowedDependencyLinkRemoved":%s}\n' "$removed" > "$VERIFY_TEND_EVIDENCE/dependency-cleanup.json"
+  [[ "$removed" != false ]]
+}
+trap cleanup EXIT
+if [[ ! -e "$verify_repo/node_modules" && ! -L "$verify_repo/node_modules" ]]; then
+  [[ -n ${VERIFY_TEND_DEPENDENCIES:-} && -d "$VERIFY_TEND_DEPENDENCIES" ]] || { echo 'Set VERIFY_TEND_DEPENDENCIES to an already installed node_modules directory.' >&2; exit 2; }
+  mkdir "$verify_lock"
+  verify_deps=$(cd "$VERIFY_TEND_DEPENDENCIES" && pwd -P)
+  ln -s "$verify_deps" "$verify_repo/node_modules"
+fi
+# Bun must start AFTER the link exists: its module resolver caches misses.
+"$verify_bun" "$verify_helper_dir/verify-tend.ts" "$@" &
+verify_child=$!
+trap 'kill -TERM "$verify_child" 2>/dev/null || true; wait "$verify_child"; exit 130' INT TERM
+wait "$verify_child"
