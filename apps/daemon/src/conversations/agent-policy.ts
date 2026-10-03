@@ -98,7 +98,7 @@ export const resolveStationChoice = (
 
 export const resolveLaunchPreview = (
   choice: AgentChoice,
-  program: Pick<AgentProgram, "id" | "label" | "icon" | "launchWear" | "effortSupported">,
+  program: Pick<AgentProgram, "id" | "label" | "icon" | "launchWear" | "effortSupported" | "opaqueModelAliases">,
   catalog: Pick<AgentModelCatalog, "rows" | "nativeDefault"> & Partial<Pick<AgentModelCatalog, "selectable">> | undefined,
 ): AgentLaunchPreview => {
   const nativeModel = catalog?.selectable === false ? undefined : catalog?.nativeDefault?.model
@@ -106,7 +106,7 @@ export const resolveLaunchPreview = (
   const row = catalog?.rows.find(candidate => candidate.value === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
   const name = row?.name ?? (model !== undefined && model === nativeModel?.value ? nativeModel.name : undefined)
   let shownModel: AgentLaunchPreview["model"] = { kind: "unknown" }
-  if (model !== undefined && name === undefined) shownModel = { kind: "selected", value: model }
+  if (model !== undefined && name === undefined && !program.opaqueModelAliases?.includes(model)) shownModel = { kind: "selected", value: model }
   if (model !== undefined && name !== undefined) shownModel = { kind: "named", value: model, name }
   const effort = choice.effort ?? program.launchWear?.effort ?? (catalog?.selectable === false ? undefined : catalog?.nativeDefault?.effort)
   let shownEffort: AgentLaunchPreview["effort"] = { kind: "unknown" }

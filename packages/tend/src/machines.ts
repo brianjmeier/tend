@@ -209,6 +209,9 @@ export interface AgentProgram {
   /** Model and effort this configured adapter already puts on a launch when
    * Tend's policy names neither. The adapter owns the meaning of its options. */
   readonly launchWear?: AgentWear
+  /** Alias values that do not name a stable model on their own. A model
+   * catalog may resolve one; without that answer, its name is unknown. */
+  readonly opaqueModelAliases?: readonly string[]
   /** An authored, read-only catalog of public model facts for resting
    *  conversations. A live child remains authoritative. This callback must
    *  read an activation-owned cache; it must not launch a child per read. */
@@ -704,6 +707,9 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   if (wear !== undefined && (!isNonNullObject(wear) || Object.keys(wear).some(key => key !== "model" && key !== "effort") ||
     (wear.model !== undefined && (!oneLine(wear.model) || String(wear.model).length > 4096)) ||
     (wear.effort !== undefined && (!oneLine(wear.effort) || String(wear.effort).length > 80)))) speakably(`${where} launchWear needs bounded model and effort names.`)
+  if (agent.opaqueModelAliases !== undefined && (!Array.isArray(agent.opaqueModelAliases) || agent.opaqueModelAliases.some(alias => !oneLine(alias) || alias.length > 200))) {
+    speakably(`${where} opaqueModelAliases needs bounded alias values.`)
+  }
   if (agent.skills !== undefined) validSkills(agent.skills)
   if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
     speakably(`${where} needs a model catalog read function.`)

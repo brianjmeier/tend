@@ -94,6 +94,14 @@ describe("resolveLaunchPreview", () => {
     })
   })
 
+  test("an unresolved program alias never appears as a raw default model", () => {
+    const program = { id: "claude-code", label: "Claude Code", opaqueModelAliases: ["default"] }
+    expect(resolveLaunchPreview({ program: "claude-code", model: { modelId: "default" } }, program, undefined).model).toEqual({ kind: "unknown" })
+    expect(resolveLaunchPreview({ program: "claude-code", model: { modelId: "default" } }, program, {
+      rows: [{ value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } }, selectable: true,
+    }).model).toEqual({ kind: "named", value: "default", name: "Opus 5.5" })
+  })
+
   test("a native model without a reported effort names only the model; stale native facts are not asserted as current", () => {
     const program = { id: "claude-code", label: "Claude Code" }
     const observed = { rows: [{ value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } }, selectable: true }
