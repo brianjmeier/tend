@@ -57,10 +57,10 @@ gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaem
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
 let loads;
-const hosting=startStationHosting({runtime,modelDiscovery:NO_MODEL_DISCOVERY,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
+const hosting=startStationHosting({timers:realTimers,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
 loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
-loads=createStationLoadService({runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});
+loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});
 const pauseFor=(ms,signal)=>new Promise((resolve,reject)=>{if(signal.aborted)return reject(signal.reason);const abort=()=>{clearTimeout(timer);reject(signal.reason)},timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve()},ms);signal.addEventListener("abort",abort,{once:true})});
 const relayWait=async(ms,signal)=>{await pauseFor(ms,signal);if(!existsSync(paths.holdRelay))return;await writeFile(paths.relayHeld,"between-passes");try{while(existsSync(paths.holdRelay))await pauseFor(5,signal)}finally{await unlink(paths.relayHeld).catch(()=>{})}};
 const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50,wait:relayWait});

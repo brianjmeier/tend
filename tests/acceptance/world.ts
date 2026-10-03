@@ -125,6 +125,8 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     if (remoteStations !== undefined) runtime.own(() => remoteStations.stop())
     let loads!: ReturnType<typeof createTestStationLoads>
     const host = startTestHosting({
+      timers: realTimers,
+      randomId: world.dependencies.id,
       runtime,
       stationsRoot: world.stationsRoot,
       stateDirectory: world.stateDirectory,
@@ -136,7 +138,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
-    loads = createTestStationLoads({ runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, hosting: host,
+    loads = createTestStationLoads({ timers: realTimers, runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, hosting: host,
       ...(authority === undefined ? {} : { verifyPublication: authority.verify, remoteExecution: true }) })
     await loads.restoreReservations()
     await host.reconcileBeforeServing()
