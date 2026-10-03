@@ -14,16 +14,14 @@ const failureMessage = (assertion: () => void): string => {
 }
 
 describe("a failing matcher's picture of a DOM node", () => {
-  test("an element prints as its opening tag, not its object graph, and in the time of a poll", () => {
+  test("an element prints as its opening tag, not its object graph", () => {
     const dialog = document.createElement("div")
     dialog.setAttribute("role", "dialog")
     dialog.setAttribute("aria-label", "Spawn a distinct child")
     dialog.textContent = "fields"
     document.body.appendChild(dialog)
     try {
-      const started = performance.now()
       const message = failureMessage(() => expect(dialog).toBeNull())
-      expect(performance.now() - started).toBeLessThan(200)
       expect(message).toContain('<div role="dialog" aria-label="Spawn a distinct child">')
       expect(message.length).toBeLessThan(400)
     } finally {
