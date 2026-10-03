@@ -46,7 +46,7 @@ static `import` in a function body is a parse error anyway.
 ## Limits
 
 `name` 1–40 of `[a-z0-9-]`, unique per Worker; `source` ≤ 8 KiB; at most 5
-monitors per Worker (enabled or not); `timeoutSeconds` 1–60, default 20;
+monitors per Worker (enabled or not); required `timeoutSeconds` 1–60;
 `summary` truncated to 240 characters, one line; `data` refused over 4 KiB.
 
 ## Lifecycle
@@ -75,7 +75,7 @@ answers `{}`).
 
 ## Notification
 
-`notify: "change"` (default) mails when a run's status differs from the last
+Each add chooses a `notify` policy. `"change"` mails when a run's status differs from the last
 run's — the first run was the dry run the agent already saw, so only a later
 transition mails; an error is not a transition (the pause mail covers a
 persistent one), a recovery from error to ok is. `"alert"` mails every

@@ -18,8 +18,9 @@ say what you are waiting for and end your turn; do not poll.
 
 ## Contract
 
-Call the Workers addMonitor action with a name, an optional description, and
-the source: the **body** of \`async function check(api)\`, in TypeScript. It
+Call the Workers addMonitor action with a name, an optional description,
+a deadline in timeoutSeconds, a notify policy, and the source: the **body**
+of \`async function check(api)\`, in TypeScript. It
 must \`return { status: "ok" | "alert", summary: string, data?: unknown }\`.
 The summary is one line (up to 240 characters); data must JSON-serialize to
 at most 4 KiB. \`api\` gives you:
@@ -37,8 +38,8 @@ at most 4 KiB. \`api\` gives you:
 
 No \`import\`, \`require\` or dynamic \`import()\`: everything you need is on
 \`api\`. Keep a check fast and idempotent — it runs every tick, so it must
-only observe, never act. The source is at most 8 KiB; timeoutSeconds defaults
-to 20 and may be at most 60. You may keep at most 5 monitors.
+only observe, never act. The source is at most 8 KiB; choose timeoutSeconds
+from 1 to 60 whole seconds. You may keep at most 5 monitors.
 
 ## Example: a PR's checks
 
@@ -59,7 +60,7 @@ a failure and completion are alerts, because either is the moment to act.
 
 ## The actions
 
-- \`addMonitor { name, description?, source, timeoutSeconds?, notify? }\` —
+- \`addMonitor { name, description?, source, timeoutSeconds, notify }\` —
   name is 1–40 lowercase letters, digits and hyphens, unique among your
   monitors. It compiles your source and runs it once immediately (a dry run)
   with a timeout; a syntax error, a throw, a timeout or a malformed return
@@ -71,7 +72,7 @@ a failure and completion are alerts, because either is the moment to act.
   clears a pause).
 - \`removeMonitor { monitorId }\` — delete it.
 
-notify decides the coordination messages: \`"change"\` (default) sends one when
+notify decides the coordination messages: \`"change"\` sends one when
 the status differs from the previous run; \`"alert"\` sends one on every alert;
 \`"never"\` sends none (read the status with listMonitors). A message reads
 \`[monitor <name>] <status>: <summary>\`.

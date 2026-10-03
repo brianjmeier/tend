@@ -115,6 +115,17 @@ test("a monitor's returned identity names the persisted monitor", async () => {
   const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, notify: "change" }, { kind: "agent", sessionId: f.isolated.id })
   expect(added).toMatchObject({ monitorId: "monitor-owned-id", name: "ready", first: { status: "ok", summary: "Ready" } })
   expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", name: "ready" }] })
+  await tidyPass(f, requestTestKit({ stations: ["workers"] }))
+  expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", runs: 2, last: { status: "ok", summary: "Ready" } }] })
+})
+
+test("a monitor refuses an unspecified deadline or notification policy without persisting it", async () => {
+  const f = await fixture()
+  const caller = { kind: "agent" as const, sessionId: f.isolated.id }
+  const source = 'return { status: "ok", summary: "Ready" }'
+  await expect(f.invoke("addMonitor", { name: "no-deadline", source, notify: "never" }, caller)).rejects.toThrow("timeoutSeconds")
+  await expect(f.invoke("addMonitor", { name: "no-notify", source, timeoutSeconds: 5 }, caller)).rejects.toThrow("notify")
+  expect(await f.invoke("listMonitors", {}, caller)).toMatchObject({ monitors: [] })
 })
 
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a station's agent", async () => {

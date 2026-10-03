@@ -1,11 +1,10 @@
 import type { Caller } from "../lib/caller";
 import { omit, opt } from "../lib/decode";
 import { isLive, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./monitor-runner";
-import { compileMonitor, type MonitorChecker, type MonitorReport } from "../lib/monitor-runtime";
+import { compileMonitor, type MonitorReport } from "../lib/monitor-runtime";
 import {
 	isMonitorNotify,
 	lastOf,
-	MONITOR_TIMEOUT_DEFAULT_SECONDS,
 	MONITOR_TIMEOUT_MAX_SECONDS,
 	refusalToAdd,
 	validMonitorName,
@@ -20,8 +19,8 @@ export type AddMonitorInput = {
 	name: string;
 	description?: string;
 	source: string;
-	timeoutSeconds?: number;
-	notify?: string;
+	timeoutSeconds: number;
+	notify: string;
 };
 
 export type AddMonitorResult = { monitorId: string; name: string; first: MonitorReport };
@@ -50,7 +49,7 @@ const nameOf = (input: Pick<AddMonitorInput, "name">): string => {
 };
 
 const timeoutSecondsOf = (input: Pick<AddMonitorInput, "timeoutSeconds">): number => {
-	const timeoutSeconds = input.timeoutSeconds ?? MONITOR_TIMEOUT_DEFAULT_SECONDS;
+	const { timeoutSeconds } = input;
 	if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MONITOR_TIMEOUT_MAX_SECONDS) {
 		throw new Error(`timeoutSeconds is a whole number from 1 to ${MONITOR_TIMEOUT_MAX_SECONDS}.`);
 	}
@@ -58,7 +57,7 @@ const timeoutSecondsOf = (input: Pick<AddMonitorInput, "timeoutSeconds">): numbe
 };
 
 const notifyOf = (input: Pick<AddMonitorInput, "notify">): MonitorNotify => {
-	const notify = input.notify ?? "change";
+	const { notify } = input;
 	if (!isMonitorNotify(notify)) throw new Error('notify is "change", "alert" or "never".');
 	return notify;
 };
@@ -69,14 +68,12 @@ export const createMonitorActions = ({
 	runner,
 	now,
 	createId,
-	compile = compileMonitor,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runner: Pick<MonitorRunner, "attempt">;
 	now: () => string;
 	createId: () => string;
-	compile?: (source: string) => MonitorChecker;
 }): MonitorActions => {
 	const entryOf = async (caller: Caller, refusal: string): Promise<RosterEntry | undefined> => {
 		if (caller.kind === "user") return undefined;
@@ -104,7 +101,7 @@ export const createMonitorActions = ({
 			const notify = notifyOf(input);
 			const refusal = refusalToAdd(await store.list(), entry.slot, name);
 			if (refusal !== null) throw new Error(refusal);
-			const checker = compile(input.source);
+			const checker = compileMonitor(input.source);
 			const first = await runner.attempt(tend, checker, {
 				timeoutMs: timeoutSeconds * 1_000,
 				previous: undefined,

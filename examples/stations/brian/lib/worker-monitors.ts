@@ -46,7 +46,6 @@ export interface MonitorStore {
 export const MONITORS_FILE = "monitors.json";
 export const MONITORS_PER_WORKER = 5;
 export const MONITOR_NAME_MAX = 40;
-export const MONITOR_TIMEOUT_DEFAULT_SECONDS = 20;
 export const MONITOR_TIMEOUT_MAX_SECONDS = 60;
 export const MONITOR_PAUSE_AFTER = 3;
 

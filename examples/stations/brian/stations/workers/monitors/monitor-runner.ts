@@ -105,20 +105,18 @@ export const createMonitorRunner = ({
 	runnerFor,
 	clock,
 	fetch: fetcher,
-	compile = compileMonitor,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runnerFor(tend: MonitorTend): ManagedCommandRunner;
 	clock: KitTimers;
 	fetch: typeof globalThis.fetch;
-	compile?: (source: string) => MonitorChecker;
 }): MonitorRunner => {
 	const compiled = new Map<string, { updatedAt: string; checker: MonitorChecker }>();
 	const checkerFor = (record: MonitorRecord): MonitorChecker => {
 		const held = compiled.get(record.id);
 		if (held !== undefined && held.updatedAt === record.updatedAt) return held.checker;
-		const checker = compile(record.source);
+		const checker = compileMonitor(record.source);
 		compiled.set(record.id, { updatedAt: record.updatedAt, checker });
 		return checker;
 	};

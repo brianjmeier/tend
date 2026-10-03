@@ -144,12 +144,11 @@ export const addMonitorInput = {
 		description:
 			'The body of async function check(api), in TypeScript, returning { status: "ok" | "alert", summary, data? }. No imports; api.run, api.fetch, api.previous, api.signal, api.log.',
 	},
-	timeoutSeconds: { type: "number", optional: true, description: "Per run; default 20, at most 60." },
+	timeoutSeconds: { type: "number", description: "Whole seconds allowed per run, from 1 to 60." },
 	notify: {
 		type: "string",
 		enum: ["change", "alert", "never"],
-		optional: true,
-		description: "When to mail you: on a status change (default), on every alert, or never.",
+		description: "When to mail you: on a status change, on every alert, or never.",
 	},
 } as const;
 export const listMonitorsInput = {
