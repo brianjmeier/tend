@@ -34,7 +34,7 @@ export const coordinatorStation = (options:CoordinatorOptions,files:DeliveryFile
     if (!definitions.has(dependency) || dependency===unit.id) throw new Error(`Unit ${unit.id} has an invalid dependency ${dependency}.`)
   }
   const store=coordinatorState(join(options.stateDirectory,"coordinator.json"),files)
-  const control=deliveryControl(join(options.stateDirectory,"control.json"),files)
+  const control=deliveryControl(join(options.stateDirectory,"control.json"),options.clock,files)
   const base=deliveryStation(options,files)
   const definitionFor = (id:string) => {
     const definition=definitions.get(id)

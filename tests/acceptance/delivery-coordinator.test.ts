@@ -15,7 +15,7 @@ test("real hosting frames a refused coordinator helper without aborting reconcil
   await writeFile(join(directory,"tend.station.ts"),`import { deliveryStation } from '../delivery-workflow/station'
 import { local } from 'tend'
 ${terminal.import}
-export default deliveryStation({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
+export default deliveryStation({clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
 `)
   await world.host.tick()
   expect(world.writer.current().stations.find(station => station.id === "dir:coordinator")).toMatchObject({
@@ -36,7 +36,7 @@ test("self-contained coordinator helpers survive real capture, activation and re
   await writeFile(join(directory,"tend.station.ts"),`import {deliveryStation} from './lib/delivery/station'
 import {local} from 'tend'
 ${terminal.import}
-export default deliveryStation({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
+export default deliveryStation({clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
 `)
   await world.host.tick()
   expect(await expectOk(world,"actions.coordinator.inspect")).toMatchObject({stationId:"coordinator",admission:{mode:"running"}})
@@ -67,7 +67,7 @@ const installCoordinator = async (world:World, definitions=units) => {
 import {defineStation,local} from 'tend'
 import {piSessionFileOf,piTransport} from 'tend/agents'
 ${terminal.import}
-const base = coordinatorStation({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/stations/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
+const base = coordinatorStation({clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/stations/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
 export default defineStation({...base, ${coordinatorCapabilitySection}})
 `)
   return entry

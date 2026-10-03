@@ -67,7 +67,8 @@ afterEach(cleanup)
 
 /* ————— fixtures ————— */
 
-const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
+const AT = Date.parse("2026-10-02T12:00:00.000Z")
+const hoursAgo = (hours: number): string => new Date(AT - hours * 3_600_000).toISOString()
 
 const aSession = (id: string, over: Partial<Worker> = {}): Worker => ({
   id,
@@ -209,7 +210,7 @@ function Harness({
       runtime={{
         station: aStation(props, actions),
         titleId: "station-title-0",
-        now: 0,
+        now: AT,
         titleActions: host,
         addsSessions: true,
         stage: props.stage,
@@ -1208,7 +1209,7 @@ describe("the desk", () => {
     const stage = aStage({ key: sessionKey(board.child.id), openSession: (id, how) => opened.push({ id, how }) })
     const props = propsOf({ draw: aDraw({ children: board.children }), sessions: board.sessions, stage })
     const view = render(
-      <TendViewProvider runtime={{ station: aStation(props), titleId: "t", now: 0 }}>
+      <TendViewProvider runtime={{ station: aStation(props), titleId: "t", now: AT }}>
         <Desk {...props} staged={sessionKey(board.child.id)} Conversation={Conversation} Boards={Boards} />
       </TendViewProvider>,
     )
@@ -1231,7 +1232,7 @@ describe("the desk", () => {
   test("a staged id that is not on this board renders no conversation and says where it opens", () => {
     const props = propsOf({ draw: aDraw({ children: [aClaim("b", { sessionId: "sess-gone-4444" })] }), sessions: [] })
     const view = render(
-      <TendViewProvider runtime={{ station: aStation(props), titleId: "t", now: 0 }}>
+      <TendViewProvider runtime={{ station: aStation(props), titleId: "t", now: AT }}>
         <Desk {...props} staged={sessionKey("sess-gone-4444")} Conversation={Conversation} Boards={Boards} />
       </TendViewProvider>,
     )
@@ -1249,11 +1250,11 @@ describe("present", () => {
   test("hands the shell child rows only for a child whose recorded session AND caller are both here; nothing without a draw", () => {
     const board = aBoard()
     const draw = aDraw({ children: [...board.children, aClaim("e", { originSessionId: board.resting.id, sessionId: "sess-away-5555" })] })
-    const presentation = present({ draw, sessions: boardSessions(board.sessions), now: 0 })
+    const presentation = present({ draw, sessions: boardSessions(board.sessions), now: AT })
     expect(presentation.relatedSessions).toEqual([
       { id: board.child.id, parent: board.worker.id, sessionId: board.child.id, title: "Chunk a", state: "settled", live: true, at: board.child.createdAt },
     ])
-    expect(present({ draw: null, sessions: boardSessions(board.sessions), now: 0 })).toEqual({})
-    expect(present({ draw: aDraw(), sessions: boardSessions(board.sessions), now: 0 })).toEqual({})
+    expect(present({ draw: null, sessions: boardSessions(board.sessions), now: AT })).toEqual({})
+    expect(present({ draw: aDraw(), sessions: boardSessions(board.sessions), now: AT })).toEqual({})
   })
 })

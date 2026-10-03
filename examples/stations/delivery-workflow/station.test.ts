@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { test, expect } from "bun:test"
 import { mkdtemp, rm, writeFile, readFile, stat, mkdir } from "node:fs/promises"
 import { local, type Tend, type ActionProps } from "tend"
@@ -13,10 +14,11 @@ const props: ActionProps = { machine: "local", id: "steering", title: "Steering"
 const setup = async (builder = false, files: DeliveryFiles = deliveryFiles, policy?: DeliveryOptions["setup"]) => {
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-steering-test-"))
   if (builder) { await mkdir(join(root, "template")); await writeFile(join(root, "template", "tend.station.ts"), "export default {}") }
-  const station = deliveryStation({id:props.id,stateDirectory:root,setup:policy,
+  const clock = testClock({ now: 0 })
+  const station = deliveryStation({clock: { now: clock.now, ...clock.timers }, id:props.id,stateDirectory:root,setup:policy,
     ...(builder ? {creation:{templateDirectory:join(root,"template"),sourceDirectory:join(root,"written"),stationsRoot:join(root,"stations"),destinationName:"review",stationId:"review"}} : {}),
     machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
-  return { root, station, run: async (name:string,tend:Tend,input:unknown={},ctx=props) => station.actions![name]!.run(tend,input as never,ctx) }
+  return { root, station, clock, run: async (name:string,tend:Tend,input:unknown={},ctx=props) => station.actions![name]!.run(tend,input as never,ctx) }
 }
 
 test("Pause closes admission before awaiting abort and records each actual result without claiming all work settled", async () => {
@@ -24,12 +26,16 @@ test("Pause closes admission before awaiting abort and records each actual resul
   let release!:()=>void
   const gate = new Promise<void>(resolve=>{release=resolve})
   const calls:string[]=[]
+  const firstAbort = Promise.withResolvers<void>()
+  const bothAborts = Promise.withResolvers<void>()
   let pending: Promise<unknown> | undefined
-  const tend = {sessions:{abort:async(id:string)=>{calls.push(id);await gate;if(id==='moved')throw new Error('no longer owned')},transcript:async({id}:{id:string})=>({status:id==='busy'?'running':'idle',held:true,revision:3,epoch:1})}} as unknown as Tend
+  const tend = {sessions:{abort:async(id:string)=>{calls.push(id);if(calls.length===1)firstAbort.resolve();if(calls.length===2)bothAborts.resolve();await gate;if(id==='moved')throw new Error('no longer owned')},transcript:async({id}:{id:string})=>({status:id==='busy'?'running':'idle',held:true,revision:3,epoch:1})}} as unknown as Tend
   try {
     pending=fixture.run('pause',tend,{}, {...props,sessions:['busy','moved'].map(id=>({id,displayName:id,alive:true,machine:'local',conversation:{program:'pi',status:'running',revision:1,epoch:1,pendingRequests:0}}))})
     void pending.catch(() => {})
-    for(let attempts=0; calls.length<2 && attempts<100;attempts++)await Bun.sleep(5)
+    await firstAbort.promise
+    await fixture.clock.advance(5)
+    await bothAborts.promise
     expect([...calls].sort()).toEqual(['busy','moved'])
     await expect(fixture.run('spawn',tend,{key:'blocked',brief:'no'})).rejects.toThrow('paused')
     release()

@@ -7,7 +7,9 @@ template is another ordinary station directory, with its own default export,
 terminal, agent program, tools and private state directory. No shared Tend workflow
 schema, role registry or run identifier is involved.
 
-`DeliveryOptions` makes the configuration owner explicit. The source template,
+`DeliveryOptions` requires the clock used for admission-lock retries, bound by
+the authored entry; tests provide controlled `now`, `setTimeout` and
+`clearTimeout` implementations. It makes the configuration owner explicit. The source template,
 staged authored source, canonical stations root and state directory are paths on
 the configuration daemon's local machine. Give every station a distinct
 `stateDirectory` outside all loaded source trees. This copy does not implement

@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { Database } from "bun:sqlite"
@@ -60,18 +61,18 @@ export const deliveryState = (path: string, files: DeliveryFiles = deliveryFiles
 type DeliveryControl = { mode: "running" | "paused"; generation: number }
 
 /** Independent of long-running claims so Pause can close admission immediately. */
-export const deliveryControl = (path: string, files: DeliveryFiles = deliveryFiles) => {
+export const deliveryControl = (path: string, clock: KitTimers, files: DeliveryFiles = deliveryFiles) => {
   const read = () => readJson<DeliveryControl>(files, path, () => ({ mode: "running", generation: 0 }))
   const exclusive = async <T>(operation: (state: DeliveryControl) => Promise<T>): Promise<T> => {
     await mkdir(dirname(path), { recursive: true })
     const lock = new Database(`${path}.lock.sqlite`, { create: true })
     try {
-      const deadline = Date.now() + 5_000
+      const deadline = clock.now() + 5_000
       for (;;) {
         try { lock.exec("BEGIN IMMEDIATE"); break }
         catch (error) {
-          if ((error as { code?: string }).code !== "SQLITE_BUSY" || Date.now() >= deadline) throw error
-          await Bun.sleep(5)
+          if ((error as { code?: string }).code !== "SQLITE_BUSY" || clock.now() >= deadline) throw error
+          await new Promise<void>(resolve => { clock.setTimeout(resolve, 5) })
         }
       }
       return await operation(await read())

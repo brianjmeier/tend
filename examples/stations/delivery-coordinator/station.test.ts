@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -18,7 +19,7 @@ const units=[
 const fixture=async(files:DeliveryFiles=deliveryFiles)=>{
   const root=await mkdtemp(join(tmpdir(),"tend-coordinator-unit-"))
   const kit=conversationTestKit()
-  const station=coordinatorStation({id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
+  const station=coordinatorStation({clock: { now: () => 0, ...testClock({ now: 0 }).timers }, id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
   const tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
   const invoke=async(name:string,input:unknown={},sessionId?:string)=>{
     const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [], fallback: null,caller:sessionId?{kind:"agent",sessionId}:{kind:"user"}}

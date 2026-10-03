@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit"
 import { cp, mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { defineStation, modelValueOf, type AgentModel, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
@@ -6,6 +7,7 @@ import { sourceFingerprint } from "./source"
 import type { ChildClaim, DeliveryDraw, SetupPolicy } from "./types"
 
 export type DeliveryOptions = {
+  clock: KitTimers
   id: string
   machine: MachineDeclaration
   /** Private and unique to this station, outside the loaded source tree. */
@@ -30,7 +32,7 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : S
 /** Copy and own this source. Tend knows nothing about its delivery policy. */
 export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles = deliveryFiles) => {
   const store = deliveryState(join(options.stateDirectory, "delivery.json"), files)
-  const control = deliveryControl(join(options.stateDirectory, "control.json"), files)
+  const control = deliveryControl(join(options.stateDirectory, "control.json"), options.clock, files)
   const resources = join(options.stateDirectory, "resources")
   /** Destination setup policy takes precedence over the plain child model. */
   const childModel = options.setup?.model ?? options.childModel

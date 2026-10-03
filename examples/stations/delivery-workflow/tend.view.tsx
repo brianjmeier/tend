@@ -69,6 +69,7 @@ import {
   sessionKey,
   sessionOfKey,
   useStationView,
+  useNow,
   useControls,
   useDismiss,
   useSessionAffordances,
@@ -476,7 +477,7 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
   const board = useStationView()
   const affordances = useSessionAffordances()
   const model = useMemo(() => modelOf(draw, sessions, board.id), [draw, sessions, board.id])
-  const now = Date.now()
+  const now = useNow()
   const [mode, setMode] = useState<Mode>("map")
   const controls = useControls(dispatch)
   const [confirming, setConfirming] = useState<"create" | "remove" | null>(null)
@@ -1119,7 +1120,7 @@ export function Desk({ staged, sessions, draw, stage, Conversation }: DeskProps<
   const model = modelOf(draw, sessions, board.id)
   const session = id === null ? undefined : sessions.find((candidate) => candidate.id === id)
   const child = id === null ? undefined : model.children.find((candidate) => candidate.claim.sessionId === id)
-  const now = Date.now()
+  const now = useNow()
   return (
     <div className="flex h-full min-h-0 flex-col" data-delivery-desk={staged}>
       <div className="flex min-h-[50px] flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2 phone:px-4">

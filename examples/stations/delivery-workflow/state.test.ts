@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -38,7 +39,7 @@ test("process death releases exclusion while the claim and paused admission surv
   const { writeFile, stat } = await import("node:fs/promises")
   await writeFile(script, `import { deliveryState, deliveryControl } from ${JSON.stringify(join(import.meta.dir, "state.ts"))}
 import { writeFile } from 'node:fs/promises'
-await deliveryControl(${JSON.stringify(join(root, "control.json"))}).pause()
+await deliveryControl(${JSON.stringify(join(root, "control.json"))}, { now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) }).pause()
 await deliveryState(${JSON.stringify(path)}).exclusive(async (state, save) => {
   state.children.push({key:'interrupted',brief:'The durable intent',displayName:'interrupted',originSessionId:null,status:'pending'})
   await save()
@@ -63,7 +64,7 @@ await deliveryState(${JSON.stringify(path)}).exclusive(async (state, save) => {
     child.kill("SIGKILL")
     await child.exited
     expect(await stderr).toBe("")
-    const recoveredControl = deliveryControl(join(root, "control.json"))
+    const recoveredControl = deliveryControl(join(root, "control.json"), { now: () => 0, ...testClock({ now: 0 }).timers })
     expect(await recoveredControl.read()).toEqual({ mode: "paused", generation: 1 })
     await expect(recoveredControl.admit()).rejects.toThrow("paused")
     await recoveredControl.resume()
@@ -86,8 +87,8 @@ import { deliveryControl } from "./state"
 test("pause closes admission while a claim is busy and resume never revives an old permit", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-control-")); roots.push(root)
   const state = deliveryState(join(root, "delivery.json"))
-  const old = deliveryControl(join(root, "control.json"))
-  const replacement = deliveryControl(join(root, "control.json"))
+  const old = deliveryControl(join(root, "control.json"), { now: () => 0, ...testClock({ now: 0 }).timers })
+  const replacement = deliveryControl(join(root, "control.json"), { now: () => 0, ...testClock({ now: 0 }).timers })
   const permit = await old.admit()
   let entered!: () => void, release!: () => void
   const inside = new Promise<void>(resolve => { entered = resolve })
@@ -102,13 +103,13 @@ test("pause closes admission while a claim is busy and resume never revives an o
     await expect(old.ensure(permit)).rejects.toThrow("admission changed")
     expect(await old.admit()).toBe(2)
   } finally { release(); await busy }
-  expect(await deliveryControl(join(root, "control.json")).read()).toEqual({ mode: "running", generation: 2 })
+  expect(await deliveryControl(join(root, "control.json"), { now: () => 0, ...testClock({ now: 0 }).timers }).read()).toEqual({ mode: "running", generation: 2 })
 })
 
 
 test("a paused or superseded permit cannot dispatch an effect, and a pending effect does not hold Pause", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-dispatch-")); roots.push(root)
-  const path = join(root, "control.json"), original = deliveryControl(path), replacement = deliveryControl(path)
+  const path = join(root, "control.json"), original = deliveryControl(path, { now: () => 0, ...testClock({ now: 0 }).timers }), replacement = deliveryControl(path, { now: () => 0, ...testClock({ now: 0 }).timers })
   const permit = await original.admit()
   let release!: () => void, started!: () => void
   const gate = new Promise<string>(resolve => { release = () => resolve("accepted") })
