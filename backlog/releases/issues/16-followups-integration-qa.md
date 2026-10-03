@@ -1,4 +1,4 @@
-# REL-16 — Prove the follow-up fixes together without touching the daily driver
+# REL-16 — Prove the integrated follow-ups on desktop and phone
 
 ID: REL-16
 Status: ready-for-agent
@@ -16,10 +16,10 @@ The New worker, archive, Day, model catalog and station recovery fixes landed in
 
 - Pin the commit used for every test/build and save the command, outcome and evidence path.
 - Run the type, dependency/runtime, ordinary test, controller-build and acceptance gates. Account separately for failing tests, declared todo targets and unavailable manual lanes.
-- Build desktop/mobile outputs inside the worktree. Run isolated preview/daemon worlds with explicit configuration, state and socket paths; never overwrite the installed app or touch `~/.config/tend/`, daily-driver app state or real station state.
+- Build desktop/mobile outputs inside the worktree. Test in isolated preview/daemon worlds with explicit configuration, state and sockets. Brian authorized full desktop/phone builds and installation of the final verified candidate; preserve and verify bundles before the authorized swap. Direct edits to `~/.config/tend/`, live-state cleanup and the real stations cutover remain out of bounds.
 - Verify the interaction on desktop and phone, including refusal recovery, not only successful screenshots.
 - Keep real Pantry lease, installed Mac/dev-brian reloads and the real directory cutover explicitly pending. No test result stands in for a live check.
-- Keep the MCP server, Pi codemode and Codex start/prompt PRs (#510/#511/#512) unmerged until Brian authorizes them.
+- Brian authorized merging the MCP, Pi codemode and Codex start/prompt PRs with `--admin`, ignoring hosted CI. #510/#512 are merged; #511's scoped rebase/verification remains active. #395 stays untouched.
 
 ## Integration checks
 
@@ -549,3 +549,76 @@ including Worker clones, archive/revive, remote grants, Files and phone audience
 binding; it does not prove native desktop or emulator interaction. #511 repair,
 remaining audits, final rebased comment/gate checks and native/device QA are
 still in progress. No installation or real configuration edit occurred.
+
+2026-10-03 — Pi discovery ownership repair in **`43bfa653b`**:
+
+- The final comment review correctly identified that authored Pi extensions
+  disabled resting inventory merely because only launches prepared files.
+  Inventory now receives required prepared paths from the existing private
+  file owner. Probe identities are not sessions; no session record or second
+  source-materialization pipeline is created.
+- Files remain leased through child/exchange reaping. Failed or unjoined
+  cleanup prevents publishing success, retains files when custody is unknown,
+  and reports the failure. Command refusal and cancellation retire admitted
+  files; primary and retirement failures remain visible together. Retirement
+  has the unchanged three-second foreign-work bound.
+- The authored Pi wrapper validates the same source hash and captured public
+  catalog-cache path for launch and discovery. Its missing discovery cache
+  environment was independently red before the owner correction. No prompt,
+  saved Pi session, provider call or real account/configuration was exercised.
+- Full core/UI/examples types, dependency/runtime boundaries pass. The exact
+  adapter/discovery/file-owner/shell-wrapper suites report **78 pass, zero
+  fail**, four files; the actual hosting warm-inventory case adds **one pass**.
+  Logs: `.cache/pi-discovery-{types,deps,runtime,file-lease-green,hosting-green}.log`.
+- Further red/green **`c840cd05d`** freezes inventory environment before async
+  file preparation: a controlled config change while preparation is held no
+  longer changes either the child's environment or its observed native choice.
+  Canonical-clock plus discovery tests: **44 pass, zero fail**; types and
+  dependency/runtime boundaries pass. Log:
+  `.cache/discovery-captured-environment-green.log`.
+
+2026-10-03 — Identity and canonical Clock/TestClock integration through
+**`85dd38926`**, followed by fixture-root correction **`02f2646d7`**:
+
+- Required grant/journal/pager/transfer identities, bounded foreign timers and
+  child/driver clocks were integrated from verified bounded commits. One
+  canonical flat Clock and controlled TestClock kernel replace the separate
+  timer implementations; each controlled clock requires its starting instant.
+  Parent combines its prepared-file regressions with explicit starts. Type,
+  dependency/runtime and focused integration checks pass. This is a checkpoint,
+  not closure of the remaining machine/phone/station or date/default audits.
+- Enabled acceptance at `85dd38926` was **68 pass, nine fail**. Restarted worlds
+  recreated deterministic grant/journal IDs, causing `Invocation id must be
+  fresh`; the identity source now belongs to the world and survives daemon
+  reboot. A public action/restart regression exercises this, not generator
+  internals. Generated publication-daemon clocks also retained the old nested
+  shape; they now bind the canonical flat clock.
+- The ninth failure exposed a readiness race: the fixture publishes its roster
+  session ID before its station card paint completes. The accepted-Worker
+  helper now waits for the actual station card as well as identity; the A4
+  card assertion and bounds are unchanged. No production spawn behavior or
+  grants were changed to mask it.
+- Complete enabled acceptance on the corrected source: **78 pass, zero fail,
+  zero skips**, **817 assertions**, **20 files**, **96.33 seconds**. Log:
+  `.cache/acceptance-clock-roots-green-20261003.log`.
+- The first complete clock-integration gate was **62 pass, three fail, 11
+  skips**. Two dynamic roots escaped the type scan: the iframe's generated
+  source still used `testClock({now})`, and the resource-publication driver
+  still supplied nested timers. Both now bind the required interfaces. The
+  third failure was an omitted required `TEND_CHROMIUM` binding; the existing
+  Playwright Chromium was verified and supplied, without installation or skip.
+- The first narrowed command selected only the resource `.test.ts` file:
+  **five pass**, not three gate files. Rerunning all three with explicit `./`
+  paths reports **115 pass, zero fail**, **1,604 assertions**, **69.25 seconds**,
+  covering actual opaque iframe/draft/clock behavior, resource retirement and
+  diagram contracts. Log: `.cache/gates-clock-roots-exact-20261003.log`.
+  This remains a focused result; the complete gate will be repeated after
+  remaining owner integrations.
+- The earlier intermediate ordinary run, before final pinned-wrapper/clock
+  integration, reported **11,651 pass, zero fail/error, 141 guarded skips,
+  18 drawing todos**, 768 files. Log:
+  `.cache/ordinary-pi-discovery-20261003.log`. It is not the final frozen-source
+  ordinary receipt; all guard/todo distinctions above still apply.
+
+No native build/install, emulator launch, setup publication, real configuration
+edit, real stations cutover or power-setting workaround is part of these checks.
