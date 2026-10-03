@@ -3,6 +3,9 @@ import { isAbsolute, join, resolve } from "node:path"
 import { skillsFolderOf } from "./skills"
 
 import type {
+  AgentModelCatalogRow,
+  AgentModelInventory,
+  AgentWear,
   ChildTransport,
   ConversationAnswer,
   ConversationAskRequest,
@@ -21,6 +24,48 @@ import type {
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
 import { elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
+const catalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
+const catalogText = (value: unknown, max = 200): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
+export const codexEffectiveChoiceOf = (answer: unknown): AgentWear => {
+  const config = isRecord(answer) && isRecord(answer.config) ? answer.config : undefined
+  const model = catalogText(config?.model, 4096) ? config.model : undefined
+  const effort = catalogText(config?.model_reasoning_effort, 80) ? config.model_reasoning_effort : undefined
+  return { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }
+}
+export const codexModelRows = (pages: readonly unknown[]): AgentModelCatalogRow[] => {
+  const rows: AgentModelCatalogRow[] = []
+  const seen = new Set<string>()
+  for (const page of pages) {
+    const data = isRecord(page) ? page.data : undefined
+    if (!Array.isArray(data)) throw catalogUnavailable()
+    for (const raw of data) {
+      if (!isRecord(raw) || raw.hidden === true) continue
+      if (!catalogText(raw.id, 4096) || !catalogText(raw.displayName) || seen.has(raw.id)) throw catalogUnavailable()
+      seen.add(raw.id)
+      const input = Array.isArray(raw.inputModalities) ? raw.inputModalities.filter(kind => kind === "text" || kind === "image") : []
+      rows.push({ value: raw.id, name: raw.displayName,
+        ...(catalogText(raw.upgrade, 4096) || isRecord(raw.upgradeInfo) ? { legacy: true } : {}),
+        ...(input.includes("text") ? { input: [...new Set(input)] as ("text" | "image")[] } : {}) })
+      if (rows.length > 512) throw catalogUnavailable()
+    }
+  }
+  if (rows.length === 0) throw catalogUnavailable()
+  return rows
+}
+export const codexModelInventory = (pages: readonly unknown[], config: unknown): AgentModelInventory => {
+  const rows = codexModelRows(pages)
+  const choice = codexEffectiveChoiceOf(config)
+  const selected = choice.model
+  const offered = pages.flatMap(page => isRecord(page) && Array.isArray(page.data) ? page.data : [])
+  const raw = offered.find(model => isRecord(model) && model.hidden !== true && (model.id === selected || model.model === selected))
+  const name = isRecord(raw) && catalogText(raw.displayName) ? raw.displayName : rows.find(row => row.value === selected)?.name
+  return { rows, ...(selected === undefined && choice.effort === undefined ? {} : { nativeDefault: {
+    scope: "workspace" as const,
+    ...(selected === undefined ? {} : { model: { value: selected, ...(name === undefined ? {} : { name }) } }),
+    ...(choice.effort === undefined ? {} : { effort: choice.effort }),
+  } }) }
+}
 
 export const CODEX_HOME = "codex"
 
@@ -958,11 +1003,15 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
     case "config": {
       const config = isRecord(result.config) ? result.config : {}
       const configured = stringOf(config.developer_instructions)
+      const effective = codexEffectiveChoiceOf(result)
       const guidance = options.guidance ?? ""
       const threadId = parsed.correlation?.kind === "setting" && parsed.correlation.id === RESUME_SETTING ? parsed.correlation.value : undefined
       return {
         events: [],
-        memo,
+        memo: { ...memo, facts: { ...memo.facts,
+          ...(effective.model === undefined ? {} : { model: effective.model }),
+          ...(effective.effort === undefined ? {} : { effort: effective.effort }),
+        } },
         reply: [threadCall(commandId, threadId, { developerInstructions: codexDeveloperInstructionsOf(configured, guidance), ...threadFactsOf(options) })],
       }
     }

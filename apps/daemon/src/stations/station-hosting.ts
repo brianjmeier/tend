@@ -82,7 +82,7 @@ import {
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
-import { NO_AGENT_OVERRIDE, resolveLaunchPreview, resolveStationChoice, stationAgentsOf } from "../conversations/agent-policy"
+import { NO_AGENT_OVERRIDE, pendingLaunchContext, resolveLaunchPreview, resolveStationChoice, stationAgentsOf } from "../conversations/agent-policy"
 import {
   cloneRefs,
   declaredAgentFieldsOf,
@@ -852,7 +852,7 @@ export const startStationHosting = (options: {
       const selected = programs.find(program => program.id === choice?.program)
       return choice === undefined || selected === undefined ? declared : {
         ...declared,
-        launchPreview: resolveLaunchPreview(choice, selected, modelCatalogShelf.catalogOf(selected)),
+        launchPreview: resolveLaunchPreview(choice, selected, modelCatalogShelf.catalogOf(selected), pendingLaunchContext(choice)),
       }
     } catch {
       return declared
@@ -1089,7 +1089,7 @@ export const startStationHosting = (options: {
         if (choice !== undefined) {
           const program = programs.find(candidate => candidate.id === choice.program)
           if (program === undefined) throw new Error(`The station does not offer the agent "${choice.program}".`)
-          agentChoice = { kind: "available", choice, preview: resolveLaunchPreview(choice, program, modelCatalogShelf.catalogOf(program)) }
+          agentChoice = { kind: "available", choice, preview: resolveLaunchPreview(choice, program, modelCatalogShelf.catalogOf(program), pendingLaunchContext(choice)) }
         }
       } catch (error) {
         if (start !== undefined) throw error

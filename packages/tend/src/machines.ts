@@ -113,9 +113,13 @@ export type AgentModelCatalogRow = AgentModelCatalogRowFacts & (
 
 export type AgentModelCatalog = {
   readonly rows: readonly AgentModelCatalogRow[]
-  /** The program's own no-session answer, not the first selectable model.
-   * A missing field means it did not disclose its native choice. */
-  readonly nativeDefault?: { readonly model?: { readonly value: string; readonly name?: string }; readonly effort?: string }
+  /** Effective no-session selection, with where its program learned it.
+   * A workspace observation is not a machine-wide default. */
+  readonly nativeDefault?: { readonly scope: "workspace" | "environment"; readonly model?: { readonly value: string; readonly name?: string }; readonly effort?: string }
+  /** Resolving an opaque alias says its name, not that it was selected. */
+  readonly aliases?: { readonly scope: "workspace" | "environment"; readonly rows: readonly { readonly value: string; readonly name: string }[] }
+  /** Private observation context: never projected to a board or SDK wire. */
+  readonly observationCwd?: string
   /** Last complete successful observation, for an honest resting menu. */
   readonly updatedAt: string
   readonly stale: boolean
@@ -124,7 +128,7 @@ export type AgentModelCatalog = {
   readonly selectable: boolean
 }
 
-export type AgentModelInventory = Pick<AgentModelCatalog, "rows" | "nativeDefault">
+export type AgentModelInventory = Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases">
 
 /** What a program is handed to build its launch, at spawn and at every
  *  revive. */

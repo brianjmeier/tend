@@ -10,6 +10,7 @@ import {
   codexResumeOf,
   codexRolloutFileOf,
   codexDeveloperInstructionsOf,
+  codexEffectiveChoiceOf,
   codexTranscriptRowsOf,
   codexTransport,
   type CodexMemo,
@@ -125,6 +126,10 @@ const threadRequestOf = (
   return decoded.reply![0] as { id: string; method: string; params: Record<string, unknown> }
 }
 
+test("config/read's layered model and effort are effective facts; a null answer says neither", () => {
+  expect(codexEffectiveChoiceOf({ config: { model: "gpt-configured", model_reasoning_effort: "high" } })).toEqual({ model: "gpt-configured", effort: "high" })
+  expect(codexEffectiveChoiceOf({ config: { model: null, model_reasoning_effort: null } })).toEqual({})
+})
 
 describe("decode folds the protocol into Tend's events", () => {
   test("a model-list upgrade marks only that offered Codex model as legacy", () => {

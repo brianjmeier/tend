@@ -9,8 +9,9 @@ import { claudeModelRows } from "../../../../packages/tend/src/claude-code-trans
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { publicModelCatalog } from "./resting-model-catalog"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { codexModelInventory, codexModelRows } from "../../../../packages/tend/src/codex-transport"
 import { piModelInventory } from "../../../../packages/tend/src/pi-transport"
-import { codexModelInventory, codexModelRows, createModelCatalogShelf, discoverModelInventory, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
+import { createModelCatalogShelf, discoverModelInventory, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const program = (protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
@@ -162,23 +163,29 @@ test("Codex inventory takes exact selectable values and explicit upgrade metadat
   ])
 })
 
-test("the resting catalog carries only the program's selected default facts into Settings", () => {
+test("the resting catalog carries effective configuration and opaque alias names separately into Settings", () => {
   const answer = publicModelCatalog({
-    rows: [{ value: "opus", name: "Opus 5.5" }],
-    nativeDefault: { model: { value: "default", name: "Opus 5.5" }, effort: "high" },
+    rows: [{ value: "gpt-configured", name: "Configured" }],
+    nativeDefault: { scope: "workspace", model: { value: "gpt-configured", name: "Configured" }, effort: "high" },
+    aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] },
+    observationCwd: "/private/secret/project",
     updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
   }, true)
-  expect(answer.models).toMatchObject({ catalog: { nativeDefault: { model: { value: "default", name: "Opus 5.5" }, effort: "high" } } })
-  expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], nativeDefault: { model: { value: "secret\nmodel" } },
+  expect(answer.models).toMatchObject({ catalog: { nativeDefault: { scope: "workspace", model: { value: "gpt-configured", name: "Configured" }, effort: "high" }, aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] } } })
+  expect(JSON.stringify(answer)).not.toContain("observationCwd")
+  expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], nativeDefault: { scope: "workspace", model: { value: "secret\nmodel" } },
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true }, true)).toThrow(/unavailable/)
+  expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "secret\nlabel" }] },
     updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true }, true)).toThrow(/unavailable/)
 })
 
-test("Codex's model/list names its default model and that model's default effort, not the first row", () => {
+test("Codex's recommended model is not its effective configured model or effort", () => {
   const pages = [{ data: [
-    { id: "gpt-older", displayName: "Older", isDefault: false },
-    { id: "gpt-native", displayName: "GPT Native", isDefault: true, defaultReasoningEffort: "high" },
+    { id: "gpt-recommended", model: "gpt-recommended", displayName: "Recommended", isDefault: true, defaultReasoningEffort: "medium" },
+    { id: "gpt-configured", model: "gpt-configured", displayName: "Configured", isDefault: false, defaultReasoningEffort: "low" },
   ] }]
-  expect(codexModelInventory(pages).nativeDefault).toEqual({ model: { value: "gpt-native", name: "GPT Native" }, effort: "high" })
+  expect(codexModelInventory(pages, { config: { model: "gpt-configured", model_reasoning_effort: "high" } }).nativeDefault).toEqual({ scope: "workspace", model: { value: "gpt-configured", name: "Configured" }, effort: "high" })
+  expect(codexModelInventory(pages, { config: { model: null, model_reasoning_effort: null } }).nativeDefault).toBeUndefined()
 })
 
 test("Pi's state names the configured launch model and thinking level, not the first available model", () => {
@@ -187,7 +194,7 @@ test("Pi's state names the configured launch model and thinking level, not the f
     { models: [{ provider: "litellm", id: "sonnet", name: "Sonnet" }, { provider: "litellm", id: "opus", name: "Opus" }] },
   )).toEqual({
     rows: [{ value: "litellm/sonnet", provider: "litellm", id: "sonnet", name: "Sonnet" }, { value: "litellm/opus", provider: "litellm", id: "opus", name: "Opus" }],
-    nativeDefault: { model: { value: "litellm/opus", name: "Opus" }, effort: "medium" },
+    nativeDefault: { scope: "workspace", model: { value: "litellm/opus", name: "Opus" }, effort: "medium" },
   })
 })
 
@@ -206,7 +213,7 @@ test("Pi no-session RPC probes the configured launch flags without a prompt or s
     const inventory = await discoverModelInventory(configured, directory, new AbortController().signal,
       { spawn: (command, options) => { args = command; return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers,
         environment: { HOME: directory, XDG_CONFIG_HOME: join(directory, "config"), XDG_STATE_HOME: join(directory, "state") }, groupSignals: hostProcessGroupSignals })
-    expect(inventory.nativeDefault).toEqual({ model: { value: "litellm/opus", name: "Opus" }, effort: "high" })
+    expect(inventory.nativeDefault).toEqual({ scope: "workspace", model: { value: "litellm/opus", name: "Opus" }, effort: "high" })
     expect(args).toContain("--model-profile")
     expect(args).toContain("sub")
     expect(args).toContain("--no-session")
@@ -220,7 +227,7 @@ test("OpenCode's captured config supplies its model without leaking the config i
   const inventory = await discoverModelInventory(configured, process.cwd(), new AbortController().signal,
     { spawn: (_command, options) => Bun.spawn([process.execPath, "-e", "console.log('provider/selected')"], options),
       timers: testClock().timers, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: "provider/selected", permission: { edit: "ask" } }) }, groupSignals: hostProcessGroupSignals })
-  expect(inventory.nativeDefault).toEqual({ model: { value: "provider/selected", name: "selected" } })
+  expect(inventory.nativeDefault).toEqual({ scope: "environment", model: { value: "provider/selected", name: "selected" } })
   expect(JSON.stringify(inventory)).not.toContain("permission")
 })
 
@@ -234,18 +241,19 @@ test("OpenCode inventory retains exact CLI routes without invented prices", () =
   expect(() => opencodeModelRows("a/one\n".repeat(513))).toThrow(/unavailable/)
 })
 
-test("Codex discovery sends initialize and model/list only, with no thread or prompt", async () => {
+test("Codex discovery reads effective config and selectable models, with no thread or prompt", async () => {
   const seen: string[] = []
   const script = `import { createInterface } from "node:readline";
     for await (const line of createInterface({ input: process.stdin })) {
       const f = JSON.parse(line); if (!f.method) continue;
       if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } }));
-      else if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact", model: "underlying", displayName: "Exact", hidden: false }], nextCursor: null } }));
+      else if (f.method === "config/read") console.log(JSON.stringify({ id: f.id, result: { config: { model: "exact", model_reasoning_effort: "high" }, origins: {} } }));
+      else if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact", model: "underlying", displayName: "Exact", hidden: false, isDefault: false }], nextCursor: null } }));
       else if (f.method !== "initialized") console.log(JSON.stringify({ id: f.id, error: { message: "unexpected" } }));
     }`
   const rows = await discoverModelInventory(program("codex-app-server"), process.cwd(), new AbortController().signal,
     { spawn: (command, options) => { seen.push(...command); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
-  expect(rows).toEqual({ rows: [{ value: "exact", name: "Exact" }] })
+  expect(rows).toEqual({ rows: [{ value: "exact", name: "Exact" }], nativeDefault: { scope: "workspace", model: { value: "exact", name: "Exact" }, effort: "high" } })
   expect(seen).toEqual(["unused"])
 })
 
@@ -385,7 +393,7 @@ test("one program is asked once for every activation that offers it, hourly, unt
   second.start(secondScope)
   await turns()
   expect(asked).toEqual(["/first"])
-  const learned = { rows: [{ value: "exact", name: "Exact" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true }
+  const learned = { rows: [{ value: "exact", name: "Exact" }], observationCwd: "/first", updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true }
   expect(await readFirst({ signal: signal() })).toEqual(learned)
   expect(await readSecond({ signal: signal() })).toEqual(learned)
   await clock.advance(HOUR)
@@ -398,6 +406,24 @@ test("one program is asked once for every activation that offers it, hourly, unt
   await expect(readSecond({ signal: signal() })).rejects.toThrow(/unavailable/)
   await clock.advance(HOUR)
   expect(asked).toHaveLength(2)
+  await runtime.dispose()
+})
+
+test("configured program variants do not share one observed native choice across directories", async () => {
+  const runtime = createDaemonRuntime()
+  const scope = runtime.scope("hosting")
+  const clock = testClock({ now: STAMP })
+  const shelf = createModelCatalogShelf({ scope, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => ({
+    rows: [{ value: cwd === "/one" ? "a" : "b", name: cwd === "/one" ? "A" : "B" }],
+    nativeDefault: { scope: "workspace" as const, model: { value: cwd === "/one" ? "a" : "b", name: cwd === "/one" ? "A" : "B" } },
+  }) } })
+  const first = prepareManagedModelCatalogs([{ ...program("codex-app-server"), launchWear: { effort: "low" } }], "/one", shelf)
+  const second = prepareManagedModelCatalogs([{ ...program("codex-app-server"), launchWear: { effort: "high" } }], "/two", shelf)
+  first.start(scope.child())
+  second.start(scope.child())
+  await turns()
+  expect(await first.programs[0]!.modelCatalog!({ signal: signal() })).toMatchObject({ observationCwd: "/one", nativeDefault: { model: { name: "A" } } })
+  expect(await second.programs[0]!.modelCatalog!({ signal: signal() })).toMatchObject({ observationCwd: "/two", nativeDefault: { model: { name: "B" } } })
   await runtime.dispose()
 })
 

@@ -96,19 +96,37 @@ export const resolveStationChoice = (
   })
 }
 
+export type LaunchPreviewContext =
+  | { readonly kind: "unknown"; readonly account: string }
+  | { readonly kind: "known"; readonly account: string; readonly cwd: string }
+
+export const pendingLaunchContext = (choice: AgentChoice): LaunchPreviewContext => ({ kind: "unknown", account: choice.account ?? OWN_ACCOUNT })
+const observedHere = (
+  scope: "workspace" | "environment",
+  catalog: Partial<Pick<AgentModelCatalog, "observationCwd" | "selectable">>,
+  context: LaunchPreviewContext,
+): boolean =>
+  catalog.selectable !== false && context.account === OWN_ACCOUNT &&
+  (scope === "environment" || context.kind === "known" && context.cwd === catalog.observationCwd)
 export const resolveLaunchPreview = (
   choice: AgentChoice,
   program: Pick<AgentProgram, "id" | "label" | "icon" | "launchWear" | "effortSupported" | "opaqueModelAliases">,
-  catalog: Pick<AgentModelCatalog, "rows" | "nativeDefault"> & Partial<Pick<AgentModelCatalog, "selectable">> | undefined,
+  catalog: Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases"> & Partial<Pick<AgentModelCatalog, "selectable" | "observationCwd">> | undefined,
+  context: LaunchPreviewContext,
 ): AgentLaunchPreview => {
-  const nativeModel = catalog?.selectable === false ? undefined : catalog?.nativeDefault?.model
+  const native = catalog?.nativeDefault
+  const nativeHere = native !== undefined && observedHere(native.scope, catalog ?? {}, context) ? native : undefined
+  const nativeModel = nativeHere?.model
   const model = choice.model === undefined ? program.launchWear?.model ?? nativeModel?.value : modelValueOf(choice.model)
   const row = catalog?.rows.find(candidate => candidate.value === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
-  const name = row?.name ?? (model !== undefined && model === nativeModel?.value ? nativeModel.name : undefined)
+  const opaque = model !== undefined && program.opaqueModelAliases?.includes(model) === true
+  const alias = catalog?.aliases
+  const aliasHere = alias !== undefined && observedHere(alias.scope, catalog ?? {}, context) ? alias.rows.find(candidate => candidate.value === model) : undefined
+  const name = opaque ? aliasHere?.name : row?.name ?? (model !== undefined && model === nativeModel?.value ? nativeModel.name : undefined)
   let shownModel: AgentLaunchPreview["model"] = { kind: "unknown" }
-  if (model !== undefined && name === undefined && !program.opaqueModelAliases?.includes(model)) shownModel = { kind: "selected", value: model }
+  if (model !== undefined && name === undefined && !opaque) shownModel = { kind: "selected", value: model }
   if (model !== undefined && name !== undefined) shownModel = { kind: "named", value: model, name }
-  const effort = choice.effort ?? program.launchWear?.effort ?? (catalog?.selectable === false ? undefined : catalog?.nativeDefault?.effort)
+  const effort = choice.effort ?? program.launchWear?.effort ?? nativeHere?.effort
   let shownEffort: AgentLaunchPreview["effort"] = { kind: "unknown" }
   if (program.effortSupported === false) shownEffort = { kind: "not-offered" }
   if (effort !== undefined) shownEffort = { kind: "named", name: effort }

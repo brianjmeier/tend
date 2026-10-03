@@ -4,7 +4,7 @@ import type { AgentChoice, AgentProgram } from "../../../../packages/tend/src/in
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, resolveAgentChoice, resolveLaunchPreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, resolveAgentChoice, resolveLaunchPreview as resolvePreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -19,6 +19,13 @@ const layers = (overrides: Partial<AgentLayers>): AgentLayers => ({
   stationTitle: "Workers",
   ...overrides,
 })
+
+const preview = (
+  choice: Parameters<typeof resolvePreview>[0],
+  program: Parameters<typeof resolvePreview>[1],
+  catalog: Parameters<typeof resolvePreview>[2],
+  context: Parameters<typeof resolvePreview>[3] = { kind: "unknown", account: "own" },
+) => resolvePreview(choice, program, catalog, context)
 
 describe("resolveAgentChoice", () => {
   test.each<[string, Partial<AgentLayers>, AgentChoice]>([
@@ -66,12 +73,12 @@ describe("resolveLaunchPreview", () => {
   const codex = { id: "codex", label: "Codex", launchWear: { model: "gpt-configured", effort: "medium" } }
   const catalog = {
     rows: [{ value: "gpt-policy", name: "GPT Policy" }, { value: "gpt-configured", name: "GPT Configured" }, { value: "gpt-native", name: "GPT Native" }],
-    nativeDefault: { model: { value: "gpt-native", name: "GPT Native" }, effort: "low" },
-    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
+    nativeDefault: { scope: "workspace" as const, model: { value: "gpt-native", name: "GPT Native" }, effort: "low" },
+    observationCwd: "/station", updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
   }
 
   test("a station policy wins over configured and native program defaults without consulting past sessions", () => {
-    expect(resolveLaunchPreview({ program: "codex", model: { modelId: "gpt-policy" }, effort: "high" }, codex, catalog)).toEqual({
+    expect(preview({ program: "codex", model: { modelId: "gpt-policy" }, effort: "high" }, codex, catalog)).toEqual({
       program: { id: "codex", label: "Codex" },
       model: { kind: "named", value: "gpt-policy", name: "GPT Policy" },
       effort: { kind: "named", name: "high" },
@@ -79,42 +86,54 @@ describe("resolveLaunchPreview", () => {
   })
 
   test("the program's configured launch variant beats its native default", () => {
-    expect(resolveLaunchPreview({ program: "codex" }, codex, catalog)).toEqual({
+    expect(preview({ program: "codex" }, codex, catalog)).toEqual({
       program: { id: "codex", label: "Codex" },
       model: { kind: "named", value: "gpt-configured", name: "GPT Configured" },
       effort: { kind: "named", name: "medium" },
     })
   })
 
-  test("a program-reported native default stands without a session or configured choice", () => {
-    expect(resolveLaunchPreview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog)).toEqual({
+  test("a program-reported native default stands only for the same workspace and account", () => {
+    expect(preview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog, { kind: "known", cwd: "/station", account: "own" })).toEqual({
       program: { id: "codex", label: "Codex" },
       model: { kind: "named", value: "gpt-native", name: "GPT Native" },
       effort: { kind: "named", name: "low" },
     })
+    expect(preview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog, { kind: "known", cwd: "/future-clone", account: "own" }).effort).toEqual({ kind: "unknown" })
+    expect(preview({ program: "codex", account: "work" }, { id: "codex", label: "Codex" }, catalog, { kind: "known", cwd: "/station", account: "work" }).model).toEqual({ kind: "unknown" })
   })
 
   test("an unresolved program alias never appears as a raw default model", () => {
     const program = { id: "claude-code", label: "Claude Code", opaqueModelAliases: ["default"] }
-    expect(resolveLaunchPreview({ program: "claude-code", model: { modelId: "default" } }, program, undefined).model).toEqual({ kind: "unknown" })
-    expect(resolveLaunchPreview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } }, selectable: true,
-    }).model).toEqual({ kind: "named", value: "default", name: "Opus 5.5" })
+    expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, undefined).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
+      rows: [{ value: "default", name: "Default" }], selectable: true,
+    }).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+    }, { kind: "known", cwd: "/station", account: "own" }).model).toEqual({ kind: "named", value: "default", name: "Opus 5.5" })
+    expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+    }).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "claude-code" }, program, {
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+    }).model).toEqual({ kind: "unknown" })
   })
 
-  test("a native model without a reported effort names only the model; stale native facts are not asserted as current", () => {
-    const program = { id: "claude-code", label: "Claude Code" }
-    const observed = { rows: [{ value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } }, selectable: true }
-    expect(resolveLaunchPreview({ program: "claude-code" }, program, observed)).toEqual({
-      program: { id: "claude-code", label: "Claude Code" },
-      model: { kind: "named", value: "default", name: "Opus 5.5" },
+  test("a reported native model without a reported effort names only the model; stale native facts are not asserted as current", () => {
+    const program = { id: "pi", label: "Pi" }
+    const observed = { rows: [{ value: "litellm/opus", name: "Opus" }], nativeDefault: { scope: "workspace" as const, model: { value: "litellm/opus", name: "Opus" } }, observationCwd: "/station", selectable: true }
+    expect(preview({ program: "pi" }, program, observed, { kind: "known", cwd: "/station", account: "own" })).toEqual({
+      program: { id: "pi", label: "Pi" },
+      model: { kind: "named", value: "litellm/opus", name: "Opus" },
       effort: { kind: "unknown" },
     })
-    expect(resolveLaunchPreview({ program: "claude-code" }, program, { ...observed, selectable: false }).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "pi" }, program, { ...observed, selectable: false }, { kind: "known", cwd: "/station", account: "own" }).model).toEqual({ kind: "unknown" })
   })
 
   test("a program that cannot name a model or effort says so, not Default or the first model in the catalog", () => {
-    expect(resolveLaunchPreview({ program: "custom" }, { id: "custom", label: "Custom" }, { ...catalog, nativeDefault: undefined })).toEqual({
+    expect(preview({ program: "custom" }, { id: "custom", label: "Custom" }, { ...catalog, nativeDefault: undefined })).toEqual({
       program: { id: "custom", label: "Custom" },
       model: { kind: "unknown" },
       effort: { kind: "unknown" },
@@ -146,7 +165,7 @@ test("Settings reports the station's and machine default's actual policy choice 
       models: async ({ program }) => ({ status: "ok" as const, sourceProgram: program, commands: { commands: [] }, thinkingLevels: { levels: [] }, stats: null,
         models: program === "codex"
           ? { models: [{ value: "gpt-policy", label: "GPT Policy" }, { value: "gpt-configured", label: "GPT Configured" }], catalog: { nativeDefault: { model: { value: "gpt-native", name: "GPT Native" }, effort: "low" } } }
-          : { models: [{ value: "sonnet", label: "Sonnet 5.5" }, { value: "opus", label: "Opus 5.5" }], catalog: { nativeDefault: { model: { value: "default", name: "Opus 5.5" } } } },
+          : { models: [{ value: "sonnet", label: "Sonnet 5.5" }, { value: "opus", label: "Opus 5.5" }], catalog: { aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] } } },
       }),
     },
   })

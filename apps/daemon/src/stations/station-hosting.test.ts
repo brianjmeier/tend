@@ -7620,7 +7620,7 @@ test("a declared program warms its catalog without a session", async () => {
     spawn: (command, options) => Bun.spawn(command, options), environment: {},
     timers: clock.timers, groupSignals: hostProcessGroupSignals,
   }), clock, timers: clock.timers } })
-  const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`
+  const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "config/read") console.log(JSON.stringify({ id: f.id, result: { config: { model: null, model_reasoning_effort: null }, origins: {} } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`
   const source = `
 import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
@@ -7669,8 +7669,8 @@ test("a station publishes the spawning machine's policy choice before any Worker
   const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: {
     clock, timers: clock.timers,
     discover: async program => {
-      if (program.id === "codex") return { rows: [{ value: "gpt-policy", name: "GPT Policy" }], nativeDefault: { model: { value: "gpt-native", name: "GPT Native" }, effort: "medium" } }
-      if (program.id === "claude-code") return { rows: [{ value: "sonnet", name: "Sonnet 5.5" }, { value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } } }
+      if (program.id === "codex") return { rows: [{ value: "gpt-policy", name: "GPT Policy" }], nativeDefault: { scope: "workspace" as const, model: { value: "gpt-native", name: "GPT Native" }, effort: "medium" } }
+      if (program.id === "claude-code") return { rows: [{ value: "sonnet", name: "Sonnet 5.5" }, { value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace" as const, rows: [{ value: "default", name: "Opus 5.5" }] } }
       throw new Error("No catalog")
     },
   } })
@@ -7731,9 +7731,11 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringif
   await new Promise(resolve => setImmediate(resolve))
   for (const stationId of ["first", "second"]) {
     const claude = host.agentPrograms(stationId).find(program => program.id === "claude-code")
-    expect(await claude!.modelCatalog!({ signal: new AbortController().signal })).toEqual({
+    const catalog = await claude!.modelCatalog!({ signal: new AbortController().signal })
+    expect(catalog).toMatchObject({
       rows: [{ value: "opus", name: "Opus 5.5" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true,
     })
+    expect(catalog.observationCwd).toBe(join(stationsRoot, "first"))
   }
   expect(asked.filter(id => id === "claude-code")).toEqual(["claude-code"])
 })

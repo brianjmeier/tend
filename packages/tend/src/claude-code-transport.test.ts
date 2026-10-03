@@ -839,12 +839,12 @@ describe("the model menu names every model in words", () => {
     return menu.options.find(([value]) => value === menu.value)?.[1]
   }
 
-  test("a no-session initialize reports the native default even when its alias is hidden from the menu", () => {
+  test("a no-session initialize names the default alias without claiming it is the selected native model", () => {
     const frame = { type: "control_response", response: { subtype: "success", request_id: "tend-model-catalog", response: { models: OFFERED } } }
     const inventory = claudeCatalogInventoryFromFrame(frame)
-    expect(inventory.nativeDefault).toEqual({ model: { value: "default", name: "Opus 5.5" } })
+    expect(inventory.aliases).toEqual({ scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] })
+    expect(inventory.nativeDefault).toBeUndefined()
     expect(inventory.rows[0]).toEqual({ value: "opus", name: "Opus 5.5" })
-    expect(inventory).not.toHaveProperty("effort")
   })
 
   test("Claude Code's own pick leaves the menu when an alias offers the model it resolves to; a pinned id reads in words", () => {

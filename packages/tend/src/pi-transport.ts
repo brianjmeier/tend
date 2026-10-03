@@ -44,6 +44,7 @@ export const piModelInventory = (state: unknown, models: unknown): AgentModelInv
   const name = catalogText(selected?.name, 200) ? selected.name : rows.find(row => row.value === value)?.name
   const effort = catalogText(data?.thinkingLevel, 80) ? data.thinkingLevel : undefined
   return { rows, ...(value === undefined && effort === undefined ? {} : { nativeDefault: {
+    scope: "workspace" as const,
     ...(value === undefined ? {} : { model: { value, ...(name === undefined ? {} : { name }) } }),
     ...(effort === undefined ? {} : { effort }),
   } }) }

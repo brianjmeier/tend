@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import type { AgentModelCatalog, AgentModelCatalogRow, AgentModelInventory, AgentProgram } from "../../../../packages/tend/src/index"
 import { claudeCatalogRequest, claudeCatalogInventoryFromFrame } from "../../../../packages/tend/src/claude-code-transport"
+import { codexModelInventory } from "../../../../packages/tend/src/codex-transport"
 import { piCatalogExchange } from "../../../../packages/tend/src/pi-transport"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
@@ -23,44 +24,6 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 const label = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 
-export const codexModelRows = (pages: readonly unknown[]): AgentModelCatalogRow[] => {
-  const rows: AgentModelCatalogRow[] = []
-  const seen = new Set<string>()
-  for (const page of pages) {
-    const data = record(page)?.data
-    if (!Array.isArray(data)) throw unavailable()
-    for (const raw of data) {
-      const model = record(raw)
-      if (!model || model.hidden === true) continue
-      if (!label(model.id, 4096) || !label(model.displayName) || seen.has(model.id)) throw unavailable()
-      seen.add(model.id)
-      const input = Array.isArray(model.inputModalities) ? model.inputModalities.filter(kind => kind === "text" || kind === "image") : []
-      rows.push({ value: model.id, name: model.displayName,
-        ...(label(model.upgrade, 4096) || record(model.upgradeInfo) ? { legacy: true } : {}),
-        ...(input.includes("text") ? { input: [...new Set(input)] as ("text" | "image")[] } : {}) })
-      if (rows.length > MAX_ROWS) throw unavailable()
-    }
-  }
-  if (rows.length === 0) throw unavailable()
-  return rows
-}
-
-export const codexModelInventory = (pages: readonly unknown[]): AgentModelInventory => {
-  const rows = codexModelRows(pages)
-  const defaults = pages.flatMap(page => {
-    const data = record(page)?.data
-    return Array.isArray(data) ? data.filter(model => record(model)?.isDefault === true && record(model)?.hidden !== true) : []
-  })
-  if (defaults.length > 1) throw unavailable()
-  const picked = record(defaults[0])
-  if (picked === undefined) return { rows }
-  if (!label(picked.id, 4096) || !label(picked.displayName)) throw unavailable()
-  const effort = picked.defaultReasoningEffort
-  return { rows, nativeDefault: {
-    model: { value: picked.id, name: picked.displayName },
-    ...(label(effort, 80) ? { effort } : {}),
-  } }
-}
 export const opencodeModelRows = (output: string): AgentModelCatalogRow[] => {
   if (!output.endsWith("\n") || Buffer.byteLength(output) > MAX_BYTES) throw unavailable()
   const rows: AgentModelCatalogRow[] = []
@@ -187,14 +150,16 @@ export const discoverModelInventory = async (
         await write({ id: 1, method: "initialize", params: { clientInfo: { name: "tend", title: "Tend", version: "0" }, capabilities: {} } })
         await response(1)
         await write({ method: "initialized" })
+        await write({ id: 2, method: "config/read", params: { cwd: "." } })
+        const configured = await response(2)
         const pages: unknown[] = []
         const cursors = new Set<string>()
         let cursor: string | undefined
-        for (let id = 2; id <= 20; id++) {
+        for (let id = 3; id <= 21; id++) {
           await write({ id, method: "model/list", params: { limit: MAX_ROWS, includeHidden: false, ...(cursor === undefined ? {} : { cursor }) } })
           const page = await response(id)
           pages.push(page)
-          if (page.nextCursor == null) return codexModelInventory(pages)
+          if (page.nextCursor == null) return codexModelInventory(pages, configured)
           if (!label(page.nextCursor, 4096) || cursors.has(page.nextCursor)) throw unavailable()
           cursors.add(page.nextCursor)
           cursor = page.nextCursor
@@ -216,7 +181,7 @@ export const discoverModelInventory = async (
         const rows = opencodeModelRows(output)
         const value = chosen?.model
         const row = rows.find(candidate => candidate.value === value)
-        return { rows, ...(value === undefined ? {} : { nativeDefault: { model: { value, ...(row === undefined ? {} : { name: row.name }) } } }) }
+        return { rows, ...(value === undefined ? {} : { nativeDefault: { scope: "environment" as const, model: { value, ...(row === undefined ? {} : { name: row.name }) } } }) }
       }
       throw unavailable()
   })()
@@ -290,7 +255,7 @@ export const createModelCatalogShelf = (options: {
     try {
       const inventory = await discovery.discover(program, cwd, signal)
       if (entry.runner.accepting) {
-        entry.catalog = { ...inventory, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false, selectable: true }
+        entry.catalog = { ...inventory, observationCwd: cwd, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false, selectable: true }
         options.onChanged(program)
       }
       return true

@@ -17,7 +17,7 @@ import type {
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { NO_AGENT_OVERRIDE, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, pendingLaunchContext, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -50,7 +50,7 @@ const catalogUnavailable = (error: unknown): ConversationAgentInfoAnswer => ({
 const recordOf = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 
-const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "nativeDefault"> & Partial<Pick<AgentModelCatalog, "selectable">> | undefined => {
+const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases"> & Partial<Pick<AgentModelCatalog, "selectable">> | undefined => {
   const info = recordOf(answer)
   const models = recordOf(info?.models)
   if (info?.status !== "ok" || !Array.isArray(models?.models)) return undefined
@@ -70,7 +70,17 @@ const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "na
   const model = recordOf(native?.model)
   const selected = typeof model?.value === "string" ? { value: model.value, ...(typeof model.name === "string" ? { name: model.name } : {}) } : undefined
   const effort = typeof native?.effort === "string" ? native.effort : undefined
-  return { rows, ...(typeof catalog?.selectable === "boolean" ? { selectable: catalog.selectable } : {}), ...(selected === undefined && effort === undefined ? {} : { nativeDefault: {
+  const scopeOf = (value: unknown): "environment" | "workspace" | undefined => value === "environment" || value === "workspace" ? value : undefined
+  const nativeScope = scopeOf(native?.scope)
+  const aliasBlock = recordOf(catalog?.aliases)
+  const aliasScope = scopeOf(aliasBlock?.scope)
+  const aliasRows = Array.isArray(aliasBlock?.rows) ? aliasBlock.rows.flatMap(raw => {
+    const alias = recordOf(raw)
+    return typeof alias?.value === "string" && typeof alias.name === "string" ? [{ value: alias.value, name: alias.name }] : []
+  }) : undefined
+  const aliases = aliasScope === undefined || aliasRows === undefined ? undefined : { scope: aliasScope, rows: aliasRows }
+  return { rows, ...(aliases === undefined ? {} : { aliases }), ...(typeof catalog?.selectable === "boolean" ? { selectable: catalog.selectable } : {}), ...(nativeScope === undefined || selected === undefined && effort === undefined ? {} : { nativeDefault: {
+    scope: nativeScope,
     ...(selected === undefined ? {} : { model: selected }),
     ...(effort === undefined ? {} : { effort }),
   } }) }
@@ -116,7 +126,7 @@ export const createAgentSettings = (options: {
     const program = options.stations.programForPreview({ stationId, program: choice.program })
     if (program === undefined) return undefined
     const catalog = previewCatalogOf(programs.find(row => row.id === choice.program)?.catalog)
-    return resolveLaunchPreview(choice, program, catalog)
+    return resolveLaunchPreview(choice, program, catalog, pendingLaunchContext(choice))
   }
 
   const resolutionOf = (

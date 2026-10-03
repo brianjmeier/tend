@@ -86,7 +86,7 @@ export const claudeCatalogInventoryFromFrame = (frame: unknown): AgentModelInven
   const alias = offered.find(model => model.value !== CLAUDE_CODE_PICKS && model.resolved === resolved)
   return {
     rows,
-    ...(resolved === undefined ? {} : { nativeDefault: { model: { value: CLAUDE_CODE_PICKS, name: alias?.label ?? modelNameOf(resolved) } } }),
+    ...(resolved === undefined ? {} : { aliases: { scope: "workspace" as const, rows: [{ value: CLAUDE_CODE_PICKS, name: alias?.label ?? modelNameOf(resolved) }] } }),
   }
 }
 
