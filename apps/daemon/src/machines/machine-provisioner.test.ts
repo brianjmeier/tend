@@ -287,13 +287,8 @@ const options = (
 }
 
 const fakeClock = () => {
-  let clock = 0
-  return {
-    sleep: async (milliseconds: number) => {
-      clock += milliseconds
-    },
-    now: () => clock,
-  }
+  const clock = testClock()
+  return { sleep: clock.advance, now: clock.now, timers: clock.timers }
 }
 
 const silentLog = { info: () => {}, warn: () => {}, error: () => {} }

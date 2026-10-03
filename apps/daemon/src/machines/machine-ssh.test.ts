@@ -1580,6 +1580,7 @@ describe("one supervised SSH master per machine", () => {
     const daemonBundle = new TextEncoder().encode("daemon")
     const daemonRuntime = createDaemonRuntime()
     const provisioner = createRemoteDaemonProvisioner({
+      timers: testClock().timers,
       scope: daemonRuntime.scope("services"),
       connection,
       buildId: "0.1.8",

@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { beforeEach, afterEach, describe, expect, test } from "bun:test"
 import {
   createDaemonRuntime,
@@ -197,13 +198,14 @@ const connectionWith = (
 const fakeClock = (
   sleep: (milliseconds: number) => Promise<void> = async () => {},
 ) => {
-  let clock = 0
+  const clock = testClock()
   return {
     sleep: async (milliseconds: number) => {
       await sleep(milliseconds)
-      clock += milliseconds
+      await clock.advance(milliseconds)
     },
-    now: () => clock,
+    now: clock.now,
+    timers: clock.timers,
   }
 }
 
@@ -3522,6 +3524,7 @@ done
       const artifacts = testArtifacts(buildId)
       artifactsByBuild.set(buildId, artifacts)
       return createRemoteDaemonProvisioner({
+        timers: testClock().timers,
         scope: provisionerScope,
         connection,
         buildId,

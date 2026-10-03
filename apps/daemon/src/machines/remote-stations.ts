@@ -249,6 +249,7 @@ export const createSshMachineGateway = (options: {
     if (existing !== undefined) return existing.handle
     const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
     const provisioner = createRemoteDaemonProvisioner({
+      timers: options.timers,
       scope,
       connection,
       buildId: TEND_BUILD_ID,

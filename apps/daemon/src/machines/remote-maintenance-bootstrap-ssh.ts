@@ -457,6 +457,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       enrolled: intent.enrolled,
       convergeLegacy: async () => {
         provisioner = createRemoteDaemonProvisioner({
+          timers: realTimers,
           scope,
           connection,
           buildId: TEND_BUILD_ID,
@@ -532,6 +533,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       },
       restoreLegacy: async () => {
         const restorer = createRemoteDaemonProvisioner({
+          timers: realTimers,
           scope,
           connection,
           buildId: TEND_BUILD_ID,

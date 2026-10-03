@@ -1,3 +1,4 @@
+import type { Timers } from "../runtime/timers"
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -1040,6 +1041,7 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly label?: string
   readonly downgradeChoice?: DowngradeChoice
   readonly openUpdateHold?: typeof openRemoteForcedUpdateHold
+  readonly timers: Timers
   readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
@@ -2122,6 +2124,7 @@ export const createRemoteDaemonProvisioner = (options: {
           updateHold = await (options.openUpdateHold ?? openRemoteForcedUpdateHold)(
             options.localSocketPath,
             AbortSignal.any([lockSignal, lifetimeAbort.signal]),
+            options.timers,
           )
           checkpoint()
           if (!updateHold.alive()) throw unavailable(options.connection.id)

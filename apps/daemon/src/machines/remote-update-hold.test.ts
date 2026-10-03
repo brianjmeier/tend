@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
@@ -11,8 +12,7 @@ test("a remote hold remains socket-owned through commit and releases on close", 
   const socket = join(directory, "daemon.sock")
   let committed = false
   let released = false
-  let expireReady!: () => void
-  let readyDeadlineCleared = false
+  const clock = testClock()
   const server = Bun.serve({
     unix: socket,
     fetch(request) {
@@ -33,14 +33,10 @@ test("a remote hold remains socket-owned through commit and releases on close", 
     },
   })
   try {
-    const hold = await openRemoteUpdateHold(socket, new AbortController().signal, expire => {
-      let active = true
-      expireReady = () => { if (active) expire() }
-      return () => { active = false; readyDeadlineCleared = true }
-    })
+    const hold = await openRemoteUpdateHold(socket, new AbortController().signal, clock.timers)
     expect(hold.alive()).toBe(true)
-    expect(readyDeadlineCleared).toBe(true)
-    expireReady()
+    expect(clock.armed()).toBe(0)
+    await clock.advance(35_000)
     expect(hold.alive()).toBe(true)
     expect(released).toBe(false)
     await hold.commit()
@@ -60,7 +56,7 @@ test("a remote without the update route is refused before replacement", async ()
   const socket = join(directory, "daemon.sock")
   const server = Bun.serve({ unix: socket, fetch: () => new Response(null, { status: 404 }) })
   try {
-    await expect(openRemoteUpdateHold(socket, new AbortController().signal)).rejects.toThrow(/left running/)
+    await expect(openRemoteUpdateHold(socket, new AbortController().signal, testClock().timers)).rejects.toThrow(/left running/)
   } finally {
     server.stop(true)
     await rm(directory, { recursive: true, force: true })
@@ -86,7 +82,7 @@ test("a forced remote hold uses its separate socket route and has no commit oper
     },
   })
   try {
-    const hold = await openRemoteForcedUpdateHold(socket, new AbortController().signal)
+    const hold = await openRemoteForcedUpdateHold(socket, new AbortController().signal, testClock().timers)
     expect(hold.alive()).toBe(true)
     expect(hold).not.toHaveProperty("commit")
     expect(requests).toEqual(["/v1/update/force-hold"])

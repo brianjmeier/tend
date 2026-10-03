@@ -1,3 +1,4 @@
+import type { Timers } from "../runtime/timers"
 
 export type RemoteUpdateHold = {
   alive(): boolean
@@ -10,22 +11,19 @@ export type RemoteForcedUpdateHold = Pick<RemoteUpdateHold, "alive" | "close">
 const unavailable = () => new Error("The remote Tend daemon could not hold active conversations for an update; its service was left running.")
 const leaseLine = /^ready ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\n$/
 const unixFetch = fetch as typeof fetch & ((url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>)
-const defaultReadyDeadline = (expire: () => void): (() => void) => {
-  const timer = setTimeout(expire, 35_000)
-  return () => clearTimeout(timer)
-}
 
 const openHold = async (
   socketPath: string,
   signal: AbortSignal,
-  readyDeadline: (expire: () => void) => () => void,
+  timers: Timers,
   route: "/v1/update/hold" | "/v1/update/force-hold",
 ): Promise<RemoteUpdateHold> => {
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal.addEventListener("abort", abort, { once: true })
   if (signal.aborted) abort()
-  const clearReadyDeadline = readyDeadline(abort)
+  const handle = timers.setTimeout(abort, 35_000)
+  const clearReadyDeadline = () => timers.clearTimeout(handle)
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let closed = false
   let lost = false
@@ -88,14 +86,14 @@ const openHold = async (
 export const openRemoteUpdateHold = (
   socketPath: string,
   signal: AbortSignal,
-  readyDeadline: (expire: () => void) => () => void = defaultReadyDeadline,
-): Promise<RemoteUpdateHold> => openHold(socketPath, signal, readyDeadline, "/v1/update/hold")
+  timers: Timers,
+): Promise<RemoteUpdateHold> => openHold(socketPath, signal, timers, "/v1/update/hold")
 
 export const openRemoteForcedUpdateHold = async (
   socketPath: string,
   signal: AbortSignal,
-  readyDeadline: (expire: () => void) => () => void = defaultReadyDeadline,
+  timers: Timers,
 ): Promise<RemoteForcedUpdateHold> => {
-  const hold = await openHold(socketPath, signal, readyDeadline, "/v1/update/force-hold")
+  const hold = await openHold(socketPath, signal, timers, "/v1/update/force-hold")
   return { alive: hold.alive, close: hold.close }
 }
