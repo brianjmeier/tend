@@ -13,7 +13,7 @@ import { makeMinuteClock, MINUTE_MS } from "${new URL("../shell/clock.ts", impor
 import { testClock } from "${new URL("../../../protocol/src/test-clock.ts", import.meta.url).pathname}"
 import type { TendBoardStation } from "${new URL("../../../protocol/src/client.ts", import.meta.url).pathname}"
 
-const clock = testClock({ now: ${START}, settle: async () => {} })
+const clock = testClock({ startsAt: ${START}, settle: async () => {} })
 const station: TendBoardStation = {
   id: "clock", title: "Clock", updatedRevision: 1, draw: null, sessions: [],
   frame: null, pendingVersion: null, view: { href: "/authored", fingerprint: "clock-view" },

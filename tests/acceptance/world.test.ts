@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { access } from "node:fs/promises"
 import { dirname } from "node:path"
-import { closeWorlds, openWorld } from "./world"
+import { closeWorlds, expectOk, installStation, openWorld } from "./world"
 
 test("failed world boot preserves the outer environment and spawn function and removes its temporary root", async () => {
   const originalSpawn = Bun.spawn
@@ -20,6 +20,18 @@ test("failed world boot preserves the outer environment and spawn function and r
   } finally {
     await closeWorlds()
   }
+})
+
+test("action invocations remain fresh after the private world daemon restarts", async () => {
+  const world = await openWorld()
+  try {
+    await installStation(world, "answerer")
+    await installStation(world, "asker")
+    const input = { goal: "Keep the same request through restart" }
+    const first = await expectOk(world, "actions.asker.ask", input)
+    await world.restart()
+    expect(await expectOk(world, "actions.asker.ask", input)).toEqual(first)
+  } finally { await closeWorlds() }
 })
 
 test("world cleanup restores process state even when an acquired owner fails", async () => {

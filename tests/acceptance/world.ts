@@ -44,6 +44,7 @@ export type WorldDependencies = {
   gitExecutable: string
   scenarioRunner: string
   startServer: typeof startDaemonServer
+  id: () => string
   peer?: WorldPeer
 }
 export type World = {
@@ -88,8 +89,8 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
   try {
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
 
-    const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(world.stateDirectory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(world.stateDirectory, "grant-calls.json") })
+    const grantStore = await openSessionGrantStore({ id: world.dependencies.id, path: join(world.stateDirectory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({
@@ -177,7 +178,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 
 export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Promise<World> => {
   const dependencies: WorldDependencies = { runtimeExecutable: process.execPath, gitExecutable: Bun.which("git")!,
-    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, ...overrides }
+    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, id: testIds(0), ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
   try {
     const stationsRoot = join(root, "stations"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")
@@ -472,7 +473,10 @@ export const delegateWorker = async (world: World, input: {
     const inspected = await expectOk(world, "actions.workers.inspect", {})
     const worker = inspected.workers.find((entry: any) => entry.slot === accepted.slot)
     if (worker?.failure) throw new Error(worker.failure.message)
-    return typeof worker?.sessionId === "string" ? { slot: accepted.slot, sessionId: worker.sessionId } : undefined
+    if (typeof worker?.sessionId !== "string") return undefined
+    const session = findSession(world, worker.sessionId)
+    if (session === undefined || session.card.station === null) return undefined
+    return { slot: accepted.slot, sessionId: worker.sessionId }
   })
 }
 export const seedLostIntent = async (world: World, slot: string): Promise<void> => {

@@ -40,12 +40,12 @@ import {createSnapshotMerger} from ${module("state/snapshot-merge.ts")};
 import {createDaemonChannelClient} from ${module("transport/daemon-channel-client.ts")};
 import {isMachineUnavailable} from ${module("machines/machine-failures.ts")};
 import {startDaemonServer} from ${module("transport/daemon-server.ts")};
-import {realTimers} from ${module("runtime/timers.ts")};
+import {realClock,realTimers} from ${module("runtime/timers.ts")};
 import {buildProcedures,makeActionProcedureResolver} from ${module("transport/procedures.ts")};
 import {reconcileDaemonBeforeServing} from ${module("bootstrap/daemon-boot.ts")};
 const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
 const writer=await openStateWriter({now:()=>Date.now(), scope: runtime.scope("writer"),stateDirectory:paths.state});
-const sessions=createSessionHost({randomId:()=>crypto.randomUUID(),clock:{now:()=>Date.now(),timers:realTimers},scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
+const sessions=createSessionHost({randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
 const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local",limits:{grants:Number(process.env.TEND_TEST_PUBLICATION_GRANTS??${DEFAULT_TEST_GRANTS})}});
 const client=createDaemonChannelClient({socketPath:paths.remoteSocket,machineId:${JSON.stringify(peer)},requestTimeoutMs:5000,fetch:async(url,init)=>{
@@ -76,7 +76,7 @@ await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,
 if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"activated",elapsedMs:Date.now()-started}));}
 return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};
 await relay.pollOnce().catch(()=>{});
-const server=await startDaemonServer({ randomId:()=>crypto.randomUUID(),clock:{now:()=>performance.now(),timers:realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
+const server=await startDaemonServer({ randomId:()=>crypto.randomUUID(),clock:{now:()=>performance.now(),...realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
 relay.start();console.log("ready");
 let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>process.exit(0),error=>{console.error(error);process.exit(1)})});
 `
