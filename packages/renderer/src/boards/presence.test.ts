@@ -11,7 +11,7 @@ import {
   useBoardPresence,
 } from "./presence"
 import { othersOf, viewerWord } from "./hand"
-import { testClock } from "../../../protocol/src/test-clock"
+import { SECOND, testClock } from "../../../protocol/src/test-clock"
 
 afterEach(cleanup)
 
@@ -119,25 +119,28 @@ describe("the heartbeat", () => {
 
 describe("who else", () => {
   test("everyone but this hand, in arrival order; the desktop prints as mac", () => {
+    const clock = testClock({ startsAt: Date.parse("2026-08-29T00:00:00.000Z") })
     const viewers = [
-      { kind: "desktop" as const, name: "Brian's MacBook", since: "2026-08-29T00:00:00.000Z" },
-      { kind: "tablet" as const, name: "iPad", since: "2026-08-29T00:00:01.000Z" },
-      { kind: "phone" as const, name: "Android phone", since: "2026-08-29T00:00:02.000Z" },
+      { kind: "desktop" as const, name: "Brian's MacBook", since: new Date(clock.at(0)).toISOString() },
+      { kind: "tablet" as const, name: "iPad", since: new Date(clock.at(SECOND)).toISOString() },
+      { kind: "phone" as const, name: "Android phone", since: new Date(clock.at(2 * SECOND)).toISOString() },
     ]
     expect(othersOf(viewers, me).map(viewerWord)).toEqual(["mac", "phone"])
     expect(othersOf(undefined, me)).toEqual([])
   })
   test("a hand that does not know its name yet hides every hand of its kind", () => {
+    const clock = testClock({ startsAt: Date.parse("2026-08-30T00:00:00.000Z") })
     const viewers = [
-      { kind: "phone" as const, name: "Brian's phone", since: "2026-08-30T00:00:00.000Z" },
-      { kind: "desktop" as const, name: "Brian's MacBook", since: "2026-08-30T00:00:01.000Z" },
+      { kind: "phone" as const, name: "Brian's phone", since: new Date(clock.at(0)).toISOString() },
+      { kind: "desktop" as const, name: "Brian's MacBook", since: new Date(clock.at(SECOND)).toISOString() },
     ]
     expect(othersOf(viewers, { kind: "phone" }).map(viewerWord)).toEqual(["mac"])
   })
   test("a named hand keeps a same-kind hand wearing another name", () => {
+    const clock = testClock({ startsAt: Date.parse("2026-08-30T00:00:00.000Z") })
     const viewers = [
-      { kind: "phone" as const, name: "Brian's phone", since: "2026-08-30T00:00:00.000Z" },
-      { kind: "phone" as const, name: "spare phone", since: "2026-08-30T00:00:01.000Z" },
+      { kind: "phone" as const, name: "Brian's phone", since: new Date(clock.at(0)).toISOString() },
+      { kind: "phone" as const, name: "spare phone", since: new Date(clock.at(SECOND)).toISOString() },
     ]
     expect(
       othersOf(viewers, { kind: "phone", name: "Brian's phone" }).map((hand) => hand.name),

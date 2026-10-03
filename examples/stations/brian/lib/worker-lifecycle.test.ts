@@ -28,6 +28,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 });
 
 const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false) => {
+	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
 	const roster = createWorkerRoster({ root, catalog });
@@ -53,7 +54,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 		size: async () => 1_503_238_553,
 	} as unknown as ManagedWorkspaces;
 	const asked: string[] = [];
-	const lifecycle = createWorkerLifecycle({ now: () => "2026-10-02T12:00:00.000Z", roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
+	const lifecycle = createWorkerLifecycle({ now: () => new Date(fixture.clock.now()).toISOString(), roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
 	const tend = {
 		sessions: {
 			archive: async () => {},
@@ -233,6 +234,7 @@ describe("a New worker draft", () => {
 
 describe("the naming controller", () => {
 	test("leaves a conversation of only notes and thinking unnamed", async () => {
+		const fixture = stationIoFixture();
 		let entries: any[] = [{
 			slot: "slot-1", sessionId: "sess-1", role: "frontline", origin: { kind: "user" },
 			supervisor: null, root: "slot-1", depth: 0, goal: "Keep the authored name", state: "running",
@@ -252,15 +254,15 @@ describe("the naming controller", () => {
 			] }),
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 		const tend = { sessions } as unknown as WorkerTend
-		const delegation = createWorkerDelegation({ createSlot: stationIoFixture().io.newId,
+		const delegation = createWorkerDelegation({ createSlot: fixture.io.newId,
 			roster: roster as never,
 			cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 			workspacesAt: () => new Proxy({ list: async () => [] }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 			settleHandovers: async () => {},
 			namerFor: () => ({ name: async () => { named.push("called"); return "Never used" } }),
-			now: () => "2026-09-18T00:00:00.000Z",
-			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)),
+			now: () => new Date(fixture.clock.now()).toISOString(),
+			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		})
 		await delegation.reconcile(tend, { sessions: [{ id: "sess-1", displayName: "Old", alive: true, conversation: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
 		expect(named).toEqual([])

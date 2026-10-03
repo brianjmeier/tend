@@ -18,14 +18,16 @@ import { SessionSurface } from "./SessionSurface"
 import { Ask } from "./Transcript"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
 import { manualTimers } from "../shell/manual-timers.test-support"
-import { testClock } from "../../../protocol/src/test-clock"
+import { HOUR, MINUTE, testClock } from "../../../protocol/src/test-clock"
 
 afterEach(() => {
   cleanup()
   installMachineFileLinkPort()
 })
 
-const SURFACE_START = Date.parse("2026-09-03T12:00:00Z")
+const surfaceAt = testClock({ startsAt: Date.parse("2026-09-03T12:00:00Z") }).at
+const SURFACE_START = surfaceAt(0)
+const surfaceIso = (offset: number) => new Date(surfaceAt(offset)).toISOString()
 const render = (element: ReactNode) => renderWithClock(element, testClock({ startsAt: SURFACE_START })).view
 
 const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
@@ -1160,9 +1162,7 @@ describe("the transcript", () => {
     await ready(view)
     fireEvent.input(field(view), { target: { value: "my draft" } })
     fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    await turn()
     expect(field(view).value).toBe("my draft")
     expect(opened).toEqual([])
     expect(view.getByText("the original words")).toBeDefined()
@@ -1172,8 +1172,8 @@ describe("the transcript", () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
-        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
-        { slot: "d", sessionId: "c2", supervisor: "s1", goal: "scope THE-4335", state: "running", createdAt: "2026-09-03T11:19:00Z" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
+        { slot: "d", sessionId: "c2", supervisor: "s1", goal: "scope THE-4335", state: "running", createdAt: surfaceIso(-41 * MINUTE) },
       ],
     }
     const opened: string[] = []
@@ -1223,7 +1223,7 @@ describe("the transcript", () => {
   test("widgets stand BESIDE a standing deck in one strip, to its LEFT, not under it; without a deck they keep their own place", async () => {
     const draw = { workers: [
       { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
-      { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+      { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
     ] }
     const widgets = [{ key: "tasks", placement: "aboveEditor", lines: ["Tasks (1 pending)", "◉ active Slice 3"] }]
     const { view } = mount(
@@ -1254,7 +1254,7 @@ describe("the transcript", () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
-        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
       ],
     }
     const { view } = mount(
@@ -1304,7 +1304,7 @@ describe("the transcript", () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
-        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
       ],
     }
     const options = { draw, also: [{ ...session("c1"), displayName: "rank the boxes" }] }
@@ -1329,9 +1329,8 @@ describe("the transcript", () => {
   })
 
   test("a child card's age moves with the shell's minute clock", async () => {
-    const timers = manualTimers({ startsAt: 0 })
-    let stamp = Date.parse("2026-09-03T12:00:00Z")
-    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
+    const timers = manualTimers({ startsAt: SURFACE_START })
+    const clock = makeMinuteClock({ timers: timers.timers, read: timers.now, period: MINUTE_MS })
     const { view } = mount(
       { status: "running", items: [say("Delegated.")] },
       {
@@ -1339,7 +1338,7 @@ describe("the transcript", () => {
         draw: {
           workers: [
             { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
-            { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+            { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
           ],
         },
         also: [{ ...session("c1"), displayName: "rank the boxes" }],
@@ -1347,7 +1346,6 @@ describe("the transcript", () => {
     )
     const card = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
     expect(within(card).getByText("14m")).toBeDefined()
-    stamp += MINUTE_MS
     await act(async () => {
       await timers.next()
     })
@@ -1402,7 +1400,7 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
 describe("a resting session (h8, ledger 255)", () => {
   test("a revived interrupted turn names the safe next step without sending another prompt", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("sleep")] }, {
-      interruptedTurn: { kind: "shutdown", epoch: 1, observedAt: "2026-09-25T12:00:00.000Z" },
+      interruptedTurn: { kind: "shutdown", epoch: 1, observedAt: surfaceIso(0) },
     })
     await waitFor(() => expect(view.getByText(/interrupted work did not restart automatically/)).toBeDefined())
     expect(spoken.prompts).toEqual([])
@@ -2326,7 +2324,7 @@ describe("a program's settings wear its own labels (A21)", () => {
   })
 
   test("the print line shows an exhausted limit's window and reset wait, a warning's share quietly, and nothing without one", async () => {
-    const exhausted = { window: "five_hour", resetsAt: "2026-09-03T14:10:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
+    const exhausted = { window: "five_hour", resetsAt: surfaceIso(2 * HOUR + 10 * MINUTE), utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
     const { view } = mount({ status: "idle", items: [], limit: exhausted })
     await ready(view)
     const line = () => view.container.querySelector("[data-print-line]")!
@@ -2702,7 +2700,7 @@ describe("the phone's sheets (UX-20)", () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
-        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
       ],
     }
     const opened: string[] = []

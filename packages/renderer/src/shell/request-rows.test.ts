@@ -1,9 +1,12 @@
+import { DAY, MINUTE, testClock } from "../../../protocol/src/test-clock"
 import { describe, expect, test } from "bun:test"
 
 import type { TendStationRequest } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 
-const NOW = Date.parse("2026-09-23T12:00:00.000Z")
+const at = testClock({ startsAt: Date.parse("2026-09-23T12:00:00.000Z") }).at
+const NOW = at(0)
+const isoAt = (offset: number) => new Date(at(offset)).toISOString()
 
 const names: RequestNames = {
   station: (id) => ({ backlog: "Backlog", workers: "Workers" } as Record<string, string>)[id],
@@ -16,7 +19,7 @@ const request = (extra: Partial<TendStationRequest>): TendStationRequest => ({
   to: "workers",
   kind: "delegate",
   input: { goal: "Ship" },
-  openedAt: "2026-09-23T11:46:00.000Z",
+  openedAt: isoAt(-14 * MINUTE),
   outcome: { state: "pending" },
   ...extra,
 })
@@ -28,8 +31,8 @@ describe("a station's request rows", () => {
         request({}),
         request({ id: "req-2", from: { kind: "agent", sessionId: "sess-1" } }),
         request({ id: "req-3", from: { kind: "user" }, kind: "Anything-Goes?" }),
-        request({ id: "req-4", from: { kind: "station", stationId: "workers" }, to: "backlog", openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: [1, 2], at: "2026-09-22T00:00:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }),
-        request({ id: "req-5", from: { kind: "station", stationId: "workers" }, to: "gone", outcome: { state: "refused", refusal: "Station gone is no longer on this daemon.", at: "2026-09-22T00:00:00.000Z" } }),
+        request({ id: "req-4", from: { kind: "station", stationId: "workers" }, to: "backlog", openedAt: isoAt(-2 * DAY), outcome: { state: "settled", result: [1, 2], at: isoAt(-1.5 * DAY), by: { kind: "agent", sessionId: "sess-1" } } }),
+        request({ id: "req-5", from: { kind: "station", stationId: "workers" }, to: "gone", outcome: { state: "refused", refusal: "Station gone is no longer on this daemon.", at: isoAt(-1.5 * DAY) } }),
         request({ id: "req-6", from: { kind: "agent", sessionId: "sess-unknown" } }),
       ],
       "workers",

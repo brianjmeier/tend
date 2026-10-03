@@ -1,11 +1,14 @@
 
+import { MINUTE, SECOND, testClock } from "tend/testing"
 import { expect, test } from "bun:test"
 
 import type { RosterEntry } from "./roster-entry"
 import { createSupervisorMail } from "./supervisor-mail"
 import type { WorkerSession, WorkerTend } from "./worker-tend"
 
-const CLOCK = "2026-09-21T15:28:00.000Z"
+const at = testClock({ startsAt: Date.parse("2026-09-21T15:28:00.000Z") }).at
+const isoAt = (offset: number) => new Date(at(offset)).toISOString()
+const CLOCK = isoAt(0)
 
 const background = (over: Partial<RosterEntry> = {}): RosterEntry => ({
   slot: "sub",
@@ -16,7 +19,7 @@ const background = (over: Partial<RosterEntry> = {}): RosterEntry => ({
   goal: "Fix the thing.",
   sessionId: "sess-sub",
   workspace: { mode: "isolated", cwd: "/work/sub", repository: "tend", branch: "main" },
-  createdAt: "2026-09-21T15:00:00.000Z",
+  createdAt: isoAt(-28 * MINUTE),
   ...over,
 })
 
@@ -62,7 +65,7 @@ const tendOver = (mailbox: Mail[] = []) => {
 test("a background lane that mailed its own supervisor rests as reported — the success envelope, never the without-reporting alarm", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend, sent } = tendOver([
-    { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done; PR #12.", createdAt: "2026-09-21T15:27:52.000Z" },
+    { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done; PR #12.", createdAt: isoAt(-8 * SECOND) },
   ])
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
@@ -104,8 +107,8 @@ test("the same lane with no mail of its own keeps the alarm, tagged a rest notic
 test("mail from anyone but the lane's own session is no report", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend } = tendOver([
-    { id: "m1", revision: 1, from: { kind: "station", stationId: "workers" }, body: "Done.", createdAt: "2026-09-21T15:27:52.000Z" },
-    { id: "m2", revision: 2, from: { kind: "agent", sessionId: "sess-other" }, body: "Done.", createdAt: "2026-09-21T15:27:53.000Z" },
+    { id: "m1", revision: 1, from: { kind: "station", stationId: "workers" }, body: "Done.", createdAt: isoAt(-8 * SECOND) },
+    { id: "m2", revision: 2, from: { kind: "agent", sessionId: "sess-other" }, body: "Done.", createdAt: isoAt(-7 * SECOND) },
   ])
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
@@ -115,14 +118,14 @@ test("mail from anyone but the lane's own session is no report", async () => {
 })
 
 test("a launch that failed tells the supervisor once, tagged a launch failure", async () => {
-  const { roster, read } = rosterHolding([background({ sessionId: undefined, launchFailure: { at: "2026-09-21T15:10:00.000Z", message: "no such repository" } })])
+  const { roster, read } = rosterHolding([background({ sessionId: undefined, launchFailure: { at: isoAt(-18 * MINUTE), message: "no such repository" } })])
   const { tend, sent } = tendOver()
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
 
   expect(await mail.mailLaunchFailures(tend, sessionsOf(running("sess-boss")), read())).toEqual([])
   expect(sent).toEqual([{
     id: "sess-boss",
-    body: 'Worker delegation "Fix the thing." (sub) failed before it started: no such repository. Failure claim 2026-09-21T15:10:00.000Z.',
+    body: `Worker delegation "Fix the thing." (sub) failed before it started: no such repository. Failure claim ${isoAt(-18 * MINUTE)}.`,
     delivery: "queue",
     tags: ["launch-failure"],
   }])
@@ -132,11 +135,11 @@ test("a launch that failed tells the supervisor once, tagged a launch failure", 
 test("the rest cycle's facts go once the lane works again", async () => {
   const { roster, read } = rosterHolding([
     background({
-      restNotifiedAt: "2026-09-21T15:20:00.000Z",
+      restNotifiedAt: isoAt(-8 * MINUTE),
       restNotifiedRevision: 3,
       completionReported: true,
-      completionMailedAt: "2026-09-21T15:21:00.000Z",
-      result: { status: "succeeded", at: "2026-09-21T15:19:00.000Z", summary: "Worker reported and returned." },
+      completionMailedAt: isoAt(-7 * MINUTE),
+      result: { status: "succeeded", at: isoAt(-9 * MINUTE), summary: "Worker reported and returned." },
     }),
   ])
   const { tend } = tendOver()
@@ -155,7 +158,7 @@ test("the rest cycle's facts go once the lane works again", async () => {
 test("a report sent through one of Workers' actions is signed by the lane too, and counts", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend } = tendOver([
-    { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done.", createdAt: "2026-09-21T15:27:52.000Z" },
+    { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done.", createdAt: isoAt(-8 * SECOND) },
   ])
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))

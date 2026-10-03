@@ -1,6 +1,7 @@
 
 import "../../test-support/test-dom"
 
+import { MINUTE, testClock } from "../../../protocol/src/test-clock"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
@@ -11,8 +12,9 @@ import { PIN_PX } from "./board-comment-layout"
 afterEach(cleanup)
 
 const names = { session: (id: string) => (id === "sess-plan" ? "Design agent" : id), station: (id: string) => id }
-const NOW = Date.parse("2026-09-23T12:00:00Z")
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+const at = testClock({ startsAt: Date.parse("2026-09-23T12:00:00Z") }).at
+const NOW = at(0)
+const ago = (minutes: number) => new Date(at(-minutes * MINUTE)).toISOString()
 
 const draft: BoardComment = {
   id: "bc-1", target: { shape: "page", element: { selector: "#title", text: "Good ideas need room." }, at: { x: 450, y: 40 } },
