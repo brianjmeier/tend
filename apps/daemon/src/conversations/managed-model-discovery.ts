@@ -241,7 +241,6 @@ type ShelfEntry = { catalog?: AgentModelCatalog; readonly holders: Set<DaemonSco
 export const createModelCatalogShelf = (options: {
   readonly scope: DaemonScope
   readonly discovery: ModelDiscovery
-  /** New facts can change a station's resolved preview without a session. */
   readonly onChanged: (program: AgentProgram) => void
 }): ModelCatalogShelf => {
   const { discovery } = options

@@ -32,8 +32,6 @@ const lifecycle = () => {
 	};
 };
 
-/** A persisted ready spare from a prior activation, inside private repositories.
- *  Process and storage faults use the same ports as the station owner. */
 const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorage = storage => storage) => {
 	const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spare-custody-")));
 	const environment = { ...authored, HOME: scratch, PATH: process.env.PATH };

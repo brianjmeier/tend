@@ -73,8 +73,6 @@ const catalogModelsOf = (models: unknown): ClaudeModel[] => {
 export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] =>
   modelMenuOf(catalogModelsOf(models)).map(model => ({ value: model.value, name: model.label }))
 
-/** The default alias's resolved model is a fact even when the alias itself
- * is omitted from the picker beside another row for the same model. */
 export const claudeCatalogInventoryFromFrame = (frame: unknown): AgentModelInventory => {
   if (!isRecord(frame) || frame.type !== "control_response" || !isRecord(frame.response)) throw catalogUnavailable()
   const envelope = frame.response

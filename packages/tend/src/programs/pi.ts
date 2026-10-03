@@ -58,10 +58,6 @@ export const pi = (options?: {
     ...(Object.keys(extensions).length === 0 ? {} : { files: Object.freeze({ ...extensions }) }),
     skills,
     transport: piTransport(),
-    /** A no-session RPC reads Pi's selected model and thinking level under
-     * the same configured flags, without a prompt or a saved session. An
-     * authored extension file has no prepared path until a real launch, so
-     * that variant cannot claim a resting inventory. */
     modelDiscovery: Object.keys(extensions).length === 0 ? {
       protocol: "pi-rpc" as const,
       command: () => ({ executable, args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", ...extra] }),

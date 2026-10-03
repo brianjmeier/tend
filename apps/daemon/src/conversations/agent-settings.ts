@@ -25,7 +25,6 @@ export type AgentStationsPort = {
   stationAgents(input: { stationId: string }): StationAgents
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
-  /** The actual configured adapter that a spawn on this station uses. */
   programForPreview(input: { stationId: string; program: string }): AgentProgram | undefined
 }
 
