@@ -24,8 +24,8 @@ const preview = (
   choice: Parameters<typeof resolvePreview>[0],
   program: Parameters<typeof resolvePreview>[1],
   catalog: Parameters<typeof resolvePreview>[2],
-  context: Parameters<typeof resolvePreview>[3] = { kind: "unknown", account: "own" },
-) => resolvePreview(choice, program, catalog, context)
+  launchScope: Parameters<typeof resolvePreview>[3] = { kind: "unknown", account: "own" },
+) => resolvePreview(choice, program, catalog, launchScope)
 
 describe("resolveAgentChoice", () => {
   test.each<[string, Partial<AgentLayers>, AgentChoice]>([

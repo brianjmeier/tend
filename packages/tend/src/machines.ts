@@ -118,7 +118,7 @@ export type AgentModelCatalog = {
   readonly nativeDefault?: { readonly scope: "workspace" | "environment"; readonly model?: { readonly value: string; readonly name?: string }; readonly effort?: string }
   /** Resolving an opaque alias says its name, not that it was selected. */
   readonly aliases?: { readonly scope: "workspace" | "environment"; readonly rows: readonly { readonly value: string; readonly name: string }[] }
-  /** Private observation context: never projected to a board or SDK wire. */
+  /** Private model observation: never projected to a board or SDK wire. */
   readonly observationCwd?: string
   /** Last complete successful observation, for an honest resting menu. */
   readonly updatedAt: string

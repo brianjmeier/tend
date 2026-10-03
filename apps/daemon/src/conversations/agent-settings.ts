@@ -17,7 +17,7 @@ import type {
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { NO_AGENT_OVERRIDE, pendingLaunchContext, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -126,7 +126,7 @@ export const createAgentSettings = (options: {
     const program = options.stations.programForPreview({ stationId, program: choice.program })
     if (program === undefined) return undefined
     const catalog = previewCatalogOf(programs.find(row => row.id === choice.program)?.catalog)
-    return resolveLaunchPreview(choice, program, catalog, pendingLaunchContext(choice))
+    return resolveLaunchPreview(choice, program, catalog, pendingLaunchScope(choice))
   }
 
   const resolutionOf = (
