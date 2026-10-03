@@ -1,10 +1,7 @@
 import type { BoardAddress, TendClientPort } from "../../../protocol/src/client"
 
-/** A fresh client-side id in the boards' one voice: the prefix, a dash and
- *  six base-36 characters drawn from the renderer's id source — short,
- *  unique enough for one session, and speakable until it is named. */
 export const idWithPrefix = (prefix: string, mint: () => string): string =>
-  `${prefix}-${mint().replace(/[^0-9a-z]/gi, "").toLowerCase().slice(0, 6).padEnd(6, "0")}`
+  `${prefix}-${mint()}`
 
 /** A fresh board id. */
 export const newBoardId = (mint: () => string): string => idWithPrefix("b", mint)

@@ -935,7 +935,7 @@ describe("the Board", () => {
     expect(it.patches).toHaveLength(1)
     /* One patch: the empty stroke and the drawn name 'Board N' (h4). */
     expect(it.patches[0]).toMatchObject({ session: "sess-plan", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
-    expect(it.patches[0]?.board).toMatch(/^b-[a-z0-9]{6}$/)
+    expect(it.patches[0]?.board).toMatch(/^b-[a-z0-9-]+$/)
     expect(it.patches[0]?.board).not.toBe("plan")
     /* No words about it: the control is the whole affordance. */
     expect(view.container.textContent).not.toMatch(/add a board|new board/i)
@@ -1217,7 +1217,7 @@ describe("the Board", () => {
     expect(it.patches[0]?.ops).toHaveLength(2)
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect", x: 20, y: 10, w: 100, h: 70 } })
     const madeId = (it.patches[0]?.ops[0] as { shape: { id: string } }).shape.id
-    expect(madeId).toMatch(/^s-[a-z0-9]{6}$/)
+    expect(madeId).toMatch(/^s-[a-z0-9-]+$/)
     expect(it.patches[0]?.ops[1]).toEqual({ op: "select", ids: [madeId] })
     /* The drawing tool hands back to select after one shape. */
     expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
@@ -3095,7 +3095,7 @@ describe("the Pencil probe (BD-42)", () => {
     const kinds = (patches: BoardPatchInput[]) => patches.map((patch) => patch.ops.map((op) => [op.op, (op as { shape?: { kind: string; points?: unknown } }).shape?.kind, (op as { shape?: { points?: unknown } }).shape?.points]))
     expect(kinds(probed.patches)).toEqual(kinds(plain.patches))
     /* The drawn path's id is minted fresh on each sheet; everything else is the same. */
-    const minted = (svg: Element) => svg.outerHTML.replace(/data-shape="s-[a-z0-9]+"/g, 'data-shape="s-minted"')
+    const minted = (svg: Element) => svg.outerHTML.replace(/data-shape="s-[a-z0-9-]+"/g, 'data-shape="s-minted"')
     expect(minted(plain.svg)).toBe(minted(probed.svg))
   })
 
@@ -3550,4 +3550,38 @@ describe("hit areas in screen pixels", () => {
     fireEvent.pointerUp(svg, { clientX: at.x, clientY: at.y, button: 0, pointerId: 2, pointerType: "touch" })
     expect(midTop - foot()).toBeCloseTo(22, 6)
   })
+})
+
+test("two shapes with colliding UUID prefixes both remain on the board", async () => {
+  const { applyBoardPatch } = await import("../../../../apps/daemon/src/sessions/session-boards")
+  const { IdsContext } = await import("../platform/ids")
+  const ids = ["12345678-0000-4000-8000-000000000001", "123456ab-0000-4000-8000-000000000002"]
+  let nextId = 0
+  const mint = () => {
+    const id = ids[nextId++]
+    if (id === undefined) throw new Error("The fixture holds only two shape ids.")
+    return id
+  }
+  const initial: BoardRecord = { revision: 0, shapes: [] }
+  let boards: Record<string, BoardRecord> | undefined = { plan: initial }
+  const client = createFakeTendClient({ status: "ready", snapshot: { revision: 1, stations: [] }, settings: { appearance: "light", stationsDirectory: "/test/stations" } }, {
+    patchBoard: async (input) => {
+      boards = applyBoardPatch(boards, input.board, input.ops, () => true)
+    },
+  })
+  const view = render(
+    <IdsContext.Provider value={mint}>
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ plan: initial })} />
+    </IdsContext.Provider>,
+  )
+  const svg = view.container.querySelector("svg[data-board]")!
+  fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+  press(svg, { x: 300, y: 300 })
+  await settleBoardRequests()
+  fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+  press(svg, { x: 500, y: 300 })
+  await settleBoardRequests()
+  expect(boards?.plan?.shapes.map(shape => shape.id)).toEqual(ids.map(id => `s-${id}`))
+  expect(view.container.querySelectorAll('[data-shape]')).toHaveLength(2)
+  expect(view.queryByText(/already holds a shape/)).toBeNull()
 })
