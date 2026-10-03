@@ -110,7 +110,7 @@ export const createProfileWorkers = (
 				storage: profile.execution.workspaceStorage,
 				host: tend,
 				report: outcome => {
-					if (outcome.status === "ready") return;
+					if (!("error" in outcome)) return;
 					const target = outcome.work.kind === "fetch" ? outcome.work.workspace.checkout : `${outcome.work.repository}/${outcome.work.branch} spare`;
 					console.error(`[${namespace}] Background ${outcome.work.kind} ${outcome.status} for ${target}:`, outcome.error);
 				},

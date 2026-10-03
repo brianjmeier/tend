@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { ManagedCommandHost, ManagedCommandOptions, ManagedCommandRunner } from "./managed-command";
 import { createManagedWorkspaces } from "./managed-workspaces";
 import { createWorkspaceStorage, type WorkspaceStorage } from "./workspace-storage";
+import type { WorkspaceBackgroundOutcome } from "./workspace-spares";
 
 const authored = { GIT_AUTHOR_NAME: "spares", GIT_AUTHOR_EMAIL: "spares@example.test", GIT_COMMITTER_NAME: "spares", GIT_COMMITTER_EMAIL: "spares@example.test", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 const deferred = <T>() => Promise.withResolvers<T>();
@@ -16,9 +17,12 @@ const lifecycle = () => {
 	const host: ManagedCommandHost = { manage: (start) => {
 		if (retired) return Promise.reject(new Error("The station activation was retired."));
 		const work = start();
-		const settled = work.result.finally(() => work.teardown());
-		owned.set(work, settled);
-		void settled.then(() => owned.delete(work), () => owned.delete(work));
+		let drained: Promise<void> | undefined;
+		const teardown = () => drained ??= Promise.resolve(work.teardown());
+		const resource = { result: work.result, teardown };
+		const settled = work.result.finally(teardown);
+		owned.set(resource, settled);
+		void settled.then(() => owned.delete(resource), () => owned.delete(resource));
 		return settled;
 	} };
 	return {
@@ -28,7 +32,8 @@ const lifecycle = () => {
 	};
 };
 
-/** Private repositories and a controllable process boundary, never user state. */
+/** A persisted ready spare from a prior activation, inside private repositories.
+ *  Process and storage faults use the same ports as the station owner. */
 const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorage = storage => storage) => {
 	const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spare-custody-")));
 	const environment = { ...authored, HOME: scratch, PATH: process.env.PATH };
@@ -73,12 +78,15 @@ const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorag
 	await chmod(join(stand, "checkout"), 0o700);
 
 	const owner = lifecycle();
-	const outcomes: Array<{ work: { kind: string; workspace?: { slot: string } }; status: string; error?: unknown }> = [];
+	const outcomes: WorkspaceBackgroundOutcome[] = [];
 	let intercept: ManagedCommandRunner["run"] | undefined;
 	let ids = 0;
 	const runner: ManagedCommandRunner = { run: (argv, options) => intercept === undefined ? run(argv, options) : intercept(argv, options) };
 	const options = {
-		namespace: "workers", root, home: scratch, runner, repositories: { tend: { origin: `file://${origin}`, defaultBranch: "main" } },
+		namespace: "workers", root, home: scratch, runner, repositories: {
+			tend: { origin: `file://${origin}`, defaultBranch: "main" },
+			other: { origin: `file://${origin}`, defaultBranch: "feature" },
+		},
 		storage: withStorage(createWorkspaceStorage(() => `id-${++ids}`)), host: owner.host,
 		report: (outcome: typeof outcomes[number]) => { outcomes.push(outcome); },
 	};
@@ -109,19 +117,24 @@ describe("managed workspace spare custody", () => {
 		await using f = await world();
 		await f.advanceMain();
 		const held = f.gate();
-		let late: ReturnType<typeof Bun.spawn> | undefined;
+		let late: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined;
 		let reaped = Promise.resolve();
 		let armed = true;
 		f.intercept(async (argv, options = {}) => {
 			const result = await f.run(argv, options);
 			if (armed && (argv[1] === "clone" || argv[1] === "fetch")) {
 				armed = false;
-				late = Bun.spawn([process.execPath, "-e", 'console.log("started"); await Bun.stdin.stream().getReader().read(); await Bun.write("late-mutation.txt", "warm");'], { cwd: options.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
-				const reader = (late.stdout as ReadableStream<Uint8Array>).getReader();
+				const marker = argv[1] === "clone" ? "checkout/late-mutation.txt" : "late-mutation.txt";
+				late = Bun.spawn([process.execPath, "-e", `console.log("started"); await Bun.stdin.stream().getReader().read(); await Bun.write(${JSON.stringify(marker)}, "warm");`], { cwd: options.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+				const reader = late.stdout.getReader();
 				await reader.read();
 				const cancel = () => late!.kill();
 				options.signal?.addEventListener("abort", cancel, { once: true });
-				reaped = Promise.all([late.exited, reader.read(), new Response(late.stderr as ReadableStream<Uint8Array>).text()]).then(() => { reader.releaseLock(); options.signal?.removeEventListener("abort", cancel); });
+				reaped = Promise.all([late.exited, reader.read(), new Response(late.stderr).text()]).then(([exitCode, _tail, stderr]) => {
+					reader.releaseLock();
+					options.signal?.removeEventListener("abort", cancel);
+					if (exitCode !== 0 && !options.signal?.aborted) throw new Error(`Late-write fixture failed: ${stderr}`);
+				});
 				options.onReaped?.(reaped);
 				held.started.resolve();
 			}
@@ -130,20 +143,20 @@ describe("managed workspace spare custody", () => {
 		await f.workspaces.warm!("tend");
 		await held.started.promise;
 		const prepared = await f.prepare();
-		const isReadyBeforeReaping = (await readdir(f.root)).some(name => name.startsWith(".spare-") && !name.endsWith(".tmp"));
+		const second = await f.prepare(2);
 		await f.git(prepared.checkout, "checkout", "-q", "-b", "worker");
 		await writeFile(join(prepared.checkout, "draft.md"), "my work\n");
 		const headWhileWarm = await f.git(prepared.checkout, "rev-parse", "HEAD");
-		(late!.stdin as { write(value: string): unknown; end(): unknown }).write("go\n");
-		(late!.stdin as { end(): unknown }).end();
+		late!.stdin.write("go\n");
+		late!.stdin.end();
 		await reaped;
 		await f.owner.settle();
 		expect(headWhileWarm).toBe(f.original);
-		expect(isReadyBeforeReaping).toBe(false);
 		expect(await f.git(prepared.checkout, "branch", "--show-current")).toBe("worker");
 		expect(await f.git(prepared.checkout, "rev-parse", "HEAD")).toBe(f.original);
 		expect(await readFile(join(prepared.checkout, "draft.md"), "utf8")).toBe("my work\n");
 		expect(await readdir(prepared.checkout)).not.toContain("late-mutation.txt");
+		expect(await readdir(second.checkout)).not.toContain("late-mutation.txt");
 	});
 
 	test("background catch-up fetches refs only, even when the Worker is pristine or switches branch while fetch is held", async () => {
@@ -184,8 +197,11 @@ describe("managed workspace spare custody", () => {
 		await f.owner.settle();
 		expect(prepared.head).toBe(f.original);
 		const failure = f.outcomes.find(outcome => outcome.work.kind === "fetch" && outcome.status === "failed");
-		expect(failure?.work.workspace?.slot).toBe(prepared.slot);
-		expect(String(failure?.error)).toContain("origin is offline");
+		expect(failure).toMatchObject({
+			work: { kind: "fetch", workspace: { slot: prepared.slot } },
+			status: "failed",
+			error: expect.objectContaining({ message: expect.stringContaining("origin is offline") }),
+		});
 	});
 
 	test("a private warm fails without moving or changing the last ready spare", async () => {
@@ -213,7 +229,8 @@ describe("managed workspace spare custody", () => {
 		await f.owner.settle();
 		const failure = f.outcomes.find(outcome => outcome.work.kind === "warm" && outcome.status === "failed");
 		const messages = (error: unknown): string[] => error instanceof AggregateError ? error.errors.flatMap(messages) : [String(error)];
-		expect(messages(failure?.error)).toEqual([
+		const error = failure && "error" in failure ? failure.error : undefined;
+		expect(messages(error)).toEqual([
 			expect.stringContaining("origin is offline"),
 			expect.stringContaining("process reaping failed"),
 			expect.stringContaining("temporary cleanup failed"),
@@ -268,6 +285,16 @@ describe("managed workspace spare custody", () => {
 		expect(one.head).toBe(latest);
 		expect(two.head).toBe(latest);
 		await f.owner.settle();
+	});
+
+	test("a different repository/branch does not report the existing spare as its own ready generation", async () => {
+		await using f = await world();
+		await f.workspaces.warm!("other");
+		await f.owner.settle();
+		expect(f.outcomes).toContainEqual({ work: { kind: "warm", repository: "other", branch: "feature" }, status: "skipped" });
+		const prepared = await f.prepare();
+		await f.owner.settle();
+		expect(prepared.head).toBe(f.original);
 	});
 
 	test("a feature checkout seeded from main's spare is prepared privately before transfer", async () => {

@@ -16,7 +16,7 @@ export type WorkspaceBackgroundWork =
 	| { kind: "warm"; repository: ManagedRepository; branch: string }
 	| { kind: "fetch"; workspace: PreparedWorkspace };
 export type WorkspaceBackgroundOutcome = { work: WorkspaceBackgroundWork } & (
-	| { status: "ready" }
+	| { status: "ready" | "skipped" }
 	| { status: "failed" | "cancelled"; error: unknown }
 );
 
@@ -37,7 +37,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 	const checkActive = (signal: AbortSignal): void => {
 		if (signal.aborted) throw new Error("Workspace background work was cancelled.");
 	};
-	const managed = (work: WorkspaceBackgroundWork, perform: (signal: AbortSignal) => Promise<void>): Promise<void> => {
+	const managed = (work: WorkspaceBackgroundWork, perform: (signal: AbortSignal) => Promise<"ready" | "skipped">): Promise<void> => {
 		const controller = new AbortController();
 		let cancelled = false;
 		const operation = host.manage(() => {
@@ -52,7 +52,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 			};
 		});
 		return operation.then(
-			() => report({ work, status: "ready" }),
+			(status) => report({ work, status }),
 			(error) => report({ work, status: cancelled ? "cancelled" : "failed", error }),
 		);
 	};
@@ -83,7 +83,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		if (failures.length > 0) throw new AggregateError(failures, "Spare cleanup failed.");
 	};
 
-	const standGeneration = async (request: WarmRequest, signal: AbortSignal): Promise<void> => {
+	const standGeneration = async (request: WarmRequest, signal: AbortSignal): Promise<"ready" | "skipped"> => {
 		const { repository, origin, branch } = request;
 		checkActive(signal);
 		const owned = await ownedRoot();
@@ -92,7 +92,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		const name = spareStand(repository, branch);
 		const standing = await names(root);
 		checkActive(signal);
-		if (standing.some(other => other !== name)) return;
+		if (standing.some(other => other !== name)) return "skipped";
 		await withTemporary(root, "spare", async generation => {
 			await cloneInto(root, generation, origin, branch);
 			checkActive(signal);
@@ -120,6 +120,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 			});
 			await root.storage.remove(previous);
 		});
+		return "ready";
 	};
 
 	const warm = (repository: ManagedRepository, origin: string, branch: string): void => {
@@ -155,6 +156,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		void managed({ kind: "fetch", workspace }, async signal => {
 			const owned = boundedRoot(root, signal, "workers.clone-fetch");
 			await owned.git(["fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "origin", branchRefspec(workspace.branch)], { cwd: workspace.checkout, timeoutMs: CLONE_TIMEOUT_MS });
+			return "ready";
 		});
 	};
 	return { claim, warm, fetch, trim };

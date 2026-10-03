@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createManagedWorkspaces, type ManagedWorkspaces } from "./managed-workspaces";
-import { stationIoFixture } from "../testing/station-io";
+import { createWorkspaceStorage } from "./workspace-storage";
 
 const shell = async (argv: readonly string[], cwd: string, env: Readonly<Record<string, string>> = {}): Promise<string> => {
 	const child = Bun.spawn([...argv], { cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
@@ -32,13 +32,14 @@ describe("inspectCleanup", () => {
 		await shell(["git", "commit", "-q", "-m", "main"], seed, authored);
 		await shell(["git", "clone", "-q", "--bare", seed, origin], scratch);
 		await mkdir(join(scratch, "root"), { mode: 0o700 });
+		let temporaryId = 0;
 		workspaces = createManagedWorkspaces({
 			namespace: "workers",
 			root: join(scratch, "root"),
 			home: scratch,
-			storage: stationIoFixture().io.workspaceStorage,
+			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`),
 			host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
-			report: outcome => { if (outcome.status !== "ready") throw outcome.error; },
+			report: outcome => { if ("error" in outcome) throw outcome.error; },
 			repositories: { tend: { origin: `file://${origin}`, defaultBranch: "main" } },
 			runner: {
 				run: async (argv, options = {}) => {

@@ -133,9 +133,9 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	const profile: WorkflowProfile = { ...base, repositories: { default: "repo", allowed: ["repo"], catalog } };
 	await mkdir(join(scratch, "workspaces"), { recursive: true, mode: 0o700 });
 	const workspaces = createManagedWorkspaces({ namespace: "prs-workers", root: join(scratch, "workspaces"), home: scratch, runner, repositories: catalog,
-		storage: stationIoFixture().io.workspaceStorage,
+		storage: profile.execution.workspaceStorage,
 		host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
-		report: outcome => { if (outcome.status !== "ready") throw outcome.error; },
+		report: outcome => { if ("error" in outcome) throw outcome.error; },
 	});
 	const slot = crypto.randomUUID();
 	const { checkout } = await workspaces.prepare({ slot, repository: "repo", warmSpare: false });

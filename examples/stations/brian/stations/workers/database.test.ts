@@ -13,7 +13,7 @@ import type { ManagedCommandRunner } from "./lib/managed-command";
 import { leaseRequestId, type DatabaseConnect } from "./lib/pantry-protocol";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 import { writePrivateJson } from "./lib/private-state";
-import { stationIoFixture } from "../../testing/station-io";
+import { createWorkspaceStorage } from "./lib/workspace-storage";
 
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 
@@ -212,13 +212,14 @@ describe("putting the clone back", () => {
 		await shell(["git", "commit", "-q", "-m", "init"], seed);
 		await shell(["git", "clone", "-q", "--bare", seed, join(directory, "origin.git")], directory);
 		await mkdir(join(directory, "root"), { mode: 0o700 });
+		let temporaryId = 0;
 		const workspaces = createManagedWorkspaces({
 			namespace: "workers",
 			root: join(directory, "root"),
 			home: directory,
-			storage: stationIoFixture().io.workspaceStorage,
+			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`),
 			host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
-			report: outcome => { if (outcome.status !== "ready") throw outcome.error; },
+			report: outcome => { if ("error" in outcome) throw outcome.error; },
 			repositories: { monorepo: { origin: `file://${join(directory, "origin.git")}`, defaultBranch: "main" } },
 			runner: {
 				run: async (argv, options = {}) => {
