@@ -42,6 +42,13 @@ also registers skills with `--bare` (verified through initialization on
 
 ## Setup
 
+After a manual Stop, **Continue** appears in the empty composer on desktop
+and phone. Claude Code currently receives an internal "Continue the
+interrupted work." instruction through its existing prompt transport.
+The same child, permissions, draft and composer history are kept; the
+provider may record the instruction in its transcript. Normal turn
+completion never offers this control.
+
 1. **Install Claude Code** — `claude` 2.1.273 or newer on the `PATH` of the
    machine that runs the station's sessions (the desktop for `local(...)`,
    the remote host for `ssh(...)`). Tend speaks the flags that version

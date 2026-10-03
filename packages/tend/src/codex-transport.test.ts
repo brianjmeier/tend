@@ -61,6 +61,57 @@ const method = (name: string) => (frame: Record<string, unknown>) => frame.metho
 
 const described = (): CodexMemo => fold(slice(answers("tend-cmd-1#initialize"), answers("tend-cmd-2#prompt"))).memo
 
+describe("continuing a manually interrupted Codex turn", () => {
+  const started = { method: "turn/started", params: { threadId: CODEX_THREAD_ID, turn: { id: "turn_continue", status: "inProgress" } } }
+  const stopped = { method: "turn/completed", params: { threadId: CODEX_THREAD_ID, turn: { id: "turn_continue", status: "interrupted" } } }
+  const acknowledged = { id: "stop#abort#turn=turn_continue", result: {} }
+  const offersContinue = (memo: unknown): boolean => {
+    const result = transport.decode({ id: "read#describe", result: { data: [] } }, memo)
+    return of(result.events, "described").some(event => event.program.settings?.some(setting => setting.id === "continue" && setting.kind === "action"))
+  }
+
+  for (const reversed of [false, true]) {
+    test(`the manual stop is resumable when its acknowledgement arrives ${reversed ? "after" : "before"} settlement`, () => {
+      const running = fold([started], described()).memo
+      const frames = transport.encode({ kind: "abort" }, { commandId: "stop", memo: running })
+      expect(frames).toEqual([{ id: acknowledged.id, method: "turn/interrupt", params: { threadId: CODEX_THREAD_ID, turnId: "turn_continue" } }])
+      const settled = fold(reversed ? [stopped, acknowledged] : [acknowledged, stopped], running)
+      expect(offersContinue(settled.memo)).toBe(true)
+      expect(transport.encode({ kind: "configure", setting: "continue", value: null }, { commandId: "go", memo: settled.memo })).toEqual([
+        { id: "go#continue#turn=turn_continue", method: "turn/start", params: { threadId: CODEX_THREAD_ID, input: [], model: "gpt-5.3-codex" } },
+      ])
+      const accepted = fold([{ id: "go#continue#turn=turn_continue", result: { turn: { id: "next", status: "inProgress" } } }], settled.memo)
+      expect(offersContinue(accepted.memo)).toBe(false)
+      expect(of(accepted.events, "accepted")).toEqual([{ kind: "accepted", commandId: "go" }])
+      expect(of(accepted.events, "item")).toEqual([])
+      expect(() => transport.encode({ kind: "configure", setting: "continue", value: null }, { commandId: "again", memo: accepted.memo })).toThrow(/manually interrupted/)
+    })
+  }
+
+  test("completion, failure, and an interruption without a manual stop never offer Continue", () => {
+    for (const status of ["completed", "failed", "interrupted"]) {
+      const settled = fold([started, { ...stopped, params: { ...stopped.params, turn: { ...stopped.params.turn, status } } }], described())
+      expect(offersContinue(settled.memo)).toBe(false)
+      expect(() => transport.encode({ kind: "configure", setting: "continue", value: null }, { commandId: "go", memo: settled.memo })).toThrow(/manually interrupted/)
+    }
+  })
+
+  test("a later turn consumes the continuation and a late stop acknowledgement cannot re-enable it", () => {
+    const interrupted = fold([started, acknowledged, stopped], described())
+    const next = { method: "turn/started", params: { threadId: CODEX_THREAD_ID, turn: { id: "later", status: "inProgress" } } }
+    const later = fold([next, acknowledged], interrupted.memo)
+    expect(offersContinue(later.memo)).toBe(false)
+    expect(() => transport.encode({ kind: "configure", setting: "continue", value: null }, { commandId: "go", memo: later.memo })).toThrow(/manually interrupted/)
+  })
+
+  test("a refused continuation keeps the action available for retry", () => {
+    const interrupted = fold([started, acknowledged, stopped], described())
+    const refused = fold([{ id: "go#continue#turn=turn_continue", error: { code: -32600, message: "Try again." } }], interrupted.memo)
+    expect(of(refused.events, "refused")).toEqual([{ kind: "refused", commandId: "go", message: "Try again." }])
+    expect(offersContinue(refused.memo)).toBe(true)
+  })
+})
+
 const threadRequestOf = (
   of: ChildTransport,
   options: { readonly configured?: string; readonly resume?: unknown; readonly commandId?: string } = {},
@@ -762,7 +813,7 @@ describe("encode turns every verb into the app server's requests", () => {
 
   test("abort interrupts the running turn and is nothing to do when none runs; history is the thread read, with turns once one started; compact starts one", () => {
     expect(transport.encode({ kind: "abort" }, context)).toEqual([])
-    expect(transport.encode({ kind: "abort" }, { commandId: "tend-cmd-2", memo: { ...memo, turnId: "turn_9" } })).toEqual([{ id: "tend-cmd-2#abort", method: "turn/interrupt", params: { threadId: CODEX_THREAD_ID, turnId: "turn_9" } }])
+    expect(transport.encode({ kind: "abort" }, { commandId: "tend-cmd-2", memo: { ...memo, turnId: "turn_9" } })).toEqual([{ id: "tend-cmd-2#abort#turn=turn_9", method: "turn/interrupt", params: { threadId: CODEX_THREAD_ID, turnId: "turn_9" } }])
     expect(transport.encode({ kind: "history" }, context)).toEqual([{ id: "tend-cmd-2#history", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: false } }])
     const prompted = fold(slice(answers("tend-cmd-2#prompt"), method("item/started")), memo).memo
     expect(transport.encode({ kind: "history" }, { commandId: "tend-cmd-3", memo: prompted })).toEqual([{ id: "tend-cmd-3#history", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: true } }])

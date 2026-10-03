@@ -53,6 +53,24 @@ Tend presence is appended there. Extra-root discovery was verified with
 
 ## Setup
 
+Stopping a running turn with Stop or Escape offers **Continue** in the
+composer while it has no draft or attachments. It starts a native
+`turn/start` with `input: []`: no user message is added or replayed, and the
+same thread continues with its current model, effort and permissions.
+Normal completion never offers Continue. The action becomes available only
+after the stop acknowledgement and that exact turn's interrupted completion
+have both arrived, in either order; starting another turn consumes it.
+The shared UI reaches it through `sessions.configure`, so the desktop and
+phone use the same operation. Every program gets this shared control;
+programs without native continuation receive an internal continuation
+instruction through their ordinary prompt transport, preserving the draft
+and composer history.
+Verified on 2026-10-02 with installed `codex-cli 0.157.1`, an isolated
+temporary home, and a local mock Responses server: interrupting a live turn
+then starting `input: []` made a second model request and completed, with
+the original task still in context and no new transcript user item. This
+verifies the native continuation protocol; it is not a real-model smoke.
+
 1. **Install Codex** — `codex` on the `PATH` of the machine that runs the
    station's sessions, recent enough to ship `codex app-server` with the v2
    thread/turn/item API (`thread/start`, `turn/start`,

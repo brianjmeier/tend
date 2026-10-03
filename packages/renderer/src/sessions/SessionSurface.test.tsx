@@ -193,6 +193,53 @@ const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { n
 const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: /Provider and model: pi, Kimi K3/i })).toBeDefined())
 const turn = () => act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)) })
 
+describe("Continue after a manual interruption", () => {
+  const interruptedProgram: ProgramDescription = { ...KIMI, settings: [...KIMI.settings, { id: "continue", kind: "action", label: "Continue" }] }
+
+  for (const phone of [false, true]) {
+    test(`the ${phone ? "phone" : "desktop"} play button continues without a prompt and prevents duplicate presses`, async () => {
+      setScreenWidth(phone ? 390 : 1200)
+      const changes: unknown[] = []
+      const waiting = Promise.withResolvers<void>()
+      const { view, spoken } = mount({ status: "idle", items: [user("Do the work")], program: interruptedProgram }, { chat: { configure: async (_id, change) => { changes.push(change); await waiting.promise } } })
+      await waitFor(() => expect(view.getByRole("button", { name: "Continue" })).toBeDefined())
+      const play = view.getByRole("button", { name: "Continue" }) as HTMLButtonElement
+      fireEvent.click(play)
+      fireEvent.click(play)
+      await waitFor(() => expect(changes).toEqual([{ setting: "continue", value: null }]))
+      expect(play.disabled).toBe(true)
+      expect(spoken.prompts).toEqual([])
+      act(() => pushSnapshot("s1", { revision: 2, status: "running", items: [user("Do the work")], program: KIMI }))
+      waiting.resolve()
+      await waitFor(() => expect(view.queryByRole("button", { name: "Continue" })).toBeNull())
+      expect(view.getByRole("button", { name: "Stop" })).toBeDefined()
+      setScreenWidth(1200)
+    })
+  }
+
+  test("ordinary completion and an interrupted transcript alone do not show play", async () => {
+    const { view } = mount({ status: "idle", items: [user("Do the work"), say("Done.")] })
+    await ready(view)
+    expect(view.queryByRole("button", { name: "Continue" })).toBeNull()
+    act(() => pushSnapshot("s1", { revision: 2, status: "idle", items: [{ role: "note", parts: [{ kind: "note", text: "Turn interrupted.", note: "aborted" }] }] }))
+    expect(view.queryByRole("button", { name: "Continue" })).toBeNull()
+  })
+
+  test("new words keep Send, and a failed continuation remains retryable without changing the draft", async () => {
+    const { view, spoken } = mount({ status: "idle", draft: "Keep these words", items: [], program: interruptedProgram }, { chat: { configure: async () => { throw new Error("Resume refused") } } })
+    await ready(view)
+    expect(view.queryByRole("button", { name: "Continue" })).toBeNull()
+    expect(view.getByRole("button", { name: "Send" })).toBeDefined()
+    fireEvent.change(field(view), { target: { value: "  " } })
+    await waitFor(() => expect(view.getByRole("button", { name: "Continue" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Continue" }))
+    await waitFor(() => expect(view.getByText("Resume refused")).toBeDefined())
+    expect((view.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(field(view).value).toBe("  ")
+    expect(spoken.prompts).toEqual([])
+  })
+})
+
 const largeBoard = (id: string): Readonly<Record<string, BoardRecord>> => ({
   [id]: { name: "Current plan", revision: 9, shapes: Array.from({ length: 220 }, (_, index) => ({
     id: `shape-${index}`, kind: "rect" as const, x: index, y: 0, w: 120, h: 40, text: `step ${index}`,

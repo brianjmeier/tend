@@ -86,6 +86,7 @@ import {
   summarizeConversation,
   withExit,
   withItems,
+  withContinueAction,
   withRequestAnswered,
   withStop,
   type ConversationKeptFacts,
@@ -941,6 +942,17 @@ type Running = {
   state: ConversationState
   reconcileGeneration: number
   stop: ConversationStop
+  /** The turn this child is running, advanced only when new work starts. */
+  turnSequence: number
+  /** A stop explicitly requested through the SDK, confirmed independently
+   *  by its acknowledgement and the settlement of that same turn. */
+  continuationStop?: { readonly turn: number; accepted: boolean; settled: boolean }
+  /** The program's own advertised action, before the shared affordance is
+   *  projected onto its description. No program identity is inspected. */
+  nativeContinue: boolean
+  /** A switched conversation's durable display prefix, ahead of the
+   *  standing provider's own rows. Empty for a conversation that never
+   *  switched. */
   prefix: readonly ConversationPrefixRow[]
   handoff: ConversationHandoffRecord | undefined
   readonly stateDir: string | undefined
@@ -955,6 +967,7 @@ type Running = {
 }
 
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
+const CONTINUE_INSTRUCTION = "Continue the interrupted work."
 
 export const reportConversationDiagnostic = (
   entry: { diagnosticReportedAt?: number },
@@ -1603,6 +1616,34 @@ export const createConversationHost = (options: {
     return true
   }
 
+  const continuationReady = (entry: Running): boolean =>
+    entry.continuationStop?.turn === entry.turnSequence && entry.continuationStop.accepted && entry.continuationStop.settled &&
+    entry.state.status === "idle" && entry.state.busy === null && entry.state.pendingRequests.length === 0
+
+  const hearContinuation = (entry: Running, event: ConversationEvent): void => {
+    if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") {
+      entry.turnSequence += 1
+      entry.continuationStop = undefined
+    }
+    if (event.kind === "settled" && entry.continuationStop?.turn === entry.turnSequence) entry.continuationStop.settled = true
+    if (event.kind === "described" && event.program.settings !== undefined) {
+      entry.nativeContinue = event.program.settings.some(setting => setting.id === RESERVED_SETTINGS.continue && setting.kind === "action")
+    }
+  }
+
+  const projectContinuation = (entry: Running): boolean => {
+    const next = withContinueAction(entry.state, continuationReady(entry))
+    if (next === entry.state) return false
+    entry.state = next
+    return true
+  }
+
+  const publishContinuation = (entry: Running): void => {
+    if (running.get(entry.sessionId) !== entry || !projectContinuation(entry)) return
+    broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
+    writeSummaryReported(entry)
+  }
+
   const handleDecoded = (entry: Running, decoded: DecodedFrame): void => {
     if (running.get(entry.sessionId) !== entry) return
     let coarse = false
@@ -1613,6 +1654,9 @@ export const createConversationHost = (options: {
       if (deliveredPage(entry, event)) continue
       if (event.kind === "resume") { persistResume(entry, event.resume); continue }
       if (event.kind === "exited") { exited = { code: event.code, ...(event.reason === undefined ? {} : { reason: event.reason }) }; continue }
+      hearContinuation(entry, event)
+      /* A reconcile read still in flight when the next turn starts or
+         speaks must not replace what the turn delivered. */
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) entry.reconcileGeneration += 1
       if (event.kind === "status" && event.status !== "running") entry.stop = "none"
       if (event.kind === "settled") settled = true
@@ -1627,6 +1671,7 @@ export const createConversationHost = (options: {
       const progress = progressOf(event)
       if (progress !== undefined) broadcast(entry.sessionId, { type: "progress", revision: entry.state.revision, event: progress })
     }
+    coarse = projectContinuation(entry) || coarse
     if (exited !== undefined) {
       const finalExit = exited
       const progress = progressOf({ kind: "exited", ...finalExit })
@@ -1711,6 +1756,8 @@ export const createConversationHost = (options: {
       },
       reconcileGeneration: 0,
       stop: "none",
+      turnSequence: 0,
+      nativeContinue: false,
       resume: input.resume,
       kept: input.kept ?? {},
       pages: new Map(),
@@ -1745,9 +1792,11 @@ export const createConversationHost = (options: {
       if (deliveredPage(entry, event)) continue
       if (event.kind === "resume") { entry.resume = event.resume; continue }
       if (event.kind === "exited") { provisional.failure = new Error(`The agent program exited (${String(event.code)}) during the switch.`); continue }
+      hearContinuation(entry, event)
       const reduction = reduceConversationEvent(entry.state, event)
       entry.state = reduction.state
     }
+    projectContinuation(entry)
   }
 
   const watchProvisional = (entry: Running, provisional: Provisional): void => {
@@ -2566,6 +2615,7 @@ export const createConversationHost = (options: {
 
   const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>): Promise<CommandOutcome> => {
     const echoes = entry.transport.liveHistory === "events"
+    const stopped = entry.continuationStop
     const sent = entry.client.request(request)
     if (echoes && running.get(entry.sessionId) === entry) {
       const attachments = request.attachments ?? []
@@ -2584,6 +2634,13 @@ export const createConversationHost = (options: {
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     }
     if (outcome.kind === "accepted") {
+      /* Acceptance may precede the start event. The old stopped turn is
+         already superseded by admitted new work, but a newer stop that
+         raced this acknowledgement belongs to that newer turn. */
+      if ((hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) && entry.continuationStop === stopped) {
+        entry.continuationStop = undefined
+        publishContinuation(entry)
+      }
       const hasOldInterruption = writer.current().stations.some(station =>
         station.sessions.some(session =>
           session.id === entry.sessionId &&
@@ -3504,12 +3561,20 @@ export const createConversationHost = (options: {
 
   const abort = async (id: string): Promise<void> => {
     const entry = requireRunning(id)
+    const stopped = entry.state.status === "running"
+      ? entry.continuationStop?.turn === entry.turnSequence ? entry.continuationStop : { turn: entry.turnSequence, accepted: false, settled: false }
+      : undefined
+    if (stopped !== undefined) entry.continuationStop = stopped
     entry.stop = "turn"
     await writeSummary(entry)
     try {
       await request(entry, { kind: "abort" })
+      if (entry.continuationStop === stopped && stopped !== undefined && stopped.turn === entry.turnSequence) stopped.accepted = true
+      publishContinuation(entry)
     } catch (error) {
       entry.stop = "none"
+      if (entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
+      publishContinuation(entry)
       await writeSummary(entry)
       throw error
     }
@@ -3567,6 +3632,31 @@ export const createConversationHost = (options: {
       return
     }
     const live = requireRunning(id)
+    if (change.setting === RESERVED_SETTINGS.continue) {
+      if (change.value !== null || !continuationReady(live) ||
+          settingOf(live.state.program, RESERVED_SETTINGS.continue)?.kind !== "action") {
+        speakably("There is no manually interrupted turn to continue.")
+      }
+      guardCurrent()
+      const stopped = live.continuationStop!
+      const native = live.nativeContinue
+      live.continuationStop = undefined
+      publishContinuation(live)
+      const outcome = native
+        ? await live.client.send({ kind: "configure", setting: RESERVED_SETTINGS.continue, value: null })
+        : await sendPrompt(live, { kind: "prompt", message: CONTINUE_INSTRUCTION })
+      if (outcome.kind === "refused") {
+        /* Only a proven refusal is retryable. A lost acknowledgement must
+           not offer a second start while the first may still be running. */
+        if (outcome.untaken === true && running.get(id) === live && live.turnSequence === stopped.turn && live.continuationStop === undefined) {
+          live.continuationStop = stopped
+          publishContinuation(live)
+        }
+        speakably(outcome.message)
+      }
+      if (hasStartedTurn(outcome)) live.lastPrompt = { message: CONTINUE_INSTRUCTION }
+      return
+    }
     if (change.setting !== RESERVED_SETTINGS.compact) {
       await request(live, { kind: "configure", ...change })
       if (worn !== undefined) await recordConfigured(id, worn)

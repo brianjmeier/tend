@@ -208,7 +208,7 @@ const settle = (text: string): void => {
   complete("completed")
 }
 
-const startTurn = (text: string, facts: Json): void => {
+const startTurn = (text: string | undefined, facts: Json): void => {
   const turn: Turn = { id: next("turn"), items: [], status: "inProgress" }
   thread!.turns.push(turn)
   running = { turn, pending: null, streaming: null }
@@ -217,7 +217,7 @@ const startTurn = (text: string, facts: Json): void => {
   if (typeof facts.approvalPolicy === "string") thread!.approvalPolicy = facts.approvalPolicy
   record("turn_context", { turn_id: turn.id, cwd, approval_policy: thread!.approvalPolicy, model: thread!.model })
   notify("turn/started", { threadId: thread!.id, turn: { id: turn.id, items: [], itemsView: "complete", status: "inProgress", error: null, startedAt: null, completedAt: null, durationMs: null } })
-  userItem(text)
+  if (text !== undefined) userItem(text)
 }
 
 const askCommand = (command: string): void => {
@@ -287,10 +287,18 @@ const compact = (): void => {
   complete("completed")
 }
 
-const playTurn = (text: string, facts: Json, acknowledge?: (turn: Turn) => void): void => {
-  const cue = text.split("\n").at(-1) ?? ""
+/** One turn: started, then acknowledged to whoever asked for it (the
+ *  `turn/start` answer names the turn), then played out. */
+const playTurn = (text: string | undefined, facts: Json, acknowledge?: (turn: Turn) => void): void => {
+  /* Cues are read from the message's last line: history a message carries
+     ahead of the person's words scripts nothing. The echo is the whole message. */
+  const cue = text?.split("\n").at(-1) ?? ""
   startTurn(text, facts)
   acknowledge?.(running!.turn)
+  if (text === undefined) {
+    think()
+    return settle("Continued.")
+  }
   if (cue.includes("quit")) {
     process.stderr.write("fake codex quit\n")
     process.exit(3)
@@ -430,7 +438,8 @@ const handle = (frame: Json): void => {
     case "turn/start": {
       if (thread === null || input.threadId !== thread.id) return refuse(id, "Thread not found.")
       if (running !== null) return refuse(id, "A turn is already running; steer it or wait for it to complete.")
-      const text = (Array.isArray(input.input) ? input.input : []).map((part: Json) => (part.type === "text" ? String(part.text) : part.type === "localImage" ? "[image]" : "")).join("")
+      const parts = Array.isArray(input.input) ? input.input : []
+      const text = parts.length === 0 ? undefined : parts.map((part: Json) => (part.type === "text" ? String(part.text) : part.type === "localImage" ? "[image]" : "")).join("")
       return playTurn(text, input, turn => answer(id, { turn: { id: turn.id, items: [], itemsView: "complete", status: "inProgress", error: null, startedAt: null, completedAt: null, durationMs: null } }))
     }
     case "turn/steer": {

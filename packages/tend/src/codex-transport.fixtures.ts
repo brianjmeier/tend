@@ -76,7 +76,7 @@ export const CODEX_TAPE: readonly Record<string, unknown>[] = [
   { method: "item/completed", params: { item: { type: "userMessage", id: "item_7", clientId: null, content: [{ type: "text", text: "count forever", textElements: [] }] }, threadId: THREAD, turnId: "turn_3", completedAtMs: 1789570960000 } },
   { method: "item/started", params: { item: { type: "agentMessage", id: "item_8", text: "", phase: null, memoryCitation: null, delivery: null, questions: null }, threadId: THREAD, turnId: "turn_3", startedAtMs: 1789570961000 } },
   { method: "item/agentMessage/delta", params: { threadId: THREAD, turnId: "turn_3", itemId: "item_8", delta: "one, " } },
-  { id: "tend-cmd-9#abort", result: {} },
+  { id: "tend-cmd-9#abort#turn=turn_3", result: {} },
   { method: "turn/completed", params: { threadId: THREAD, turn: turn("turn_3", "interrupted") } },
   { id: "tend-cmd-10#compact", result: {} },
   { method: "turn/started", params: { threadId: THREAD, turn: turn("turn_4", "inProgress") } },

@@ -1302,6 +1302,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       })
       return
     }
+    if (input.setting === "continue") {
+      await advanceInputRevision(input.id, withinStationId, "a station configures only its own sessions")
+    }
     await conversationsOr().configure(
       input.id,
       { setting: input.setting, value: input.value ?? null },

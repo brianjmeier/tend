@@ -94,10 +94,12 @@ export const APPROVAL_POLICIES: readonly { readonly value: string; readonly labe
 /** The reasoning efforts the program takes, its own spelling. */
 export const REASONING_EFFORTS: readonly string[] = Object.freeze(["minimal", "low", "medium", "high", "xhigh"])
 
-const RESERVED = Object.freeze({ model: "model", effort: "effort", serviceTier: "serviceTier", permissionMode: "permissionMode", compact: "compact", fork: "fork" })
+const RESERVED = Object.freeze({ model: "model", effort: "effort", serviceTier: "serviceTier", permissionMode: "permissionMode", compact: "compact", fork: "fork", continue: "continue" })
 
-type Step = "initialize" | "skills" | "config" | "thread" | "describe" | "history" | "prompt" | "steer" | "abort" | "compact" | "respond" | "configure"
-const STEPS: readonly Step[] = ["initialize", "skills", "config", "thread", "describe", "history", "prompt", "steer", "abort", "compact", "respond", "configure"]
+/** The step a request serves, carried in its id: `<commandId>#<step>`. A
+ *  configure's id also carries what it set: `<commandId>#configure#<setting>=<value>`. */
+type Step = "initialize" | "skills" | "config" | "thread" | "describe" | "history" | "prompt" | "steer" | "abort" | "continue" | "compact" | "respond" | "configure"
+const STEPS: readonly Step[] = ["initialize", "skills", "config", "thread", "describe", "history", "prompt", "steer", "abort", "continue", "compact", "respond", "configure"]
 
 const idOf = (commandId: string, step: Step, setting?: { readonly id: string; readonly value: string }): string =>
   setting === undefined ? `${commandId}#${step}` : `${commandId}#${step}#${setting.id}=${encodeURIComponent(setting.value)}`
@@ -409,11 +411,20 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
         return [call(idOf(commandId, "prompt"), "turn/start", { threadId, input: inputOf(request), ...turnFactsOf(memo, options) })]
       }
       case "abort":
-        return memo.turnId === undefined ? [] : [call(idOf(commandId, "abort"), "turn/interrupt", { threadId: needThread(memo), turnId: memo.turnId })]
+        /* Nothing running is nothing to interrupt: accepted as done. */
+        return memo.turnId === undefined ? [] : [call(idOf(commandId, "abort", { id: "turn", value: memo.turnId }), "turn/interrupt", { threadId: needThread(memo), turnId: memo.turnId })]
       case "respond":
         return [encodeAnswer(request), proof(memo, commandId, "respond")]
       case "configure":
         switch (request.setting) {
+          case RESERVED.continue:
+            if (memo.canContinue !== true || memo.status !== "idle" || memo.busy !== undefined || memo.interruptedTurnId === undefined) {
+              speakably("Codex has no manually interrupted turn to continue.")
+            }
+            if (request.value !== null) speakably("Continue takes no value.")
+            /* An empty turn starts the agent again from its existing history;
+               no user message is invented or replayed. */
+            return [call(idOf(commandId, "continue", { id: "turn", value: memo.interruptedTurnId! }), "turn/start", { threadId: needThread(memo), input: [], ...turnFactsOf(memo, options) })]
           case RESERVED.model:
             return [proof(memo, commandId, "configure", { id: RESERVED.model, value: modelOf(memo, request.value) })]
           case RESERVED.effort: {
@@ -472,6 +483,11 @@ export type CodexMemo = {
    *  A build that writes its rollout lazily (0.157) refuses to list the
    *  turns of a thread that holds none, so its history is read without. */
   readonly hasTurns: boolean
+  /** Correlate the person's stop with the exact turn that interrupted,
+   *  regardless of which arrives first: the ack or the completion. */
+  readonly abortTurnId?: string
+  readonly interruptedTurnId?: string
+  readonly canContinue?: true
   readonly status: "idle" | "running"
   readonly busy?: string
   readonly compacting: boolean
@@ -556,6 +572,7 @@ const descriptionOf = (memo: CodexMemo): Partial<ProgramDescription> => {
   const leading = policy !== undefined && !policies.some(option => option.value === policy) ? [{ value: policy, label: policy }] : []
   settings.push({ id: RESERVED.permissionMode, label: "Approvals (next turn)", kind: "choice", ...(policy === undefined ? {} : { value: policy }), worn: true, options: [...leading, ...policies] })
   settings.push({ id: RESERVED.compact, label: "Compact the context", kind: "action" })
+  if (memo.canContinue === true) settings.push({ id: RESERVED.continue, label: "Continue", kind: "action" })
   return {
     label: "Codex",
     settings,
@@ -987,9 +1004,29 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
     }
     case "compact":
       return { events: [{ kind: "accepted", commandId }], memo: { ...memo, compacting: true } }
+    case "abort": {
+      const turnId = parsed.setting?.id === "turn" ? parsed.setting.value : undefined
+      const matches = turnId !== undefined && (turnId === memo.turnId || turnId === memo.interruptedTurnId)
+      const next: CodexMemo = matches ? {
+        ...memo,
+        abortTurnId: turnId,
+        ...(memo.status === "idle" && turnId === memo.interruptedTurnId ? { canContinue: true } : {}),
+      } : memo
+      return { events: [
+        ...(next.canContinue === true && memo.canContinue !== true ? [{ kind: "described" as const, program: descriptionOf(next) }] : []),
+        { kind: "accepted", commandId },
+      ], memo: next }
+    }
+    case "continue": {
+      const consumed = parsed.setting?.id === "turn" && parsed.setting.value === memo.interruptedTurnId
+      const next: CodexMemo = consumed ? { ...memo, canContinue: undefined, abortTurnId: undefined, interruptedTurnId: undefined } : memo
+      return { events: [
+        ...(consumed ? [{ kind: "described" as const, program: descriptionOf(next) }] : []),
+        { kind: "accepted", commandId },
+      ], memo: next }
+    }
     case "prompt":
     case "steer":
-    case "abort":
     case "respond":
       return { events: [{ kind: "accepted", commandId }], memo }
   }
@@ -1059,22 +1096,28 @@ const decodeNotification = (memo: CodexMemo, method: string, params: Record<stri
         hasTurns: true,
         ...(memo.compacting ? { busy: "compacting" } : {}),
         turnId: stringOf(turn.id),
+        canContinue: undefined,
+        abortTurnId: undefined,
+        interruptedTurnId: undefined,
         parts: {},
         nextPart: 0,
         changes: {},
       }
-      return { events: [statusEvent(next)], memo: next }
+      return { events: [...(memo.canContinue === true ? [{ kind: "described" as const, program: descriptionOf(next) }] : []), statusEvent(next)], memo: next }
     }
     case "turn/completed": {
       const turn = turnOf(params)
       const ending = turnEndingOf(turn)
       const exhausted = exhaustionOf(memo, turn)
-      const next: CodexMemo = { ...memo, status: "idle", busy: undefined, compacting: false, turnId: undefined, parts: {}, nextPart: 0, changes: {} }
+      const interruptedTurnId = turn.status === "interrupted" ? stringOf(turn.id) : undefined
+      const canContinue = interruptedTurnId !== undefined && memo.abortTurnId === interruptedTurnId
+      const next: CodexMemo = { ...memo, status: "idle", busy: undefined, compacting: false, turnId: undefined, interruptedTurnId, canContinue: canContinue ? true : undefined, parts: {}, nextPart: 0, changes: {} }
       return {
         events: [
           ...(ending === undefined ? [] : [{ kind: "item" as const, item: ending }]),
           ...(exhausted === undefined ? [] : [{ kind: "limit" as const, limit: exhausted, isTurnRefused: true }]),
           statusEvent(next),
+          ...(canContinue ? [{ kind: "described" as const, program: descriptionOf(next) }] : []),
           { kind: "settled", ...(typeof turn.id === "string" ? { cursor: turn.id } : {}) },
           chipsOf(next),
         ],

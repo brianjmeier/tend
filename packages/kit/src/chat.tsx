@@ -322,6 +322,8 @@ export function Composer({
   onSend,
   onFollowUp,
   onStop,
+  onContinue,
+  continuing,
   onAttach,
 	attachable = true,
   onModel,
@@ -357,6 +359,9 @@ export function Composer({
   readonly onSend?: () => void
   readonly onFollowUp?: () => void
   readonly onStop?: () => void
+  /** Continue an interrupted turn when the draft is empty. */
+  readonly onContinue?: () => void
+  readonly continuing?: boolean
   readonly onAttach?: () => void
 	readonly attachable?: boolean
   readonly onModel?: () => void
@@ -370,6 +375,11 @@ export function Composer({
 }) {
   const [draft, setDraft] = useState("")
   const text = value ?? draft
+  const canContinue = !running && text.trim() === "" && onContinue !== undefined
+  const sendLabel = running ? "Stop" : canContinue ? "Continue" : "Send"
+  const sendIcon = running ? "square" : canContinue ? "play" : "send"
+  const sendAction = running ? onStop : canContinue ? onContinue : onSend
+  const sendDisabled = disabled || (canContinue && continuing)
   const defaultKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!sendsOnEnter(event)) return
     event.preventDefault()
@@ -403,12 +413,13 @@ export function Composer({
           {primary === undefined ? (
             <button
               type="button"
-              aria-label={running ? "Stop" : "Send"}
-              disabled={disabled}
+              aria-label={sendLabel}
+              title={canContinue ? "Continue interrupted turn" : undefined}
+              disabled={sendDisabled}
               className={cx("inline-flex size-10 flex-none cursor-pointer items-center justify-center rounded-full border-0 text-paper", running ? "bg-red" : "bg-ink", FOCUS_RING)}
-              onClick={running ? onStop : onSend}
+              onClick={sendAction}
             >
-              <Icon name={running ? "square" : "send"} size={16} />
+              <Icon name={sendIcon} size={16} />
             </button>
           ) : (
             <Press kind="primary" size="touch" icon="bolt" className="rounded-[18px]" onClick={onSend}>
@@ -463,16 +474,17 @@ export function Composer({
           {primary === undefined ? (
             <button
               type="button"
-              aria-label={running ? "Stop" : "Send"}
-              disabled={disabled}
+              aria-label={sendLabel}
+              title={canContinue ? "Continue interrupted turn" : undefined}
+              disabled={sendDisabled}
               className={cx(
                 "inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper",
                 running ? "bg-red" : "bg-ink",
                 FOCUS_RING,
               )}
-              onClick={running ? onStop : onSend}
+              onClick={sendAction}
             >
-              <Icon name={running ? "square" : "send"} size={13} />
+              <Icon name={sendIcon} size={13} />
             </button>
           ) : (
             <Press kind="primary" size="sm" icon="bolt" onClick={onSend}>

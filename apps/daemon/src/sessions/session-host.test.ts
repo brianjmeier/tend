@@ -5529,6 +5529,21 @@ describe("a program switch through sessions.configure", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a continuation admits new work through the input revision without creating a prompt", async () => {
+    const { writer, host } = await switchWorld()
+    const changes: unknown[] = []
+    host.wireConversations({ configure: async (id: string, change: unknown) => { changes.push({ id, change }) } } as never)
+    const record = () => writer.current().stations.find(station => station.id === "planner")!.sessions[0]!
+    await expect(host.verbsFor("another").configure({ id: "sess-switch", setting: "continue", value: null })).rejects.toThrow(/own sessions/)
+    expect(record().inputRevision ?? 0).toBe(0)
+    await host.userVerbs().configure({ id: "sess-switch", setting: "continue", value: null })
+    expect(record().inputRevision).toBe(1)
+    expect(changes).toEqual([{ id: "sess-switch", change: { setting: "continue", value: null } }])
+    const run = record().run
+    expect(run?.kind === "conversation" ? run.draft : undefined).toBeUndefined()
+    await runtime.dispose(); await writer.close()
+  })
+
   test("one authorized configure invocation carries the target model with the program; malformed pairs refuse before delegation", async () => {
     const { writer, host, switched } = await switchWorld()
     await expect(host.verbsFor("another").configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })).rejects.toThrow(/own sessions/)
@@ -5590,4 +5605,3 @@ describe("a program switch through sessions.configure", () => {
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })
-

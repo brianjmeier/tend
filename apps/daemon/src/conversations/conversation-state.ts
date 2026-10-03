@@ -35,6 +35,7 @@ export const RESERVED_SETTINGS = Object.freeze({
   permissionMode: "permissionMode",
   compact: "compact",
   fork: "fork",
+  continue: "continue",
 } as const)
 
 export type ConversationMode = { readonly id: string; readonly label: string; readonly queued?: true }
@@ -93,6 +94,16 @@ export const withConversationDraft = (
   state.draft === draft
     ? state
     : { ...state, revision: state.revision + 1, draft }
+
+/** Continue is the shared manual-stop affordance. A program's own action
+ *  supplies native continuation; its absence uses the shared prompt fallback. */
+export const withContinueAction = (state: ConversationState, available: boolean): ConversationState => {
+  const current = settingOf(state.program, RESERVED_SETTINGS.continue)
+  if (available ? current?.kind === "action" : current === undefined) return state
+  const settings = state.program.settings.filter(setting => setting.id !== RESERVED_SETTINGS.continue)
+  if (available) settings.push({ id: RESERVED_SETTINGS.continue, label: "Continue", kind: "action" })
+  return { ...state, revision: state.revision + 1, program: { ...state.program, settings } }
+}
 
 export const sentAfter = (sent: readonly string[], words: string): readonly string[] => {
   const kept = words.trim()

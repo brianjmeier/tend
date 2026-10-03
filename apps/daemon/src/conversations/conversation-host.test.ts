@@ -112,7 +112,10 @@ const handDrivenPiChild = () => {
   }
 }
 
-const controlledPiChild = () => {
+/** A pi child a test drives frame by frame. It answers every command at once
+ *  except the `get_state` proof read behind a `respond`, which it holds until
+ *  `release`/`refuse` — so the acknowledgement seam can be observed. */
+const controlledPiChild = (heldVerb: "respond" | "abort" = "respond") => {
   const encoder = new TextEncoder()
   let emit = (_bytes: Uint8Array): void => {}
   const stdout = new ReadableStream<Uint8Array>({ start(controller) { emit = (bytes) => { controller.enqueue(bytes) } } })
@@ -124,8 +127,9 @@ const controlledPiChild = () => {
   let isHolding = true
   let isRefusing = false
   const answer = (id: string, command: string): void => {
-    if (id.includes("#respond") && isHolding) { held.push({ id, command }); return }
-    if (id.includes("#respond") && isRefusing) { speak({ type: "response", id, command, success: false, error: "the proof read refused" }); return }
+    const holds = heldVerb === "abort" ? command === "abort" : id.includes("#respond")
+    if (holds && isHolding) { held.push({ id, command }); return }
+    if (holds && isRefusing) { speak({ type: "response", id, command, success: false, error: "the proof read refused" }); return }
     speak({ type: "response", id, command, success: true, data: {} })
   }
   const write = (chunk: unknown): number => {
@@ -464,6 +468,95 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
 }
 
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
+
+/** The same Continue contract for every transport, including authored ones. */
+const assertFallbackContinuation = async (host: ConversationHost, writer: StateWriter, program: AgentProgramSpawn): Promise<void> => {
+  const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: "hello continuation" })
+  const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
+  await until(() => said(host, id).includes("You said: hello continuation") && host.transcript(id)?.status === "idle" ? true : undefined, "normal completion")
+  expect(offered()).toBe(false)
+  await host.abort(id)
+  expect(offered()).toBe(false)
+  await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow(/no manually interrupted turn/)
+  await host.prompt(id, { message: "sleep", recall: "sleep" })
+  await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn to stop")
+  await host.draft(id, "Keep my unsent words")
+  await host.abort(id)
+  await until(() => offered() === true ? true : undefined, "Continue after a manual stop")
+  const before = host.transcript(id)!
+  await host.agentInfo(id)
+  expect(offered()).toBe(true)
+  const attempts = await Promise.allSettled([
+    host.configure(id, { setting: "continue", value: null }),
+    host.configure(id, { setting: "continue", value: null }),
+  ])
+  expect(attempts.map(attempt => attempt.status)).toEqual(["fulfilled", "rejected"])
+  await until(() => said(host, id).includes("You said: Continue the interrupted work.") && runOf(writer, id).summary.status === "idle" &&
+    runOf(writer, id).summary.revision === host.transcript(id)?.revision ? true : undefined, "the continued work")
+  const after = host.transcript(id)!
+  expect(offered()).toBe(false)
+  expect(after.epoch).toBe(before.epoch)
+  expect(after.draft).toBe("Keep my unsent words")
+  expect(after.sent).toEqual(before.sent)
+}
+
+test("Continue uses the shared fallback for Pi", async () => {
+  const { host, writer } = await world()
+  await assertFallbackContinuation(host, writer, pi({ executable: FAKE_PI_BIN }))
+})
+
+test("a refused fallback continuation remains available without changing the draft", async () => {
+  const transport = piTransport()
+  const refusing: AgentProgramSpawn = { ...fakeProgram, transport: { ...transport, encode: (request, encodeCtx) => {
+    if (request.kind === "prompt" && request.message === "Continue the interrupted work.") throw new Error("Continuation temporarily refused")
+    return transport.encode(request, encodeCtx)
+  } } }
+  const { host } = await world()
+  const { id } = await host.spawnInto("workers", { displayName: "Retry Continue", program: refusing, prompt: "sleep" })
+  await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+  await host.draft(id, "Retain this draft")
+  await host.abort(id)
+  await until(() => host.transcript(id)?.program.settings.some(setting => setting.id === "continue") ? true : undefined, "Continue")
+  await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow("Continuation temporarily refused")
+  expect(host.transcript(id)?.draft).toBe("Retain this draft")
+  expect(host.transcript(id)?.program.settings.some(setting => setting.id === "continue")).toBe(true)
+})
+
+test("a late stop acknowledgement cannot offer Continue for a newer turn", async () => {
+  const child = controlledPiChild("abort")
+  const { host } = await world({ spawnProcess: () => child.process as never })
+  const { id } = await host.spawnInto("workers", { displayName: "Late stop", program: fakeProgram })
+  const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue")
+  child.speak({ type: "agent_start" })
+  await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the first turn")
+  const stopped = host.abort(id)
+  await until(() => child.written.some(frame => frame.type === "abort") ? true : undefined, "the held stop")
+  child.speak({ type: "agent_settled" })
+  await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
+  expect(offered()).toBe(false)
+  await host.prompt(id, { message: "new work", recall: "new work" })
+  child.speak({ type: "agent_start" })
+  await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the newer turn")
+  child.speak({ type: "agent_settled" })
+  await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the newer completion")
+  child.release()
+  await stopped
+  expect(offered()).toBe(false)
+})
+
+test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
+  const child = controlledPiChild()
+  const { host } = await world({ spawnProcess: () => child.process as never })
+  const { id } = await host.spawnInto("workers", { displayName: "New words", program: fakeProgram })
+  child.speak({ type: "agent_start" })
+  await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+  await host.abort(id)
+  child.speak({ type: "agent_settled" })
+  await until(() => host.transcript(id)?.program.settings.some(setting => setting.id === "continue") ? true : undefined, "Continue")
+  await host.prompt(id, { message: "different work", recall: "different work" })
+  expect(host.transcript(id)?.program.settings.some(setting => setting.id === "continue")).toBe(false)
+  await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow(/no manually interrupted turn/)
+})
 
 const rows = (host: ConversationHost, id: string): number => host.transcript(id)?.items.length ?? 0
 
@@ -2302,6 +2395,11 @@ describe("the conversation host", () => {
 
 describe("the second program through the same host", () => {
   const program = fakeAgent({ executable: process.execPath })
+
+  test("Continue works for an authored program without native continuation", async () => {
+    const { host, writer } = await world()
+    await assertFallbackContinuation(host, writer, program)
+  })
 
   test("spawns, prompts, asks, is answered, is configured, and its exit carries its last words", async () => {
     const { host, writer, directory } = await world()
@@ -4831,6 +4929,38 @@ describe("the fourth program through the same host: Codex", () => {
       return said(host, id).includes(text) && summary.status === "idle" && summary.revision === host.transcript(id)?.revision ? true : undefined
     }, `the settle saying ${JSON.stringify(text)}`)
 
+  test("Continue resumes one manually stopped turn without a prompt, preserves the draft, and disappears after completion", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: "hello" })
+    await settledOnRecord(host, writer, id, "You said: hello")
+    const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
+    expect(offered()).toBe(false)
+    await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow(/no manually interrupted turn/)
+    await host.prompt(id, { recall: null, message: "sleep" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+    expect(offered()).toBe(false)
+    await host.abort(id)
+    await settledOnRecord(host, writer, id, "Turn interrupted.")
+    expect(offered()).toBe(true)
+    await host.draft(id, "Unsent instructions")
+    const before = host.transcript(id)!
+    const attempts = await Promise.allSettled([
+      host.configure(id, { setting: "continue", value: null }),
+      host.configure(id, { setting: "continue", value: null }),
+    ])
+    expect(attempts.map(attempt => attempt.status)).toEqual(["fulfilled", "rejected"])
+    await settledOnRecord(host, writer, id, "Continued.")
+    const after = host.transcript(id)!
+    expect(offered()).toBe(false)
+    expect(after.epoch).toBe(before.epoch)
+    expect(after.draft).toBe("Unsent instructions")
+    expect(after.sent).toEqual(before.sent)
+    expect(after.items.filter(row => row.item.role === "user")).toEqual(before.items.filter(row => row.item.role === "user"))
+    await host.rest(id)
+    const resting = await host.readRestingTranscript(runOf(writer, id), program.transport)
+    expect(resting.filter(row => row.item.role === "user")).toHaveLength(2)
+  })
+
   test("spawns on the program's own home from the captured environment, names its thread and rollout as its resume, asks, is answered, is configured, rests and revives worn", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Codex", program, prompt: "hello codex" })
@@ -4987,6 +5117,11 @@ describe("the third program through the same host: Claude Code", () => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes(text) && summary.status === "idle" && summary.revision === host.transcript(id)?.revision ? true : undefined
     }, `the settle saying ${JSON.stringify(text)}`)
+
+  test("Continue uses the shared fallback for Claude Code", async () => {
+    const { host, writer } = await world()
+    await assertFallbackContinuation(host, writer, program)
+  })
 
   test("spawns on the captured home, is re-read from its own file at every settle, asks, is answered, is configured, rests and revives worn", async () => {
     const { host, writer } = await world()
@@ -7348,6 +7483,11 @@ describe("the fourth program through the same host: OpenCode, read from its even
       const summary = runOf(writer, id).summary
       return said(host, id).includes(text) && summary.status === "idle" && summary.revision === host.transcript(id)?.revision ? true : undefined
     }, `the settle saying ${JSON.stringify(text)}`)
+
+  test("Continue uses the shared fallback for OpenCode", async () => {
+    const { host, writer, directory } = await world()
+    await assertFallbackContinuation(host, writer, programIn(directory))
+  })
 
   test("opens its session in the handshake, puts Tend's own prompt on the transcript, asks, is answered, is configured, rests empty and revives whole from the program's replay", async () => {
     const { host, writer, directory } = await world()

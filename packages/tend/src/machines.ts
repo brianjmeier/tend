@@ -412,7 +412,7 @@ export type ProgramSetting =
   | { readonly id: string; readonly label: string; readonly kind: "action" }
 
 /** What `describe` answers: the composer's pickers and the slash-command
- *  palette, built from data, with no model call. Five setting ids are
+ *  palette, built from data, with no model call. Six setting ids are
  *  reserved for the concepts every program tends to have, so the board can
  *  keep sorting, a lane can keep wearing them across revives, and Tend's
  *  own gestures reach every program the same way: `model` (a choice whose
@@ -421,8 +421,11 @@ export type ProgramSetting =
  *  with `value: null` and the program rewrites its context) and `fork` (an
  *  action — `configure` sends the cursor of a user item as its value, the
  *  program continues from before that item and speaks the new branch as
- *  its `resume`). A program without the concept declares no such setting,
- *  and refuses the `configure` in its own words. */
+ *  its `resume`); `continue` takes `value: null`. Hosting offers Continue
+ *  only after a manual stop: a program advertising its own action supplies
+ *  native continuation, otherwise hosting sends an internal continuation
+ *  instruction through its prompt transport. For other absent concepts a
+ *  program declares no such setting and refuses `configure` in its own words. */
 export type ProgramDescription = {
   readonly label?: string
   readonly settings: readonly ProgramSetting[]

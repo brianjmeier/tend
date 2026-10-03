@@ -1475,8 +1475,8 @@ reading vocabulary: roles, parts, ask kinds and setting ids are facts about
 a person looking at a conversation, never about any agent. The program's
 own object rides opaque in `detail`, the deal a draw gets. The rules:
 
-- **Five reserved setting ids.** `describe` answers the program's
-  settings under ids of its own choosing, except five every program that
+- **Six reserved setting ids.** `describe` answers the program's
+  settings under ids of its own choosing, except six every program that
   has the concept declares under Tend's name, because Tend's own gestures
   reach every program through them: `model`, `effort` and
   `permissionMode` (choices the board sorts on and a lane wears across
@@ -1487,6 +1487,24 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   setting and refuses the `configure` in its own words. Tend's own branch
   gesture does not use the `fork` action: `sessions.fork` opens a new
   session instead, so the source is never rewritten.
+
+  `continue` is the sixth (Brian, 2026-10-02; made universal, 2026-10-03):
+  hosting offers it for every program after an explicit stop of a running
+  turn has been acknowledged and that same turn has settled. The composer
+  shows a play button when its draft and attachments are empty; ordinary
+  completion never offers it. The press calls the existing
+  `sessions.configure({ setting: "continue", value: null })` and admits new
+  work through the session's input revision. A program advertising its own
+  `continue` action supplies native continuation. Otherwise hosting sends
+  "Continue the interrupted work." through the ordinary prompt transport,
+  on the same child, without changing the draft or sent-message history;
+  the provider may record that internal instruction in its transcript.
+  This fallback is the person's explicit choice, not automatic agent work.
+  It adds no SDK verb or wire field. Admitted new work consumes the action,
+  even when acknowledgement precedes its start event. A proven refusal
+  keeps it available for retry; an uncertain acknowledgement does not offer
+  another start. Late stop acknowledgements never offer Continue for a
+  newer turn.
 
 - **Pure, with one fold.** `encode` and `decode` do no I/O and read no
   clock. `decode` carries a memo between frames — what the program never

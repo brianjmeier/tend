@@ -45,6 +45,13 @@ with `debug skill` on 1.18.33.
 
 ## Setup
 
+After a manual Stop, **Continue** appears in the empty composer on desktop
+and phone. OpenCode currently receives an internal "Continue the
+interrupted work." instruction through its existing prompt transport.
+The same child, permissions, draft and composer history are kept; the
+provider may record the instruction in its transcript. Normal turn
+completion never offers this control.
+
 1. **Install OpenCode** — `opencode` 1.18 or newer on the `PATH` of the
    machine that runs the station's sessions. Tend speaks the ACP the 1.18.31
    binary speaks: `initialize`, `session/new`, `session/load`,

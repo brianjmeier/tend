@@ -26,7 +26,7 @@ import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../board
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
-import { RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry } from "../chat/chat-session"
+import { CONTINUE_SETTING, RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry } from "../chat/chat-session"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
@@ -308,6 +308,23 @@ function Connected({
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  const [continuing, setContinuing] = useState(false)
+  const continueInFlight = useRef(false)
+  const continueRun = () => {
+    if (continueInFlight.current) return
+    const current = controller.getModel()
+    if (current.status !== "idle" || current.busy !== null || current.pendingRequests.length > 0 || settingOf(current.program, CONTINUE_SETTING)?.kind !== "action") return
+    continueInFlight.current = true
+    setContinuing(true)
+    const focused = document.activeElement
+    void controller.configure({ setting: CONTINUE_SETTING, value: null }).finally(() => {
+      continueInFlight.current = false
+      setContinuing(false)
+      if (focused !== null && !focused.isConnected && document.activeElement === document.body) textarea.current?.focus()
+    })
+  }
+  const canContinue = alive && model.status === "idle" && model.busy === null && model.pendingRequests.length === 0 &&
+    !hasWordsOnTheWay && attachments.length === 0 && encoding === 0 && settingOf(model.program, CONTINUE_SETTING)?.kind === "action"
   const currentAttachments = useRef(attachments)
   currentAttachments.current = attachments
   const sendingBoardFile = useRef(false)
@@ -1334,6 +1351,7 @@ function Connected({
             onSend={() => send("send")}
             onFollowUp={() => send("follow-up")}
             onStop={abortRun}
+            {...(canContinue ? { onContinue: continueRun, continuing } : {})}
             onAttach={() => fileInput.current?.click()}
             onModel={() => setPopover((held) => (held === "model" ? null : "model"))}
             {...(effortIsFact ? {} : { onLevel: openLevel })}
