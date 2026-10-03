@@ -8,6 +8,7 @@ import type { ChildClaim, DeliveryDraw, SetupPolicy } from "./types"
 
 export type DeliveryOptions = {
   clock: KitTimers
+  newId: () => string
   id: string
   machine: MachineDeclaration
   stateDirectory: string
@@ -160,7 +161,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
               if (matches.length !== 1) throw new Error("The accepted spawn is incomplete. Inspect and reconcile it before creating another worker.")
               await acceptIdentity(tend, claim, matches[0]!.id, permit, save)
             } else if (!claim) {
-              claim = { ...input, originSessionId, displayName: `Chunk ${input.key} (${crypto.randomUUID()})`, status: "pending" }
+              claim = { ...input, originSessionId, displayName: `Chunk ${input.key} (${options.newId()})`, status: "pending" }
               state.children.push(claim)
               await save()
               const displayName = claim.displayName

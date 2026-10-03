@@ -1,5 +1,5 @@
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { ActionProps, ActionSection, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, Tend } from "tend";
 
 import { callerOf, type Caller } from "./caller";
@@ -211,6 +211,7 @@ export type AskActionsOptions<Region, Card> = {
 	otherwise?: (tend: Tend<Region, Card>, input: AnswerInput, ctx: ActionProps) => Promise<unknown>;
 	audienceFor?: (ctx: ActionProps) => AnswerAudience;
 	now: () => string;
+	newId: () => string;
 };
 
 export type AnswerAudience = {
@@ -247,7 +248,7 @@ export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 	ctx.caller.kind === "user" ? personAudience : doubleAudience(ctx.caller.sessionId);
 
 
-export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now }: AskActionsOptions<Region, Card>) => {
+export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now, newId }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
 		description:
 			"Ask a question that needs an answer before you go on, and wait for it: to the person ({kind: \"you\"} — it stands on your row until they answer; use this when only they can decide), on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", channel, thread} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm.",
@@ -258,7 +259,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 			const kind = input.kind ?? "text";
 			const to = recipientOf(input.to);
 			const draft: Ask = {
-				id: `ask:${randomUUID()}`,
+				id: `ask:${newId()}`,
 				from: asker.from,
 				about: aboutOf(input.about, asker.session),
 				to,

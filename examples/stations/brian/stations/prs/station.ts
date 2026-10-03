@@ -82,7 +82,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const stationId = profile.state.stationId("prs");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const repository = `${settings.owner}/${settings.repo}`;
-	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"));
+	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), profile.execution.newId);
 	const { current, set } = activationOf<Activation>("PRs");
 	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },

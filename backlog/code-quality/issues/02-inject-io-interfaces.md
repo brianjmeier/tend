@@ -283,6 +283,47 @@ All four become the protocol `TestClock`; the others re-export or go.
 
 ## Comments
 
+2026-10-03 — Bounded local business-ID follow-up: ask actions and mailbox
+records now require the owning profile's ID source; both independent delivery
+copies require a child-ID source; Station builder automatic publication
+requests require its declaration-root ID source. Controlled factories prove
+returned IDs, acknowledgement/reload and publication recovery. Local gates:
+79 focused tests, 23 isolated delivery acceptance tests, and 3094 affected
+station tests pass; 4 opt-in Linear smoke tests remain explicitly skipped;
+types/dependencies pass. No shared setup writes or remote operations occurred.
+Remaining business IDs are Workers database/monitor/folder/replacement/workflow
+and the active New worker/view owner; filesystem staging IDs stay at their
+real adapter boundary. This follow-up is separate from CQ-01 optionality.
+
+2026-10-03 — Examples area: station clocks, waits, HTTP, process launch/signals,
+environment and slot IDs are required inputs bound by station composition;
+view ages and free desk/delivery IDs use the kit owners. Generic delivery,
+Files, all four copied command adapters and Station builder compiler timers
+were included. Local checkpoint `c9b4c4ef6` is based on the original shared
+kit-ID owner `15341f5f2`; affected suite: 3121 pass, 4 explicit opt-in Linear
+smoke skips, 0 fail, with type/dependency gates green. Published CQ-02 work
+ends at `62441d03c`; subsequent slices are local only after the remote-write
+stop. No install or reload occurred.
+
+Remaining CQ-02 IDs: asks/mailbox records; Workers database, monitor, folder,
+replacement and workflow/handoff IDs; generic delivery child labels and
+Station builder automatic request IDs. Active New worker view/draft paths
+remain with their preview/policy owner; custody changes are separately saved
+as `7db9c99e8` / `983890512`. Temporary-file/quarantine IDs are filesystem
+adapter details, not business clocks. Opt-in Linear smoke and standalone
+process-fixture roots intentionally bind real IO; active Workers test fixtures
+still have dated rows and one real wait to migrate with their owner.
+
+The setup prerequisite was prepared by three-way comparison against recorded
+mirror base `fb5cb2fe`, retaining configured program/model/effort, post-shell
+Vertex clearing, Team-use opt-in, PR handled-review obligations and unchanged
+settings. All eight isolated candidate controllers/source captures and their
+semantic type-check passed. Applying even this local source-only mirror was
+denied by the safety classifier and was not retried; ai-sharing was not
+changed. Tend/ai-sharing pushes and dev-brian pulls remain paused. The earlier
+real-state test incident is recorded in the release QA ledger; prior real asks
+contents remain unknown.
+
 2026-10-02 — Shared packages pass (kit, renderer, protocol, boards, tend).
 Pushed to main 4a3b96321…9b3e7e1a4:
 - The page client requires `fetch`, `timers`, `now` and `leaseId` (top-10

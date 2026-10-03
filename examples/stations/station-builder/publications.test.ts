@@ -25,7 +25,9 @@ const fixture = async (load: (input: StationLoadInput) => Promise<StationLoadRec
   const draws: BuilderDraw[] = []
   const tend = { draw: async (draw: BuilderDraw) => { draws.push(draw) }, stations: { load } } as unknown as Tend<BuilderDraw>
   let compiles = 0
-  const owner = () => createBuilder(tend, { templatesRoot: null, draftsRoot, compile: async () => { compiles += 1; return { status: "compiles" } } })
+  let nextId = 0
+  const newId = () => `publication-${++nextId}`
+  const owner = () => createBuilder(tend, { newId, templatesRoot: null, draftsRoot, compile: async () => { compiles += 1; return { status: "compiles" } } })
   return { root, draftsRoot, directory, owner, last: () => draws.at(-1)!, compiles: () => compiles }
 }
 
@@ -158,7 +160,7 @@ test("process death releases exclusion but retains the pre-dispatch intent", asy
       process.stdout.write(JSON.stringify(input) + "\\n")
       await Bun.sleep(60000)
       throw new Error("not settled")
-    } } } as any, { templatesRoot: null, draftsRoot: ${JSON.stringify(f.draftsRoot)}, compile: async () => ({ status: "compiles" }) })
+    } } } as any, { newId: () => "interrupted-publication", templatesRoot: null, draftsRoot: ${JSON.stringify(f.draftsRoot)}, compile: async () => ({ status: "compiles" }) })
     await builder.activate({ id: "notes" })
   `)
   const child = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "pipe" })

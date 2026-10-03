@@ -11,6 +11,7 @@ import guidance from "./guidance"
 import type { BuilderDraw } from "./types"
 
 export type StationBuilderConfiguration = {
+  readonly newId: () => string
   readonly timers: BunCompilerOptions["timers"]
   readonly terminal: Terminal
   readonly agent?: AgentProgram
@@ -43,7 +44,7 @@ export function createStationBuilder(config: StationBuilderConfiguration) {
   const owner = (tend: Tend<BuilderDraw>): Builder => {
     let builder = owners.get(tend)
     if (builder === undefined) {
-      builder = createBuilder(tend, { templatesRoot: config.templatesRoot, draftsRoot: config.draftsRoot, compile: config.compiler === undefined ? bunCompiler(tend, { timers: config.timers }) : config.compiler(tend) })
+      builder = createBuilder(tend, { newId: config.newId, templatesRoot: config.templatesRoot, draftsRoot: config.draftsRoot, compile: config.compiler === undefined ? bunCompiler(tend, { timers: config.timers }) : config.compiler(tend) })
       owners.set(tend, builder)
     }
     return builder
@@ -109,6 +110,7 @@ export function createStationBuilder(config: StationBuilderConfiguration) {
 }
 
 export default createStationBuilder({
+  newId: () => crypto.randomUUID(),
   timers: { setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },
   terminal: zellij(),
   agent: pi({ guidance: { source: guidance } }),

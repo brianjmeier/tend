@@ -1,11 +1,10 @@
 
-import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 type FiledReport<R> = { id?: string; session: string; report: R };
 export type Mailbox<R> = ReturnType<typeof mailboxOf<R>>;
-export const mailboxOf = <R>(path: string) => {
+export const mailboxOf = <R>(path: string, newId: () => string) => {
 	let chain: Promise<unknown> = Promise.resolve();
 	const serially = <T>(work: () => Promise<T>): Promise<T> => {
 		const next = chain.then(work, work);
@@ -20,14 +19,14 @@ export const mailboxOf = <R>(path: string) => {
 		await writeFile(path, JSON.stringify(filed, null, 2));
 	};
 	return {
-		file: (session: string, report: R) => serially(async () => { await writeAll([...(await readAll()), { id: randomUUID(), session, report }]); }),
+		file: (session: string, report: R) => serially(async () => { await writeAll([...(await readAll()), { id: newId(), session, report }]); }),
 		peek: (session: string) => serially(async (): Promise<{ id: string; report: R } | null> => {
 			const filed = await readAll();
 			const index = filed.findIndex((entry) => entry.session === session);
 			if (index === -1) return null;
 			const found = filed[index]!;
 			if (found.id !== undefined) return { id: found.id, report: found.report };
-			const id = randomUUID();
+			const id = newId();
 			filed[index] = { ...found, id };
 			await writeAll(filed);
 			return { id, report: found.report };

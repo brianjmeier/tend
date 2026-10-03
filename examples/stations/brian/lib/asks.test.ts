@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../testing/station-io";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -151,7 +152,7 @@ describe("the verbs", () => {
 		const responded: { id: string; requestId: string; answer: unknown }[] = [];
 		const posted: { id: string; text: string }[] = [];
 		const tend = { sessions: { send: mail.send, respond: async (input: { id: string; requestId: string; answer: unknown }) => { responded.push(input); } } } as unknown as Tend<unknown, unknown>;
-		const actions = askActions<unknown, unknown>({
+		const actions = askActions<unknown, unknown>({ newId: stationIoFixture().io.newId,
 			record: record1,
 			adapters: { ticket: { deliver: async (asked, words) => { posted.push({ id: (asked.to as { id: string }).id, text: `Question from ${words.asker}: ${asked.question}` }); } } },
 			otherwise: async (handle, input) => { await handle.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) }); return {}; },
@@ -170,6 +171,7 @@ describe("the verbs", () => {
 		expect(w.actions.ask.access).toBe("all");
 		expect(w.actions.answer.access).toBe("user");
 		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" });
+		expect(asked.id).toBe("ask:00000000-0000-4000-8000-000000000001");
 		expect(asked.words).toContain("End your turn");
 		const standing = w.record.find(asked.id)!;
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
@@ -264,7 +266,7 @@ describe("the verbs", () => {
 		expect(w.posted).toEqual([{ id: "THE-1", text: "Question from Spec THE-1: Is the export CSV or JSON?" }]);
 		expect(asked.words).toContain("Posted on THE-1");
 		expect(w.record.find(asked.id)).toMatchObject({ to: { kind: "ticket", id: "THE-1" }, about: { kind: "ticket", id: "THE-1" }, kind: "text" });
-		const bare = askActions<unknown, unknown>({ record: record(), now: clock });
+		const bare = askActions<unknown, unknown>({ newId: stationIoFixture().io.newId, record: record(), now: clock });
 		const ctx: ActionProps = { machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], fallback: null, caller: builder };
 		await expect(Promise.resolve(bare.ask.run({} as Tend<unknown, unknown>, { to: { kind: "ticket", id: "THE-1" }, question: "?" } as never, ctx))).rejects.toThrow("Workers delivers no ask to a ticket");
 		await expect(Promise.resolve(bare.ask.run({} as Tend<unknown, unknown>, { to: { kind: "ticket" }, question: "?" } as never, ctx))).rejects.toThrow("Name the ticket");

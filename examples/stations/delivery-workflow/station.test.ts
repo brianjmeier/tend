@@ -12,10 +12,11 @@ import { join } from "node:path"
 
 const props: ActionProps = { machine: "local", id: "steering", title: "Steering", sessions: [], requests: [], asked: [], fallback: null, caller: {kind:"user"} }
 const setup = async (builder = false, files: DeliveryFiles = deliveryFiles, policy?: DeliveryOptions["setup"]) => {
+  let nextId = 0
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-steering-test-"))
   if (builder) { await mkdir(join(root, "template")); await writeFile(join(root, "template", "tend.station.ts"), "export default {}") }
   const clock = testClock({ now: 0 })
-  const station = deliveryStation({clock: { now: clock.now, ...clock.timers }, id:props.id,stateDirectory:root,setup:policy,
+  const station = deliveryStation({newId: () => `child-${++nextId}`, clock: { now: clock.now, ...clock.timers }, id:props.id,stateDirectory:root,setup:policy,
     ...(builder ? {creation:{templateDirectory:join(root,"template"),sourceDirectory:join(root,"written"),stationsRoot:join(root,"stations"),destinationName:"review",stationId:"review"}} : {}),
     machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
   return { root, station, clock, run: async (name:string,tend:Tend,input:unknown={},ctx=props) => station.actions![name]!.run(tend,input as never,ctx) }

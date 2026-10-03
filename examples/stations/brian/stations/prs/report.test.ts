@@ -1,3 +1,4 @@
+import { stationIoFixture } from "../../testing/station-io";
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -95,14 +96,14 @@ describe("a worker's report", () => {
 describe("the reports workers filed", () => {
 	test("wait on disk until the tick that takes them, in the order filed, one session's never another's — and a station reloaded meanwhile finds them still there", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const mailbox = mailboxOf<Report>(path);
+		const mailbox = mailboxOf<Report>(path, stationIoFixture().io.newId);
 		await Promise.all([
 			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?", options: [] }),
 			mailbox.file("sess-2", { kind: "nothing", reason: "already green" }),
 			mailbox.file("sess-1", { kind: "failed", reason: "" }),
 		]);
 		expect(await mailbox.take("sess-3")).toBeNull();
-		const reloaded = mailboxOf(path);
+		const reloaded = mailboxOf(path, stationIoFixture().io.newId);
 		expect(await reloaded.take("sess-1")).toEqual({ kind: "question", question: "Keep both migrations?", options: [] });
 		expect(await reloaded.take("sess-2")).toEqual({ kind: "nothing", reason: "already green" });
 		expect(await reloaded.take("sess-1")).toEqual({ kind: "failed", reason: "" });
@@ -111,12 +112,13 @@ describe("the reports workers filed", () => {
 
 	test("a report remains on disk until its settled id is acknowledged, including after a reload", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const mailbox = mailboxOf<Report>(path);
+		const mailbox = mailboxOf<Report>(path, stationIoFixture().io.newId);
 		await mailbox.file("reviewer", { kind: "failed", reason: "first" });
 		await mailbox.file("reviewer", { kind: "failed", reason: "second" });
 		const first = await mailbox.peek("reviewer");
+		expect(first?.id).toBe("00000000-0000-4000-8000-000000000001");
 		expect(first?.report).toEqual({ kind: "failed", reason: "first" });
-		expect(await mailboxOf<Report>(path).peek("reviewer")).toEqual(first);
+		expect(await mailboxOf<Report>(path, stationIoFixture().io.newId).peek("reviewer")).toEqual(first);
 		await mailbox.ack(first!.id);
 		expect((await mailbox.peek("reviewer"))?.report).toEqual({ kind: "failed", reason: "second" });
 	});

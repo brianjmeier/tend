@@ -135,7 +135,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const { current, set } = activationOf<Activation>("Backlog")
 
-  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"))
+  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), profile.execution.newId)
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
   const prepFile = refinementRecord(join(dirname(settings.statePath), "backlog.refinement-prep.json"))
@@ -381,6 +381,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
+    newId: profile.execution.newId,
     adapters: { ticket: ticketAdapter((id, text) => store.io.tickets.comment(id, text)) },
     otherwise: async (tend, input) => {
       await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) })

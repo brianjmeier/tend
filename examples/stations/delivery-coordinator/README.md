@@ -22,6 +22,7 @@ import {coordinatorStation} from './station'
 import guidance from './guidance'
 
 export default coordinatorStation({
+  newId: () => crypto.randomUUID(),
   clock: { now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },
   id: 'delivery',
   stateDirectory: '/private/tmp/my-isolated-delivery/state',

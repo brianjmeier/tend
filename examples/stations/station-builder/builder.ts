@@ -9,6 +9,7 @@ import { ENTRY, declaredIdOf, declaredTitleOf, identityStartOf, listTemplates, w
 import type { BuilderDraw, CompileFacts, DraftRow, TemplateRow } from "./types"
 
 export type BuilderConfiguration = {
+  readonly newId: () => string
   readonly templatesRoot: string | null
   readonly draftsRoot: string
   readonly compile: Compiler
@@ -257,11 +258,11 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     if (current !== undefined && current.receipt !== null) {
       speakably(`The draft "${id}" is already active as station "${current.receipt.stationId}" (request ${current.input.requestId}); changing a published station is operation "replace", which this builder does not offer.`)
     }
-    return publish(current ?? await prepareAttempt(id, requestId ?? `create-${id}-${crypto.randomUUID()}`))
+    return publish(current ?? await prepareAttempt(id, requestId ?? `create-${id}-${config.newId()}`))
   })
 
   const startNewAttempt = (id: string): Promise<StationLoadReceipt> => history.exclusive(async () =>
-    publish(await prepareAttempt(id, `create-${id}-${crypto.randomUUID()}`)),
+    publish(await prepareAttempt(id, `create-${id}-${config.newId()}`)),
   )
 
   const discard = (id: string): Promise<{ id: string; directory: string; published: string | null }> => history.exclusive(async () => {

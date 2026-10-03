@@ -117,7 +117,7 @@ const refusingLoad = async (): Promise<StationLoadReceipt> => {
 
 const harness = async (compile: Compiler | undefined, load: (input: StationLoadInput) => Promise<StationLoadReceipt> = refusingLoad) => {
   const paths = await setup()
-  const station = createStationBuilder({ timers: testClock({ now: 0 }).timers, terminal, templatesRoot: paths.templatesRoot, draftsRoot: paths.draftsRoot, ...(compile === undefined ? {} : { compiler: () => compile }) })
+  const station = createStationBuilder({ newId: (() => { let n = 0; return () => (++n).toString(16) })(), timers: testClock({ now: 0 }).timers, terminal, templatesRoot: paths.templatesRoot, draftsRoot: paths.draftsRoot, ...(compile === undefined ? {} : { compiler: () => compile }) })
   const fake = fakeTend(load)
   const run = (action: string, input: object = {}) => station.actions![action]!.run(fake.tend, input as never, props)
   return { ...paths, ...fake, station, run }
@@ -227,7 +227,7 @@ describe("the Station builder station", () => {
 
   test("an unreadable templates root is a fact on the draw and a refusal from listTemplates", async () => {
     const paths = await setup()
-    const station = createStationBuilder({ timers: testClock({ now: 0 }).timers, terminal, templatesRoot: join(paths.root, "missing"), draftsRoot: paths.draftsRoot, compiler: () => compiles })
+    const station = createStationBuilder({ newId: (() => { let n = 0; return () => (++n).toString(16) })(), timers: testClock({ now: 0 }).timers, terminal, templatesRoot: join(paths.root, "missing"), draftsRoot: paths.draftsRoot, compiler: () => compiles })
     const { tend, last } = fakeTend(refusingLoad)
     await expect(station.actions!.listTemplates!.run(tend, {} as never, props)).rejects.toThrow(/templates root .*missing cannot be read/)
     await station.loop!.run(tend, props)
@@ -315,6 +315,7 @@ describe("the Station builder station", () => {
     await run("create", { id: "notes", template: "starter" })
     const receipt = (await run("activate", { id: "notes" })) as StationLoadReceipt
     expect(inputs).toEqual([{ requestId: expect.stringMatching(/^create-notes-[0-9a-f-]+$/), source: { machine: "local", directory: join(draftsRoot, "notes") }, destinationName: "notes", operation: { kind: "create" } }])
+    expect(receipt.requestId).toBe("create-notes-1")
     expect(receipt.stationId).toBe("notes")
     expect(last().drafts[0]).toMatchObject({
       state: "active",

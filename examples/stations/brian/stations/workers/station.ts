@@ -221,6 +221,7 @@ export const createWorkersStation = (
 	});
 	const askVerbs = askActions<WorkerRegion, WorkerCard>({
 		record: asks,
+		newId: profile.execution.newId,
 		now: stamp,
 		audienceFor: (ctx) => interactionFor(ctx).answers,
 		otherwise: async (tend, input) => {

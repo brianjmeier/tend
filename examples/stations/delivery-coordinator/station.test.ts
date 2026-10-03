@@ -17,9 +17,10 @@ const units=[
   {id:"WC-02.1",brief:"Distinct prefix work",dependsOn:[],paths:["backend2"],evidenceRequirements:["Focused check"]},
 ]
 const fixture=async(files:DeliveryFiles=deliveryFiles)=>{
+  let nextId = 0
   const root=await mkdtemp(join(tmpdir(),"tend-coordinator-unit-"))
   const kit=conversationTestKit()
-  const station=coordinatorStation({clock: { now: () => 0, ...testClock({ now: 0 }).timers }, id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
+  const station=coordinatorStation({newId: () => `child-${++nextId}`, clock: { now: () => 0, ...testClock({ now: 0 }).timers }, id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
   const tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
   const invoke=async(name:string,input:unknown={},sessionId?:string)=>{
     const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [], fallback: null,caller:sessionId?{kind:"agent",sessionId}:{kind:"user"}}
