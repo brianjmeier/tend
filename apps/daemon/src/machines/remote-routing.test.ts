@@ -408,7 +408,7 @@ const expectLostResponseReplay = async (options: {
       init: RequestInit & { readonly unix: string },
     ): Promise<Response>
   }
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: hostingSocket,
     machineId,
     fetch: async (url, init) => {
@@ -775,7 +775,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
           }
         : undefined,
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: hostingSocket,
     machineId,
   })

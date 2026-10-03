@@ -157,6 +157,7 @@ export const createSshMachineGateway = (options: {
   readonly remoteRoot?: string
   readonly runner?: SshProcessRunner
   readonly timers: Timers
+  readonly now: () => number
   readonly uid?: number
   readonly runtimeDirectory?: string
   readonly sleep?: (milliseconds: number) => Promise<void>
@@ -313,6 +314,7 @@ export const createSshMachineGateway = (options: {
         })
         const bulk = connection.bulk
         client ??= createDaemonChannelClient({
+          timers: options.timers, now: options.now,
           socketPath: channel.socketPath,
           machineId: connection.id,
           ...(connection.transportRecovery === undefined

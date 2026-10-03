@@ -126,7 +126,7 @@ describe("the conversation stream relay (S10)", () => {
     })
     cleanups.push({ label: "reading writer", run: () => readingWriter.close() })
     const readingSocket = join(readingDirectory, "reading.sock")
-    const channel = createDaemonChannelClient({
+    const channel = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: hosting.socketPath,
       machineId: "brian@dev.internal",
     })

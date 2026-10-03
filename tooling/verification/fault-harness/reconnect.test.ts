@@ -1,3 +1,5 @@
+import { readinessSignal } from "../../../apps/daemon/src/conversations/test-support/waits"
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
@@ -14,16 +16,27 @@ import { createMockChannelTransport, type MockChannelTransport } from "./mock-ch
 const machineId = "brian@dev.internal"
 const empty: SnapshotSource = { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} }
 
+let clock: ReturnType<typeof testClock>
+let changed: ReturnType<typeof readinessSignal>
 let runtime: DaemonRuntime
 beforeEach(() => {
   runtime = createDaemonRuntime()
+  clock = testClock({ startsAt: 0 })
+  changed = readinessSignal()
 })
 afterEach(async () => {
   await runtime.dispose()
+  changed.close()
 })
 
 const until = async (condition: () => boolean, _what: string): Promise<void> => {
-  while (!condition()) await Bun.sleep(5)
+  while (!condition()) {
+    await clock.advance(0)
+    if (condition()) return
+    const observed = changed.revision()
+    if (clock.armed() > 0) await clock.next()
+    else await changed.next(observed)
+  }
 }
 
 const snapshot = (revision: number, output: string[]): WireSnapshot => ({
@@ -55,7 +68,7 @@ const harness = (transport: MockChannelTransport, options: {
   readonly idleReadTimeoutMs?: number
 } = {}) => {
   const reports: string[] = []
-  const report: Report = (message) => { reports.push(message) }
+  const report: Report = (message) => { reports.push(message); changed.changed() }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerStation("workers", "Workers")
@@ -67,6 +80,7 @@ const harness = (transport: MockChannelTransport, options: {
     const frame = current.stations[0]?.frame
     const word = frame === undefined ? "absent" : frame === null ? "clear" : `${frame.kind}: ${frame.detail}`
     if (frames.at(-1) !== word) frames.push(word)
+    changed.changed()
   })
   const waits: number[] = []
   let deployments = 0
@@ -85,7 +99,7 @@ const harness = (transport: MockChannelTransport, options: {
         } catch (cause) {
           throw new MachineUnavailable({ machineId, reason: "transport", cause })
         }
-        client = createDaemonChannelClient({
+        client = createDaemonChannelClient({ now: options.now ?? clock.now, timers: clock,
           socketPath,
           machineId,
           fetch: transport.fetch,
@@ -100,11 +114,11 @@ const harness = (transport: MockChannelTransport, options: {
     prepareSnapshot: async () => {},
     wait: async (milliseconds, signal) => {
       waits.push(milliseconds)
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, Math.min(milliseconds, 10))
-        signal.addEventListener("abort", () => { clearTimeout(timer); resolve() }, { once: true })
-      })
+      changed.changed()
+      try { await clock.wait(milliseconds, signal) }
+      catch (error) { if (!signal.aborted) throw error }
     },
+    now: options.now ?? clock.now,
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.graceMs === undefined ? {} : { graceMs: options.graceMs }),
   })
@@ -178,16 +192,18 @@ test("a request during the drop is refused within its deadline, never parked, an
     expect(await client.rpc("sessions.rename", { id: "sess-a1", displayName: "PR #16" })).toEqual({ name: "sessions.rename", ok: true })
 
     transport.simulateDisconnect()
-    const started = Date.now()
+    const started = clock.now()
     const refused = await client.rpc("sessions.rename", { id: "sess-a1", displayName: "PR #17" }).catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(MachineUnavailable)
     expect((refused as MachineUnavailable).reason).toBe("transport")
     expect((refused as MachineUnavailable).message).toBe(unreachable)
-    expect(Date.now() - started).toBeLessThan(150)
+    expect(clock.now()).toBe(started)
 
     transport.restore()
     transport.stallHeaders()
-    const stalled = await client.rpc("sessions.rename", { id: "sess-a1", displayName: "PR #17" }).catch((error: unknown) => error)
+    const waiting = client.rpc("sessions.rename", { id: "sess-a1", displayName: "PR #17" }).catch((error: unknown) => error)
+    await clock.advance(150)
+    const stalled = await waiting
     expect(stalled).toBeInstanceOf(MachineUnavailable)
     expect((stalled as MachineUnavailable).reason).toBe("deadline")
 
@@ -315,14 +331,14 @@ test(`a newer remote build (0.0.1-alpha.99 against ${TEND_BUILD_ID}) is adopted 
 })
 
 test("past the grace window the same failure reads as exhausted, and the redial keeps going", async () => {
-  let clock = 1_000_000
+  let at = 1_000_000
   const transport = createMockChannelTransport()
-  const h = harness(transport, { now: () => clock, graceMs: RECONNECT_GRACE_MS })
+  const h = harness(transport, { now: () => at, graceMs: RECONNECT_GRACE_MS })
   try {
     await h.open(snapshot(1, ["ready"]))
     transport.simulateDisconnect()
     await until(() => h.states.some((state) => state.kind === "reconnect-failed"), "a failed attempt")
-    clock += RECONNECT_GRACE_MS
+    at += RECONNECT_GRACE_MS
     await until(() => h.states.at(-1)?.kind === "exhausted", "exhaustion")
     expect(h.frame()?.detail).toMatch(/is still unreachable after \d+ reconnect attempts; Tend keeps trying\.$/)
     transport.restore()

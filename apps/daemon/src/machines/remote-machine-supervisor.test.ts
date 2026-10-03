@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -745,7 +746,7 @@ test("stop joins the real channel reader's asynchronous body cancellation", asyn
       released = true
     },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     machineId,
     socketPath: "/unused-supervisor-fixture.sock",
     fetch: async () => new Response(body, {
@@ -788,7 +789,7 @@ test("stop aborts an actual Unix socket fetch and releases its server stream", a
       cancel() { cancelled = true },
     }), { headers: { "content-type": "application/x-ndjson" } }),
   })
-  const client = createDaemonChannelClient({ machineId, socketPath })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, machineId, socketPath })
   const supervisor = fixtureSupervisor(async () => ({
     ...client,
     readSnapshots: (handlers) => client.readSnapshots({
@@ -1053,7 +1054,7 @@ test("a busy stream is narrated as backpressure and does not redeploy a live mac
   const waits = controlledWait()
   let deployments = 0, streams = 0
   const { encodeStreamObjectFailure } = await import("../../../../packages/protocol/src/stream-objects")
-  const client = createDaemonChannelClient({ socketPath: "/tmp/busy-remote.sock", machineId,
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/busy-remote.sock", machineId,
     fetch: async () => {
       streams += 1
       return new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-busy", "the peer's encoder is busy"))),

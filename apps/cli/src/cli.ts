@@ -293,6 +293,11 @@ export const runTendCli = async (
     return fail("--deadline must be a positive number of milliseconds.", EXIT_USAGE)
   }
   const client = createDaemonChannelClient({
+    now: io.now,
+    timers: {
+      setTimeout: (onDue, ms) => io.startTimer(ms, onDue),
+      clearTimeout: handle => { if (typeof handle === "function") handle() },
+    },
     socketPath,
     machineId: "local",
     fetch: fetchUnix,

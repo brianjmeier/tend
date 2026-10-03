@@ -2308,7 +2308,7 @@ test("forwarded conversation server stop joins the remote reader and releases it
   const source = new ReadableStream<Uint8Array>({
     async cancel() { cancellations++; await release.promise },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/forwarded-conversation.sock",
     machineId: "brian@dev.internal",
     fetch: async () => new Response(source, {
@@ -2352,7 +2352,7 @@ test("forwarded conversation server stop aborts pending headers and joins the la
   const remoteResponse = new Response(source, {
     headers: { "content-type": "application/x-ndjson" },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/forwarded-conversation.sock",
     machineId: "brian@dev.internal",
     fetch: async (_url, init) => {

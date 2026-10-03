@@ -384,7 +384,7 @@ const boot = bootDaemonWithRollback({
       mergedSnapshots !== undefined
         ? createRemoteStationCoordinator({
             runtime,
-            gateway: createSshMachineGateway({
+            gateway: createSshMachineGateway({ now: realClock.now,
               timers: realTimers,
               runtime,
               linuxRuntimePath,

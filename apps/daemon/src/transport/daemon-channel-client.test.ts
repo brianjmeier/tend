@@ -43,11 +43,11 @@ const envelope = (sequence: number, body: Record<string, unknown>) => ({
 
 const forwardedConversation = (
   fetch: NonNullable<Parameters<typeof createDaemonChannelClient>[0]["fetch"]>,
-  options: Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs" | "idleReadTimeoutMs" | "timers"> = {},
+  options: Partial<Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs" | "idleReadTimeoutMs" | "timers" | "now">> = {},
 ) => {
   const runtime = createDaemonRuntime()
   const owner = runtime.scope("services")
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/owned-conversation.sock", machineId: "brian@dev.internal", fetch, ...options,
   })
   return { runtime, owner, client }
@@ -321,7 +321,7 @@ test("forwarded conversation header acquisition retains the five-second abort bu
 
 test("RPC and immutable views ride the one tunneled Unix socket", async () => {
   const calls: Array<{ url: string; init: RequestInit & { unix: string } }> = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/tend-ssh-501/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async (url, init) => {
@@ -351,7 +351,7 @@ test("RPC and immutable views ride the one tunneled Unix socket", async () => {
 test("a speakable remote RPC refusal crosses intact while transport and malformed faults are sanitized", async () => {
   let response: "refusal" | "transport" | "malformed" | "invalid-json" = "refusal"
   const transportFailures: number[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     transportFailure: {
@@ -410,7 +410,7 @@ test("a slow RPC times out without dropping a concurrent conversation or the nex
   const rpcStarted = Promise.withResolvers<void>()
   const reports: number[] = []
   let conversation!: ReadableStreamDefaultController<Uint8Array>
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     timers: clock.timers,
@@ -461,60 +461,26 @@ test("a slow RPC times out without dropping a concurrent conversation or the nex
 })
 
 test("ordinary RPC and view deadlines do not retire an accepted silent channel", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-channel-timeout-"))
-  const socketPath = join(directory, "tend.sock")
-  const server = Bun.serve({
-    unix: socketPath,
-    fetch: (request) => {
-      const body = new ReadableStream({
-        pull: async () => await new Promise(() => {}),
-      })
-      return new Response(body, {
-        headers: {
-          "content-type": new URL(request.url).pathname.includes("/views/")
-            ? "text/javascript"
-            : "application/json",
-        },
-      })
-    },
-  })
+  const clock = testClock({ startsAt: 0 })
+  const accepted = Promise.withResolvers<void>()
+  let readers = 0
   const transportFailures: number[] = []
-  const client = createDaemonChannelClient({
-    socketPath,
-    machineId: "brian@dev.internal",
-    requestTimeoutMs: 20,
-    transportFailure: {
-      snapshot: () => 7,
-      report: (generation) => {
-        transportFailures.push(generation)
-      },
-    },
+  const client = createDaemonChannelClient({ now: clock.now, timers: clock,
+    socketPath: "/tmp/silent-channel.sock", machineId: "brian@dev.internal", requestTimeoutMs: 20,
+    transportFailure: { snapshot: () => 7, report: generation => { transportFailures.push(generation) } },
+    fetch: async url => new Response(new ReadableStream({
+      pull() { if (++readers === 2) accepted.resolve() },
+    }, { highWaterMark: 0 }), { headers: { "content-type": String(url).includes("/views/") ? "text/javascript" : "application/json" } }),
   })
-  const outcome = (request: Promise<unknown>) =>
-    request.then(
-      () => "resolved" as const,
-      (error: unknown) => error,
-    )
-
-  try {
-    const results = await Promise.all([
-      outcome(client.rpc("host.sync", {})),
-      outcome(client.view("workers", "fp-1")),
-    ])
-    expect(results).toEqual([
-      expect.objectContaining({
-        message: 'The machine "brian@dev.internal" is unreachable.',
-      }),
-      expect.objectContaining({
-        message: 'The machine "brian@dev.internal" is unreachable.',
-      }),
-    ])
-    expect(transportFailures).toEqual([])
-  } finally {
-    await server.stop(true)
-    await unlink(socketPath).catch(() => undefined)
-    await rmdir(directory)
-  }
+  const outcome = (request: Promise<unknown>) => request.then(() => "resolved", error => error)
+  const results = Promise.all([outcome(client.rpc("host.sync", {})), outcome(client.view("workers", "fp-1"))])
+  await accepted.promise
+  await clock.advance(20)
+  expect(await results).toEqual([
+    expect.objectContaining({ message: 'The machine "brian@dev.internal" is unreachable.' }),
+    expect.objectContaining({ message: 'The machine "brian@dev.internal" is unreachable.' }),
+  ])
+  expect(transportFailures).toEqual([])
 })
 
 test("a real Unix socket reset still reports transport failure", async () => {
@@ -526,7 +492,7 @@ test("a real Unix socket reset still reports transport failure", async () => {
     server.listen(socketPath, resolve)
   })
   const reports: number[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath,
     machineId: "brian@dev.internal",
     transportFailure: { snapshot: () => 7, report: generation => { reports.push(generation) } },
@@ -542,45 +508,32 @@ test("a real Unix socket reset still reports transport failure", async () => {
 })
 
 test("only a parked call may name a deadline past the flat unary one", async () => {
-  const client = createDaemonChannelClient({
-    socketPath: "/tmp/remote.sock",
-    machineId: "brian@dev.internal",
-    requestTimeoutMs: 20,
-    fetch: async (_url, init) =>
-      await new Promise<Response>((resolve, reject) => {
-        init.signal?.addEventListener(
-          "abort",
-          () => reject(new DOMException("aborted", "AbortError")),
-          { once: true },
-        )
-        setTimeout(
-          () =>
-            resolve(
-              new Response(JSON.stringify({ kind: "timeout" }), {
-                headers: { "content-type": "application/json" },
-              }),
-            ),
-          60,
-        )
-      }),
+  const clock = testClock({ startsAt: 0 })
+  const client = createDaemonChannelClient({ now: clock.now, timers: clock,
+    socketPath: "/tmp/remote.sock", machineId: "brian@dev.internal", requestTimeoutMs: 20,
+    fetch: async (_url, init) => new Promise<Response>((resolve, reject) => {
+      const handle = clock.setTimeout(() => {
+        init.signal?.removeEventListener("abort", aborted)
+        resolve(Response.json({ kind: "timeout" }))
+      }, 60)
+      const aborted = () => { clock.clearTimeout(handle); reject(new DOMException("aborted", "AbortError")) }
+      init.signal?.addEventListener("abort", aborted, { once: true })
+    }),
   })
-
-  await expect(client.rpc("sessions.await", {})).rejects.toThrow(
-    'The machine "brian@dev.internal" is unreachable.',
-  )
-  expect(
-    await client.rpc("sessions.await", {}, { deadlineMs: 5_000 }),
-  ).toEqual({ kind: "timeout" })
-  await expect(
-    client.rpc("sessions.await", {}, { deadlineMs: -1 }),
-  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+  const ordinary = client.rpc("sessions.await", {}).catch(error => error)
+  await clock.advance(20)
+  expect(await ordinary).toMatchObject({ message: 'The machine "brian@dev.internal" is unreachable.' })
+  const parked = client.rpc("sessions.await", {}, { deadlineMs: 5_000 })
+  await clock.advance(60)
+  expect(await parked).toEqual({ kind: "timeout" })
+  await expect(client.rpc("sessions.await", {}, { deadlineMs: -1 })).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
 })
 
 test("caller cancellation aborts an ordinary request before its internal deadline", async () => {
   const controller = new AbortController()
   let requestSignal: AbortSignal | null | undefined
   const transportFailures: number[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     requestTimeoutMs: 10_000,
@@ -617,7 +570,7 @@ test("caller cancellation aborts an ordinary request before its internal deadlin
 
 test("RPC and view body-read failures retire the exact transport generation", async () => {
   const transportFailures: number[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     transportFailure: {
@@ -648,7 +601,7 @@ test("caller cancellation during an RPC body read does not retire the transport"
   const bodyDidStart = new Promise<void>((resolve) => {
     bodyStarted = resolve
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     transportFailure: {
@@ -676,7 +629,7 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
   const snapshots: number[] = []
   const opened: string[] = []
   let closed = 0
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -720,7 +673,7 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
 
 test("an older remote daemon's retired Inbox feed is dropped unread, never a refused snapshot", async () => {
   const seen: unknown[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -756,7 +709,7 @@ test("a station's defaults ride the wire exactly, and a stray key inside them re
   ]
   const read = async (defaults: unknown) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson(stream(defaults)),
@@ -792,7 +745,7 @@ test("a remote station's declared agent rides the wire as a program id with its 
   })
   const read = async (declared: Record<string, unknown>) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson([
@@ -843,7 +796,7 @@ test("a remote station's owner session rides the wire as a string and refuses as
   })
   const read = async (ownerSessionId: unknown) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson([
@@ -868,7 +821,7 @@ test("a remote station's owner session rides the wire as a string and refuses as
 test("a remote session carries its input revision through the board stream", async () => {
   const read = async (inputRevision: unknown) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson([
@@ -894,7 +847,7 @@ test("a remote session carries its input revision through the board stream", asy
 test("a remote station's request counts ride the wire as two counts and refuse as anything else", async () => {
   const read = async (requests: unknown) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson([
@@ -948,7 +901,7 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
   }
   const read = async (conversation: unknown) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () =>
@@ -988,7 +941,7 @@ test("a remote conversation's reboot interruption crosses the board stream and m
   const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0 }
   const read = async (interruptedTurn: unknown, present = true) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson([
@@ -1024,7 +977,7 @@ test("a hosting daemon's glance names its conversation's program by id and name,
   const summary = { program: "house-agent", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
   const read = async (conversation: unknown) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () =>
@@ -1060,7 +1013,7 @@ test("a remote snapshot carries an optional string subtitle and refuses null or 
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
     const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock", machineId: "remote",
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
@@ -1085,7 +1038,7 @@ test("a remote session carrying refs is accepted whole; a ref it cannot read mak
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
     const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock", machineId: "remote",
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
@@ -1116,7 +1069,7 @@ test("the remote hello rejects a malformed artifact generation while retaining l
       buildId: TEND_BUILD_ID,
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
     }
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () =>
@@ -1147,7 +1100,7 @@ test("caller abort accepts a response body's shared read and cancel AbortError",
     opened = resolve
   })
   let closed = 0
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async (_url, init) => {
@@ -1206,7 +1159,7 @@ test("caller abort preserves an independent cancellation AbortError as cleanup f
       throw new DOMException("independent cancellation", "AbortError")
     },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -1230,7 +1183,7 @@ test("caller abort preserves an independent cancellation AbortError as cleanup f
 
 test("a newer remote build is accepted on hello; the wire shape still decides", async () => {
   const opened: string[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -1295,7 +1248,7 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
       }),
     ],
   ]) {
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () => ndjson(lines),
@@ -1320,7 +1273,7 @@ test("a refused remote stream cancels its response body", async () => {
       cancelled = true
     },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -1358,7 +1311,7 @@ test("a refused remote stream stays owned until response cancellation settles", 
       await cancellationReleased
     },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -1414,7 +1367,7 @@ test("response cancellation failure cannot mask the primary stream failure", asy
       throw new Error("private cancellation failure")
     },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -1457,7 +1410,7 @@ test("caller abort does not hide failure to cancel an accepted response body", a
       throw new Error("private response cancellation failure")
     },
   })
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () =>
@@ -1500,7 +1453,7 @@ test("a station's own boards ride the wire exactly, and a stray key inside them 
   }
   const read = async (extra: Record<string, unknown>) => {
     const seen: unknown[] = []
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock",
       machineId: "brian@dev.internal",
       fetch: async () =>
@@ -1527,7 +1480,7 @@ test("a station's own boards ride the wire exactly, and a stray key inside them 
 test("publication reads bound streamed source bytes and keep the owner secret out of SDK requests", async () => {
   const credential = "b".repeat(64)
   let canceled = false, calls = 0
-  const client = createDaemonChannelClient({ socketPath: "/tmp/publication.sock", machineId: "brian@devbox", fetch: async (_url, init) => {
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/publication.sock", machineId: "brian@devbox", fetch: async (_url, init) => {
     calls++
     expect(new Headers(init.headers).get("authorization")).toBe(`Tend-Publication ${credential}`)
     return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('"' + "x".repeat(100))); }, cancel() { canceled = true } }), { headers: { "content-type": "application/json" } })
@@ -1541,7 +1494,7 @@ test("publication reads bound streamed source bytes and keep the owner secret ou
 test("publication owner registration uses its dedicated managed route without an authorization header", async () => {
   const input = { version: 1 as const, ownerId: "owner", machineId: "remote", credential: "d".repeat(64) }
   let calls = 0
-  const client = createDaemonChannelClient({ socketPath: "/tmp/publication-registration.sock", machineId: "remote", fetch: async (url, init) => {
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/publication-registration.sock", machineId: "remote", fetch: async (url, init) => {
     calls++
     expect(new URL(url instanceof Request ? url.url : url).pathname).toBe("/v1/source-publications/register-owner")
     expect(init.method).toBe("POST")
@@ -1558,7 +1511,7 @@ for (const method of ["rpc", "view", "snapshots"] as const) {
   test(`${method} disposes a response refused at its headers`, async () => {
     let cancelled = false
     const body = new ReadableStream<Uint8Array>({ cancel() { cancelled = true } })
-    const client = createDaemonChannelClient({ socketPath: "/tmp/header-refusal.sock", machineId: "remote", fetch: async () => new Response(body, { status: 503, headers: { "content-type": "text/plain" } }) })
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/header-refusal.sock", machineId: "remote", fetch: async () => new Response(body, { status: 503, headers: { "content-type": "text/plain" } }) })
     const result = method === "rpc" ? client.rpc("tools", {}) : method === "view" ? client.view("ctx", "fingerprint") : client.readSnapshots({ onOpen() {}, onSnapshot() {}, onClosed() {} })
     await expect(result).rejects.toThrow()
     const ownedCancellation = cancelled
@@ -1569,17 +1522,20 @@ for (const method of ["rpc", "view", "snapshots"] as const) {
 }
 
 test("a unary deadline cancels and unlocks an accepted body that ignores the fetch signal", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const accepted = Promise.withResolvers<void>()
   let cancelled = false
-  let controller!: ReadableStreamDefaultController<Uint8Array>
-  const body = new ReadableStream<Uint8Array>({ start(value) { controller = value; value.enqueue(new TextEncoder().encode('{"held":')) }, cancel() { cancelled = true } })
-  const client = createDaemonChannelClient({ socketPath: "/tmp/held-unary.sock", machineId: "remote", requestTimeoutMs: 5, fetch: async () => new Response(body, { headers: { "content-type": "application/json" } }) })
-  const reading = client.rpc("tools", {}).catch(error => error)
-  await Bun.sleep(20)
-  const cancelledByDeadline = cancelled
-  if (!cancelled) controller.close()
-  const result = await reading
-  expect(result).toBeInstanceOf(Error)
-  expect(cancelledByDeadline).toBe(true)
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{"held":')) },
+    pull() { accepted.resolve() },
+    cancel() { cancelled = true },
+  }, { highWaterMark: 0 })
+  const holding = createDaemonChannelClient({ now: clock.now, timers: clock, socketPath: "/tmp/held-unary.sock", machineId: "remote", requestTimeoutMs: 5, fetch: async () => new Response(body, { headers: { "content-type": "application/json" } }) })
+  const reading = holding.rpc("tools", {}).catch(error => error)
+  await accepted.promise
+  await clock.advance(5)
+  expect(await reading).toBeInstanceOf(Error)
+  expect(cancelled).toBe(true)
   expect(body.locked).toBe(false)
 })
 
@@ -1589,7 +1545,7 @@ test("remote board decodes a compressed opaque revision beyond the old 4 MiB lin
   const values = [envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), envelope(2, { type: "snapshot", snapshot })]
   async function* encoded() { for (const value of values) yield* encodeStreamObject(value, { transferId: () => "fixture-transfer", gzip: platformGzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES }) }
   const iterator = encoded(); const source = new ReadableStream<Uint8Array>({ async pull(c) { const next = await iterator.next(); if (next.done) c.close(); else c.enqueue(next.value) } })
-  const client = createDaemonChannelClient({ socketPath: "/tmp/large-board.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": "application/x-ndjson" } }) })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/large-board.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": "application/x-ndjson" } }) })
   const seen: unknown[] = []; await client.readSnapshots({ onOpen() {}, async onSnapshot(v) { await Promise.resolve(); seen.push(v) }, onClosed() {} })
   expect(seen).toEqual([snapshot]); expect(source.locked).toBe(false)
 })
@@ -1599,13 +1555,13 @@ test("remote transcript negotiates and decodes one bounded compressed page", asy
   const value = { items: ["x".repeat(200000)] }; const chunks: Uint8Array[] = []
   for await (const chunk of encodeStreamObject(value, { transferId: () => "fixture-transfer", gzip: platformGzip })) chunks.push(chunk)
   const accepts: (string | null)[] = []
-  const client = createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async (_url, init) => { accepts.push(new Headers(init.headers).get("accept")); return new Response(Buffer.concat(chunks), { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) } })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/page.sock", machineId: "remote", fetch: async (_url, init) => { accepts.push(new Headers(init.headers).get("accept")); return new Response(Buffer.concat(chunks), { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) } })
   expect(await client.rpc("sessions.transcript", { id: "s", read: "recent" })).toEqual(value); expect(accepts).toEqual([`application/json, ${STREAM_OBJECT_CONTENT_TYPE}`])
 })
 
 test("remote transcript preserves recognized cursor failures but refuses unknown error codes", async () => {
   const { ConversationReadFailure } = await import("../../../../packages/protocol/src/conversation-pages")
-  const make = (code: string) => createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async () => Response.json({ error: { code, message: "Refresh the current history." } }, { status: 400 }) })
+  const make = (code: string) => createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/page.sock", machineId: "remote", fetch: async () => Response.json({ error: { code, message: "Refresh the current history." } }, { status: 400 }) })
   const failure = await make("stale-cursor").rpc("sessions.transcript", { id: "s" }).catch(e => e)
   expect(failure).toBeInstanceOf(ConversationReadFailure); if (!(failure instanceof ConversationReadFailure)) throw failure; expect(failure.code).toBe("stale-cursor")
   await expect(make("anything").rpc("sessions.transcript", { id: "s" })).rejects.toThrow(/unreachable/)
@@ -1613,7 +1569,7 @@ test("remote transcript preserves recognized cursor failures but refuses unknown
 
 test("a host's not-held refusal arrives as the coded TransferNotHeld", async () => {
   const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
-  const client = createDaemonChannelClient({ socketPath: "/tmp/sync.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "transfer-not-held", message: "The hosted station transfer is not held." } }, { status: 400 }) })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/sync.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "transfer-not-held", message: "The hosted station transfer is not held." } }, { status: 400 }) })
   expect(await client.rpc("host.sync", { stationId: "workers" }).catch(e => e)).toBeInstanceOf(TransferNotHeld)
 })
 
@@ -1621,14 +1577,14 @@ test("remote transcript refuses oversized encoded bodies and cancels the source"
   const { STREAM_OBJECT_CONTENT_TYPE } = await import("../../../../packages/protocol/src/stream-objects")
   let cancelled = false
   const source = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(1024 * 1024 + 1)) }, cancel() { cancelled = true } })
-  const client = createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/page.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) })
   await expect(client.rpc("sessions.transcript", { id: "s" }, { maximumResponseBytes: 2 * 1024 * 1024 })).rejects.toThrow(/unreachable/)
   expect(cancelled).toBe(true); expect(source.locked).toBe(false)
 })
 
 test("remote producer size refusal keeps its deterministic code without exposing remote detail", async () => {
   const { encodeStreamObjectFailure, StreamObjectError } = await import("../../../../packages/protocol/src/stream-objects")
-  const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-limit", "secret /remote/path"))), { headers: { "content-type": "application/x-ndjson" } }) })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-limit", "secret /remote/path"))), { headers: { "content-type": "application/x-ndjson" } }) })
   const failure = await client.readSnapshots({ onOpen() {}, onSnapshot() {}, onClosed() {} }).catch(e => e)
   expect(failure).toBeInstanceOf(StreamObjectError)
   if (!(failure instanceof StreamObjectError)) throw failure
@@ -1640,7 +1596,7 @@ test("resource-busy on the remote board stream closes with backpressure and logs
   const reports: string[] = []
   const closes: Array<string | undefined> = []
   let busy = true
-  const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote",
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/board.sock", machineId: "remote",
     report: line => { reports.push(line) },
     fetch: async () => busy
       ? new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-busy", "private peer detail"))), { headers: { "content-type": "application/x-ndjson" } })
@@ -1668,7 +1624,7 @@ test("local decode-budget contention on a remote board stream also reports backp
   const station = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, pendingVersion: null, sessions: [], frame: null }
   for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }), { transferId: () => "fixture-transfer" })) pieces.push(piece)
   const closes: Array<string | undefined> = []
-  const client = createDaemonChannelClient({ socketPath: "/tmp/busy-local.sock", machineId: "remote",
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/busy-local.sock", machineId: "remote",
     streamObjectBudget: budget,
     fetch: async () => new Response(Buffer.concat(pieces.map(piece => Buffer.from(piece))), { headers: { "content-type": "application/x-ndjson" } }),
     report: () => {},
@@ -1689,19 +1645,18 @@ test("remote EOF during a board transfer closes transiently and never publishes 
   const iterator = encodeStreamObject({ draw: "x".repeat(10000) }, { transferId: () => "fixture-transfer" }); const begin = await iterator.next(); await iterator.return(undefined)
   let closed = 0; const seen: unknown[] = []
   const body = Buffer.concat([encodeNdjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" })]), Buffer.from(begin.value!)])
-  const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }) })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }) })
   await client.readSnapshots({ onOpen() {}, onSnapshot: v => { seen.push(v) }, onClosed() { closed++ } })
   expect(closed).toBe(1); expect(seen).toEqual([])
 })
 
 
 test("the board stream's header fetch is bounded without retiring the transport on its own deadline", async () => {
+  const clock = testClock({ startsAt: 0 })
   const reports: number[] = []
   let signal: AbortSignal | undefined
-  const client = createDaemonChannelClient({
-    socketPath: "/tmp/remote.sock",
-    machineId: "brian@dev.internal",
-    requestTimeoutMs: 20,
+  const client = createDaemonChannelClient({ now: clock.now, timers: clock,
+    socketPath: "/tmp/remote.sock", machineId: "brian@dev.internal", requestTimeoutMs: 20,
     transportFailure: { snapshot: () => 3, report: value => { reports.push(value) } },
     fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
       signal = init.signal ?? undefined
@@ -1709,39 +1664,42 @@ test("the board stream's header fetch is bounded without retiring the transport 
     }),
   })
   let closed = 0
-  const failure = await client.readSnapshots({
-    onOpen: () => {}, onSnapshot: () => {}, onClosed: () => { closed += 1 },
-  }).catch((error: unknown) => error)
+  const reading = client.readSnapshots({ onOpen() {}, onSnapshot() {}, onClosed() { closed++ } }).catch(error => error)
+  await clock.whenPending(pending => pending.includes(20))
+  await clock.advance(20)
+  const failure = await reading
   expect(failure).toBeInstanceOf(MachineUnavailable)
-  expect((failure as MachineUnavailable).reason).toBe("deadline")
+  expect(failure).toMatchObject({ reason: "deadline" })
   expect(signal?.aborted).toBe(true)
   expect(reports).toEqual([])
   expect(closed).toBe(1)
 })
 
 test("the forwarded conversation stream's silence is bounded: the idle bound ends it and retires the transport", async () => {
+  const clock = testClock({ startsAt: 0 })
   const body = new ReadableStream<Uint8Array>({ start() {} })
   const reports: number[] = []
-  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
-    headers: { "content-type": "application/x-ndjson" },
-  }), { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } }, idleReadTimeoutMs: 20 })
+  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }), {
+    timers: clock, now: clock.now,
+    transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } }, idleReadTimeoutMs: 20,
+  })
   const stream = await client.openConversationStream("remote", owner)
   const reader = stream.getReader()
   try {
-    expect(await reader.read()).toEqual({ value: undefined, done: true })
+    const reading = reader.read()
+    await clock.whenPending(pending => pending.includes(20))
+    await clock.advance(20)
+    expect(await reading).toEqual({ value: undefined, done: true })
     expect(reports).toEqual([7])
     expect(body.locked).toBe(false)
     expect(owner.activeChildren).toBe(0)
-  } finally {
-    reader.releaseLock()
-    await runtime.dispose()
-  }
+  } finally { reader.releaseLock(); await runtime.dispose() }
 })
 
 test("a protocol refusal says refused and is logged once per streak; a hello of another build says skew", async () => {
   const seen: string[] = []
   let answer: () => Response = () => ndjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), { nonsense: true }])
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     fetch: async () => answer(),
@@ -1776,7 +1734,7 @@ test("a machine failure carries its reason and cause behind the unchanged speaka
 const machineSealRequest = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }
 const machineSealReply = { ...machineSealRequest, fingerprint: "c".repeat(32), daemonInstanceId: "remote-instance" }
 test("machine seal read uses the dedicated private route and carries no bearer", async () => {
-  const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, fetch: async (url, init) => {
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, fetch: async (url, init) => {
     expect(String(url)).toBe("http://tend.local/v1/machines/seal-binding")
     expect(init.unix).toBe("/tmp/private-machine.sock")
     expect(new Headers(init.headers).has("authorization")).toBe(false)
@@ -1792,19 +1750,24 @@ test("machine seal read refuses mismatched, malformed, oversized, or non-JSON re
     { ...machineSealReply, fingerprint: "bad" }, { ...machineSealReply, secret: "extra" },
   ]
   for (const reply of [...replies, " ".repeat(2049), "<html>"]) {
-    const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, fetch: async () =>
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, fetch: async () =>
       typeof reply === "string" ? new Response(reply, { headers: { "content-type": reply === "<html>" ? "text/html" : "application/json" } }) : Response.json(reply) })
     await expect(client.readMachineSealBinding!(machineSealRequest)).rejects.toBeInstanceOf(MachineUnavailable)
   }
 })
 test("machine seal read deadline drains the response body without retiring the transport", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const accepted = Promise.withResolvers<void>()
   let cancelled = 0
   const reported: number[] = []
-  const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, requestTimeoutMs: 5,
+  const client = createDaemonChannelClient({ now: clock.now, timers: clock, socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, requestTimeoutMs: 5,
     transportFailure: { snapshot: () => 17, report: generation => { reported.push(generation) } },
-    fetch: async () => new Response(new ReadableStream({ cancel() { cancelled++ } }), { headers: { "content-type": "application/json" } }),
+    fetch: async () => new Response(new ReadableStream({ pull() { accepted.resolve() }, cancel() { cancelled++ } }, { highWaterMark: 0 }), { headers: { "content-type": "application/json" } }),
   })
-  await expect(client.readMachineSealBinding!(machineSealRequest)).rejects.toBeInstanceOf(MachineUnavailable)
+  const reading = client.readMachineSealBinding!(machineSealRequest).catch(error => error)
+  await accepted.promise
+  await clock.advance(5)
+  expect(await reading).toBeInstanceOf(MachineUnavailable)
   expect(cancelled).toBe(1)
   expect(reported).toEqual([])
 })
@@ -2005,7 +1968,7 @@ test("a hosted activation has time to build its station and view beyond a contro
   const clock = testClock({ startsAt: 0 })
   const reply = Promise.withResolvers<Response>()
   let signal: AbortSignal | undefined
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now,
     socketPath: "/tmp/host-activation.sock", machineId: "brian@dev.internal", timers: clock.timers, report: () => {},
     fetch: async (_url, init) => {
       signal = init.signal ?? undefined
@@ -2054,7 +2017,7 @@ test("a forward probe joins cancellation of its partial response before retiring
 test("hosted activation remains bounded and honors a caller's shorter deadline", async () => {
   for (const deadlineMs of [undefined, 20]) {
     const clock = testClock({ startsAt: 0 })
-    const client = createDaemonChannelClient({
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now,
       socketPath: "/tmp/activation-bound.sock", machineId: "remote", timers: clock.timers, report: () => {},
       fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
@@ -2110,7 +2073,7 @@ test("a bulk-lane call opens its own forward and a reset there retires only the 
   const bulkReports: number[] = []
   let opens = 0
   let bulkResets = true
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
     transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
     bulk: {
@@ -2144,7 +2107,7 @@ test("a bulk-lane call opens its own forward and a reset there retires only the 
 test("a bulk call holds its lane until the call settles, answered or refused", async () => {
   const held: string[] = []
   let refuses = false
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
     bulk: {
       socketPath: "/tmp/interactive.bulk.sock",
@@ -2164,7 +2127,7 @@ test("a bulk call holds its lane until the call settles, answered or refused", a
 
 test("a bulk lane that cannot open refuses the call without touching the interactive forward", async () => {
   const sockets: string[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
     bulk: { socketPath: "/tmp/interactive.bulk.sock", open: async () => { throw new Error("no master") } },
     fetch: async (_url, init) => { sockets.push(init.unix); return Response.json({ ok: true }) },
@@ -2177,7 +2140,7 @@ test("a bulk lane that cannot open refuses the call without touching the interac
 
 test("without a bulk lane a bulk call rides the one forward", async () => {
   const sockets: string[] = []
-  const client = createDaemonChannelClient({
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/local.sock", machineId: "local", report: () => {},
     fetch: async (_url, init) => { sockets.push(init.unix); return Response.json({ ok: true }) },
   })

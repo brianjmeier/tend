@@ -117,7 +117,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
         gateway: {
           resolve: async (host) => {
             if (host !== peer.host) throw new Error(`No peer answers to the ssh alias "${host}".`)
-            const client = createDaemonChannelClient({ socketPath: peer.socketPath, machineId: peer.machineId, requestTimeoutMs: 5000 })
+            const client = createDaemonChannelClient({ timers: realClock, now: realClock.now, socketPath: peer.socketPath, machineId: peer.machineId, requestTimeoutMs: 5000 })
             return { id: peer.machineId, label: peer.host, deployDaemon: async () => client, wrapAttach: (command) => command }
           },
           stop: async () => {},

@@ -3,7 +3,7 @@ import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
@@ -365,8 +365,8 @@ export const createDaemonChannelClient = (options: {
     report(generation: number): void
   }
   readonly report?: Report
-  readonly timers?: Timers
-  readonly now?: () => number
+  readonly timers: Timers
+  readonly now: () => number
   readonly deadlinesToRetire?: number
   readonly bulk?: {
     readonly socketPath: string
@@ -378,8 +378,8 @@ export const createDaemonChannelClient = (options: {
   }
 }): DaemonChannelClient => {
   const report = reporterOf(options.report)
-  const timers = options.timers ?? realTimers
-  const now = options.now ?? Date.now
+  const timers = options.timers
+  const now = options.now
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS

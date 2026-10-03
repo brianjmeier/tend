@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { closeSync, existsSync, openSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -198,7 +199,7 @@ const readingSide = (runtime: DaemonRuntime, forwardPath: string) => {
         } catch (cause) {
           throw new MachineUnavailable({ machineId, reason: "transport", cause })
         }
-        return createDaemonChannelClient({ socketPath: forwardPath, machineId, requestTimeoutMs: 2_000 })
+        return createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: forwardPath, machineId, requestTimeoutMs: 2_000 })
       },
     },
     snapshots,

@@ -627,7 +627,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           sleep,
         })
         await connection.forward(localSocketPath, service.daemon.socket.path)
-        const client = createDaemonChannelClient({ socketPath: localSocketPath, machineId: connection.id })
+        const client = createDaemonChannelClient({ timers: realClock, now: realClock.now, socketPath: localSocketPath, machineId: connection.id })
         if (client.readMachineSealBinding === undefined) throw new Error("The managed machine binding read is unavailable.")
         const binding = await client.readMachineSealBinding({ version: 1, machineId: connection.id, installationId: intent.installationId, machineRouteId: intent.machineRouteId })
         const health = await fetch("http://tend.local/v1/health", { unix: localSocketPath, signal: AbortSignal.timeout(5_000) })

@@ -514,7 +514,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     return response.headers.get("set-cookie")!
   }
   const connect = async (sidecar: Sidecar): Promise<SealedLine> => {
-    const client = createDaemonChannelClient({ socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE })
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE })
     const binding = await client.readMachineSealBinding!({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: REMOTE_ROUTE })
     if (pinnedFingerprint !== undefined) expect(binding.fingerprint).toBe(pinnedFingerprint)
     pinnedFingerprint = binding.fingerprint
