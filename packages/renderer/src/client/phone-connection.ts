@@ -1,27 +1,19 @@
 import type { TendClientPort } from "../../../protocol/src/client"
 
+import type { Timers } from "../../../protocol/src/timers"
+
 export const PHONE_HEARTBEAT_MS = 15_000
 
-type IntervalTimers = {
-  readonly setInterval: (callback: () => void, ms: number) => unknown
-  readonly clearInterval: (handle: unknown) => void
-}
-
-const browserTimers: IntervalTimers = {
-  setInterval: (callback, ms) => setInterval(callback, ms),
-  clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
-}
+export type PhonePage = EventTarget & { readonly visibilityState: DocumentVisibilityState }
 
 export const installPhoneConnection = (options: {
   readonly client: TendClientPort
   readonly heartbeat: () => Promise<void>
-  readonly page?: Document
-  readonly browser?: Window
-  readonly timers?: IntervalTimers
+  readonly page: PhonePage
+  readonly browser: EventTarget
+  readonly timers: Timers
 }): (() => void) => {
-  const page = options.page ?? document
-  const browser = options.browser ?? window
-  const timers = options.timers ?? browserTimers
+  const { page, browser, timers } = options
   const beat = (): void => {
     void options.heartbeat().catch(() => {})
   }
@@ -39,13 +31,21 @@ export const installPhoneConnection = (options: {
   const visible = (): void => {
     if (page.visibilityState === "visible") resume()
   }
-  const interval = timers.setInterval(beat, PHONE_HEARTBEAT_MS)
+  let hasStopped = false
+  const tick = (): void => {
+    if (hasStopped) return
+    beat()
+    handle = timers.setTimeout(tick, PHONE_HEARTBEAT_MS)
+  }
+  let handle = timers.setTimeout(tick, PHONE_HEARTBEAT_MS)
 
   page.addEventListener("visibilitychange", visible)
   browser.addEventListener("pageshow", resume)
   browser.addEventListener("online", resume)
   return () => {
-    timers.clearInterval(interval)
+    if (hasStopped) return
+    hasStopped = true
+    timers.clearTimeout(handle)
     page.removeEventListener("visibilitychange", visible)
     browser.removeEventListener("pageshow", resume)
     browser.removeEventListener("online", resume)

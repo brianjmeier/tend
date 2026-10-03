@@ -18,6 +18,8 @@ import { realTimers, type Timers } from "../../../../packages/protocol/src/timer
 export interface PairedRootPorts {
   readonly isolateMachineViews?: boolean
   readonly credential: DeviceCredentialPort
+  readonly page: Document
+  readonly browser: Window
   readonly fetch: FetchLike
   readonly hash: string
   readonly replaceHash: () => void
@@ -31,6 +33,8 @@ export interface PairedRootPorts {
 }
 
 export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => ({
+  page: page.document,
+  browser: page,
   isolateMachineViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') !== null,
   fetch: (input, init) => page.fetch(input, init),
   reload: () => page.location.reload(),
@@ -81,7 +85,7 @@ export function PairedRoot(ports: PairedRootPorts) {
         />
       )
     case "paired":
-      return <PairedPhoneApp client={pairing.state.client} fetch={ports.fetch} />
+      return <PairedPhoneApp client={pairing.state.client} fetch={ports.fetch} page={ports.page} browser={ports.browser} timers={ports.timers} />
     case "outdated":
       return <AppOutdated />
   }
@@ -99,11 +103,11 @@ function AppOutdated() {
   )
 }
 
-function PairedPhoneApp({ client, fetch: doFetch }: { readonly client: TendClientPort; readonly fetch: FetchLike }) {
+function PairedPhoneApp({ client, fetch: doFetch, page, browser, timers }: { readonly client: TendClientPort; readonly fetch: FetchLike; readonly page: Document; readonly browser: Window; readonly timers: Timers }) {
   useEffect(
     () =>
       installPhoneConnection({
-        client,
+        client, page, browser, timers,
         heartbeat: async () => {
           const response = await doFetch(wirePath("/v1/session/heartbeat"), {
             method: "POST",
@@ -112,7 +116,7 @@ function PairedPhoneApp({ client, fetch: doFetch }: { readonly client: TendClien
           if (!response.ok) throw new Error(`the heartbeat answered ${response.status}`)
         },
       }),
-    [client, doFetch],
+    [client, doFetch, page, browser, timers],
   )
   return <TendApp client={client} />
 }

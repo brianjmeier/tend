@@ -605,7 +605,8 @@ describe("stream generations", () => {
         ? new Response(ndjson(boardLines()))
         : new Promise<Response>((resolve) => { finishOpen = resolve })
     })
-    const client = createPageTendClient({ ...timed(), fetch, session: sessionPort() })
+    const clock = manualTimers()
+    const client = createPageTendClient({ ...timed(clock), fetch, session: sessionPort() })
     await client.start()
     await settle()
     const states: string[] = []
@@ -615,7 +616,7 @@ describe("stream generations", () => {
     const browser = new EventTarget() as Window
     const stop = installPhoneConnection({
       client, page, browser, heartbeat: async () => {},
-      timers: { setInterval: () => 1, clearInterval: () => {} },
+      timers: clock.timers,
     })
     try {
       page.dispatchEvent(new Event("visibilitychange"))

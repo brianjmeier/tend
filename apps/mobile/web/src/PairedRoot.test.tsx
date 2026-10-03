@@ -104,7 +104,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
-    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+    <PairedRoot page={document} browser={window} credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
 
   const field = await view.findByRole("textbox", { name: "Pairing code" })
@@ -119,6 +119,8 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   expect(within(home(view) as HTMLElement).getByText("No stations yet")).toBeDefined()
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(arm.calls).toEqual(expect.arrayContaining(["POST /v1/pair", "POST /v1/session", "GET /v1/board/stream"]))
+  await act(async () => clock.fire())
+  expect(arm.calls).toContain("POST /v1/session/heartbeat")
 
   fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "New station…" }))
   await waitFor(() => expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull())
@@ -170,7 +172,7 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   store.write(device)
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
-    <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+    <PairedRoot page={document} browser={window} credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
   await waitFor(() => expect(view.getByText(OUTDATED_SENTENCE)).toBeDefined())
   expect(view.container.querySelector("[data-app-outdated]")).not.toBeNull()
