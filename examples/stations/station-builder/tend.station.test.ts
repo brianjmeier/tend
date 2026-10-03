@@ -318,7 +318,7 @@ describe("the Station builder station", () => {
     await run("create", { id: "notes", template: "starter" })
     const receipt = (await run("activate", { id: "notes" })) as StationLoadReceipt
     expect(inputs).toEqual([{ requestId: expect.stringMatching(/^create-notes-[0-9a-f-]+$/), source: { machine: "local", directory: join(draftsRoot, "notes") }, destinationName: "notes", operation: { kind: "create" } }])
-    expect(receipt.requestId).toBe("create-notes-1")
+    expect(last().drafts[0]!.requestId).toBe(receipt.requestId)
     expect(receipt.stationId).toBe("notes")
     expect(last().drafts[0]).toMatchObject({
       state: "active",

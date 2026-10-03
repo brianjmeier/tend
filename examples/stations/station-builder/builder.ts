@@ -171,7 +171,7 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     await scan()
     const directory = directoryOf(id)
     if (drafts.has(id) || (await exists(directory))) speakably(`A draft "${id}" already exists — discard it or choose another id.`)
-    const stage = `${directory}.${crypto.randomUUID()}.tmp`
+    const stage = `${directory}.${config.newId()}.tmp`
     let rewritten: string
     try {
       await cp(join(config.templatesRoot!, template), stage, {

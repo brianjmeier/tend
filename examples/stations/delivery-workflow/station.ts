@@ -276,7 +276,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles) 
               if (!recorded) {
                 if (!await exists(target.sourceDirectory)) {
                   await mkdir(dirname(target.sourceDirectory), { recursive: true })
-                  const stage = `${target.sourceDirectory}.${crypto.randomUUID()}.tmp`
+                  const stage = `${target.sourceDirectory}.${options.newId()}.tmp`
                   try {
                     await cp(target.templateDirectory, stage, { recursive: true, errorOnExist: true, force: false })
                     await rename(stage, target.sourceDirectory)
