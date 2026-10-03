@@ -42,13 +42,17 @@ const state: State = {
 }
 
 describe("the day as the daemon draws it", () => {
-  test("DAY-09: the rail covers the part of the day that matters — from the hour of now through the last block the assistant proposed, past the working hours; never the empty morning behind", () => {
+  test("DAY-09: an empty afternoon begins at now, reaches evening proposals, and places whole-hour marks from that exact start", () => {
     const proposed = (id: string, start: string, end: string) => ({ id, kind: "block" as const, title: id, start: utc(start), end: utc(end), later: "", goalId: "", reason: "", at: utc("2026-09-21T19:31:00Z"), cut: "" })
     const evening: State = { ...EMPTY_STATE, assistantProposals: [proposed("dp-1", "2026-09-21T21:30:00Z", "2026-09-21T22:00:00Z"), proposed("dp-2", "2026-09-21T22:00:00Z", "2026-09-21T23:00:00Z")] }
-    const day = dayDrawOf(evening, clock, HOURS, utc("2026-09-21T19:40:00Z"), NO_ITEMS, REPOS).day
-    expect(day.hours).toEqual(["16:00", "17:00", "18:00", "19:00"])
-    expect(day.rail).toEqual({ start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T23:00:00Z"), hours: 4 })
+    const now = utc("2026-09-21T19:40:00Z")
+    const day = dayDrawOf(evening, clock, HOURS, now, NO_ITEMS, REPOS).day
+    expect(day.rail).toEqual({ start: now, end: utc("2026-09-21T23:00:00Z"), hours: 3 + 20 / 60 })
+    expect(day.firstHourAt).toBe(utc("2026-09-21T20:00:00Z"))
+    expect(day.hours).toEqual(["17:00", "18:00", "19:00"])
     const morning = dayDrawOf({ ...EMPTY_STATE, blocks: [{ ...state.blocks[0]!, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T13:00:00Z") }] }, clock, HOURS, utc("2026-09-21T15:40:00Z"), NO_ITEMS, REPOS).day
+    expect(morning.rail.start).toBe(utc("2026-09-21T12:00:00Z"))
+    expect(morning.firstHourAt).toBe(morning.rail.start)
     expect(morning.hours[0]).toBe("09:00")
     expect(morning.hours.at(-1)).toBe("16:00")
   })
@@ -161,6 +165,7 @@ describe("the day as the daemon draws it", () => {
       now: NOW,
       nowLabel: "10:12",
       rail: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T20:00:00Z"), hours: 8 },
+      firstHourAt: utc("2026-09-21T12:00:00Z"),
       hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"],
     })
     expect(drawn.zone).toBe("America/Argentina/Buenos_Aires")

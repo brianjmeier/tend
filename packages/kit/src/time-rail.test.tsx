@@ -19,6 +19,27 @@ const nowLineOf = (view: ReturnType<typeof render>): HTMLElement | null => view.
 const bandsOf = (view: ReturnType<typeof render>): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>("[data-time-band]")]
 
 describe("the hour rail", () => {
+  test("a rail beginning at 16:40 places whole-hour marks at 17:00, 18:00 and 19:00, not at 16:40, and ends at 20:00", () => {
+    const start = utc("2026-09-21T19:40:00Z")
+    const end = utc("2026-09-21T23:00:00Z")
+    const firstHourAt = utc("2026-09-21T20:00:00Z")
+    const partial: RailBounds = { start, end, hours: (end - start) / HOUR }
+    const view = render(
+      <HourRail bounds={partial} firstHourAt={firstHourAt} hours={["17:00", "18:00", "19:00"]} now={start} nowLabel="16:40">
+        <TimeBand span={{ start: utc("2026-09-21T21:30:00Z"), end: utc("2026-09-21T22:00:00Z") }}>Review the intake</TimeBand>
+      </HourRail>,
+    )
+    const rail = railOf(view)
+    const offset = (at: number): number => ((at - start) / HOUR) * 64
+    const ruleOffsets = [...rail.querySelectorAll<HTMLElement>("[data-hour-rule]")].map((rule) => parseFloat(rule.style.top))
+    for (const [index, at] of [firstHourAt, firstHourAt + HOUR, firstHourAt + 2 * HOUR].entries()) expect(ruleOffsets[index]).toBeCloseTo(offset(at), 5)
+    expect([...rail.querySelectorAll<HTMLElement>("[data-hour]")].map((label) => label.textContent)).toEqual(["17:00", "18:00", "19:00"])
+    expect(parseFloat((rail.querySelector("[data-rail-lanes]") as HTMLElement).style.height)).toBeCloseTo(offset(end), 5)
+    expect((rail.querySelector("[data-now-line]") as HTMLElement).style.top).toBe("0px")
+    expect(parseFloat(bandsOf(view)[0]!.style.top)).toBeCloseTo(offset(utc("2026-09-21T21:30:00Z")), 5)
+    expect(bandsOf(view)[0]!.style.height).toBe("32px")
+  })
+
   test("draws the caller's label at each hour, in order, and stands as tall as its hours", () => {
     const view = render(<HourRail bounds={WORKING} hours={LABELS} />)
     const labels = [...railOf(view).querySelectorAll("[data-hour]")]

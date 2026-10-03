@@ -3,7 +3,7 @@ import { createContext, useContext, type HTMLAttributes, type ReactNode } from "
 
 import { cx } from "./cx"
 
-/** Where the rail starts and ends (instants) and how many hour rows it draws — the shape Day's `boundsOf` gives. */
+/** Where the rail starts and ends (instants) and its length in elapsed hours, including a partial first hour. */
 export type RailBounds = { readonly start: number; readonly end: number; readonly hours: number }
 /** A span on the rail: two instants. */
 export type RailSpan = { readonly start: number; readonly end: number }
@@ -39,6 +39,7 @@ const isOnRail = (at: number | undefined, bounds: RailBounds): at is number => a
 export function HourRail({
   bounds,
   hours,
+  firstHourAt = bounds.start,
   now,
   nowLabel,
   hourPx = RAIL_HOUR_PX,
@@ -47,6 +48,8 @@ export function HourRail({
 }: {
   readonly bounds: RailBounds
   readonly hours: readonly string[]
+  /** The instant of the first whole-hour mark. Absent when bounds start at that mark. */
+  readonly firstHourAt?: number
   readonly now?: number
   readonly nowLabel?: string
   readonly hourPx?: number
@@ -57,12 +60,12 @@ export function HourRail({
   return (
     <RailContext.Provider value={{ bounds, hourPx }}>
       <div data-hour-rail="" className={cx("relative grid items-start gap-x-3", className)} style={{ gridTemplateColumns: `${RAIL_GUTTER_PX}px minmax(0, 1fr)` }}>
-        {Array.from({ length: bounds.hours }, (_, index) => (
-          <div key={index} data-hour-rule="" aria-hidden className="pointer-events-none absolute right-0 border-t border-line" style={{ top: index * hourPx, left: RAIL_RULE_LEFT_PX }} />
+        {hours.map((_, index) => (
+          <div key={index} data-hour-rule="" aria-hidden className="pointer-events-none absolute right-0 border-t border-line" style={{ top: railOffsetOf(firstHourAt + index * HOUR_MS, bounds, hourPx), left: RAIL_RULE_LEFT_PX }} />
         ))}
         <div data-rail-hours="" className="relative font-mono text-fact text-muted" style={{ height }}>
           {hours.map((label, index) => (
-            <span key={index} data-hour="" className="absolute left-0 leading-none" style={{ top: index * hourPx - LABEL_RISE_PX }}>
+            <span key={index} data-hour="" className="absolute left-0 leading-none" style={{ top: railOffsetOf(firstHourAt + index * HOUR_MS, bounds, hourPx) - LABEL_RISE_PX }}>
               {label}
             </span>
           ))}

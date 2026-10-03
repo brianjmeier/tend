@@ -27,7 +27,7 @@ const review = worker("review-3268", { title: "Review #3268", standing: "outside
 const decoder = worker("decoder", { title: "Speed up the board decoder", standing: "back-burner", word: "back-burner", createdAt: utc("2026-09-18T12:00:00Z") })
 
 const draw: DayDrawLike = {
-  day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"] },
+  day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, firstHourAt: RAIL.start, hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"] },
   zone: "America/Argentina/Buenos_Aires",
   calendar: NO_CALENDAR_SCREEN,
   calendarMode: "read-only",

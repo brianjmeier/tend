@@ -62,7 +62,7 @@ export const shownRailOf = (clock: PlanningClock, hours: WorkingHours, now: Inst
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const inDay = spans.filter((span) => span.end > bounds.start && span.start < bounds.end)
-  const start = Math.max(bounds.start, floorHourOf(clock, Math.min(now, ...inDay.map((span) => span.start))))
+  const start = Math.max(bounds.start, Math.min(now, ...inDay.map((span) => span.start)))
   const end = Math.min(bounds.end, ceilHourOf(clock, Math.max(railOf(clock, day, hours).end, ...inDay.map((span) => span.end))))
   return { start, end: Math.min(bounds.end, Math.max(end, start + HOUR)) }
 }
@@ -704,7 +704,8 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = shownRailOf(clock, hours, now, railSpansOf(state, clock, now))
-  const rows = Math.round((end - start) / HOUR)
+  const rows = (end - start) / HOUR
+  const firstHourAt = ceilHourOf(clock, start)
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
   const burning = state.focus.filter(isBackBurner)
   const page = onPageOf(state, today, burning)
@@ -718,7 +719,8 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
       now,
       nowLabel: clock.timeOf(now),
       rail: { start, end, hours: rows },
-      hours: Array.from({ length: rows }, (_, index) => clock.timeOf(start + index * HOUR)),
+      firstHourAt,
+      hours: Array.from({ length: Math.ceil((end - firstHourAt) / HOUR) }, (_, index) => clock.timeOf(firstHourAt + index * HOUR)),
     },
     zone: clock.zone,
     calendar,

@@ -11,9 +11,9 @@ export const hasLength = (span: Span): boolean => span.end > span.start
 
 const within = (at: number, rail: Span): number => Math.min(rail.end, Math.max(rail.start, at))
 
-const quarterOf = (at: number, rail: Span, round: (quarters: number) => number): number => rail.start + round((at - rail.start) / QUARTER) * QUARTER
+const quarterOf = (at: number, round: (quarters: number) => number): number => round(at / QUARTER) * QUARTER
 
-const toQuarter = (at: number, rail: Span, round: (quarters: number) => number): number => within(quarterOf(at, rail, round), rail)
+const toQuarter = (at: number, rail: Span, round: (quarters: number) => number): number => within(quarterOf(at, round), rail)
 
 export const isOnRail = (at: number, rail: Span): boolean => at >= rail.start && at <= rail.end
 
@@ -56,7 +56,7 @@ const isWithin = (span: Span, rail: Span): boolean => isOnRail(span.start, rail)
 
 export const movedBy = (block: Span, from: number, to: number, rail: Span): Span => {
   const length = block.end - block.start
-  const onQuarter = quarterOf(block.start + to - from, rail, Math.round)
+  const onQuarter = quarterOf(block.start + to - from, Math.round)
   const start = isWithin(block, rail) ? within(onQuarter, { start: rail.start, end: rail.end - length }) : onQuarter
   return { start, end: start + length }
 }

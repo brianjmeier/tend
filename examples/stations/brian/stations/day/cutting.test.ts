@@ -8,6 +8,23 @@ const RAIL = { start: at("09:00"), end: at("17:00"), hours: 8 }
 const HOUR_PX = 64
 const BLOCKS = [{ start: at("09:00"), end: at("11:30") }, { start: at("13:00"), end: at("15:00") }]
 
+describe("a rail that begins at now between hour marks", () => {
+  const rail = { start: at("16:40"), end: at("20:00") }
+
+  test("dragging and + snap to clock quarters, not quarters measured from the rail's start", () => {
+    expect(underThePointer(0, rail, HOUR_PX)).toBe(at("16:40"))
+    expect(onTheRail(0, rail, HOUR_PX)).toBe(at("16:45"))
+    expect(onTheRail(20, rail, HOUR_PX)).toBe(at("17:00"))
+    expect(cutByPlus([], rail, at("16:40"))).toEqual({ start: at("16:45"), end: at("17:45") })
+  })
+
+  test("moving and resizing stay inside the same visible range while keeping quarter-hour edges", () => {
+    const block = { start: at("18:30"), end: at("19:00") }
+    expect(movedBy(block, at("18:35"), at("16:10"), rail)).toEqual({ start: at("16:40"), end: at("17:10") })
+    expect(resizedBy(block, "end", at("18:35"), at("19:20"), rail)).toEqual({ start: at("18:30"), end: at("19:45") })
+  })
+})
+
 describe("where a pointer stands on the rail", () => {
   test("a distance down the lane is the instant that far after the rail's start, to the quarter hour", () => {
     expect(onTheRail(0, RAIL, HOUR_PX)).toBe(at("09:00"))

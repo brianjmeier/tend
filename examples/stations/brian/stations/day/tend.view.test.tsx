@@ -37,7 +37,7 @@ const spanned = (id: string, title: string, from: string, to: string, label: str
   worker(id, title, { span: { start: utc(from), end: utc(to) }, edges: [utc(from), utc(to)], createdAt: utc(from), spanLabel: label, ...over })
 
 const draw: DayDrawLike = {
-  day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: HOURS },
+  day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, firstHourAt: RAIL.start, hours: HOURS },
   zone: "America/Argentina/Buenos_Aires",
   calendar: NO_CALENDAR_SCREEN,
   calendarMode: "read-only",

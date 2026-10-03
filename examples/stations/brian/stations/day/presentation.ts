@@ -209,6 +209,7 @@ export type DayDrawLike = {
     readonly now: number
     readonly nowLabel: string
     readonly rail: RailBounds
+    readonly firstHourAt: number
     readonly hours: readonly string[]
   }
   readonly zone: string

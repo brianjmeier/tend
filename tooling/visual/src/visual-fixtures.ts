@@ -1930,7 +1930,7 @@ const DAY_LOG_SUNDAY: DayLog = {
   earlier: { day: "", label: "Earlier day", reason: "Nothing is logged before Sun 20 Sep." }, later: { day: "2026-09-21", label: "Later day · Mon 21 Sep" },
 }
 const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[], norths: readonly DayNorth[] = [TEND_NORTH], later: readonly DayLater[] = DAY_LATER): DayDrawLike => ({
-  day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },
+  day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, firstHourAt: DAY_RAIL.start, hours: DAY_HOURS },
   zone: DAY_ZONE,
   calendar: NO_CALENDAR_SCREEN,
   calendarMode: "read-only",
@@ -1996,7 +1996,7 @@ const dayCut = dayScene("10:12", [
   dayBlock("b-4410", "Wire the cut into the day", "11:30", "12:00", { chips: ["THE-4410"], headline: "Not started", menu: [] }),
   dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
-const dayEmpty: DayDrawLike = { ...dayScene("10:12", [], [], [], []), day: { label: "Mon 21 Sep", now: dayAt("10:12"), nowLabel: "10:12", rail: { start: dayAt("10:00"), end: dayAt("17:00"), hours: 7 }, hours: DAY_HOURS.slice(1) }, wrapUp: { ...DAY_WRAP_UP, headline: "writes the log" } }
+const dayEmpty: DayDrawLike = { ...dayScene("10:12", [], [], [], []), day: { label: "Mon 21 Sep", now: dayAt("10:12"), nowLabel: "10:12", rail: { start: dayAt("10:12"), end: dayAt("17:00"), hours: 6 + 48 / 60 }, firstHourAt: dayAt("11:00"), hours: DAY_HOURS.slice(2) }, wrapUp: { ...DAY_WRAP_UP, headline: "writes the log" } }
 const dayGroup = dayScene("10:12", [
   dayCut.blocks[0]!,
   dayCut.blocks[2]!,
@@ -2014,7 +2014,7 @@ const dayGap: DayDrawLike = {
     { ...dayBlock("b-early", "Review the intake rules", "03:30", "05:00", { headline: "Not started", menu: [] }), span: { start: gapAt("03:30"), end: gapAt("05:00") } },
   ], []),
   zone: "Europe/Madrid",
-  day: { label: "Sun 29 Mar", now: gapAt("04:12"), nowLabel: "04:12", rail: { start: Date.parse("2026-03-29T01:00:00+01:00"), end: gapAt("09:00"), hours: 7 }, hours: ["01:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"] },
+  day: { label: "Sun 29 Mar", now: gapAt("04:12"), nowLabel: "04:12", rail: { start: Date.parse("2026-03-29T01:00:00+01:00"), end: gapAt("09:00"), hours: 7 }, firstHourAt: Date.parse("2026-03-29T01:00:00+01:00"), hours: ["01:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"] },
 }
 const DAY_UNDO_AT = dayAt("10:12")
 const DAY_MOVED = "moved Close the loop to 14:00"
@@ -2238,7 +2238,7 @@ const DAY_MEETING_GROUPS: readonly DayNeedGroup[] = [needGroup([
   meetingNeed("meeting-always:weekly", "Do you want me to do this automatically for all Team weekly?", "Recurring", "Each one's transcript read when it ends · Ask first in Day's settings takes it back", "1m", { action: "automateMeeting", label: "Always", icon: "refresh" }, "Team weekly", true),
   meetingNeed("meeting-suggest:design", "Check the transcript of Design review?", "Meeting ended", "08:30–09:15", "57m", CHECK_TRANSCRIPT, "Design review", false),
 ])]
-const TODAY_RAIL = { start: dayAt("16:00"), end: dayAt("20:00"), hours: 4 }
+const TODAY_RAIL = { start: dayAt("16:40"), end: dayAt("20:00"), hours: 3 + 20 / 60 }
 const TAKE_DAY_PROPOSAL = { action: "takeDayProposal", label: "Take", icon: "check" } as const
 const DROP_DAY_PROPOSAL = { label: "Drop", action: "dropDayProposal", danger: true }
 const proposedBlock = (id: string, title: string, from: string, to: string, reason: string): DayProposalDrawn => ({
@@ -2259,7 +2259,7 @@ const TODAY_NEED_GROUPS: readonly DayNeedGroup[] = [
 ]
 const dayToday: DayDrawLike = {
   ...dayScene("16:40", [], [], [], DAY_LATER),
-  day: { label: "Mon 21 Sep", now: dayAt("16:40"), nowLabel: "16:40", rail: TODAY_RAIL, hours: ["16:00", "17:00", "18:00", "19:00"] },
+  day: { label: "Mon 21 Sep", now: dayAt("16:40"), nowLabel: "16:40", rail: TODAY_RAIL, firstHourAt: dayAt("17:00"), hours: ["17:00", "18:00", "19:00"] },
   goals: [
     { id: "g-day", line: "Ship the Day station cleanup", repository: "tend", agreedLabel: "agreed 09:05", revision: 1 },
     { id: "g-queue", line: "Keep the pull request queue under five", agreedLabel: "agreed Sun 20 Sep", revision: 2 },

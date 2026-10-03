@@ -827,8 +827,14 @@ function ProposedBand({ proposal, span, controls, askDay }: { readonly proposal:
 	return (
 		<TimeBand span={span} data-planned-band="" data-span-hours={(span.end - span.start) / 3_600_000} data-proposed={proposal.id} className="min-h-fit border-dashed border-line-strong bg-transparent shadow-none">
 			<div data-band-content="">
-				<Row name={proposal.title} state="resting" word={proposal.word === "" ? "Proposed" : `${proposal.word} proposed`} age="" hand={proposal.headline} trailing={spanCell(proposal.spanLabel)} {...(isPhone ? {} : { lead: take })} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
-				{isPhone ? <div className="flex justify-end px-3 pb-2">{take}</div> : null}
+				{isPhone ? (
+					<div className="min-w-0 px-3 py-1">
+						<div className="text-row-title font-medium text-ink">{proposal.title}</div>
+						<div className="flex flex-wrap gap-x-2 text-note text-muted"><span>{proposal.word === "" ? "Proposed" : `${proposal.word} proposed`}</span><span>{proposal.spanLabel}</span></div>
+						<div className="text-note text-muted">{proposal.headline}</div>
+						<div className="flex justify-end gap-1 pt-1">{take}<IconButton name="dots" label={`More on ${proposal.title}`} size={13} box={28} tone="faint" onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} /></div>
+					</div>
+				) : <Row name={proposal.title} state="resting" word={proposal.word === "" ? "Proposed" : `${proposal.word} proposed`} age="" hand={proposal.headline} trailing={spanCell(proposal.spanLabel)} lead={take} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />}
 				{[proposal.press.action, ...proposal.menu.map((item) => item.action)].map((action) => <Refusal key={action} text={controls.state(controlKey(action, proposal.id)).failure} />)}
 			</div>
 			<ContextMenu items={menu} at={moreAt} label={`More on ${proposal.title}`} onClose={() => setMoreAt(null)} />
@@ -885,11 +891,13 @@ function BandPill({ press, controls, touch = false }: { readonly press: DrawnPre
 function WrapUpBand({ band, goodNight, controls, onMore }: { readonly band: DrawnWrapUp; readonly goodNight: DrawnPress; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
 	const phone = useScreen().kind === "phone";
 	if (phone) {
-		const compact = <div className="flex min-w-0 items-center gap-1 px-2 py-1">
-			<div className="min-w-0 flex-1 truncate text-note text-ink" title={band.headline}>{sentenceOf(band.headline)}</div>
-			<BandPill press={band.press} controls={controls} />
-			<BandPill press={goodNight} controls={controls} />
-			<IconButton name="dots" label="More on Wrap up" size={13} box={28} tone="faint" onClick={onMore} />
+		const compact = <div className="min-w-0 px-2 py-1">
+			<div className="text-note text-ink" title={band.headline}>{sentenceOf(band.headline)}</div>
+			<div className="flex items-center justify-end gap-1 pt-1">
+				<BandPill press={band.press} controls={controls} />
+				<BandPill press={goodNight} controls={controls} />
+				<IconButton name="dots" label="More on Wrap up" size={13} box={28} tone="faint" onClick={onMore} />
+			</div>
 		</div>;
 		return band.isOnRail
 			? <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{compact}</TimeBand>
@@ -1496,7 +1504,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<Refusal text={controls.state("day").failure} />
 					{draw.blocks.map((block) => <RowRefusals key={block.id} row={block} controls={controls} />)}
 				</div>
-				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel} hourPx={hourPx}>
+				<HourRail bounds={draw.day.rail} firstHourAt={draw.day.firstHourAt} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel} hourPx={hourPx}>
 					<div ref={lane} data-lane="planned" className="relative h-full select-none" onPointerDown={pressEmptyTime}>
 						{draw.doubled.span === null ? null : <TimeBand span={draw.doubled.span} data-afk-span="" aria-hidden="true" className="pointer-events-none z-0 border-accent bg-accent-wash shadow-none" />}
 						{visiblePlanned.map((group) => group.entries.length === 1 ? (
