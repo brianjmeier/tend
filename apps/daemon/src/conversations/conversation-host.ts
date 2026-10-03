@@ -1414,6 +1414,7 @@ export const createConversationHost = (options: {
   report?: Report
   /** Read at each launch and captured before its first await. */
   environment: () => Readonly<Record<string, string | undefined>>
+  randomId: () => string
   /** The daemon's own working directory, read once per launch: the parent a
    *  relative authored cwd resolves against. Production reads the process's. */
   cwd?: () => string
@@ -1422,6 +1423,7 @@ export const createConversationHost = (options: {
   policy?: ConversationPolicy
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
+  const randomId = options.randomId
   const machineFiles = options.files
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers
@@ -1470,7 +1472,7 @@ export const createConversationHost = (options: {
     assertOpen()
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations settled.")
-    const lease = crypto.randomUUID()
+    const lease = randomId()
     updateLease = { id: lease, mode: "idle", committed: false }
     const deadline = now() + waitMs
     try {
@@ -1491,7 +1493,7 @@ export const createConversationHost = (options: {
     assertOpen()
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations could be fenced.")
-    const lease = crypto.randomUUID()
+    const lease = randomId()
     updateLease = { id: lease, mode: "force", committed: false }
     if (signal.aborted) {
       closeUpdate(lease)
@@ -1632,10 +1634,10 @@ export const createConversationHost = (options: {
     return withGate(id, work)
   }
 
-  const mintToken = (): string => crypto.randomUUID().replaceAll("-", "")
+  const mintToken = (): string => randomId().replaceAll("-", "")
 
   const ledgerIdOf = (sessionId: string, epoch: number): string => {
-    const ledgerId = `${sessionId}-${String(epoch)}-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
+    const ledgerId = `${sessionId}-${String(epoch)}-${randomId().replaceAll("-", "").slice(0, 12)}`
     if (!/^sess-[a-zA-Z0-9-]+$/.test(ledgerId)) {
       throw new Error("The process group ledger identity is invalid.")
     }
@@ -2413,7 +2415,7 @@ export const createConversationHost = (options: {
     }
     const actualCwd = await canonicalLaunchCwd(parentCwd, cwd)
     await mkdir(conversationsDirectory, { recursive: true, mode: 0o700 })
-    const id = `sess-${crypto.randomUUID().slice(0, 13)}`
+    const id = `sess-${randomId().slice(0, 13)}`
     const token = mintToken()
     const stateDir = stateDirOf(id)
     return withGate(id, async () => {
@@ -2430,7 +2432,7 @@ export const createConversationHost = (options: {
         : carriedRowsOf(input.handoff.history, input.handoff.note, join(stateDir, HANDOFF_HISTORY_FILE), new Date(now()).toISOString())
       const handoff: ConversationHandoffRecord | undefined = input.handoff === undefined || carried === undefined
         ? undefined
-        : { lifecycle: "pending", from: input.handoff.from, nonce: handoffNonce(), prefix: await writeHandoffFiles(stateDir, carried.rows, carried.whole) }
+        : { lifecycle: "pending", from: input.handoff.from, nonce: handoffNonce(randomId()), prefix: await writeHandoffFiles(stateDir, carried.rows, carried.whole) }
       /* The program's skills are pinned to this run as the program declares
          them now; the conversation's own are carried from run to run. */
       const ownSources = conversationSkillsOf(input.skills ?? {}, input.program.skills)
@@ -3843,7 +3845,7 @@ export const createConversationHost = (options: {
          the session id and a fresh nonce — never the program id, which is an
          opaque string that may carry a separator or `..` and would otherwise
          nest the directory or escape the conversation store. */
-      const targetDir = join(conversationsDirectory, `${id}-${handoffNonce().slice(0, 12)}`)
+      const targetDir = join(conversationsDirectory, `${id}-${handoffNonce(randomId()).slice(0, 12)}`)
       /* The carried rows: the whole canonical history within the transcript's
          own bounds, each image where it stood, ended by Tend's
          note of what moved and what the carry did. */
@@ -3984,7 +3986,7 @@ export const createConversationHost = (options: {
           fallbackFrom: _earlierFallback,
           ...restRun
         } = run
-        const handoff: ConversationHandoffRecord = { lifecycle: "pending", from: run.program, nonce: handoffNonce(), prefix: prefixFile }
+        const handoff: ConversationHandoffRecord = { lifecycle: "pending", from: run.program, nonce: handoffNonce(randomId()), prefix: prefixFile }
         const isHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, { program: program.id, ...(account === undefined ? {} : { account }) })
         const fallbackFrom = options?.fallbackFrom ?? (isHome ? undefined : run.fallbackFrom)
         /* The source's own place in Tend's store is retired with it: kept

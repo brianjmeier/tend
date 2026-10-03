@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { unlinkSessionInDocument } from "../sessions/session-boards"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createSessionHost } from "../sessions/session-host"
@@ -329,6 +331,7 @@ const faultable = (writer: StateWriter, faults: WriterFaults): StateWriter => ({
 })
 
 const world = async (fileOptions: {
+  randomId?: () => string
   now?: () => number
   hostClock?: Clock
   hostTimers?: Timers
@@ -384,7 +387,7 @@ const world = async (fileOptions: {
   })
   const owner = runtime.scope("services")
   const faults: WriterFaults = {}
-  const host = createConversationHost({ environment: () => TEST_ENVIRONMENT,
+  const host = createConversationHost({ randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: owner,
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
@@ -421,7 +424,7 @@ const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({ environment: () => TEST_ENVIRONMENT,
+  const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,
@@ -542,6 +545,13 @@ afterEach(async () => {
 })
 
 describe("the conversation host", () => {
+  test("a new conversation's identity comes from its injected id source", async () => {
+    const { host } = await world({ randomId: testIds(700) })
+    const { id } = await host.spawnInto("workers", { displayName: "Controlled identity", program: fakeProgram })
+    expect(id).toBe("sess-000002bd-0000")
+    expect(host.transcript(id)?.status).toBe("idle")
+  })
+
   test("planned update admits an alive idle conversation and fences new provider work until released", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
@@ -720,7 +730,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -7042,7 +7052,7 @@ describe("a program switch", () => {
       stations: document.stations.map((station) => ({
         ...station,
         sessions: station.sessions.map((session) => session.id === id
-          ? mapConversationRun(session, (run) => ({ ...run, handoff: { lifecycle: "sent" as const, from: "fake-z", nonce: handoffNonce(), prefix } }))
+          ? mapConversationRun(session, (run) => ({ ...run, handoff: { lifecycle: "sent" as const, from: "fake-z", nonce: handoffNonce(TEST_IDS()), prefix } }))
           : session),
       })),
     }))

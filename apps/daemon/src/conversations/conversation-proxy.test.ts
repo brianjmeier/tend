@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rmSync as removeTemporaryDirectory } from "node:fs"
 
@@ -77,7 +79,7 @@ const hostingWorld = async (): Promise<{
   }))
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
-  const host = createConversationHost({ environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
+  const host = createConversationHost({ randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,

@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 /**
  * C3: Tend never writes into or changes the person's provider setup. Its
  * guidance reaches each program only through that one process's launch —
@@ -49,7 +51,7 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
   }))
   const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(directory, "state", "files") })
-  const host = createConversationHost({ environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
+  const host = createConversationHost({ randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,

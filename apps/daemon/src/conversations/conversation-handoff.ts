@@ -43,7 +43,7 @@ export const HANDOFF_HISTORY_FILE = "tend-history.md"
  *  program's context window. The rest is named by file, never dropped. */
 export const HANDOFF_INLINE_MAX_BYTES = 256 * 1024
 
-export const handoffNonce = (): string => crypto.randomUUID().replaceAll("-", "")
+export const handoffNonce = (id: string): string => id.replaceAll("-", "")
 
 /** What makes one handoff's envelope exact: its nonce, and the path of the
  *  plain-text history it names when the history is too long to inline. */
