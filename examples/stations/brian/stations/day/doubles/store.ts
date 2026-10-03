@@ -10,7 +10,7 @@ const PRIVATE = "Day's double claim root is not private owned state."
 const SHAPE = "Day's double claims are malformed."
 const queues = new Map<string, Promise<void>>()
 
-export const dayDoubleRoot = (environment: Readonly<Record<string, string | undefined>>, namespace = "day"): string =>
+export const dayDoubleRoot = (environment: Readonly<Record<string, string | undefined>>, namespace: string): string =>
   stateRoot(environment, namespace, "doubles")
 
 export const readDoubleClaimBook = async (root: string): Promise<DoubleClaimBook> => {

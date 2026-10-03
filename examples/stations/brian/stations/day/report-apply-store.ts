@@ -26,7 +26,7 @@ const decode = (value: unknown): DayReportApplyBook => {
 	return { applies }
 }
 
-export const dayReportApplyRoot = (environment: Readonly<Record<string, string | undefined>>, namespace = "day"): string => dayReportRoot(environment, namespace)
+export const dayReportApplyRoot = (environment: Readonly<Record<string, string | undefined>>, namespace: string): string => dayReportRoot(environment, namespace)
 export const readReportApplyBook = async (root: string): Promise<DayReportApplyBook> => {
 	const directory = await ensurePrivateDirectory(root, PRIVATE)
 	const value = await readPrivateJson(join(directory, FILE), { maxBytes: 16 * 1_048_576, stateError: PRIVATE, shapeError: SHAPE })

@@ -8,7 +8,7 @@ const PRIVATE = "Day's report root is not private owned state."
 const SHAPE = "Day's report book is malformed."
 const MAX_BYTES = 16 * 1_048_576
 
-export const dayReportRoot = (environment: Readonly<Record<string, string | undefined>>, namespace = "day"): string =>
+export const dayReportRoot = (environment: Readonly<Record<string, string | undefined>>, namespace: string): string =>
   stateRoot(environment, namespace)
 
 export const readReportBook = async (root: string): Promise<ReportBook> => {

@@ -109,8 +109,9 @@ test("two authority epochs at the same instant can each claim a new rest", async
   expect(second.added).toMatchObject([{ epoch: "afk-second", sessionId: "s-1" }])
 })
 
-test("private store uses the doubles namespace", () => {
-  expect(dayDoubleRoot({ XDG_STATE_HOME: "/tmp/state" })).toBe("/tmp/state/tend/day/doubles")
+test("private store uses the resolved doubles namespace", () => {
+  expect(dayDoubleRoot({ XDG_STATE_HOME: "/tmp/state" }, "day")).toBe("/tmp/state/tend/day/doubles")
+  expect(dayDoubleRoot({ XDG_STATE_HOME: "/tmp/state" }, "team-day")).toBe("/tmp/state/tend/team-day/doubles")
 })
 
 test("one claimed signal gets one attributable decision, including an idempotent retry", async () => {
