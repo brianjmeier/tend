@@ -118,7 +118,7 @@ const withoutSlots = (rows: readonly WorkerRow[], leaving: ReadonlySet<string>):
 
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
 	useAskSettlementDraw(draw, sessions);
-	const { intakeRequest, consumeIntake } = useRuntime();
+	const { intakeRequest, consumeIntake, station } = useRuntime();
 	const affordances = useSessionAffordances();
 	const settings = stage.settings;
 	const needsSetup = settings !== undefined && repositoriesOf(settings.values).length > 0 && !hasLogin(settings.values);
@@ -286,7 +286,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const newWorker = async (prefill?: IntakePrefill) => {
 		const isShaped = prefill?.prompt !== undefined || prefill?.link !== undefined;
 		if (!isShaped) {
-			beginNewWorker({ dispatch, draw, sessions, requestId: crypto.randomUUID() });
+			beginNewWorker({ dispatch, draw, sessions, requestId: crypto.randomUUID(), preview: station.launchPreview ?? null });
 			stage.open(NEW_WORKER_DESK);
 			return;
 		}

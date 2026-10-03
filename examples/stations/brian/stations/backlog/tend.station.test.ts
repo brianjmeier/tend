@@ -91,7 +91,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), ...requests.props("backlog"), fallback: null, caller })
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), ...requests.props("backlog"), fallback: null, caller, agentChoice: { kind: "not-requested" } })
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
@@ -440,7 +440,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   })
   const draws: BacklogDraw[] = []
   const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
-  const ctx = (): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), fallback: null, caller: { kind: "user" } })
+  const ctx = (): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } })
   await again.loop!.run(tend, ctx())
   expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
   expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { handle: asked!.id } } })

@@ -1,7 +1,8 @@
 
 import type { IconName } from "../../protocol/src/wire-vocabulary"
+import type { AgentLaunchPreview } from "../../protocol/src/agents-wire"
 import type { ActionInputSchema } from "./action-schema"
-import type { MessageTag, SessionRef, StationProps, Tend } from "./handle"
+import type { AgentChoice, MessageTag, SessionRef, StationProps, Tend } from "./handle"
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
@@ -160,8 +161,17 @@ export type ActionAccess = "all" | "station" | "context" | "user"
 /** Who invoked an action, from the verified wire credential, never input. */
 export type ActionCaller = { kind: "user" } | { kind: "agent"; sessionId: string }
 /** An action's reads: the loop's props, plus the caller it is running for. */
+export type ActionAgentChoice =
+  | { readonly kind: "available"; readonly choice: AgentChoice; readonly preview: AgentLaunchPreview }
+  | { readonly kind: "unavailable"; readonly reason: string }
+  | { readonly kind: "not-requested" }
+
 export type ActionProps = StationProps & {
   caller: ActionCaller
+  /** The spawning daemon's policy choice at this action's admission, also
+   * published to the board. An unrelated action still runs if resolution
+   * is unavailable; a spawning action decides whether that matters. */
+  agentChoice: ActionAgentChoice
   /** `stations.start` selection, stamped by the daemon for this invocation.
    * Absent from ordinary action calls. It grants no new verb. */
   start?: { readonly program: string }

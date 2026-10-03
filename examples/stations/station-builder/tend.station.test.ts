@@ -14,7 +14,11 @@ import guidance from "./guidance"
 import { declaredIdOf, declaredTitleOf, descriptionOf, listTemplates } from "./templates"
 import type { BuilderDraw, DraftRow, TemplateRow } from "./types"
 
-const props: ActionProps = { machine: "local", id: "station-builder", title: "Station builder", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" } }
+const builderAgent = stationBuilder.machine.agent
+if (builderAgent === undefined) throw new Error("The station builder fixture needs its authored agent.")
+const props: ActionProps = { machine: "local", id: "station-builder", title: "Station builder", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: {
+  kind: "available", choice: { program: builderAgent.id }, preview: { program: { id: builderAgent.id, label: builderAgent.label ?? builderAgent.id }, model: { kind: "unknown" }, effort: { kind: "unknown" } },
+} }
 
 const STARTER_ENTRY = `import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"

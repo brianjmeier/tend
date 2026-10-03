@@ -43,6 +43,10 @@ const noFetch = (async () => { throw new Error("The Workers suite makes no HTTP 
 const io = () => ({ ...stationIoFixture().io, environment })
 
 const work = (): WorkflowProfile => createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+const noAgentChoice: ActionProps["agentChoice"] = { kind: "not-requested" }
+const agentChoiceFor = (program: string): ActionProps["agentChoice"] => ({ kind: "available", choice: { program }, preview: {
+  program: { id: program, label: program }, model: { kind: "unknown" }, effort: { kind: "unknown" },
+} })
 
 const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal") => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
@@ -82,8 +86,10 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     ],
     result: undefined,
   }))
-  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, sessions: ActionProps["sessions"] = kit.props().map(session => ({ ...session, machine: sessionMachine }))) => {
-    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, caller }
+  const declared = station.machine.agent
+  const defaultChoice: ActionProps["agentChoice"] = declared === undefined ? noAgentChoice : agentChoiceFor(declared.id)
+  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, sessions: ActionProps["sessions"] = kit.props().map(session => ({ ...session, machine: sessionMachine })), agentChoice: ActionProps["agentChoice"] = defaultChoice, start?: ActionProps["start"]) => {
+    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, caller, agentChoice, ...(start === undefined ? {} : { start }) }
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
@@ -114,7 +120,7 @@ test("Workers' models action reads the selected station cache before any Worker 
     calls.push(input)
     return { status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", name: "Sonnet" }] }, thinkingLevels: { levels: [] } }
   } } } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" as const } } as ActionProps
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: noAgentChoice }
   const result = await station.actions!.models!.run(tend, { program: "claude-code" } as never, ctx)
   expect(result).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: [{ id: "sonnet", value: "sonnet" }] })
   expect(calls).toEqual([{ stationId: "workers", program: "claude-code" }])
@@ -152,7 +158,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   const tend = { manage: () => Promise.resolve(), sessions } as unknown as Tend<WorkerRegion, WorkerCard>
   const props = (program?: string): ActionProps => ({
     id: "workers", title: "Workers", machine: "local", sessions: live as never,
-    requests: [], asked: [], fallback: null, caller: { kind: "user" },
+    requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: (program ?? station.machine.agent?.id) === undefined ? noAgentChoice : agentChoiceFor((program ?? station.machine.agent!.id)),
     ...(program === undefined ? {} : { start: { program } }),
   })
   const models = (input: object, program?: string) => station.actions!.models!.run(tend, input as never, props(program))
@@ -246,7 +252,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   } } as unknown as Tend<WorkerRegion, WorkerCard>
   const props = (caller: ActionProps["caller"], start?: { program: string }): ActionProps => ({
     id: "workers", title: "Workers", machine: "local", sessions: [parent] as never,
-    requests: [], asked: [], fallback: null, caller, ...(start === undefined ? {} : { start }),
+    requests: [], asked: [], fallback: null, caller, agentChoice: start === undefined ? agentChoiceFor(station.machine.agent!.id) : agentChoiceFor(start.program), ...(start === undefined ? {} : { start }),
   })
   const invoke = (program: string, model: string, ctx = props({ kind: "agent", sessionId: parentId })) =>
     station.actions!.delegate!.run(tend, { role: "background", goal: `Work on ${program}`, program, model } as never, ctx)
@@ -492,7 +498,7 @@ test("a double's retry is recognised by the daemon, not by the Workers instance 
   const input = { workerId: f.isolated.id, claimId: `double-claim-${"a".repeat(64)}`, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
   const reloaded = createWorkersStation(work(), io())
-  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map(session => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "double-session" } }
+  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map(session => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "double-session" }, agentChoice: noAgentChoice }
   await reloaded.actions!.replyToWorker!.run(f.tend, input as never, ctx)
   expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", recall: null }])
   await expect(f.invoke("replyToWorker", { ...input, text: "Rename it." }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("changed on retry")
@@ -818,6 +824,48 @@ test("the source verbs are served to this station's agents", async () => {
   expect(f.station.actions?.stationSource?.access).toBe("station")
 })
 
+test("New worker's actual spawn uses the daemon's effective policy, not the station's declared program", async () => {
+  const profile = createWorkersProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, program: "claude-code" }, stationIoFixture().io)
+  const f = await fixture(profile)
+  expect(f.station.machine.agent?.id).toBe("claude-code")
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const choice: ActionProps["agentChoice"] = { kind: "available", choice: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" }, preview: {
+    program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" },
+  } }
+  const accepted = await f.invoke("prestart", { requestId: "draft-policy", workspace: { mode: "conversation" } }, undefined, undefined, choice) as { slot: string; agentChoice: unknown; launchPreview: unknown }
+  const { slot } = accepted
+  expect(accepted.agentChoice).toEqual(choice.choice)
+  expect(accepted.launchPreview).toEqual(choice.preview)
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  expect(lane.unlisted).toBe(true)
+  expect(lane.details).toMatchObject({ program: "codex", model: { modelId: "gpt-policy" }, thinkingLevel: "high" })
+  const recipe = (await f.roster.entries()).find(entry => entry.slot === slot)?.recipe
+  expect(recipe).toMatchObject({ program: "codex", model: "gpt-policy", thinkingLevel: "high" })
+})
+
+for (const scenario of [
+  { title: "station override", program: "claude-code", model: "sonnet", effort: "medium", start: undefined },
+  { title: "explicit picker", program: "opencode", model: "opencode-go/gpt-selected", effort: "high", start: { program: "opencode" } },
+]) {
+  test(`New worker's ${scenario.title} persists and spawns the selected recipe`, async () => {
+    const profile = createWorkersProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, program: "claude-code" }, stationIoFixture().io)
+    const f = await fixture(profile)
+    let launched: Promise<unknown> = Promise.resolve()
+    Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+    const choice: ActionProps["agentChoice"] = { kind: "available", choice: { program: scenario.program, model: { modelId: scenario.model }, effort: scenario.effort }, preview: {
+      program: { id: scenario.program, label: scenario.program }, model: { kind: "selected", value: scenario.model }, effort: { kind: "named", name: scenario.effort },
+    } }
+    const answer = await f.invoke("prestart", { requestId: `draft-${scenario.title}`, workspace: { mode: "conversation" } }, undefined, undefined, choice, scenario.start) as { slot: string }
+    await launched
+    const lane = f.kit.conversations.at(-1)!
+    expect(lane.details.program).toBe(scenario.program)
+    expect(lane.details.thinkingLevel).toBe(scenario.effort)
+    expect((await f.roster.entries()).find(entry => entry.slot === answer.slot)?.recipe).toMatchObject({ program: scenario.program, model: scenario.model, thinkingLevel: scenario.effort })
+  })
+}
+
 test("New worker: prestart starts an unlisted, briefless draft off the rows; the person's first reply locks it into the Worker it asks for", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
@@ -1121,7 +1169,7 @@ test("Brian's press on a row does its act and takes the row off; dismiss lets it
   const archived: string[] = []
   const sessions = f.tend.sessions as unknown as Record<string, unknown>
   sessions.archive = async (id: string) => { archived.push(id) }
-  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "user" as const } }
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "user" as const }, agentChoice: noAgentChoice }
   await f.station.actions!.dismissTidy!.run(tend, { id: "t-2" } as never, ctx)
   await expect(f.station.actions!.dismissTidy!.run(tend, { id: "t-2" } as never, ctx)).rejects.toThrow("no longer on the page")
   await f.station.actions!.confirmTidy!.run(tend, { id: "t-1" } as never, ctx)
@@ -1147,7 +1195,7 @@ test("a confirmed fresh session is a new Worker on the same goal in the same che
   const { tend } = await tidyPass(f, requests)
   const archived: string[] = []
   const sessions = f.tend.sessions as unknown as Record<string, unknown>
-  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "user" as const } }
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "user" as const }, agentChoice: noAgentChoice }
   sessions.archive = async (id: string) => {
     const lane = f.kit.get(id)
     await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)

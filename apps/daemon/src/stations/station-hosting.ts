@@ -104,6 +104,7 @@ import {
   parseEvery,
   settingsOf,
   type ActionCaller,
+  type ActionAgentChoice,
   type AgentProgram,
   type SettingsSchema,
   type StationConfig,
@@ -1078,8 +1079,24 @@ export const startStationHosting = (options: {
     if (action.confirm !== undefined && decoded[action.confirm] !== true) {
       throw new Error(`The action "${actionName}" asks for confirmation: a call sets ${action.confirm}: true.`)
     }
-    if (start !== undefined) {
-      resolveStationChoice(writer.current(), stationAgentsOf(resolvesAs(stationId), agentProgram(stationId), agentPrograms(stationId)), { program: start.program })
+    let agentChoice: ActionAgentChoice = { kind: "not-requested" }
+    const spawning = runsOn(stationId)?.config
+    if (spawning !== undefined) {
+      const programs = agentProgramsFor(spawning.machine)
+      const station = stationAgentsOf(resolvesAs(stationId), spawning.machine.agent, programs)
+      try {
+        const choice = resolveStationChoice(writer.current(), station, start === undefined ? NO_AGENT_OVERRIDE : { program: start.program })
+        if (choice !== undefined) {
+          const program = programs.find(candidate => candidate.id === choice.program)
+          if (program === undefined) throw new Error(`The station does not offer the agent "${choice.program}".`)
+          agentChoice = { kind: "available", choice, preview: resolveLaunchPreview(choice, program, modelCatalogShelf.catalogOf(program)) }
+        }
+      } catch (error) {
+        if (start !== undefined) throw error
+        agentChoice = { kind: "unavailable", reason: messageOf(error) }
+      }
+    } else if (start !== undefined) {
+      throw new Error(`The station "${stationId}" cannot start an agent while its owner is not running.`)
     }
     const runAction = async (): Promise<unknown> => {
       const props = stationProps(activation.config)()
@@ -1091,7 +1108,7 @@ export const startStationHosting = (options: {
           tags: action.mail === undefined ? [] : action.mail.tags,
         }, start),
         decoded as never,
-        { ...props, caller, ...(start === undefined ? {} : { start: { program: start.program } }) },
+        { ...props, caller, agentChoice, ...(start === undefined ? {} : { start: { program: start.program } }) },
       )
       const carried = result === undefined ? {} : toJsonPaint(result, "the action result")
       return carried

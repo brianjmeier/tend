@@ -7642,6 +7642,28 @@ export default defineStation({ id: "inventory", title: "Inventory", machine: loc
   expect(stationsOf(writer).find(station => station.id === "inventory")?.sessions).toEqual([])
 })
 
+test("an action receives its spawning machine's resolved choice once, while an unavailable agent does not block unrelated actions", async () => {
+  const { host, stationsRoot, writer } = await openWorld()
+  const source = `
+    import { defineStation, local, type Terminal } from "tend"
+    import { claudeCode } from "tend/agents"
+    const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+    export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal, agent: claudeCode() }), actions: {
+      choice: { description: "Read launch choice.", access: "user", input: {}, run(_tend, _input, ctx) { return ctx.agentChoice } },
+    } })`
+  await writeStationDirectory(stationsRoot, "workers", source)
+  await host.reconcileBeforeServing()
+  await writer.write(document => ({ ...document, agents: { default: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" } } }))
+  expect(await host.invokeAction("workers", "choice", {})).toMatchObject({ kind: "available", choice: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" }, preview: { program: { id: "codex" }, effort: { kind: "named", name: "high" } } })
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => station.id === "workers" ? { ...station, defaults: { agent: { program: "claude-code", model: { modelId: "sonnet" }, effort: "medium" } } } : station) }))
+  expect(await host.invokeAction("workers", "choice", {})).toMatchObject({ kind: "available", choice: { program: "claude-code", model: { modelId: "sonnet" }, effort: "medium" } })
+  expect(await host.invokeAction("workers", "choice", {}, undefined, { program: "pi" })).toMatchObject({ kind: "available", choice: { program: "pi" } })
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => station.id === "workers" ? { ...station, defaults: undefined } : station), agents: { default: { program: "not-offered" } } }))
+  expect(await host.invokeAction("workers", "choice", {})).toMatchObject({ kind: "available", choice: { program: "claude-code" } })
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => station.id === "workers" ? { ...station, defaults: { agent: { program: "not-offered" } } } : station) }))
+  expect(await host.invokeAction("workers", "choice", {})).toMatchObject({ kind: "unavailable", reason: expect.stringContaining("does not offer") })
+})
+
 test("a station publishes the spawning machine's policy choice before any Worker exists, and updates it when policy changes", async () => {
   const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
   const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: {

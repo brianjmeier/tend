@@ -1787,6 +1787,20 @@ describe("New worker at the press", () => {
     expect(within(composer).getByText("high")).toBeDefined()
   })
 
+  test("the accepted launch updates a stale optimistic face without dropping the words typed while it waited", async () => {
+    const d = slowDaemon()
+    const view = render(newWorkerDesk(d, [], []))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Keep the draft" } })
+    await act(async () => { d.answer({ slot: "new-slot", launchPreview: {
+      program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", value: "sonnet", name: "Sonnet 5.5" }, effort: { kind: "named", name: "medium" },
+    } }) })
+    const composer = view.container.querySelector("[data-composer]") as HTMLElement
+    expect(within(composer).getByRole("img", { name: "Claude Code" })).toBeDefined()
+    expect(within(composer).getByText("Sonnet 5.5")).toBeDefined()
+    expect(within(composer).getByText("medium")).toBeDefined()
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Keep the draft")
+  })
+
   test("words typed while the session is made wait in its composer; the desk becomes the session's when it stands", async () => {
     const d = slowDaemon()
     const opened: Array<{ key: string; how: string | undefined }> = []

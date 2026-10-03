@@ -85,7 +85,7 @@ const dayWithAWorker = async () => {
     },
   } as unknown as Tend<DayDraw>
   const double: SessionSummary = { id: "double-notes", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "s-notes" }] }
-  const props = (sessions: SessionSummary[] = [double]) => ({ machine: "m", id: "day", title: "Day", sessions, ...requests.props("day"), fallback: null })
+  const props = (sessions: SessionSummary[] = [double]) => ({ machine: "m", id: "day", title: "Day", sessions, ...requests.props("day"), fallback: null, agentChoice: { kind: "not-requested" as const } })
   const user = (sessions?: SessionSummary[]) => ({ ...props(sessions), caller: { kind: "user" as const } })
   const agent = (sessionId: string) => ({ ...props(), caller: { kind: "agent" as const, sessionId } })
   const run = (verb: string, input: Record<string, unknown>, as: ReturnType<typeof user> | ReturnType<typeof agent> = user()) => station.actions![verb]!.run(tend, input as never, as)

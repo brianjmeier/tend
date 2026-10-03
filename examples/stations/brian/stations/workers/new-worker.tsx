@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Composer, Press, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps } from "tend/kit";
+import type { AgentLaunchPreview } from "../../../../../packages/protocol/src/agents-wire";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
@@ -14,6 +15,7 @@ type Sessions = DeskProps<WorkerRegion, WorkerCard>["sessions"];
 
 export type PendingDraft = {
 	readonly requestId: string;
+	readonly preview: AgentLaunchPreview | null;
 	readonly workspace: DraftWorkspace;
 	readonly chosen: DraftWorkspace;
 	readonly words: string;
@@ -70,7 +72,9 @@ const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: st
 				return;
 			}
 			const sessionId = sessionIdOf(answer);
-			change(requestId, { ...(slot === null ? {} : { slot }), ...(sessionId === null ? {} : { sessionId }) });
+			const accepted = "launchPreview" in answer && typeof answer.launchPreview === "object" && answer.launchPreview !== null
+				? answer.launchPreview as AgentLaunchPreview : null;
+			change(requestId, { ...(slot === null ? {} : { slot }), ...(sessionId === null ? {} : { sessionId }), ...(accepted === null ? {} : { preview: accepted }) });
 		},
 		(error: unknown) => {
 			discarded.delete(requestId);
@@ -79,16 +83,17 @@ const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: st
 	);
 };
 
-export const beginNewWorker = ({ dispatch, draw, sessions, requestId }: {
+export const beginNewWorker = ({ dispatch, draw, sessions, requestId, preview }: {
 	readonly dispatch: Dispatch;
 	readonly draw: WorkerRegion | null;
 	readonly sessions: Sessions;
 	readonly requestId: string;
+	readonly preview: AgentLaunchPreview | null;
 }): void => {
 	if (pending !== null && pending.refusal === null) return;
 	const standing = standingDraftOf(draw, sessions);
 	const workspace = standing?.workspace ?? defaultWorkspaceOf(draw);
-	publish({ requestId, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, handoff: "waiting", refusal: null });
+	publish({ requestId, preview, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, handoff: "waiting", refusal: null });
 	ask(dispatch, "newWorker", requestId, workspace);
 };
 
@@ -158,13 +163,13 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 	const landed = draft === null ? undefined : landedOf(draft, sessions);
 	const failure = draft === null ? undefined : failureOf(draft, draw);
 	useEffect(() => {
-		if (draft === null) beginNewWorker({ dispatch, draw, sessions, requestId: requestId() });
+		if (draft === null) beginNewWorker({ dispatch, draw, sessions, requestId: requestId(), preview: station.launchPreview ?? null });
 	}, []);
 	useEffect(() => {
 		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, stage, requestId);
 	}, [draft?.requestId, landed?.id, draft?.chosen, draft?.handoff, draft?.sent, failure]);
 	if (draft === null) return null;
-	const preview = station.launchPreview;
+	const preview = draft.preview;
 	let model = "Model not known yet";
 	if (preview?.model.kind === "named") model = preview.model.name;
 	if (preview?.model.kind === "selected") model = "Model name unavailable";
@@ -197,7 +202,7 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 				onChange={(words) => change(draft.requestId, { words })}
 				onSend={send}
 				attachable={false}
-				provider={preview === undefined
+				provider={preview === null
 					? <span className="text-note text-muted">Agent choice not known yet</span>
 					: <span className="inline-flex h-6 items-center px-[6px] text-muted" title={preview.program.label}><ProgramMark program={preview.program.id} label={preview.program.label} {...(preview.program.icon === undefined ? {} : { icon: preview.program.icon })} size={14} standalone /></span>}
 				model={model}

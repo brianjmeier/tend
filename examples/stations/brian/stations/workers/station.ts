@@ -1,6 +1,6 @@
 import type { StationIo } from "./lib/station-io";
 import type { KitTimers } from "tend/kit";
-import { type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
+import { modelValueOf, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import {
 	addMonitorInput,
@@ -365,12 +365,16 @@ export const createWorkersStation = (
 		await tend.draw(await regionOf(tend, standing, ctx));
 	};
 	const prestart = async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx: ActionProps) => {
-		const selected = await workerController.validateSelection(tend, ctx, { program: ctx.start?.program });
+		if (ctx.agentChoice.kind !== "available") throw new Error(ctx.agentChoice.kind === "unavailable" ? ctx.agentChoice.reason : "Workers has no agent program to start this draft on.");
+		const { choice, preview } = ctx.agentChoice;
+		const model = choice.model === undefined ? undefined : modelValueOf(choice.model);
+		const selection = { program: choice.program, ...opt("model", model), ...opt("thinkingLevel", choice.effort) };
+		const selected = await workerController.validateSelection(tend, ctx, selection);
 		const accepted = await workerController.enqueue(tend, ctx, {
 			role: "frontline",
 			goal: DRAFT_GOAL,
 			origin: originOf(ctx.caller),
-			...opt("program", ctx.start?.program),
+			...selection,
 			...opt("workspace", workspaceChoice(input.workspace)),
 			...opt("link", input.link),
 			interactive: true,
@@ -378,7 +382,7 @@ export const createWorkersStation = (
 			requestId: input.requestId,
 		}, selected);
 		await drafted(tend, ctx);
-		return accepted;
+		return { ...accepted, agentChoice: choice, launchPreview: preview };
 	};
 	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.settle(tend, ctx)));
 	const reconciled = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, await workerController.settle(tend, ctx));
@@ -701,7 +705,7 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) =>
-					(await workerController.drafts.reopen(tend, ctx)) ?? { slot: (await prestart(tend, input, ctx)).slot },
+					(await workerController.drafts.reopen(tend, ctx)) ?? prestart(tend, input, ctx),
 			},
 			prestart: {
 				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",

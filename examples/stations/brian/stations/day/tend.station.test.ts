@@ -412,7 +412,7 @@ test("a Day draw with more than 2,100 prior double calls catches up once and the
 
 const utc = (iso: string): number => Date.parse(iso)
 const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day"), grants: { calls: async () => ({ calls: [], next: null }) } }) as unknown as Tend<DayDraw>
-const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [], fallback: null }
+const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [], fallback: null, agentChoice: { kind: "not-requested" as const } }
 const calendarVerb = { blockCut: "cut", blockMoved: "moved", blockDropped: "dropped" } as const
 
 test("a Day author can list calendars through a supplied connection without gog settings", async () => {
