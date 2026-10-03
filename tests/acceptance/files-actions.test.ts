@@ -36,8 +36,13 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
       typescript = {roots:{project:root},root:'project',executable:'/bin/sh',args:['-c','printf "%s\\n" "$$" >> "$1"; shift; exec "$@"','files-lsp',join(root,'lsp-pids'),await realpath(node),await realpath(server),'--stdio'],tsserverPath:await realpath(join(import.meta.dir,'../../node_modules/typescript/lib/tsserver.js'))}
     }
     await writeFile(join(directory,'tend.station.ts'), `${terminal.import}
+import { defineStation } from 'tend'
 import { filesStation } from './source/stations/files/tend.station'
-export default filesStation({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
+const desk = filesStation({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
+export default defineStation({ ...desk, actions: { ...desk.actions, grantReveal: {
+  description: 'Grant this session its reveal cue.', access: 'user', input: { sessionId: 'string' },
+  run: (tend, input) => tend.grants.mint({ sessionId: input.sessionId, for: 'session', resources: ['@action'], operations: ['actions.files.filesReveal'], epoch: 'files-reveal' }),
+} } })
 `)
     await world.host.tick()
     const session = await expectOk(world,'sessions.spawn',{stationId:'files',displayName:'Pair',launch:{executable:'/bin/sleep',args:['60']}})
@@ -65,7 +70,9 @@ export default filesStation({terminal:${terminal.terminal},roots:${JSON.stringif
     }
     expect(world.host.actionTools({kind:'agent',stationId:'files'}).map(tool=>tool.name)).toEqual(['actions.files.filesReveal'])
     const cue = {root:'project',path:'a.ts',note:'Look here'}
-    expect((await rpc(world,'actions.files.filesReveal',cue)).status).toBe(400)
+    expect((await rpc(world,'actions.files.filesReveal',cue)).body.error.message).toBe('A reveal is the agent’s cue.')
+    expect((await rpc(world,'actions.files.filesReveal',cue,token)).body.error.message).toBe('The Tend session credential has no current grant for that procedure.')
+    await expectOk(world,'actions.files.grantReveal',{sessionId:input.sessionId})
     expect((await rpc(world,'actions.files.filesReveal',{...cue,sessionId:'forged'},token)).status).toBe(400)
     const revealed = await expectOk(world,'actions.files.filesReveal',cue,token)
     expect(revealed.sessionId).toBe(input.sessionId)

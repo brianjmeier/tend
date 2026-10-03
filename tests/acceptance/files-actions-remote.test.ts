@@ -74,7 +74,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const exact = "\uFEFFremote😀\r\n"; await writeFile(join(files, "a.ts"), exact)
       await writeFile(join(peerRoot, "outside.ts"), "not a configured root")
 
-      /* The shipped desk, byte-identical; the wrapper says only where it stands. */
+      /* The shipped desk, byte-identical; the wrapper sets its machine and grants the cue explicitly. */
       const directory = join(world.stationsRoot, "files")
       await mkdir(join(directory, "source/stations/files"), { recursive: true })
       await mkdir(join(directory, "source/file-authoring"), { recursive: true })
@@ -87,7 +87,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 import { filesStation } from "./source/stations/files/tend.station"
 const terminal = ${terminal.terminal}
 const desk = filesStation({ terminal, roots: ${JSON.stringify([{ name: "project", label: "Project", absolutePath: files }])} })
-export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PEER.host)}, terminal }) })
+export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PEER.host)}, terminal }),
+  actions: { ...desk.actions, grantReveal: {
+    description: "Grant this session its reveal cue.", access: "user", input: { sessionId: "string" },
+    run: (tend, input) => tend.grants.mint({ sessionId: input.sessionId, for: "session", resources: ["@action"], operations: ["actions.files.filesReveal"], epoch: "files-reveal" }),
+  } },
+})
 `)
       await world.host.tick()
 
@@ -135,7 +140,9 @@ export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
 
       /* The agent's cue lands in the region draw the local renderer reads. */
       const cue = { root: "project", path: "a.ts", note: "Look here" }
-      expect((await peerRpc(peerSocket, "actions.files.filesReveal", cue)).status).toBe(400)
+      expect((await peerRpc(peerSocket, "actions.files.filesReveal", cue)).body.error.message).toBe("A reveal is the agent’s cue.")
+      expect((await peerRpc(peerSocket, "actions.files.filesReveal", cue, token)).body.error.message).toBe("The Tend session credential has no current grant for that procedure.")
+      await expectOk(world, "actions.files.grantReveal", { sessionId: session.id })
       const revealed = await peerOk(peerSocket, "actions.files.filesReveal", cue, token)
       expect(revealed.sessionId).toBe(session.id)
       const draw = await until("the reveal cue to reach the reading daemon's board", async () => {
