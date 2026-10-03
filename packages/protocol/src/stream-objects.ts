@@ -1,3 +1,4 @@
+import type { Timers } from "./timers"
 import { concatBytes, decodeBase64, encodeBase64 } from "./frames"
 
 export const STREAM_OBJECT_VERSION = 1
@@ -165,6 +166,7 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
 }
 
 export type StreamObjectConsumerOptions = {
+  timers: Timers
   maxObjectBytes?: number
   /** Live EOF is transport loss; finite RPC bodies must end with a complete answer. */
   allowTruncatedClose?: boolean
@@ -185,8 +187,8 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
   const gunzip = options.gunzip ?? (typeof DecompressionStream === "undefined" ? undefined : platformGunzip)
   const abort = new AbortController()
   let stopped = false, ending = false, lineLength = 0, queuedBytes = 0
-  let transferTimer: ReturnType<typeof setTimeout> | undefined
-  const clearTransferTimer = () => { if (transferTimer !== undefined) clearTimeout(transferTimer); transferTimer = undefined }
+  let transferTimer: unknown
+  const clearTransferTimer = () => { if (transferTimer !== undefined) options.timers.clearTimeout(transferTimer); transferTimer = undefined }
   let line: Uint8Array | undefined
   let active: { id: string; bytes: Uint8Array; offset: number; index: number; blocks: number; release: () => void } | undefined
   const queue: { bytes: Uint8Array; offset: number }[] = []
@@ -206,7 +208,7 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
   }
   const armTransferTimer = () => {
     clearTransferTimer()
-    transferTimer = setTimeout(expireTransfer, Math.max(1, Math.min(options.transferTimeoutMs ?? STREAM_TRANSFER_IDLE_MS, STREAM_TRANSFER_IDLE_MS)))
+    transferTimer = options.timers.setTimeout(expireTransfer, Math.max(1, Math.min(options.transferTimeoutMs ?? STREAM_TRANSFER_IDLE_MS, STREAM_TRANSFER_IDLE_MS)))
   }
   const decoder = new TextDecoder("utf-8", { fatal: true })
   const parse = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes)) as unknown
@@ -328,7 +330,7 @@ export const isStreamObjectContentType = (value: string | null | undefined): boo
 export const acceptsStreamObjects = (value: string | null): boolean =>
   value?.split(",").some(part => isStreamObjectContentType(part) && !/;\s*q=0(?:\.0*)?\s*(?:;|$)/.test(part)) === true
 /** Finite RPC bodies contain exactly one logical answer, including its semantic wrapper. */
-export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { maxObjectBytes?: number; signal?: AbortSignal } = {}): Promise<unknown> => {
+export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { timers: Timers; maxObjectBytes?: number; signal?: AbortSignal }): Promise<unknown> => {
   let result: unknown, count = 0, failure: StreamObjectError | undefined
   const consumer = createStreamObjectConsumer({
     ...options,
@@ -353,5 +355,5 @@ export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { maxO
 }
 
 
-export const decodeStreamObjectText = (text: string, options: { maxObjectBytes?: number; signal?: AbortSignal } = {}): Promise<unknown> =>
+export const decodeStreamObjectText = (text: string, options: { timers: Timers; maxObjectBytes?: number; signal?: AbortSignal }): Promise<unknown> =>
   decodeStreamObjectBytes(utf8.encode(text), options)

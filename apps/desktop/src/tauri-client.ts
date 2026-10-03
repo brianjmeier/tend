@@ -1,3 +1,4 @@
+import type { Timers } from "../../../packages/protocol/src/timers"
 import { decodeConversationReadFailure } from "../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../packages/protocol/src/station-refusals"
 import { isStreamObjectContentType } from "../../../packages/protocol/src/stream-objects"
@@ -113,6 +114,7 @@ export interface NativeAttachmentChannel {
 }
 
 export interface TauriTendClientOptions {
+  readonly timers: Timers
   readonly createChannel?: () => NativeBoardChannel
   readonly createAttachmentChannel?: () => NativeAttachmentChannel
   readonly now?: () => number
@@ -256,6 +258,7 @@ export const callProcedure = async (
   invoke: NativeInvoke,
   name: string,
   body: Record<string, unknown>,
+  timers: Timers,
   diagnostics?: unknown,
   signal?: AbortSignal,
 ): Promise<unknown> => {
@@ -272,7 +275,7 @@ export const callProcedure = async (
   let payload: unknown
   try {
     signal?.throwIfAborted()
-    payload = isStreamObjectContentType(contentType) ? await decodeStreamObjectBytes(bytes, { signal }) : JSON.parse(text)
+    payload = isStreamObjectContentType(contentType) ? await decodeStreamObjectBytes(bytes, { signal, timers }) : JSON.parse(text)
   } catch {
     signal?.throwIfAborted()
     throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
@@ -397,7 +400,7 @@ const decodeNativeAttachmentEvent = (value: unknown): TendAttachmentEvent => {
  * with every other transport.
  */
 const createNativeBoardTransportDecoder = (
-  handlers: BoardStreamHandlers,
+  handlers: BoardStreamHandlers & { readonly timers: Timers },
 ) => {
   const bytes = createBoardStreamByteConsumer(
     handlers,
@@ -592,7 +595,7 @@ const withSettings = (
 
 export const createTauriTendClient = (
   invoke: NativeInvoke = invokeFromTauri,
-  options: TauriTendClientOptions = {},
+  options: TauriTendClientOptions,
 ): TauriTendClientPort => {
   interface AutomaticRecovery {
     readonly promise: Promise<void>
@@ -789,6 +792,7 @@ export const createTauriTendClient = (
        stream's own copy remains the fallback for a state that has none. */
     const currentSettings = () => state.settings ?? settings
     const consumer = createNativeBoardTransportDecoder({
+      timers: options.timers,
       onSnapshot: (snapshot) => {
         if (!isCurrent()) return
         lastSnapshot = snapshot
@@ -993,7 +997,7 @@ export const createTauriTendClient = (
       let command: { argv: string[]; env?: Record<string, string> }
       try {
         command = decodeAttachCommand(
-          await callProcedure(invoke, "sessions.attach", { id: attachmentId }),
+          await callProcedure(invoke, "sessions.attach", { id: attachmentId }, options.timers),
         )
       } catch (error) {
         onEvent({
@@ -1037,7 +1041,7 @@ export const createTauriTendClient = (
 
   /* The verbs every transport speaks the same way, over the unary bridge. */
   const ports = wireVerbs((name, body, signal) =>
-    callProcedure(invoke, name, body as Record<string, unknown>, undefined, signal),
+    callProcedure(invoke, name, body as Record<string, unknown>, options.timers, undefined, signal),
   )
   return {
     getState: () => state,
@@ -1060,7 +1064,7 @@ export const createTauriTendClient = (
           expectedFingerprint,
           invocationId,
           acknowledgeAnswer: true,
-        }).catch(() => undefined)
+        }, options.timers).catch(() => undefined)
       }
       for (;;) {
         if (signal?.aborted) throw abortError()
@@ -1072,7 +1076,7 @@ export const createTauriTendClient = (
                 expectedFingerprint,
                 invocationId,
                 retainAnswer: true,
-              }),
+              }, options.timers),
               signal,
             ),
           )
@@ -1130,6 +1134,7 @@ export const createTauriTendClient = (
         let cancelled = false
         const streamId = crypto.randomUUID()
         const consumer = createChatStreamConsumer({
+          timers: options.timers,
           onLine: (line) => {
             if (!cancelled) handlers.onLine(line)
           },

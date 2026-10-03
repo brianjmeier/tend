@@ -3245,7 +3245,7 @@ test("a board larger than the former 4MiB line ceiling arrives atomically with i
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone", name: "Test" })
   const reader = response.body!.getReader()
   const received: any[] = []
-  const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+  const consumer = createStreamObjectConsumer({ timers: testClock().timers, maxObjectBytes: STREAM_BOARD_MAX_BYTES,
     onObject: value => { received.push(value) }, onFailure: error => { throw error } })
   let records = 0
   try {
@@ -3279,7 +3279,7 @@ test("a procedure declaring object encoding negotiates compressed bounded answer
   expect(response.headers.get("content-type")).toBe(STREAM_OBJECT_CONTENT_TYPE)
   const body = await response.text()
   expect(Buffer.byteLength(body)).toBeLessThan(Buffer.byteLength(JSON.stringify(answer)))
-  expect(await decodeStreamObjectText(body)).toEqual(answer)
+  expect(await decodeStreamObjectText(body, { timers: testClock().timers })).toEqual(answer)
   const failure = await request({ id: "conversation", read: "older", cursor: "stale" })
   expect(failure.status).toBe(400)
   expect(await failure.json()).toEqual({ error: { code: "stale-cursor", message: "Timeline changed." } })

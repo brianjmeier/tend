@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
 import { createStreamObjectConsumer, decodeStreamObjectText, platformGzip, STREAM_CHAT_MAX_BYTES } from "../../../../packages/protocol/src/stream-objects"
@@ -6,7 +7,7 @@ test("bounded finite reads compress and reconstruct the exact selected page", as
   const value = { items: [{ content: "x".repeat(400_000) }] }
   const bytes = await encodeFiniteObject(value, { gzip: platformGzip })
   expect(bytes.byteLength).toBeLessThan(20_000)
-  expect(await decodeStreamObjectText(new TextDecoder().decode(bytes))).toEqual(value)
+  expect(await decodeStreamObjectText(new TextDecoder().decode(bytes), { timers: testClock().timers })).toEqual(value)
 })
 
 test("conversation event encoding preserves logical order and cancels its source", async () => {
@@ -20,7 +21,7 @@ test("conversation event encoding preserves logical order and cancels its source
   const reader = stream.getReader()
   const seen: unknown[] = []
   let failure: unknown
-  const consumer = createStreamObjectConsumer({ onObject: value => { seen.push(value) }, onFailure: error => { failure = error } })
+  const consumer = createStreamObjectConsumer({ timers: testClock().timers, onObject: value => { seen.push(value) }, onFailure: error => { failure = error } })
   while (seen.length < values.length) { const next = await reader.read(); if (next.done) break; await consumer.receive(next.value) }
   await reader.cancel()
   consumer.cancel()

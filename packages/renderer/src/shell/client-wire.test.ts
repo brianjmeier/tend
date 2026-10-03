@@ -1,3 +1,4 @@
+import { testClock } from "../../../protocol/src/test-clock"
 /**
  * The wire contract, pinned: a procedure targeting one session names it
  * `id`, never `sessionId`, while collection procedures carry an empty body.
@@ -111,7 +112,7 @@ describe("board.patch rides both clients whole", () => {
         body: JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))) as unknown,
       })
       return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
-    })
+    }, { timers: testClock().timers })
     await client.patchBoard(input)
     expect(requests).toEqual([{ path: "/v1/rpc/board.patch", body: input }])
   })
@@ -168,7 +169,7 @@ describe("the wire bodies both clients send", () => {
       const request = (args as { request: { body?: number[] } }).request
       nativeBodies.push(JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))))
       return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
-    })
+    }, { timers: testClock().timers })
     await native.sessions.rename("sess-1", { displayName: "Keep" })
     await native.sessions.rename("sess-1", { displayName: "On it", refs: [onPr] })
     await native.sessions.rename("sess-1", { displayName: "Off it", refs: null })
@@ -196,7 +197,7 @@ describe("the wire bodies both clients send", () => {
       const request = (args as { request: { body?: number[] } }).request
       nativeBodies.push(JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))))
       return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
-    })
+    }, { timers: testClock().timers })
     await native.sessions.rename("sess-1", { displayName: "Preserve" })
     await native.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
     await native.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
@@ -253,7 +254,7 @@ describe("the wire bodies both clients send", () => {
         contentType: "application/json",
         body: Array.from(new TextEncoder().encode(JSON.stringify(WIRE_ANSWER))),
       }
-    })
+    }, { timers: testClock().timers })
     for (const verb of verbCalls) {
       requests.length = 0
       await verb.invoke(client.sessions)

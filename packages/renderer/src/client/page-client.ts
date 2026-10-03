@@ -274,7 +274,7 @@ export const createPageTendClient = (
     const encoded = isStreamObjectContentType(response.headers.get("content-type"))
     const bytes = encoded || signal ? await readBoundedResponseBytes(response, STREAM_INPUT_MAX_BYTES, signal) : undefined
     signal?.throwIfAborted()
-    if (response.ok && encoded && bytes) return decodeStreamObjectBytes(bytes, { signal })
+    if (response.ok && encoded && bytes) return decodeStreamObjectBytes(bytes, { signal, timers })
     const text = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : await response.text()
     if (!response.ok) {
       if (isDeviceUnpaired(response.status, text)) {
@@ -330,6 +330,7 @@ export const createPageTendClient = (
       const diagnostic: { outcome: PageConnectionEvent["outcome"] } = { outcome: "closed" }
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
       const consumer = createChatStreamConsumer({
+        timers,
         onLine: (line) => {
           if (!cancelled) handlers.onLine(line)
         },
@@ -458,6 +459,7 @@ export const createPageTendClient = (
       publishFailure()
     }
     const consumer = createBoardStreamByteConsumer({
+      timers,
       onSnapshot: (snapshot) => {
         if (!live()) return
         setState({ status: "ready", snapshot, settings })

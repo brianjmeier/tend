@@ -417,6 +417,10 @@ export const runTendCli = async (
       answer.reject(new StillRunning("the board snapshot", patience, undefined)),
     )
     const consumer = createStreamObjectConsumer({
+      timers: {
+        setTimeout: (callback, delayMs) => io.startTimer(delayMs, callback),
+        clearTimeout: handle => (handle as () => void)(),
+      },
       allowTruncatedClose: true,
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
       onObject: (value) => {

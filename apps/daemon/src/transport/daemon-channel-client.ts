@@ -790,7 +790,7 @@ export const createDaemonChannelClient = (options: {
           )
           let answer: unknown
           try {
-            answer = encodedObject ? await decodeStreamObjectText(body) : JSON.parse(body)
+            answer = encodedObject ? await decodeStreamObjectText(body, { timers }) : JSON.parse(body)
           } catch (error) {
             if (error instanceof StreamObjectError) throw new StreamObjectError(error.code, "The remote daemon refused the encoded answer.")
             /* A complete malformed answer is a protocol refusal, not proof
@@ -1060,6 +1060,7 @@ export const createDaemonChannelClient = (options: {
           let codecClosed = false
           let semanticFailure: { error: unknown } | undefined
           decoder = createStreamObjectConsumer({
+            timers,
             maxObjectBytes: STREAM_BOARD_MAX_BYTES,
             ...(options.streamObjectBudget === undefined ? {} : { budget: options.streamObjectBudget }),
             allowTruncatedClose: true,

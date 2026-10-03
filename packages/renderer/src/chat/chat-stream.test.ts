@@ -1,3 +1,4 @@
+import { testClock } from "../../../protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { TEND_BUILD_ID } from "../../../protocol/src/wire-vocabulary"
 import { encodeStreamObject } from "../../../protocol/src/stream-objects"
@@ -6,7 +7,7 @@ const envelope = { protocolVersion: 1, daemonInstanceId: "d", streamId: "s" }
 const hello = { ...envelope, sequence: 0, type: "hello", buildId: TEND_BUILD_ID, epoch: 1 }
 test("framed chat publishes a complete semantic snapshot and keeps small greetings synchronous", async () => {
   const lines: unknown[] = []; const failures: string[] = []
-  const consumer = createChatStreamConsumer({ onLine: line => lines.push(line), onProtocolFailure: error => failures.push(error), onClosed: () => {} })
+  const consumer = createChatStreamConsumer({ timers: testClock().timers, onLine: line => lines.push(line), onProtocolFailure: error => failures.push(error), onClosed: () => {} })
   consumer.receive(new TextEncoder().encode(JSON.stringify(hello) + "\n")); expect(lines).toHaveLength(1)
   const state = { messages: [{ role: "user", content: "😀".repeat(40000) }] }
   const blocks = await Array.fromAsync(encodeStreamObject({ ...envelope, sequence: 1, type: "snapshot", state }))
@@ -15,7 +16,7 @@ test("framed chat publishes a complete semantic snapshot and keeps small greetin
 })
 test("cancelling a partial chat transfer is silent and cannot publish later", async () => {
   const lines: unknown[] = []; const failures: string[] = []
-  const consumer = createChatStreamConsumer({ onLine: line => lines.push(line), onProtocolFailure: error => failures.push(error), onClosed: () => {} })
+  const consumer = createChatStreamConsumer({ timers: testClock().timers, onLine: line => lines.push(line), onProtocolFailure: error => failures.push(error), onClosed: () => {} })
   consumer.receive(new TextEncoder().encode(JSON.stringify(hello) + "\n"))
   const blocks = await Array.fromAsync(encodeStreamObject({ ...envelope, sequence: 1, type: "snapshot", state: { messages: ["x".repeat(10000)] } }))
   await consumer.receive(blocks[0]!); consumer.cancel()
@@ -25,7 +26,7 @@ test("cancelling a partial chat transfer is silent and cannot publish later", as
 
 test("transport EOF during a partial chat object closes for reconnect without a protocol refusal", async () => {
   const lines: unknown[] = []; const failures: string[] = []; let closed = 0
-  const consumer = createChatStreamConsumer({ onLine: line => lines.push(line), onProtocolFailure: error => failures.push(error), onClosed: () => { closed++ } })
+  const consumer = createChatStreamConsumer({ timers: testClock().timers, onLine: line => lines.push(line), onProtocolFailure: error => failures.push(error), onClosed: () => { closed++ } })
   consumer.receive(new TextEncoder().encode(JSON.stringify(hello) + "\n"))
   const blocks = await Array.fromAsync(encodeStreamObject({ ...envelope, sequence: 1, type: "snapshot", state: { messages: ["x".repeat(10000)] } }))
   await consumer.receive(blocks[0]!); await consumer.closed()

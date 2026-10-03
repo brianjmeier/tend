@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { STREAM_RECORD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 /**
  * The production client under a fake shell.
@@ -233,7 +234,7 @@ const createHarness = (options: HarnessOptions = {}) => {
     return undefined
   }
 
-  const client = createTauriTendClient(invoke, {
+  const client = createTauriTendClient(invoke, { timers: testClock().timers,
     createChannel,
     createAttachmentChannel: () => {
       const channel: NativeAttachmentChannel = { onmessage: () => undefined }
@@ -1081,7 +1082,7 @@ describe("the view bundle read", () => {
     const world = createHarness()
     const invoke: NativeInvoke = () =>
       Promise.reject(new Error("connection refused"))
-    const client = createTauriTendClient(invoke)
+    const client = createTauriTendClient(invoke, { timers: testClock().timers })
     void world
 
     expect(client.fetchViewBundle("/v1/views/a/b")).rejects.toThrow(
@@ -1505,9 +1506,9 @@ describe("the explicit diagnostic carrier", () => {
     const spoken = createHarness({
       daemonRequest: () => ({ status: 500, body: { error: { message: 'The machine "brian@dev.internal" is unreachable.' } } }),
     })
-    await expect(callProcedure(spoken.invoke, "sessions.prompt", body)).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+    await expect(callProcedure(spoken.invoke, "sessions.prompt", body, testClock().timers)).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
     const mute = createHarness({ daemonRequest: () => ({ status: 500, rawBody: "" }) })
-    await expect(callProcedure(mute.invoke, "sessions.prompt", body)).rejects.toThrow("Tend received an invalid response from its native service.")
+    await expect(callProcedure(mute.invoke, "sessions.prompt", body, testClock().timers)).rejects.toThrow("Tend received an invalid response from its native service.")
   })
 
   test("a supplied parent rides as the outer request's own member, and the body is byte-identical without one", async () => {
@@ -1516,10 +1517,10 @@ describe("the explicit diagnostic carrier", () => {
     })
 
     await expect(
-      callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A)),
+      callProcedure(world.invoke, "sessions.rename", body, testClock().timers, parentOf(PARENT_A)),
     ).resolves.toEqual(answered)
     await expect(
-      callProcedure(world.invoke, "sessions.rename", body),
+      callProcedure(world.invoke, "sessions.rename", body, testClock().timers),
     ).resolves.toEqual(answered)
 
     const [carried, bare] = bridgeRequests(world)
@@ -1560,7 +1561,7 @@ describe("the explicit diagnostic carrier", () => {
 
     for (const { diagnostics } of cases) {
       await expect(
-        callProcedure(world.invoke, "sessions.rename", body, diagnostics),
+        callProcedure(world.invoke, "sessions.rename", body, testClock().timers, diagnostics),
       ).resolves.toEqual(answered)
     }
 
@@ -1592,10 +1593,10 @@ describe("the explicit diagnostic carrier", () => {
     })
 
     await expect(
-      callProcedure(world.invoke, "sessions.rename", body, throwingAccessor),
+      callProcedure(world.invoke, "sessions.rename", body, testClock().timers, throwingAccessor),
     ).resolves.toEqual(answered)
     await expect(
-      callProcedure(world.invoke, "sessions.rename", body, throwingProxy),
+      callProcedure(world.invoke, "sessions.rename", body, testClock().timers, throwingProxy),
     ).resolves.toEqual(answered)
 
     const requests = bridgeRequests(world)
@@ -1613,7 +1614,7 @@ describe("the explicit diagnostic carrier", () => {
     const supplied: { schemaVersion: number; traceparent: string } =
       parentOf(PARENT_A)
 
-    await callProcedure(world.invoke, "sessions.rename", body, supplied)
+    await callProcedure(world.invoke, "sessions.rename", body, testClock().timers, supplied)
 
     const carried = bridgeRequests(world)[0]!.diagnostics as Record<string, unknown>
     expect(carried).not.toBe(supplied)
@@ -1635,13 +1636,13 @@ describe("the explicit diagnostic carrier", () => {
     const left = callProcedure(
       world.invoke,
       "sessions.rename",
-      { id: "sess-left" },
+      { id: "sess-left" }, testClock().timers,
       parentOf(PARENT_A),
     )
     const right = callProcedure(
       world.invoke,
       "sessions.rename",
-      { id: "sess-right" },
+      { id: "sess-right" }, testClock().timers,
       parentOf(PARENT_B),
     )
     await settle()
@@ -1666,8 +1667,8 @@ describe("the explicit diagnostic carrier", () => {
           : { status: 200, body: {} },
     })
 
-    await callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A))
-    await callProcedure(world.invoke, "sessions.rename", body)
+    await callProcedure(world.invoke, "sessions.rename", body, testClock().timers, parentOf(PARENT_A))
+    await callProcedure(world.invoke, "sessions.rename", body, testClock().timers)
     await world.client.sessions.send("sess-15", "use the 3px ring", "queue")
     await world.client.reloadStation("pr-babysitters", "ready456")
     await settle()
@@ -1708,7 +1709,7 @@ describe("the explicit diagnostic carrier", () => {
     }
 
     await expect(
-      callProcedure(world.invoke, "sessions.rename", unreadable, parentOf(PARENT_A)),
+      callProcedure(world.invoke, "sessions.rename", unreadable, testClock().timers, parentOf(PARENT_A)),
     ).rejects.toThrow("the body could not be read")
     expect(world.calls).toEqual([])
   })
@@ -1722,7 +1723,7 @@ describe("the explicit diagnostic carrier", () => {
     })
 
     await expect(
-      callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A)),
+      callProcedure(world.invoke, "sessions.rename", body, testClock().timers, parentOf(PARENT_A)),
     ).rejects.toThrow("The session does not exist.")
 
     const requests = bridgeRequests(world)
@@ -1735,7 +1736,7 @@ describe("the explicit diagnostic carrier", () => {
       daemonRequest: () => ({ status: 200, rawBody: "{" }),
     })
     await expect(
-      callProcedure(malformed.invoke, "sessions.rename", body, parentOf(PARENT_A)),
+      callProcedure(malformed.invoke, "sessions.rename", body, testClock().timers, parentOf(PARENT_A)),
     ).rejects.toThrow("Tend received an invalid response from its native service.")
     expect(bridgeRequests(malformed)).toHaveLength(1)
 
@@ -1745,7 +1746,7 @@ describe("the explicit diagnostic carrier", () => {
       return Promise.reject(new Error("connection refused"))
     }
     await expect(
-      callProcedure(unreachable, "sessions.rename", body, parentOf(PARENT_A)),
+      callProcedure(unreachable, "sessions.rename", body, testClock().timers, parentOf(PARENT_A)),
     ).rejects.toThrow("Tend’s local service could not be reached. Retry to reconnect.")
     expect(unreachableCalls).toHaveLength(1)
     expect(
@@ -1762,7 +1763,7 @@ test("transcript cancellation registers before dispatch and joins native stop", 
     if (command === "native_daemon_request_cancel") finish()
   }
   const abort = new AbortController()
-  const answer = callProcedure(invoke, "sessions.transcript", { id: "s" }, undefined, abort.signal).catch(error => error)
+  const answer = callProcedure(invoke, "sessions.transcript", { id: "s" }, testClock().timers, undefined, abort.signal).catch(error => error)
   await Promise.resolve(); abort.abort()
   expect((await answer as Error).name).toBe("AbortError")
   expect(calls).toEqual(["native_daemon_request_register", "native_daemon_request", "native_daemon_request_cancel"])
@@ -1775,7 +1776,7 @@ test("cancellation during native registration prevents unary dispatch", async ()
     if (command === "native_daemon_request_register") await new Promise<void>(resolve => { registered = resolve })
   }
   const abort = new AbortController()
-  const answer = callProcedure(invoke, "sessions.transcript", { id: "s" }, undefined, abort.signal).catch(error => error)
+  const answer = callProcedure(invoke, "sessions.transcript", { id: "s" }, testClock().timers, undefined, abort.signal).catch(error => error)
   abort.abort(); registered()
   expect((await answer as Error).name).toBe("AbortError")
   expect(calls).toEqual(["native_daemon_request_register", "native_daemon_request_cancel"])

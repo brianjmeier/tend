@@ -83,7 +83,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
   const reader = response.body!.getReader()
   let baseline: any
   let wireBytes = 0
-  const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_CHAT_MAX_BYTES,
+  const consumer = createStreamObjectConsumer({ timers: testClock().timers, maxObjectBytes: STREAM_CHAT_MAX_BYTES,
     onObject: value => { if ((value as any).type === "snapshot") baseline = (value as any).state }, onFailure: error => { throw error } })
   try {
     while (!baseline) {
@@ -97,7 +97,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
       body: JSON.stringify({ id: "conversation", read: "older", cursor: baseline.page.before }),
     }), "/v1/rpc/sessions.transcript", { deviceId: "test", name: "Test" })
     expect(result.status).toBe(200)
-    const page = await decodeStreamObjectText(await result.text()) as any
+    const page = await decodeStreamObjectText(await result.text(), { timers: testClock().timers }) as any
     expect(page.page.timeline).toEqual(baseline.page.timeline)
     expect(page.page.end).toBe(baseline.page.start)
     expect(page.items).toHaveLength(20)

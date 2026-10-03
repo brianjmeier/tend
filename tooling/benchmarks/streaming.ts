@@ -1,3 +1,4 @@
+import { realTimers } from "../../packages/protocol/src/timers"
 /** Synthetic fixtures only. Run: bun run tooling/benchmarks/streaming.ts > report.json */
 import { createConversationPager } from "../../apps/daemon/src/conversations/conversation-pages"
 import { initialConversationState, withItems, type ConversationRow } from "../../apps/daemon/src/conversations/conversation-state"
@@ -33,7 +34,7 @@ const measure = async (name: string, value: unknown, compressed: boolean) => {
     reserve(bytes: number) { return sample(reservations.reserve(bytes)) },
     async reserveOrWait(bytes: number, signal?: AbortSignal) { return sample(await reservations.reserveOrWait(bytes, signal)) },
   }
-  const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES, budget, onObject(v) { result = v }, onFailure(e) { error = e } })
+  const consumer = createStreamObjectConsumer({ timers: realTimers, maxObjectBytes: STREAM_BOARD_MAX_BYTES, budget, onObject(v) { result = v }, onFailure(e) { error = e } })
   const start = performance.now(), iterator = encodeStreamObject(value, { maxObjectBytes: STREAM_BOARD_MAX_BYTES, ...(compressed ? { gzip: codec.gzip } : {}) })
   try {
     for (;;) {

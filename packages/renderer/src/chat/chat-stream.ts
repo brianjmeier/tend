@@ -1,3 +1,4 @@
+import type { Timers } from "../../../protocol/src/timers"
 /**
  * The conversation stream, decoded to the envelope: protocol version,
  * stream identity, sequence contiguity — the same discipline as the board
@@ -44,6 +45,7 @@ const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 export interface ChatStreamHandlers {
+  readonly timers: Timers
   readonly onLine: (line: TendChatStreamLine) => void
   /** A line the envelope refuses — reconnect-worthy corruption. */
   readonly onProtocolFailure: (detail: string) => void
@@ -181,6 +183,7 @@ export const createChatStreamConsumer = (
   }
 
   const consumer = createStreamObjectConsumer({
+    timers: handlers.timers,
     allowTruncatedClose: true,
     onObject: receiveObject,
     onFailure: (error) => refuse(`${error.code}: ${error.message}`),

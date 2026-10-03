@@ -1,3 +1,4 @@
+import type { Timers } from "../../../protocol/src/timers"
 /**
  * The board stream, decoded (§7): hello, status, then snapshots.
  *
@@ -571,7 +572,7 @@ export interface BoardStreamByteConsumer {
 }
 
 export const createBoardStreamByteConsumer = (
-  handlers: BoardStreamHandlers,
+  handlers: BoardStreamHandlers & { readonly timers: Timers },
   transport = "the board stream",
 ): BoardStreamByteConsumer => {
   let terminal = false
@@ -592,6 +593,7 @@ export const createBoardStreamByteConsumer = (
     },
   })
   const consumer = createStreamObjectConsumer({
+    timers: handlers.timers,
     allowTruncatedClose: true,
     maxObjectBytes: STREAM_BOARD_MAX_BYTES,
     onObject: (event) => { if (!terminal) wireConsumer.receive(event) },

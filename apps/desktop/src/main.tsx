@@ -1,3 +1,4 @@
+import { realTimers } from "../../../packages/protocol/src/timers"
 import { createRoot } from "react-dom/client"
 
 import {
@@ -77,12 +78,12 @@ const mainWindowVisibility = createTauriMainWindowVisibilityPort()
 createRoot(rootElement).render(
   detachedSubject?.kind === "boards" ? (
     <DetachedBoardWindow
-      client={createTauriTendClient()}
+      client={createTauriTendClient(undefined, { timers: realTimers })}
       windowId={detachedSubject.id}
     />
   ) : (
     <TendApp
-      client={createTauriTendClient()}
+      client={createTauriTendClient(undefined, { timers: realTimers })}
       nativeAppearance={createTauriNativeAppearancePort()}
       mainWindowVisibility={mainWindowVisibility}
       directorySuggestions={createTauriDirectorySuggestionsPort()}
