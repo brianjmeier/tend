@@ -24,6 +24,7 @@ import {
   sessionOfKey,
   useStationView,
   useNow,
+  useMintId,
   useControls,
   useDismiss,
   useSessionAffordances,
@@ -373,7 +374,8 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
   const [mode, setMode] = useState<Mode>("map")
   const controls = useControls(dispatch)
   const [confirming, setConfirming] = useState<"create" | "remove" | null>(null)
-  const requestId = useRef(freshRequestId())
+  const mintId = useMintId()
+  const [requestId] = useState(() => `view-${mintId()}`)
 
   const [chunkKey, setChunkKey] = useState("")
   const [brief, setBrief] = useState("")
@@ -647,13 +649,13 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
             setConfirming(null)
-            controls.run("create", "create", { requestId: requestId.current }, (answer) => {
+            controls.run("create", "create", { requestId: requestId }, (answer) => {
               const receipt = answer as Partial<Receipt>
               return `Activation accepted${receipt.stationId === undefined ? "" : ` for ${receipt.stationId}`} — a receipt, ${RECEIPT_IS_HISTORY}.`
             })
           }}
         >
-          Writes the configured source at {model.destination.directory ?? model.destination.name} and waits for its accepted activation. Request {requestId.current}.
+          Writes the configured source at {model.destination.directory ?? model.destination.name} and waits for its accepted activation. Request {requestId}.
         </Confirm>
       ) : null}
 
@@ -664,11 +666,6 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
       )}
     </div>
   )
-}
-
-const freshRequestId = (): string => {
-  const random = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `view-${random}`
 }
 
 const inspectedNote = (answer: Partial<DeliveryDraw>): string => {
