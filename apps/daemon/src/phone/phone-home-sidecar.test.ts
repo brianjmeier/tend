@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -202,7 +203,7 @@ const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Prom
   const status = await rpc(sidecar, "gateway.status", {})
   const { fingerprint } = await status.json() as { fingerprint: string }
   expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
-  return openSealedLine({
+  return openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
     socket: new WebSocket(`ws://127.0.0.1:${relayPort}/h/${home}/pipe`) as unknown as SealSocket,
     fingerprint,
   })
@@ -493,7 +494,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
   }
   let line: SealedLine | undefined
   let pinnedFingerprint: string | undefined
-  const cachedLine = (fingerprint = pinnedFingerprint!, route = REMOTE_ROUTE) => openSealedLine({
+  const cachedLine = (fingerprint = pinnedFingerprint!, route = REMOTE_ROUTE) => openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
     socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${MAC_HOME}/m/${route}/pipe`) as unknown as SealSocket,
     fingerprint, handshakeTimeoutMs: 1_000,
   })

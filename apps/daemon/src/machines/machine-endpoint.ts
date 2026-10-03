@@ -3,6 +3,7 @@ import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-ide
 import { isRemoteMachineId } from "./machine-id"
 import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { Clock } from "../runtime/timers"
 
 import {
   loadMachineEndpointCredential,
@@ -14,6 +15,7 @@ export type MachineEndpoint = Pick<MachineLink, "status" | "stop">
 
 export const openMachineEndpoint = async (options: {
   readonly scope: DaemonScope
+  readonly clock: Clock
   readonly stateDirectory: string
   readonly machineId: string
   readonly relayUrl: string
@@ -30,6 +32,8 @@ export const openMachineEndpoint = async (options: {
   if (credential === undefined) return undefined
 
   const link = createMachineLink({
+    timers: options.clock,
+    now: options.clock.now,
     scope: options.scope,
     relayUrl: options.relayUrl,
     identity: credential,

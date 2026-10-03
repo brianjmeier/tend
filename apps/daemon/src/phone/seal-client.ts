@@ -2,7 +2,7 @@
 import { encodeBase64, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 
 import { encodePlainControl, phoneHello, readSealed, type Seal } from "./seal"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 
 export const SEAL_HANDSHAKE_TIMEOUT_MS = 10_000
 
@@ -59,11 +59,11 @@ export const openSealedLine = async (options: {
   socket: SealSocket
   fingerprint: string
   subtle?: SubtleCrypto
-  timers?: Timers
+  timers: Timers
   handshakeTimeoutMs?: number
 }): Promise<SealedLine> => {
   const subtle = options.subtle ?? crypto.subtle
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const socket = options.socket
   socket.binaryType = "arraybuffer"
   let seal: Seal | undefined

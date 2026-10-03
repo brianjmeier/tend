@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
 import { reporterOf } from "../runtime/report"
 
@@ -28,8 +28,8 @@ export const openSealedDoor = (options: {
   close: (code: number, reason: string) => void
   buffered?: () => number | undefined
   headers?: Record<string, string>
-  timers?: Timers
-  now?: () => number
+  timers: Timers
+  now: () => number
   report?: (message: string) => void
 }): SealedDoor => {
   const subtle = options.subtle ?? crypto.subtle
@@ -39,8 +39,8 @@ export const openSealedDoor = (options: {
   const answerer = createFrameAnswerer({
     scope,
     answer: options.answer,
-    timers: options.timers ?? realTimers,
-    now: options.now ?? Date.now,
+    timers: options.timers,
+    now: options.now,
     report,
   })
   let seal: Seal | undefined

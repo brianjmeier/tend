@@ -1,3 +1,5 @@
+import { testRandom } from "../test-support/ids"
+import { testIds } from "../test-support/ids"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
@@ -35,7 +37,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
     machineEnrollment: fences,
   })
   running.push(relay)
-  const home = createHomeLink({
+  const home = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: INSTALLATION, secret: HOME_SECRET },
@@ -64,14 +66,14 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   })
 
   await home.stop()
-  const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
+  const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
     placement: "relay-only",
     document: { load: async () => ({ enabled: true, port: 7420, devices: [] }), save: async () => {} },
   })
   running.push(gateway)
   await gateway.open({ health: () => Response.json({ owner: "devbox" }), wire: async () => new Response(null, { status: 404 }) })
-  const machine = createMachineLink({
+  const machine = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
@@ -86,7 +88,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   running.push(machine)
   machine.connect()
   await until(() => machine.status().state === "connected")
-  const line = await openSealedLine({
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
     socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/pipe`) as unknown as SealSocket,
     fingerprint: gateway.status().fingerprint!,
   })

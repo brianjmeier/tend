@@ -1,3 +1,4 @@
+import { secureRandom } from "../phone/relay-identity"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
@@ -497,6 +498,7 @@ const boot = bootDaemonWithRollback({
     const gateway =
       phoneHome !== "off" || machineCredential !== undefined
         ? await createPhoneGateway({
+            now: realClock.now, random: secureRandom, randomId: () => crypto.randomUUID(),
             timers: realTimers,
             scope: runtime.scope("services"),
             placement: phoneHome === "off" ? "relay-only" : phoneHome,
@@ -506,7 +508,7 @@ const boot = bootDaemonWithRollback({
             ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
             ...(phoneHome === "off"
               ? {}
-              : { relay: { url: await relayUrlForStateDirectory(stateDirectory, process.env) } }),
+              : { relay: { timers: realTimers, url: await relayUrlForStateDirectory(stateDirectory, process.env) } }),
           })
         : undefined
 
@@ -652,6 +654,7 @@ const boot = bootDaemonWithRollback({
       machineCredential === undefined || gateway === undefined
         ? undefined
         : await openMachineEndpoint({
+            clock: realClock,
             scope: runtime.scope("services"),
             stateDirectory,
             machineId,

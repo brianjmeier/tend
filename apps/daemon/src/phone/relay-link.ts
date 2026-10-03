@@ -4,7 +4,7 @@ import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../..
 import { ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 export const DEFAULT_RELAY_URL = "wss://tend-relay.tend-relay.workers.dev/hosts"
@@ -85,8 +85,8 @@ const createRelayLink = (options: {
   authentication: RelayLinkAuthentication
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: Timers
-  now?: () => number
+  timers: Timers
+  now: () => number
   report?: (message: string) => void
   log?: RelayLinkLog
   sealKey?: SealKey
@@ -100,10 +100,10 @@ const createRelayLink = (options: {
 }): RelayLink => {
   const missesBeforeDead = options.missesBeforeDead ?? HEARTBEAT_MISSES_BEFORE_DEAD
   const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
-  const now = options.now ?? Date.now
+  const now = options.now
   const report = reporterOf(options.report)
   const log: RelayLinkLog = options.log ?? daemonLog
-  const timers: Timers = options.timers ?? realTimers
+  const timers: Timers = options.timers
   const dial =
     options.dial ??
     ((url: string) => {
@@ -499,8 +499,8 @@ export const createLegacyHomeRelayLink = (options: {
   identity: LegacyHomeLinkIdentity
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: Timers
-  now?: () => number
+  timers: Timers
+  now: () => number
   report?: (message: string) => void
   log?: RelayLinkLog
   sealKey?: SealKey
@@ -530,8 +530,8 @@ export const createLegacyHomeRelayLink = (options: {
     disconnectReason: "the phone gateway is off",
     answer: options.answer,
     ...(options.dial === undefined ? {} : { dial: options.dial }),
-    ...(options.timers === undefined ? {} : { timers: options.timers }),
-    ...(options.now === undefined ? {} : { now: options.now }),
+    timers: options.timers,
+    now: options.now,
     ...(options.report === undefined ? {} : { report: options.report }),
     ...(options.log === undefined ? {} : { log: options.log }),
     ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
@@ -573,8 +573,8 @@ export const createMachineLink = (options: {
   answer: (request: Request) => Promise<Response>
   openSealedPipe?: SealedPipeFactory
   dial?: (url: string) => LinkSocket
-  timers?: Timers
-  now?: () => number
+  timers: Timers
+  now: () => number
   report?: (message: string) => void
   log?: RelayLinkLog
 }): MachineLink =>
@@ -593,8 +593,8 @@ export const createMachineLink = (options: {
     answer: options.answer,
     ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
     ...(options.dial === undefined ? {} : { dial: options.dial }),
-    ...(options.timers === undefined ? {} : { timers: options.timers }),
-    ...(options.now === undefined ? {} : { now: options.now }),
+    timers: options.timers,
+    now: options.now,
     ...(options.report === undefined ? {} : { report: options.report }),
     ...(options.log === undefined ? {} : { log: options.log }),
   })

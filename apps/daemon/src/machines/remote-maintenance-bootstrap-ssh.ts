@@ -1,3 +1,5 @@
+import { realClock, type Clock } from "../runtime/timers"
+import { armDeadline } from "../runtime/deadline"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-client"
 import { MACHINE_SEAL_BINDING_MAX_BYTES, type MachineSealBinding } from "./machine-endpoint"
@@ -235,9 +237,10 @@ const readControlJson = async (response: Response): Promise<unknown> => {
 export const probePhoneEndpoint = async (input: {
   readonly baseUrl: string
   readonly expectedGeneration: string
+  readonly clock: Clock
   readonly binding: MachineSealBinding
   readonly sleep: (milliseconds: number) => Promise<void>
-  readonly openLine?: (url: string, fingerprint: string) => Promise<SealedLine>
+  readonly openLine: (url: string, fingerprint: string) => Promise<SealedLine>
 }): Promise<void> => {
   const base = new URL(input.baseUrl)
   if (base.pathname !== `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/` || base.search !== "" || base.hash !== "") {
@@ -245,13 +248,15 @@ export const probePhoneEndpoint = async (input: {
   }
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:"
   base.pathname += "pipe"
-  const openLine = input.openLine ?? ((url, fingerprint) => openSealedLine({ socket: new WebSocket(url) as unknown as SealSocket, fingerprint, handshakeTimeoutMs: 5_000 }))
-  const deadline = Date.now() + 180_000
-  for (let attempt = 0; attempt < 720 && Date.now() < deadline; attempt += 1) {
+  const openLine = input.openLine
+  const deadline = input.clock.now() + 180_000
+  for (let attempt = 0; attempt < 720 && input.clock.now() < deadline; attempt += 1) {
     let line: SealedLine | undefined
+    const abort = new AbortController()
+    const timeout = armDeadline({ ms: 5_000, timers: input.clock }, () => abort.abort(new DOMException("The phone endpoint probe timed out.", "TimeoutError")))
     try {
       line = await openLine(base.toString(), input.binding.fingerprint)
-      const signal = AbortSignal.timeout(5_000)
+      const signal = abort.signal
       const health = await line.fetch("/v1/health", { signal })
       const value = await readControlJson(health)
       const board = await line.fetch("/v1/board/stream", { signal })
@@ -261,7 +266,7 @@ export const probePhoneEndpoint = async (input: {
           value.artifactGeneration === input.expectedGeneration && board.status === 401 && isRecord(refused) &&
           isRecord(refused.error) && refused.error.code === "device-unpaired") return
     } catch {  }
-    finally { if (line !== undefined) { line.close(); await line.closed } }
+    finally { timeout.release(); if (line !== undefined) { line.close(); await line.closed } }
     await input.sleep(250)
   }
   throw new Error("The remote machine sealed phone endpoint did not become ready.")
@@ -628,7 +633,7 @@ export const bootstrapRemoteOverSsh = async (options: {
         const health = await fetch("http://tend.local/v1/health", { unix: localSocketPath, signal: AbortSignal.timeout(5_000) })
         const identity = await readControlJson(health)
         if (!health.ok || !isRecord(identity) || identity.daemonInstanceId !== binding.daemonInstanceId || identity.buildId !== TEND_BUILD_ID || identity.artifactGeneration !== generation) throw new Error("The observed machine changed during sealed adoption.")
-        await probePhoneEndpoint({
+        await probePhoneEndpoint({ clock: realClock, openLine: (url, fingerprint) => openSealedLine({ timers: realClock, socket: new WebSocket(url) as unknown as SealSocket, fingerprint, handshakeTimeoutMs: 5_000 }),
           binding,
           baseUrl: url,
           expectedGeneration: generation,

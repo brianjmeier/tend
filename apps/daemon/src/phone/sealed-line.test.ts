@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, describe, expect, test } from "bun:test"
 
@@ -21,7 +22,7 @@ const subtle = crypto.subtle
 const text = (value: string) => new TextEncoder().encode(value)
 
 const phonePipe = (port: number, home: string, fingerprint: string) =>
-  openSealedLine({ socket: new WebSocket(`ws://127.0.0.1:${port}/h/${home}/pipe`) as unknown as SealSocket, fingerprint })
+  openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: new WebSocket(`ws://127.0.0.1:${port}/h/${home}/pipe`) as unknown as SealSocket, fingerprint })
 
 const connected = async (link: HomeLink) => {
   while (link.status().state !== "connected") await Bun.sleep(10)
@@ -108,7 +109,7 @@ let cancelled = 0
 let onCancel: (() => void) | undefined
 
 const homeDoor = (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) => {
-  const door = openSealedDoor({ scope: fixtureScope(),
+  const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key,
     answer: answerLikeTheArm,
     send: (bytes) => {
@@ -129,7 +130,7 @@ describe("a sealed line over a pair of sockets", () => {
     const key = await mintSealKey(subtle)
     const pair = socketPair()
     const door = homeDoor(pair, key)
-    const line = await openSealedLine({
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket: pair.phone.socket,
       fingerprint: await sealFingerprint(subtle, key.publicJwk),
     })
@@ -165,7 +166,7 @@ describe("a sealed line over a pair of sockets", () => {
     const key = await mintSealKey(subtle)
     const pair = socketPair()
     homeDoor(pair, key)
-    const line = await openSealedLine({ socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
     const before = cancelled
     const bodyCancelled = Promise.withResolvers<void>()
     onCancel = () => bodyCancelled.resolve()
@@ -185,7 +186,7 @@ describe("a sealed line over a pair of sockets", () => {
     const pair = socketPair()
     const door = homeDoor(pair, key)
     await expect(
-      openSealedLine({ socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, other.publicJwk) }),
+      openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, other.publicJwk) }),
     ).rejects.toThrow(LineClosed)
     expect(door.sealed).toBe(false)
     expect(pair.home.socket.readyState).toBe(3)
@@ -195,7 +196,7 @@ describe("a sealed line over a pair of sockets", () => {
     const key = await mintSealKey(subtle)
     const pair = socketPair()
     homeDoor(pair, key)
-    const line = await openSealedLine({ socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
     const forever = await line.fetch("/v1/forever")
     const reader = forever.body!.getReader()
     await reader.read()
@@ -209,13 +210,18 @@ describe("a sealed line over a pair of sockets", () => {
   test("a home without the phone's welcome in time gives up", async () => {
     const key = await mintSealKey(subtle)
     const pair = socketPair()
-    await expect(
-      openSealedLine({
-        socket: pair.phone.socket,
-        fingerprint: await sealFingerprint(subtle, key.publicJwk),
-        handshakeTimeoutMs: 50,
-      }),
-    ).rejects.toThrow("did not answer the hello in time")
+    const clock = testClock({ startsAt: 0 })
+    const opening = openSealedLine({
+      timers: clock,
+      socket: pair.phone.socket,
+      fingerprint: await sealFingerprint(subtle, key.publicJwk),
+      handshakeTimeoutMs: 50,
+    })
+    const refused = opening.catch(error => error)
+    await clock.whenPending(pending => pending.includes(50))
+    await clock.advance(50)
+    expect(await refused).toBeInstanceOf(Error)
+    expect(await refused).toMatchObject({ message: expect.stringContaining("did not answer the hello in time") })
   })
 })
 
@@ -265,7 +271,7 @@ describe("the door's ceiling sees its own seal chain", () => {
         if (at !== -1) polls.splice(at, 1)
       },
     }
-    const door = openSealedDoor({ scope: fixtureScope(),
+    const door = openSealedDoor({ now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
       key,
       subtle: slowSubtle,
       timers,
@@ -287,7 +293,7 @@ describe("the door's ceiling sees its own seal chain", () => {
       buffered: () => 0,
     })
     pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
-    const line = await openSealedLine({
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket: pair.phone.socket,
       fingerprint: await sealFingerprint(subtle, key.publicJwk),
     })
@@ -322,7 +328,7 @@ describe("a sealed line through the relay", () => {
     const key = await mintSealKey(subtle)
     const crossed: string[] = []
     const seenByArm: Array<Record<string, string>> = []
-    const link: HomeLink = createHomeLink({
+    const link: HomeLink = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity: { id: HOME, secret: "0".repeat(64) },
@@ -392,7 +398,7 @@ describe("a sealed line through the relay", () => {
 
   test("a link without a seal key closes a phone's pipe unopened", async () => {
     const relay = relayOn()
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity: { id: HOME, secret: "0".repeat(64) },
@@ -412,7 +418,7 @@ describe("a sealed line through the relay", () => {
   test("when the link drops, the phone's line ends as home-away; a wrong fingerprint is refused with the seal's code", async () => {
     const relay = relayOn()
     const key = await mintSealKey(subtle)
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity: { id: HOME, secret: "0".repeat(64) },
@@ -444,7 +450,7 @@ test("a sealed upload carries the largest supported attachment", async () => {
   const key = await mintSealKey(subtle)
   const pair = socketPair()
   let received = 0
-  const door = openSealedDoor({ scope: fixtureScope(),
+  const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key,
     answer: async request => {
       received = (await request.arrayBuffer()).byteLength
@@ -454,7 +460,7 @@ test("a sealed upload carries the largest supported attachment", async () => {
     close: (code, reason) => pair.home.socket.close(code, reason),
   })
   pair.home.socket.addEventListener("message", event => door.receive(new Uint8Array(event.data as ArrayBuffer)))
-  const line = await openSealedLine({ socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
   try {
     const body = JSON.stringify({ machine: "local", name: "sample.pdf", mimeType: "application/pdf", base64: Buffer.alloc(10 * 1024 * 1024).toString("base64") })
     const response = await line.fetch("/v1/rpc/machines.upload", { method: "POST", body })
@@ -472,7 +478,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
   let cancellations = 0
   let sends = 0
   const upstream = new ReadableStream<Uint8Array>({ cancel() { cancellations++ } })
-  const door = openSealedDoor({ scope: fixtureScope(),
+  const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key, answer: async () => new Response(upstream),
     send: bytes => {
       if (++sends > 1) return false
@@ -482,7 +488,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
     close: (code, reason) => pair.home.socket.close(code, reason),
   })
   pair.home.socket.addEventListener("message", event => door.receive(new Uint8Array(event.data as ArrayBuffer)))
-  const line = await openSealedLine({ socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
   const fetch = line.fetch("/v1/board/stream").catch(() => undefined)
   try {
     for (let i = 0; i < 100 && sends < 2; i++) await new Promise(resolve => setTimeout(resolve, 1))
@@ -503,7 +509,7 @@ test("a maximum attachment crosses a real relay's sealed WebSocket", async () =>
   running.push(relay)
   const key = await mintSealKey(subtle)
   let received = 0
-  const link = createHomeLink({
+  const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`, identity: { id: HOME, secret: "0".repeat(64) }, sealKey: key,
     answer: async request => { received = (await request.arrayBuffer()).byteLength; return new Response(null, { status: 204 }) },
@@ -528,13 +534,13 @@ test('sealed door close joins late answer headers and body cancellation', async 
   const cancelled = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return release.promise } })
-  const door = openSealedDoor({ scope: fixtureScope(),
+  const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key, answer: () => { requested.resolve(); return headers.promise },
     send: bytes => { pair.home.socket.send(bytes); return true },
     close: (code,reason) => pair.home.socket.close(code,reason),
   })
   pair.home.socket.addEventListener('message', event => door.receive(new Uint8Array(event.data as ArrayBuffer)))
-  const line = await openSealedLine({socket:pair.phone.socket,fingerprint:await sealFingerprint(subtle,key.publicJwk)})
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,socket:pair.phone.socket,fingerprint:await sealFingerprint(subtle,key.publicJwk)})
   const response = line.fetch('/v1/board/stream').catch(() => undefined)
   await requested.promise
   let closed = false

@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -93,7 +94,7 @@ describe("the home link", () => {
     const relay = relayOn()
     const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
     const logged: string[] = []
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl,
       identity,
@@ -118,7 +119,7 @@ describe("the home link", () => {
   test("an older relay that says neither build nor doors is still a relay, and the line says unknown", async () => {
     const fake = relaySocket()
     const logged: string[] = []
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,
@@ -153,7 +154,7 @@ describe("the home link", () => {
   test("legacy plaintext request controls are ignored", async () => {
     const fake = relaySocket()
     let answers = 0
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,
@@ -183,7 +184,7 @@ describe("the home link", () => {
     const relay = relayOn()
     const key = await mintSealKey(crypto.subtle)
     const seen: string[] = []
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity,
@@ -197,7 +198,7 @@ describe("the home link", () => {
     link.connect()
     await until(() => link.status().state === "connected")
     const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
-    const line = await openSealedLine({
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket,
       fingerprint: await sealFingerprint(crypto.subtle, key.publicJwk),
     })
@@ -212,7 +213,7 @@ describe("the home link", () => {
   test("a relay that goes away is redialed on the ladder", async () => {
     let relay = relayOn()
     const clock = manualTimers()
-    const link = createHomeLink({
+    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity,
@@ -243,7 +244,7 @@ describe("the home link", () => {
     const clock = manualTimers()
     const reported: string[] = []
     const fake = relaySocket()
-    const link = createHomeLink({
+    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,
@@ -270,7 +271,7 @@ describe("the home link", () => {
   test("a relay that times an admitted authentication out is surfaced and redialed, not retried at once", () => {
     const clock = manualTimers()
     const fake = relaySocket()
-    const link = createHomeLink({
+    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,
@@ -296,7 +297,7 @@ describe("the home link", () => {
     const logged: string[] = []
     const reported: string[] = []
     const dialed: Array<ReturnType<typeof relaySocket>> = []
-    const link = createHomeLink({
+    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,
@@ -351,7 +352,7 @@ describe("the home link", () => {
         return releaseCancellation.promise
       },
     })
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity,
@@ -365,7 +366,7 @@ describe("the home link", () => {
     link.connect()
     await until(() => link.status().state === "connected")
     const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
-    const line = await openSealedLine({
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket,
       fingerprint: await sealFingerprint(crypto.subtle, key.publicJwk),
     })
@@ -389,7 +390,7 @@ describe("the home link", () => {
 describe("the live code on the link", () => {
   test("the greeting carries the stored code; a change or a clearing is told at once", () => {
     const fake = relaySocket()
-    const link = createHomeLink({
+    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,

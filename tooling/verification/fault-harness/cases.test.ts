@@ -262,7 +262,7 @@ const answerLikeTheArm = async (request: Request): Promise<Response> =>
 test("a home the relay refuses enters a terminal state, says why, and stops dialing", async () => {
   const relay = relayOn({ allowedHomes: [HOME_A] })
   let dials = 0
-  const link: HomeLink = createHomeLink({
+  const link: HomeLink = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: runtimeOf().scope("services"),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: HOME_B, secret: "0".repeat(64) },
@@ -289,11 +289,11 @@ test("a phone's line to a home that is away is closed home-away, before and duri
   const fingerprint = await sealFingerprint(crypto.subtle, key.publicJwk)
 
   const absent = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
-  const refused = await openSealedLine({ socket: absent, fingerprint, handshakeTimeoutMs: 3_000 }).catch((error: unknown) => error)
+  const refused = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: absent, fingerprint, handshakeTimeoutMs: 3_000 }).catch((error: unknown) => error)
   expect(refused).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
   expect(String((refused as Error).message)).toContain("home-away")
 
-  const link = createHomeLink({
+  const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: runtimeOf().scope("services"),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: HOME_A, secret: "0".repeat(64) },
@@ -304,7 +304,7 @@ test("a phone's line to a home that is away is closed home-away, before and duri
   link.connect()
   await until(() => link.status().state === "connected", "the home to connect")
   const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
-  const line = await openSealedLine({ socket, fingerprint })
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket, fingerprint })
   expect((await line.fetch("/v1/health")).status).toBe(200)
   link.disconnect()
   expect(await line.closed).toEqual({ code: RELAY_PIPE_HOME_AWAY, reason: "home-away" })

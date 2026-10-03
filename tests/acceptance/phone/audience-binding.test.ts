@@ -1,3 +1,5 @@
+import { testRandom } from "../../../apps/daemon/src/test-support/ids"
+import { testIds } from "../../../apps/daemon/src/test-support/ids"
 import { testClock } from "../../../packages/protocol/src/test-clock"
 
 import { afterAll, beforeAll, expect, test } from "bun:test"
@@ -123,17 +125,17 @@ beforeAll(async () => {
       devices: [grant, lanGrant],
       ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
     }
-    const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },
-      ...(route === undefined ? { relay: { url: relayUrl } } : { machineRoute: route }),
+      ...(route === undefined ? { relay: { timers: testClock({ startsAt: 0 }).timers, url: relayUrl } } : { machineRoute: route }),
     })
     await gateway.open(routesNamed(name))
     if (route === undefined) {
       await eventually(() => gateway.status().away?.state === "connected")
     } else {
-      const link = createMachineLink({
+      const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
         scope,
         relayUrl,
         identity: { installationId: INSTALLATION, machineRouteId: route, generation: 0, secret: secrets[route]! },
@@ -145,7 +147,7 @@ beforeAll(async () => {
     }
     const fingerprint = gateway.status().fingerprint!
     const path = route === undefined ? `h/${INSTALLATION}` : `i/${INSTALLATION}/m/${route}`
-    const line = await openSealedLine({
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket: new WebSocket(`ws://127.0.0.1:${relay.port}/${path}/pipe`) as unknown as SealSocket,
       fingerprint,
       handshakeTimeoutMs: 2_000,

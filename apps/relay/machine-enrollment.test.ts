@@ -1,3 +1,4 @@
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../daemon/src/runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -59,7 +60,7 @@ const connectHome = async (
   answer: (request: Request) => Promise<Response> = async () =>
     new Response(null, { status: 404 }),
 ): Promise<HomeLink> => {
-  const home = createHomeLink({
+  const home = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: INSTALLATION, secret: HOME_SECRET },
@@ -128,7 +129,7 @@ test("an exact live home enrolls one idempotent machine that remains reachable a
   await home.stop()
   await until(() => relay.connectedHomes().length === 0)
 
-  const machine = createMachineLink({
+  const machine = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
@@ -182,7 +183,7 @@ test("the configured relay program preserves an enrolled devbox across a full re
 
   const restarted = startRelayProgram(environment)
   running.push(restarted)
-  const machine = createMachineLink({
+  const machine = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${restarted.port}/hosts`,
     identity: {

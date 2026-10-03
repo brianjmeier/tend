@@ -1,3 +1,4 @@
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { afterEach } from "bun:test"
 import { createDaemonRuntime } from "../daemon/src/runtime/daemon-runtime"
 
@@ -48,7 +49,7 @@ afterAll(async () => {
 
 test.skipIf(wrangler === null)("the Worker enrolls through the home and opens the machine's sealed pipe", async () => {
   const relay = runtime.relay()
-  const home = createHomeLink({
+  const home = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `${relay.wsUrl}/hosts`,
     identity: { id: INSTALLATION_ID, secret: HOME_SECRET },
@@ -83,7 +84,7 @@ test.skipIf(wrangler === null)("the Worker enrolls through the home and opens th
 
   await home.stop()
   links.splice(links.indexOf(home), 1)
-  const machine = createMachineLink({
+  const machine = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `${relay.wsUrl}/hosts`,
     identity: {

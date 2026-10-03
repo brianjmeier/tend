@@ -1,3 +1,4 @@
+import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -61,6 +62,7 @@ const world = async (
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
   const socketPath = join(directory, "tend.sock")
+  const clock = testClock({ startsAt: 0 })
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
@@ -72,13 +74,12 @@ const world = async (
     await writeFile(join(dist, "assets", "app-1.js"), "export {}")
     phoneApp = phoneAppFromDirectory(dist)
   }
-  const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
+  const gateway = await createPhoneGateway({ now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
-  const clock = testClock({ startsAt: 0 })
   const server = await startDaemonServer({
     randomId: TEST_IDS,
     clock,
@@ -503,7 +504,7 @@ describe("the gateway arm", () => {
     const first = await challenge()
     expect(first.audience).toEqual({ route: "home", fingerprint: it.gateway.status().fingerprint! })
     const wrongKey = await deviceKey()
-    const forged = await offer(await wrongKey.sign(first.nonce, paired.deviceId, Date.now(), first.audience))
+    const forged = await offer(await wrongKey.sign(first.nonce, paired.deviceId, it.clock.now(), first.audience))
     expect(forged.status).toBe(403)
     expect(await codeOf(forged)).toBe("session-refused")
     const elsewhere = [
@@ -512,16 +513,16 @@ describe("the gateway arm", () => {
     ]
     for (const audience of elsewhere) {
       const { nonce } = await challenge()
-      const refused = await offer(await key.sign(nonce, paired.deviceId, Date.now(), audience))
+      const refused = await offer(await key.sign(nonce, paired.deviceId, it.clock.now(), audience))
       expect(refused.status).toBe(403)
       expect(await codeOf(refused)).toBe("session-refused")
     }
-    const outdated = await offer(await key.signFirstVersion((await challenge()).nonce, paired.deviceId, Date.now()))
+    const outdated = await offer(await key.signFirstVersion((await challenge()).nonce, paired.deviceId, it.clock.now()))
     expect(outdated.status).toBe(426)
     expect(await codeOf(outdated)).toBe("session-proof-outdated")
 
     const fresh = await challenge()
-    const opened = await offer(await key.sign(fresh.nonce, paired.deviceId, Date.now(), fresh.audience))
+    const opened = await offer(await key.sign(fresh.nonce, paired.deviceId, it.clock.now(), fresh.audience))
     expect(opened.status).toBe(200)
     const line = opened.headers.get("set-cookie") ?? ""
     expect(line).toContain("HttpOnly")
@@ -540,7 +541,7 @@ describe("the gateway arm", () => {
     expect(after.status).toBe(401)
     expect(((await after.json()) as { error: { code: string } }).error.code).toBe("session-expired")
     const renew = await challenge()
-    const refused = await offer(await key.sign(renew.nonce, paired.deviceId, Date.now(), renew.audience))
+    const refused = await offer(await key.sign(renew.nonce, paired.deviceId, it.clock.now(), renew.audience))
     expect(refused.status).toBe(401)
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("device-unpaired")
     await reader.cancel()
@@ -678,7 +679,7 @@ describe("the gateway arm", () => {
     expect((await arm(base, "/pipe")).status).toBe(426)
 
     const socket = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
-    const line = await openSealedLine({ socket, fingerprint: status.fingerprint! })
+    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket, fingerprint: status.fingerprint! })
     const stranger = await line.fetch("/v1/rpc/tools", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
     expect(stranger.status).toBe(401)
     const challenge = await line.fetch("/v1/session/nonce")
@@ -718,11 +719,12 @@ describe("the gateway arm", () => {
 
   for (const kind of ["refused", "live"] as const) test(`a ${kind} sealed pipe retires its native listener and drains siblings`, async () => {
     const retiringRuntime = createDaemonRuntime()
+    const clock = testClock({ startsAt: 0 })
     let siblingClosed = false
     retiringRuntime.scope("services").child(() => { siblingClosed = true })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -732,7 +734,7 @@ describe("the gateway arm", () => {
     const other = await mintSealKey(crypto.subtle)
     const wrong = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
     try {
-      const refused = await openSealedLine({ socket: wrong, fingerprint: kind === "refused" ? await sealFingerprint(crypto.subtle, other.publicJwk) : gateway.status().fingerprint! }).catch((error: unknown) => error)
+      const refused = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: wrong, fingerprint: kind === "refused" ? await sealFingerprint(crypto.subtle, other.publicJwk) : gateway.status().fingerprint! }).catch((error: unknown) => error)
       if (kind === "refused") expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
       else expect((await (refused as Awaited<ReturnType<typeof openSealedLine>>).fetch("/v1/health")).status).toBe(200)
       await expect(retiringRuntime.dispose()).resolves.toBeUndefined()
@@ -746,6 +748,7 @@ describe("the gateway arm", () => {
 
   for (const first of ["timeout", "sibling"] as const) test(`retirement retains listener failures and joins cleanup when ${first} finishes first`, async () => {
     const retiringRuntime = createDaemonRuntime()
+    const clock = testClock({ startsAt: 0 })
     const sibling = Promise.withResolvers<void>()
     const siblingStarted = Promise.withResolvers<void>()
     const timeoutOutcome = Promise.withResolvers<void>()
@@ -760,7 +763,7 @@ describe("the gateway arm", () => {
     })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }],

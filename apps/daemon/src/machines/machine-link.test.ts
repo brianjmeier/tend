@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 
@@ -82,7 +83,7 @@ const relaySocket = () => {
 
 test("a machine emits only its exact authentication frame after opening", async () => {
   const relay = relaySocket()
-  const link = createMachineLink({
+  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
@@ -120,7 +121,7 @@ test("a machine redials when an open relay socket stops acknowledging liveness",
   const clock = manualTimers()
   const relays = [relaySocket(), relaySocket()]
   let dialed = 0
-  const link = createMachineLink({
+  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
@@ -169,7 +170,7 @@ test("a relay that never greets is refused under the hello deadline and redialle
   const clock = manualTimers()
   const relays = [relaySocket(), relaySocket()]
   let dialed = 0
-  const link = createMachineLink({
+  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
     answer: async () => new Response(null, { status: 404 }),
@@ -195,7 +196,7 @@ test("a refusal is terminal: the link reads exhausted and does not redial until 
   const clock = manualTimers()
   const relays = [relaySocket(), relaySocket()]
   let dialed = 0
-  const link = createMachineLink({
+  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
     answer: async () => new Response(null, { status: 404 }),
@@ -221,7 +222,7 @@ test("a re-arm cuts the redial pause, and probes a connected link at once", () =
   const clock = manualTimers()
   const relays = [relaySocket(), relaySocket()]
   let dialed = 0
-  const link = createMachineLink({
+  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
     answer: async () => new Response(null, { status: 404 }),
@@ -251,7 +252,7 @@ test("a machine keeps its relay route when liveness is acknowledged", () => {
   const clock = manualTimers()
   const relay = relaySocket()
   let dialed = 0
-  const link = createMachineLink({
+  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
@@ -302,7 +303,7 @@ const machinePipeClose = async (relay: Relay): Promise<CloseEvent> => {
 }
 
 const realMachineLink = (relay: Relay, secret: string): MachineLink => {
-  const link = createMachineLink({
+  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
@@ -372,7 +373,7 @@ test("a wrong secret cannot claim an existing machine's sealed route", async () 
 
 test("a pipe opened on a machine's route is refused: this door has no key", async () => {
   const relay = relaySocket()
-  const link = createMachineLink({
+  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
@@ -409,7 +410,7 @@ test("a machine delegates sealed pipe creation to the gateway and joins it on di
   let opened = 0
   let closed = 0
   const received: Uint8Array[] = []
-  const link = createMachineLink({
+  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 0, secret: SECRET },
     answer: async () => { throw new Error("plaintext reached the machine") },
@@ -435,7 +436,7 @@ test("synchronous gateway refusals retain no pipe ids and cannot close a replace
   const relay = relaySocket()
   let refuse = true, retired = 0
   const closers: Array<(code: number, reason: string) => void> = []
-  const link = createMachineLink({
+  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 0, secret: SECRET },
     answer: async () => { throw new Error("plaintext reached the machine") },

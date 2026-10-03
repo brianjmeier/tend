@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile, chmod, symlink } from "node:fs/promises"
 import { join } from "node:path"
@@ -12,7 +13,7 @@ const generation = "a".repeat(64)
 test("a station-heavy restart retries the pinned sealed route and proves device refusal", async () => {
   let elapsed = 0, closes = 0
   const requests: string[] = []
-  await probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding,
+  await probePhoneEndpoint({ clock: testClock({ startsAt: 0 }), baseUrl, expectedGeneration: generation, binding,
     sleep: async ms => { elapsed += ms },
     openLine: async (url, fingerprint) => {
       expect(url).toBe(baseUrl.replace("https:", "wss:") + "pipe")
@@ -31,13 +32,13 @@ test("a station-heavy restart retries the pinned sealed route and proves device 
 
 test("a mismatched namespace never opens a relay connection", async () => {
   let opened = 0
-  await expect(probePhoneEndpoint({ baseUrl: baseUrl.replace("/m/", "/h/"), expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => { opened++; throw new Error("unexpected") } })).rejects.toThrow("does not match")
+  await expect(probePhoneEndpoint({ clock: testClock({ startsAt: 0 }), baseUrl: baseUrl.replace("/m/", "/h/"), expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => { opened++; throw new Error("unexpected") } })).rejects.toThrow("does not match")
   expect(opened).toBe(0)
 })
 
 test("plain HTML or a different daemon behind the pin cannot report ready", async () => {
   for (const response of [() => new Response("<html>relay page</html>"), () => Response.json({ status: "ready", gateway: true, buildId: TEND_BUILD_ID, artifactGeneration: generation, daemonInstanceId: "replacement" })]) {
-    await expect(probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => ({ close() {}, closed: Promise.resolve({ code: 1000, reason: "" }), fetch: async () => response() }) })).rejects.toThrow("did not become ready")
+    await expect(probePhoneEndpoint({ clock: testClock({ startsAt: 0 }), baseUrl, expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => ({ close() {}, closed: Promise.resolve({ code: 1000, reason: "" }), fetch: async () => response() }) })).rejects.toThrow("did not become ready")
   }
 })
 

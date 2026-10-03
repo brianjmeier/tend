@@ -31,7 +31,6 @@ import type { PhoneAppFiles } from "./phone-app"
 import type { PhoneHomePlacement } from "./phone-home-placement"
 import {
   mintRelayIdentity,
-  secureRandom,
   type RandomSource,
   type RelayIdentity,
 } from "./relay-identity"
@@ -113,16 +112,14 @@ export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
 
 export type { RandomSource }
 
-const defaultRandom: RandomSource = secureRandom
-
-export const mintDeviceToken = (random: RandomSource = defaultRandom): string =>
+export const mintDeviceToken = (random: RandomSource): string =>
   Buffer.from(random(24)).toString("hex")
 
 export const mintHomeIdentity = (
-  random: RandomSource = defaultRandom,
+  random: RandomSource,
 ): HomeIdentity => mintRelayIdentity(random)
 
-export const mintPairingCode = (random: RandomSource = defaultRandom): string => {
+export const mintPairingCode = (random: RandomSource): string => {
   const letters: string[] = []
   while (letters.length < 8) {
     for (const byte of random(16)) {
@@ -144,10 +141,10 @@ export type LivePairingCode = {
 }
 
 export const createLivePairingCode = (options: {
-  now?: () => number
-  random?: RandomSource
-} = {}): LivePairingCode => {
-  const now = options.now ?? Date.now
+  now: () => number
+  random: RandomSource
+}): LivePairingCode => {
+  const now = options.now
   let live: { code: string; expiresAt: number } | null = null
   let wrongGuesses = 0
   let burnt = false
@@ -487,11 +484,12 @@ export const createPhoneGateway = async (options: {
   addresses?: () => readonly GatewayAddress[]
   bind?: string
   phoneApp?: PhoneAppFiles
-  relay?: { url: string; dial?: (url: string) => LinkSocket; timers?: Timers }
+  relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers }
   machineRoute?: string
   listen?: ArmListen
-  now?: () => number
-  random?: RandomSource
+  now: () => number
+  random: RandomSource
+  randomId: () => string
   report?: (message: string, error: unknown) => void
 }): Promise<PhoneGateway> => {
   let acceptingTransitions = true
@@ -525,14 +523,14 @@ export const createPhoneGateway = async (options: {
   }
   try {
   const placement = options.placement ?? "local-and-relay"
-  const now = options.now ?? Date.now
+  const now = options.now
   const addresses = options.addresses ?? (() => discoverGatewayAddresses())
   const listen = options.listen ?? bunListen
-  const code = createLivePairingCode({ now, ...(options.random === undefined ? {} : { random: options.random }) })
+  const code = createLivePairingCode({ now, random: options.random })
   const sessions: SessionLedger = createSessionLedger({
     scope,
     clock: { now, ...options.timers },
-    random: options.random ?? defaultRandom,
+    random: options.random,
   })
   const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false, secrets: true }
   const directArm: DoorLabel = { route: HOME_ROUTE, direct: true, secrets: true }
@@ -569,7 +567,7 @@ export const createPhoneGateway = async (options: {
       ...(sealKey === undefined ? {} : { sealKey }),
       answer: (request) => answer(request, homeDoor),
       ...(relay.dial === undefined ? {} : { dial: relay.dial }),
-      ...(relay.timers === undefined ? {} : { timers: relay.timers }),
+      timers: relay.timers,
       now,
     })
   }
@@ -713,6 +711,7 @@ export const createPhoneGateway = async (options: {
       send: socket.send,
       close: socket.close,
       buffered: socket.buffered,
+      timers: options.timers,
       now,
     })
   }
@@ -774,7 +773,7 @@ export const createPhoneGateway = async (options: {
     if (attempt !== "paired") return { kind: attempt }
     const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
     const device: GatewayDevice = {
-      id: crypto.randomUUID(),
+      id: options.randomId(),
       name,
       credential:
         publicKey === undefined
@@ -1313,7 +1312,7 @@ export const createPhoneGateway = async (options: {
         return { receive() {}, close: async () => {}, sealed: false }
       }
       let door: SealedDoor
-      door = openSealedDoor({ scope: sealedDoors, key: sealKey, answer: (request) => answer(request, machineDoor), ...carrier, now,
+      door = openSealedDoor({ scope: sealedDoors, key: sealKey, answer: (request) => answer(request, machineDoor), ...carrier, timers: options.timers, now,
         close: (code, reason) => { carriedDoors.delete(door); carrier.close(code, reason) },
       })
       carriedDoors.set(door, carrier.close)
