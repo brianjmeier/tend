@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -72,7 +73,7 @@ const fakeTimers = () => {
 
 const world = async (options?: { seedViewers?: boolean }) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-presence-"))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const station: StationRecord = {
     id: "planner",
     title: "Planner",
@@ -328,7 +329,7 @@ describe("the document remembers, exactly", () => {
   test("a reopened writer restores the hands it wrote", async () => {
     const w = await world()
     await w.presence.present(look(), user)
-    const reopened: StateWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: w.directory })
+    const reopened: StateWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: w.directory })
     const session = reopened.current().stations[0]!.sessions[0]!
     expect(session.run?.kind === "conversation" ? session.run.boardViewers : undefined).toEqual(
       w.viewersOf("sess-plan"),

@@ -329,7 +329,7 @@ const world = async (fileOptions: {
 }> => {
   const directory = fixtureDirectory("tend-conversation-")
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document: StateDocument) => ({
     ...document,
     stations: [
@@ -382,7 +382,7 @@ const rebootedWorld = async (
   report?: Report,
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const files = createMachineFileStore({
     scope: runtime.scope("services"),
     machineId: "local",
@@ -772,7 +772,7 @@ describe("the conversation host", () => {
     })).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
     expect(uncertainWriter.current().stations[0]?.sessions).toEqual([])
     expect(await Bun.file(source).text()).toBe("preserved")
-    const restored = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const restored = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     expect(restored.current().stations[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
     await restored.close()
     const stopFailure = await host.stop().catch(error => error)

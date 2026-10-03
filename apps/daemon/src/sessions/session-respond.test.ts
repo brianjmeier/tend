@@ -23,7 +23,7 @@ const world = async () => {
     await runtime.dispose()
     await rm(directory, { recursive: true, force: true })
   })
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [{

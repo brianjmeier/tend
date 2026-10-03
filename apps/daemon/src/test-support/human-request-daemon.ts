@@ -19,7 +19,7 @@ const stationsRoot = join(root, "stations")
 try {
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })

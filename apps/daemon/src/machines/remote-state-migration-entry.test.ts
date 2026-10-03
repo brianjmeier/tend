@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
@@ -77,7 +78,7 @@ describe("packaged remote-state migration mode", () => {
       ])
 
       expect(result.exitCode).toBe(0)
-      const writer = await openStateWriter({ scope: runtime.scope("writer"),
+      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
         stateDirectory: world.service.daemon.stateDirectory,
       })
       try {

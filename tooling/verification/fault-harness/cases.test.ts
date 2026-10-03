@@ -63,7 +63,7 @@ test("a corrupt state document is set aside, named in the log, and the daemon bo
   const path = join(directory, STATE_DOCUMENT_FILENAME)
   await writeFile(path, "{ this is not json", { mode: 0o600 })
   const log = recordingLog()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
   expect(writer.current()).toMatchObject({ revision: 1, stations: [] })
   const rejected = (await readdir(directory)).filter((name) => name.startsWith(`${STATE_DOCUMENT_FILENAME}.rejected-`))
   expect(rejected).toHaveLength(1)
@@ -78,7 +78,7 @@ test("a corrupt state document is set aside, named in the log, and the daemon bo
 
   await writeFile(path, '{"revision": 3, "stations": [', { mode: 0o600 })
   const later = recordingLog()
-  const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later })
+  const reopened = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log: later })
   expect(reopened.current()).toMatchObject({ revision: 2, stations: [] })
   expect(later.lines.map((line) => line.level)).toEqual(["error", "warn"])
   expect(later.lines[0]?.detail).toBe(`The state document at ${path} is not valid JSON.`)
@@ -97,7 +97,7 @@ test("a state document written by a newer build refuses to boot, names both buil
   const newerSchema = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
   await writeFile(path, newerSchema, { mode: 0o600 })
   const log = recordingLog()
-  const refusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log }).catch((error: unknown) => error)
+  const refusal = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log }).catch((error: unknown) => error)
   expect(refusal).toBeInstanceOf(Error)
   expect((refusal as Error).message).toBe(
     `The state document at ${path} was refused: The state document is schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, ` +
@@ -110,7 +110,7 @@ test("a state document written by a newer build refuses to boot, names both buil
 
   const newerBuild = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
   await writeFile(path, newerBuild, { mode: 0o600 })
-  const buildRefusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
+  const buildRefusal = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
   expect(buildRefusal).toBeInstanceOf(Error)
   expect((buildRefusal as Error).message).toBe(
     `The state document at ${path} was refused: The state document was last written by build 0.0.1-alpha.99; ` +
@@ -123,7 +123,7 @@ test("a state document written by a newer build refuses to boot, names both buil
 
   const unorderable = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev.a1b2c3d", ...emptyStateDocument(), revision: 7 })
   await writeFile(path, unorderable, { mode: 0o600 })
-  const read = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })
+  const read = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })
   expect(read.current()).toMatchObject({ revision: 7, stations: [] })
   expect((await readdir(directory)).filter((name) => name.includes(".rejected-"))).toEqual([])
   await read.close()
@@ -151,7 +151,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
   }
   {
     const runtime = runtimeOf()
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }],
@@ -161,7 +161,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
     runtimes.pop()
   }
   const runtime = runtimeOf()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const restored = writer.current().stations[0]?.sessions[0]
   expect(restored?.run).toEqual(session.run)
   await writer.close()

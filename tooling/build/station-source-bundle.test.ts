@@ -1,3 +1,4 @@
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { existsSync } from "node:fs"
 import { createTestStationLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 import { collectStationTransferSnapshotInProcess } from "../../apps/daemon/src/stations/station-discovery"
@@ -240,7 +241,7 @@ test.each(["prepared", "initial-copy"] as const)(
         }
         await writeFile(configurationPath, configuration)
       }
-      const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
       let loads!: ReturnType<typeof createTestStationLoads>
       const hosting = startTestHosting({
         runtime, writer, stationsRoot, stateDirectory,

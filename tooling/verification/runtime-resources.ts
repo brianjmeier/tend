@@ -344,7 +344,7 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
   const writerScope = runtime.scope("writer")
   const presenceScope = runtime.scope("sessions")
   const fileScope = runtime.scope("services")
-  const writer = await modules.writer.openStateWriter({ scope: writerScope, stateDirectory: join(directory, "state") })
+  const writer = await modules.writer.openStateWriter({ now: () => Date.now(), scope: writerScope, stateDirectory: join(directory, "state") })
   let publications = 0
   const trackedWriter = {
     ...writer,

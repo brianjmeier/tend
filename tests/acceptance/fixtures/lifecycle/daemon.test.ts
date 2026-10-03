@@ -68,7 +68,7 @@ export default lifecycleStation({
 })
 `)
     await cp(Bun.fileURLToPath(new URL("../../../../examples/stations/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: () => Date.now(), scope: runtime.scope("writer"), stateDirectory })
     const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })

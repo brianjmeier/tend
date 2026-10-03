@@ -119,7 +119,7 @@ const openWorld = async (
   const nativeStationsRoot = join(root, "native")
   const stateDirectory = join(root, "state")
   await mkdir(stationsRoot, { recursive: true })
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = grants === true ? await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") }) : undefined
   const grantJournal = grants === true ? await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") }) : undefined
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"),
@@ -168,7 +168,7 @@ const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"],
   const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   await mkdir(stationsRoot, { recursive: true })
-  const persistedWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const persistedWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   let gate:
     | {
         readonly entered: () => void
@@ -231,7 +231,7 @@ const openFaultWorld = async () => {
   const stateDirectory = join(root, "state")
   await mkdir(stationsRoot, { recursive: true })
   const publicationFailures: unknown[] = []
-  const writer = await openStateWriter({ scope: runtime.scope("writer"),
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory,
     onPublicationFailure: (error) => publicationFailures.push(error),
   })
@@ -815,7 +815,7 @@ const restartWorld = async (input: {
   stateDirectory: string
   remoteStations?: HostingOptions["remoteStations"]
 }) => {
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
   const host = startHosting({
     stationsRoot: input.stationsRoot,
     stateDirectory: input.stateDirectory,
@@ -1399,7 +1399,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const failure = new Error("alpha loop stop failed")
     expectedRuntimeCleanupFailure = failure
     let releaseBeta!: () => void
@@ -1628,7 +1628,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const retiredFailure = new Error("retired loop stop failed")
     expectedRuntimeCleanupFailure = retiredFailure
     let rejectRetired!: () => void
@@ -2264,7 +2264,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const scheduled: Array<() => void> = []
     const host = startHosting({
       stationsRoot,
@@ -2347,7 +2347,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const scheduled: Array<() => void> = []
     let scheduleAttempts = 0
     const host = startHosting({
@@ -3311,7 +3311,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const delegated: Array<{
       stationId: string
       title: string
@@ -3446,7 +3446,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     let noteSyncEntered!: () => void
     let releaseSync!: () => void
     const syncEntered = new Promise<void>((resolve) => {
@@ -3508,7 +3508,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const collisions: Array<{ stationId: string; detail: string | null }> = []
     let syncs = 0
     const host = startHosting({
@@ -3564,7 +3564,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     let suspended = false
     let removals = 0
     const localIdentities: Array<readonly { sourceName: string; stationId: string }[]> = []
@@ -3611,7 +3611,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     let suspended = false
     const sideEffects: string[] = []
     const collisions: Array<{ detail: string | null; owner?: "local" | "remote" }> = []
@@ -3662,7 +3662,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     let noteSyncEntered!: () => void
     let releaseSync!: () => void
     const syncEntered = new Promise<void>((resolve) => {
@@ -3726,7 +3726,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const failure = new Error("remote convergence defect")
     const reported: unknown[] = []
     const reloadFailures: Array<{
@@ -3785,7 +3785,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const clock = testClock()
     const polls = pollTimers(clock)
     const reported: unknown[] = []
@@ -3931,7 +3931,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const merger = createInstallationView({
       local: {
         current: () => projectSnapshot(writer.current()),
@@ -4061,7 +4061,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const merger = createInstallationView({
       local: {
         current: () => projectSnapshot(writer.current()),
@@ -4305,7 +4305,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ stationId: string; detail: string | null }> = []
     const host = startHosting({
@@ -4370,7 +4370,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const collisions: Array<{
       stationId: string
       detail: string | null
@@ -4431,7 +4431,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ stationId: string; detail: string | null }> = []
     const host = startHosting({
@@ -4485,7 +4485,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ stationId: string; detail: string | null }> = []
     const host = startHosting({
@@ -4540,7 +4540,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{
       stationId: string
@@ -4606,7 +4606,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{
       stationId: string
@@ -4667,7 +4667,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
     const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"),
       writer,
@@ -5848,7 +5848,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const declarations: Array<ReadonlyMap<string, string>> = []
     const released: string[] = []
     let pinnedRemotely = true
@@ -5925,7 +5925,7 @@ describe("the walking skeleton", () => {
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const host = startHosting({
       stationsRoot,
       stateDirectory,
@@ -7295,7 +7295,7 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(await world.records()).toMatchObject([{ stationId: "wf-boot" }])
 
     await closeWorld(failing.host, failing.writer)
-    const editor = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
+    const editor = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
     await editor.write(document => ({
       ...document,
       stations: document.stations.map(station => ({ ...station, sessions: station.sessions.filter(({ id }) => id !== world.session) })),

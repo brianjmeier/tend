@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -32,7 +33,7 @@ const station = (conditions: StationRecord["conditions"]): StationRecord => ({
 
 test("condition order is decided inside the writer: clear then same failure leaves the failure standing", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [
@@ -57,7 +58,7 @@ test("condition order is decided inside the writer: clear then same failure leav
 
 test("a true narration no-op does not advance the board revision", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [

@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -83,7 +84,7 @@ const at = (minute: number) => new Date(Date.UTC(2026, 8, 23, 10, minute, 0))
 const openWorld = async (directory?: string): Promise<World> => {
   const fresh = directory === undefined
   const home = directory ?? (await mkdtemp(join(tmpdir(), "tend-board-comments-")))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: home })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: home })
   let minute = 0
   let minted = 0
   const boards = createSessionBoards({ writer, now: () => new Date() })

@@ -136,7 +136,7 @@ const openWorld = async (
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
   const reports = recorder()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, report: reports.report })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, report: reports.report })
   await writer.write((document) => ({
     ...document,
     stations: [bareStation("workers"), bareStation("planner")],
@@ -733,7 +733,7 @@ describe("spawn", () => {
 
   test("a refused durable publication invalidates startup before retiring the orphan", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-starting-write-"))
-    const backingWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const backingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await backingWriter.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -917,7 +917,7 @@ describe("spawn", () => {
 
   test("a hosting daemon records its assigned canonical machine identity", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-remote-sessions-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -1023,7 +1023,7 @@ describe("spawn", () => {
 
   test("an adapter call that does not answer fails after 5 seconds", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -1068,7 +1068,7 @@ describe("spawn", () => {
 
   test("a spawn that answers after its timeout is killed instead of orphaned", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -1146,7 +1146,7 @@ describe("archive's walls", () => {
 
   test("an archive whose kill answers after its timeout records the irreversible death", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -1346,7 +1346,7 @@ describe("the alive poll", () => {
 
   test("startPolling stop drains silent sessions in two global timeout waves", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-poll-cap-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const stations = Array.from({ length: 10 }, (_, index) => ({
       ...bareStation(`station-${index}`),
       sessions: [
@@ -2370,7 +2370,7 @@ describe("archive, restore, rename — amendment 01", () => {
 
   test("deleteArchived includes an archive committed before its serialized update", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-delete-archived-race-"))
-    const backingWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const backingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await backingWriter.write((document) => ({
       ...document,
       stations: [bareStation("workers"), bareStation("planner")],
@@ -2887,7 +2887,7 @@ describe("the arc-C review pins — CAS width", () => {
 describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a rejected late-spawn compensation is surfaced instead of swallowed", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -2950,7 +2950,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("a hanging late-spawn compensation gets its own five-second bound", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3015,7 +3015,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("a hanging refused-spawn cleanup gets its own five-second bound", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3076,7 +3076,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     "a refused-spawn cleanup that %ss is completed or surfaced without changing the refusal",
     async (outcome) => {
       const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-      const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
       await writer.write((document) => ({
         ...document,
         stations: [bareStation("workers")],
@@ -3127,7 +3127,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     "a refused-revive cleanup that %ss is independently bounded and surfaced",
     async (outcome) => {
       const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-      const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
       await writer.write((document) => ({
         ...document,
         stations: [bareStation("workers")],
@@ -3236,7 +3236,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     },
   ])("cleanup identity is lossless for $name", async (example) => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("first"), bareStation("second")],
@@ -3323,7 +3323,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("routine cleanup retries back off, exhaust finitely, and remain for one final stop reconciliation", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3382,7 +3382,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("cleanup capacity backpressures before another external process starts", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3440,7 +3440,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("concurrent polls dedupe one retained cleanup and use its retired adapter", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3500,7 +3500,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("stop owns a timed-out spawn through late rejection, final cleanup, and closed admission", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3631,7 +3631,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("stop cannot accept a result-phase operation it already retired", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-stop-race-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3698,7 +3698,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("stop cannot publish a result between credential settlement and retirement", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-stop-settle-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3832,7 +3832,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("stop owns a timed-out revive through a hanging late cleanup's bound and final pass", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -3925,7 +3925,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("stop bounds and diagnoses a contract-violating spawn whose result and retirement never settle", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -4010,7 +4010,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
   test("stop drains an in-flight bounded attempt, performs one bounded final pass, and diagnoses what remains", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
@@ -5321,7 +5321,7 @@ describe("daemon-owned session polling", () => {
   test("root shutdown cancels the first poll and repeated starts share one timer", async () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-owner-"))
-    const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
     await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
       id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
       terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
@@ -5366,7 +5366,7 @@ describe("daemon-owned session polling", () => {
   test("root shutdown joins the accepted alive result and its state commit", async () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-commit-"))
-    const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
     await writer.write(document => ({ ...document, stations: [bareStation("workers")] }))
     const alive = Promise.withResolvers<boolean>()
     const enteredAlive = Promise.withResolvers<void>()
@@ -5434,7 +5434,7 @@ describe("daemon-owned session polling", () => {
   test.each(["accept", "refuse"] as const)("root shutdown preserves a spawn's held durable %s decision", async decision => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-spawn-commit-"))
-    const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
     await writer.write(document => ({ ...document, stations: [bareStation("workers")] }))
     const entered = Promise.withResolvers<void>()
     const publication = Promise.withResolvers<void>()

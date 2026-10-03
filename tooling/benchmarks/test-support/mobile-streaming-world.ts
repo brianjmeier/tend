@@ -19,7 +19,7 @@ export type MobileLink = { latencyMs: number; bytesPerSecond: number; fragmentBy
 export const createMobileStreamingWorld = async (turns: number, link: MobileLink, lastOutputBytes = 0) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-performance-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const session = { id: "chat", displayName: "Performance conversation", alive: true, machine: "local", terminal: "conversation" as const,
     terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { station: null, agent: null },
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }

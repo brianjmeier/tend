@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -105,7 +106,7 @@ test.each(["absent", "built", "failed"] as const)("retained %s view evidence sur
   const record = JSON.parse(await readFile(join(dirname(pin.pin.stationPath), "pin.json"), "utf8"))
   expect(record.buildId).toBe(TEND_BUILD_ID)
 
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: paths.stateDirectory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: paths.stateDirectory })
   const host = startHost(paths, writer)
   await host.tick()
   const first = stationRecord(writer)!
@@ -229,7 +230,7 @@ const installWorld = async (files: Record<string, string> = sourceFiles, machine
   await mkdir(paths.stationsRoot, { recursive: true })
   const filesystem = openStationSourceFilesystem(); filesystems.push(filesystem)
   const parent = filesystem.openRoot(paths.stationsRoot)
-  const persisted = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: paths.stateDirectory })
+  const persisted = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: paths.stateDirectory })
   let held: { entered: Gate; released: Gate } | undefined
   let writeFailure: "before-persist" | "accepted-before-handoff" | undefined
   const enter = async () => {

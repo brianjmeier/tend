@@ -296,6 +296,7 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
 
     const writer = await openStateWriter({
+      now: realClock.now,
       scope: runtime.scope("writer"),
       stateDirectory,
       onPublicationFailure: (error) => fatal(error, "state publication defect"),

@@ -124,7 +124,7 @@ const world = async () => {
   const input: StationLoadInput = { requestId: "request", source: { machine: "local", directory: source }, destinationName: "destination", operation: { kind: "create" } }
   const open = async (extra: Partial<Parameters<typeof createTestStationLoads>[0]> = {}, host?: (hosting: StationHost) => StationHost, agents = false) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     let loads!: ReturnType<typeof createTestStationLoads>
     const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
     const hostingOptions = { changes,

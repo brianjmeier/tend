@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 
@@ -30,7 +31,7 @@ afterEach(async () => {
 const world = async (): Promise<{ host: ConversationHost; directory: string }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-provider-setup-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(directory, "state") })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(directory, "state") })
   await writer.write((document: StateDocument) => ({
     ...document,
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],

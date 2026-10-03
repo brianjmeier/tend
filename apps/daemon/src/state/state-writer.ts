@@ -101,13 +101,13 @@ export const openStateWriter = async (options: {
   stateDirectory: string
   onPublicationFailure?: (error: unknown) => void
   buildId?: string
-  now?: () => number
+  now: () => number
   log?: StateDocumentLog
   report?: Report
 }): Promise<StateWriter> => {
   const report = reporterOf(options.report)
   const buildId = options.buildId ?? TEND_BUILD_ID
-  const now = options.now ?? Date.now
+  const now = options.now
   const log = options.log ?? daemonLog
 
   await prepareStateDirectory(options.stateDirectory)

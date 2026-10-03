@@ -55,7 +55,7 @@ const hostingWorld = async (): Promise<{
 }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-proxy-hosting-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   cleanups.push({ label: "hosting writer", run: () => writer.close() })
   await writer.write((document: StateDocument) => ({
     ...document,
@@ -121,7 +121,7 @@ describe("the conversation stream relay (S10)", () => {
 
     const readingDirectory = mkdtempSync(join(tmpdir(), "tend-proxy-reading-"))
     const readingRuntime = createDaemonRuntime()
-    const readingWriter = await openStateWriter({ scope: readingRuntime.scope("writer"),
+    const readingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: readingRuntime.scope("writer"),
       stateDirectory: readingDirectory,
     })
     cleanups.push({ label: "reading writer", run: () => readingWriter.close() })

@@ -39,7 +39,7 @@ const seed = (writer: StateWriter, directory: string) =>
 const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}) => {
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   host.wireConversations({
     prompt: async (id: string, input: { message: string }) => {

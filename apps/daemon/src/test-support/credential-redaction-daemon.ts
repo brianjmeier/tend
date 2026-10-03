@@ -19,7 +19,7 @@ daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory), now: ()
 const runtime = createDaemonRuntime()
 try {
   const socketPath = join(root, "tend.sock")
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
   const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })

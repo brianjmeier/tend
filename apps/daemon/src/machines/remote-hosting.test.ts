@@ -1199,7 +1199,7 @@ describe("remote host.sync + host.activate", () => {
     await mkdir(victim, { mode: 0o700 })
     await writeFile(join(victim, "sentinel"), "untouched")
     await symlink(victim, stationsRoot)
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, machineId })
     running.push({ root, host, writer })

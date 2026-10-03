@@ -62,7 +62,7 @@ const world = async (
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
   const socketPath = join(directory, "tend.sock")
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {

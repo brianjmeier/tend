@@ -85,7 +85,7 @@ type Booted = Pick<World, "runtime" | "writer" | "host" | "server" | "sessions" 
 const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "socketPath" | "dependencies">): Promise<Booted> => {
   const runtime = createDaemonRuntime()
   try {
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
 
     const grantStore = await openSessionGrantStore({ path: join(world.stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(world.stateDirectory, "grant-calls.json") })
