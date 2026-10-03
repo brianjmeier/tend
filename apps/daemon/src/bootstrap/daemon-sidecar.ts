@@ -503,7 +503,7 @@ const boot = bootDaemonWithRollback({
             ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
             ...(phoneHome === "off"
               ? {}
-              : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
+              : { relay: { url: await relayUrlForStateDirectory(stateDirectory, process.env) } }),
           })
         : undefined
 
@@ -652,7 +652,7 @@ const boot = bootDaemonWithRollback({
             scope: runtime.scope("services"),
             stateDirectory,
             machineId,
-            relayUrl: await relayUrlForStateDirectory(stateDirectory),
+            relayUrl: await relayUrlForStateDirectory(stateDirectory, process.env),
             answer: gateway.answerFromAway,
             openSealedPipe: gateway.openSealedPipe,
             credential: machineCredential,

@@ -5,7 +5,7 @@ import { DEFAULT_RELAY_URL } from "./home-link"
 
 export const relayUrlForStateDirectory = async (
   stateDirectory: string,
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: Readonly<Record<string, string | undefined>>,
 ): Promise<string> => {
   const fromEnvironment = environment.TEND_RELAY_URL?.trim()
   if (fromEnvironment !== undefined && fromEnvironment.length > 0) {

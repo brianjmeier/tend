@@ -423,7 +423,7 @@ export const bootstrapRemoteOverSsh = async (options: {
     const machineGateway = machinePhoneProjection(gateway)
     const relayUrl = secureRelayUrl(
       options.relayUrl ??
-        (await relayUrlForStateDirectory(options.macStateDirectory)),
+        (await relayUrlForStateDirectory(options.macStateDirectory, process.env)),
     )
     const managerRelay = manager.stdout
       .split("\n")
