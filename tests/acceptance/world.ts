@@ -245,7 +245,7 @@ export const installStation = async (world: World, name: StationName): Promise<v
   const shipped = `
 import { fixtureCommands } from "./fixtures/services"
 import { createCommandRunner } from "./source/command"
-const commands = tend => fixtureCommands({ home: ${JSON.stringify(world.home)}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend) })
+const commands = tend => fixtureCommands({ home: ${JSON.stringify(world.home)}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend, { timers: { setTimeout, clearTimeout }, spawn: Bun.spawn, signal: process.kill }) })
 const launch = (item, prepared) => ({ executable: ${JSON.stringify(world.dependencies.runtimeExecutable)}, args: [${JSON.stringify(join(HERE, "fixtures/idle-process.ts"))}], ...(prepared ? { cwd: prepared.checkout } : {}) })
 `
   const installShipped = () => Promise.all([
@@ -271,7 +271,7 @@ import { createCommandRunner } from "./command"
 export default lifecycleStation({
   store: lifecycleStore(${JSON.stringify(statePath(world, "workers", "roster.json"))}),
   terminal: ${terminal}, program: ${program}, scenarioEnvironment: scenarioEnvironment(${JSON.stringify(world.home)}),
-  workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(statePath(world))}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend) }),
+  workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(statePath(world))}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend, { timers: { setTimeout, clearTimeout }, spawn: Bun.spawn, signal: process.kill }) }),
 })
 ` },
     "pr-reviewers": { copy: installShipped, body: shipped + `

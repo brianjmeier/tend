@@ -530,3 +530,22 @@ fresh scoped comment review is still a separate checkpoint. Complete release
 proof remains blocked by enabled acceptance, the unmerged denied #511,
 denied setup copy/publication, incomplete CQ audits, native/device/real SSH
 and Pantry/cutover evidence. Local source integration is not those outcomes.
+
+2026-10-03 — Renewed explicit merge/test authorization allowed enabled acceptance
+at source `10217e7b3`. The first executed run failed **20 tests** with
+`undefined is not an object (evaluating 'io.spawn')`: two generated private
+station roots in `tests/acceptance/world.ts` still called `createCommandRunner`
+without its required process IO. The earlier lifecycle-root repair did not
+cover these sources. Both roots now bind timers, `Bun.spawn` and `process.kill`
+explicitly; runner behavior, assertions, deadlines and skip guards are unchanged.
+
+The complete rerun,
+`TEND_ACCEPTANCE=1 CLAUDECODE= /opt/homebrew/bin/bun test tests/acceptance`,
+reports **77 pass, zero fail, zero skips**, **816 assertions**, **20 files**,
+**90.45 seconds**. Log: `.cache/acceptance-command-io-20261003.log`.
+This supersedes the acceptance-only permission blocker above, not unrelated
+setup/publication stops. It proves isolated Darwin socket/process worlds,
+including Worker clones, archive/revive, remote grants, Files and phone audience
+binding; it does not prove native desktop or emulator interaction. #511 repair,
+remaining audits, final rebased comment/gate checks and native/device QA are
+still in progress. No installation or real configuration edit occurred.
