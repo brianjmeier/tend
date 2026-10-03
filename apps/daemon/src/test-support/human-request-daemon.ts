@@ -27,6 +27,7 @@ try {
   const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"), socketPath, writer,
     procedures: buildProcedures({

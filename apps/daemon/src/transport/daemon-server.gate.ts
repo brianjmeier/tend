@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 /**
  * The daemon server's gate suite: what only real seconds can show. Bun
  * runs a `*.gate.ts` file only when `test:gate` names it, never on a plain
@@ -34,7 +36,7 @@ const startTestDaemon = async (snapshots: SnapshotSource) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-"))
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, snapshots })
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, snapshots })
   running.push({ runtime, server, writer })
   return socketPath
 }

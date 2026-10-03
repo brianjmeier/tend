@@ -39,7 +39,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   const pager = createConversationPager()
   const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
-  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), writer, conversationPager: pager,
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, conversationPager: pager,
     socketPath: join(directory, "daemon.sock"),
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string } & ConversationRead)) },
     conversations: { transcript: () => state, subscribe(_id, listener) {

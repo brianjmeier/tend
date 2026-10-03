@@ -649,6 +649,7 @@ describe("the person's drafts, from a session's shell", () => {
       resources: ["@tool"], operations: ["board.comments.list", "board.comments.reply"], epoch: "comment-access" })
     sessions.wireConversations({ deliverMail: async () => {} } as never)
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,

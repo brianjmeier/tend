@@ -82,7 +82,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "clock" | "listen" | "prepareForcedUpdate" | "onCommittedUpdateClose"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "clock" | "randomId" | "listen" | "prepareForcedUpdate" | "onCommittedUpdateClose"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -90,6 +90,7 @@ const startTestDaemon = async (
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ scope: testRuntime.scope("writer"), stateDirectory: directory })
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     scope: testRuntime.scope("services"),
     socketPath,
     writer,
@@ -151,6 +152,12 @@ const agentRpc = (
     },
     body: JSON.stringify(body),
   })
+
+test("the daemon health identity comes from the injected id source", async () => {
+  const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, { randomId: testIds(700) })
+  const health = await (await call(socketPath, "/v1/health")).json() as { daemonInstanceId: string }
+  expect(health.daemonInstanceId).toBe("000002bd-0000-4000-8000-000000000000")
+})
 
 test("the update hold is private to the desktop socket", async () => {
   const { server, socketPath } = await startTestDaemon()
@@ -296,6 +303,7 @@ const startSessionDaemon = async (
     observePendingLookup = resolve
   })
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,
@@ -815,6 +823,7 @@ describe("POST /v1/rpc/<name>", () => {
     const cleanupError = new Error("attach process exit could not be observed")
     let handlerFinished = false
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: failingRuntime.scope("services"), socketPath: join(directory, "tend.sock"), writer,
       procedures: {
@@ -1385,6 +1394,7 @@ describe("invocation ids", () => {
     let reloads = 0
     let archives = 0
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
@@ -1462,6 +1472,7 @@ describe("invocation ids", () => {
     }
     const token = "0123456789abcdef0123456789abcdef"
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
@@ -1719,6 +1730,7 @@ describe("invocation ids", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-daemon-retain-race-"))
     const socketPath = join(directory, "tend.sock")
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
@@ -1780,6 +1792,7 @@ describe("invocation ids", () => {
       const token = "abcdef0123456789abcdef0123456789"
       let runs = 0
       const server = await startDaemonServer({
+        randomId: TEST_IDS,
         clock: testClock(),
         scope: runtime.scope("services"),
         socketPath,
@@ -1897,6 +1910,7 @@ describe("when the answer cannot be stored", () => {
     }
     let runs = 0
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
@@ -1998,6 +2012,7 @@ describe("when the answer cannot be stored", () => {
       })
       procedures.noise = async (input) => input
       const server = await startDaemonServer({
+        randomId: TEST_IDS,
         clock: testClock(),
         scope: runtime.scope("services"),
         socketPath,
@@ -2239,6 +2254,7 @@ describe("the invocation store's bound", () => {
       return { fingerprint: "ready-v1", revision: 4 }
     }
     const firstServer = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
@@ -2256,6 +2272,7 @@ describe("the invocation store's bound", () => {
 
     const secondWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const secondServer = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
@@ -2761,7 +2778,7 @@ test("publication custody accepts only its private owner header and bounds reque
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   let calls = 0
   const credential = "b".repeat(64)
-  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
     if (supplied !== credential) throw new Error("wrong owner")
     calls++; return { method }
   } })
@@ -2782,7 +2799,7 @@ test("publication owner registration is admitted only on the private socket with
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const registration = { version: 1, ownerId: "owner", machineId: "remote", credential: "c".repeat(64) }
   let calls = 0
-  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
     calls++
     expect(input).toEqual(registration)
     return { version: 1, ownerId: "owner", machineId: "remote" }
@@ -2811,7 +2828,7 @@ test("publication timeout refuses a valid JSON prefix whose request body never f
   const clock = testClock()
   const bodyBound = boundArmed(clock)
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
-  const server = await startDaemonServer({ clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} } })
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} } })
   running.push({ server, writer })
   try {
     const response = fetch("http://tend.local/v1/rpc/source-publications.list", { unix: socketPath, method: "POST",
@@ -2833,7 +2850,7 @@ test("publication owner registration timeout cancels its body and never dispatch
   const clock = testClock()
   const bodyBound = boundArmed(clock)
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
-  const server = await startDaemonServer({ clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {},
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {},
     registerPublicationOwner: async () => { calls++; return {} },
   })
   running.push({ server, writer })
@@ -2857,6 +2874,7 @@ for (const retirement of ["disconnect", "stop", "root"] as const) {
     const prefix = JSON.stringify({ receipt: "publication-admission-cancellation" })
     let calls = 0
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"), socketPath, writer, procedures: {},
       publicationRpc: async () => { calls++; return {} },
@@ -2919,6 +2937,7 @@ for (const retirement of ["stop", "root"] as const) {
     const release = Promise.withResolvers<void>()
     let calls = 0, completed = false
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"), socketPath, writer, procedures: {},
       publicationRpc: async () => {
@@ -3357,6 +3376,7 @@ for (const retirement of ["timeout", "shutdown", "cancel-failure"] as const) {
       cancel() { cancelled++; if (retirement === "cancel-failure") throw new Error("body cancel refused") },
     })
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: bodyBound.clock,
       scope: owner.scope("services"), writer, socketPath, procedures: {},
       machineSealBinding: () => { calls++; return { ...sealRequest, fingerprint: "c".repeat(32) } },
@@ -3433,6 +3453,7 @@ describe("board comments over the wire", () => {
       },
     } as never)
     const server = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,

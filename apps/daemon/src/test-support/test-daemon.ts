@@ -177,6 +177,7 @@ export const serveTestDaemon = async (
   } = {},
 ) => {
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,

@@ -649,6 +649,7 @@ const boot = bootDaemonWithRollback({
 
     let machineGatewayReady = false
     const server = await startDaemonServer({
+      randomId: () => crypto.randomUUID(),
       clock: { now: () => performance.now(), timers: realTimers },
       machineSealBinding: () => {
         if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined

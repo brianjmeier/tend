@@ -85,7 +85,7 @@ await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,
 if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"activated",elapsedMs:Date.now()-started}));}
 return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};
 await relay.pollOnce().catch(()=>{});
-const server=await startDaemonServer({clock:{now:()=>performance.now(),timers:realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
+const server=await startDaemonServer({ randomId:()=>crypto.randomUUID(),clock:{now:()=>performance.now(),timers:realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
 relay.start();console.log("ready");
 let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>process.exit(0),error=>{console.error(error);process.exit(1)})});
 `

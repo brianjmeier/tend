@@ -168,6 +168,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     const routed = remoteStations === undefined || merger === undefined ? undefined
       : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts, admitAgentAction: host.admitRemoteAgentAction })
     const server = await world.dependencies.startServer({
+      randomId: () => crypto.randomUUID(),
       clock: testClock(),
       scope: runtime.scope("services"),
       socketPath: world.socketPath,

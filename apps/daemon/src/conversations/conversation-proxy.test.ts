@@ -95,6 +95,7 @@ const hostingWorld = async (): Promise<{
   })
   cleanups.push({ label: "hosting host", run: () => host.stop() })
   const server: DaemonServer = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,
@@ -136,6 +137,7 @@ describe("the conversation stream relay (S10)", () => {
     })
     cleanups.push({ label: "reading runtime", run: () => readingRuntime.dispose() })
     const readingServer = await startDaemonServer({
+      randomId: TEST_IDS,
       clock: testClock(),
       scope: readingRuntime.scope("services"),
       socketPath: readingSocket,

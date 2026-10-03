@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -387,6 +389,7 @@ const expectLostResponseReplay = async (options: {
   let runs = 0
   const mutate: Procedure = async () => ({ run: ++runs })
   const hostingServer = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: hostingSocket,
@@ -474,6 +477,7 @@ const expectLostResponseReplay = async (options: {
     localFacts: () => undefined,
   })
   const readingServer = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: readingSocket,
@@ -757,6 +761,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     stateDirectory: join(root, "reading"),
   })
   const hostingServer = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: hostingSocket,
@@ -822,6 +827,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   })
   const token = "a".repeat(32)
   const readingServer = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: readingSocket,
@@ -1309,6 +1315,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     localFacts: () => undefined,
   })
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,

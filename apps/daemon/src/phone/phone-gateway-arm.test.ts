@@ -86,6 +86,7 @@ const world = async (
   })
   const clock = testClock()
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     clock,
     scope: runtime.scope("services"),
     socketPath,

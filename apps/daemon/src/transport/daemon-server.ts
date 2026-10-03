@@ -368,6 +368,7 @@ export const startDaemonServer = async (options: {
    *  and the monotonic reading RPC traces are stamped with: the wall clock
    *  at the composition root, a test's own when it drives time by hand. */
   clock: ServerClock
+  randomId: () => string
   /** The process-local trace capture (TEL-01). When present, every RPC that
    *  carries a valid diagnostic carrier records its arrival, authorization
    *  and outcome there under the carrier's trace id. Absent, nothing is
@@ -401,7 +402,7 @@ export const startDaemonServer = async (options: {
   /* A stream opened with a credential is a session's, not the person's: it
      reads the same board without the person's unsent comments. */
   const credentialedSnapshots = withoutDraftCommentsSource(snapshots)
-  const daemonInstanceId = crypto.randomUUID()
+  const daemonInstanceId = options.randomId()
   const deploymentIdentity =
     options.artifactGeneration === undefined
       ? {}
@@ -682,7 +683,7 @@ export const startDaemonServer = async (options: {
      short line per revision, not a full board encode through the shared
      compression pool for each of them. */
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes") => {
-    const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: crypto.randomUUID(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
+    const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
     const greeting = [
       text.encode(JSON.stringify(envelope.hello()) + "\n"),
@@ -736,7 +737,7 @@ export const startDaemonServer = async (options: {
       .stations.flatMap((station) => station.sessions)
       .find((session) => session.id === sessionId)
     if (record?.run?.kind !== "conversation") return undefined
-    const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: crypto.randomUUID(), buildId: TEND_BUILD_ID })
+    const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID })
     const encode = (event: Record<string, unknown>) =>
       envelope.wrap(event.type === "hello" ? { buildId: TEND_BUILD_ID, ...event } : event)
     return keptAlive(

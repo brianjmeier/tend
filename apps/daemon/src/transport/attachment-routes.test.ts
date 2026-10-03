@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -26,6 +28,7 @@ test("terminal HTTP routes require a user or paired device and isolate lease con
   let stopped = 0
   const writes: number[][] = []
   const server = await startDaemonServer({
+    randomId: TEST_IDS,
     clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: join(directory, "daemon.sock"), writer,
