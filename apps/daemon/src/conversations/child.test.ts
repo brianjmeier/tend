@@ -1,3 +1,4 @@
+import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Clock, Duration, Effect, Fiber } from "effect"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -14,8 +15,9 @@ import { alive } from "./test-support/detached-group"
 
 const fixture = new URL("./test-support/ndjson-lifecycle-child.ts", import.meta.url).pathname
 
+let defaultClock: TestClock
 let runtime: DaemonRuntime
-beforeEach(() => { runtime = createDaemonRuntime() })
+beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock() })
 
 const directories: string[] = []
 const fixtureDirectory = (prefix: string) => {
@@ -75,7 +77,7 @@ describe("the child owner's clock", () => {
     expect(clock.pending()).toEqual([250])
     clock.advance(250)
     expect(await result).toEqual({ before: 0, after: 250, elapsed: 250 })
-    expect(Math.abs(clockOf(clock.timers).unsafeCurrentTimeMillis() - Date.now())).toBeLessThan(1_000)
+    expect(clockOf(clock.timers, clock.now).unsafeCurrentTimeMillis()).toBe(250)
   })
 })
 
@@ -85,7 +87,7 @@ describe("the ndjson child owner", () => {
     const lines = [{ pong: "one" }, { said: "two" }, { pong: "three" }].map(frame => `${JSON.stringify(frame)}\n`)
     const held = Promise.withResolvers<void>()
     const exit = Promise.withResolvers<number>()
-    const child = await spawnChild({ executable: "unused", args: [] }, {
+    const child = await spawnChild({ executable: "unused", args: [] }, { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"),
       spawn: () => ({
         stdout: new ReadableStream<Uint8Array>({ pull(controller) {
@@ -105,7 +107,7 @@ describe("the ndjson child owner", () => {
     const dispose = child.frames(frame => replayed.push(frame))
     dispose()
     expect(replayed).toEqual([{ pong: "one" }, { said: "two" }, { pong: "three" }])
-    const live = await spawnChild(commandFor(fixtureDirectory("tend-child-listeners-")), { scope: runtime.scope("services") })
+    const live = await spawnChild(commandFor(fixtureDirectory("tend-child-listeners-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services") })
     children.push(live)
     const good: unknown[] = []
     live.frames(() => { throw new Error("listener bug") })
@@ -117,7 +119,7 @@ describe("the ndjson child owner", () => {
   })
 
   test("a raw replay over a thousand frames arrives whole and in order to the first subscriber", async () => {
-    const child = await spawnChild({ executable: process.execPath, args: ["-e", `for (let i = 0; i < 5000; i += 1) console.log(JSON.stringify({ pong: String(i) })); console.log(JSON.stringify({ done: true })); process.stdin.resume()`] }, { scope: runtime.scope("services") })
+    const child = await spawnChild({ executable: process.execPath, args: ["-e", `for (let i = 0; i < 5000; i += 1) console.log(JSON.stringify({ pong: String(i) })); console.log(JSON.stringify({ done: true })); process.stdin.resume()`] }, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services") })
     children.push(child)
     const seen: { pong?: string; done?: boolean }[] = []
     const whole = Promise.withResolvers<void>()
@@ -133,7 +135,7 @@ describe("the ndjson child owner", () => {
 
   test("a raw replay over its budget refuses rather than truncating: the first subscriber gets the refusal and the child is retired", async () => {
     const reports: [string, unknown][] = []
-    const child = await spawnChild({ executable: process.execPath, args: ["-e", `[0, 1, 2].forEach(i => console.log(JSON.stringify({ pong: String(i) }))); process.stdin.resume()`] }, {
+    const child = await spawnChild({ executable: process.execPath, args: ["-e", `[0, 1, 2].forEach(i => console.log(JSON.stringify({ pong: String(i) }))); process.stdin.resume()`] }, { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"), replayBudget: { maxItems: 2 }, report: (message, error) => reports.push([message, error]),
     })
     children.push(child)
@@ -148,7 +150,7 @@ describe("the ndjson child owner", () => {
   })
 
   test("natural exit drains final LF-only and unterminated bytes before `ended`, and `closed` follows", async () => {
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-final-lines-")), { scope: runtime.scope("services") })
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-final-lines-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services") })
     children.push(child)
     const frames: unknown[] = []
     child.frames(frame => frames.push(frame))
@@ -166,7 +168,7 @@ describe("the ndjson child owner", () => {
 
   test("a corrupt oversized line retires its child, says so in the stderr tail, and releases both readers", async () => {
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-overflow-")), {
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-overflow-")), { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"), spawn: input => processChild = actualChild(input),
     })
     children.push(child)
@@ -178,7 +180,7 @@ describe("the ndjson child owner", () => {
   })
 
   test("death settles everything: the exit carries its code, and `ended` the last of stderr", async () => {
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-death-")), { scope: runtime.scope("services") })
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-death-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services") })
     children.push(child)
     child.write({ do: "exit" })
     const exit = await child.exited
@@ -192,7 +194,7 @@ describe("the ndjson child owner", () => {
   test("`ended` reads the tail again: last words still in the pipe when the exit was observed are not lost", async () => {
     const gate = Promise.withResolvers<void>()
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-last-words-")), { scope: runtime.scope("services"), spawn: input => {
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-last-words-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), spawn: input => {
       processChild = actualChild(input)
       const reader = processChild.stderr.getReader()
       const stderr = new ReadableStream<Uint8Array>({
@@ -220,7 +222,7 @@ describe("the ndjson child owner", () => {
     const clock = manualTimers()
     const gate = Promise.withResolvers<void>()
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-drained-exit-")), { scope: runtime.scope("services"), spawn: input => {
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-drained-exit-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), spawn: input => {
       processChild = actualChild(input)
       const reader = processChild.stderr.getReader()
       const stderr = new ReadableStream<Uint8Array>({
@@ -252,7 +254,7 @@ describe("the ndjson child owner", () => {
   test("a write that finds the pipe already broken is the child's death, not a failure of its own", async () => {
     const gate = Promise.withResolvers<void>()
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild({ executable: process.execPath, args: ["-e", "process.stderr.write('gone'); process.exit(5)"] }, {
+    const child = await spawnChild({ executable: process.execPath, args: ["-e", "process.stderr.write('gone'); process.exit(5)"] }, { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"), spawn: input => {
         processChild = actualChild(input)
         return { stdout: processChild.stdout, stderr: processChild.stderr, stdin: processChild.stdin, kill: signal => processChild.kill(signal),
@@ -269,7 +271,7 @@ describe("the ndjson child owner", () => {
 
   test("a program that cannot start refuses with the system's sentence", async () => {
     const owner = runtime.scope("services")
-    await expect(spawnChild({ executable: join(fixtureDirectory("tend-child-missing-"), "no-such-program"), args: [] }, { scope: owner }))
+    await expect(spawnChild({ executable: join(fixtureDirectory("tend-child-missing-"), "no-such-program"), args: [] }, { timers: defaultClock.timers, now: defaultClock.now, scope: owner }))
       .rejects.toBeInstanceOf(ProgramRefusal)
     expect(owner.activeChildren).toBe(0)
   })
@@ -329,7 +331,7 @@ describe("the ndjson child owner", () => {
   test("root retirement during the foreign spawn call still owns the returned child", async () => {
     let processChild!: ReturnType<typeof actualChild>
     let closing!: Promise<void>
-    const attempt = spawnChild(commandFor(fixtureDirectory("tend-child-reentrant-")), {
+    const attempt = spawnChild(commandFor(fixtureDirectory("tend-child-reentrant-")), { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"), spawn: input => {
         closing = runtime.dispose()
         processChild = actualChild(input)
@@ -349,7 +351,7 @@ describe("the ndjson child owner", () => {
     const cancelling = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
     const failure = new Error("fixture cancellation failure")
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-reader-")), { scope: local.scope("services"), spawn: input => {
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-reader-")), { timers: defaultClock.timers, now: defaultClock.now, scope: local.scope("services"), spawn: input => {
       processChild = actualChild(input)
       const reader = processChild.stdout.getReader()
       const stdout = new ReadableStream<Uint8Array>({
@@ -384,7 +386,7 @@ describe("the ndjson child owner", () => {
     const owner = runtime.scope("services")
     for (let iteration = 0; iteration < 6; iteration += 1) {
       let processChild!: ReturnType<typeof actualChild>
-      const child = await spawnChild(commandFor(fixtureDirectory("tend-child-repeat-")), { scope: owner, spawn: input => processChild = actualChild(input) })
+      const child = await spawnChild(commandFor(fixtureDirectory("tend-child-repeat-")), { timers: defaultClock.timers, now: defaultClock.now, scope: owner, spawn: input => processChild = actualChild(input) })
       await child.close()
       expect(owner.activeChildren).toBe(0)
       expect(processChild.stdout.locked).toBe(false)
@@ -397,7 +399,7 @@ describe("the ndjson child owner", () => {
     const primary = new Error("fixture write failed"), cleanup = new Error("fixture stdin end failed")
     let fail = false
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-write-")), { scope: local.scope("services"), spawn: input => {
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-write-")), { timers: defaultClock.timers, now: defaultClock.now, scope: local.scope("services"), spawn: input => {
       processChild = actualChild(input)
       return { stdout: processChild.stdout, stderr: processChild.stderr, exited: processChild.exited, kill: signal => processChild.kill(signal), stdin: {
         write: input => { if (fail) throw primary; return processChild.stdin.write(input) },
@@ -418,7 +420,7 @@ describe("the ndjson child owner", () => {
     const local = createDaemonRuntime()
     const failure = new Error("fixture exit observation failed")
     let processChild!: ReturnType<typeof actualChild>
-    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-exit-failure-")), { scope: local.scope("services"), spawn: input => {
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-exit-failure-")), { timers: defaultClock.timers, now: defaultClock.now, scope: local.scope("services"), spawn: input => {
       processChild = actualChild(input)
       return { stdout: processChild.stdout, stderr: processChild.stderr, stdin: processChild.stdin, kill: signal => processChild.kill(signal),
         exited: processChild.exited.then(() => { throw failure }) }
@@ -476,7 +478,7 @@ describe("the ndjson child owner", () => {
       forget: async () => { order.push(hasLanded ? "forget" : "forget before the note landed") },
     }
     let processChild!: ReturnType<typeof actualChild>
-    const spawning = spawnChild({ executable: process.execPath, args: ["-e", "process.exit(3)"] }, {
+    const spawning = spawnChild({ executable: process.execPath, args: ["-e", "process.exit(3)"] }, { timers: defaultClock.timers, now: defaultClock.now,
       scope: local.scope("services"),
       spawn: input => processChild = actualChild(input),
       processGroup: { ledger },

@@ -2,7 +2,6 @@
 import { Effect } from "effect"
 import type { ChildTransport, ConversationEvent, ConversationRequest, LaunchSkills, ProbeRequest, PromptDisposition } from "../../../../packages/tend/src/index"
 import { reporterOf } from "../runtime/report"
-import { realTimers } from "../runtime/timers"
 import { clockOf, DRAIN_BOUND_MS, drainedExit, ProgramRefusal, spawnChild, type ChildExit, type ChildOptions, type ChildSpawn } from "./child"
 import { decodeConversationEvent } from "./conversation-event"
 import { createFanout, ReplayRefusal } from "./fanout"
@@ -65,7 +64,7 @@ const encodedBytesOf = (memo: unknown): number => {
 export const spawnTransport = async (spawn: ChildSpawn, options: TransportClientOptions): Promise<TransportClient> => {
   const { transport } = options
   const report = reporterOf(options.report)
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const clock = clockOf(timers, options.now)
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const memoBound = options.memoBoundBytes ?? MEMO_BOUND_BYTES

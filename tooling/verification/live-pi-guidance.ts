@@ -1,3 +1,4 @@
+import { realTimers } from "../../apps/daemon/src/runtime/timers"
 import assert from "node:assert/strict"
 import { mkdir, symlink, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
@@ -56,7 +57,7 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
       const root = join(world.root, name)
       await mkdir(root, { mode: 0o700 })
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEND_")))
-      const client = await spawnTransport({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { scope: world.runtime.scope("services"), transport: piTransport(), probeTimeoutMs: 15_000 })
+      const client = await spawnTransport({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { timers: realTimers, now: Date.now, scope: world.runtime.scope("services"), transport: piTransport(), probeTimeoutMs: 15_000 })
       try {
         const described: Extract<ConversationEvent, { kind: "described" }>[] = []
         client.events(event => { if (event.kind === "described") described.push(event) })

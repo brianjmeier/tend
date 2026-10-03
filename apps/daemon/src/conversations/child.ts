@@ -4,7 +4,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import { createFanout, type ReplayBudget, type ReplayRefusal } from "./fanout"
 import { hostProcessGroupSignals, retireProcessGroup, type ProcessGroupBudget, type ProcessGroupLedger, type ProcessGroupSignals } from "./process-groups"
 
@@ -51,15 +51,15 @@ export type NdjsonChild = {
 export type ChildOptions = {
   scope: DaemonScope
   spawn?: (input: ChildSpawn) => ChildProcess
-  timers?: Timers
-  now?: () => number
+  timers: Timers
+  now: () => number
   drainBoundMs?: number
   replayBudget?: ReplayBudget
   report?: Report
   processGroup?: { signals?: ProcessGroupSignals; ledger?: ProcessGroupLedger; budget?: ProcessGroupBudget }
 }
 
-export const clockOf = (timers: Timers, now: () => number = Date.now): Clock.Clock => {
+export const clockOf = (timers: Timers, now: () => number): Clock.Clock => {
   return {
     [Clock.ClockTypeId]: Clock.ClockTypeId,
     currentTimeMillis: Effect.sync(now),
@@ -75,7 +75,7 @@ export const clockOf = (timers: Timers, now: () => number = Date.now): Clock.Clo
 
 export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Promise<NdjsonChild> => {
   const report = reporterOf(options.report)
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const clock = clockOf(timers, options.now)
   const onClock = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> => Effect.withClock(clock)(effect)
   const groupSignals = options.processGroup?.signals ?? hostProcessGroupSignals

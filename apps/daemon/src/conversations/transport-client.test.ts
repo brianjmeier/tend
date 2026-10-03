@@ -1,3 +1,4 @@
+import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -12,8 +13,9 @@ import { MEMO_WEIGH_EVERY_FRAMES, ProgramRefusal, spawnTransport, type Transport
 import { manualTimers } from "./test-support/manual-timers"
 import { collector } from "./test-support/waits"
 
+let defaultClock: TestClock
 let runtime: DaemonRuntime
-beforeEach(() => { runtime = createDaemonRuntime() })
+beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock() })
 
 const directories: string[] = []
 const clients: TransportClient[] = []
@@ -34,7 +36,7 @@ const launchOf = (...args: string[]) => {
 
 const spawnFake = async (args: string[] = [], options: Partial<Parameters<typeof spawnTransport>[1]> = {}) => {
   const launch = launchOf(...args)
-  const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), transport: launch.program.transport!, ...options })
+  const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: launch.program.transport!, ...options })
   clients.push(client)
   return { ...launch, client }
 }
@@ -219,7 +221,7 @@ describe("the transport driver against the fake agent", () => {
   test("the minted exit carries last words that were still in the pipe when the exit was observed", async () => {
     const gate = Promise.withResolvers<void>()
     const launch = launchOf()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), transport: launch.program.transport!, spawn: input => {
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: launch.program.transport!, spawn: input => {
       const processChild = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
       const reader = processChild.stderr.getReader()
       const stderr = new ReadableStream<Uint8Array>({
@@ -246,7 +248,7 @@ describe("the transport driver against the fake agent", () => {
   test("a program that refuses the probe is refused speakably, in its own words, and is not left running", async () => {
     const owner = runtime.scope("services")
     const launch = launchOf("--old")
-    await expect(spawnTransport(launch.spawn, { scope: owner, transport: launch.program.transport! }))
+    await expect(spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: launch.program.transport! }))
       .rejects.toThrow('does not speak the transport Tend requires ("describe" refused: This fake agent predates who.)')
     expect(owner.activeChildren).toBe(0)
   })
@@ -268,7 +270,7 @@ describe("the transport driver against the fake agent", () => {
     const attempt = spawnTransport({ executable: process.execPath, args: ["-e", announcing(
       describesItself,
       "  out({ no: frame.id, why: 'The lost agent could not load its session; it is kept for the next try.' })",
-    )] }, { scope: owner, transport: fakeAgentTransport() })
+    )] }, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: fakeAgentTransport() })
     await expect(attempt).rejects.toBeInstanceOf(ProgramRefusal)
     await expect(attempt).rejects.toThrow(/^The lost agent could not load its session; it is kept for the next try\.$/)
     expect(owner.activeChildren).toBe(0)
@@ -278,7 +280,7 @@ describe("the transport driver against the fake agent", () => {
     const owner = runtime.scope("services")
     await expect(spawnTransport({ executable: process.execPath, args: ["-e", announcing(
       "  out({ no: frame.id, why: 'This agent has no who.' })",
-    )] }, { scope: owner, transport: fakeAgentTransport() }))
+    )] }, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: fakeAgentTransport() }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: This agent has no who\.\)\.$/)
     expect(owner.activeChildren).toBe(0)
   })
@@ -288,7 +290,7 @@ describe("the transport driver against the fake agent", () => {
     await expect(spawnTransport({ executable: process.execPath, args: ["-e", announcing(
       "  process.stdout.write(JSON.stringify({ no: frame.id, why: 'This agent has no who.' }) + '\\n' +",
       "    JSON.stringify({ me: { label: 'late agent', settings: [], commands: [], chips: [] }, id: frame.id }) + '\\n')",
-    )] }, { scope: owner, transport: fakeAgentTransport() }))
+    )] }, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: fakeAgentTransport() }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: This agent has no who\.\)\.$/)
     expect(owner.activeChildren).toBe(0)
   })
@@ -308,7 +310,7 @@ describe("the transport driver against the fake agent", () => {
     const owner = runtime.scope("services")
     await expect(spawnTransport({ executable: process.execPath, args: ["-e", describedThenLog(
       "  out({ no: frame.id, why: 'unknown command: log' })",
-    )] }, { scope: owner, transport: describeThenHistory }))
+    )] }, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: describeThenHistory }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: log\)\.$/)
     expect(owner.activeChildren).toBe(0)
   })
@@ -317,7 +319,7 @@ describe("the transport driver against the fake agent", () => {
     const owner = runtime.scope("services")
     const base = fakeAgentTransport()
     const reports: string[] = []
-    await expect(spawnTransport({ executable: process.execPath, args: ["-e", describedThenLog()] }, { scope: owner, report: message => { reports.push(message) }, transport: {
+    await expect(spawnTransport({ executable: process.execPath, args: ["-e", describedThenLog()] }, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, report: message => { reports.push(message) }, transport: {
       ...describeThenHistory,
       encode: (request, station) => {
         if (request.kind === "probe" && request.probe.kind === "history") throw new Error("no history here")
@@ -338,7 +340,7 @@ describe("the transport driver against the fake agent", () => {
 
   test("a Codex build without skills registration refuses the probe before trusting the conversation", async () => {
     const owner = runtime.scope("services")
-    await expect(spawnTransport(codexSpawn("--without-skills"), {
+    await expect(spawnTransport(codexSpawn("--without-skills"), { timers: defaultClock.timers, now: defaultClock.now,
       scope: owner,
       transport: codexTransport({ guidance: "Reach Tend through `tend`." }),
       skills: { root: "/state/sess-1/tend-skills", names: ["day-assistant"] },
@@ -349,7 +351,7 @@ describe("the transport driver against the fake agent", () => {
   test("a Codex revive whose thread is gone is refused as a revive with its thread kept, with guidance or without", async () => {
     for (const transport of [codexTransport({}), codexTransport({ guidance: "be nice" })]) {
       const owner = runtime.scope("services")
-      await expect(spawnTransport(codexSpawn(), { scope: owner, transport, resume: { threadId: "thr_missing" } }))
+      await expect(spawnTransport(codexSpawn(), { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport, resume: { threadId: "thr_missing" } }))
         .rejects.toThrow(/^Codex could not resume its thread \(Thread not found: thr_missing\); the conversation was not revived and its thread is kept for the next try\.$/)
       expect(owner.activeChildren).toBe(0)
     }
@@ -358,7 +360,7 @@ describe("the transport driver against the fake agent", () => {
   test("a Codex build that lacks thread/start does not speak the transport, with guidance or without, though it answered the models first", async () => {
     for (const transport of [codexTransport({}), codexTransport({ guidance: "g" })]) {
       const owner = runtime.scope("services")
-      await expect(spawnTransport(codexSpawn("--threadless"), { scope: owner, transport }))
+      await expect(spawnTransport(codexSpawn("--threadless"), { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport }))
         .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: thread\/start\)\.$/)
       expect(owner.activeChildren).toBe(0)
     }
@@ -427,7 +429,7 @@ describe("the transport driver against the fake agent", () => {
   test("a program that exits before its probe is refused with its last words", async () => {
     const owner = runtime.scope("services")
     await expect(spawnTransport({ executable: process.execPath, args: ["-e", "process.stderr.write('no agent here'); process.exit(7)"] },
-      { scope: owner, transport: fakeAgentTransport() }))
+      { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: fakeAgentTransport() }))
       .rejects.toThrow("The agent program exited (7) before it could be probed. It said: no agent here")
     expect(owner.activeChildren).toBe(0)
   })
@@ -475,7 +477,7 @@ input.on("line", (line) => {
 input.on("close", () => process.exit(0))`
 
   test("a decoded replay over a thousand frames reaches the first subscriber whole and in order", async () => {
-    const client = await spawnTransport(scriptLaunch(bigHandshakeScript), { scope: runtime.scope("services"), transport: floodTransport() })
+    const client = await spawnTransport(scriptLaunch(bigHandshakeScript), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: floodTransport() })
     clients.push(client)
     const seen: number[] = []
     const whole = Promise.withResolvers<void>()
@@ -490,7 +492,7 @@ input.on("close", () => process.exit(0))`
   test("a replay that overflows before an accepted probe refuses startup and joins the child", async () => {
     const owner = runtime.scope("services")
     const reports: string[] = []
-    await expect(spawnTransport(scriptLaunch(bigHandshakeScript), { scope: owner, transport: floodTransport(), replayBudget: { maxBytes: 256 }, report: message => { reports.push(message) } }))
+    await expect(spawnTransport(scriptLaunch(bigHandshakeScript), { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: floodTransport(), replayBudget: { maxBytes: 256 }, report: message => { reports.push(message) } }))
       .rejects.toBeInstanceOf(ProgramRefusal)
     expect(reports.some(message => message.includes("256-byte bound"))).toBe(true)
     expect(owner.activeChildren).toBe(0)
@@ -500,7 +502,7 @@ input.on("close", () => process.exit(0))`
     const owner = runtime.scope("services")
     const reports: string[] = []
     const overflowed = Promise.withResolvers<void>()
-    const client = await spawnTransport(scriptLaunch(lateFloodScript), { scope: owner, transport: floodTransport(), replayBudget: { maxBytes: 2_048 }, report: message => {
+    const client = await spawnTransport(scriptLaunch(lateFloodScript), { timers: defaultClock.timers, now: defaultClock.now, scope: owner, transport: floodTransport(), replayBudget: { maxBytes: 2_048 }, report: message => {
       reports.push(message)
       if (message.includes("2048-byte bound")) overflowed.resolve()
     } })
@@ -529,7 +531,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const { reports, report } = reportsOf()
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), report, transport: wrapped({
       decode: (frame, memo) => {
         if (typeof frame === "object" && frame !== null && (frame as { is?: string }).is === "busy") throw new Error("cannot fold busy")
         return base.decode(frame, memo)
@@ -549,7 +551,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const { reports, report } = reportsOf()
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), report, transport: wrapped({
       decode: (frame, memo) => {
         const folded = base.decode(frame, memo)
         if (typeof frame === "object" && frame !== null && (frame as { is?: string }).is === "busy") {
@@ -582,7 +584,7 @@ describe("the transport driver's own laws", () => {
   test("a reply the transport hands back beside a frame's events is written to the program at once, unread", async () => {
     const launch = launchOf()
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: wrapped({
       decode: (frame, memo) => {
         const folded = base.decode(frame, memo)
         return typeof frame === "object" && frame !== null && "weather" in frame
@@ -601,7 +603,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const { reports, report } = reportsOf()
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, memoBoundBytes: 1_500, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), report, memoBoundBytes: 1_500, transport: wrapped({
       memo0: { open: [], seen: "" },
       decode: (frame, memo) => {
         const folded = base.decode(frame, memo)
@@ -625,7 +627,7 @@ describe("the transport driver's own laws", () => {
     const { reports, report } = reportsOf()
     const base = fakeAgentTransport()
     let decoded = 0
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, memoBoundBytes: 1_500, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), report, memoBoundBytes: 1_500, transport: wrapped({
       memo0: { open: [], seen: "" },
       decode: (frame, memo) => {
         decoded += 1
@@ -653,7 +655,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const { report } = reportsOf()
     const owner = runtime.scope("services")
-    await expect(spawnTransport(launch.spawn, { scope: owner, report, transport: wrapped({
+    await expect(spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: owner, report, transport: wrapped({
       decode: () => ({ events: [], memo: { cycle: 1n } }),
     }) })).rejects.toThrow("kept a memo Tend cannot bound")
     expect(owner.activeChildren).toBe(0)
@@ -662,7 +664,7 @@ describe("the transport driver's own laws", () => {
   test("an adapter-decoded exit only lends its reason; the daemon mints one exit from what it observed", async () => {
     const launch = launchOf()
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: wrapped({
       decode: (frame, memo) => typeof frame === "object" && frame !== null && "weather" in frame
         ? { events: [{ kind: "exited", code: 99, reason: "the forecast" }], memo }
         : base.decode(frame, memo),
@@ -679,7 +681,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const stations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), resume: { session: "kept" }, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), resume: { session: "kept" }, transport: wrapped({
       memo0: { frames: 0 },
       decode: (frame, memo) => {
         const folded = base.decode(frame, undefined)
@@ -698,7 +700,7 @@ describe("the transport driver's own laws", () => {
     expect((later.memo as { frames: number }).frames).toBeGreaterThan(0)
     const bare = launchOf()
     const bareStations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
-    const bareClient = await spawnTransport(bare.spawn, { scope: runtime.scope("services"), transport: wrapped({
+    const bareClient = await spawnTransport(bare.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: wrapped({
       encode: (request, station) => { bareStations.push({ ...station }); return base.encode(request, station) },
     }) })
     clients.push(bareClient)
@@ -709,7 +711,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const stations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), resume: { session: "launched" }, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), resume: { session: "launched" }, transport: wrapped({
       memo0: { frames: 0 },
       decode: (frame, memo) => {
         const folded = base.decode(frame, undefined)
@@ -730,7 +732,7 @@ describe("the transport driver's own laws", () => {
     const launch = launchOf()
     const { reports, report } = reportsOf()
     const base = fakeAgentTransport()
-    const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, transport: wrapped({
+    const client = await spawnTransport(launch.spawn, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), report, transport: wrapped({
       encode: (request, station) => {
         if (request.kind === "abort") throw new Error("no abort here")
         if (request.kind === "history") return []
@@ -816,7 +818,7 @@ describe("the transport driver's own cancellation", () => {
 
   const spawnHand = async (options: Partial<Parameters<typeof spawnTransport>[1]> = {}) => {
     const child = handAgent()
-    const client = await spawnTransport({ executable: "unused", args: [] }, { scope: runtime.scope("services"), transport: handTransport(), spawn: () => child.process, ...options })
+    const client = await spawnTransport({ executable: "unused", args: [] }, { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), transport: handTransport(), spawn: () => child.process, ...options })
     clients.push(client)
     return { child, client }
   }
@@ -948,7 +950,7 @@ describe("the transport driver's own cancellation", () => {
 
   test("a signal that fires during encode refuses a zero-frame request instead of accepting it", async () => {
     const controller = new AbortController()
-    const client = await spawnTransport({ executable: "unused", args: [] }, {
+    const client = await spawnTransport({ executable: "unused", args: [] }, { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"),
       transport: {
         ...handTransport(),
@@ -967,7 +969,7 @@ describe("the transport driver's own cancellation", () => {
   test("a signal that fires during a multi-frame write stops the rest of that request and leaves others alone", async () => {
     const controller = new AbortController()
     const child = abortingChild(controller)
-    const client = await spawnTransport({ executable: "unused", args: [] }, {
+    const client = await spawnTransport({ executable: "unused", args: [] }, { timers: defaultClock.timers, now: defaultClock.now,
       scope: runtime.scope("services"),
       transport: multiFrameTransport(),
       spawn: () => child.process,
