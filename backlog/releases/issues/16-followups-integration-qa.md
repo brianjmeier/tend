@@ -76,3 +76,42 @@ Independent probes showed the instant composer claiming Claude Code / Opus / med
 - No install, reload, real cutover or live-state cleanup was performed by the resumed orchestration.
 
 ## Comments
+
+2026-10-02 — Files and acceptance verification at `75537a7b1a` plus the
+acceptance edits subsequently committed as `5d1f36c26` and `cc3fa4750`:
+
+- `TEND_ACCEPTANCE=1 CLAUDECODE= /opt/homebrew/bin/bun test tests/acceptance`:
+  **77 pass, zero fail, zero skips**, 816 assertions, 20 files, 89.86 seconds.
+- `/opt/homebrew/bin/bun run check-types`, `check-deps`, and `check-runtime`
+  all pass; dependency boundaries cover 1,097 source modules, runtime ownership
+  covers 188 daemon modules.
+- Red/green RPC proof: redraw lost the cue and obsolete editor version 19
+  returned 200 after version 20 before the Files owner fix; both now pass.
+  Two same-daemon declarations retain distinct roots and cues, reject the
+  other declaration's sessions, and redraw only their own cues. Reload resets
+  editor versions; every recorded old/new language-server group is gone after
+  retirement drains. The grant fixtures still refuse an ungranted agent and
+  admit only the explicitly minted reveal grant; no product permission change.
+- The Editing fixture now owns completion by declaration and saves the version
+  returned by completion, with explicit stale-version refusal. Crash recovery
+  uses the existing signal adapter: Darwin's transient `EPERM` is still
+  presence; only `ESRCH` proves exit. The shape fixture consumes the current
+  `prompt` prefill and preserves the link through spawn and restart.
+- Local logs: `.cache/files-actions-verification/{baseline,ownership-red,
+  ownership-green,acceptance-green,check-types,check-deps,check-runtime}.log`
+  in the followups-orchestration worktree.
+
+The coordinator independently built desktop and mobile web outputs at
+**`75537a7b1a`**, both passing with nonfatal large-chunk warnings. Evidence:
+`/Users/brianmeier/.claude/projects/-Users-brianmeier-dev-tend--claude-worktrees-followups-orchestration/9478d210-8901-437c-a127-09c61be556ad/tool-results/baxectkva.txt`.
+Those builds launched no runtime and added no tracked build outputs. The
+stream-timer agent's builds at `de1e6645e` are a separate checkpoint, not the
+same result.
+
+These are isolated Darwin arm64 worlds using existing Node and TypeScript
+language-server executables. No dependencies were skipped or installed beyond
+`bun install --frozen-lockfile`. Unix-socket sidecars do not prove SSH, native
+phone interaction, or the installed app. No daily-driver configuration/state,
+installation, real cutover or external systems were changed. Independent
+review of the cross-context hypothesis remains separate from these passing
+tests.
