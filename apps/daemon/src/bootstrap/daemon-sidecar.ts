@@ -420,6 +420,7 @@ const boot = bootDaemonWithRollback({
         ? createRemoteStationCoordinator({
             runtime,
             gateway: createSshMachineGateway({
+              timers: realTimers,
               runtime,
               linuxRuntimePath,
               linuxDaemonBundlePath,

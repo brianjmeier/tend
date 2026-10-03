@@ -4,6 +4,7 @@ import {
   type DaemonRuntime,
   type DaemonScope,
 } from "../runtime/daemon-runtime"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 let runtime: DaemonRuntime
 let provisionerScope: DaemonScope
 beforeEach(() => {
@@ -1755,6 +1756,7 @@ describe("remote Tend daemon provisioning", () => {
       },
     }
     const pool = createSshConnectionPool({
+      timers: testClock().timers,
       scope: provisionerScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,

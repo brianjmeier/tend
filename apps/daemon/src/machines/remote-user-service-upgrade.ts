@@ -14,6 +14,7 @@ import {
   type PersistentRemoteDaemonObservation,
 } from "./persistent-remote-daemon-adoption"
 import { withPersistentRemoteGate } from "./remote-maintenance-commands"
+import { realTimers } from "../runtime/timers"
 import {
   decodeRemoteStateAuthorityProbe,
   remoteStateAuthorityProbeCommand,
@@ -239,7 +240,7 @@ export const moveRemoteUserServiceOverSsh = async (options: {
 }): Promise<Readonly<{ status: "ready"; machineId: string }>> => {
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("services")
-  const pool = createSshConnectionPool({ scope, runner: createBunSshProcessRunner() })
+  const pool = createSshConnectionPool({ timers: realTimers, scope, runner: createBunSshProcessRunner() })
   scope.own(() => pool.stop())
   const report = options.report
 

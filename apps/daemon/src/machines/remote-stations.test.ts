@@ -1,6 +1,7 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 let runtime: DaemonRuntime
 let expectedRuntimeFailure: unknown
 beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRuntimeFailure = undefined })
@@ -226,6 +227,7 @@ const carriedGateway = (options: {
   readonly sleep?: (milliseconds: number) => Promise<void>
 }) =>
   createSshMachineGateway({
+    timers: testClock().timers,
     runtime,
     linuxRuntimePath: "/carried/runtime.gz",
     linuxDaemonBundlePath: "/carried/daemon.mjs",
@@ -646,6 +648,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
     },
   }
   const gateway = createSshMachineGateway({
+    timers: testClock().timers,
     runtime,
     linuxRuntimePath: join(runtimeDirectory, "runtime.gz"),
     linuxDaemonBundlePath: join(runtimeDirectory, "daemon.mjs"),

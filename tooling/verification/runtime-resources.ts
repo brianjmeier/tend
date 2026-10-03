@@ -240,7 +240,7 @@ async function sshCycle(modules: Modules, directory: string, observe: Observer) 
       return { exited, releaseStdin: () => { child.stdin.end() }, kill: (signal = "SIGTERM") => child.kill(signal) } satisfies SshProcess
     },
   }
-  const pool = modules.ssh.createSshConnectionPool({ scope, runner, runtimeDirectory: directory, remoteCommandTimeoutMs: 5_000 })
+  const pool = modules.ssh.createSshConnectionPool({ scope, runner, timers: observe.timers, runtimeDirectory: directory, remoteCommandTimeoutMs: 5_000 })
   const started = performance.now()
   try {
     const connection = await pool.connection("fixture")

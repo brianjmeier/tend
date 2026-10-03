@@ -13,6 +13,7 @@ import * as Fiber from "effect/Fiber"
 import * as Runtime from "effect/Runtime"
 import * as Scope from "effect/Scope"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { Timers } from "../runtime/timers"
 import { stopByLadder, TERM_THEN_KILL } from "../runtime/disposable-subprocess"
 import { lstat, mkdir, unlink } from "node:fs/promises"
 import { createConnection } from "node:net"
@@ -87,12 +88,13 @@ export const classifySshMasterFailure = (
 const readSshMasterFailure = async (
   stderr: ReadableStream<Uint8Array> | undefined,
   masterExited: Promise<unknown>,
+  timers: Timers,
 ): Promise<ConnectionFailureReason | undefined> => {
   if (stderr === undefined) return undefined
   const reader = stderr.getReader()
   const chunks: Uint8Array[] = []
   let retained = 0
-  let exitTimer: ReturnType<typeof setTimeout> | undefined
+  let exitTimer: unknown
   try {
     let nextRead = reader.read()
     let exitObserved = false
@@ -103,7 +105,7 @@ const readSshMasterFailure = async (
         ? await Promise.race([
             nextRead.then(value => ({ kind: "read" as const, value })),
             exitDrain ??= new Promise(resolve => {
-              exitTimer = setTimeout(() => resolve({ kind: "timeout" }), 50)
+              exitTimer = timers.setTimeout(() => resolve({ kind: "timeout" }), 50)
             }),
           ])
         : await Promise.race([
@@ -126,7 +128,7 @@ const readSshMasterFailure = async (
       retained += piece.byteLength
     }
   } finally {
-    if (exitTimer !== undefined) clearTimeout(exitTimer)
+    if (exitTimer !== undefined) timers.clearTimeout(exitTimer)
     reader.releaseLock()
   }
   const bytes = new Uint8Array(retained)
@@ -530,6 +532,8 @@ export const createSshConnectionPool = (options: {
   /** Keep existing transport usable until dependent owners release it. */
   beforeStop?: () => Promise<void>
   runner: SshProcessRunner
+  /** The clock every command deadline and the master's exit drain arm on. */
+  timers: Timers
   uid?: number
   runtimeDirectory?: string
   sleep?: (milliseconds: number) => Promise<void>
@@ -585,10 +589,10 @@ export const createSshConnectionPool = (options: {
     const drained = Promise.withResolvers<void>()
     void answer.promise.catch(() => undefined)
     launch(owner, Effect.promise(async () => {
-      const timeout = setTimeout(() => abort.abort(), deadlineMs)
+      const timeout = options.timers.setTimeout(() => abort.abort(), deadlineMs)
       try { answer.resolve(await start(signal)) }
       catch (error) { answer.reject(error) }
-      finally { clearTimeout(timeout); drained.resolve() }
+      finally { options.timers.clearTimeout(timeout); drained.resolve() }
     }).pipe(Effect.uninterruptible))
     return { result: abortable(answer.promise, signal, abortError), drain: drained.promise }
   }
@@ -1032,7 +1036,7 @@ export const createSshConnectionPool = (options: {
         "--",
         host,
       ], { captureStderr: true }))
-      const masterFailure = readSshMasterFailure(spawned.stderr, spawned.exited)
+      const masterFailure = readSshMasterFailure(spawned.stderr, spawned.exited, options.timers)
         .catch(() => undefined)
       const nextGeneration = masterGeneration + 1
       child = spawned

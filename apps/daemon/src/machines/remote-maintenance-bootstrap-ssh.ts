@@ -57,6 +57,7 @@ import {
   type RemoteUserServicePlan,
 } from "./remote-user-service"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
+import { realTimers } from "../runtime/timers"
 import {
   TEND_BUILD_ID,
   isRecord,
@@ -367,6 +368,7 @@ export const bootstrapRemoteOverSsh = async (options: {
   const scope = runtime.scope("services")
   let provisioner: ReturnType<typeof createRemoteDaemonProvisioner> | undefined
   const pool = createSshConnectionPool({
+    timers: realTimers,
     scope,
     runner: createBunSshProcessRunner(),
     beforeStop: async () => {

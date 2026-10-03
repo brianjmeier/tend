@@ -64,6 +64,7 @@ import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
+import type { Timers } from "../runtime/timers"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -169,6 +170,8 @@ export const createSshMachineGateway = (options: {
   readonly linuxArtifactDescriptorPath: string
   readonly remoteRoot?: string
   readonly runner?: SshProcessRunner
+  /** The clock the SSH pool's deadlines arm on. */
+  readonly timers: Timers
   readonly uid?: number
   readonly runtimeDirectory?: string
   readonly sleep?: (milliseconds: number) => Promise<void>
@@ -224,6 +227,7 @@ export const createSshMachineGateway = (options: {
     scope,
     beforeStop: async () => { await stopProvisioners() },
     runner: options.runner ?? createBunSshProcessRunner(),
+    timers: options.timers,
     ...(options.uid === undefined ? {} : { uid: options.uid }),
     ...(options.runtimeDirectory === undefined
       ? {}
