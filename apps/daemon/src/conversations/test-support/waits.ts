@@ -1,3 +1,48 @@
+import { watch } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { dirname } from "node:path"
+
+export const writtenFile = async (path: string): Promise<string> => {
+  const ready = Promise.withResolvers<string>()
+  const inspect = async () => {
+    try {
+      const value = await readFile(path, "utf8")
+      if (value !== "") ready.resolve(value)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") ready.reject(error)
+    }
+  }
+  const watcher = watch(dirname(path), () => { void inspect().catch(ready.reject) })
+  try { await inspect(); return await ready.promise }
+  finally { watcher.close() }
+}
+
+export const readinessSignal = () => {
+  let revision = 0
+  let closed = false
+  const pending = new Set<ReturnType<typeof Promise.withResolvers<void>>>()
+  return {
+    revision: () => revision,
+    changed: () => {
+      revision++
+      for (const waiter of pending) waiter.resolve()
+      pending.clear()
+    },
+    next: (after: number): Promise<void> => {
+      if (closed) return Promise.reject(new Error("The fixture closed before the awaited change."))
+      if (revision !== after) return Promise.resolve()
+      const waiter = Promise.withResolvers<void>()
+      void waiter.promise.catch(() => {})
+      pending.add(waiter)
+      return waiter.promise
+    },
+    close: () => {
+      closed = true
+      for (const waiter of pending) waiter.reject(new Error("The fixture closed before the awaited change."))
+      pending.clear()
+    },
+  }
+}
 
 export const until = async <Value>(
   read: () => Value | undefined,

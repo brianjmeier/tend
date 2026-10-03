@@ -3,7 +3,6 @@ import { shippableStationHistory, type StationChangeLog, type StampedStationChan
 import type { HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 
-import { randomUUID } from "node:crypto"
 import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
@@ -66,7 +65,7 @@ import {
   type LoopHost,
   type LoopHostOptions,
 } from "./loop-host"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import {
   expandToJsonSchema,
   validateActionInput,
@@ -506,7 +505,8 @@ export const startStationHosting = (options: {
   readStationHistory?: (stationId: string, input: import("../../../../packages/tend/src/index").StationHistoryInput) => Promise<import("../../../../packages/tend/src/index").StationHistoryReceipt>
   changes?: StationChangeLog
   machineId?: string
-  timers?: Timers
+  timers: Timers
+  randomId: () => string
   modelDiscovery: ModelDiscovery
   pollIntervalMs?: number
   sessions?: SessionWiring
@@ -535,7 +535,7 @@ export const startStationHosting = (options: {
   const composedStationsRoot = join(stateDirectory, "stations")
   const machineId = options.machineId ?? "local"
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const refreshLaunchPreviews = () => {
     void publishLaunchPreviews().catch(reportReconciliationFailureSafely)
   }
@@ -1188,7 +1188,7 @@ export const startStationHosting = (options: {
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
     let declared: StationConfig | undefined
     try {
-      const bundle = await buildStationBundle({
+      const bundle = await buildStationBundle({ timers: timers,
         ...discovery,
         entryPath: state.entryPath,
         directoryName: state.name,
@@ -1246,7 +1246,7 @@ export const startStationHosting = (options: {
       settings: Readonly<Record<string, unknown>>
     }
     try {
-      const config = await loadStationBundle({ bundlePath: pin.stationPath })
+      const config = await loadStationBundle({ timers, bundlePath: pin.stationPath })
       const file = await readStationSettingsFile(state.directory, state.name)
       admitted = admitStationSettings(config, file.values, state.name)
     } catch (error) {
@@ -2924,7 +2924,7 @@ export const startStationHosting = (options: {
     const inspected = readSourceTree(sourceRootOf(state), state.name)
     const to = inspected.status === "ready" ? { sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } : null
     const unreadable = inspected.status === "ready" ? [] : [`The tree could not be read as a source: ${inspected.reason}.`]
-    await options.changes.record({ stationId, requestId: `reload-${randomUUID()}`, author: entry.author,
+    await options.changes.record({ stationId, requestId: `reload-${options.randomId()}`, author: entry.author,
       subject: entry.subject, body: [entry.body, ...unreadable].filter(part => part.length > 0).join("\n\n"),
       from: await options.changes.reading(stationId), to })
   }
@@ -3008,7 +3008,7 @@ export const startStationHosting = (options: {
     const refuse = (detail: string): never => ownedRefusal(stationId, detail)
     const found = await stationEntryNameInDirectory(canonical)
     const entryName = found === undefined ? refuse("the directory holds no tend.station.ts") : found
-    const bundle = await buildStationBundle({
+    const bundle = await buildStationBundle({ timers: timers,
       ...discovery,
       entryPath: join(canonical, entryName),
       directoryName: `owned-${stationId}`,
@@ -3337,7 +3337,7 @@ export const startStationHosting = (options: {
   }
   const copyStationIntoUserRoot = async (source: string, name: string): Promise<void> => {
     const destination = join(stationsRoot, name)
-    const temporary = join(stationsRoot, `.customize-${name}-${randomUUID()}`)
+    const temporary = join(stationsRoot, `.customize-${name}-${options.randomId()}`)
     try {
       await cp(source, temporary, { recursive: true, dereference: true })
       const overlay = await lstat(destination).then(() => true, error => {
@@ -3382,7 +3382,7 @@ export const startStationHosting = (options: {
     const directory = personDirectoryOf(state)
     await mkdir(directory, { recursive: true })
     const destination = settingsFileOf(directory)
-    const temporary = join(directory, `.settings-${randomUUID()}.json.tmp`)
+    const temporary = join(directory, `.settings-${options.randomId()}.json.tmp`)
     try {
       await writeFile(temporary, `${JSON.stringify(values, null, 2)}\n`, { mode: 0o600 })
       await rename(temporary, destination)
@@ -3472,7 +3472,7 @@ export const startStationHosting = (options: {
       if (recovery !== undefined && oldActivation === undefined && oldRemote === undefined && retainedReceipt === undefined) {
         const inspected = await readStationPin({ stateDirectory, directoryName })
         if (!("pin" in inspected)) return refuse("recovery has no prior activated pin or retained witness")
-        const config = await loadStationBundle({ bundlePath: inspected.pin.stationPath })
+        const config = await loadStationBundle({ timers, bundlePath: inspected.pin.stationPath })
         const file = await readStationSettingsFile(existing.directory, directoryName)
         const admitted = admitStationSettings(config, file.values, directoryName)
         if (admitted.config.machine.transport !== "local" || admitted.config.id !== expectedStationId) reject("expected-station", "the prior activated pin does not match the expected station")

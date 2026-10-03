@@ -1,3 +1,4 @@
+import type { Timers } from "../runtime/timers"
 import { decodePreRename, encodePreRename } from "../state/pre-rename-spelling"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, opendir } from "node:fs/promises"
@@ -78,6 +79,7 @@ export const readStationSourceJournalAdmissions = async (directory: string): Pro
 
 export const openStationSourceJournal = async (options: {
   readonly runtime: DaemonRuntime
+  readonly timers: Timers
   readonly authority: format.ScopeAuthority
   readonly journalDirectory: string
   readonly stageDirectory: string
@@ -91,7 +93,7 @@ export const openStationSourceJournal = async (options: {
   const authority = format.authority(options.authority), journalPath = format.canonicalPath(options.journalDirectory), stagePath = format.canonicalPath(options.stageDirectory)
   const artifactGeneration = options.artifactGeneration === undefined ? null : format.digest(options.artifactGeneration)
   const prepare = options.prepare ?? prepareCapturedStationSource, write = options.write ?? writeOwnerFile, syncDirectory = options.syncDirectory ?? syncOwnerDirectory
-  const prepareCapture = (capture: CapturedStationSource) => prepare({ runtime: options.runtime, source: capture, stateDirectory: stagePath, worker: options.discoveryWorker })
+  const prepareCapture = (capture: CapturedStationSource) => prepare({ timers: options.timers, runtime: options.runtime, source: capture, stateDirectory: stagePath, worker: options.discoveryWorker })
   const discovery = { runtime: options.runtime, worker: options.discoveryWorker }
   const declaredFacts = (prepared: Prepared) => format.preparedFacts(prepared.config, prepared.view.status, artifactGeneration)
   const assertDeclaration = (prepared: Prepared, prior: format.PreparedFacts) => {

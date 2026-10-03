@@ -1,3 +1,4 @@
+import type { Timers } from "../runtime/timers"
 import { isBuiltin } from "node:module"
 import { CapturedSourceBuildFailure, type StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 export { CapturedSourceBuildFailure }
@@ -130,7 +131,7 @@ export const buildCapturedStationSource = async (options: { readonly runtime: Da
   return Object.freeze({ sourceDigest: answer.sourceDigest, controllerSource: answer.controllerSource, view: Object.freeze(view) })
 }
 
-export const prepareCapturedStationSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedStationSource; readonly stateDirectory: string; readonly worker?: StationDiscoveryWorker }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
+export const prepareCapturedStationSource = async (options: { readonly timers: Timers; readonly runtime: DaemonRuntime; readonly source: CapturedStationSource; readonly stateDirectory: string; readonly worker?: StationDiscoveryWorker }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
   const built = await buildCapturedStationSource(options)
   const root = join(options.stateDirectory, "station-builds")
   await mkdir(root, { recursive: true })
@@ -138,7 +139,7 @@ export const prepareCapturedStationSource = async (options: { readonly runtime: 
   try {
     const bundlePath = join(directory, "controller.mjs")
     await writeFile(bundlePath, Buffer.from(built.controllerSource, "base64"), { mode: 0o600 })
-    const config = await loadStationBundle({ bundlePath })
+    const config = await loadStationBundle({ bundlePath, timers: options.timers })
     return { ...built, config }
   } finally { await rm(directory, { recursive: true }) }
 }

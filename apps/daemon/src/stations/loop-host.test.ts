@@ -89,7 +89,7 @@ describe("startLoopHost", () => {
     let release!: () => void
     runtime.own(() => new Promise<void>(resolve => { release = resolve }))
     let runs = 0
-    const host = startLoopHost({ scope: runtime.scope("hosting"), stationId: "c", everyMs: 100,
+    const host = startLoopHost({ timers: testClock({ startsAt: 0 }).timers, scope: runtime.scope("hosting"), stationId: "c", everyMs: 100,
       run: () => { runs++ }, handle, writer, stationProps: props, deferFirstRun: true,
     })
     const disposal = runtime.dispose()

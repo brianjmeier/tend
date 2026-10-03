@@ -407,7 +407,7 @@ const boot = bootDaemonWithRollback({
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
-    const hosting = startStationHosting({
+    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers,
       runtime,
       stationsRoot,
       modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
@@ -449,7 +449,7 @@ const boot = bootDaemonWithRollback({
         : { pollIntervalMs: 0 }),
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
-    if (machineId === "local") stationLoads = createStationLoadService({ runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
+    if (machineId === "local") stationLoads = createStationLoadService({ timers: realTimers, runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
       verifyPublication: publicationAuthority.verify, remoteExecution: remoteStations !== undefined })
     const publicationRelay = remoteStations && stationLoads ? createSourcePublicationRelay({ runtime, authority: publicationAuthority,
       machines: remoteStations, loads: stationLoads }) : undefined

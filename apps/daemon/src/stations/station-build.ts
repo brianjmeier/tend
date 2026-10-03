@@ -11,7 +11,7 @@ import * as tendAgents from "../../../../packages/tend/src/agents"
 import * as kitBoardAuthoring from "../../../../packages/kit/src/board-authoring"
 import { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "../../../../packages/protocol/src/presentation"
 import { STATION_CONTROLLER_KIT_SPECIFIER } from "../../../../packages/protocol/src/station-view-surface"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import { invokeStationDiscoveryWorker } from "./station-discovery-worker-dispatch"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
@@ -143,11 +143,11 @@ let evaluationCounter = 0
 
 export const loadStationBundle = async (options: {
   bundlePath: string
-  timers?: Timers
+  timers: Timers
 }): Promise<tendSdk.StationConfig> => {
   let module: { default?: unknown }
   const timeout = new Error(STATION_EVALUATION_TIMEOUT_MESSAGE)
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   evaluationCounter += 1
   try {
     module = (await withDeadline(
@@ -220,7 +220,7 @@ export const buildStationBundle = async (options: {
   entryPath: string
   directoryName: string
   stateDirectory: string
-  timers?: Timers
+  timers: Timers
   worker?: StationDiscoveryWorker
 }): Promise<StationBundle> => {
   const buildsDirectory = join(options.stateDirectory, "station-builds")

@@ -1,3 +1,4 @@
+import { realTimers } from "../runtime/timers"
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
 import { join } from "node:path"
@@ -23,7 +24,7 @@ try {
   const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
-  const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
+  const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     randomId: TEST_IDS,

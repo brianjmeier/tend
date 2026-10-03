@@ -44,8 +44,8 @@ export const collectTestTransferSnapshot = (directory: string, runtime: DaemonRu
   collectStationTransferSnapshot(directory, runtime, inProcessDiscoveryWorker)
 export const collectTestTransferFiles = (directory: string, runtime: DaemonRuntime) =>
   collectStationTransferFiles(directory, runtime, inProcessDiscoveryWorker)
-export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapturedStationSource>[0], "worker">) =>
-  prepareCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
+export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapturedStationSource>[0], "worker" | "timers"> & Partial<Pick<Parameters<typeof prepareCapturedStationSource>[0], "timers">>) =>
+  prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, ...options, worker: inProcessDiscoveryWorker })
 export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedStationSource>[0], "worker">) =>
   buildCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
 
@@ -60,18 +60,18 @@ export const NO_MODEL_DISCOVERY: ModelDiscovery = {
   timers: FROZEN.timers,
 }
 
-export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery"> & {
+export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId"> & Partial<Pick<HostingOptions, "timers" | "randomId">> & {
   readonly pollIntervalMs?: number
   readonly modelDiscovery?: ModelDiscovery
 }
 export const startTestHosting = (options: TestHostingOptions): StationHost =>
-  startStationHosting({ pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, ...options, discoveryWorker: inProcessDiscoveryWorker })
+  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, ...options, discoveryWorker: inProcessDiscoveryWorker })
 
-export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker">) =>
-  createStationLoadService({ ...options, discoveryWorker: inProcessDiscoveryWorker })
+export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker" | "timers"> & Partial<Pick<LoadOptions, "timers">>) =>
+  createStationLoadService({ timers: testClock({ startsAt: 0 }).timers, ...options, discoveryWorker: inProcessDiscoveryWorker })
 
-export const openTestSourceJournal = (options: Omit<JournalOptions, "discoveryWorker">) =>
-  openStationSourceJournal({ ...options, discoveryWorker: inProcessDiscoveryWorker })
+export const openTestSourceJournal = (options: Omit<JournalOptions, "discoveryWorker" | "timers"> & Partial<Pick<JournalOptions, "timers">>) =>
+  openStationSourceJournal({ timers: testClock({ startsAt: 0 }).timers, ...options, discoveryWorker: inProcessDiscoveryWorker })
 
 export type TestHostingWorld = {
   readonly writer: StateWriter

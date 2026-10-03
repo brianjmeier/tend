@@ -104,7 +104,7 @@ describe("the independently copied command runners", () => {
       termGraceMs: 20,
     })
     const childStarted = world.nextSpawn()
-    const old = startLoopHost({ scope: runtime.scope("hosting"),
+    const old = startLoopHost({ timers: testClock({ startsAt: 0 }).timers, scope: runtime.scope("hosting"),
       stationId: "bounded",
       everyMs: 30_000,
       run: async () => {
@@ -116,7 +116,7 @@ describe("the independently copied command runners", () => {
     })
     await childStarted
     let replacementRuns = 0
-    const replacement = startLoopHost({ scope: runtime.scope("hosting"),
+    const replacement = startLoopHost({ timers: testClock({ startsAt: 0 }).timers, scope: runtime.scope("hosting"),
       stationId: "bounded",
       everyMs: 30_000,
       run: async () => {

@@ -1,3 +1,4 @@
+import type { Timers } from "../runtime/timers"
 import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -42,6 +43,7 @@ type Limits = { records: number; decodedBytes: number; totalAdmissionBytes: numb
 
 export const createStationLoadService = (options: {
   runtime: DaemonRuntime
+  timers: Timers
   stateDirectory: string
   stationsRoot: string
   hosting: Pick<StationHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "inspectSource" | "reconcileReleasedSource">
@@ -98,7 +100,7 @@ export const createStationLoadService = (options: {
     if (folders.size > limits.records || held.encoded + additionalEncoded > limits.totalAdmissionBytes || held.decoded + additionalDecoded > limits.decodedBytes) throw new Error("The station load capacity is exhausted; no admissions were evicted.")
   }
   const requestDirectory = (id: string) => join(root, format.hash(id))
-  const openJournal = (authority: format.ScopeAuthority, id: string) => openStationSourceJournal({
+  const openJournal = (authority: format.ScopeAuthority, id: string) => openStationSourceJournal({ timers: options.timers,
     runtime: options.runtime, authority, hosting: options.hosting,
     journalDirectory: join(requestDirectory(id), "journal"), stageDirectory: join(requestDirectory(id), "stages"), write: options.write, discoveryWorker: options.discoveryWorker,
     prepare: async input => {

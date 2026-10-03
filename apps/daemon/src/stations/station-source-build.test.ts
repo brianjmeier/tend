@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -38,7 +39,7 @@ const build = (source: CapturedStationSource) => buildCapturedStationSource({ ru
 test("captured extensionless controller dependencies evaluate to the actual SDK config", async () => {
   const stateDirectory = await temporary()
   const source = valid()
-  const result = await prepareCapturedStationSource({ runtime, source, stateDirectory })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source, stateDirectory })
   expect(result.config.id).toBe("captured")
   expect(result.config.title).toBe("Captured")
   expect(result.config.machine.transport).toBe("local")
@@ -53,7 +54,7 @@ test("original source edits and ambient packages cannot replace captured modules
   await writeFile(join(root, "node_modules", "ambient", "index.js"), "export default 1")
   const source = valid()
   await writeFile(join(root, "lib.ts"), "throw new Error('later source')")
-  const result = await prepareCapturedStationSource({ runtime, source, stateDirectory: root })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source, stateDirectory: root })
   expect(result.config.title).toBe("Captured")
   for (const specifier of ["ambient", join(root, "lib.ts"), "../lib", "@ui/ambient", "./missing"]) {
     await expect(build(captured({ "tend.station.ts": `import x from ${JSON.stringify(specifier)}; export default x` }))).rejects.toThrow("captured source")
@@ -62,7 +63,7 @@ test("original source edits and ambient packages cannot replace captured modules
 
 test("relative index imports work but ambiguous extensionless imports refuse", async () => {
   const indexed = captured({ "tend.station.ts": controller, "lib/index.ts": `export const title = "Index"` })
-  const result = await prepareCapturedStationSource({ runtime, source: indexed, stateDirectory: await temporary() })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source: indexed, stateDirectory: await temporary() })
   expect(result.config.title).toBe("Index")
   await expect(build(valid({ "lib.js": `export const title = "Ambiguous"` }))).rejects.toThrow("ambiguous")
 }, 20_000)
@@ -74,9 +75,9 @@ test("an extensionless import resolves in Bun's own order: a code module before 
     "settings.ts": `export const title = "Code"`,
     "settings.json": '{"title":"Data"}',
   })
-  expect((await prepareCapturedStationSource({ runtime, source: settingsPair, stateDirectory: await temporary() })).config.title).toBe("Code")
+  expect((await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source: settingsPair, stateDirectory: await temporary() })).config.title).toBe("Code")
   const beside = titled({ "lib.ts": `export const title = "File"`, "lib/index.ts": `export const title = "Index"` })
-  expect((await prepareCapturedStationSource({ runtime, source: beside, stateDirectory: await temporary() })).config.title).toBe("File")
+  expect((await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source: beside, stateDirectory: await temporary() })).config.title).toBe("File")
   await expect(build(titled({ "lib.jsonc": '{"title":"Commented"}' }))).rejects.toThrow("not in the captured source")
 }, 20_000)
 
@@ -98,8 +99,8 @@ test("the shipped Workers tree builds captured to the same station it builds fro
   const source = encoded(snapshot.files.map(file => ({ path: file.path, contents: file.contents })))
   const inProcess = await buildCapturedStationSourceInProcess(source, await temporary())
   expect(inProcess.view.status).toBe("built")
-  const fromCapture = (await prepareCapturedStationSource({ runtime, source, stateDirectory: await temporary() })).config
-  const fromDisk = (await buildStationBundle({ runtime, entryPath: join(directory, "tend.station.ts"), directoryName: "workers", stateDirectory: await temporary() })).config
+  const fromCapture = (await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source, stateDirectory: await temporary() })).config
+  const fromDisk = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, runtime, entryPath: join(directory, "tend.station.ts"), directoryName: "workers", stateDirectory: await temporary() })).config
   expect(fromCapture.id).toBe(fromDisk.id)
   expect(fromCapture.title).toBe(fromDisk.title)
   expect(Object.keys(fromCapture.settings ?? {})).toEqual(Object.keys(fromDisk.settings ?? {}))
@@ -111,7 +112,7 @@ test("captured JSON imports are data, not ambient resolver metadata", async () =
     "tend.station.ts": controller.replace('import { title } from "./lib"', 'import data from "./package.json"; const title = data.title'),
     "package.json": '{"type":"commonjs","title":"Captured data"}',
   })
-  const result = await prepareCapturedStationSource({ runtime, source, stateDirectory: await temporary() })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source, stateDirectory: await temporary() })
   expect(result.config.title).toBe("Captured data")
   await expect(build(valid({ "tend.station.ts": 'import guide from "./guide.md" with { type: "text" }; export default guide', "guide.md": "data" }))).rejects.toThrow("text and asset imports are unsupported")
 }, 20_000)
@@ -126,7 +127,7 @@ export default defineStation({ id: "captured", title: JSON.stringify(values), ma
 `,
     "settings.json": '{"login":"brian","repositories":["me/app"]}',
   })
-  const result = await prepareCapturedStationSource({ runtime, source, stateDirectory: await temporary() })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source, stateDirectory: await temporary() })
   expect(result.config.title).toBe('{"login":"brian","repositories":["me/app"]}')
 }, 20_000)
 
@@ -141,7 +142,7 @@ test("view compilation uses captured code and style candidates without shared-ro
 }, 20_000)
 
 test("failed view compilation remains distinct from a valid controller", async () => {
-  const result = await prepareCapturedStationSource({ runtime, source: valid({ "tend.view.tsx": "export default function (" }), stateDirectory: await temporary() })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source: valid({ "tend.view.tsx": "export default function (" }), stateDirectory: await temporary() })
   expect(result.config.id).toBe("captured")
   expect(result.view.status).toBe("failed")
 }, 20_000)
@@ -165,10 +166,10 @@ test("tampered serialized bytes and source digest refuse inside the worker", asy
 
 test("literal dynamic imports use the captured map while runtime loading remains runtime code", async () => {
   const literal = valid({ "tend.station.ts": controller.replace('import { title } from "./lib"', 'const { title } = await import("./lib")') })
-  const result = await prepareCapturedStationSource({ runtime, source: literal, stateDirectory: await temporary() })
+  const result = await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source: literal, stateDirectory: await temporary() })
   expect(result.config.title).toBe("Captured")
   const required = valid({ "tend.station.ts": controller.replace('import { title } from "./lib"', 'const { title } = require("./lib")') })
-  expect((await prepareCapturedStationSource({ runtime, source: required, stateDirectory: await temporary() })).config.title).toBe("Captured")
+  expect((await prepareCapturedStationSource({ timers: testClock({ startsAt: 0 }).timers, runtime, source: required, stateDirectory: await temporary() })).config.title).toBe("Captured")
   const runtimeLoading = await build(valid({ "tend.station.ts": controller + '\nexport const runtimeImport = (name: string) => import(name)' }))
   expect(Buffer.from(runtimeLoading.controllerSource, "base64").toString()).toContain("import(name)")
 }, 20_000)

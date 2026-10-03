@@ -1,3 +1,4 @@
+import { realTimers } from "../runtime/timers"
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
 import { join } from "node:path"
@@ -22,7 +23,7 @@ try {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
-  const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
+  const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     randomId: TEST_IDS,

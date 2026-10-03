@@ -2,7 +2,7 @@
 import { Cause, Effect, Either, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
@@ -40,13 +40,13 @@ export type LoopHostOptions = {
   handle: Tend
   writer: StateWriter
   stationProps: () => StationProps
-  timers?: Timers
+  timers: Timers
   deferFirstRun?: boolean
 }
 
 export const startLoopHost = (options: LoopHostOptions): LoopHost => {
   const { stationId, everyMs, writer } = options
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const schedulerBackoff = schedulerRetryBackoff()
   const failureBackoff = loopFailureBackoff(everyMs)
   let started = false

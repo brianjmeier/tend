@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -60,7 +61,7 @@ export default defineStation({
 describe("buildStationBundle", () => {
   test("a station importing tend builds, evaluates, and answers its config", async () => {
     const options = await writeStation(VALID_STATION)
-    const config = (await buildStationBundle({ ...options, runtime })).config
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).config
     expect(config.id).toBe("sample")
     expect(config.title).toBe("Sample")
     expect(config.machine.transport).toBe("local")
@@ -71,7 +72,7 @@ describe("buildStationBundle", () => {
       import { defineStation, local } from "tend"
       export default defineStation({ id: "bad id with spaces", title: "X" } as never)
     `)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(/top level failed.*machine|top level failed.*id/)
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(/top level failed.*machine|top level failed.*id/)
   })
 
   test("an import that resolves nowhere fails the build, naming the specifier", async () => {
@@ -79,7 +80,7 @@ describe("buildStationBundle", () => {
       import { mystery } from "no-such-package-anywhere"
       export default mystery
     `)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(
       /could not be built.*no-such-package-anywhere/,
     )
   })
@@ -89,7 +90,7 @@ describe("buildStationBundle", () => {
       throw new Error("the top level could not decide")
       export default {}
     `)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(
       /top level failed.*the top level could not decide/,
     )
   })
@@ -167,14 +168,14 @@ describe("buildStationBundle", () => {
 
   test("a file without a default export is refused speakably", async () => {
     const options = await writeStation(`export const x = 1`)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(
       /default-export a defineStation/,
     )
   })
 
   test("a default export that is not a defineStation value is refused", async () => {
     const options = await writeStation(`export default { id: "x" }`)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(
       /exported value is invalid/,
     )
   })
@@ -194,8 +195,8 @@ describe("buildStationBundle", () => {
       }
       export default defineStation({ id: "sample", title: "S", machine: local({ terminal }) })
     `)
-    await buildStationBundle({ ...options, runtime })
-    await buildStationBundle({ ...options, runtime })
+    await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
+    await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
     expect((globalThis as Record<string, unknown>)[key]).toBe(2)
   })
 
@@ -209,7 +210,7 @@ describe("buildStationBundle", () => {
         machine: local({ terminal: zellij() }),
       })
     `)
-    const config = (await buildStationBundle({ ...options, runtime })).config
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).config
     expect(config.machine.terminal.id).toBe("zellij")
   })
 
@@ -235,7 +236,7 @@ describe("buildStationBundle", () => {
         actions: { ...boardActions },
       })
     `)
-    const config = (await buildStationBundle({ ...options, runtime })).config
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).config
     expect(config.title).toBe("120")
     expect(Object.keys(config.actions ?? {})).toEqual([
       "boardConvertLegacy",
@@ -269,7 +270,7 @@ describe("buildStationBundle", () => {
         machine: local({ terminal }),
       })
     `)
-    const config = (await buildStationBundle({ ...options, runtime })).config
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).config
     expect(config.title).toBe("50/120")
   })
 
@@ -278,7 +279,7 @@ describe("buildStationBundle", () => {
       import { Chip } from "tend/kit"
       export default Chip
     `)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(/could not be built.*Chip/)
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(/could not be built.*Chip/)
   })
 
   const SETTINGS_STATION = `
@@ -300,20 +301,20 @@ describe("buildStationBundle", () => {
       join(dirname(options.entryPath), "settings.json"),
       JSON.stringify({ login: "brian", repositories: ["me/app"] }),
     )
-    const config = (await buildStationBundle({ ...options, runtime })).config
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).config
     expect(config.title).toBe('{"login":"brian","repositories":["me/app"]}')
   })
 
   test("tend/settings is empty when no settings.json stands beside the entry", async () => {
     const options = await writeStation(SETTINGS_STATION)
-    const config = (await buildStationBundle({ ...options, runtime })).config
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).config
     expect(config.title).toBe("{}")
   })
 
   test("a settings.json that does not parse fails the build with the settings sentence", async () => {
     const options = await writeStation(VALID_STATION)
     await writeFile(join(dirname(options.entryPath), "settings.json"), "{ nope")
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(
       'The settings file of "sample" is not valid JSON:',
     )
   })
@@ -323,7 +324,7 @@ describe("buildStationBundle", () => {
       import { anything } from "tend/mystery"
       export default anything
     `)
-    await expect(buildStationBundle({ ...options, runtime })).rejects.toThrow(/tend\/mystery/)
+    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(/tend\/mystery/)
   })
 
   test("relative imports bundle in", async () => {
@@ -346,7 +347,7 @@ describe("buildStationBundle", () => {
       export default defineStation({ id: "sample", title, machine: local({ terminal }) })
       `,
     )
-    const bundled = await buildStationBundle({ runtime,
+    const bundled = await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, runtime,
       entryPath: join(directory, "tend.station.ts"),
       directoryName: "sample",
       stateDirectory: join(root, "state"),
@@ -363,7 +364,7 @@ describe("buildStationBundle", () => {
       await mkdir(directory, { recursive: true })
       const entryPath = join(directory, "tend.station.ts")
       await writeFile(entryPath, VALID_STATION.replace('title: "Sample"', `title: ${JSON.stringify(name)}`))
-      titles.push((await buildStationBundle({ runtime, entryPath, directoryName: name, stateDirectory })).config.title)
+      titles.push((await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, runtime, entryPath, directoryName: name, stateDirectory })).config.title)
     }
     expect(titles).toEqual(["first", "second", "third"])
     expect(await readdir(join(stateDirectory, "station-builds"))).toEqual([])
@@ -371,19 +372,19 @@ describe("buildStationBundle", () => {
 
   test("built bundles do not accumulate in the state directory", async () => {
     const options = await writeStation(VALID_STATION)
-    await buildStationBundle({ ...options, runtime })
-    await buildStationBundle({ ...options, runtime })
+    await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
+    await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
     const remaining = await readdir(join(options.stateDirectory, "station-builds"))
     expect(remaining).toEqual([])
   })
 
   test("an accepted bundle can be retained and evaluated again without rebuilding", async () => {
     const options = await writeStation(VALID_STATION)
-    const bundle = await buildStationBundle({ ...options, runtime })
+    const bundle = await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
     const retainedPath = join(options.stateDirectory, "retained.mjs")
     await writeFile(retainedPath, bundle.source)
 
-    expect((await loadStationBundle({ bundlePath: retainedPath })).title).toBe(
+    expect((await loadStationBundle({ timers: testClock({ startsAt: 0 }).timers, bundlePath: retainedPath })).title).toBe(
       "Sample",
     )
   })

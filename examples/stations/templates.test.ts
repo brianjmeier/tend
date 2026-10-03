@@ -1,3 +1,4 @@
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -154,7 +155,7 @@ describe("the copied station templates", () => {
         await cp(join(import.meta.dir, id), copiedDirectory, { recursive: true })
         await cp(sharedUi, join(isolated, "ui"), { recursive: true })
         const station = (
-          await buildStationBundle({ runtime,
+          await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, runtime,
             entryPath: join(copiedDirectory, "tend.station.ts"),
             directoryName: id,
             stateDirectory,

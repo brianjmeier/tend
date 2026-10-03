@@ -1,11 +1,15 @@
+import { createVersionProbeRunner } from "./program-preflight-runner"
+import { readinessSignal, writtenFile } from "../conversations/test-support/waits"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { hostProcessGroupSignals } from "../conversations/process-groups"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let fixtureClock: ReturnType<typeof testClock>
+let changes: ReturnType<typeof readinessSignal>
 let runtime: DaemonRuntime
 let expectedRuntimeCleanupFailure: Error | undefined
-beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRuntimeCleanupFailure = undefined })
+beforeRuntime(() => { runtime = createDaemonRuntime(); fixtureClock = testClock({ startsAt: 0 }); changes = readinessSignal(); expectedRuntimeCleanupFailure = undefined })
 afterRuntime(async () => {
   if (expectedRuntimeCleanupFailure === undefined) return runtime.dispose()
   const error = await runtime.dispose().then(() => undefined, error => error)
@@ -27,9 +31,9 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises"
-import { realpathSync } from "node:fs"
+import { realpathSync, watch } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import {
   OWNED_REQUEST_SCOPE_MESSAGE,
@@ -78,7 +82,18 @@ import {
   type TestHostingOptions,
 } from "../test-support/test-daemon"
 type HostingOptions = TestHostingOptions
-const startHosting = (options: Omit<TestHostingOptions, "runtime">) => startTestHosting({ runtime, ...options })
+const startHosting = (options: Omit<TestHostingOptions, "runtime">) => {
+  const host = startTestHosting({ runtime, timers: fixtureClock, ...options,
+    ...(options.reportReconciliationFailure === undefined ? {} : { reportReconciliationFailure: error => {
+      try { options.reportReconciliationFailure!(error) }
+      finally { changes.changed() }
+    } }),
+  })
+  const watcher = watch(dirname(options.stationsRoot), { recursive: true }, changes.changed)
+  runtime.own(() => watcher.close(), "services")
+  runtime.own(options.writer.subscribe(changes.changed), "services")
+  return host
+}
 import { writeStationSourceBundle } from "../../../../tooling/build/station-source-bundle"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -88,6 +103,7 @@ const running: Array<{ host: StationHost; writer: StateWriter }> = []
 const restores: Array<() => void> = []
 
 afterEach(async () => {
+  changes.close()
   for (const { host, writer } of running.splice(0)) {
     await host.stop()
     await writer.close()
@@ -160,7 +176,7 @@ const openWorld = async (
     stationLoads = createTestStationLoads({ runtime, stationsRoot, stateDirectory, hosting: host })
   }
   running.push({ host, writer })
-  return { stationsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions, grantStore, grantJournal }
+  return { stationsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions, grantStore, grantJournal, clock: fixtureClock }
 }
 
 const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"], changes?: StationChangeLog, openSourceFilesystem?: () => StationSourceFilesystem) => {
@@ -828,11 +844,14 @@ const restartWorld = async (input: {
 
 const eventually = async (check: () => void): Promise<void> => {
   for (;;) {
-    try {
-      check()
-      return
-    } catch {
-      await Bun.sleep(15)
+    await fixtureClock.advance(0)
+    const observed = changes.revision()
+    try { check(); return }
+    catch {
+      await Promise.race([
+        changes.next(observed),
+        fixtureClock.whenPending(pending => pending.includes(0)),
+      ])
     }
   }
 }
@@ -1493,6 +1512,7 @@ describe("the walking skeleton", () => {
 
     try {
       await host.tick()
+      await fixtureClock.advance(0)
       await entered
       await rm(directory, { recursive: true })
       await host.tick()
@@ -2265,18 +2285,12 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
-    const scheduled: Array<() => void> = []
+    const clock = testClock({ startsAt: 0 })
     const host = startHosting({
       stationsRoot,
       stateDirectory,
       writer,
-      timers: {
-        setTimeout: (callback) => {
-          scheduled.push(callback)
-          return callback
-        },
-        clearTimeout: () => {},
-      },
+      timers: clock,
     })
     running.push({ host, writer })
     const events: string[] = []
@@ -2331,8 +2345,7 @@ describe("the walking skeleton", () => {
 
       expect(events).toEqual(["subscriber", "receipt"])
       expect(publishedAnswer).toEqual({ outcome: "result", result: receipt })
-      expect(scheduled).toHaveLength(1)
-      scheduled[0]!()
+      await clock.advance(0)
       await runEntered
       expect(events).toEqual(["subscriber", "receipt", "loop-entered"])
       releaseRun()
@@ -2348,7 +2361,7 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
-    const scheduled: Array<() => void> = []
+    const clock = testClock({ startsAt: 0 })
     let scheduleAttempts = 0
     const host = startHosting({
       stationsRoot,
@@ -2356,14 +2369,13 @@ describe("the walking skeleton", () => {
       writer,
       timers: {
         setTimeout: (callback, delayMs) => {
-          scheduleAttempts += 1
+          if (delayMs === 0) scheduleAttempts += 1
           if (delayMs === 0 && scheduleAttempts === 1) {
             throw new Error("timer schedule failed")
           }
-          scheduled.push(callback)
-          return callback
+          return clock.setTimeout(callback, delayMs)
         },
-        clearTimeout: () => {},
+        clearTimeout: clock.clearTimeout,
       },
     })
     running.push({ host, writer })
@@ -2405,7 +2417,7 @@ describe("the walking skeleton", () => {
         detail: "timer schedule failed",
       }),
     )
-    await eventually(() => expect(scheduled).toHaveLength(1))
+    await clock.whenPending(pending => pending.includes(0))
   })
 
   test("reload refuses with the approved sentence when no version is pending", async () => {
@@ -3649,8 +3661,10 @@ describe("the walking skeleton", () => {
     let arms = 0
     const timers: Timers = {
       setTimeout: (callback, delayMs) => {
-        arms += 1
-        return clock.timers.setTimeout(callback, delayMs)
+        if (delayMs === 500) arms += 1
+        const handle = clock.timers.setTimeout(callback, delayMs)
+        changes.changed()
+        return handle
       },
       clearTimeout: clock.timers.clearTimeout,
     }
@@ -7565,19 +7579,27 @@ export default defineStation({
     const pidFile = join(path.directory, "zellij.pid")
     await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
     try {
+      const started = Promise.withResolvers<Bun.Subprocess<"ignore", "pipe", "pipe">>()
+      const runner = createVersionProbeRunner({ timers: fixtureClock, environment: {},
+        spawn: (argv, options) => {
+          const child = Bun.spawn(argv, options)
+          started.resolve(child)
+          return child
+        },
+      })
       const { stationsRoot, writer, host } = await openWorld({
-        programs: createProgramPreflight({ path: path.directory }),
+        programs: createProgramPreflight({ path: path.directory, runner }),
       })
       await writeStationDirectory(stationsRoot, "first-run", terminalOnlySource("First run"))
       await host.tick()
-      const pid = await pidFrom(pidFile)
+      const child = await started.promise
+      const pid = Number(await writtenFile(pidFile))
       expect(pid).toBeNumber()
-      await eventually(() => {
-        expect(() => process.kill(pid!, 0)).toThrow()
-      })
-      await eventually(() => {
-        expect(frameOf(writer)).toBeUndefined()
-      })
+      await fixtureClock.whenPending(pending => pending.includes(2_000))
+      await fixtureClock.advance(2_000)
+      await child.exited
+      expect(() => process.kill(pid, 0)).toThrow()
+      expect(frameOf(writer)).toBeUndefined()
       await host.stop()
     } finally {
       await rm(path.directory, { recursive: true, force: true })

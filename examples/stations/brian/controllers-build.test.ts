@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterAll, expect, test } from "bun:test"
 import { existsSync, readdirSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -19,7 +20,7 @@ afterAll(async () => {
 
 const builds = new Map(stations.map((station) => [
   station,
-  buildStationBundle({ runtime, entryPath: join(stationsRoot, station, "tend.station.ts"), directoryName: station, stateDirectory }).then(
+  buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, runtime, entryPath: join(stationsRoot, station, "tend.station.ts"), directoryName: station, stateDirectory }).then(
     (bundle) => ({ station, id: bundle.config.id, refusal: null }),
     (error: unknown) => ({ station, id: null, refusal: messageOf(error) }),
   ),
