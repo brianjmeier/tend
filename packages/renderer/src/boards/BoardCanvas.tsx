@@ -80,12 +80,13 @@ import type {
 import { TAB_DRAG_SLOP_PX } from "./own-window"
 import { nextBoardName, selectorOf, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
+import { useTimers } from "../../../kit/src/clock"
 import { useNow } from "../shell/clock"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { boardLineDrawing } from "../../../boards/src/board-line-ends"
 import { EndsControl, endsModelOf, LineHeads, setEndsOps, swapEndsOps, toggleDashOps } from "./line-ends"
 import { BoardViewerChips } from "./BoardHands"
-import { useBoardPresence, type PresenceTimers } from "./presence"
+import { useBoardPresence } from "./presence"
 import { probeFromSearch, type ProbeMode } from "./pen-probe"
 import { PenProbe, type ProbeFrames } from "./PenProbe"
 import { animationFrame, frameRouter, liveBoardOf, type ArrowRouter, type FrameRequest } from "./live-edit"
@@ -1410,7 +1411,6 @@ export function BoardCanvas({
   viewer,
   chips = true,
   onOwnFace,
-  presenceTimers,
   onShapePainted,
   onRetainedShapeCaches,
   probe,
@@ -1438,7 +1438,6 @@ export function BoardCanvas({
   readonly onOwnFace?: (face: TendBoardViewerFace | undefined) => void
   readonly viewer?: TendBoardViewerIdentity
   readonly chips?: boolean
-  readonly presenceTimers?: PresenceTimers
   readonly initialBoardId?: string
   readonly onCarryOut?: (
     screen: { readonly x: number; readonly y: number },
@@ -1524,7 +1523,8 @@ export function BoardCanvas({
     session: "session" in address ? address.session : "",
     board: "session" in address ? activeId : undefined,
     viewer,
-    ...(presenceTimers === undefined ? {} : { timers: presenceTimers }),
+    timers: useTimers(),
+    visibility: document,
   })
   useEffect(() => {
     onOwnFace?.(ownFace)
