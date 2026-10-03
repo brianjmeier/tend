@@ -1,4 +1,3 @@
-import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 import type { ManagedCommandRunner } from "./managed-command";
@@ -18,13 +17,15 @@ const isUsageLimit = (text: string): boolean => /(?:usage (?:limit|cap|quota)|yo
 
 export const runClaudeCode = async (
   runner: ManagedCommandRunner,
-  input: { cwd: string; prompt: string; signal?: AbortSignal; onReaped?: (reaped: Promise<void>) => void },
+  input: { environment: Readonly<Record<string, string | undefined>>; cwd: string; prompt: string; signal?: AbortSignal; onReaped?: (reaped: Promise<void>) => void },
 ): Promise<ClaudeCodeOutcome> => {
   if (input.prompt.trim().length === 0 || input.prompt.length > 8_000) throw new Error("The Claude Code prompt must be between 1 and 8000 characters.");
+  const environment = input.environment;
+  if (environment.HOME === undefined || environment.HOME === "") throw new Error("Claude Code needs HOME in its supplied environment.");
   const minimalEnv = [
-    `HOME=${process.env.HOME ?? homedir()}`,
-    `PATH=${process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"}`,
-    ...["USER", "XDG_CONFIG_HOME", "TMPDIR"].flatMap((key) => process.env[key] === undefined ? [] : [`${key}=${process.env[key]}`]),
+    `HOME=${environment.HOME}`,
+    `PATH=${environment.PATH ?? "/usr/local/bin:/usr/bin:/bin"}`,
+    ...["USER", "XDG_CONFIG_HOME", "TMPDIR"].flatMap((key) => environment[key] === undefined ? [] : [`${key}=${environment[key]}`]),
   ];
   const argv = [
     "env", ...WITHOUT_PROVIDER.flatMap((key) => ["-u", key]), "-i", ...minimalEnv,

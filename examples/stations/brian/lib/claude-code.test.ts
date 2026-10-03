@@ -13,7 +13,7 @@ const fake = (result: ManagedCommandResult) => {
 
 test("runs Claude Code in write mode in the caller's checkout without the inherited paid provider routes", async () => {
   const { runner, calls } = fake({ exitCode: 0, stdout: JSON.stringify({ is_error: false, result: "Simplified parser.ts" }), stderr: "" });
-  expect(await runClaudeCode(runner, { cwd: "/workspace/review", prompt: "/simplify parser.ts" })).toEqual({ status: "completed", output: "Simplified parser.ts" });
+  expect(await runClaudeCode(runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify parser.ts" })).toEqual({ status: "completed", output: "Simplified parser.ts" });
   expect(calls).toHaveLength(1);
   const { argv, options } = calls[0]!;
   expect(argv.slice(0, 2)).toEqual(["env", "-u"]);
@@ -42,20 +42,20 @@ test("runs Claude Code in write mode in the caller's checkout without the inheri
 
 test("returns a skip only for a usage ceiling, not for another failed run or a failed turn inside a zero exit", async () => {
   const limited = fake({ exitCode: 1, stdout: "You've hit your usage limit. Resets at 10am.", stderr: "" });
-  expect(await runClaudeCode(limited.runner, { cwd: "/workspace/review", prompt: "/simplify" })).toEqual({ status: "skipped", reason: "Claude Code's usage limit was reached." });
+  expect(await runClaudeCode(limited.runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify" })).toEqual({ status: "skipped", reason: "Claude Code's usage limit was reached." });
   const limitedTurn = fake({ exitCode: 0, stdout: JSON.stringify({ is_error: true, result: "You've hit your usage limit. Reset at 10am." }), stderr: "" });
-  expect(await runClaudeCode(limitedTurn.runner, { cwd: "/workspace/review", prompt: "/simplify" })).toMatchObject({ status: "skipped" });
+  expect(await runClaudeCode(limitedTurn.runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify" })).toMatchObject({ status: "skipped" });
   const failedTurn = fake({ exitCode: 0, stdout: JSON.stringify({ is_error: true, result: "Permission denied while editing" }), stderr: "" });
-  await expect(runClaudeCode(failedTurn.runner, { cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("Permission denied while editing");
+  await expect(runClaudeCode(failedTurn.runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("Permission denied while editing");
   const denied = fake({ exitCode: 0, stdout: JSON.stringify({ is_error: false, result: "I could not edit.", permission_denials: [{ tool_name: "Edit" }] }), stderr: "" });
-  await expect(runClaudeCode(denied.runner, { cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("permission denied");
+  await expect(runClaudeCode(denied.runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("permission denied");
   const failedCommand = fake({ exitCode: 1, stdout: "", stderr: "Not logged in" });
-  await expect(runClaudeCode(failedCommand.runner, { cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("Not logged in");
+  await expect(runClaudeCode(failedCommand.runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("Not logged in");
 });
 
 test("refuses empty prompts and malformed successful responses", async () => {
   const { runner, calls } = fake({ exitCode: 0, stdout: "", stderr: "" });
-  await expect(runClaudeCode(runner, { cwd: "/workspace/review", prompt: "  " })).rejects.toThrow("prompt");
+  await expect(runClaudeCode(runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "  " })).rejects.toThrow("prompt");
   expect(calls).toEqual([]);
-  await expect(runClaudeCode(runner, { cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("invalid response");
+  await expect(runClaudeCode(runner, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, cwd: "/workspace/review", prompt: "/simplify" })).rejects.toThrow("invalid response");
 });

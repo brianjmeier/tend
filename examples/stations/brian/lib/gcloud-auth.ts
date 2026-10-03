@@ -59,9 +59,9 @@ const SCOPE_GUIDELINES = [
 
 const text = (value) => ({ content: [{ type: "text", text: value }], details: null });
 
-const run = (args, signal) =>
+const run = (args, signal, io) =>
   new Promise((resolve) => {
-    const child = spawn("gcloud", args, { stdio: ["ignore", "pipe", "pipe"], signal });
+    const child = io.spawn("gcloud", args, { env: io.environment, stdio: ["ignore", "pipe", "pipe"], signal });
     let output = "";
     child.stdout.on("data", (chunk) => { output += String(chunk); });
     child.stderr.on("data", (chunk) => { output += String(chunk); });
@@ -73,9 +73,9 @@ const ADDRESS = /https:\\/\\/[^\\s"'<>]+/;
 
 /** gcloud, started for a sign-in: the address it prints, and the hand
  *  that feeds it the code and waits for its verdict. */
-const startSignIn = (args, signal) =>
+const startSignIn = (args, signal, io) =>
   new Promise((resolve) => {
-    const child = spawn("gcloud", args, { stdio: ["pipe", "pipe", "pipe"], signal });
+    const child = io.spawn("gcloud", args, { env: io.environment, stdio: ["pipe", "pipe", "pipe"], signal });
     child.stdin.on("error", () => {});
     let output = "";
     let address;
@@ -123,7 +123,7 @@ const lastLine = (output) => {
   return lines.length === 0 ? "no output" : lines[lines.length - 1];
 };
 
-export default function gcloudAuth(pi) {
+export function registerGcloudAuth(pi, io) {
   pi.registerTool({
     name: "ask_gcloud_auth",
     label: "gcloud sign-in",
@@ -160,7 +160,7 @@ export default function gcloudAuth(pi) {
       );
       if (!allowed) return text("The person denied gcloud access for this scope. Carry on without it and say what that leaves undone.");
       for (;;) {
-        const started = await startSignIn(mode.args, signal);
+        const started = await startSignIn(mode.args, signal, io);
         if ("failed" in started) return text("Not authenticated: gcloud did not offer a sign-in address. " + lastLine(started.failed));
         const code = await ctx.ui.input(
           "Paste the Google authorization code",
@@ -207,10 +207,14 @@ export default function gcloudAuth(pi) {
       if (!ctx.hasUI) return text("Still authenticated: nobody can confirm a revoke here.");
       const allowed = await ctx.ui.confirm("Revoke Google Cloud access? " + mode.what, "gcloud " + mode.revoke.join(" "), { signal });
       if (!allowed) return text("The person kept the gcloud credential in place; it is still authenticated.");
-      const result = await run(mode.revoke, signal);
+      const result = await run(mode.revoke, signal, io);
       if (result.code === 0) return text("Revoked (" + params.mode + "). gcloud is no longer authenticated for this mode.");
       return text("Revoke failed (" + params.mode + "): " + lastLine(result.output));
     },
   });
+}
+
+export default function gcloudAuth(pi) {
+  registerGcloudAuth(pi, { spawn, environment: process.env });
 }
 `;

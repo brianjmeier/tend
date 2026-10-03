@@ -19,7 +19,7 @@ const fixture = (entries: RosterEntry[], command?: ManagedCommandRunner, require
       return { exitCode: 0, stdout: JSON.stringify({ result: "Done", is_error: false }), stderr: "" };
     },
   };
-  const { action, stop, resume } = factory(roster, { runnerFor: () => command ?? runner, requiresClean, onlyIsolated, allowTeamUsage: true });
+  const { action, stop, resume } = factory(roster, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, runnerFor: () => command ?? runner, requiresClean, onlyIsolated, allowTeamUsage: true });
   const station = (caller: ActionProps["caller"], sessions = ["reviewer"], glance: Partial<ActionProps["sessions"][number]> = {}): ActionProps => ({
     id: "prs", title: "Pull Requests", machine: "host", caller, requests: [], asked: [], fallback: null,
     sessions: sessions.map((id) => ({ id, displayName: id, alive: true, machine: "host", terminal: "zellij", ...glance })),
@@ -47,7 +47,7 @@ test("a conversation-only Worker cannot run a checkout-scoped command", async ()
 test("a production action with no verified Team route skips before any command starts", async () => {
   const roster = { entries: async () => [entry("reviewer", { mode: "isolated", cwd: "/clones/reviewer", repository: "tend", branch: "review" })] };
   let started = false;
-  const { action } = createClaudeCodeAction(roster, { runnerFor: () => { started = true; throw new Error("should not start"); } });
+  const { action } = createClaudeCodeAction(roster, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, runnerFor: () => { started = true; throw new Error("should not start"); } });
   const ctx = fixture([], undefined).station({ kind: "agent", sessionId: "reviewer" });
   expect(await action.run({} as Tend, { prompt: "/simplify" } as never, ctx)).toEqual({ status: "skipped", reason: expect.stringContaining("disabled") });
   expect(started).toBe(false);
@@ -163,7 +163,7 @@ test("a failed removal's revived incarnation can run, but an old call cannot sta
 
   const waiting = Promise.withResolvers<RosterEntry[]>();
   const calls: string[][] = [];
-  const pending = createClaudeCodeAction({ entries: () => waiting.promise }, {
+  const pending = createClaudeCodeAction({ entries: () => waiting.promise }, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" },
     allowTeamUsage: true,
     runnerFor: () => ({ run: async (argv) => {
       calls.push([...argv]);

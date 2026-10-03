@@ -215,7 +215,7 @@ export const createWorkersStation = (
 		machine,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
-	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster, { runnerFor: profile.execution.commands });
+	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster, { runnerFor: profile.execution.commands, environment });
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;

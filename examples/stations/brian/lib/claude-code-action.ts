@@ -32,7 +32,7 @@ const wasRevivedSince = (fence: Fence, session: Session): boolean => {
 
 export const createClaudeCodeAction = <Region, Card>(
   roster: Pick<WorkerRoster, "entries">,
-  options: { runnerFor: (tend: Tend<Region, Card>) => ManagedCommandRunner; requiresClean?: boolean; onlyIsolated?: boolean; allowTeamUsage?: boolean },
+  options: { environment: Readonly<Record<string, string | undefined>>; runnerFor: (tend: Tend<Region, Card>) => ManagedCommandRunner; requiresClean?: boolean; onlyIsolated?: boolean; allowTeamUsage?: boolean },
 ) => {
   const state = registry();
   const advance = (sessionId: string): void => { state.generation.set(sessionId, (state.generation.get(sessionId) ?? 0) + 1); };
@@ -70,7 +70,7 @@ export const createClaudeCodeAction = <Region, Card>(
           if (status.trim() !== "") throw new Error("Commit or remove changes in this checkout before running Claude Code.");
         }
         if (controller.signal.aborted) throw new Error("Claude Code was cancelled.");
-        return runClaudeCode(runner, { cwd, prompt: request.prompt, signal: controller.signal, onReaped });
+        return runClaudeCode(runner, { environment: options.environment, cwd, prompt: request.prompt, signal: controller.signal, onReaped });
       })();
       const joined = settled.then(() => Promise.all(reaped), () => Promise.all(reaped)).then(() => undefined);
       const running = { controller, joined };

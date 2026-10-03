@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -64,7 +65,6 @@ let directory: string;
 let tools: Record<string, Tool>;
 let calls: string;
 let codes: string;
-const originalPath = process.env.PATH;
 
 const read = (path: string): string[] => {
 	try {
@@ -82,20 +82,15 @@ beforeAll(async () => {
 	chmodSync(join(bin, "gcloud"), 0o755);
 	calls = join(directory, "calls");
 	codes = join(directory, "codes");
-	process.env.PATH = `${bin}:${originalPath ?? ""}`;
-	process.env.GCLOUD_CALLS = calls;
-	process.env.GCLOUD_CODES = codes;
+	const environment = { PATH: `${bin}:/usr/bin:/bin`, GCLOUD_CALLS: calls, GCLOUD_CODES: codes };
 	const source = join(directory, "gcloud-auth.ts");
 	writeFileSync(source, GCLOUD_AUTH_EXTENSION_SOURCE);
-	const extension = (await import(source)).default as (pi: { registerTool: (tool: Tool) => void }) => void;
+	const extension = (await import(source)).registerGcloudAuth as (pi: { registerTool: (tool: Tool) => void }, io: { spawn: typeof spawn; environment: Readonly<Record<string, string>> }) => void;
 	tools = {};
-	extension({ registerTool: (tool) => { tools[tool.name] = tool; } });
+	extension({ registerTool: (tool) => { tools[tool.name] = tool; } }, { spawn, environment });
 });
 
 afterAll(() => {
-	process.env.PATH = originalPath;
-	delete process.env.GCLOUD_CALLS;
-	delete process.env.GCLOUD_CODES;
 	rmSync(directory, { recursive: true, force: true });
 });
 
