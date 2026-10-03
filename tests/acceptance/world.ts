@@ -93,7 +93,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     const grantJournal = await openGrantJournal({ id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
-    const machineFiles = createMachineFileStore({
+    const machineFiles = createMachineFileStore({ randomId: world.dependencies.id, timers: realClock, now: realClock.now,
       scope: runtime.scope("services"),
       machineId: "local",
       directory: join(world.stateDirectory, "files"),

@@ -82,7 +82,7 @@ const hostingWorld = async (): Promise<{
     boot: 1_000_000,
     socketPath,
     conversationsDirectory: join(directory, "conversations"),
-    files: createMachineFileStore({
+    files: createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0),
       scope: runtime.scope("services"),
       machineId: "local",
       directory: join(directory, "files"),

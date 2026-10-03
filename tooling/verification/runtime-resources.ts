@@ -361,7 +361,7 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
   let projected: { stations: Array<{ id: string }> } | undefined
   const stopSnapshots = snapshots.subscribe((snapshot: { stations: Array<{ id: string }> }) => { projected = snapshot })
   const presence = modules.presence.createBoardPresence({ scope: presenceScope, writer: trackedWriter, clock: { now: () => Date.now(), ...observe.timers }, hostname: "fixture" })
-  const files = modules.files.createMachineFileStore({ scope: fileScope, machineId: "local", directory: join(directory, "files"), timers: observe.timers,
+  const files = modules.files.createMachineFileStore({ now: Date.now, randomId: () => crypto.randomUUID(), scope: fileScope, machineId: "local", directory: join(directory, "files"), timers: observe.timers,
     availableBytes: async () => 2 ** 40, sessionIds: () => new Set(["resource-session"]) })
   try {
     await trackedWriter.write((document: StateDocument) => ({ ...document, stations: [stationRecord(cycle)] }))

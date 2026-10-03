@@ -345,7 +345,7 @@ const world = async (fileOptions: {
       },
     ],
   }))
-  const files = createMachineFileStore({
+  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0),
     scope: runtime.scope("services"),
     machineId: "local",
     directory: join(directory, "files"),
@@ -383,7 +383,7 @@ const rebootedWorld = async (
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const files = createMachineFileStore({
+  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0),
     scope: runtime.scope("services"),
     machineId: "local",
     directory: join(directory, "files"),

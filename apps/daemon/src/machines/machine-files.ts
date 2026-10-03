@@ -14,7 +14,7 @@ import {
 } from "node:fs/promises"
 import { extname, join } from "node:path"
 
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import type { MachineFileUploadInput, UploadedFile } from "../../../../packages/tend/src/index"
 import { report as defaultReport } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -93,23 +93,24 @@ export const createMachineFileStore = (options: {
   scope: DaemonScope
   machineId: string
   directory: string
-  now?: () => number
+  now: () => number
+  randomId: () => string
   temporaryLeaseMs?: number
   maximumStoredBytes?: number
   minimumFreeBytes?: number
   availableBytes?: () => Promise<number>
   sweepMs?: number
-  timers?: Timers
+  timers: Timers
   sessionIds?: () => ReadonlySet<string>
 }): MachineFileStore => {
-  const now = options.now ?? Date.now
+  const now = options.now
   const temporaryLeaseMs =
     options.temporaryLeaseMs ?? MACHINE_FILE_TEMPORARY_LEASE_MS
   const maximumStoredBytes =
     options.maximumStoredBytes ?? MAX_MACHINE_FILE_STORE_BYTES
   const minimumFreeBytes = options.minimumFreeBytes ?? MIN_MACHINE_FREE_BYTES
   const sweepMs = options.sweepMs ?? MACHINE_FILE_SWEEP_MS
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const availableBytes =
     options.availableBytes ??
     (async () => {
@@ -132,7 +133,7 @@ export const createMachineFileStore = (options: {
 
   const writeMetadata = async (stored: StoredFile): Promise<void> => {
     const path = metadataPathOf(stored.file.id)
-    const part = `${path}.${crypto.randomUUID()}.part`
+    const part = `${path}.${options.randomId()}.part`
     try {
       await writeFile(part, JSON.stringify(stored), { mode: 0o600, flag: "wx" })
       await rename(part, path)
@@ -335,9 +336,9 @@ export const createMachineFileStore = (options: {
       const safeExtension = /^\.[a-z0-9]{1,10}$/.test(extension)
         ? extension
         : ".bin"
-      const id = `${crypto.randomUUID()}${safeExtension}`
+      const id = `${options.randomId()}${safeExtension}`
       const path = pathOf(id)
-      const part = `${path}.${crypto.randomUUID()}.part`
+      const part = `${path}.${options.randomId()}.part`
       await mkdir(options.directory, { recursive: true, mode: 0o700 })
       try {
         await writeFile(part, bytes, { mode: 0o600, flag: "wx" })

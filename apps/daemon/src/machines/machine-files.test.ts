@@ -1,7 +1,9 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { testIds } from "../test-support/ids"
 import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -27,7 +29,7 @@ const world = async (machine = "local") => {
   directories.push(stateDirectory)
   return {
     stateDirectory,
-    files: createMachineFileStore({ scope: runtime.scope("services"),
+    files: createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: machine,
       directory: join(stateDirectory, "files"),
     }),
@@ -45,6 +47,7 @@ describe("a machine's uploaded files", () => {
       data: "aGVsbG8=",
     })
 
+    expect(uploaded.id).toBe(testIds(0)() + ".txt")
     expect(uploaded).toEqual({
       type: "file",
       machine: "dev@host",
@@ -79,7 +82,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     let now = 1_000
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -103,7 +106,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     let now = 1_000
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -185,7 +188,7 @@ describe("a machine's uploaded files", () => {
   test("the machine refuses new bytes instead of evicting a claimed file", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 5,
@@ -216,7 +219,7 @@ describe("a machine's uploaded files", () => {
   test("concurrent uploads cannot race past the machine allowance", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 5,
@@ -244,7 +247,7 @@ describe("a machine's uploaded files", () => {
   test("the machine preserves a free-space reserve", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 100,
@@ -275,7 +278,7 @@ describe("a machine's uploaded files", () => {
       clearTimeout: () => {},
     }
     let now = 1_000
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -305,11 +308,11 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     const directory = join(stateDirectory, "files")
-    let now = Date.now()
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const clock = testClock({ startsAt: 1_000 })
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory,
-      now: () => now,
+      now: clock.now,
       temporaryLeaseMs: 100,
       minimumFreeBytes: 0,
       availableBytes: async () => 100,
@@ -319,8 +322,9 @@ describe("a machine's uploaded files", () => {
     const partial = `${orphan}.00000000-0000-4000-8000-000000000001.part`
     await writeFile(orphan, "orphan")
     await writeFile(partial, "partial")
+    await Promise.all([orphan, partial].map(path => utimes(path, clock.now() / 1_000, clock.now() / 1_000)))
 
-    now += 1_000
+    await clock.advance(1_000)
     await files.collect()
 
     expect(await Bun.file(orphan).exists()).toBe(false)
@@ -331,11 +335,11 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     const directory = join(stateDirectory, "files")
-    let now = Date.now()
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const clock = testClock({ startsAt: 1_000 })
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory,
-      now: () => now,
+      now: clock.now,
       temporaryLeaseMs: 100,
     })
     await files.collect()
@@ -343,8 +347,9 @@ describe("a machine's uploaded files", () => {
     const metadata = `${orphan}.meta.json`
     await writeFile(orphan, "orphan")
     await writeFile(metadata, "not json")
+    await Promise.all([orphan, metadata].map(path => utimes(path, clock.now() / 1_000, clock.now() / 1_000)))
 
-    now += 1_000
+    await clock.advance(1_000)
     await files.collect()
 
     expect(await Bun.file(orphan).exists()).toBe(false)
@@ -355,7 +360,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     const sessions = new Set(["session-1"])
-    const files = createMachineFileStore({ scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       sessionIds: () => sessions,
@@ -382,7 +387,7 @@ test(`stop joins an accepted upload and closes mutation admission (${retirement}
   directories.push(directory)
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<number>()
-  const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory,
+  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"), machineId: "local", directory,
     availableBytes: () => { entered.resolve(); return release.promise },
   })
   const uploaded = files.upload({ machine: "local", name: "hello.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=" })

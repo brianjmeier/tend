@@ -329,7 +329,7 @@ const boot = bootDaemonWithRollback({
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
 
-    const machineFiles = createMachineFileStore({
+    const machineFiles = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),
       scope: runtime.scope("services"),
       machineId,
       directory: join(stateDirectory, "files"),
