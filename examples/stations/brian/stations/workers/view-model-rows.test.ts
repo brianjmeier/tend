@@ -1,4 +1,5 @@
 
+import { HOUR, testClock } from "tend/testing";
 import { describe, expect, test } from "bun:test";
 
 import type { WorkerSummary } from "./controller";
@@ -23,8 +24,9 @@ import {
 } from "./view-model-rows";
 import { workersScreen } from "./view-model";
 
-const NOW = Date.parse("2026-09-11T12:00:00Z");
-const ago = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
+const at = testClock({ startsAt: Date.parse("2026-09-11T12:00:00Z") }).at;
+const NOW = at(0);
+const ago = (hours: number): string => new Date(at(-hours * HOUR)).toISOString();
 
 
 describe("workOf", () => {

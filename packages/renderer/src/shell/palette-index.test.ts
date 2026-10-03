@@ -1,3 +1,5 @@
+import { MINUTE } from "../../../protocol/src/test-clock"
+import { sidebarClock, SIDEBAR_NOW } from "./sidebar-model.test-support"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
@@ -31,8 +33,6 @@ const station = (
   ...extra,
 })
 
-const NOW = Date.parse("2026-09-03T12:00:00Z")
-
 const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   stations: [
     station("workers", "Workers", [session("w1", "Extract Sprint Grooming Action Items"), session("w2", "Assess Deadline")]),
@@ -54,7 +54,7 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   tab: null,
   tabClose: null,
   homeSaved: false,
-  now: NOW,
+  now: SIDEBAR_NOW,
   ...extra,
 })
 
@@ -72,8 +72,9 @@ describe("a session row (M6, ledger 248 / 254)", () => {
     expect(row?.sub).toBe("Authored subtitle")
   })
   test("prints a legacy-pattern name literally; its sub is station · word · age", () => {
-    const named = { ...session("w9", "worker:87bf1234 · Run the shell command"), createdAt: new Date(NOW - 41 * 60_000).toISOString() }
-    const sections = paletteSections("shell command", { ...world(), stations: [station("workers", "Workers", [named])], now: NOW })
+    const clock = sidebarClock()
+    const named = { ...session("w9", "worker:87bf1234 · Run the shell command"), createdAt: new Date(clock.at(-41 * MINUTE)).toISOString() }
+    const sections = paletteSections("shell command", { ...world(), stations: [station("workers", "Workers", [named])], now: clock.now() })
     const row = sections.find((section) => section.label === "Sessions")?.rows[0]
     expect(row?.label).toBe("worker:87bf1234 · Run the shell command")
     expect(row?.sub).toBe("Workers · settled · 41m")

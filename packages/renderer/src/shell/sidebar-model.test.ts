@@ -1,5 +1,6 @@
 import { prOpenCount, prRowsOf } from "../../../../examples/ui/pull-request-presentation"
-import { SIDEBAR_NOW, sidebarInputs } from "./sidebar-model.test-support"
+import { HOUR, MINUTE } from "../../../protocol/src/test-clock"
+import { sidebarClock, sidebarInputs } from "./sidebar-model.test-support"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
@@ -290,16 +291,16 @@ describe("the wire additions (ledger 18 a · 177)", () => {
   })
 
   test("children hang under their parent from `parentId`, live ones only; rows and children carry the session's age", () => {
-    const now = Date.parse("2026-09-03T12:00:00Z")
-    const parent = session("p", "Extract", { createdAt: "2026-09-03T10:00:00Z", lastActiveAt: "2026-09-03T11:59:00Z", conversation: glance("running") })
-    const live = session("c1", "rank worker", { parentId: "p", createdAt: "2026-09-03T11:46:00Z", conversation: glance("running") })
-    const returned = session("c2", "spike worker", { parentId: "p", alive: false, createdAt: "2026-09-03T09:00:00Z", conversation: glance("exited") })
+    const clock = sidebarClock()
+    const parent = session("p", "Extract", { createdAt: new Date(clock.at(-2 * HOUR)).toISOString(), lastActiveAt: new Date(clock.at(-MINUTE)).toISOString(), conversation: glance("running") })
+    const live = session("c1", "rank worker", { parentId: "p", createdAt: new Date(clock.at(-14 * MINUTE)).toISOString(), conversation: glance("running") })
+    const returned = session("c2", "spike worker", { parentId: "p", alive: false, createdAt: new Date(clock.at(-3 * HOUR)).toISOString(), conversation: glance("exited") })
     const [section] = sidebarSections({ ...sidebarInputs,
       stations: [station("workers", "Workers", [parent, live, returned], { actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
-      now,
+      now: clock.now(),
     })
     expect(section!.rows.map((row) => [row.name, row.age, row.children?.map((child) => [child.name, child.age])])).toEqual([
       ["Extract", "2h", [["rank worker", "14m"]]],
@@ -720,11 +721,12 @@ describe("the stations a session owns (session-owned stations)", () => {
   })
 
   test("an authored row for a session this station holds keeps the wire's facts — age, glyph — under the author's words", () => {
-    const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(SIDEBAR_NOW - 5 * 60_000).toISOString() })
+    const clock = sidebarClock()
+    const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(clock.at(-5 * MINUTE)).toISOString() })
     const workers: TendBoardStation = { ...station("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", sessionId: "w-extract", title: "Extract the items", state: "working", target: { desk: "session:w-extract" } },
     ] } } }
-    const [section] = sections([workers])
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [workers], now: clock.now() })
     expect(section!.rows[0]).toMatchObject({ name: "Extract the items", age: "5m", glyph: "shapes" })
     expect(section!.rows[0]!.subtitle).toBeUndefined()
   })

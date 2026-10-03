@@ -1,6 +1,8 @@
+import { testClock } from "../../../protocol/src/test-clock"
 import { SIDEBAR_ROW_BUDGET } from "./sidebar-model"
 
-export const SIDEBAR_NOW = Date.parse("2026-09-03T12:00:00Z")
+export const sidebarClock = () => testClock({ startsAt: Date.parse("2026-09-03T12:00:00Z") })
+export const SIDEBAR_NOW = sidebarClock().at(0)
 
 export const sidebarInputs = {
   machinePins: new Map(),

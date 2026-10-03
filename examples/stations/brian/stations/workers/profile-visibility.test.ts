@@ -1,4 +1,5 @@
 
+import { MINUTE, testClock } from "tend/testing";
 import { describe, expect, test } from "bun:test";
 
 import { sessionKey } from "tend/kit";
@@ -8,8 +9,9 @@ import type { WorkerSummary } from "./controller";
 import { presentProfileWorkers, workerSearchRow } from "./profile-visibility";
 import type { WorkerRow } from "./view-model-rows";
 
-const NOW = Date.parse("2026-09-11T12:00:00Z");
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const at = testClock({ startsAt: Date.parse("2026-09-11T12:00:00Z") }).at;
+const NOW = at(0);
+const ago = (minutes: number) => new Date(at(-minutes * MINUTE)).toISOString();
 
 const row = (over: Partial<Omit<WorkerRow, "sessionId">> = {}): WorkerRow & { sessionId: string } => ({
 	slot: "s-1",
@@ -66,7 +68,6 @@ describe("workerSearchRow", () => {
 });
 
 describe("presentProfileWorkers", () => {
-	const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 	const session = (id: string, displayName: string) => ({
 		id,
 		displayName,
