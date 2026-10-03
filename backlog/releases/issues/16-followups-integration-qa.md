@@ -28,7 +28,7 @@ The New worker, archive, Day, model catalog and station recovery fixes landed in
 | New worker | Composer opens at the press with the actual effective program/model/effort; a policy different from the latest session does not display a guess | pending |
 | Worker provisioning | Claim does not wait on a fetch; background catch-up never changes committed or uncommitted Worker work | slice tests passed; integrated check pending |
 | Worker archive | Parent and descendants leave every surface together; refusal restores their tree and shows the reason | slice tests passed; integrated check pending |
-| Agents settings | Program selection sticks, models load at rest, names replace raw ids; an inherited model is not falsely described by the catalog's first row | pending |
+| Agents settings | Program selection sticks, models load at rest, names replace raw ids; an inherited model is not falsely described by the catalog's first row | local consumer test: 23 pass at `93052eb3e`; integrated desktop/phone check pending |
 | Day page | Rail includes proposed blocks, decisions are labeled once, calendar setup is findable, and there is one Talk to Day entry | prior screenshots; integrated check pending |
 | Assistant reach | One consistent group count, honest mixed state, remote listing and actual grant admission | two-daemon slice passed; integrated check pending |
 | Remote grants | Reading daemon admits and journals; hosting daemon enforces its access/confirmation; ungranted and invalid forwarded calls refuse | isolated acceptance slice passed |
@@ -42,11 +42,11 @@ The New worker, archive, Day, model catalog and station recovery fixes landed in
 
 ### Shortened identifiers lose entropy
 
-Independent review found that `idWithPrefix` truncates a UUID-derived id to six hexadecimal characters, reducing it to 24 bits. UUIDs beginning `12345678…` and `123456ab…` both yield `s-123456`; the board owner refuses the second shape. Fix at the shared id owner by retaining minted identity, with a behavioral two-shape regression. Assigned to the packages optionality pass; not yet verified fixed.
+Independent review found that `idWithPrefix` truncated a UUID-derived id to six hexadecimal characters, reducing it to 24 bits. UUIDs beginning `12345678…` and `123456ab…` both yielded `s-123456`; the board owner refused the second shape. Fixed in the packages pass by retaining the complete minted identity. A red/green public drawing test sends both shapes through `applyBoardPatch` and asserts both remain on the board (`9b65c2a42`). Board and group ids use that same formatter; the integrated app check remains pending.
 
 ### The isolated phone view clock freezes
 
-Independent review found that the isolated view captures `now` during bridge paint, but the bridge does not publish minute advances. An authored rerender can continue displaying the old age. Carry the shell's required minute stamp through the existing isolated bridge and test advancement; do not bypass sandboxing or add a second unsynchronized clock. Assigned to the packages pass; not yet verified fixed.
+Independent review found that the isolated view captured `now` during bridge paint, but the bridge did not publish minute advances. Fixed in `34189c62a`: the shell publishes a finite required stamp on the existing bounded channel every minute; the sandboxed frame uses it instead of reading its own wall clock. A real Chromium iframe advances a controlled parent clock and proves the authored `useNow` value changes, its draft survives, and parent DOM access still fails with `SecurityError`. The integrated phone app check remains pending.
 
 ### Files state was tied to a transient caller handle
 
@@ -326,3 +326,12 @@ remain unrun. No complete CQ-02/CQ-01 or integrated release claim is made.
 No remote publication or pulls occurred after the External System Writes
 permission denial. Pending code and this record remain local. No daily-driver
 configuration, app state, installation or actual devbox was touched.
+
+2026-10-03 — Shared-package and resolved-preview local QA checkpoint (published package head `f34c84798`, unpublished combined candidate `93052eb3e`):
+
+- Required renderer IO providers exposed a missed `renderToStaticMarkup(Toast)` root in `toast-wrap.gate.ts`; it threw without `TimersContext.Provider`. The gate now supplies protocol `TestClock` explicitly. All **11** real Chromium toast measurements pass.
+- The isolated-view Chromium gate builds the actual mobile isolated entry and `RegionView`: authenticated parent minute `137000 → 197000` crosses the existing channel; an unsent draft and the iframe-owned ID persist; the frame retains `sandbox="allow-scripts"`, and parent DOM access raises `SecurityError`. Paired with the toast gate: **12 pass, 0 fail**. No real phone/runtime was used.
+- Agents settings: the editor consumes the daemon-projected `defaultPreview` and station `launchPreview` union while writes retain raw overrides. **23 settings tests pass**, including effort-only Sonnet inheritance, unknown native facts and an opaque alias. The preview owner corrected native observations by account/cwd, and the Worker owner corrected the actual prestart admission path separately in local commits; a display-only test does not prove live spawn. Integrate both before marking New worker done.
+- `/opt/homebrew/bin/bun run check-types` and `check-deps` pass (1,101 modules; 188 daemon ownership modules). `CLAUDECODE= /opt/homebrew/bin/bun test packages`: **3,737 pass, 18 todo, 0 fail**; all todos are the drawing-scorecard BD-27 (1), BD-38 (1), BD-29 (11), BD-33 (5) cases, not skipped work. The prior full examples/mobile/phone and walking-skeleton run had 3,452 pass, 5 explicit skips, 0 fail: one Darwin-supported-platform negative test and four disabled external Linear smoke tests (three reads, one write). These counts are not a later combined acceptance run.
+- `/opt/homebrew/bin/bun run build` and `build:mobile` both succeed at `93052eb3e` with nonfatal >500 kB chunk warnings. They write only ignored worktree build output and install nothing. Worker policy, station hosting and the Brian Workers view/station targeted suites pass **364 tests, 0 fail** (four files); a live New worker launch and desktop/phone interaction still need controlled integrated QA.
+- External publication was denied after `f34c84798`; unpublished ID, phone, presence, session-clock, board-name and resolved-launch consumer changes remain local. No push, pull, force, daily-driver install/state change or test cleanup in live locations occurred after the denial.
