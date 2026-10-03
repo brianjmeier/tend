@@ -115,3 +115,25 @@ phone interaction, or the installed app. No daily-driver configuration/state,
 installation, real cutover or external systems were changed. Independent
 review of the cross-context hypothesis remains separate from these passing
 tests.
+
+2026-10-02 — Repeated the complete requested gates after rebasing onto
+`565d03cdb`, at combined clean source head **`bdafc373f3bcecdf5eaeefa0cb6a09fea98bb14b`**.
+Frozen-lockfile install changed nothing. Types, dependencies (1,099 source
+modules), and explicit runtime ownership (188 daemon modules) pass. Full
+acceptance again reports **77 pass, zero fail, zero skips**, 816 assertions,
+20 files, 94.97 seconds; log `.cache/files-actions-verification/acceptance-rebased.log`.
+The originally failing standalone remote command also passes (one test,
+22 assertions), and the Files backend suite passes (five tests, 33 assertions).
+The QA and Files commits were preserved through the rebase; no force push,
+PR merge or live installation is part of this proof.
+
+2026-10-02 — Independent Files security verification found **no confirmed
+cross-station or cross-activation disclosure**. The backend/editor/reveal maps
+are local to each `filesStation` declaration closure; activation bundle import
+evaluates a fresh closure. Each invocation still supplies current caller,
+session and configured-root authority, and only activation `manage` is retained
+for completion lifecycle. The independent two-declaration probe found no
+reveal leakage and refused a cross-session read. The reviewer checked source
+at `96f43b19d`, unchanged in rebased product commit `d451d97be`. Restoring the
+per-handle WeakMap would restore the demonstrated state-loss bug, not improve
+isolation. This resolves the earlier automated cross-context hypothesis.
