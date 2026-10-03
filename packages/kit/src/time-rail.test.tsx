@@ -41,7 +41,7 @@ describe("the hour rail", () => {
   })
 
   test("draws the caller's label at each hour, in order, and stands as tall as its hours", () => {
-    const view = render(<HourRail bounds={WORKING} hours={LABELS} />)
+    const view = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} />)
     const labels = [...railOf(view).querySelectorAll("[data-hour]")]
     expect(labels.map((label) => label.textContent)).toEqual(LABELS)
     expect(labels.map((label) => (label as HTMLElement).style.top)).toEqual(LABELS.map((_, index) => `${index * 64 - 6}px`))
@@ -49,13 +49,13 @@ describe("the hour rail", () => {
   })
 
   test("a rule crosses the rail at every hour, under the lanes", () => {
-    const view = render(<HourRail bounds={WORKING} hours={LABELS} />)
+    const view = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} />)
     const rules = [...railOf(view).querySelectorAll<HTMLElement>("[data-hour-rule]")]
     expect(rules.map((rule) => rule.style.top)).toEqual(LABELS.map((_, index) => `${index * 64}px`))
   })
 
   test("the now-line crosses the rail at now's offset, in the accent, carrying the caller's stamp", () => {
-    const view = render(<HourRail bounds={WORKING} hours={LABELS} now={utc("2026-09-23T08:15:00Z")} nowLabel="10:15" />)
+    const view = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} now={utc("2026-09-23T08:15:00Z")} nowLabel="10:15" />)
     const line = nowLineOf(view)!
     expect(line.style.top).toBe("144px")
     expect(line.className).toContain("border-accent")
@@ -63,7 +63,7 @@ describe("the hour rail", () => {
   })
 
   test("the stamp stands in the hour column, off the lanes: right-aligned to the rule's start, never over a lane's right edge", () => {
-    const view = render(<HourRail bounds={WORKING} hours={LABELS} now={utc("2026-09-23T08:15:00Z")} nowLabel="10:15" />)
+    const view = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} now={utc("2026-09-23T08:15:00Z")} nowLabel="10:15" />)
     const stamp = nowLineOf(view)!.querySelector("[data-now-stamp]") as HTMLElement
     expect(stamp.textContent).toBe("10:15")
     expect(stamp.style.left).toBe("0px")
@@ -73,19 +73,19 @@ describe("the hour rail", () => {
   })
 
   test("outside the rail's hours there is no now-line", () => {
-    const before = render(<HourRail bounds={WORKING} hours={LABELS} now={WORKING.start - HOUR} nowLabel="07:00" />)
+    const before = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} now={WORKING.start - HOUR} nowLabel="07:00" />)
     expect(nowLineOf(before)).toBeNull()
     cleanup()
-    const after = render(<HourRail bounds={WORKING} hours={LABELS} now={WORKING.end + HOUR} nowLabel="17:00" />)
+    const after = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} now={WORKING.end + HOUR} nowLabel="17:00" />)
     expect(nowLineOf(after)).toBeNull()
     cleanup()
-    const unknown = render(<HourRail bounds={WORKING} hours={LABELS} />)
+    const unknown = render(<HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} />)
     expect(nowLineOf(unknown)).toBeNull()
   })
 
   test("the caller's lanes stand beside the hours, on a column as tall as the rail", () => {
     const view = render(
-      <HourRail bounds={WORKING} hours={LABELS}>
+      <HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS}>
         <div data-lane="you" />
         <div data-lane="workers" />
       </HourRail>,
@@ -99,7 +99,7 @@ describe("the hour rail", () => {
 describe("the time band", () => {
   test("positions its rows on the rail by its span", () => {
     const view = render(
-      <HourRail bounds={WORKING} hours={LABELS}>
+      <HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS}>
         <TimeBand span={{ start: WORKING.start + 2 * HOUR, end: WORKING.start + 3.5 * HOUR }}>
           <Row name="Close the loop" state="working" word="working" age="" />
         </TimeBand>
@@ -113,7 +113,7 @@ describe("the time band", () => {
 
   test("a band that begins before the rail is cut at the top and keeps what is on the rail", () => {
     const view = render(
-      <HourRail bounds={WORKING} hours={LABELS}>
+      <HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS}>
         <TimeBand span={{ start: WORKING.start - HOUR, end: WORKING.start + HOUR }}>early</TimeBand>
       </HourRail>,
     )
@@ -124,7 +124,7 @@ describe("the time band", () => {
 
   test("a band wholly outside the rail draws nothing", () => {
     const view = render(
-      <HourRail bounds={WORKING} hours={LABELS}>
+      <HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS}>
         <TimeBand span={{ start: WORKING.end + HOUR, end: WORKING.end + 2 * HOUR }}>tonight</TimeBand>
       </HourRail>,
     )
@@ -134,7 +134,7 @@ describe("the time band", () => {
 
   test("a band scales with the rail's own hour-height", () => {
     const view = render(
-      <HourRail bounds={WORKING} hours={LABELS} hourPx={40}>
+      <HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS} hourPx={40}>
         <TimeBand span={{ start: WORKING.start + HOUR, end: WORKING.start + 2 * HOUR }}>one hour</TimeBand>
       </HourRail>,
     )
@@ -146,7 +146,7 @@ describe("the time band", () => {
   test("a band carries the caller's class and attributes, so a click can select it", () => {
     let selected = 0
     const view = render(
-      <HourRail bounds={WORKING} hours={LABELS}>
+      <HourRail bounds={WORKING} firstHourAt={WORKING.start} hours={LABELS}>
         <TimeBand span={{ start: WORKING.start, end: WORKING.start + HOUR }} className="ring-1" data-selected="" onClick={() => selected++}>
           mine
         </TimeBand>

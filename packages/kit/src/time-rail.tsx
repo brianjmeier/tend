@@ -39,7 +39,7 @@ const isOnRail = (at: number | undefined, bounds: RailBounds): at is number => a
 export function HourRail({
   bounds,
   hours,
-  firstHourAt = bounds.start,
+  firstHourAt,
   now,
   nowLabel,
   hourPx = RAIL_HOUR_PX,
@@ -48,8 +48,7 @@ export function HourRail({
 }: {
   readonly bounds: RailBounds
   readonly hours: readonly string[]
-  /** The instant of the first whole-hour mark. Absent when bounds start at that mark. */
-  readonly firstHourAt?: number
+  readonly firstHourAt: number
   readonly now?: number
   readonly nowLabel?: string
   readonly hourPx?: number
