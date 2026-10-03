@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit"
 import type { Tend } from "tend"
 
 export type CommandResult = {
@@ -17,6 +18,12 @@ export interface CommandRunner {
     argv: readonly string[],
     options?: CommandOptions,
   ): Promise<CommandResult>
+}
+
+export type CommandIo = {
+  timers: Pick<KitTimers, "setTimeout" | "clearTimeout">
+  spawn: typeof Bun.spawn
+  signal: typeof process.kill
 }
 
 type RunnerDefaults = {
@@ -67,24 +74,26 @@ const drain = async (
 }
 
 const waitsFor = async (
+  timers: CommandIo["timers"],
   promise: Promise<unknown>,
   milliseconds: number,
 ): Promise<boolean> => {
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: unknown
   try {
     return await Promise.race([
       promise.then(() => true, () => true),
       new Promise<false>((resolve) => {
-        timer = setTimeout(() => resolve(false), milliseconds)
+        timer = timers.setTimeout(() => resolve(false), milliseconds)
       }),
     ])
   } finally {
-    if (timer !== undefined) clearTimeout(timer)
+    if (timer !== undefined) timers.clearTimeout(timer)
   }
 }
 
 export const createCommandRunner = (
   tend: Pick<Tend, "manage">,
+  io: CommandIo,
   defaults: RunnerDefaults = {},
 ): CommandRunner => ({
   run: (argv, options = {}) => {
@@ -104,7 +113,7 @@ export const createCommandRunner = (
       DEFAULT_MAX_OUTPUT_BYTES,
     )
     return tend.manage(() => {
-      const child = Bun.spawn([...argv], {
+      const child = io.spawn([...argv], {
         ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
         detached: true,
         stdin: "ignore",
@@ -126,7 +135,7 @@ export const createCommandRunner = (
       )
       const signalGroup = (signal: NodeJS.Signals): void => {
         try {
-          process.kill(-child.pid, signal)
+          io.signal(-child.pid, signal)
           return
         } catch {
         }
@@ -139,7 +148,7 @@ export const createCommandRunner = (
       const timedOut = new Promise<Error>((resolve) => {
         timeOut = resolve
       })
-      const timeout = setTimeout(
+      const timeout = io.timers.setTimeout(
         () => timeOut(new Error(`${argv[0]} timed out after ${timeoutMs}ms.`)),
         timeoutMs,
       )
@@ -164,10 +173,10 @@ export const createCommandRunner = (
       return {
         result,
         teardown: async () => {
-          clearTimeout(timeout)
+          io.timers.clearTimeout(timeout)
           if (!completionSettled) {
             signalGroup("SIGTERM")
-            if (!(await waitsFor(completed, termGraceMs))) {
+            if (!(await waitsFor(io.timers, completed, termGraceMs))) {
               signalGroup("SIGKILL")
             }
           }

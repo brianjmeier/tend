@@ -29,7 +29,7 @@ export const refreshPlanner = async (
   tend: Tend<PlannerRegion>,
   ctx: StationProps,
   readTickets: () => Promise<LinearTicket[]> = () =>
-    assignedLinearTickets(createCommandRunner(tend)),
+    assignedLinearTickets(createCommandRunner(tend, commandIo)),
 ): Promise<void> => {
   const tickets = await readTickets()
   if (tickets.length === 0) {
@@ -73,7 +73,7 @@ export const planTicket = async (
   ctx: StationProps,
   identifier: string,
   readTickets: () => Promise<LinearTicket[]> = () =>
-    assignedLinearTickets(createCommandRunner(tend)),
+    assignedLinearTickets(createCommandRunner(tend, commandIo)),
   buildLaunch: (ticket: LinearTicket) => Launch = launchFor,
 ): Promise<{ id: string }> => {
   const pending = pendingPlans.get(identifier)
@@ -109,6 +109,15 @@ export const planTicket = async (
   } finally {
     if (pendingPlans.get(identifier) === plan) pendingPlans.delete(identifier)
   }
+}
+
+const commandIo = {
+  timers: {
+    setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  },
+  spawn: Bun.spawn,
+  signal: process.kill,
 }
 
 export default defineStation<PlannerRegion>({

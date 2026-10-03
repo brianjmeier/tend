@@ -43,10 +43,10 @@ export const synchronizeWorkers = async (
   tend: Tend<unknown, WorkerCard>,
   ctx: StationProps,
   readTickets: () => Promise<LinearTicket[]> = () =>
-    assignedLinearTickets(createCommandRunner(tend)),
+    assignedLinearTickets(createCommandRunner(tend, commandIo)),
   readDisposition: (identifier: string) => Promise<TicketDisposition> =
     (identifier) =>
-      linearTicketDisposition(identifier, createCommandRunner(tend)),
+      linearTicketDisposition(identifier, createCommandRunner(tend, commandIo)),
 ): Promise<void> => {
   const tickets = await readTickets()
   const activeIdentifiers = new Set(tickets.map(({ identifier }) => identifier))
@@ -131,6 +131,15 @@ export const delegateWorker = async (
   })
   await tend.sessions.draw(spawned.id, { title: "working", tone: "active" })
   return { id: spawned.id }
+}
+
+const commandIo = {
+  timers: {
+    setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  },
+  spawn: Bun.spawn,
+  signal: process.kill,
 }
 
 export default defineStation<unknown, WorkerCard>({

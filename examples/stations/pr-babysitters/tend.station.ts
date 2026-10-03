@@ -55,9 +55,9 @@ export const observePullRequests = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,
   ctx: StationProps,
   readPullRequests: () => Promise<PullRequest[]> = () =>
-    authoredPullRequests(createCommandRunner(tend)),
+    authoredPullRequests(createCommandRunner(tend, commandIo)),
   readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
-    pullRequestByNumber(number, createCommandRunner(tend)),
+    pullRequestByNumber(number, createCommandRunner(tend, commandIo)),
 ): Promise<void> => {
   const byNumber = new Map(
     (await readPullRequests()).map((pullRequest) => [
@@ -95,7 +95,7 @@ export const babysitPullRequest = async (
   ctx: StationProps,
   number: number,
   readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
-    pullRequestByNumber(candidate, createCommandRunner(tend)),
+    pullRequestByNumber(candidate, createCommandRunner(tend, commandIo)),
 ): Promise<{ id: string }> => {
   if (!Number.isSafeInteger(number) || number < 1) {
     throw new Error("The pull request number is invalid.")
@@ -122,6 +122,15 @@ export const babysitPullRequest = async (
   })
   await tend.sessions.draw(spawned.id, cardFor(pullRequest))
   return { id: spawned.id }
+}
+
+const commandIo = {
+  timers: {
+    setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  },
+  spawn: Bun.spawn,
+  signal: process.kill,
 }
 
 export default defineStation<BabysitterRegion, BabysitterCard>({

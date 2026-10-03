@@ -58,9 +58,9 @@ export const observeReviewRequests = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   ctx: StationProps,
   readPullRequests: () => Promise<PullRequest[]> = () =>
-    incomingPullRequests(createCommandRunner(tend)),
+    incomingPullRequests(createCommandRunner(tend, commandIo)),
   readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
-    pullRequestByNumber(number, createCommandRunner(tend)),
+    pullRequestByNumber(number, createCommandRunner(tend, commandIo)),
 ): Promise<void> => {
   const byNumber = new Map(
     (await readPullRequests()).map((pullRequest) => [
@@ -98,10 +98,10 @@ export const startReview = async (
   ctx: StationProps,
   number: number,
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
-    runner: createCommandRunner(tend),
+    runner: createCommandRunner(tend, commandIo),
   }),
   readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
-    pullRequestByNumber(candidate, createCommandRunner(tend)),
+    pullRequestByNumber(candidate, createCommandRunner(tend, commandIo)),
   buildLaunch: (pullRequest: PullRequest, prepared: PreparedReview) => Launch = launchFor,
 ): Promise<{ id: string }> => {
   if (!Number.isSafeInteger(number) || number < 1) {
@@ -136,7 +136,7 @@ export const removeReviewCheckout = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   session: { displayName: string },
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
-    runner: createCommandRunner(tend),
+    runner: createCommandRunner(tend, commandIo),
   }),
 ): Promise<void> => {
   const number = numberFrom(session.displayName)
@@ -148,12 +148,21 @@ export const restoreReviewCheckout = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   session: { displayName: string },
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
-    runner: createCommandRunner(tend),
+    runner: createCommandRunner(tend, commandIo),
   }),
 ): Promise<void> => {
   const number = numberFrom(session.displayName)
   if (number === undefined) return
   await workspaces.prepare(number)
+}
+
+const commandIo = {
+  timers: {
+    setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
+    clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  },
+  spawn: Bun.spawn,
+  signal: process.kill,
 }
 
 export default defineStation<ReviewerRegion, ReviewerCard>({

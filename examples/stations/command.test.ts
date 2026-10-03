@@ -1,3 +1,5 @@
+import { watch } from "node:fs"
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
@@ -45,7 +47,19 @@ const loopWorld = async () => {
     stations: [stationRecord()],
   }))
   const managedWork = createManagedWorkScope({ scope: runtime.scope("hosting") })
+  const clock = testClock({ now: 0 })
+  let spawnEvent = Promise.withResolvers<void>()
+  const io = {
+    timers: clock.timers,
+    spawn: ((argv: string[], options: { detached: true; stdin: "ignore"; stdout: "pipe"; stderr: "pipe"; cwd?: string }) => {
+      const child = Bun.spawn(argv, options)
+      spawnEvent.resolve()
+      return child
+    }) as typeof Bun.spawn,
+    signal: process.kill,
+  }
   return {
+    directory, clock, io, nextSpawn: () => { spawnEvent = Promise.withResolvers<void>(); return spawnEvent.promise },
     writer,
     managedWork,
     handle: makeTendHandle({ stationId: "bounded", writer, managedWork, running: STATION_CLOSURE }),
@@ -62,13 +76,15 @@ describe("the independently copied command runners", () => {
       babysittersRunner,
       reviewersRunner,
     ]) {
-      const runner = createRunner(world.handle, {
+      const runner = createRunner(world.handle, world.io, {
         timeoutMs: 20,
         termGraceMs: 20,
       })
-      await expect(
-        runner.run([process.execPath, "-e", "setTimeout(() => {}, 250)"]),
-      ).rejects.toThrow("timed out")
+      const started = world.nextSpawn()
+      const refused = runner.run([process.execPath, "-e", "setTimeout(() => {}, 250)"]).then(() => null, error => error as Error)
+      await started
+      await world.clock.advance(40)
+      expect((await refused)?.message).toContain("timed out")
     }
   })
 
@@ -83,10 +99,11 @@ describe("the independently copied command runners", () => {
 
   test("bounded loop work lets replacement and shutdown drain", async () => {
     const world = await loopWorld()
-    const runner = workersRunner(world.handle, {
+    const runner = workersRunner(world.handle, world.io, {
       timeoutMs: 30,
       termGraceMs: 20,
     })
+    const childStarted = world.nextSpawn()
     const old = startLoopHost({ scope: runtime.scope("hosting"),
       stationId: "bounded",
       everyMs: 30_000,
@@ -97,6 +114,7 @@ describe("the independently copied command runners", () => {
       writer: world.writer,
       stationProps: world.stationProps,
     })
+    await childStarted
     let replacementRuns = 0
     const replacement = startLoopHost({ scope: runtime.scope("hosting"),
       stationId: "bounded",
@@ -109,61 +127,69 @@ describe("the independently copied command runners", () => {
       stationProps: world.stationProps,
     })
 
-    const started = performance.now()
     const oldRetired = old.stop()
+    await world.clock.advance(50)
     await replacement.settled()
     expect(replacementRuns).toBe(1)
     await Promise.all([oldRetired, replacement.stop()])
-    expect(performance.now() - started).toBeLessThan(200)
   })
 
   test("managed retirement kills and reaps work without a public signal", async () => {
     const world = await loopWorld()
-    const runner = workersRunner(world.handle, {
+    const runner = workersRunner(world.handle, world.io, {
       timeoutMs: 10_000,
       termGraceMs: 20,
     })
+    const childStarted = world.nextSpawn()
     const running = runner.run([
       process.execPath,
       "-e",
       "setTimeout(() => {}, 10_000)",
     ])
+    await childStarted
     const retired = new Error("retired activation")
 
     const draining = world.managedWork.retire(retired)
-    await expect(running).rejects.toBe(retired)
+    const refused = running.then(() => null, error => error)
+    await world.clock.advance(20)
+    expect(await refused).toBe(retired)
     await draining
   })
 
   test("teardown escalates past ignored TERM and drains inherited-pipe descendants", async () => {
     const world = await loopWorld()
-    const runner = workersRunner(world.handle, {
+    const runner = workersRunner(world.handle, world.io, {
       timeoutMs: 20,
       termGraceMs: 20,
     })
-    await expect(
-      runner.run([
-        process.execPath,
-        "-e",
-        'process.on("SIGTERM", () => {}); setTimeout(() => {}, 500)',
-      ]),
-    ).rejects.toThrow("timed out")
+    const marked = (name: string) => {
+      const ready = Promise.withResolvers<void>()
+      const watcher = watch(world.directory, (_event, file) => { if (file === name) ready.resolve() })
+      return { ready: ready.promise, path: join(world.directory, name), close: () => watcher.close() }
+    }
+    const ignoring = marked("ignoring-term")
+    try {
+      const peer = `process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(${JSON.stringify(ignoring.path)}, "ready"); setInterval(() => {}, 1000)`
+      const refused = runner.run([process.execPath, "-e", peer]).then(() => null, error => error as Error)
+      await ignoring.ready
+      await world.clock.advance(40)
+      expect((await refused)?.message).toContain("timed out")
+    } finally { ignoring.close() }
 
-    const parent = [
-      'const { spawn } = require("node:child_process")',
-      'const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 500)"], {',
-      '  stdio: ["ignore", "inherit", "inherit"],',
-      "})",
-      "child.unref()",
-    ].join("\n")
-    await expect(
-      runner.run([process.execPath, "-e", parent]),
-    ).rejects.toThrow("timed out")
+    const descendant = marked("inherited-pipes")
+    try {
+      const peer = `require("node:fs").writeFileSync(${JSON.stringify(descendant.path)}, "ready"); setInterval(() => {}, 1000)`
+      const parent = `const { spawn } = require("node:child_process"); const child = spawn(process.execPath, ["-e", ${JSON.stringify(peer)}], { stdio: ["ignore", "inherit", "inherit"] }); child.unref()`
+      const refused = runner.run([process.execPath, "-e", parent]).then(() => null, error => error as Error)
+      await descendant.ready
+      await world.clock.advance(40)
+      expect((await refused)?.message).toContain("timed out")
+    } finally { descendant.close() }
   })
 
   test("normal completion drains large stdout and stderr before resolving", async () => {
     const world = await loopWorld()
-    const runner = workersRunner(world.handle)
+    const runner = workersRunner(world.handle, world.io)
     const bytes = 512 * 1_024
     const result = await runner.run([
       process.execPath,
