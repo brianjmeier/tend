@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { cp, mkdir, symlink, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
+import { realClock, realTimers, type Clock, type Timers } from "../../packages/protocol/src/timers"
 import { closeWorlds, expectOk, openWorld, rpc } from "../../tests/acceptance/world"
 
 type Observation = {
@@ -24,8 +25,14 @@ const observer = `export default function(pi) {
   pi.on('session_shutdown', () => clearInterval(timer));
 }`
 
+export type LivePiIo = {
+  readonly clock: Clock & Timers
+  readonly environment: Readonly<Record<string, string | undefined>>
+  readonly spawn: typeof Bun.spawn
+}
+
 const launchProbe = async (
-  pi: string, root: string, adapter?: string,
+  pi: string, root: string, io: LivePiIo, adapter?: string,
   credential?: { socket: string; token: string },
 ) => {
   await mkdir(root, { mode: 0o700 })
@@ -33,10 +40,10 @@ const launchProbe = async (
   await mkdir(agent, { mode: 0o700 })
   const observerPath = join(root, "observer.ts")
   await writeFile(observerPath, observer)
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("TEND_")))
+  const env = Object.fromEntries(Object.entries(io.environment).filter(([name]) => !name.startsWith("TEND_")))
   Object.assign(env, { PI_CODING_AGENT_DIR: agent, PI_OFFLINE: "1", PI_TELEMETRY: "0" })
   if (credential) Object.assign(env, { TEND_SOCKET: credential.socket, TEND_SESSION_TOKEN: credential.token })
-  const child = Bun.spawn([
+  const child = io.spawn([
     pi, "--offline", "--no-session", "--no-context-files", "--no-extensions",
     "--no-skills", "--no-prompt-templates", "--no-themes", "--mode", "rpc",
     "--provider", "openai", "--model", "gpt-5.5",
@@ -71,13 +78,13 @@ const launchProbe = async (
     child.kill()
   }))
   const wait = async <T>(label: string, select: () => T | undefined): Promise<T> => {
-    const deadline = Date.now() + 15_000
-    while (Date.now() < deadline) {
+    const deadline = io.clock.now() + 15_000
+    while (io.clock.now() < deadline) {
       if (readerFailure) throw readerFailure
       const selected = select()
       if (selected !== undefined) return selected
       if (child.exitCode !== null) throw new Error(`Pi exited before ${label}`)
-      await Bun.sleep(20)
+      await new Promise<void>(resolve => { io.clock.setTimeout(resolve, 20) })
     }
     throw new Error(`Timed out waiting for ${label}`)
   }
@@ -92,18 +99,18 @@ const launchProbe = async (
       try { inputClosed = Promise.resolve(child.stdin.end()) }
       catch (error) { inputClosed = Promise.reject(error) }
       child.kill()
-      const escalation = setTimeout(() => child.kill("SIGKILL"), 1000)
+      const escalation = io.clock.setTimeout(() => child.kill("SIGKILL"), 1000)
       try {
         const results = await Promise.allSettled([child.exited, inputClosed, ...readers])
         const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
         if (readerFailure) failures.push(readerFailure)
         if (failures.length) throw new AggregateError(failures, "Pi probe child cleanup failed")
-      } finally { clearTimeout(escalation) }
+      } finally { io.clock.clearTimeout(escalation) }
     })(),
   }
 }
 
-export const verifyLivePiScope = async (pi: string, cli: string) => {
+export const verifyLivePiScope = async (pi: string, cli: string, io: LivePiIo) => {
   for (const path of [pi, cli]) {
     if (!isAbsolute(path) || !await Bun.file(path).exists()) throw new Error("Pi and Tend CLI paths must name existing absolute files")
   }
@@ -115,11 +122,11 @@ export const verifyLivePiScope = async (pi: string, cli: string) => {
     await cp(join(import.meta.dir, "../../apps/daemon/src/agents/pi-extension.ts"), adapter)
     await mkdir(join(world.root, "bin"))
     await symlink(cli, join(world.root, "bin", "tend"))
-    probe = await launchProbe(pi, join(world.root, "plain"))
+    probe = await launchProbe(pi, join(world.root, "plain"), io)
     const plain = await probe.surface()
     assert.equal(plain.all.includes("tend"), false)
     await probe.stop(); probe = undefined
-    probe = await launchProbe(pi, join(world.root, "unbound"), adapter)
+    probe = await launchProbe(pi, join(world.root, "unbound"), io, adapter)
     const unbound = await probe.surface()
     assert.deepEqual([...unbound.active].sort(), [...plain.active].sort())
     assert.deepEqual([...unbound.all].sort(), [...plain.all].sort())
@@ -136,7 +143,7 @@ export default defineStation({id: '${id}', title: '${id}', machine: local({termi
     await world.host.tick()
     const { id } = await expectOk(world, "sessions.spawn", { stationId: "alpha", displayName: "Pi scope fixture", launch: { executable: "fixture" } })
     const token = world.writer.current().stations.flatMap(station => station.sessions).find(session => session.id === id)!.token
-    probe = await launchProbe(pi, join(world.root, "bound"), adapter, { socket: world.socketPath, token })
+    probe = await launchProbe(pi, join(world.root, "bound"), io, adapter, { socket: world.socketPath, token })
     const before = await probe.surface(value => value.description.includes("actions.alpha.alpha"))
     const beforeState = await probe.state("before")
     assert.equal(typeof beforeState.sessionId, "string")
@@ -175,5 +182,5 @@ if (import.meta.main) {
   if (args.length !== 4 || args[0] !== "--pi" || args[2] !== "--cli") {
     throw new Error("Usage: bun run tooling/verification/live-pi-scope.ts --pi /absolute/pi --cli /absolute/tend")
   }
-  console.log(JSON.stringify(await verifyLivePiScope(args[1]!, args[3]!), null, 2))
+  console.log(JSON.stringify(await verifyLivePiScope(args[1]!, args[3]!, { clock: { ...realClock, ...realTimers }, environment: process.env, spawn: Bun.spawn }), null, 2))
 }
