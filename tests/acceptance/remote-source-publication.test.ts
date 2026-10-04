@@ -48,7 +48,7 @@ const writer=await openStateWriter({now:()=>Date.now(), scope: runtime.scope("wr
 const sessions=createSessionHost({randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
 const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local",limits:{grants:Number(process.env.TEND_TEST_PUBLICATION_GRANTS??${DEFAULT_TEST_GRANTS})}});
-const client=createDaemonChannelClient({socketPath:paths.remoteSocket,machineId:${JSON.stringify(peer)},requestTimeoutMs:5000,fetch:async(url,init)=>{
+const client=createDaemonChannelClient({timers:realTimers,now:realClock.now,socketPath:paths.remoteSocket,machineId:${JSON.stringify(peer)},requestTimeoutMs:5000,fetch:async(url,init)=>{
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
 return response}});
