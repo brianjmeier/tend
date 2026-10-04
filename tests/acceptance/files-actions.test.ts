@@ -16,6 +16,73 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
     : undefined
   if (completionUnavailable) test.skip(`files completion acceptance needs a capability this host lacks: ${completionUnavailable}`, () => {})
   const completionTest = completionUnavailable ? test.skip : test
+  const completionBarrier = String.raw`
+let barrier
+const releaseCompletion = () => barrier?.release.resolve()
+const wrapNative = (target, overrides) => new Proxy(target, { get(target, key) {
+  if (Object.hasOwn(overrides, key)) return overrides[key]
+  const value = Reflect.get(target, key, target)
+  return typeof value === 'function' ? value.bind(target) : value
+} })
+const spawn = (argv, options) => {
+  const child = native.processes.spawn(argv, options)
+  void child.exited.then(releaseCompletion, releaseCompletion)
+  let buffered = Buffer.alloc(0)
+  const responseIn = chunk => {
+    buffered = Buffer.concat([buffered, chunk])
+    let found = false
+    for (;;) {
+      const split = buffered.indexOf('\r\n\r\n')
+      if (split < 0) break
+      const header = /Content-Length: (\d+)/i.exec(buffered.subarray(0, split).toString())
+      if (!header) throw new Error('Invalid fixture LSP header')
+      const length = Number(header[1])
+      if (buffered.length < split + 4 + length) break
+      const message = JSON.parse(buffered.subarray(split + 4, split + 4 + length).toString())
+      buffered = buffered.subarray(split + 4 + length)
+      if (barrier?.responseId !== undefined && message.id === barrier.responseId) found = true
+    }
+    return found
+  }
+  const stdin = wrapNative(child.stdin, { write: chunk => {
+    const bytes = Buffer.from(chunk)
+    const message = JSON.parse(bytes.subarray(bytes.indexOf('\r\n\r\n') + 4).toString())
+    if (barrier && barrier.responseId === undefined && message.method === 'textDocument/completion') barrier.responseId = message.id
+    return child.stdin.write(chunk)
+  } })
+  const stdout = wrapNative(child.stdout, { getReader: (...args) => {
+    const reader = child.stdout.getReader(...args)
+    return wrapNative(reader, {
+      read: async (...args) => {
+        const result = await reader.read(...args)
+        if (!result.done && responseIn(result.value) && !barrier.held) {
+          const held = barrier
+          held.held = true
+          held.entered.resolve()
+          await held.release.promise
+        }
+        return result
+      },
+      cancel: (...args) => { releaseCompletion(); return reader.cancel(...args) },
+    })
+  } })
+  return wrapNative(child, { stdin, stdout })
+}
+const completionActions = {
+  filesComplete: { ...desk.actions.filesComplete, run: (tend, input, ctx) => {
+    const result = desk.actions.filesComplete.run(tend, input, ctx)
+    if (barrier && input.version === barrier.nextVersion) barrier.admitted.resolve()
+    return result
+  } },
+  holdCompletion: { description: 'Hold one real completion response.', access: 'user', input: { nextVersion: 'number' }, run: (_tend, input) => {
+    barrier = { nextVersion: input.nextVersion, entered: Promise.withResolvers(), admitted: Promise.withResolvers(), release: Promise.withResolvers(), held: false }
+    return {}
+  } },
+  completionHeld: { description: 'Await real response custody.', access: 'user', input: {}, run: async () => { await barrier.entered.promise; return {} } },
+  completionAdmitted: { description: 'Await the newer action admission.', access: 'user', input: {}, run: async () => { await barrier.admitted.promise; return {} } },
+  releaseCompletion: { description: 'Release real response custody.', access: 'user', input: {}, run: () => { releaseCompletion(); return {} } },
+}
+`
   const setup = async (world: World, stationId: string, lsp: boolean) => {
     const directory = join(world.stationsRoot, stationId)
     const root = join(world.root, `${stationId}-sources`)
@@ -34,10 +101,11 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
 import { defineStation } from 'tend'
 import { filesStation } from './source/stations/files/tend.station'
 import { realCompletionIo } from './source/file-authoring/typescript-completion'
-const io = realCompletionIo({ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) }, process.env)
+const native = realCompletionIo({ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) }, process.env)
 const typescript = ${JSON.stringify(typescript)}
-const desk = filesStation({now:()=>0,terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:typescript === undefined ? undefined : { ...typescript, io }})
-export default defineStation({ ...desk, id: ${JSON.stringify(stationId)}, actions: { ...desk.actions,
+const desk = filesStation({now:()=>0,terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:typescript === undefined ? undefined : { ...typescript, io: ${lsp ? '{ ...native, processes: { ...native.processes, spawn: (...args) => spawn(...args) } }' : 'native'} }})
+${lsp ? completionBarrier : ''}
+export default defineStation({ ...desk, id: ${JSON.stringify(stationId)}, actions: { ...desk.actions, ${lsp ? '...completionActions,' : ''}
   redraw: { description: 'Redraw the current file cues.', access: 'user', input: {}, run: (tend, _input, ctx) => desk.loop.run(tend, ctx) },
   grantReveal: {
   description: 'Grant this session its reveal cue.', access: 'user', input: { sessionId: 'string' },
@@ -117,10 +185,18 @@ export default defineStation({ ...desk, id: ${JSON.stringify(stationId)}, action
     expect(one.version).toBe(20); expect(one.items.some((item:any)=>item.label==='apple')).toBe(true)
     expect(two.version).toBe(1); expect(two.items.some((item:any)=>item.label==='banana')).toBe(true)
     expect((await rpc(world,'actions.files.filesComplete',{...a,version:19})).status).toBe(400)
-    const [stale, fresh] = await Promise.all([
-      rpc(world,'actions.files.filesComplete',{...a,version:21}),
-      rpc(world,'actions.files.filesComplete',{...a,version:22}),
-    ])
+    await expectOk(world,'actions.files.holdCompletion',{nextVersion:22})
+    let older: ReturnType<typeof rpc> | undefined, newer: ReturnType<typeof rpc> | undefined
+    try {
+      older = rpc(world,'actions.files.filesComplete',{...a,version:21})
+      await expectOk(world,'actions.files.completionHeld')
+      newer = rpc(world,'actions.files.filesComplete',{...a,version:22})
+      await expectOk(world,'actions.files.completionAdmitted')
+    } finally {
+      try { await expectOk(world,'actions.files.releaseCompletion') }
+      finally { await Promise.allSettled([older, newer]) }
+    }
+    const [stale, fresh] = await Promise.all([older!, newer!])
     expect(stale.status).toBe(400)
     expect(fresh.status).toBe(200); expect(fresh.body.version).toBe(22)
     await writeFile(join(root,'component.tsx'),'export {}')

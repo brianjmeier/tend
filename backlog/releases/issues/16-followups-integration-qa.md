@@ -1060,3 +1060,42 @@ with the coordinator.
 MCP/setup/publication and the dirty-machine denial remain binding. Broad audit
 inventories and the excluded draft gate remain open; completed source slices,
 source-matched test receipts and native/device work are distinct.
+
+2026-10-04 — Files acceptance overlap fixture repaired after the release handoff:
+
+- At frozen **`f8755bb01`**, the recorded **77 pass / one fail** acceptance
+  result remains a failure. The actual-RPC observer established that the older
+  request can legitimately finish before the newer request is admitted; its
+  controlled real-response hold established correct production invalidation.
+- Only `tests/acceptance/files-actions.test.ts` changes executable source. Its
+  private generated station decorates the required real `CompletionIo` spawn
+  boundary: it correlates the first armed completion response, holds its native
+  stdout read, and reports the newer request's admission after calling the
+  unchanged declaration handler. Native bytes, methods, PID, exit observation,
+  environment and process-group custody are retained. Native exit or reader
+  cancellation releases the hold; the scenario releases and joins both calls
+  in `finally`. No sleeps, retries, global patches, bounds changes, production
+  hooks or relaxed assertions were introduced.
+- The repaired Files suite passed **three tests / 46 assertions**, and the exact
+  real-editor scenario passed **20 of 20 bounded repeats**. Independence, stale
+  v19 refusal, TSX completion, unchanged saved text, save, reload reset and actual
+  language-server group retirement assertions remain. All core/UI/examples
+  types passed. Logs: `.cache/files-overlap-fixture-unsandboxed-20261004.log`,
+  `.cache/files-overlap-repeats-20261004.log` and
+  `.cache/files-overlap-types-20261004.log`.
+- The first sandboxed attempt was **zero pass / three fail**, before the actions
+  ran, because the sandbox refused temporary Unix-socket listen with `EPERM`.
+  Reviewed execution outside the sandbox then passed; that environmental
+  failure is preserved in `.cache/files-overlap-fixture-green-20261004.log`.
+- Incremental review of the fixture diff found **zero added lexical comments or
+  suppressions**, zero removals and zero MUST KILL findings. Existing generated
+  runtime strings and the earlier 13 retained public-contract comments are not
+  reclassified. The unchanged handoff is included in the local checkpoint so
+  preservation's clean-source guard sees it explicitly, without deletion or
+  ignore-rule changes.
+
+The next checkpoint requires new source-matched ordinary, full gate, enabled
+acceptance, type/boundary and web-build receipts, then a fresh preserved native
+run. Previous prepared generations remain immutable. The current user-provided
+agent contract forbids replacing the daily-driver app; any local native build
+or disposable-emulator result does not imply that install or release closure.
