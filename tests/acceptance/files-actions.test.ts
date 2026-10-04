@@ -33,7 +33,10 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
     await writeFile(join(directory,'tend.station.ts'), `${terminal.import}
 import { defineStation } from 'tend'
 import { filesStation } from './source/stations/files/tend.station'
-const desk = filesStation({now:()=>0,terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
+import { realCompletionIo } from './source/file-authoring/typescript-completion'
+const io = realCompletionIo({ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) }, process.env)
+const typescript = ${JSON.stringify(typescript)}
+const desk = filesStation({now:()=>0,terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:typescript === undefined ? undefined : { ...typescript, io }})
 export default defineStation({ ...desk, id: ${JSON.stringify(stationId)}, actions: { ...desk.actions,
   redraw: { description: 'Redraw the current file cues.', access: 'user', input: {}, run: (tend, _input, ctx) => desk.loop.run(tend, ctx) },
   grantReveal: {

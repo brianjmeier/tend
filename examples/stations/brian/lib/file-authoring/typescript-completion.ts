@@ -73,7 +73,7 @@ export async function retireProcessGroup(pid: number, exited: Promise<unknown>, 
   await exited
 }
 export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: TypeScriptConfiguration, io: CompletionIo) {
-  if (!isProvenProcessGroupPlatform()) throw new Error(UNPROVEN_PROCESS_GROUP)
+  if (!isProvenProcessGroupPlatform(io.processes.platform, io.processes.arch)) throw new Error(UNPROVEN_PROCESS_GROUP)
   const root = config.roots[config.root]
   if (!root || !isAbsolute(config.executable) || !isAbsolute(config.tsserverPath)) throw new Error('Configure absolute TypeScript executables and a named root')
   const timeoutMs = config.requestTimeoutMs ?? 5000

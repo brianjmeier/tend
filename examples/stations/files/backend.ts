@@ -1,13 +1,13 @@
 import type { ActionProps, StationProps, Tend } from 'tend'
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform } from '../../file-authoring/rooted-read'
 import { readReference, selectExcerpt } from '../../file-authoring/file-reference'
-import { createTypeScriptCompletion, isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP, type TypeScriptConfiguration } from '../../file-authoring/typescript-completion'
+import { createTypeScriptCompletion, isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP, type TypeScriptConfiguration, type CompletionIo } from '../../file-authoring/typescript-completion'
 import type { FilesListInput, FilesReadInput, FilesReadAnswer, FilesSaveInput, FilesSaveAnswer, FilesCompleteInput, FilesCompleteAnswer, FilesDraw, FilesCard, FilesReveal } from './types'
 
 export type FilesConfiguration = {
   now: () => number
   roots: readonly { name: string; label: string; absolutePath: string }[]
-  typescript?: TypeScriptConfiguration
+  typescript?: TypeScriptConfiguration & { readonly io: CompletionIo }
 }
 export type RevealInput = {
   root: string; path: string; note?: string; revision?: string
@@ -33,7 +33,7 @@ export function createFilesBackend(configuration: FilesConfiguration) {
     configured[root.name] = root.absolutePath
   }
   const lsp = configuration.typescript
-  if (lsp && !isProvenProcessGroupPlatform()) throw new Error(UNPROVEN_PROCESS_GROUP)
+  if (lsp && !isProvenProcessGroupPlatform(lsp.io.processes.platform, lsp.io.processes.arch)) throw new Error(UNPROVEN_PROCESS_GROUP)
   if (lsp && (lsp.roots[lsp.root] !== configured[lsp.root] || Object.entries(lsp.roots).some(([name, path]) => configured[name] !== path))) throw new Error('TypeScript roots must match configured file roots')
   let completion: ReturnType<typeof createTypeScriptCompletion> | undefined
   let serial = Promise.resolve()
@@ -108,7 +108,7 @@ export function createFilesBackend(configuration: FilesConfiguration) {
       editor.active++; queued++
       const run = async (): Promise<FilesCompleteAnswer> => {
         if (editor.request !== request) throw new Error('Completion is stale')
-        completion ??= createTypeScriptCompletion({ manage: tend.manage }, lsp)
+        completion ??= createTypeScriptCompletion({ manage: tend.manage }, lsp, lsp.io)
         const version = ++nextDocumentVersion
         const reply = await completion.complete({ reference: { root: input.root, path: input.path }, version, text: input.text }, { line: input.line, column: input.column })
         if (editor.request !== request) throw new Error('Completion is stale')

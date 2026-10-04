@@ -149,7 +149,7 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     const decided = configuration.typescriptFor(root)
     if ("reason" in decided) return { lsp: off(decided.reason) }
     if (!isVerifiedPlatform()) return { lsp: off(UNVERIFIED_PLATFORM) }
-    if (!isProvenProcessGroupPlatform()) return { lsp: off(UNPROVEN_PROCESS_GROUP) }
+    if (!isProvenProcessGroupPlatform(configuration.runtime.processes.platform, configuration.runtime.processes.arch)) return { lsp: off(UNPROVEN_PROCESS_GROUP) }
     if (decided.configuration.roots[root.name] !== root.absolutePath) return { lsp: off("The TypeScript configuration does not name this root.") }
     return { lsp: { kind: "on" }, configuration: decided.configuration }
   }

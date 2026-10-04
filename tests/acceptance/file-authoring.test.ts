@@ -114,11 +114,12 @@ import { defineStation, local } from 'tend'
 ${terminalImport}import { openRoots } from './rooted-read'
 import { readReference } from './file-reference'
 import { openExcerptStore } from './excerpt-store'
-import { createTypeScriptCompletion } from './typescript-completion'
+import { createTypeScriptCompletion, realCompletionIo } from './typescript-completion'
+const io = realCompletionIo({ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) }, process.env)
 const terminal = ${terminal}
 const config = ${JSON.stringify(config)}
 let completion
-const owner = tend => completion ??= createTypeScriptCompletion({ manage: tend.manage }, config)
+const owner = tend => completion ??= createTypeScriptCompletion({ manage: tend.manage }, config, io)
 export default defineStation({ id: 'editing', title: 'Editing', machine: local({terminal}), actions: {
   read: { description: 'Read the saved file.', input: {path:'string'}, run(tend,input) { const roots=openRoots(config.roots); try {return readReference(roots,{root:'project',path:input.path})} finally {roots.close()} } },
   complete: { description: 'Complete this exact draft.', input: {path:'string',text:'string',version:'number',line:'number',column:'number'}, async run(tend,input) { return owner(tend).complete({reference:{root:'project',path:input.path},text:input.text,version:input.version},{line:input.line,column:input.column}) } },

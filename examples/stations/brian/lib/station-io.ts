@@ -10,7 +10,7 @@ export type StationIo = {
 	readonly clock: KitTimers;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly fetch: typeof globalThis.fetch;
-	readonly processes: Pick<CommandIo, "spawn" | "signal"> & { readonly pid: number };
+	readonly processes: Pick<CommandIo, "spawn" | "signal"> & { readonly pid: number; readonly platform: string; readonly arch: string };
 	readonly newId: () => string;
 	readonly workspaceStorage: WorkspaceStorage;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
@@ -26,6 +26,8 @@ export const createStationIo = (ports: {
 	spawn: typeof Bun.spawn;
 	signal: typeof process.kill;
 	pid: number;
+	platform: string;
+	arch: string;
 	recordGitHub: (event: GitHubCommandEvent) => void;
 }): StationIo => {
 	const wait: StationIo["wait"] = (ms, signal) => new Promise<void>(resolve => {
@@ -39,7 +41,7 @@ export const createStationIo = (ports: {
 		clock: ports.clock,
 		environment: ports.environment,
 		fetch: ports.fetch,
-		processes: { spawn: ports.spawn, signal: ports.signal, pid: ports.pid },
+		processes: { spawn: ports.spawn, signal: ports.signal, pid: ports.pid, platform: ports.platform, arch: ports.arch },
 		newId: ports.newId,
 		workspaceStorage: ports.workspaceStorage,
 		wait,
@@ -60,5 +62,7 @@ export const realStationIo = (environment: Readonly<Record<string, string | unde
 	spawn: Bun.spawn,
 	signal: process.kill,
 	pid: process.pid,
+	platform: process.platform,
+	arch: process.arch,
 	recordGitHub: createGitHubTelemetry({ environment }).record,
 });

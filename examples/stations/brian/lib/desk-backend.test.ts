@@ -235,6 +235,12 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
     await expect(configured.complete(input, ctx)).rejects.toThrow(UNPROVEN_PROCESS_GROUP)
     expect((await configured.read(input, ctx)).text).toBe("const a = 1\n")
   }
+  const native = stationIoFixture().io
+  const unsupported = { ...native, processes: { ...native.processes, platform: "linux", arch: "x64" } }
+  const refused = createDeskBackend(tend, { runtime: unsupported, commands: native.commands(tend), rootFor: () => root, typescriptFor: () => ({ configuration }) })
+  expect(refused.filesEntry(root).lsp).toEqual({ kind: "off", reason: UNPROVEN_PROCESS_GROUP })
+  await expect(refused.complete(input, ctx)).rejects.toThrow(UNPROVEN_PROCESS_GROUP)
+  expect((await refused.read(input, ctx)).text).toBe("const a = 1\n")
   const misnamed = createDeskBackend(tend, { runtime: stationIoFixture().io, commands: stationIoFixture().io.commands(tend), rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
   expect(misnamed.filesEntry(root).lsp.kind).toBe("off")
 })

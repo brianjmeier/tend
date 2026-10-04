@@ -15,6 +15,8 @@ export const stationIoFixture = (options: { spawn?: typeof Bun.spawn; signal?: t
 		spawn: options.spawn ?? Bun.spawn,
 		signal: options.signal ?? process.kill,
 		pid: 1,
+		platform: process.platform,
+		arch: process.arch,
 		recordGitHub: () => {},
 	});
 	return { io, clock };

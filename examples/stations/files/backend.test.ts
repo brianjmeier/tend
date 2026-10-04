@@ -6,7 +6,8 @@ import type { ActionProps, Tend } from 'tend'
 import { createFilesBackend } from './backend'
 import type { FilesDraw, FilesCard } from './types'
 import { isVerifiedPlatform } from '../../file-authoring/rooted-read'
-import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from '../../file-authoring/typescript-completion'
+import { isProvenProcessGroupPlatform, realCompletionIo, UNPROVEN_PROCESS_GROUP } from '../../file-authoring/typescript-completion'
+import { testClock } from '../../../packages/protocol/src/test-clock'
 const supported = isVerifiedPlatform()
 const nativeTest = supported ? test : test.skip
 const garbage: string[] = []
@@ -79,16 +80,14 @@ nativeTest('the files backend bounds encoded read replies and preserves save UTF
 nativeTest('a TypeScript configuration is refused where process-group retirement is unproven, files are not', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'files-'))); garbage.push(root)
   const roots = [{name:'project',label:'Project',absolutePath:root}]
-  const typescript = { roots:{project:root}, root:'project', executable:process.execPath, args:[], tsserverPath:join(root,'tsserver.js') }
-  const described = (['platform', 'arch'] as const).map(key => [key, Object.getOwnPropertyDescriptor(process, key)!] as const)
-  for (const [key, value] of [['platform', 'linux'], ['arch', 'x64']] as const) Object.defineProperty(process, key, { ...Object.getOwnPropertyDescriptor(process, key)!, value })
-  try {
-    expect(isVerifiedPlatform()).toBe(true)
-    expect(isProvenProcessGroupPlatform()).toBe(false)
-    expect(() => createFilesBackend({ now: () => 0, roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
-    writeFileSync(join(root, 'a.ts'), 'hello')
-    const backend = createFilesBackend({ now: () => 0, roots })
-    const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'}, agentChoice: { kind: 'not-requested' } }
-    expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
-  } finally { for (const [key, value] of described) Object.defineProperty(process, key, value) }
+  const native = realCompletionIo(testClock({ startsAt: 0 }), {})
+  const io = { ...native, processes: { ...native.processes, platform: 'linux', arch: 'x64' } }
+  const typescript = { roots:{project:root}, root:'project', executable:process.execPath, args:[], tsserverPath:join(root,'tsserver.js'), io }
+  expect(isVerifiedPlatform(io.processes.platform, io.processes.arch)).toBe(true)
+  expect(isProvenProcessGroupPlatform(io.processes.platform, io.processes.arch)).toBe(false)
+  expect(() => createFilesBackend({ now: () => 0, roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
+  writeFileSync(join(root, 'a.ts'), 'hello')
+  const backend = createFilesBackend({ now: () => 0, roots })
+  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'}, agentChoice: { kind: 'not-requested' } }
+  expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
 })
