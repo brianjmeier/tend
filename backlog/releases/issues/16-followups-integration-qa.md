@@ -835,3 +835,54 @@ publication coordinator must additionally bind the identity source when
 `b374697f7` lands. Historical spare-publication retirement and corrupt-spare
 fallback findings are being rechecked against current source before closure;
 passing prior custody tests alone do not dispose of those hypotheses.
+
+2026-10-03 — Ordinary stall repaired at **`5df084475`**, independently verified:
+
+- The expiry loop never started. `bootTestHosting` hid a frozen scheduler;
+  deferred activation armed a zero-time callback but this fixture advanced only
+  its authored clock file. After reload the request was still pending and its
+  barrier still armed; the public result action immediately claimed the same
+  barrier and expired the request. This rules out the proposed early-expiry race.
+- The fixture now owns the canonical scheduler, injects it at hosting, fires
+  due-zero activation/reload work, and waits for the initial loop's next-hour
+  schedule before returning from boot. Reload deliberately does not await a
+  loop held at the commit barrier. No fixture, activation/loop kernel, expiry
+  values, RPC cap, assertion or stall bound changed.
+- Parent settlement suite: **17 pass, zero fail**, **176 assertions**, **5.67
+  seconds**. Independent exact loop test: **10 consecutive passes** under the
+  unchanged **30-second** ordinary cap; full **17/17** suite passed twice,
+  **176 assertions** each. Entered/drained markers still fence a real retired
+  writer while its successor commits the unrelated request before release.
+- All core/UI/examples types, dependencies (**1,103 source modules**) and
+  runtime ownership (**188 daemon modules**) pass. Complete ordinary rerun:
+  **11,667 pass, zero failures/errors, 141 guarded skips, 18 drawing todos**,
+  **11,826 cases**, **768 files**, **244.6 seconds**. Log:
+  `.cache/ordinary-owned-scheduler-20261003.log`. Prior guard/todo classifications
+  remain unchanged; this is a green source checkpoint, not native/device QA.
+- Independent repaired A10 repeat: **20 exact passes**, all **12 original
+  assertions** per run. A separate ten-run public-API probe also preserved
+  resting/stale credential refusals while the revived supervisor dismissed with
+  its fresh credential. No authority files changed.
+
+Subsequent reviewed source checkpoints are local:
+
+- **`bca787b7b`**, explicit database mode/adapters/wait/report: full types and
+  dependency/runtime checks pass; **101 tests**, **512 assertions**, four
+  existing fixture families, **1.64 seconds**.
+- **`529a2264d`**, source staging uses existing owner IDs; its observable builder
+  assertion compares the drawn request ID with the returned receipt rather than
+  an incidental counter ordinal. Example types pass; the three station families
+  report **125 pass, zero fail**, **837 assertions**, eight files, **3.85 seconds**.
+- Hosted/ownership identity checkpoint **`2d5eabe0e`** is integrated with the
+  generated coordinator's explicit ID binding. Its focused and full acceptance
+  verification is running; the earlier publication pass does not prove this
+  new required dependency.
+
+The two spare hypotheses are independently confirmed against current source:
+retirement during publication leaves the new spare standing and removes the
+previous one; a safely owned wrong-origin spare refuses the first prepare,
+then identical retry clones after cleanup. Their existing **16 tests** still
+pass, proving a coverage gap rather than a stale finding. A dedicated bounded
+fix has red regressions for publication compensation and safe-cache fallback;
+ownership, cancellation, reaping and cleanup failures must remain fatal.
+No native build/install/emulator activity or denied-operation retry occurred.
