@@ -65,6 +65,7 @@ type Measured = {
   readonly icon: Box
   readonly words: Box
   readonly text: string
+  readonly countdowns: number
   readonly overflows: boolean
 }
 
@@ -86,7 +87,7 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
     const markup = renderToStaticMarkup(createElement(
       TimersContext.Provider,
       { value: { ...clock.timers, now: clock.now } },
-      createElement(Toast, null, sentence),
+      createElement(Toast, { children: sentence, standsMs: null }),
     ))
     await page.setContent(
       `<!doctype html><html data-appearance="${appearance}"${phone}><head><meta name="viewport" content="width=device-width"><style>${sheet}</style></head><body>${markup}</body></html>`,
@@ -108,6 +109,7 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
         icon: box(icon),
         words: box(words),
         text: words.textContent ?? "",
+        countdowns: pill.querySelectorAll("[role='progressbar']").length,
         overflows: words.scrollWidth > words.clientWidth + 1,
       }
     })
@@ -159,6 +161,11 @@ describe.each([
     expect(pill.width).toBeLessThan(width - 2 * GUTTER)
     expect(centred(pill, width)).toBeLessThan(1)
   })
+})
+
+test("a refusal with no lifetime exposes no countdown", async () => {
+  const { countdowns } = await measure(DESKTOP, SHORT_REFUSAL)
+  expect(countdowns).toBe(0)
 })
 
 test("in the dark appearance the same wrap holds on the phone", async () => {
