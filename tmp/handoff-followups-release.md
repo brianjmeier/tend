@@ -14,13 +14,13 @@ at `/Applications/.Tend-alpha66-4c95ba1a4-preserved.app`. Native UI confirms
 alpha.67 and active local/dev-brian stations. Light/Dark checked, Light restored;
 System was auto-review-rejected, then explicitly skipped by Brian.
 
-Additional approved fixture fix is currently **uncommitted**:
+Additional approved fixture fix is committed at **`538f7059821d148d270c53425328fac5b6fc5724`**:
 `native/tend-shell/tests/home.ts` adds realClock/realTimers to the real sealed
 door. The old native fixture stopped the 64 MiB transfer because its required
 clock was missing. Corrected full Cargo passes **238 tests / three ignores**
 (213 units, six faults, 17 interop, two version checks), using short owned
 temporary roots. Application production code is unchanged from the built SHA.
-Save the fixture and newest receipt documents as a local checkpoint.
+That checkpoint includes the fixture and newest receipt documents; the worktree is clean.
 
 All native build/provenance details and failures are in REL-16's latest entry.
 The initial desktop source guard caught two generated executables equal to the
