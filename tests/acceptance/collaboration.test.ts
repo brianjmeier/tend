@@ -18,8 +18,8 @@ import {
   mailbox,
   openWorld,
   rosterEntries,
+  restartAgent,
   rpc,
-  sessionById,
   until,
   waitForAgent,
   waitForRest,
@@ -179,11 +179,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       ])
       expect(synthesis.draft).toContain("--dry-run")
 
+      const supervisorToken = await restartAgent(world, coordinator.sessionId)
       const dismissedBySupervisor = await rpc(
         world,
         "actions.workers.dismiss",
         { sessionId: lane.sessionId },
-        sessionById(world, coordinator.sessionId).token,
+        supervisorToken,
       )
       expect(dismissedBySupervisor).toEqual({
         status: 200,

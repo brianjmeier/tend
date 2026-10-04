@@ -228,6 +228,14 @@ export const expectOk = async (
   return answer.body
 }
 
+export const restartAgent = async (world: World, id: string): Promise<string> => {
+  await expectOk(world, "sessions.rest", { id })
+  await expectOk(world, "sessions.revive", { id })
+  const token = sessionById(world, id).token
+  await expectOk(world, "tools", {}, token)
+  return token
+}
+
 export const mailbox = async (world: World, id: string): Promise<any[]> =>
   (await expectOk(world, "sessions.messages", { id })).messages
 
