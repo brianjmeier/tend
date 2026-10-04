@@ -886,3 +886,77 @@ pass, proving a coverage gap rather than a stale finding. A dedicated bounded
 fix has red regressions for publication compensation and safe-cache fallback;
 ownership, cancellation, reaping and cleanup failures must remain fatal.
 No native build/install/emulator activity or denied-operation retry occurred.
+
+2026-10-03 — Hosted identity and renderer checkpoints through **`d007b4339`**:
+
+- **`2d5eabe0e`** plus generated-root correction **`84d0b3ad8`**: full types and
+  dependency/runtime gates pass; hosted/ledger/routing/hosting suites report
+  **446 pass, zero fail**, **2,107 assertions**, eight files, **78.72 seconds**.
+  Complete enabled acceptance: **78 pass, zero fail, zero skips**, **817
+  assertions**, 20 files, **94.63 seconds**. Logs:
+  `.cache/hosted-owner-ids-tests-20261003.log` and
+  `.cache/acceptance-hosted-owner-ids-20261003.log`.
+- **`f6b70faf6`**, Desk focus: React fulfills Compose focus after the chat stands
+  in committed arrangement; first Find uses existing autofocus and repeat Find
+  synchronously focuses/selects. No native timer or new clock seam. Parent Desk
+  and Worker-view suites report **185 pass, zero fail**, **1,380 assertions**,
+  two files, **8.05 seconds**; example types pass.
+- **`46c907514`**, **`75606f2e8`**, **`204c7c311`**: the rail requires its first
+  whole-hour instant; handoff/replacement IDs use profile identity; draft IDs use
+  the existing renderer provider and launches join admitted managed work. The
+  saved canonical Clock addition was already identical and added no second
+  clock module. Combined five suites: **172 pass, zero fail**, **917 assertions**,
+  **3.51 seconds**; full types/dependency/runtime checks pass.
+- **`d007b4339`** removes owned elapsed-wall-time brackets from renderer tests
+  and waits on the actual client's published snapshot instead of sleep-polling.
+  Existing composer/download limits and the separate performance-benchmark lane
+  remain; its targeted verification passed. The complete local gate is now
+  running at this source checkpoint, not yet a final release receipt.
+
+The spare owner's **`5cb3a803d`** has **38 exact passes**, **22 new regression
+cases**, full examples **3,404 pass/five guards**, and type/dependency/runtime
+checks green in its isolated worktree. It has not been integrated or independently
+approved yet. The corrected drag pair **`71eeba761` + `d7ff9a5e2`** is likewise
+awaiting independent review/integration. Unfinished completion/AST audit work,
+MCP entry rejection, machine-audit denial and all native/device steps remain
+separate; no broad audit or release closure is claimed.
+
+2026-10-03 — Complete checkpoint gate and approved corrections integrated:
+
+- Complete gate at **`d007b4339`**: **174 pass, zero failures/errors**, **11
+  guarded skips**, **185 cases**, **12 files**, **291.7 seconds**;
+  `.cache/gates-required-owners-checkpoint-20261003.log`. The guards remain
+  unavailable loopback OpenSSH, disabled soak and three Linux remote-update
+  contracts. This is not a native/device/real-devbox result.
+- Observable-renderer tests at that checkpoint: **49 pass, zero fail**, **133
+  assertions**, three files, **1.158 seconds**; UI types pass.
+- Independent review approved the corrected drag pair, now **`c53f5fec1` +
+  `3eca3d8a5`**. Active/released click fences survive timer-provider handoff,
+  released records re-arm on the new clock, old timers are cancelled and stale
+  callbacks cannot clear newer records. App and pane drag retain instance state
+  until unmount. The five new cases use actual authored-view/sidebar callers;
+  no test hook, new prop/context or styling change. Real-browser click ordering
+  was not independently exercised.
+- Independent saved-source probes approved spare correction **`31ecc3a1e`**:
+  cancellation at a held publication restores old/absence; successor inode
+  substitution is preserved and uncertain compensation is fenced; safely owned
+  wrong-origin/missing-Git candidates fall back within the same prepare;
+  held cleanup delays both settlement and skip reporting. Combined content,
+  reaping and cleanup errors remain fatal in that order, as does unrecognized
+  Git128. The adapter sets `LC_ALL=C`; actual other locales/Git versions and
+  restart recovery of retained compensation directories remain unexercised.
+  The compensation fence is owner-local, not a proved durable recovery feature.
+- Parent combined caller suites at **`31ecc3a1e`**: **229 pass, zero fail**, **980
+  assertions**, five files, **17.54 seconds**. Full core/UI/examples types and
+  dependency/runtime gates pass. Full enabled acceptance: **78 pass, zero fail,
+  zero skips**, **818 assertions**, 20 files, **92.29 seconds**;
+  `.cache/acceptance-drag-spare-corrections-20261003.log`. Ordinary shards and both
+  web builds are running on this combined source; final freeze checks remain.
+- Read-only PR-tools refresh confirms **Serve Tend's catalogue as an MCP server
+  for each agent session (#511)** is still open with conflicts. Hosted CI is
+  ignored under Brian's instruction. No rejected worktree entry, alternative
+  conflict-repair route, push or merge was attempted.
+
+Completion IO/process-fact source is still being finished separately; unfinished
+AST/default inventories remain open. No native build/install/emulator run,
+real configuration or user-state cleanup is part of these receipts.
