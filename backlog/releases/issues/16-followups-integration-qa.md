@@ -1008,3 +1008,55 @@ platform/tool/manual lanes and native/device/SSH/Pantry/cutover evidence remain
 separate from these passing source receipts. Source changes are complete for
 this bounded checkpoint; the broad audits and final integrated build remain
 with the coordinator.
+
+2026-10-04 — Fresh-main freeze and final readiness failure repair:
+
+- The candidate rebased **100 local commits** onto freshly fetched main
+  **`093d33f43`**, without conflicts. Comment Sicko's exact public role ran
+  through an available general-purpose adapter: **zero deletions/restorations,
+  zero touched files, 13 public-API contract JSDoc comments retained**, no
+  suppressions or MUST KILL flags. Symbol-level implementation/test evidence
+  supports each exception. Unchanged main comments, prose and runtime strings
+  were excluded. The blocked MCP PR cannot receive its required ordered pass
+  until its rejected entry/rebase is cleared; #395 remains untouched.
+- Record-only closeout **`8d56a18dc`** preserved both QA append histories and
+  left CQ-01/CQ-02 statuses and acceptance boxes open. Its application/test
+  source and lexical comments are identical to reviewed **`4a937616e`**.
+  All core/UI/examples types and dependency/runtime checks pass: **1,103 source
+  modules**, **188 daemon modules**.
+- Frozen source **`8d56a18dc`** complete gate: **174 pass, zero failures/errors,
+  11 guarded skips**, **185 cases**, 12 files, **307.7 seconds**. Enabled
+  acceptance: **78 pass, zero fail, zero skips**, **817 assertions**, 20 files,
+  **156.58 seconds**. These remain matched receipts for that SHA, not later fixes.
+- Frozen ordinary run was **11,714 pass, one failure, 141 guarded skips, 18
+  drawing todos**, **11,874 cases**, 768 files, **292.3 seconds**. The injected
+  SIGKILL escalation test stalled at the unchanged **30-second** bound. Final
+  web builds did not run because that command chain stopped on this failure.
+  `.cache/frozen-verification-8d56a18dc.json` retains every result separately.
+- Native preparation succeeded for that SHA: **5,970 source files**, archive
+  SHA256 `579716ec8946d7c1264b6de96fa14a371f48e6874f18beb99b7887f933c9513d`, one
+  barcode-scanner generated API directory preserved by verified rename. The
+  owned run `.cache/release-preflight/alpha67-final-8d56a18dc` remains unchanged,
+  **prepared but not built**. No signing, install or emulator run occurred.
+- Exact isolated child test reproduced the same timeout on repeat nine, before
+  any assertion/virtual-time advancement. A controlled observer found the TERM
+  marker already contained `received`, the child alive and escalation **2,000 ms**
+  armed, while `fs.watch` delivered no wake. This is a lost fixture-readiness
+  notification, not permission to change production custody or time bounds.
+- **`8383dffab`** acknowledges TERM through the existing fixture's NDJSON stream;
+  the caller awaits existing ping/pong readiness before reading PID and uses the
+  replaying frame collector for TERM. Marker contents, live child, pending
+  **2,000 ms**, injected advance, actual nonzero process exit and gone PID
+  assertions remain unchanged. Child/transport suites: **66 pass, zero fail**,
+  **264 assertions**, **4.30 seconds**; all types/dependencies pass.
+- Behavior-preserving follow-up **`bbdabc01a`** gives both escalation and group
+  retirement callers one `readyFrames` factory and removes the unused file
+  watcher/imports. Same **66 pass**, **264 assertions**, **3.91 seconds**; full
+  types/dependencies pass. Production `child.ts` is untouched. Independent
+  repeats and the incremental comment check are pending; a fresh final SHA/run
+  will be required. The old prepared generation is not rewritten or reused as
+  though it contained this fix.
+
+MCP/setup/publication and the dirty-machine denial remain binding. Broad audit
+inventories and the excluded draft gate remain open; completed source slices,
+source-matched test receipts and native/device work are distinct.
