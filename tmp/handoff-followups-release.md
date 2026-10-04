@@ -1,59 +1,94 @@
 # Follow-ups release handoff
 
-## Ongoing QR-only pairing repair — 2026-10-04
+## Current QR-only build/install checkpoint — 2026-10-04
 
-Repair source is now locally committed at **bd2e30c5f**. Complete acceptance
-passes78/78, types/dependencies/web pass, but ordinary has five failures and gate
-has three. Exact failed receipts are recorded in REL-16. The only source change
-since that freeze is removal of the stale MobilePairingScreen count2 entry from
-`packages/kit/src/optimistic-by-default.test.ts` after its retry messages were
-removed; all three audit tests pass. Unchanged browser gates pass13/13 when
-TEND_CHROMIUM names installed Chrome after competing suites stop. Remaining
-hosting/visual timeout diagnostics are running; do not rebuild behind a failed
-complete receipt. New immutable native preparation exists but is not built.
-Current local Worker dry-run copy/receipt is `.cache/production-relay-bd2e30c5f/`;
-82,274bytes, hash c40cff37e5ddc5add769ae52398e0c2839925ef8332aaecab7c69e909fcae007.
-No Cloudflare deployment occurred. Browser access remains unavailable after
-editor timeout; native Tend UI read also AppleEvent-timed-out while suites ran.
+Latest tested/built application source: **fc89ef849ee1ea6769d2bd5fbe58201df92f8dfa**.
+Brian requested debugging/fixing production pairing, then ruled **Only QR for
+new pairing; reopen an already trusted home/machine directly**. Native code
+entry/lookup and unpinned relay-page fallback are removed. Old native code
+handoff opens the QR camera. The native React pairing screen offers scanning
+only; desktop guidance and docs match. Direct LAN browser pairing remains a
+separate path. Do not introduce relay-supplied fingerprint trust.
 
+**All checks and full native builds pass.** After Brian reported the computer
+ran out of memory, ordinary shards and heavy phases ran sequentially. Cargo
+and Gradle workers are capped at2 in the ignored preservation driver; its
+22 guards /169 assertions pass. Old failed and interrupted receipts remain.
+Current ordinary: **11,702 pass /zero fail /141 skips /18 todos**,11,861 cases,
+768 files. Gate: **174 pass /zero fail /11 guards**,2,208 assertions. Enabled
+acceptance: **78 pass /zero fail /zero skip**,817 assertions. Types,1,103-module
+boundary /188-module runtime checks and both web builds pass. Exact logs and
+phase timing: `.cache/candidate-fc89ef849-serial-verify-build-20261004.json`;
+summary: `.cache/candidate-fc89ef849-verification.json`. No ordinary/check
+process remains running (serial parent session58566 completed).
 
-Brian's latest instructions: **"debug and fix that please"**, then **"Only QR
-and if there's already a trusted home you just connect or list the many
-machines"**. New native pairing is QR only; reopen the exact saved trusted home
-or machine directly. Do not implement relay-supplied trust or typed fallback.
-The older failed production receipt below remains failed.
+Immutable build root:
+`.cache/release-preflight/alpha67-qr-fc89ef849-serial`.
+5,971 source files; archive SHA256
+55907f3c30feebc957669d2283c741f88b64e5f476800a205776a04b57eb35d7.
+Desktop native SHA256
+4d095727701fc23c4fbc53cb76f34233d905860c981fbd2f9ce47d9e4d61b9f1.
+APK SHA256
+b77e9f8a44595090a61c7d31406bf2e9fb2e1a19a4293f3cec9e706bb44607d7.
+Both signatures and frozen-source checks pass. Actual signed packaged daemon
+startup/normal stop passes at `/private/tmp/tend-packaged-daemon-uxLg5e`, with
+no forced kill, remaining endpoints or cleanup errors.
 
-Current uncommitted repair removes native launcher code entry/lookup and its
-plaintext home-page fallback; only a QR with a valid pin opens a sealed line.
-Legacy native code handoff opens the QR camera. The served native React pairing
-screen also offers scanning only; desktop guidance matches. The separate direct
-LAN browser form remains. Saved home/machine routes, fingerprint checks,
-scanner appearance/cancel fencing, native permission deadlines and reconnect
-behavior are covered. Focused checks: **64 bootstrap tests / 252 assertions**,
-**33 React/settings tests / 170 assertions** pass. Historical red logs remain
-under `.cache/production-*-20261004.log`; earlier pin-reuse tests were superseded
-by Brian's QR-only ruling before that design was implemented. Full frozen
-checks, new native builds/install and real QR QA remain next.
+**The QR-only alpha.67 repair is installed and launched on /Applications/Tend.app.**
+Before normal quit/swap, all240 files of the previous alpha.67 were backed up
+and both signatures verified. Backup:
+`<build root>/qa/daily-driver-backup/Tend-alpha67-before-qr.app`.
+The former installed directory is additionally preserved at
+`/Applications/.Tend-alpha67-before-qr-fc89ef849-preserved.app`.
+The earlier alpha.66 backup and previous installations remain untouched.
+New app's real UI renders Workers, dev-brian stations and2 machines; the
+preexisting Worker naming/session-missing failure remains. No real workflows,
+settings, goals or asks were changed. UI then reported the Mac locked again.
+Manual unlock was requested; do not automatically unlock or mint a code through
+another route around the lock.
 
-Brian explicitly approved Cloudflare dashboard **inspection only**, then signed
-in manually. The actual Tend Worker overview shows active version **97ddae5f**
-at100%, deployed by Wrangler **31 days ago**, with the existing RELAY Durable
-Object. Source editor read timed out and reset the CUA kernel; the subsequent
-browser inventory is empty and get/create for IAB report unavailable. Do not
-invent deployed-source verification. CLI OAuth refresh is still unavailable.
-No vendor settings/source/deployment/auth tokens were changed. Prepare a tested
-current Worker bundle locally, recover read-only deployment access, and obtain
-any required publication approval only with the exact artifact/rollback ready.
-The earlier dashboard rejection was followed by explicit user approval; no
-unauthorized alternate account route was used.
+Latest delivery:
+`<build root>/delivery/Tend-alpha67-qr-android-1109.apk` (hash-verified copy),
+package dev.michiadas.tend.mobile, versionCode1109. Fresh scratch certificate
+SHA25636db03864dc849441546c71a2df2cf07092969f07716611e0a7540cbc41842d9.
+A differently signed previous phone APK cannot be updated in place with this
+fresh signer. No physical phone was changed.
 
-The previous emulator is **stopped and joined**, devices[] confirmed, invitation
-expired naturally. No revocation was needed because pairing never enrolled.
-A fresh actual release-APK emulator and owned virtual-camera QR test are needed
-after repair/build. Earlier camera approval question has not been answered.
-All original MCP, dirty-machine, station-cutover, mirror/user-state/secret and
-power-workaround stops remain. Daily-driver binary install/backup and normal
-dev-brian startup remain explicitly authorized. Preserve older receipts.
+**Production cause is now proved by read-only deployed-source inspection.**
+Brian approved Cloudflare dashboard inspection only and signed in manually.
+Active Worker97ddae5f (100%,31 days old) upgrades only RELAY_HOSTS_PATH; its
+remaining routes call the removed HTTP `core.carry` path. It has no phone-pipe
+upgrade/dispatch in that fetch/class. Current repo worker.ts already has
+isPipeRoute/pipeOpened/pipes handling. Evidence:
+`.cache/production-relay-bd2e30c5f/deployed-routing-inspection-20261004.json`.
+Local replacement Worker is82,274bytes, hash
+c40cff37e5ddc5add769ae52398e0c2839925ef8332aaecab7c69e909fcae007.
+Its source is identical betweenbd2e30c5f andfc89ef849. Dry-run bundle/receipt:
+`.cache/production-relay-bd2e30c5f/`. **NOT PUBLISHED.** No remote editor changes.
+Preserve existing variables and RELAY namespace/class/migration; retain97ddae5f
+as rollback. Full GUID/source export can be captured through normal Wrangler
+access before upload. Existing CLI OAuth refresh failed400; do not read or
+share secret files. Proposed normal renewal scopes are account:read/workers:write.
+
+**NEXT CHECKPOINTS:** an async question is pending asking Brian to approve exact
+production Worker deployment and normal Wrangler sign-in renewal; another asks
+for manual Mac unlock. Do not redeploy on elapsed time or generic older approval.
+After approval/unlock, renew normal CLI access if needed, capture current version
+and settings without changing them, deploy this tested Worker preserving state,
+then run actual new release-APK QR pairing/Home/restart/phone QA and revoke only
+its newly enrolled device. Verify access refusal, stop/join the exact owned VM.
+
+The previous emulator95827/emulator-5580 was stopped/joined; no QA device ever
+enrolled, so there was none to revoke. No new emulator has been started. A fresh
+owned VM needs a new PID/start identity/private datadir/listener/serial/AVD check
+before every ADB mutation. SDK supports `-camera-back imagefile:<PNG>`; use only
+an owned generated QR image, never a real webcam. Bound VM memory and preserve
+all evidence. Do not seed credentials/storage or replace real native scanning.
+Actual production phone success/revocation remain **unverified** until these
+steps finish. Original MCP511, dirty-machine, mirror/station-cutover/real-asks,
+configuration/secret and power-workaround stops remain binding. Normal daily-
+driver install/backup/dev-brian startup are explicitly authorized. Adrafinil
+stays paused. No subagents, dependency installs or pushes occurred.
 
 ## Current native / production QA checkpoint — 2026-10-04
 

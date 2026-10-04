@@ -1417,3 +1417,68 @@ The review copy/metadata live in `.cache/production-relay-bd2e30c5f/`; the CLI
 also wrote original outputs under ignored `apps/relay/.cache/`. No upload
 occurred. Preserve existing variables and the existing RELAY Durable Object;
 full deployment identity/rollback and actual publication still need completion.
+
+2026-10-04 — Memory recovery, complete QR-only builds and daily install:
+
+Brian confirmed the computer ran out of memory and requested continuation.
+The first fc89ef849 full run was interrupted by SIGTERM before its first phase
+completed; no native preparation had started and no owned check process remained.
+That partial log is preserved. The new runner executes each ordinary shard and
+heavy phase sequentially. The ignored build environment caps Cargo/Gradle workers
+at2; all22 preservation guards /169 assertions remain green. No source/runtime
+rule, assertion, deadline, user root or power setting was changed to pass.
+
+Matched frozen source **fc89ef849ee1ea6769d2bd5fbe58201df92f8dfa** passes:
+**11,702 ordinary /zero fail**,141 guards,18 todos,11,861 cases /768 files;
+**174 gates /zero fail /11 guards**,2,208 assertions; **78 enabled acceptance /
+zero fail /zero skip**,817 assertions; full types,1,103-module boundaries,
+188-module runtime ownership and both web builds. Evidence:
+`.cache/candidate-fc89ef849-serial-verify-build-20261004.json`, its per-phase logs,
+and `.cache/candidate-fc89ef849-verification.json`. The former unrelated timeout
+cases passed unchanged in isolation, then the complete serial families passed.
+This does not erase the prior failures or prove each earlier timeout's cause.
+
+Fresh native run **alpha67-qr-fc89ef849-serial** signs and source-verifies both
+platforms. It freezes5,971 files; archive SHA256
+55907f3c30feebc957669d2283c741f88b64e5f476800a205776a04b57eb35d7.
+Desktop native SHA256
+4d095727701fc23c4fbc53cb76f34233d905860c981fbd2f9ce47d9e4d61b9f1;
+APK SHA256 b77e9f8a44595090a61c7d31406bf2e9fb2e1a19a4293f3cec9e706bb44607d7.
+The actual signed packaged daemon starts/stops normally with no forced kill,
+remaining endpoint or cleanup error; `/private/tmp/tend-packaged-daemon-uxLg5e`.
+
+The already authorized daily-driver install now contains this QR-only repair.
+Before normal native quit, the prior alpha.67's240 files and signature were
+verified against its new backup under the run's
+`qa/daily-driver-backup/Tend-alpha67-before-qr.app`. The old installed directory
+also remains `/Applications/.Tend-alpha67-before-qr-fc89ef849-preserved.app`.
+The staged inode, all bytes/signatures and alpha.67 identity were checked before
+and after swap. New app actually launched and rendered Workers/dev-brian/two
+machines; the known naming/session-missing condition existed before/after.
+Normal dev-brian startup remains authorized. No direct configuration, real
+workflow/goal/ask mutation or denied cutover occurred. The Mac later locked;
+manual unlock is pending, with no alternate code-minting route used.
+
+Cloudflare inspection resumed after memory recovery. Its actual deployed Worker
+97ddae5f upgrades only /hosts and sends its phone routes to old `core.carry`;
+its fetch/class lacks the current pipe upgrade/dispatch. Current worker.ts
+already supplies that handler. The local-only82,274byte Worker bundle hash is
+c40cff37e5ddc5add769ae52398e0c2839925ef8332aaecab7c69e909fcae007.
+Read-only deployed-source evidence and dry-run copy are under
+`.cache/production-relay-bd2e30c5f/`. No deployment/editor/settings change occurred.
+An explicit publication/normal Wrangler renewal approval question is pending;
+inspection-only approval is not treated as deployment permission. Preserve vars,
+RELAY namespace and the managed prior version when that approval arrives.
+
+Latest APK is copied/hash-verified at the run's
+`delivery/Tend-alpha67-qr-android-1109.apk`; package dev.michiadas.tend.mobile,
+versionCode1109, fresh certificate SHA256
+36db03864dc849441546c71a2df2cf07092969f07716611e0a7540cbc41842d9.
+It needs a fresh install over a differently signed older APK. No physical phone
+or new emulator was changed. Production QR pairing/Home/restart/device-revocation
+refusal remain unverified behind publication and unlock checkpoints. The earlier
+owned VM is stopped/joined; its failed attempt enrolled no QA device. No broad
+release/audit closure is claimed. The changed source paths are native bootstrap
+index/launcher, scanner regression tests, MobilePairingScreen/native-pairing and
+its tests, shared PairingScreen/PhoneSettings and tests, the optimistic audit
+ledger, mobile first-run/connections docs, relay README, and this QA/handoff.
