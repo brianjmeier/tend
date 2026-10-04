@@ -149,6 +149,7 @@ function SessionDesk({
   const phone = screen.kind === "phone"
   const touch = screen.touch
   const tablet = screen.kind === "tablet"
+  const [composeFocus, setComposeFocus] = useState(false)
   const [editingName, setEditingName] = useState(false)
   const [nextName, setNextName] = useState("")
   const [renamePending, setRenamePending] = useState(false)
@@ -328,10 +329,8 @@ function SessionDesk({
   const openFind = () => {
     if (requested === null) return
     setFindOpen(true)
-    window.setTimeout(() => {
-      findField.current?.focus()
-      findField.current?.select()
-    }, 0)
+    findField.current?.focus()
+    findField.current?.select()
   }
   const closeFind = () => {
     setFindOpen(false)
@@ -411,6 +410,12 @@ function SessionDesk({
   const stateWord = ROW_WORD[life]
 
   const deskRef = useRef<HTMLDivElement | null>(null)
+  const chatStanding = standingOf("chat")
+  useEffect(() => {
+    if (!composeFocus || chatStanding !== "standing") return
+    deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus()
+    setComposeFocus(false)
+  }, [composeFocus, chatStanding])
 
   const [doors, setDoors] = useState(false)
   const closeDoors = useCallback(() => setDoors(false), [])
@@ -449,7 +454,7 @@ function SessionDesk({
   }
   const compose = () => {
     openRegion("chat")
-    window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
+    setComposeFocus(true)
   }
   const composeRef = useRef(compose)
   composeRef.current = compose

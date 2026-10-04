@@ -486,7 +486,7 @@ describe("the desk", () => {
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
     expect(settled.at(-1)?.layout.tucked).toEqual([])
     rerender({ arrangement: settled.at(-1) })
-    await waitFor(() => expect(document.activeElement).toBe(composer()))
+    expect(document.activeElement).toBe(composer())
   })
 
   test("⌘J is the WINDOW's too: pressed with the focus nowhere near the desk — the sidebar, or no focus at all — it still brings the conversation back", async () => {
@@ -505,7 +505,7 @@ describe("the desk", () => {
       expect(settled.at(-1)?.layout.tucked).toEqual([])
       rerender({ arrangement: settled.at(-1) })
       const composer = view.container.querySelector("[data-desk-chat] [data-composer] textarea") as HTMLTextAreaElement
-      await waitFor(() => expect(document.activeElement).toBe(composer))
+      expect(document.activeElement).toBe(composer)
     } finally {
       elsewhere.remove()
     }
@@ -2036,7 +2036,7 @@ describe("find in file", () => {
     fireEvent.input(again, { target: { value: "scope" } })
     editor.focus()
     fireEvent.keyDown(editor.contentDOM, { key: "f", metaKey: true })
-    await waitFor(() => expect(document.activeElement).toBe(again))
+    expect(document.activeElement).toBe(again)
     expect([again.selectionStart, again.selectionEnd]).toEqual([0, "scope".length])
   })
 })
