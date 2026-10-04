@@ -1099,3 +1099,54 @@ acceptance, type/boundary and web-build receipts, then a fresh preserved native
 run. Previous prepared generations remain immutable. The current user-provided
 agent contract forbids replacing the daily-driver app; any local native build
 or disposable-emulator result does not imply that install or release closure.
+
+2026-10-04 — Matched verification for **`53cd55f83`**:
+
+- All core/UI/examples types, dependency/runtime checks (1,103 source modules,
+  188 daemon modules) and both desktop/mobile web builds pass. Web builds retain
+  only the existing chunk-size warnings.
+- Complete gate: **174 pass, zero failures/errors, 11 guarded skips**, 185 cases,
+  12 files, **2,208 assertions**, **305.0 seconds**.
+- Full enabled acceptance: **78 pass, zero failures/errors, zero skips**,
+  20 files, **817 assertions**, **109.78 seconds**. This verifies the repaired
+  overlap alongside all existing cross-feature acceptance; it does not establish
+  native/device behavior.
+- Full ordinary shards: **11,711 pass, four fail, 141 guarded skips, 18 drawing
+  todos**, 11,874 cases, 768 files, **322.0 seconds**. Core/machines pass; stations
+  has two failures, UI one, and examples one. The failed receipt is retained.
+
+The four untouched failures are:
+
+| File | Actual failure | Readiness boundary found in the unchanged fixture |
+| --- | --- | --- |
+| `apps/daemon/src/stations/program-preflight-runner.test.ts:154` | Ignored-TERM probe exceeds the unchanged 30-second test bound. | `writtenFile` watches the directory and performs one initial read before virtual-time advancement. |
+| `apps/daemon/src/stations/station-hosting.test.ts:7577` | Live hung-probe timeout/reaping exceeds the unchanged 30-second test bound. | Same file-readiness helper before advancing the probe clock. |
+| `examples/stations/command.test.ts:159` | Ignored-TERM/inherited-pipe teardown exceeds the unchanged 30-second test bound. | `fs.watch` notification before advancing the runner clock. |
+| `packages/renderer/src/shell/AgentSettings.test.tsx:471` | Two status polls expected, one observed at the unchanged one-second wait bound. | Two renderer-clock advances without confirming polling is armed. |
+
+These boundaries suggest fixture readiness gaps; production fault/causality is
+not proved by this read-only inspection. No new failing fixture or production
+file was changed, and no repeat is relabeled as release proof. Async questions
+requested authorization to extend fixture-only work to all four paths under the
+user's AGENTS.md path-ownership rule; no answer had arrived when recorded.
+
+Detailed results are in `.cache/candidate-53cd55f83-verification.json` and the
+named `candidate-53cd55f83-{ordinary,gates,acceptance,types,deps,web-desktop,web-mobile}-20261004.log`
+files. The preservation-driver's explicit-path guard suite reports **14 pass,
+zero fail, 151 assertions**; its initial filter-only invocation correctly failed
+with no matched suite rather than passing a missing suite.
+
+A third independent native preparation is preserved at
+`.cache/release-preflight/alpha67-final-53cd55f83`: **5,971 source files**, source
+archive SHA256 **`8823781831de48c753d0bfcbe2326767d15666901c438b232cd4d3281d58e6db`**,
+one preserved barcode-scanner API generation. It is **prepared, not built**;
+neither older prepared generation was changed. Full native builds, installation,
+emulator QA and APK delivery remain unperformed behind the failed ordinary run.
+The current installed version remains alpha.66 (read-only inspection), candidate
+identity alpha.67/mobile1109. The current user-provided contract prohibits
+replacing the daily driver. MCP #511, setup/publication, dirty-machine, real user
+state, real station cutover and broad-audit stops remain unchanged.
+
+This receipt update changes only REL-16 and the existing handoff; executable
+source is identical to the matched SHA above. The next source repair requires
+a new freeze and matched receipts, and a new preserved preparation if built.

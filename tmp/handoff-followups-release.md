@@ -1,5 +1,70 @@
 # Follow-ups release handoff
 
+## Latest continuation — 2026-10-04
+
+The Files overlap repair is committed at **`53cd55f83263c01c9d4fa0c2535a9fe5249d2063`**.
+Its only executable-source change is `tests/acceptance/files-actions.test.ts`.
+The fixture holds one correlated real LSP stdout response, waits until the
+unchanged declaration handler admits v22, then releases and joins both calls
+in `finally`. Native process methods/bytes/exit custody remain real. The exact
+editor scenario passed **20/20 repeats**; no production change, sleep, retry,
+bounds adjustment or assertion relaxation was introduced. The handoff itself
+was explicitly included in that local checkpoint; no ignore rule was changed.
+
+Matched checks at that SHA:
+
+- All core/UI/examples types and dependency/runtime checks pass (1,103 source
+  modules, 188 daemon modules); desktop/mobile web builds pass.
+- Complete gate: **174 pass, zero fail, 11 guarded skips**, 185 cases, 12 files,
+  2,208 assertions, 305.0 seconds.
+- Enabled acceptance: **78 pass, zero fail, zero skips**, 20 files,
+  817 assertions, 109.78 seconds.
+- Ordinary: **11,711 pass, four fail, 141 guarded skips, 18 drawing todos**,
+  11,874 cases, 768 files, 322.0 seconds. This remains a failed receipt.
+- Incremental fixture diff: zero added lexical comments/suppressions, zero
+  deletions and zero MUST KILL findings. The preceding broader review stands.
+- Preservation-driver guard suite: **14 pass, zero fail**, 151 assertions.
+
+Exact evidence: `.cache/candidate-53cd55f83-verification.json` and its named
+ordinary/gates/acceptance/types/deps/web logs. The initial focused sandbox run
+failed before action admission because Unix-socket listen was refused with
+`EPERM`; reviewed execution outside the sandbox passed. Both outcomes remain.
+
+The four new ordinary failures, untouched and awaiting scope authorization:
+
+1. `apps/daemon/src/stations/program-preflight-runner.test.ts:154` — ignored-TERM
+   probe timed out at 30 seconds before its original assertions; readiness uses
+   `writtenFile`, a file watcher plus initial read.
+2. `apps/daemon/src/stations/station-hosting.test.ts:7577` — live hung-probe
+   timeout/retirement fixture also timed out at 30 seconds; same readiness helper.
+3. `examples/stations/command.test.ts:159` — ignored-TERM/inherited-pipe teardown
+   timed out at 30 seconds; its fixture readiness relies on `fs.watch`.
+4. `packages/renderer/src/shell/AgentSettings.test.tsx:471` — expected two mock
+   status polls, observed one at its unchanged one-second wait bound. It advances
+   the renderer clock twice without first confirming that polling is armed.
+
+These are readiness hypotheses from the actual failures and unchanged source,
+not proved production diagnoses. Do not rerun until green or alter production
+to conceal them. Async questions asked permission to extend fixture-only edits
+to all four paths;
+**no answer had arrived when this update was written**. Respect the current
+user-provided AGENTS.md path-ownership limit until scope is resolved.
+
+Fresh immutable native preparation:
+`.cache/release-preflight/alpha67-final-53cd55f83`, **5,971 source files**, archive
+SHA256 **`8823781831de48c753d0bfcbe2326767d15666901c438b232cd4d3281d58e6db`**,
+one preserved barcode-scanner API generation. **NOT BUILT.** The two earlier
+prepared generations remain intact. No desktop/Android artifact, install,
+emulator launch or device QA was produced. Native builds remain behind the
+all-green verification requirement. The current user-provided agent contract
+expressly keeps the installed daily driver out of bounds, superseding the
+historical install authorization below; do not replace it without a new explicit
+instruction. All original binding denials below remain in force.
+
+The record-only continuation checkpoint after `53cd55f83` changes this handoff
+and REL-16 only; the matched executable-source receipts above belong to
+`53cd55f83`, not an untested future fixture repair.
+
 ## Resume here
 
 Fix the **acceptance fixture’s editor-version overlap**, then finish source-matched checks, preserved native builds, authorized installs/emulator QA, and APK delivery. Do not restart the broad audits or merely rerun until a flaky result is green.
