@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { HOUR, testClock } from "../../../../packages/protocol/src/test-clock"
 
 const pendingOn = (board: TendBoardSnapshot): unknown[] => {
   const draw = board.stations.find((station) => station.id === "human-request-settlement")?.draw as
@@ -68,14 +69,17 @@ async function openProof(withDestination = false) {
   if (withDestination) await installFixture("human-request-destination")
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
+  const scheduler = testClock({ startsAt: 0 })
   let writer: TestHostingWorld["writer"]
   let sessions: TestHostingWorld["sessions"]
   let host: TestHostingWorld["host"]
   const boot = async () => {
-    const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
+    const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath, hosting: { timers: scheduler.timers } })
     ;({ writer, sessions, host } = world)
     await serveTestDaemon(runtime, world, socketPath)
     await host.tick()
+    await scheduler.advance(0)
+    await scheduler.whenPending(pending => pending.includes(HOUR))
   }
   await boot()
 
@@ -141,6 +145,7 @@ async function openProof(withDestination = false) {
       const fingerprint = (await snapshot()).stations.find((station) => station.id === "human-request-settlement")?.pendingVersion?.fingerprint
       expect(fingerprint).toBeDefined()
       expect((await rpc("host.reload", { stationId: "human-request-settlement", expectedFingerprint: fingerprint })).status).toBe(200)
+      await scheduler.advance(0)
     },
     move: async (id: string, stationId: string) => { expect((await rpc("sessions.move", { id, stationId })).status).toBe(200) },
     tools: async (token: string) => {
