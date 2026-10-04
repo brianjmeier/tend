@@ -1,9 +1,9 @@
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Clock, Duration, Effect, Fiber } from "effect"
-import { mkdtempSync, rmSync, watch } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 
 import { clockOf, drainedExit, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
 import { ReplayRefusal } from "./fanout"
@@ -32,24 +32,16 @@ const actualChild = (input: ChildSpawn) => Bun.spawn([input.executable, ...input
   cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
 })
 const flatten = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(flatten) : [error]
-const waitFile = async (path: string): Promise<string> => {
-  const ready = Promise.withResolvers<string>()
-  const inspect = async () => {
-    try {
-      const text = await Bun.file(path).text()
-      if (text !== "") ready.resolve(text)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") ready.reject(error)
-    }
-  }
-  const watcher = watch(dirname(path), () => { void inspect().catch(ready.reject) })
-  try { await inspect(); return await ready.promise }
-  finally { watcher.close() }
-}
 const gone = async (pid: number) => !alive(pid)
 
 const frameCollector = (child: NdjsonChild) => collector<unknown>(listener => child.frames(listener), "frame")
 const pongOf = (id: string) => (frame: unknown) => (frame as { pong?: string }).pong === id
+const readyFrames = async (child: NdjsonChild) => {
+  const frames = frameCollector(child)
+  child.write({ ping: "ready" })
+  await frames.next(pongOf("ready"))
+  return frames
+}
 
 const strays: number[] = []
 afterEach(async () => {
@@ -279,9 +271,7 @@ describe("the ndjson child owner", () => {
     const directory = fixtureDirectory("tend-child-escalation-")
     const child = await spawnChild(commandFor(directory, "--ignore-term"), { scope: runtime.scope("services"), timers: clock.timers, now: clock.now })
     children.push(child)
-    const frames = frameCollector(child)
-    child.write({ ping: "term-ready" })
-    await frames.next(pongOf("term-ready"))
+    const frames = await readyFrames(child)
     const pid = Number(await Bun.file(join(directory, "pid")).text())
     child.kill()
     await frames.next(frame => (frame as { term?: string }).term === "received")
@@ -453,8 +443,9 @@ describe("the ndjson child owner", () => {
     const child = await spawnChild(commandFor(directory, "--background-loop"), {
       scope: local.scope("services"), timers: clock.timers, now: clock.now, processGroup: { ledger: notes.ledger },
     })
-    const pid = Number(await waitFile(join(directory, "pid")))
-    const loop = Number(await waitFile(join(directory, "loop-pid")))
+    await readyFrames(child)
+    const pid = Number(await Bun.file(join(directory, "pid")).text())
+    const loop = Number(await Bun.file(join(directory, "loop-pid")).text())
     strays.push(pid, loop)
     try {
       expect(alive(loop)).toBe(true)
