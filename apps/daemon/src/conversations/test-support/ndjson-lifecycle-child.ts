@@ -7,9 +7,13 @@ const args = process.argv.slice(2)
 const flag = (name: string) => args[args.indexOf(name) + 1]
 const directory = flag("--control-directory")
 if (!args.includes("--control-directory") || !directory) throw new Error("A private control directory is required.")
+const emit = (value: unknown) => process.stdout.write(JSON.stringify(value) + "\n")
 writeFileSync(join(directory, "pid"), String(process.pid))
 if (args.includes("--ignore-term")) {
-  process.on("SIGTERM", () => writeFileSync(join(directory, "term"), "received"))
+  process.on("SIGTERM", () => {
+    writeFileSync(join(directory, "term"), "received")
+    emit({ term: "received" })
+  })
   holdWhileParentLives()
 }
 if (args.includes("--background-loop")) {
@@ -18,7 +22,6 @@ if (args.includes("--background-loop")) {
   writeFileSync(join(directory, "loop-pid"), String(loop.pid))
 }
 
-const emit = (value: unknown) => process.stdout.write(JSON.stringify(value) + "\n")
 const answer = async (frame: Record<string, unknown>) => {
   if (typeof frame.ping === "string") {
     appendFileSync(join(directory, "pings"), frame.ping + "\n")
