@@ -67,8 +67,9 @@ path polls or starts a timed retry loop.
   replaces the other; pairing fragments are transient.
 - `apps/mobile/bootstrap/launcher.js` owns the form, lookup, opening, retry and
   camera lifecycle. Ordinary startup reopens the exact saved destination.
-  Explicit code entry selects the authority returned by lookup. An incoming
-  machine URL selects that exact machine without performing pairing.
+  New pairing scans a QR with a trusted seal fingerprint; typed-code entry is
+  absent. Old native code handoffs open the QR camera instead of lookup. An
+  incoming trusted machine URL selects that exact machine without pairing.
 - `apps/mobile/web/src/native-pairing.ts` adapts code entry and scanning to the
   bundled launcher. The served React form does not send a code to its current
   machine route when running in the native shell.

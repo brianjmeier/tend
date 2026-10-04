@@ -8,9 +8,11 @@ uses a sealed connection through that relay or directly over the LAN.
 
 1. Install the Tend mobile launcher for your platform.
 2. On the computer, enable Settings › Connections and wait for the relay connection.
-3. In the mobile app, scan the pairing QR or enter its pairing code. Codes expire
-   after ten minutes and can be used once. The invitation includes the daemon's
-   seal-key fingerprint; the app pins it before opening the sealed connection.
+3. In the mobile app, scan the pairing QR. Its invitation expires after ten
+   minutes and can be used once. The QR includes the daemon's seal-key
+   fingerprint; the app pins it before opening the sealed connection. There is
+   no typed-code fallback: a lookup result cannot establish this trust.
+   On later launches, the app reopens its exact saved trusted connection.
 4. Keep the computer awake. A dropped line reconnects; an unavailable computer
    produces a connection error until it returns.
 

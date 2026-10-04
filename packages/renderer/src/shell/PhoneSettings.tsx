@@ -252,7 +252,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           setBusy("other")
           setIssue(null)
           void scan().catch(() => setIssue("The camera could not open. Try again.")).finally(() => setBusy(null))
-        }}>Scan pairing code</Press>
+        }}>Scan pairing QR</Press>
         <span className="text-meta text-muted">Connect this device to another Tend.</span>
       </div>}
       <div className="grid gap-1">
@@ -300,8 +300,8 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
                 </span>
                 <span className="text-meta text-muted">
                   {status.code.url === null
-                    ? "Type the code on the phone; the QR needs a connected away link."
-                    : "Scan the QR with the phone, or type the code on its pairing screen."}
+                    ? "The pairing QR needs a connected away link."
+                    : "Scan this QR with the Tend app on your phone."}
                 </span>
                 <div>
                   <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>

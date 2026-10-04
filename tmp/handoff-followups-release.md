@@ -1,5 +1,45 @@
 # Follow-ups release handoff
 
+## Ongoing QR-only pairing repair — 2026-10-04
+
+Brian's latest instructions: **"debug and fix that please"**, then **"Only QR
+and if there's already a trusted home you just connect or list the many
+machines"**. New native pairing is QR only; reopen the exact saved trusted home
+or machine directly. Do not implement relay-supplied trust or typed fallback.
+The older failed production receipt below remains failed.
+
+Current uncommitted repair removes native launcher code entry/lookup and its
+plaintext home-page fallback; only a QR with a valid pin opens a sealed line.
+Legacy native code handoff opens the QR camera. The served native React pairing
+screen also offers scanning only; desktop guidance matches. The separate direct
+LAN browser form remains. Saved home/machine routes, fingerprint checks,
+scanner appearance/cancel fencing, native permission deadlines and reconnect
+behavior are covered. Focused checks: **64 bootstrap tests / 252 assertions**,
+**33 React/settings tests / 170 assertions** pass. Historical red logs remain
+under `.cache/production-*-20261004.log`; earlier pin-reuse tests were superseded
+by Brian's QR-only ruling before that design was implemented. Full frozen
+checks, new native builds/install and real QR QA remain next.
+
+Brian explicitly approved Cloudflare dashboard **inspection only**, then signed
+in manually. The actual Tend Worker overview shows active version **97ddae5f**
+at100%, deployed by Wrangler **31 days ago**, with the existing RELAY Durable
+Object. Source editor read timed out and reset the CUA kernel; the subsequent
+browser inventory is empty and get/create for IAB report unavailable. Do not
+invent deployed-source verification. CLI OAuth refresh is still unavailable.
+No vendor settings/source/deployment/auth tokens were changed. Prepare a tested
+current Worker bundle locally, recover read-only deployment access, and obtain
+any required publication approval only with the exact artifact/rollback ready.
+The earlier dashboard rejection was followed by explicit user approval; no
+unauthorized alternate account route was used.
+
+The previous emulator is **stopped and joined**, devices[] confirmed, invitation
+expired naturally. No revocation was needed because pairing never enrolled.
+A fresh actual release-APK emulator and owned virtual-camera QR test are needed
+after repair/build. Earlier camera approval question has not been answered.
+All original MCP, dirty-machine, station-cutover, mirror/user-state/secret and
+power-workaround stops remain. Daily-driver binary install/backup and normal
+dev-brian startup remain explicitly authorized. Preserve older receipts.
+
 ## Current native / production QA checkpoint — 2026-10-04
 
 Application source **`4c95ba1a4`** is fully green in ordinary (11,715), gate
@@ -41,29 +81,47 @@ Brian's latest steering: **“hit the production relay, we want to test it”**,
 then **“Pair the test emulator and revoke it after QA”**. Production health
 returns one home; invalid lookup returns404/code-unknown. Actual daily-driver
 Connections shows production relay connected and no current pairing code.
-**NEXT: manual Mac unlock, then generate code in live Tend UI, pair the owned
-emulator, complete actual phone QA, revoke only the new QA device and stop the
-exact emulator.** The Mac locked on the next CUA read; unlock was requested
-asynchronously. Do not automatically unlock or use another route around it.
+Brian manually unlocked the Mac. **Actual production pairing failed before
+enrollment**: the live UI generated a code, the release APK's real code entry
+reached lookup, and Android displayed "Tend could not be reached.
+Reconnecting…". Lookup independently returned the current home, but its page
+route timed out after 12 seconds. A separate sealed-pipe diagnostic also timed
+out after 10 seconds without even opening the WebSocket. The same installed
+daemon's direct sealed route answered health200 in20ms. This isolates a
+production-route failure; it does not prove the deployed relay's exact cause.
+Source review also finds typed-code pairing carries no pinned fingerprint,
+whereas the live QR does. Keep those two findings distinct. **Phone Home,
+restart persistence, responsiveness and actual revocation remain unverified.**
 
-Owned emulator: serial `emulator-5580`, PID **95827**, AVD `tend-phone`, fresh
-read-only datadir under native2 `qa/production-phone/data`; owner JSON there.
-Its parent is `.cache/android-release-emulator-20261004.ts`, still running in
-exec session **84417**. Verify PID/listener/serial/AVD for every ADB mutation;
-preserve data/evidence and join this exact child at cleanup. Do not use or kill
-any other emulator. The release APK is on its real launcher, not yet paired.
+The exact owned emulator `emulator-5580`, PID **95827**, AVD `tend-phone` was
+normally shut down and its parent session **84417 joined with exit0**. Serial,
+process and port5580 are absent. Data/evidence remain under native2
+`qa/production-phone/`. Both gateway snapshots show **devices[]**; no test
+credential was created, so there was no device to revoke. QR camera approval
+was requested asynchronously but had not arrived; no camera grant/scan occurred.
+The prepared QR is not a scanner receipt. Do not claim pairing passed or reuse
+the stopped PID. Any new emulator needs new ownership capture and per-mutation
+identity/listener/serial/AVD checks. No physical phone/base AVD was changed.
 Local QA flavor build in `alpha67-qa-4c95ba1a4-v2` is verified but unused after
 the production-relay instruction; do not substitute it for the release APK.
 
 CUA state exists (`upgradedTend`); if context compacted, call
 `cua.rewriteDocumentation()` first. All native Mac UI actions use CUA. Re-read
 the complete current tree before acting because user navigation changed indices.
-The last complete view was Settings › Connections, showing connected production
-relay. No credentials have been minted/entered for this journey. Do not expose
-pairing codes in final reports. Manual settings/config/source cutover remains
+The user continued navigating Tend during QA; avoid restoring an old page or
+closing forms. A one-use code was generated/entered, but no device enrolled.
+Do not expose pairing codes in final reports. Manual settings/config/source cutover remains
 forbidden. Only normal Tend dev-brian upgrade/startup was newly authorized;
 mirror publication, #511, dirty-machine logs/work and real asks cleanup remain
 under the original binding stops. No power workaround or dependency installs.
+**NEXT: investigate/repair the production relay route and the typed-code
+connection contract within explicitly approved source/deployment scope, then
+repeat actual release-APK pairing and revoke its new device after full QA.**
+Testing the production service is authorized; publishing a relay change is not.
+Read-only Wrangler deployment listing failed because existing OAuth refresh
+returned400 and no noninteractive API token was available. No login, token
+creation, temporary account or deployment was attempted. Exact deployed relay
+version therefore remains unknown; do not report an outdated deploy as proved.
 
 ## Approved fixture continuation — 2026-10-04
 

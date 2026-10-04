@@ -1,24 +1,20 @@
-import { createDestinationStore, pageDestination, pairingInvitation } from "./connection-model.js";
+import { createDestinationStore, pageDestination } from "./connection-model.js";
 import {
-  formatPairingCode,
   fragmentWithoutKey,
-  isCompletePairingCode,
   parseIncomingMachineAddress,
   parseTendScan,
   pipeUrlOf,
   sealFingerprintOf,
 } from "./pair-url.js";
-import { lookupPairingHome, probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
+import { probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
 const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
 
 const destinations = createDestinationStore(localStorage, RELAY_ORIGIN);
 const body = document.body;
-const codeField = document.getElementById("code");
 const mainStatus = document.getElementById("main-status");
-const handoff = new URLSearchParams(location.search).get("scan") === "1";
-const codeHandoff = new URLSearchParams(location.search).get("connect") === "1";
+const handoff = ["scan", "connect"].some(key => new URLSearchParams(location.search).get(key) === "1");
 let lastAttempt = null;
 let reopenRung = 0;
 let reopenTimer;
@@ -33,8 +29,7 @@ if (canScan) body.dataset.canScan = "";
 const show = (screen) => {
   body.dataset.screen = screen;
   document.documentElement.classList.toggle("scanning", screen === "scan");
-  codeField.disabled = screen === "loading" || screen === "scan";
-  document.getElementById("scan-press").disabled = codeField.disabled;
+  document.getElementById("scan-press").disabled = screen === "loading" || screen === "scan";
   document.getElementById("try-again").hidden = screen !== "error";
   if (screen === "loading") say(mainStatus, "Connecting…");
 };
@@ -151,6 +146,10 @@ const open = async (attempt) => {
     fail("Open a trusted machine link from Tend on your computer to connect securely.");
     return;
   }
+  if (destination.kind === "pairing-authority") {
+    fail("Scan the pairing QR from Tend on your computer to connect securely.");
+    return;
+  }
   if (await probeTendPage(destination.base)) {
     try {
       await prepareConnection(destination.base);
@@ -168,65 +167,12 @@ const open = async (attempt) => {
   scheduleReopen();
 };
 
-const openByCode = async (typed) => {
-  if (opening) return;
-  chooseConnection();
-  opening = true;
-  show("loading");
-  const code = formatPairingCode(typed);
-  let found;
-  try {
-    found = await lookupPairingHome(RELAY_ORIGIN, code, { fetch });
-  } catch {
-    fail("Tend could not be reached.");
-    return;
-  }
-  if (found.status === 429) {
-    fail("Too many tries — wait a few minutes.");
-    return;
-  }
-  if (found.status < 200 || found.status >= 300) {
-    fail("That code was not found.");
-    return;
-  }
-  const { home } = found;
-  if (typeof home !== "string") {
-    fail("Tend could not be reached.");
-    return;
-  }
-  const invitation = pairingInvitation(RELAY_ORIGIN, home, code);
-  opening = false;
-  void open({ destination: invitation.authority, fragment: invitation.fragment, remember: true });
-};
-
-const connect = () => {
-  if (opening || scanning) return;
-  if (!isCompletePairingCode(codeField.value)) {
-    say(mainStatus, "A code is eight letters", "bad");
-    return;
-  }
-  say(mainStatus, "");
-  void openByCode(codeField.value);
-};
-codeField.addEventListener("input", () => {
-  if (opening || scanning) return;
-  chooseConnection();
-  codeField.value = formatPairingCode(codeField.value);
-  say(mainStatus, "");
-  show("form");
-  if (isCompletePairingCode(codeField.value)) connect();
-});
-document.getElementById("connection-form").addEventListener("submit", event => {
-  event.preventDefault();
-  connect();
-});
+document.getElementById("connection-form").addEventListener("submit", event => event.preventDefault());
 document.getElementById("try-again").addEventListener("click", () => {
   say(mainStatus, "");
   if (somewhereToGo()) reopenNow();
-  else if (isCompletePairingCode(codeField.value)) connect();
   else show("form");
 });
-
 
 const cameraAllowed = async () => {
   const asked = await invoke("plugin:barcode-scanner|check_permissions");
@@ -260,15 +206,11 @@ const scan = async () => {
     scanning = false;
     show("form");
     const target = parseTendScan(scanned?.content);
-    if (target !== null) {
+    if (target !== null && sealFingerprintOf(target.fragment) !== null) {
       await open({ destination: pageDestination(target), fragment: target.fragment, remember: true });
       return;
     }
-    if (/^[A-HJKMNP-Z2-9]{4}-?[A-HJKMNP-Z2-9]{4}$/i.test(scanned?.content ?? "")) {
-      await openByCode(scanned.content);
-      return;
-    }
-    say(mainStatus, "That is not a Tend code", "bad");
+    say(mainStatus, "That is not a trusted Tend QR code. Scan the QR shown on your computer.", "bad");
   } catch (error) {
     if (generation !== scanGeneration) return;
     show("form");
@@ -327,24 +269,18 @@ const resumeConnection = () => {
 };
 const start = async () => {
   let appearance = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  if (canScan && (handoff || codeHandoff)) {
+  if (canScan && handoff) {
     try {
       const context = await invoke("plugin:pairing|pairing_draft");
-      codeField.value = formatPairingCode(context.initialCode);
       if (context.appearance === "light" || context.appearance === "dark") appearance = context.appearance;
     } catch {
-      fail(codeHandoff ? "The connection could not be prepared. Try again." : "The camera could not be prepared. Try scanning again.");
+      fail("The camera could not be prepared. Try scanning again.");
       document.documentElement.removeAttribute("data-booting");
       return;
     }
   }
   document.documentElement.dataset.appearance = appearance;
   document.documentElement.removeAttribute("data-booting");
-  if (canScan && codeHandoff) {
-    if (isCompletePairingCode(codeField.value)) void openByCode(codeField.value);
-    else show("form");
-    return;
-  }
   if (canScan && handoff) {
     void scan();
     return;

@@ -1303,3 +1303,89 @@ Delivery file is already copied and hash-verified:
 `.cache/release-preflight/alpha67-final-4c95ba1a4-native2/delivery/Tend-alpha67-android-1109.apk`.
 The manifest records its source, signature, package, version and fresh-key
 limitation. Full release/QA closure and broad CQ audits are not implied.
+
+2026-10-04 — Actual production pairing fails before enrollment:
+
+Brian manually unlocked the Mac after explicitly authorizing production-relay
+testing and test-emulator pairing/revocation. The actual installed alpha.67
+Connections UI generated a one-use invitation. The verified release APK on the
+owned emulator accepted that code through its actual launcher input, reached
+the lookup/open step, then displayed **"Tend could not be reached.
+Reconnecting…"**. This is a failed production receipt, not a phone-QA pass.
+
+- The same live code's production lookup returned200 with the current home.
+  Its home-page route timed out after12seconds without response bytes.
+  `apps/mobile/bootstrap/reconnect.js` reads only `home` from lookup;
+  `connection-model.js`/`pair-url.js` construct a code-only invitation, whereas
+  the actual gateway QR also contains the pinned fingerprint. The launcher
+  chooses its sealed path only when that fingerprint is present. Source thus
+  identifies a typed-code contract gap independently of the deployment failure.
+- A diagnostic using the actual gateway's public fingerprint opened its direct
+  sealed route and read health200 in20ms. The production relay sealed route
+  timed out at10,012ms; a second diagnostic recorded transport events and timed
+  out at10,005ms with no WebSocket-open/message event. Neither diagnostic
+  enrolled a device or used a device credential; their sockets closed.
+  This isolates the failing production route, but does not prove its exact
+  deployed version or root cause. The desktop's away link remained connected.
+- Read-only `wrangler deployments list` using the already installed CLI failed:
+  existing OAuth refresh returned400, and no noninteractive API token was
+  available. No interactive login, new token, temporary account, dependency
+  installation or production deployment was attempted. An outdated relay is
+  a hypothesis, not a verified finding.
+- A separate virtual-camera QR test was proposed asynchronously. No approval
+  had arrived at cleanup; no camera permission grant or scan occurred. A PNG
+  prepared from the actual live `code.url` using the same QR generator is only
+  preparation, not proof that scanning or the release app's sealed path passed.
+- Actual gateway status before/after the failed attempt shows **devices[]**.
+  There was no new device credential to revoke. The exact emulator process
+  PID95827/start-time/private-directory/listener5580/serial/AVD was checked
+  before every ADB operation. Its normal `emu kill` succeeded and parent exec
+  session84417 joined with exit0. Read-only checks confirm the serial, process
+  and listener are absent. The private datadir/evidence remain preserved;
+  no physical phone or base AVD was changed.
+- Phone Home, Day/Workers, restart persistence, responsive layouts, keyboard,
+  and actual post-revocation access refusal remain **unverified** behind this
+  failure. Desktop installation/backup, matched source checks and native builds
+  remain as recorded above. No production source was changed in this slice.
+
+Evidence root:
+`.cache/release-preflight/alpha67-final-4c95ba1a4-native2/qa/production-phone/`:
+`pairing-result.{xml,png}`, `final-phone-failure.{xml,png}`,
+`gateway-before-scan.json`, `gateway-after-failure.json`, `home-probe.headers`,
+`sealed-probe.json`, `sealed-probe-lan.json`,
+`sealed-probe-relay-observed.json`, `tend-logcat.log`, and
+`wrangler-deployments.log`. Ephemeral invitation contents stay out of reports.
+The local verification manifest and handoff record this failure and cleanup;
+full release closure remains open. Next work needs approved mobile-source
+repair scope and production-relay recovery, followed by fresh owned release-APK
+pairing, actual phone QA, and revocation of only its newly enrolled device.
+
+2026-10-04 — Approved QR-only repair in progress:
+
+Brian requested debugging/fixing the production failure, approved Cloudflare
+inspection and signed in manually. He then ruled **Only QR for new pairing;
+already trusted connections reopen directly**. The native launcher now removes
+code entry/lookup and refuses an unpinned home route before any page probe.
+It accepts only QRs with a seal fingerprint; old native code handoff opens the
+QR camera. The served native React screen offers scanning only and no code
+fallback. Existing trusted home/machine selection reopens its exact saved line.
+The separate direct LAN browser form remains. Desktop guidance and first-run /
+connection docs match. No seal check or relay privacy boundary was weakened.
+
+The preceding idea of code-based pin reuse was not implemented: Brian's QR-only
+ruling superseded its red tests. Actual QR-only regressions first failed, then
+passed. Focused verification: **64 bootstrap tests / 252 assertions**, **33
+pairing/settings tests / 170 assertions**, and the **10-test mobile UI family /
+59 assertions** pass; the mobile UI family overlaps the focused React tests.
+Full types and dependency/runtime checks pass (1,103 /188 modules). Red receipts
+remain in `.cache/production-pairing-*-red-20261004.log` and
+`.cache/production-qr-only*-red-20261004.log`; green logs use the QR-only prefix.
+
+Cloudflare's actual overview reports Worker version **97ddae5f** at100%, last
+deployed by Wrangler **31 days ago**, with its RELAY Durable Object. The source
+editor read timed out and the browser provider then became unavailable. No
+remote code/settings/deployment was changed. This verifies deployment age,
+not its complete source. CLI authentication remains unavailable. Prepare the
+current relay bundle and matched new native artifacts; actual deployment / QR
+emulator pairing / revocation still require completion. Earlier failed QA and
+built source4c95ba1a4 remain distinct from this new production repair.

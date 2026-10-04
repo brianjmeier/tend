@@ -206,8 +206,10 @@ itself, or uses `TEND_RELAY_TEST_URL` when one is already running).
 
 ## Finding a home from a code (`/pair-lookup`)
 
-The launcher never shows a URL: a person scans or types the pairing code, and
-the relay says whose it is. Each home tells the relay its **live code as a
+The native launcher pairs only by scanning the desktop QR, which supplies the
+home route and its trusted seal fingerprint. A saved trusted line reopens
+directly. Code lookup remains a compatibility control; it supplies routing,
+never a trusted fingerprint. Each home tells the relay its **live code as a
 SHA-256 digest** over the hosts socket (`{"t":"code","digest",…}` — the relay
 stores the digest, not the code). The lookup request itself sends the typed
 code to the relay; `POST /pair-lookup {"code":"XXXX-XXXX"}` answers
