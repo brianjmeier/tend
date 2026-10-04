@@ -1,5 +1,70 @@
 # Follow-ups release handoff
 
+## Current native / production QA checkpoint — 2026-10-04
+
+Application source **`4c95ba1a4`** is fully green in ordinary (11,715), gate
+(174 / 11 guards), enabled acceptance (78), types/dependencies and web builds.
+Full desktop and Android builds are verified in
+`.cache/release-preflight/alpha67-final-4c95ba1a4-native2`.
+**Alpha.67 is installed on the actual daily driver**, after Brian explicitly
+approved the install/backup, normal dev-brian startup, and closing Day's form.
+The verified 240-file alpha.66 backup is under that run's
+`qa/daily-driver-backup/Tend-alpha66.app`; the prior live bundle is also retained
+at `/Applications/.Tend-alpha66-4c95ba1a4-preserved.app`. Native UI confirms
+alpha.67 and active local/dev-brian stations. Light/Dark checked, Light restored;
+System was auto-review-rejected, then explicitly skipped by Brian.
+
+Additional approved fixture fix is currently **uncommitted**:
+`native/tend-shell/tests/home.ts` adds realClock/realTimers to the real sealed
+door. The old native fixture stopped the 64 MiB transfer because its required
+clock was missing. Corrected full Cargo passes **238 tests / three ignores**
+(213 units, six faults, 17 interop, two version checks), using short owned
+temporary roots. Application production code is unchanged from the built SHA.
+Save the fixture and newest receipt documents as a local checkpoint.
+
+All native build/provenance details and failures are in REL-16's latest entry.
+The initial desktop source guard caught two generated executables equal to the
+pinned Bun runtime; that failed run remains intact. The ignored driver now uses
+checked preservation of those exact new runtime copies; **22 guards pass**.
+Native2 build receipts prove all frozen source bytes unchanged. Older failed
+and prepared runs were not rewritten.
+
+Release APK is hash-verified at:
+`.cache/release-preflight/alpha67-final-4c95ba1a4-native2/delivery/Tend-alpha67-android-1109.apk`.
+SHA256 `f7ab06d2e8e5325e14e34245dfb0fcbeb923f8fa3c2125a632cde71a767b1472`.
+Package `dev.michiadas.tend.mobile`, versionCode1109. Its fresh guarded scratch
+key differs from older installs; inherited test APK gave UPDATE_INCOMPATIBLE.
+The new owned read-only emulator copy successfully installed/launched it after
+removing only that copy's inherited package. No physical phone/base AVD change.
+
+Brian's latest steering: **“hit the production relay, we want to test it”**,
+then **“Pair the test emulator and revoke it after QA”**. Production health
+returns one home; invalid lookup returns404/code-unknown. Actual daily-driver
+Connections shows production relay connected and no current pairing code.
+**NEXT: manual Mac unlock, then generate code in live Tend UI, pair the owned
+emulator, complete actual phone QA, revoke only the new QA device and stop the
+exact emulator.** The Mac locked on the next CUA read; unlock was requested
+asynchronously. Do not automatically unlock or use another route around it.
+
+Owned emulator: serial `emulator-5580`, PID **95827**, AVD `tend-phone`, fresh
+read-only datadir under native2 `qa/production-phone/data`; owner JSON there.
+Its parent is `.cache/android-release-emulator-20261004.ts`, still running in
+exec session **84417**. Verify PID/listener/serial/AVD for every ADB mutation;
+preserve data/evidence and join this exact child at cleanup. Do not use or kill
+any other emulator. The release APK is on its real launcher, not yet paired.
+Local QA flavor build in `alpha67-qa-4c95ba1a4-v2` is verified but unused after
+the production-relay instruction; do not substitute it for the release APK.
+
+CUA state exists (`upgradedTend`); if context compacted, call
+`cua.rewriteDocumentation()` first. All native Mac UI actions use CUA. Re-read
+the complete current tree before acting because user navigation changed indices.
+The last complete view was Settings › Connections, showing connected production
+relay. No credentials have been minted/entered for this journey. Do not expose
+pairing codes in final reports. Manual settings/config/source cutover remains
+forbidden. Only normal Tend dev-brian upgrade/startup was newly authorized;
+mirror publication, #511, dirty-machine logs/work and real asks cleanup remain
+under the original binding stops. No power workaround or dependency installs.
+
 ## Approved fixture continuation — 2026-10-04
 
 Brian approved the requested fixture-only scope extension to all four failures.

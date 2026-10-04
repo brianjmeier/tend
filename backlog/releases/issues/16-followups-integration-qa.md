@@ -1200,3 +1200,106 @@ New frozen combined checks are next; passing focused repeats do not erase the
 old failures or authorize native builds before the required complete checks.
 Previous immutable native preparations and all binding denied-action, real-state,
 MCP, station-cutover and installed-app boundaries remain unchanged.
+
+2026-10-04 — Native builds, backed-up daily-driver install and production QA:
+
+- Frozen application/test source **`4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47`**
+  passes full types/dependency/runtime, desktop/mobile web, **11,715 ordinary
+  tests** (141 guarded skips, 18 drawing todos), **174 gate tests** (11 guards,
+  2,207 assertions, 295.8 seconds), and **78 enabled acceptance tests** (817
+  assertions, 97.49 seconds). `.cache/candidate-4c95ba1a4-verification.json`
+  and its named logs retain matched results. Main remains `093d33f43`.
+- The first desktop build completed compilation and signing but its source
+  guard failed on two newly generated `.bun-build` executables. The full
+  inventory proved every frozen source file unchanged; both extras matched
+  the exact installed Bun 1.4.2 runtime SHA256
+  `35d20dd0263e5c950194434b925454fdfa9ba6e4467da960410fa05b08a7a5b5`.
+  Bun reports the same temporary-output behavior in
+  <https://github.com/oven-sh/bun/issues/14020>. The failed run remains intact.
+- The ignored preservation driver now pins that runtime and preserves only
+  newly generated, owned, bounded regular files with the exact filename pattern
+  and pinned bytes, using checked inode-preserving renames outside the source
+  tree. Frozen names, wrong bytes/owner/type/size, symlinks, identity substitution
+  and unknown additions still refuse. **22 guards / 169 assertions pass**.
+  No ignore rule, permission rule or source check was weakened, and no file was
+  deleted to obtain a pass.
+- Fresh run **`alpha67-final-4c95ba1a4-native2`** preserves **5,971 source files**
+  and the archive SHA256
+  `cad549dca0a19d8b7b1a910e3446bfcedd9754766914f168354ffdf8fb6d8677`.
+  Full desktop and Android builds pass signatures and unchanged-source checks.
+  Desktop native executable SHA256:
+  `94957d425d81ef2acbd52f7a940db0e1e9bb0d9b1fede46a534b0f3a502ad9d2`.
+  APK SHA256: `f7ab06d2e8e5325e14e34245dfb0fcbeb923f8fa3c2125a632cde71a767b1472`.
+  Platform receipts are the run's `desktop-built.json` and `android-built.json`.
+- The signed packaged daemon starts, reports **alpha.67**, stops normally and
+  leaves no endpoints or forced kill; `/private/tmp/tend-packaged-daemon-vzconC`.
+  This is actual signed-product startup evidence, not a child stand-in.
+- Brian explicitly authorized installing the daily driver with a backup, then
+  authorized normal Tend dev-brian upgrade/startup and confirmed it was safe to
+  close the open Day settings form. The newer authorization supersedes the
+  earlier installed-app stop for this binary swap and normal startup only.
+  Mirror publication, real station cutover, MCP #511, dirty-machine outcomes,
+  secrets, user-state cleanup and power workarounds remain blocked.
+- Alpha.66 was backed up to
+  `.cache/release-preflight/alpha67-final-4c95ba1a4-native2/qa/daily-driver-backup/Tend-alpha66.app`.
+  **All 240 files match**, and original and backup pass deep strict signature
+  verification. After native quit, the old installed directory was preserved as
+  `/Applications/.Tend-alpha66-4c95ba1a4-preserved.app`; the separately staged
+  verified alpha.67 bundle was renamed into `/Applications/Tend.app` and all
+  copied bytes/signatures/version were reverified. The installed app's Updates
+  page shows **0.0.1-alpha.67**. No configuration or credential file was edited.
+- Actual daily-driver UI observes local Tunnels active and **11 dev-brian
+  stations**; Day and Workers render, existing sessions/rows remain. The same
+  Worker arrival/naming failure and outdated marker were present before and
+  after installation; they are not a new observed upgrade failure. Agents
+  shows the configured remote Claude Code/model/effort and honestly unknown
+  global model/effort. Dark selection and palette were observed; original Light
+  was restored. Automatic approval rejected System selection because it
+  conflicted with preserving Light; Brian explicitly chose to skip that check.
+  No alternate execution path was used. Existing work was not archived/deleted
+  or prompted to manufacture QA evidence.
+- Initial Cargo tests failed on the long private `TMPDIR` exceeding Unix
+  socket `SUN_LEN`. With a short owned root, all **213 Rust unit tests** and six
+  fault-harness tests pass. Interop then exposed the standalone fixture's
+  missing required `now`/`timers` bindings: the 64 MiB response stopped after
+  about four MiB with `options.now is not a function`. Brian approved
+  `native/tend-shell/tests/home.ts`; its three-line import/binding fix changes
+  no production code or assertion. The full corrected Cargo run passes
+  **213 units + six fault tests + 17 interop + two mobile-version tests**,
+  with three explicit ignores. Logs: `cargo-all-clock-bound*.log` under the run.
+  This fixture-only source change is later than the built `4c95ba1a4` artifacts;
+  production source remains identical.
+- Release APK package/version checks: `dev.michiadas.tend.mobile`, numeric
+  version `0.0.1`, **versionCode 1109**; certificate SHA256
+  `32a5c38087a9bfb8a8acd33a1bca1aa2dc112afe9242370dd6ba5c42f1e97987`.
+  The required fresh scratch signing key differs from the older APK inherited
+  by the read-only emulator, so the first install correctly failed
+  `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. That attempt was retained and its exact
+  owned process shut down. A new private read-only test instance removed only
+  its inherited test package and successfully installed/launched the release
+  APK; the original AVD and all physical phones remain untouched. This APK is
+  proved for a fresh install, not an in-place update over a differently signed
+  existing phone installation.
+- A separate local QA flavor was also built and verified, retaining its failed
+  first preparation (my 17-character identifier was rejected before build).
+  Corrected QA package is `dev.tend.qa.r4c95ba1a20261004`; its local-relay flavor
+  is unused after Brian explicitly requested production-relay testing.
+- Production relay `GET /health` returns `{"relay":"tend","homes":1}`.
+  Invalid-code lookup returns **HTTP 404 / code-unknown**, no credentials sent.
+  The actual installed Connections page shows its production `wss://…/hosts`
+  link connected and its listener running. Brian then explicitly approved
+  pairing the owned test emulator and revoking only that new device after QA.
+  **Pairing is pending**: the Mac locked before the next UI read; manual unlock
+  was requested. No automatic unlock or alternative route around the lock.
+
+The owned emulator remains at `emulator-5580`, PID **95827**, AVD `tend-phone`,
+data under the run's `qa/production-phone/data`. Its owner process/session is
+recorded in `qa/production-phone/owner.json`; verify PID/listener/serial/AVD
+before every mutation. Its app is at the pairing launcher, not enrolled.
+Keep production credentials out of reports. Finish actual production pairing,
+phone journey and test-device revocation, then exact owned emulator shutdown.
+
+Delivery file is already copied and hash-verified:
+`.cache/release-preflight/alpha67-final-4c95ba1a4-native2/delivery/Tend-alpha67-android-1109.apk`.
+The manifest records its source, signature, package, version and fresh-key
+limitation. Full release/QA closure and broad CQ audits are not implied.

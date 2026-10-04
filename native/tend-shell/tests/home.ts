@@ -2,6 +2,7 @@ import { REQUEST_FRAME_BOUND } from "../../../packages/protocol/src/request-limi
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
 import { openSealedDoor } from "../../../apps/daemon/src/phone/sealed-door"
 import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
+import { realClock, realTimers } from "../../../apps/daemon/src/runtime/timers"
 
 if (process.argv.includes("--browser-acceptance")) {
   await browserAcceptance()
@@ -134,6 +135,8 @@ const server = Bun.serve<Data>({
       if (!scope.accepting) return ws.close(1001, "the home is stopping")
       ws.data.door = openSealedDoor({
         scope,
+        now: realClock.now,
+        timers: realTimers,
         key,
         answer,
         send: (bytes) => {
