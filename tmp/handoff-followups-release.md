@@ -70,13 +70,21 @@ as rollback. Full GUID/source export can be captured through normal Wrangler
 access before upload. Existing CLI OAuth refresh failed400; do not read or
 share secret files. Proposed normal renewal scopes are account:read/workers:write.
 
-**NEXT CHECKPOINTS:** an async question is pending asking Brian to approve exact
-production Worker deployment and normal Wrangler sign-in renewal; another asks
-for manual Mac unlock. Do not redeploy on elapsed time or generic older approval.
-After approval/unlock, renew normal CLI access if needed, capture current version
-and settings without changing them, deploy this tested Worker preserving state,
-then run actual new release-APK QR pairing/Home/restart/phone QA and revoke only
-its newly enrolled device. Verify access refusal, stop/join the exact owned VM.
+**PUBLICATION IS NOW EXPLICITLY APPROVED.** After the visual explanation and
+status clarification, Brian said **"I approve it"**, covering the exact tested
+Worker deployment and normal Wrangler renewal. Do not ask for deployment
+approval again. No upload has occurred yet: existing CLI auth was expired,
+normal account:read/workers:write OAuth started, but the source editor AX read
+timed out/reset CUA and the browser then reported unavailable. The official
+OAuth page is queued because this chat is hidden; login session83082 timed out
+waiting for its authorization code and exited1. That old OAuth URL is expired.
+An async request asks Brian to unlock the Mac and bring this chat into view.
+Once ready, issue a fresh normal OAuth request, complete the official renewal,
+capture current full version/settings for rollback, deploy the already approved
+bundle preserving variables/RELAY state, then actual release-APK QR pairing,
+Home/restart QA and revocation of only the new test device. Verify refusal and
+stop/join the exact owned VM. Approval receipt:
+`.cache/production-relay-bd2e30c5f/deployment-approval-20261004.json`.
 
 The previous emulator95827/emulator-5580 was stopped/joined; no QA device ever
 enrolled, so there was none to revoke. No new emulator has been started. A fresh

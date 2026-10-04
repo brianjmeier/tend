@@ -1482,3 +1482,21 @@ release/audit closure is claimed. The changed source paths are native bootstrap
 index/launcher, scanner regression tests, MobilePairingScreen/native-pairing and
 its tests, shared PairingScreen/PhoneSettings and tests, the optimistic audit
 ledger, mobile first-run/connections docs, relay README, and this QA/handoff.
+
+2026-10-04 — Production publication approved; normal sign-in renewal pending:
+
+After explaining the two connection failures visually, Brian explicitly said
+**"I approve it"** to the exact tested Worker deployment and normal Wrangler
+sign-in renewal. This authorization persists; do not ask for publication again.
+Existing CLI whoami confirmed its expired credential cannot refresh. A normal
+OAuth request restricted to account:read/workers:write (plus the CLI's refresh
+scope) started, but browser source-editor reading timed out and reset CUA.
+The browser provider became unavailable; opening the official OAuth page through
+Codex returned queued because this chat is hidden. The login request timed out
+before receiving an authorization code. No Worker upload, settings change or
+new credential was completed. Logs retain both outcomes. Human unlock /visible
+chat is requested; restart with a fresh OAuth URL when ready, then capture the
+existing full version/settings and execute the already approved deployment.
+All built/installed sourcefc89ef849 evidence remains valid; actual production
+pairing and test-device revocation remain pending. Receipt:
+`.cache/production-relay-bd2e30c5f/deployment-approval-20261004.json`.
