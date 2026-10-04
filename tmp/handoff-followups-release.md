@@ -2,6 +2,51 @@
 
 ## Current QR-only build/install checkpoint — 2026-10-04
 
+### Latest production execution — relay deployed, native camera checkpoint
+
+**The approved Worker is now live** as37f9864f-6b9d-4bbb-8c3a-7d69704cd01e.
+Previous97ddae5f-00b5-41b8-81c2-d1cd72ef1d62 is preserved for rollback. Exact
+compiled hashc40cff37...e007 was uploaded with no bundle, keep-vars and strict;
+RELAY namespaceb5d02ad46845466b961d4cae02c86cf2/class/migration/runtime settings
+are byte-identical in pre/post metadata. Build stampfc89ef849 is the only added
+variable. CLI access uses account:read/workers_scripts:write/offline_access.
+Generic workers:write did not authorize the deployments API; it was replaced
+by the specific script scope after normal official OAuth renewal. No tokens
+were read directly. Do not ask for publication or sign-in again.
+
+Live production sealed handshake opens and returns health200 in1,148ms;
+health reports1 home; old plaintext home route returns app/QR guidance.
+Evidence: `.cache/production-relay-bd2e30c5f/deployed-20261004.json` and named
+pre/post metadata/logs. The Mac app surfaced React185/malformed-transfer before
+QA; normal quit/restart restored Settings. Cause remains unproved; failure
+receipt is retained. Actual Connections now says buildalpha.67+fc89ef849,
+doorshosts/pipe/machine. New QA QR was minted through real UI, not socket bypass.
+
+**Current fresh emulator is running:** PID39388, startSun Oct4 20:35:30 2026,
+serialemulator-5580, AVDtend-phone, private datadir under the QR serial build's
+`qa/production-phone/data`, 2GiB RAM, camera-backimagefile of the owned live QR.
+Parent `.cache/android-qr-release-emulator-20261004.ts`, session61986. Owner JSON
+contains full identity. Actual release APKb77e9...07d7 installs/launches and its
+real QR-only screen is observed; no code field. First launch attempt hit the
+already-created diagnostics root and failed before spawning; retained log.
+Second guarded attempt reuses only that canonical owned root with no prior
+owner and creates a fresh data directory. Old emulator remains stopped.
+
+**NEXT: explicit camera permission.** The real Scan button is pressed, and
+Android shows Only this time/While using/Don't allow. Automatic approval review
+rejected selecting Only this time because camera permission was never explicitly
+approved; no alternate path or grant occurred. Async question asks Brian to
+allow **one-time camera access inside this disposable emulator**. It uses only
+the owned synthetic QR PNG. No QA device has enrolled. Await that reply, then
+perform the same ownership-guarded native UI action, actual QR/Home/restart QA,
+revoke only the new device, verify refusal and stop/join the exact child.
+Use `.cache/production-qr-phone-qa.py` (loads owner startTime; verifies PID,
+argv/private dir/read-only/listener/serial/AVD before every action). Do not reuse
+old hardcoded95827 helper. QR may expire while waiting; re-mint through live UI
+and refresh the owned feed, or safely recreate the owned VM if imagefile needs
+reload. Preserve receipts; no token/storage seeding or permission workaround.
+
+
 Latest tested/built application source: **fc89ef849ee1ea6769d2bd5fbe58201df92f8dfa**.
 Brian requested debugging/fixing production pairing, then ruled **Only QR for
 new pairing; reopen an already trusted home/machine directly**. Native code

@@ -1500,3 +1500,44 @@ existing full version/settings and execute the already approved deployment.
 All built/installed sourcefc89ef849 evidence remains valid; actual production
 pairing and test-device revocation remain pending. Receipt:
 `.cache/production-relay-bd2e30c5f/deployment-approval-20261004.json`.
+
+2026-10-04 — Approved Worker deployed and live pipe verified:
+
+Normal Wrangler renewal completed through official OAuth. Initial generic
+workers:write scope lacked deployments access; the CLI's local scope catalogue
+identified workers_scripts:write, and renewal replaced the generic scope with
+that specific one plus account:read/refresh. No default broad scope set, token
+read or direct credential edit was used. The active full version and binding
+metadata were captured; a read-only approval-review timeout was retried once
+under its explicit timeout allowance and succeeded.
+
+Exact82,274byte Worker hashc40cff37...e007 was uploaded through Wrangler with
+no-bundle/keep-vars/strict, buildfc89ef849. New live version
+37f9864f-6b9d-4bbb-8c3a-7d69704cd01e; prior
+97ddae5f-00b5-41b8-81c2-d1cd72ef1d62 retained for rollback. RELAY namespace
+b5d02ad46845466b961d4cae02c86cf2, class, migration and runtime config compare
+exactly equal before/after. Only the build-stamp variable was added. Production
+health reports1 home; a real pinned sealed line opens and returns daemon health200
+in1,148ms, then closes without enrollment. The former page route now returns
+installation/QR guidance. Deployment and live-pipe proof are retained separately
+from the earlier failed lookup/page/pipe receipts.
+
+The daily driver's UI then showed native board malformed-transfer/React185 and
+Settings was unavailable. This is a real maximum-update-depth observation, not
+proved corrupt board data. Normal quit/restart restored Settings; no production
+source/setting/workflow was changed to hide it. Its cause remains open. Actual
+Connections reports new build and hosts/pipe/machine doors; a QA QR was generated
+through that UI and rendered using the same QR library into an owned PNG.
+
+The actual release APK is installed on a new owned read-only VM, PID39388,
+startSun Oct4 20:35:30 2026, serialemulator-5580, AVDtend-phone,2GiB RAM. Camera
+input is the owned imagefile QR, no physical webcam. Runtime ownership checks
+precede all ADB operations. The real launcher shows Scan QR code and no typed
+input. Android's real camera prompt appeared after Scan. Automatic approval
+review rejected granting Only this time because earlier camera permission
+remained unapproved; no grant, alternate route or enrollment occurred. An
+explicit one-time emulator-camera permission question is pending. The exact
+child/parent session61986 remains available for continuation and cleanup.
+Actual pairing/Home/restart/revocation refusal remain unverified at this checkpoint.
+Evidence lives under the QR serial build's `qa/production-phone/`; updated
+verification manifest records publication success and the separate camera block.
