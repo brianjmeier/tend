@@ -14,6 +14,8 @@ import {
 
 import { TendApp } from "./App"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
+import { TimersContext } from "../../../kit/src/clock"
+import { testClock } from "../../../protocol/src/test-clock"
 import {
   readBoardPreferences,
   reloadBoardPreferences,
@@ -2938,6 +2940,82 @@ describe("the Archive page", () => {
 })
 
 
+describe("session drag clock handoff", () => {
+  const trip = async () => {
+    const first = testClock({ startsAt: 0, settle: () => {} })
+    const next = testClock({ startsAt: 0, settle: () => {} })
+    const station = { ...aStation("workers", "Workers", [aSession("drag-worker", "Dragging worker")]), view: { href: "/v1/views/workers/drag-fixture", fingerprint: "drag-fixture" } }
+    const client = createFakeTendClient(ready([station]), {
+      attachment: noAttachment,
+      fetchViewBundle: async () => [
+        'const react = globalThis[Symbol.for("tend.view.react")]',
+        'const kit = globalThis[Symbol.for("tend.view.tend/kit")]',
+        'export default props => {',
+        '  const affordances = kit.useRuntime().affordances',
+        '  return react.createElement("div", {className: "session-grid"}, props.sessions.map(session => react.createElement("button", {',
+        '    key: session.id, "data-session-id": session.id,',
+        '    onPointerDown: event => affordances.onPointerDown(event, session),',
+        '    onClick: () => affordances.takeOver(session),',
+        '  }, session.displayName)))',
+        '}',
+      ].join("\n"),
+    })
+    gatherBoard(client)
+    const onClock = (clock: typeof first) => <TimersContext.Provider value={clock}><TendApp client={client} /></TimersContext.Provider>
+    const view = render(onClock(first))
+    const button = () => inRegion(view, "workers").getByRole("button", { name: "Dragging worker" })
+    await waitFor(() => expect(button()).toBeDefined())
+    const begin = () => {
+      fireEvent.pointerDown(button(), { pointerId: 61, button: 0, clientX: 20, clientY: 20 })
+      fireEvent.pointerMove(button(), { pointerId: 61, clientX: 100, clientY: 100 })
+      expect(view.getByRole("status", { name: "Moving Dragging worker" })).toBeDefined()
+    }
+    const drop = () => fireEvent.pointerUp(button(), { pointerId: 61, clientX: 100, clientY: 100 })
+    const click = () => act(async () => { fireEvent.click(button()) })
+    const opened = () => view.queryByRole("tab", { name: /Dragging worker/ })
+    return { view, first, next, begin, drop, click, opened, handoff: () => view.rerender(onClock(next)) }
+  }
+
+  test("a clock handoff during a session drag keeps its release click from opening the session", async () => {
+    const f = await trip()
+    f.begin()
+    f.handoff()
+    f.drop()
+    await f.click()
+    expect(f.opened()).toBeNull()
+  })
+
+  test("the retired clock cannot release a session drag's click fence after handoff", async () => {
+    const f = await trip()
+    f.begin()
+    f.drop()
+    f.handoff()
+    await act(async () => { await f.first.advance(0) })
+    await f.click()
+    expect(f.opened()).toBeNull()
+  })
+
+  test("the new clock releases a completed session drag for a later intentional click", async () => {
+    const f = await trip()
+    f.begin()
+    f.drop()
+    f.handoff()
+    await act(async () => { await f.next.advance(0) })
+    await f.click()
+    expect(f.opened()).not.toBeNull()
+  })
+
+  test("unmount releases session drag timer resources", async () => {
+    const f = await trip()
+    f.begin()
+    f.drop()
+    f.view.unmount()
+    expect(f.first.pending()).toEqual([])
+    await act(async () => { await f.first.advance(1_000) })
+    expect(f.first.pending()).toEqual([])
+  })
+})
+
 describe("dragging a workspace tab", () => {
   const threeStations = () =>
     ready([
@@ -2966,6 +3044,31 @@ describe("dragging a workspace tab", () => {
       tab.getBoundingClientRect = () => box(8 + index * 120, 8, 110, 32)
     })
   }
+
+  test("a completed tab drag keeps a sidebar session click fenced when the clock changes", async () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
+    const client = createFakeTendClient(ready([
+      aStation("workers", "Workers", [aSession("tab-worker", "Tab worker")]),
+      aStation("reviewers", "Reviewers"),
+      aStation("planner", "Planner"),
+    ]), { attachment: noAttachment })
+    const first = testClock({ startsAt: 0, settle: () => {} })
+    const next = testClock({ startsAt: 0, settle: () => {} })
+    const onClock = (clock: typeof first) => <TimersContext.Provider value={clock}><TendApp client={client} /></TimersContext.Provider>
+    const view = render(onClock(first))
+    layOutStrip(view)
+    fireEvent.pointerDown(tabOf(view, "planner"), { pointerId: 62, button: 0, clientX: 700, clientY: 24 })
+    fireEvent.pointerMove(tabOf(view, "workers"), { pointerId: 62, clientX: 30, clientY: 24 })
+    fireEvent.pointerUp(window, { pointerId: 62, clientX: 30, clientY: 24 })
+    expect(readBoardPreferences().workspace?.active).toBe("planner")
+    view.rerender(onClock(next))
+    const row = () => within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: /Tab worker/ })
+    fireEvent.click(row())
+    expect(readBoardPreferences().workspace?.active).toBe("planner")
+    await act(async () => { await next.advance(0) })
+    await act(async () => { fireEvent.click(row()) })
+    expect(view.getByRole("tab", { name: /Tab worker/ })).toBeDefined()
+  })
 
   test("a cancelled trip across a tab keeps the strip unchanged", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])

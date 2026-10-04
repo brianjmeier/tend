@@ -81,6 +81,11 @@ export const usePaneDrag = (
 
   useEffect(() => {
     let resetDrop: unknown
+    const releaseDroppedClick = () => {
+      timers.clearTimeout(resetDrop)
+      resetDrop = timers.setTimeout(() => { justDropped.current = false }, 0)
+    }
+    if (justDropped.current) releaseDroppedClick()
     const clear = () => {
       candidate.current = null
       targetRef.current = null
@@ -117,10 +122,7 @@ export const usePaneDrag = (
       clear()
       if (!dragging) return
       justDropped.current = true
-      timers.clearTimeout(resetDrop)
-      resetDrop = timers.setTimeout(() => {
-        justDropped.current = false
-      }, 0)
+      releaseDroppedClick()
       const outside = droppedOutsideViewport(
         { x: event.clientX, y: event.clientY },
         { width: window.innerWidth, height: window.innerHeight },
@@ -147,7 +149,6 @@ export const usePaneDrag = (
     window.addEventListener("keydown", keyCancel)
     return () => {
       timers.clearTimeout(resetDrop)
-      justDropped.current = false
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", finish)
       window.removeEventListener("pointercancel", cancel)

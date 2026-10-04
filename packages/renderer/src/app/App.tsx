@@ -132,6 +132,8 @@ const listenForDrag = (handlers: {
   }
 }
 
+type ClickSuppression = { readonly state: "dragging" | "released" }
+
 type DragCandidate = {
   readonly pointerId: number
   readonly sessionId: string
@@ -392,7 +394,7 @@ export function TendApp({
   const sessionOrders = useRef<ReadonlyMap<string, readonly string[]>>(
     new Map(),
   )
-  const suppressedSessionOpen = useRef(new Set<string>())
+  const suppressedSessionOpen = useRef(new Map<string, ClickSuppression>())
   const draggedSessionMoves = useRef(new Set<string>())
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
   const [dragTargetId, setDragTargetId] = useState<string | null>(null)
@@ -815,8 +817,23 @@ export function TendApp({
     })
   }
 
+  useEffect(() => () => {
+    dragCandidate.current = null
+    suppressedSessionOpen.current.clear()
+  }, [])
+
   useEffect(() => {
     const clickReleases = new Set<unknown>()
+    const releaseClick = (sessionId: string, suppression: ClickSuppression) => {
+      const timer = timers.setTimeout(() => {
+        clickReleases.delete(timer)
+        if (suppressedSessionOpen.current.get(sessionId) === suppression) suppressedSessionOpen.current.delete(sessionId)
+      }, 0)
+      clickReleases.add(timer)
+    }
+    for (const [sessionId, suppression] of suppressedSessionOpen.current) {
+      if (suppression.state === "released") releaseClick(sessionId, suppression)
+    }
     const clearDrag = (removeClickSuppression = false) => {
       const candidate = dragCandidate.current
       dragCandidate.current = null
@@ -897,7 +914,7 @@ export function TendApp({
       if (!candidate.dragging) {
         if (!movedPastThreshold(event, candidate)) return
         candidate.dragging = true
-        suppressedSessionOpen.current.add(candidate.sessionId)
+        suppressedSessionOpen.current.set(candidate.sessionId, { state: "dragging" })
       }
       event.preventDefault()
       setDragVisual({
@@ -955,11 +972,9 @@ export function TendApp({
           : null
       clearDrag()
       if (candidate.dragging) {
-        const timer = timers.setTimeout(() => {
-          clickReleases.delete(timer)
-          suppressedSessionOpen.current.delete(candidate.sessionId)
-        }, 0)
-        clickReleases.add(timer)
+        const suppression: ClickSuppression = { state: "released" }
+        suppressedSessionOpen.current.set(candidate.sessionId, suppression)
+        releaseClick(candidate.sessionId, suppression)
       }
       if (destination === null) return
       clearFailure(candidate.sessionId)
@@ -986,7 +1001,6 @@ export function TendApp({
       stopDragging()
       for (const timer of clickReleases) timers.clearTimeout(timer)
       clickReleases.clear()
-      suppressedSessionOpen.current.clear()
     }
   }, [client, timers])
 
