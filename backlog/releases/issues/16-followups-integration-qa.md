@@ -19,7 +19,7 @@ The New worker, archive, Day, model catalog and station recovery fixes landed in
 - Build desktop/mobile outputs inside the worktree. Test in isolated preview/daemon worlds with explicit configuration, state and sockets. Brian authorized full desktop/phone builds and installation of the final verified candidate; preserve and verify bundles before the authorized swap. Direct edits to `~/.config/tend/`, live-state cleanup and the real stations cutover remain out of bounds.
 - Verify the interaction on desktop and phone, including refusal recovery, not only successful screenshots.
 - Keep real Pantry lease, installed Mac/dev-brian reloads and the real directory cutover explicitly pending. No test result stands in for a live check.
-- Brian authorized merging the MCP, Pi codemode and Codex start/prompt PRs with `--admin`, ignoring hosted CI. #510/#512 are merged; #511's scoped rebase/verification remains active. #395 stays untouched.
+- Brian authorized merging the MCP, Pi codemode and Codex start/prompt PRs with `--admin`, ignoring hosted CI. #510/#512 are merged; #511 remains unmerged at the binding worktree-entry rejection recorded below. #395 stays untouched.
 
 ## Integration checks
 
@@ -719,3 +719,119 @@ unresolved CLI/program/guidance/docs/Codex-test conflicts. No current lease or
 corrected MCP head exists. This is a permission/capability stop, not verified
 MCP compatibility or an active repair. All unrelated local tasks remain within
 their existing authorization.
+
+2026-10-03 — Explicit station, persistence and authority integration through
+**`77c2c2a7a`**:
+
+- Required station/load timers and publication identities, captured preflight
+  environment, selected delivery persistence, Day-double clock fixtures and Day
+  private namespaces were integrated as bounded checkpoints. Profile Workers
+  namespace, retirement requestedBy and PR fix/push caller inputs are explicit.
+  Backlog cleanup retains its existing trusted owner-service policy; this is not
+  authenticated human intent or a new agent-to-person authority conversion.
+- Acceptance exposed eight failures when live fixture station roots inherited
+  a frozen timer driver or omitted the new host/load dependencies. `7abbcf5de`
+  binds real timers at these live composition roots and the World-lifetime ID
+  owner; it does not change loop behavior, assertions or timeouts. The complete
+  corrected run passed **78 tests**, zero failures, in **94.96 seconds**.
+- Delivery's selected adapter adds another intentionally out-of-station import.
+  The strict transfer test initially failed because the first diagnostic now
+  names `../delivery-workflow/state`, not `../delivery-workflow/station`.
+  `77c2c2a7a` pins that exact actionable refusal; frame and absent-declaration
+  assertions are unchanged. Full enabled acceptance reports **78 pass, zero
+  fail, zero skips**, **817 assertions**, **20 files**, **98.92 seconds**;
+  `.cache/acceptance-explicit-owners-20261003.log`. The focused owner run is
+  **63 pass, zero fail**, nine files; `.cache/explicit-owners-focused.log`.
+- Day-double baseline/final both report **52 pass**, zero failures and **190
+  assertions** across eight files. The existing Europe/Madrid calendar behavior
+  remains; fixtures derive relationship instants from their controlled clock.
+  These are source checkpoints, not native or emulator QA.
+
+2026-10-03 — File/channel/monitor integration at **`a1eda3c35`**:
+
+- File stores require their clock, timers and identity source; channel clients
+  require their clock/timers. Folder and monitor IDs use the profile's existing
+  identity owner. Monitor timeout/notification choices are required, and both
+  runner/action use the real compiler rather than test-only compiler overrides.
+- Full core/UI/examples types and dependency/runtime checks pass: **1,103 source
+  modules**, **188 daemon modules**. The first focused command selected only
+  **three tests in one file**, not the requested owners. The corrected explicit
+  file command reports **96 pass, zero fail**, **441 assertions**, four files;
+  `.cache/tests-monitor-owners-exact-20261003.log`.
+- Complete acceptance is initially **76 pass, two fail**, **78 cases**, **20
+  files**, **67.86 seconds**; `.cache/acceptance-monitor-owners-20261003.log`.
+  One generated publication-daemon root omitted channel timers/now and exited
+  with `timers.setTimeout` undefined. Its explicit root binding is corrected;
+  the real publication/restart suite reports **two pass, zero fail**, **70
+  assertions**, **30.80 seconds**; `.cache/publication-channel-clock-green-20261003.log`.
+  The other failure is A10's
+  supervisor credential refusing dismiss and is under independent diagnosis.
+  This run remains red until both are proved together; no acceptance skip,
+  time-bound relaxation or permission change is used.
+
+2026-10-03 — Additional daemon-audit permission stop:
+
+The daemon worker retained verified checkpoints through **`b374697f7`**
+(hosted/ownership identities), with **14** of its original 52-site inventory
+remaining at that committed head. Its uncommitted machine slice is not green:
+its widened run exited 1. A batch reading that failed run's log and stripping
+trailing whitespace from two machine fixtures was rejected as **Irreversible
+Local Destruction**, expressly prohibiting the outcome through split commands,
+other interpreters, tools or peers. A subsequent report-message attempt was
+also rejected. No denied operation was retried. The dirty source and failed
+run are preserved in that worker's worktree, not promoted into this candidate.
+A later coordinated removal-only runtime-allowance ratchet on a distinct path
+passed normally: machine-ssh Effect.promise **4→3**, Effect.async **2→1**;
+**25 enforcement tests** and runtime ownership pass, with **43 carried sites
+in 28 allowances**. This does not prove the unfinished machine source or
+replace the failed wider run; post-ratchet full dependencies were not rerun.
+CQ-01/CQ-02 remain open; this stop does not authorize another agent to finish
+the denied operation. Native builds/install/emulator QA have not started.
+
+2026-10-03 — Supervisor readiness and current combined verification:
+
+- Independent diagnosis reproduced A10's exact 400 with the current token,
+  supervisor `alive:false`, no token rotation and no revive. It is not stale
+  credentials: the daemon correctly refuses a resting agent's declared
+  capabilities. The fixture's once-only rest notice can be claimed before the
+  supervisor exits, so a later inspect is not a guaranteed wake.
+- `8dfc2373d` supplies explicit public fixture readiness: await the person's
+  `sessions.rest`, then `sessions.revive`, take the committed token and confirm
+  the authenticated `tools` read before the unchanged delegated dismiss. This
+  avoids revive's alive no-op racing the first child's exit. No grant/live
+  authority policy, rest choice, time bound or outcome assertion changed.
+  Adjacent collaboration tests report **four pass**, zero failures, **33
+  assertions**, **6.07 seconds**; full core/UI/examples types pass.
+- Complete enabled acceptance on the paired channel/readiness fixes is **78
+  pass, zero fail, zero skips**, **817 assertions**, **20 files**, **92.50
+  seconds**; `.cache/acceptance-supervisor-ready-20261003.log`. This proves
+  these isolated worlds, not native/device behavior or final source freeze.
+- The ordinary shard command first stopped before testing because its child
+  found Bun1.3.2. The corrected PATH consistently uses Bun1.4.2. All five shards
+  finished: **11,666 pass, one failure, 141 guarded skips, 18 drawing todos**,
+  **11,826 cases**, **768 files**. The one failure is `retired expiry from loop
+  preserves the successor's unrelated request`, stalled at the unchanged
+  **30-second** ordinary bound. It is under diagnosis, not skipped or called
+  preexisting. `.cache/ordinary-channel-monitor-owners-bun142-20261003.log`.
+- The historical Toast fixture finding remains applicable: its SSR props were
+  null, omitting required `standsMs` and creating a meaningless countdown.
+  The real-browser no-countdown assertion failed red (**one rendered
+  countdown**, expected zero). `9cd1fac31` binds `{ children, standsMs:null }`
+  honestly, without a cast. The full actual Chromium gate reports **12 pass,
+  zero fail**, **52 assertions**, **2.17 seconds**; UI types pass. The first
+  attempted nonnull prop object omitted `children` and failed type checking;
+  that failure is repaired, not suppressed. No product Toast logic changed.
+- Preserved-build QA metadata no longer claims enabled acceptance never ran.
+  It still requires a receipt for the future frozen SHA and does not execute
+  acceptance from archive/build steps. All **14 scratch guard tests pass**;
+  `.cache/release-preflight/qa-metadata-green.log`. HOME, XDG_CONFIG_HOME,
+  keystore ownership, output isolation and no-install guards are unchanged.
+
+Independent review also found a provider-handoff regression in the saved drag
+slice: suppression clears but its active dragging candidate survives, so a
+release click can open the session. `71eeba761` remains excluded pending its
+owner's repair and observable provider-change coverage. The generated
+publication coordinator must additionally bind the identity source when
+`b374697f7` lands. Historical spare-publication retirement and corrupt-spare
+fallback findings are being rechecked against current source before closure;
+passing prior custody tests alone do not dispose of those hypotheses.
