@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { ManagedCommandHost } from "./managed-command";
 import type { ManagedRepository } from "./managed-repositories";
-import { isMissing } from "./private-state";
+import { hasCode, isMissing } from "./private-state";
 import { CLONE_TIMEOUT_MS, cloneInto, publishCheckout, withTemporary, type ManagedRoot, type PreparedWorkspace } from "./workspace-checkout";
-import { inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadata";
+import { HEAD, inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadata";
 
 const spareStand = (repository: ManagedRepository, branch: string): string =>
 	`.spare-${repository}-${createHash("sha256").update(branch).digest("hex").slice(0, 16)}`;
@@ -14,11 +14,14 @@ const branchRefspec = (branch: string): string => `+refs/heads/${branch}:${track
 
 export type WorkspaceBackgroundWork =
 	| { kind: "warm"; repository: ManagedRepository; branch: string }
+	| { kind: "claim"; repository: ManagedRepository; branch: string; slot: string }
 	| { kind: "fetch"; workspace: PreparedWorkspace };
 export type WorkspaceBackgroundOutcome = { work: WorkspaceBackgroundWork } & (
 	| { status: "ready" | "skipped" }
 	| { status: "failed" | "cancelled"; error: unknown }
 );
+
+class UnusableSpareError extends Error {}
 
 type WarmRequest = { repository: ManagedRepository; origin: string; branch: string };
 export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
@@ -27,10 +30,14 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 	report(outcome: WorkspaceBackgroundOutcome): void;
 }) => {
 	let publishing = Promise.resolve();
+	let publicationFailure: AggregateError | undefined;
 	let warming: Promise<void> | undefined;
 	let queued: WarmRequest | undefined;
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
-		const result = publishing.then(work);
+		const result = publishing.then(() => {
+			if (publicationFailure !== undefined) throw publicationFailure;
+			return work();
+		});
 		publishing = result.then(() => undefined, () => undefined);
 		return result;
 	};
@@ -96,6 +103,9 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		await withTemporary(root, "spare", async generation => {
 			await cloneInto(root, generation, origin, branch);
 			checkActive(signal);
+			await root.storage.assertPrivateDirectory(generation, SLOT_ERROR);
+			const candidate = await root.storage.standingAt(generation);
+			if (candidate === undefined) throw new Error(SLOT_ERROR);
 			const previous = inside(root.path, root.storage.temporary(root.path, "spare-retired"));
 			await exclusive(async () => {
 				checkActive(signal);
@@ -110,10 +120,25 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 				try {
 					checkActive(signal);
 					await root.storage.move(generation, stand);
+					checkActive(signal);
 				} catch (error) {
-					if (existing !== undefined) {
-						try { await root.storage.move(previous, stand); }
-						catch (rollback) { throw new AggregateError([error, rollback], "Spare publication and rollback failed; the previous generation is retained."); }
+					let detached: string | undefined;
+					try {
+						const published = await root.storage.standingAt(stand);
+						if (published !== undefined) {
+							if (published.dev !== candidate.dev || published.ino !== candidate.ino) throw new Error(SLOT_ERROR);
+							await root.storage.assertPrivateDirectory(stand, SLOT_ERROR);
+							detached = inside(root.path, root.storage.temporary(root.path, "spare-retired"));
+							await root.storage.move(stand, detached);
+						}
+						if (existing !== undefined) await root.storage.move(previous, stand);
+					} catch (rollback) {
+						publicationFailure = new AggregateError([error, rollback], "Spare publication and rollback failed; recoverable generations are retained.");
+						throw publicationFailure;
+					}
+					if (detached !== undefined) {
+						try { await root.storage.remove(detached); }
+						catch (cleanup) { throw new AggregateError([error, cleanup], "Spare publication and cleanup failed."); }
 					}
 					throw error;
 				}
@@ -135,22 +160,44 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 			});
 	};
 
-	const claim = (root: ManagedRoot, expected: SlotIdentity, destination: string, spareBranch: string): Promise<PreparedWorkspace | undefined> =>
-		withTemporary(root, expected.slot, async temporary => {
-			const stand = inside(root.path, join(root.path, spareStand(expected.repository, spareBranch)));
-			const taken = await exclusive(async () => {
-				try { await root.storage.move(stand, temporary); return true; }
-				catch (error) { if (isMissing(error)) return false; throw error; }
+	const claim = async (root: ManagedRoot, expected: SlotIdentity, destination: string, spareBranch: string): Promise<PreparedWorkspace | undefined> => {
+		try {
+			return await withTemporary(root, expected.slot, async temporary => {
+				const stand = inside(root.path, join(root.path, spareStand(expected.repository, spareBranch)));
+				const taken = await exclusive(async () => {
+					try { await root.storage.move(stand, temporary); return true; }
+					catch (error) { if (isMissing(error)) return false; throw error; }
+				});
+				if (!taken) return undefined;
+				await root.storage.assertPrivateDirectory(temporary, SLOT_ERROR);
+				const checkout = inside(root.path, join(temporary, "checkout"));
+				if (await root.storage.standingAt(checkout) === undefined) throw new UnusableSpareError("The spare has no checkout.");
+				await root.storage.assertPrivateDirectory(checkout, SLOT_ERROR);
+				if (await root.storage.standingAt(join(checkout, ".git")) === undefined) throw new UnusableSpareError("The spare checkout has no Git state.");
+				await root.storage.assertCheckout(root.path, checkout);
+				const probe = async (argv: readonly string[]): Promise<string> => {
+					try { return await root.git(argv, { cwd: checkout, env: { LC_ALL: "C" } }); }
+					catch (error) {
+						if (hasCode(error, "WORKSPACE_GIT_CONTENT")) throw new UnusableSpareError(String(error), { cause: error });
+						throw error;
+					}
+				};
+				const origin = await probe(["remote", "get-url", "origin"]);
+				if (origin.trim() !== expected.origin) throw new UnusableSpareError("The managed checkout has the wrong origin.");
+				const revision = await probe(["rev-parse", "HEAD"]);
+				if (!HEAD.test(revision.trim().toLowerCase())) throw new UnusableSpareError("Git returned an invalid managed revision.");
+				if (spareBranch !== expected.branch) {
+					await root.git(["fetch", "--no-tags", "--no-auto-maintenance", "origin", branchRefspec(expected.branch)], { cwd: checkout, timeoutMs: CLONE_TIMEOUT_MS });
+					await root.git(["checkout", "-B", expected.branch, trackingRef(expected.branch)], { cwd: checkout });
+				}
+				return publishCheckout(root, temporary, destination, expected);
 			});
-			if (!taken) return undefined;
-			const checkout = inside(root.path, join(temporary, "checkout"));
-			await root.storage.assertCheckout(root.path, checkout);
-			if (spareBranch !== expected.branch) {
-				await root.git(["fetch", "--no-tags", "--no-auto-maintenance", "origin", branchRefspec(expected.branch)], { cwd: checkout, timeoutMs: CLONE_TIMEOUT_MS });
-				await root.git(["checkout", "-B", expected.branch, trackingRef(expected.branch)], { cwd: checkout });
-			}
-			return publishCheckout(root, temporary, destination, expected);
-		});
+		} catch (error) {
+			if (!(error instanceof UnusableSpareError)) throw error;
+			report({ work: { kind: "claim", repository: expected.repository, branch: expected.branch, slot: expected.slot }, status: "skipped" });
+			return undefined;
+		}
+	};
 
 	const fetch = (root: ManagedRoot, workspace: PreparedWorkspace): void => {
 		void managed({ kind: "fetch", workspace }, async signal => {

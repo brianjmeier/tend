@@ -35,6 +35,11 @@ export class WorkspacePreservedError extends Error {
 	}
 }
 
+export class WorkspaceGitContentError extends Error {
+	readonly code = "WORKSPACE_GIT_CONTENT";
+	constructor(error: Error) { super(error.message, { cause: error }); }
+}
+
 export interface ManagedWorkspaces {
 	prepare(input: {
 		slot: string;
@@ -121,7 +126,20 @@ export const createManagedWorkspaces = ({
 	validNamespace(namespace);
 	const git = async (argv: readonly string[], options: ManagedCommandOptions): Promise<string> => {
 		const reaping: Promise<void>[] = [];
-		const [result] = await Promise.allSettled([runChecked(runner, ["git", ...argv], {
+		let invalidContent = false;
+		const checked: ManagedCommandRunner = { run: async (command, commandOptions) => {
+			const result = await runner.run(command, commandOptions);
+			const detail = result.stderr.trim();
+			const originProbe = argv.join(" ") === "remote get-url origin";
+			const revisionProbe = argv.join(" ") === "rev-parse HEAD";
+			invalidContent = (originProbe || revisionProbe) && (
+				(result.exitCode === 128 && detail.startsWith("fatal: not a git repository")) ||
+				(originProbe && result.exitCode === 2 && detail === "error: No such remote 'origin'") ||
+				(revisionProbe && result.exitCode === 128 && detail.startsWith("fatal: ambiguous argument 'HEAD': unknown revision or path"))
+			);
+			return result;
+		} };
+		const [result] = await Promise.allSettled([runChecked(checked, ["git", ...argv], {
 			...options,
 			onReaped: reaped => { reaping.push(reaped); options.onReaped?.(reaped); },
 		})]);
@@ -131,7 +149,10 @@ export const createManagedWorkspaces = ({
 			if (result.status === "rejected") failures.unshift(result.reason);
 			throw new AggregateError(failures, "Workspace git process reaping failed.");
 		}
-		if (result.status === "rejected") throw result.reason;
+		if (result.status === "rejected") {
+			if (invalidContent && result.reason instanceof Error) throw new WorkspaceGitContentError(result.reason);
+			throw result.reason;
+		}
 		return result.value;
 	};
 	const ownedRoot = async (): Promise<ManagedRoot> => ({
