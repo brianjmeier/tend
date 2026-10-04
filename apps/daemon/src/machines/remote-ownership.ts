@@ -1,5 +1,4 @@
 
-import { randomUUID } from "node:crypto"
 import {
   lstat,
   mkdir,
@@ -197,6 +196,7 @@ export type RemoteOwnershipLedger = {
 
 export const openRemoteOwnershipLedger = async (options: {
   readonly stateDirectory: string
+  readonly randomId: () => string
   readonly filesystem?: Partial<OwnershipFilesystem>
 }): Promise<RemoteOwnershipLedger> => {
   const files: OwnershipFilesystem = { ...nodeFilesystem, ...options.filesystem }
@@ -251,7 +251,7 @@ export const openRemoteOwnershipLedger = async (options: {
       if (Buffer.byteLength(payload) > MAXIMUM_LEDGER_BYTES) invalidLedger()
       const temporary = join(
         options.stateDirectory,
-        `.remote-station-ownership-${process.pid}-${randomUUID()}.tmp`,
+        `.remote-station-ownership-${process.pid}-${options.randomId()}.tmp`,
       )
       let installed = false
       try {
@@ -278,7 +278,7 @@ export const openRemoteOwnershipLedger = async (options: {
               })}\n`
               const rollbackTemporary = join(
                 options.stateDirectory,
-                `.remote-station-ownership-${process.pid}-${randomUUID()}.tmp`,
+                `.remote-station-ownership-${process.pid}-${options.randomId()}.tmp`,
               )
               let rollbackInstalled = false
               try {

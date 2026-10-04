@@ -382,7 +382,7 @@ const boot = bootDaemonWithRollback({
       linuxDaemonBundlePath !== undefined &&
       linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
-        ? createRemoteStationCoordinator({
+        ? createRemoteStationCoordinator({ randomId: () => crypto.randomUUID(),
             runtime,
             gateway: createSshMachineGateway({ now: realClock.now,
               timers: realTimers,
@@ -457,7 +457,7 @@ const boot = bootDaemonWithRollback({
     const remoteHosting =
       machineId === "local"
         ? undefined
-        : startRemoteHostingController({ runtime,
+        : startRemoteHostingController({ randomId: () => crypto.randomUUID(), runtime,
             stateDirectory,
             stationsRoot,
             machineId,

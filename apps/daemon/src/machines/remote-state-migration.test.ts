@@ -177,7 +177,7 @@ const createRecoverableHostedStage = async (input: {
     force: true,
   })
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
-  const controller = startRemoteHostingController({ runtime,
+  const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
     stateDirectory: input.stateDirectory,
     stationsRoot: input.stationsRoot,
     machineId: "brian@dev.internal",
@@ -719,7 +719,7 @@ describe("remote durable-state migration", () => {
 
       await rename(world.legacy, retiredLegacy)
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
-      const hosted = startRemoteHostingController({ runtime,
+      const hosted = startRemoteHostingController({ randomId: testIds(0), runtime,
         stateDirectory: target,
         stationsRoot: join(target, "contexts"),
         machineId: "brian@dev.internal",

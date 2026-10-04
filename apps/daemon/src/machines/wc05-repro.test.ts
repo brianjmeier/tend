@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { bootTestHosting } from "../test-support/test-daemon"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
@@ -40,7 +41,7 @@ const hostedWorld = async () => {
   const authority = await openSourcePublicationAuthority({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer })
   const { writer, host: hosting } = await bootTestHosting({ runtime: devboxRuntime, stationsRoot, stateDirectory, machineId: peer })
   cleanups.push(() => hosting.stop(), () => writer.close())
-  const controller = startRemoteHostingController({ runtime: devboxRuntime, stateDirectory, stationsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })
+  const controller = startRemoteHostingController({ randomId: testIds(0), runtime: devboxRuntime, stateDirectory, stationsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })
   const refusals: string[] = []
   const origin = await openSourcePublicationOrigin({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer, authority,
     report: (message, error) => { refusals.push(`${message} ${messageOf(error)}`) } })

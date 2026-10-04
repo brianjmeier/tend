@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { bootTestHosting, fingerprintTestDirectories, startTestHosting } from "../test-support/test-daemon"
@@ -86,7 +87,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
   const { hooks, filesystem } = interposedFilesystem()
   const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes } })
-  const controller = startRemoteHostingController({ runtime,
+  const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
     stateDirectory,
     stationsRoot,
     machineId,
@@ -104,7 +105,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
 }
 
 const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
-  startRemoteHostingController({ runtime,
+  startRemoteHostingController({ randomId: testIds(0), runtime,
     stateDirectory: world.stateDirectory,
     stationsRoot: world.stationsRoot,
     machineId: world.machineId,
@@ -200,7 +201,7 @@ describe("remote host.sync + host.activate", () => {
     const maximumFiles = 8
     const { controller, machineId, stateDirectory, stationsRoot, host, writer } = await openWorld(undefined, maximumFiles)
     for (const raised of [{ maximumFiles: DEFAULT_MAXIMUM_HOSTED_FILES + 1 }, { maximumBytes: DEFAULT_MAXIMUM_HOSTED_BYTES + 1 }]) {
-      expect(() => startRemoteHostingController({ runtime, stateDirectory, stationsRoot, machineId, hosting: host, writer, ...raised }))
+      expect(() => startRemoteHostingController({ randomId: testIds(0), runtime, stateDirectory, stationsRoot, machineId, hosting: host, writer, ...raised }))
         .toThrow("A hosted transfer bound may only reduce the product's.")
     }
     const files = [
@@ -626,7 +627,7 @@ describe("remote host.sync + host.activate", () => {
       return fsPromises.readdir(...args)
     }) as typeof fsPromises.readdir
     try {
-      const controller = startRemoteHostingController({ runtime: ownedRuntime,
+      const controller = startRemoteHostingController({ randomId: testIds(0), runtime: ownedRuntime,
         stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot,
         machineId: world.machineId, hosting: world.host, writer: world.writer,
         filesystem: world.filesystem,
@@ -1203,7 +1204,7 @@ describe("remote host.sync + host.activate", () => {
     const machineId = "brian@dev.internal"
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, machineId })
     running.push({ root, host, writer })
-    const controller = startRemoteHostingController({ runtime,
+    const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
       stateDirectory,
       stationsRoot,
       machineId,
@@ -1313,7 +1314,7 @@ test("a history the host cannot write refuses the transfer before the tree lands
   const input = syncInput(world.machineId, "fp-history", "Remote workers")
   const history = [{ at: "2026-09-18T12:00:00.000Z", requestId: "replace-1", stationId: "workers", from: "a".repeat(64), to: "b".repeat(64),
     files: { added: [], changed: ["tend.station.ts"], removed: [], omitted: 0 }, author: { kind: "user" as const }, subject: "Change one", body: "" }]
-  const failing = startRemoteHostingController({ runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, machineId: world.machineId,
+  const failing = startRemoteHostingController({ randomId: testIds(0), runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, machineId: world.machineId,
     hosting: world.host, writer: world.writer, changes: { ...world.changes, receive: async () => { throw new Error("the log's disk is full") } } })
   await expect(failing.sync({ ...input, history })).rejects.toThrow("The hosted station transfer was refused.")
   expect(await world.changes.history(input.stationId)).toEqual([])

@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createRemoteStationOwnership } from "./remote-station-ownership"
@@ -5,7 +6,7 @@ import { createRemoteStationOwnership } from "./remote-station-ownership"
 const fixture = (replace: () => Promise<void>) => {
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("services")
-  const ownership = createRemoteStationOwnership({
+  const ownership = createRemoteStationOwnership({ randomId: testIds(0),
     scope, stateDirectory: "/unused",
     openOwnershipLedger: async () => ({ entries: [], replace }),
     gateway: { resolve: async () => { throw new Error("unexpected lookup") } },
@@ -56,7 +57,7 @@ test("a failed ownership write rejects its caller without poisoning the next acc
 test("failed restoration settles readiness and still permits the owned worker to close", async () => {
   const runtime = createDaemonRuntime()
   const primary = new Error("invalid restored ledger")
-  const ownership = createRemoteStationOwnership({
+  const ownership = createRemoteStationOwnership({ randomId: testIds(0),
     scope: runtime.scope("services"), stateDirectory: "/unused",
     openOwnershipLedger: async () => { throw primary },
     gateway: { resolve: async () => { throw new Error("unexpected lookup") } },

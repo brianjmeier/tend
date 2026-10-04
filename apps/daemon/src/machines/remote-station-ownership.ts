@@ -17,6 +17,7 @@ import type {
 
 export const createRemoteStationOwnership = (options: {
   scope: DaemonScope
+  randomId: () => string
   gateway: Pick<RemoteMachineGateway, "resolve">
   merger: Pick<SnapshotMerger, "machine">
   stateDirectory?: string
@@ -184,6 +185,7 @@ export const createRemoteStationOwnership = (options: {
       options.openOwnershipLedger ?? openRemoteOwnershipLedger
     )({
       stateDirectory: options.stateDirectory,
+      randomId: options.randomId,
     })
     if (options.stopped()) return
     ownershipLedger = restoredLedger

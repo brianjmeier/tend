@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -82,7 +83,7 @@ for (const failureAt of ["sync", "activate"] as const) for (const publicationSyn
     view: async () => "",
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
@@ -98,7 +99,7 @@ for (const failureAt of ["sync", "activate"] as const) for (const publicationSyn
 for (const publicationSync of [true, false] as const) test(`unavailable coordinator connection with publication=${publicationSync} has the expected outcome`, async () => {
   const machineId = "brian@dev.internal"
   let deployments = 0
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => {
       deployments++
@@ -131,7 +132,7 @@ for (const publicationSync of [true, false] as const) test(`unavailable confirme
     view: async () => "",
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
@@ -164,7 +165,7 @@ test("publication deployment binds each active generation and returns the actual
     view: async () => "",
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime, merger: createSnapshotMerger({ local: empty }),
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime, merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: peer, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
     issuePublication: async (machine, station, generation) => { expect([machine, station, generation]).toEqual([peer, "builder", fingerprint]); return provision },
@@ -186,7 +187,7 @@ test("publication deployment binds each active generation and returns the actual
 
 test("publication authority gate holds coordinator admission and is joined by shutdown", async () => {
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-  const coordinator = createRemoteStationCoordinator({ runtime, merger: createSnapshotMerger({ local: empty }),
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime, merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => { throw new Error("unused") }, stop: async () => {} }, collectFiles: async () => [] })
   const gated = coordinator.withPublicationAuthorityGate("brian@dev.internal", async references => {
     expect(references).toEqual([]); entered.resolve(); await release.promise
@@ -939,7 +940,7 @@ const fakeWorld = (
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
@@ -1129,7 +1130,7 @@ test("suspending a remote declaration is local-only and leaves no active claim",
 test("suspended ownership readiness succeeds while its unreachable machine reconnects in the background", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-suspended-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     await ledger.replace([{
       stationId: "workers",
       machineId: "brian@dev.internal",
@@ -1143,7 +1144,7 @@ test("suspended ownership readiness succeeds while its unreachable machine recon
       suspended: true,
     }])
     let resolves = 0
-    const coordinator = createRemoteStationCoordinator({ runtime,
+    const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       gateway: {
         resolve: async () => { resolves += 1; throw new MachineUnavailable({ machineId: "brian@dev.internal" }) },
         stop: async () => {},
@@ -1183,7 +1184,7 @@ test("a suspended generation fences an in-flight sync before it can restore a st
     wrapAttach: (command) => command,
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: { resolve: async () => machine, stop: async () => {} },
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -1279,7 +1280,7 @@ test("a suspended generation fences an in-flight explicit activation", async () 
     id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
     wrapAttach: (command) => command,
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: { resolve: async () => machine, stop: async () => {} },
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -1332,7 +1333,7 @@ test("a suspended then resumed source cannot complete its older activation as hi
     id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
     wrapAttach: (command) => command,
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: { resolve: async () => machine, stop: async () => {} },
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -1394,7 +1395,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1486,7 +1487,7 @@ test("an untransferable local graph is refused before remote ownership or machin
     },
     stop: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: (directory) => collectTestTransferFiles(directory, runtime),
@@ -1563,7 +1564,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
     },
     stop: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectSnapshot: async () => {
@@ -1665,7 +1666,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1804,7 +1805,7 @@ test("a delegated station keeps its remote record and overlays a failed local re
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -1909,7 +1910,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2021,7 +2022,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2157,7 +2158,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2265,7 +2266,7 @@ test("a restart retires a remotely owned station whose source disappeared while 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ runtime,
+    createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -2346,7 +2347,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ runtime,
+    createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -2438,7 +2439,7 @@ test("reconciliation drains every removed source before reporting the first reti
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2532,7 +2533,7 @@ test("same-id same-machine directory renames are ownership-only across live and 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ runtime,
+    createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -2609,7 +2610,7 @@ test("source ownership rejects a second directory before side effects and permit
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => {
         resolutions += 1
@@ -2710,7 +2711,7 @@ test("a pending remote edit survives coordinator restart and remains activatable
   }
   const open = (merger = createSnapshotMerger({ local: empty })) => ({
     merger,
-    coordinator: createRemoteStationCoordinator({ runtime,
+    coordinator: createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       gateway,
       merger,
       collectFiles: async () => [...transferredFiles],
@@ -2814,7 +2815,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     const merger = createSnapshotMerger({ local: empty })
     return {
       merger,
-      coordinator: createRemoteStationCoordinator({ runtime,
+      coordinator: createRemoteStationCoordinator({ randomId: testIds(0), runtime,
         gateway,
         merger,
         collectFiles: async () => [...transferredFiles],
@@ -2927,7 +2928,7 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3035,7 +3036,7 @@ test("a lost activation response is recovered by the next sync without a reload"
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -3133,7 +3134,7 @@ test("retained reload retries replay the exact remote activation invocation", as
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3251,7 +3252,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
     const merger = createSnapshotMerger({ local: empty })
     return {
       merger,
-      coordinator: createRemoteStationCoordinator({ runtime,
+      coordinator: createRemoteStationCoordinator({ randomId: testIds(0), runtime,
         gateway,
         merger,
         collectFiles: async () => [...transferredFiles],
@@ -3406,7 +3407,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
     postConfirmationWriteStarted = resolve
   })
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3545,7 +3546,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3648,7 +3649,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ runtime,
+    createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -3728,7 +3729,7 @@ test("relocating a station retires its old machine before syncing the new one", 
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: async () => [
@@ -3877,7 +3878,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
           : `${frame.kind}:${frame.detail}`
     if (narration.at(-1) !== next) narration.push(next)
   })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4023,7 +4024,7 @@ test("concurrent aliases for one canonical machine share one deployment and one 
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async (host) => {
         resolvedAliases += 1
@@ -4086,7 +4087,7 @@ test("coordinator starts gateway cancellation before joining an in-flight deploy
       reject(new MachineUnavailable({ machineId }))
     }
   })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4182,7 +4183,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -4285,7 +4286,7 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
     }),
     stop: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -4348,7 +4349,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: async () => [
@@ -4424,7 +4425,7 @@ test("remote snapshots cache their immutable view before publication", async () 
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger,
     collectFiles: async () => [
@@ -4497,7 +4498,7 @@ test("remote view custody retains only semantic references and clears on retirem
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4652,7 +4653,7 @@ test("remote view custody includes machine identity across relocation", async ()
       wrapAttach: (command) => command,
     })
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async (host) => handles.get(host)!,
       stop: async () => {},
@@ -4757,7 +4758,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
       gatewayStopped = true
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -4806,7 +4807,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
       throw cleanupFailure
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4865,7 +4866,7 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
       throw cleanupFailure
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4910,7 +4911,7 @@ test("concurrent coordinator stops share the complete gateway drain", async () =
   const gatewayReleased = new Promise<void>((resolve) => {
     releaseGateway = resolve
   })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => {
         throw new Error("no machine should be resolved")
@@ -4942,7 +4943,7 @@ test("concurrent coordinator stops share the complete gateway drain", async () =
 
 test.each(["coordinator", "root"] as const)("coordinator shutdown joins an admitted durable-ownership restore (%s)", async mode => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-stop-"))
-  const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+  const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
   await ledger.replace([
     {
       stationId: "workers",
@@ -4966,7 +4967,7 @@ test.each(["coordinator", "root"] as const)("coordinator shutdown joins an admit
   })
   let gatewayStopped = false
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => {
         resolveStarted()
@@ -5041,7 +5042,7 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
     view: async () => "",
     readSnapshots: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5129,7 +5130,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5195,7 +5196,7 @@ test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted 
     readSnapshots: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5290,7 +5291,7 @@ test("coordinator stop cancels and joins an admitted activation without publishi
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5379,7 +5380,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5474,7 +5475,7 @@ const pinnedWorld = async (options: {
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5616,7 +5617,7 @@ test("active ownership restart deploys each machine before any station reload wi
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-active-deployment-"))
   const { suspended: _, ...active } = suspendedOwnership
   const entries = [active, { ...active, stationId: "review", sourceName: "review", sourceDirectory: "/stations/review" }]
-  const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+  const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
   await ledger.replace(entries)
   const deployment = Promise.withResolvers<DaemonChannelClient>()
   let deployments = 0
@@ -5632,7 +5633,7 @@ test("active ownership restart deploys each machine before any station reload wi
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime, stateDirectory, merger,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime, stateDirectory, merger,
     gateway: {
       resolve: async host => {
         expect(host).toBe(active.machineId)
@@ -5650,7 +5651,7 @@ test("active ownership restart deploys each machine before any station reload wi
     await awaitRetained(() => merger.machineForSession("workers-session") === active.machineId)
     expect(coordinator.clientForMachine(active.machineId)).toBe(client)
     expect(calls).toEqual([])
-    expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([...entries].sort((a, b) => a.stationId.localeCompare(b.stationId)))
+    expect((await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })).entries).toEqual([...entries].sort((a, b) => a.stationId.localeCompare(b.stationId)))
   } finally {
     deployment.resolve(client)
     await coordinator.stop()
@@ -5660,7 +5661,7 @@ test("active ownership restart deploys each machine before any station reload wi
 
 test("suspended-only restart recovers session routing without awaiting lookup or restoring authority", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-suspended-routing-"))
-  const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+  const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
   await ledger.replace([suspendedOwnership])
   let releaseLookup!: () => void
   const lookup = new Promise<void>(resolve => { releaseLookup = resolve })
@@ -5676,7 +5677,7 @@ test("suspended-only restart recovers session routing without awaiting lookup or
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     stateDirectory, merger,
     gateway: {
       resolve: async host => {
@@ -5712,7 +5713,7 @@ test("suspended-only restart recovers session routing without awaiting lookup or
 for (const operation of ["delete", "relocate", "local-identity-change"] as const) {
   test(`suspended ${operation} preserves unreachable and failed retirement across restart before forgetting custody`, async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), `tend-suspended-${operation}-`))
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     await ledger.replace([suspendedOwnership])
     const calls: Array<{ machine: string; name: string; removed: boolean }> = []
     let reachable = false
@@ -5737,7 +5738,7 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
         },
       })
     }
-    const open = () => createRemoteStationCoordinator({ runtime,
+    const open = () => createRemoteStationCoordinator({ randomId: testIds(0), runtime,
       stateDirectory, merger: createSnapshotMerger({ local: empty }),
       openOwnershipLedger: async options => {
         const durable = await openRemoteOwnershipLedger(options)
@@ -5777,7 +5778,7 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
     try {
       await coordinator.ready()
       await apply(coordinator)
-      expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([suspendedOwnership])
+      expect((await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })).entries).toEqual([suspendedOwnership])
       expect(calls).toEqual([])
       await coordinator.stop()
 
@@ -5786,14 +5787,14 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
       coordinator = open()
       await coordinator.ready()
       await expect(apply(coordinator)).rejects.toBe(failure)
-      expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([suspendedOwnership])
+      expect((await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })).entries).toEqual([suspendedOwnership])
       expect(calls.some(call => call.machine === "brian@next.internal")).toBe(false)
 
       retirementFails = false
       removalPersistenceFails = true
       calls.length = 0
       await expect(apply(coordinator)).rejects.toBe(persistenceFailure)
-      expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([suspendedOwnership])
+      expect((await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })).entries).toEqual([suspendedOwnership])
       expect(calls).toHaveLength(2)
       removalPersistenceFails = false
       await apply(coordinator)
@@ -5801,7 +5802,7 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
         { machine: suspendedOwnership.machineId, name: "host.sync", removed: true },
         { machine: suspendedOwnership.machineId, name: "host.activate", removed: false },
       ])
-      const finalEntries = (await openRemoteOwnershipLedger({ stateDirectory })).entries
+      const finalEntries = (await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })).entries
       if (operation !== "relocate") expect(finalEntries).toEqual([])
       else {
         expect(finalEntries).toHaveLength(1)
@@ -5822,7 +5823,7 @@ test("coordinator startup owns ledger opening before it reenters root shutdown",
   let stopping!: Promise<void>
   let gatewayStops = 0
   let settled = false
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     stateDirectory: "/unused-startup-ledger", merger: createSnapshotMerger({ local: empty }),
     gateway: {
       resolve: async () => { throw new Error("must not resolve after retirement") },
@@ -5849,7 +5850,7 @@ test("coordinator startup owns ledger opening before it reenters root shutdown",
 test("immediate root shutdown settles an admitted sync before readiness resumes", async () => {
   let collections = 0
   let gatewayStops = 0
-  const coordinator = createRemoteStationCoordinator({ runtime,
+  const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
     merger: createSnapshotMerger({ local: empty }),
     gateway: {
       resolve: async () => { throw new Error("must not resolve after retirement") },

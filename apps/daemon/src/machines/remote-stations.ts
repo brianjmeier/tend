@@ -456,6 +456,7 @@ const decodeActivation = (
 
 export const createRemoteStationCoordinator = (options: {
   readonly runtime: DaemonRuntime
+  readonly randomId: () => string
   readonly gateway: RemoteMachineGateway
   readonly merger: SnapshotMerger
   readonly collectSnapshot?: (
@@ -539,6 +540,7 @@ export const createRemoteStationCoordinator = (options: {
   }
 
   const ownership = createRemoteStationOwnership({
+    randomId: options.randomId,
     scope,
     gateway: options.gateway,
     merger: options.merger,

@@ -236,11 +236,12 @@ const persistManifest = async (
   files: HostedFilesystem,
   directory: string,
   manifest: HostManifest,
+  randomId: () => string,
   syncManifestDirectory: (directory: string) => Promise<void> = (path) => syncDirectory(files, path),
 ): Promise<void> => {
   const incoming = join(
     directory,
-    MANIFEST + ".incoming-" + crypto.randomUUID(),
+    MANIFEST + ".incoming-" + randomId(),
   )
   const handle = await files.open(incoming, "wx", 0o600)
   try {
@@ -421,6 +422,7 @@ const readManifest = async (
 
 export const startRemoteHostingController = (options: {
   runtime: DaemonRuntime
+  randomId: () => string
   stateDirectory: string
   stationsRoot: string
   machineId: string
@@ -440,7 +442,7 @@ export const startRemoteHostingController = (options: {
   const filesystem: HostedFilesystem = { ...nodeFilesystem, ...options.filesystem }
   const decode = options.decode ?? bufferDecoder
   const writeManifestAtomically = (directory: string, manifest: HostManifest) =>
-    persistManifest(filesystem, directory, manifest, options.syncManifestDirectory)
+    persistManifest(filesystem, directory, manifest, options.randomId, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0
   const stagingRoot = join(options.stateDirectory, "hosted-staging")
   const requests = createSerialWorker({
@@ -939,7 +941,7 @@ export const startRemoteHostingController = (options: {
       }
       if (isAskingHeld) throw new TransferNotHeld()
 
-      const incoming = join(stagingRoot, `.incoming-${crypto.randomUUID()}`)
+      const incoming = join(stagingRoot, `.incoming-${options.randomId()}`)
       await ensurePrivateDirectory(incoming, uid)
       try {
         for (const file of decoded) {
@@ -1042,7 +1044,7 @@ export const startRemoteHostingController = (options: {
       await acceptPublication(input)
       const retryableManifest = withoutActivationReceipt(stagedManifest)
 
-      const previous = join(stagingRoot, `.previous-${crypto.randomUUID()}`)
+      const previous = join(stagingRoot, `.previous-${options.randomId()}`)
       let hadPrevious = false
       try {
         const activeStat = await lstat(active).catch(() => undefined)

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { randomUUID } from "node:crypto"
+import { testIds } from "../test-support/ids"
 import {
   chmod,
   mkdtemp,
@@ -73,13 +73,24 @@ const interposedDirectorySyncs = (directory: string) => {
 test("remote ownership replaces atomically as a private 0600 file", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-mode-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const temporaryNames: string[] = []
+    const ledger = await openRemoteOwnershipLedger({
+      stateDirectory,
+      randomId: testIds(0),
+      filesystem: {
+        open: (async (path, flags, mode) => {
+          if (flags === "wx") temporaryNames.push(String(path))
+          return open(path, flags, mode)
+        }) as typeof open,
+      },
+    })
     await ledger.replace([ownership()])
+    expect(temporaryNames).toEqual([join(stateDirectory, `.remote-station-ownership-${process.pid}-${testIds(0)()}.tmp`)])
     const path = await ledgerPath(stateDirectory)
     expect((await stat(path)).mode & 0o777).toBe(0o600)
 
     await ledger.replace([ownership("reviewers")])
-    const reopened = await openRemoteOwnershipLedger({ stateDirectory })
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     expect(reopened.entries.map(({ stationId }) => stationId)).toEqual([
       "reviewers",
     ])
@@ -94,9 +105,9 @@ test("remote ownership replaces atomically as a private 0600 file", async () => 
 test("remote ownership accepts an optional suspended marker without weakening old entries", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-suspended-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     await ledger.replace([{ ...ownership(), suspended: true }])
-    expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([
+    expect((await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })).entries).toEqual([
       { ...ownership(), suspended: true },
     ])
   } finally {
@@ -108,7 +119,7 @@ test("a rejected directory sync restores the prior durable ownership generation"
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-sync-"))
   try {
     const injected = interposedDirectorySyncs(stateDirectory)
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory, filesystem: injected.filesystem })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory, filesystem: injected.filesystem })
     await ledger.replace([ownership()])
     const syncFailure = new Error("injected ownership directory sync failure")
     injected.failNext([syncFailure])
@@ -117,7 +128,7 @@ test("a rejected directory sync restores the prior durable ownership generation"
     )
 
     expect(injected.failures()).toBe(1)
-    const reopened = await openRemoteOwnershipLedger({ stateDirectory })
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     expect(reopened.entries).toEqual([ownership()])
     expect(
       (await readdir(stateDirectory)).filter((entry) => entry.endsWith(".tmp")),
@@ -131,13 +142,13 @@ test("a rejected first directory sync leaves no durable ownership claim", async 
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-first-sync-"))
   try {
     const injected = interposedDirectorySyncs(stateDirectory)
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory, filesystem: injected.filesystem })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory, filesystem: injected.filesystem })
     const syncFailure = new Error("injected first ownership directory sync failure")
     injected.failNext([syncFailure])
     await expect(ledger.replace([ownership()])).rejects.toBe(syncFailure)
 
     expect(injected.failures()).toBe(1)
-    const reopened = await openRemoteOwnershipLedger({ stateDirectory })
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     expect(reopened.entries).toEqual([])
     expect(await readdir(stateDirectory)).toEqual([])
   } finally {
@@ -149,7 +160,7 @@ test("a failed ownership rollback keeps the primary sync failure first", async (
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-rollback-"))
   try {
     const injected = interposedDirectorySyncs(stateDirectory)
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory, filesystem: injected.filesystem })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory, filesystem: injected.filesystem })
     await ledger.replace([ownership()])
     const primary = new Error("injected ownership directory sync failure")
     const rollback = new Error("injected ownership rollback sync failure")
@@ -162,7 +173,7 @@ test("a failed ownership rollback keeps the primary sync failure first", async (
     expect(injected.failures()).toBe(2)
     expect(failure).toBeInstanceOf(AggregateError)
     expect((failure as AggregateError).errors).toEqual([primary, rollback])
-    const reopened = await openRemoteOwnershipLedger({ stateDirectory })
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     expect(reopened.entries).toEqual([ownership()])
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
@@ -172,7 +183,7 @@ test("a failed ownership rollback keeps the primary sync failure first", async (
 test("remote ownership refuses two station ids for the same source name", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-source-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     await expect(
       ledger.replace([
         ownership("workers"),
@@ -193,13 +204,13 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
   for (const value of cases) {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-invalid-"))
     try {
-      const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+      const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
       await ledger.replace([ownership()])
       await writeFile(await ledgerPath(stateDirectory), JSON.stringify(value), {
         mode: 0o600,
       })
       await expect(
-        openRemoteOwnershipLedger({ stateDirectory }),
+        openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory }),
       ).rejects.toThrow("The remote station ownership ledger is invalid.")
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
@@ -208,13 +219,13 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
 
   const oversized = await mkdtemp(join(tmpdir(), "tend-owner-oversized-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory: oversized })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory: oversized })
     await ledger.replace([ownership()])
     await writeFile(await ledgerPath(oversized), " ".repeat(512 * 1024 + 1), {
       mode: 0o600,
     })
     await expect(
-      openRemoteOwnershipLedger({ stateDirectory: oversized }),
+      openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory: oversized }),
     ).rejects.toThrow("The remote station ownership ledger is invalid.")
   } finally {
     await rm(oversized, { recursive: true, force: true })
@@ -224,7 +235,7 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
   try {
     await chmod(publicDirectory, 0o755)
     await expect(
-      openRemoteOwnershipLedger({ stateDirectory: publicDirectory }),
+      openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory: publicDirectory }),
     ).rejects.toThrow("The remote station ownership directory is not private.")
   } finally {
     await chmod(publicDirectory, 0o700)
@@ -235,13 +246,14 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
 test("an interrupted temporary ledger never replaces last-good and is swept with a bound", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-crash-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     await ledger.replace([ownership()])
-    const staleName = `.remote-station-ownership-123-${randomUUID()}.tmp`
+    const staleIds = testIds(100)
+    const staleName = `.remote-station-ownership-123-${staleIds()}.tmp`
     const stale = join(stateDirectory, staleName)
     await writeFile(stale, "interrupted", { mode: 0o600 })
 
-    const reopened = await openRemoteOwnershipLedger({ stateDirectory })
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     expect(reopened.entries).toEqual([ownership()])
     expect((await readdir(stateDirectory)).includes(staleName)).toBe(false)
 
@@ -249,14 +261,14 @@ test("an interrupted temporary ledger never replaces last-good and is swept with
       await writeFile(
         join(
           stateDirectory,
-          `.remote-station-ownership-${index}-${randomUUID()}.tmp`,
+          `.remote-station-ownership-${index}-${staleIds()}.tmp`,
         ),
         "interrupted",
         { mode: 0o600 },
       )
     }
     await expect(
-      openRemoteOwnershipLedger({ stateDirectory }),
+      openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory }),
     ).rejects.toThrow("Too many interrupted remote ownership writes remain.")
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
@@ -266,7 +278,7 @@ test("an interrupted temporary ledger never replaces last-good and is swept with
 test("remote ownership refuses a pathname replacement after validation", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-swap-"))
   try {
-    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
     await ledger.replace([ownership()])
     const path = await ledgerPath(stateDirectory)
     const victim = join(stateDirectory, "replacement.json")
@@ -289,7 +301,7 @@ test("remote ownership refuses a pathname replacement after validation", async (
     }
 
     await expect(
-      openRemoteOwnershipLedger({ stateDirectory, filesystem: swapping }),
+      openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory, filesystem: swapping }),
     ).rejects.toThrow("The remote station ownership ledger is invalid.")
     expect(swapped).toBe(true)
   } finally {
