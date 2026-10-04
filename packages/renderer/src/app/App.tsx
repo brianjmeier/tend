@@ -816,6 +816,7 @@ export function TendApp({
   }
 
   useEffect(() => {
+    const clickReleases = new Set<unknown>()
     const clearDrag = (removeClickSuppression = false) => {
       const candidate = dragCandidate.current
       dragCandidate.current = null
@@ -954,9 +955,11 @@ export function TendApp({
           : null
       clearDrag()
       if (candidate.dragging) {
-        window.setTimeout(() => {
+        const timer = timers.setTimeout(() => {
+          clickReleases.delete(timer)
           suppressedSessionOpen.current.delete(candidate.sessionId)
         }, 0)
+        clickReleases.add(timer)
       }
       if (destination === null) return
       clearFailure(candidate.sessionId)
@@ -973,13 +976,19 @@ export function TendApp({
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       clearDrag(true)
     }
-    return listenForDrag({
+    const stopDragging = listenForDrag({
       move: moveDrag,
       finish: finishDrag,
       cancel: cancelDrag,
       blur: () => clearDrag(true),
     })
-  }, [client])
+    return () => {
+      stopDragging()
+      for (const timer of clickReleases) timers.clearTimeout(timer)
+      clickReleases.clear()
+      suppressedSessionOpen.current.clear()
+    }
+  }, [client, timers])
 
   const beginSessionDrag = (
     event: ReactPointerEvent<HTMLElement>,

@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from "react"
+import { useTimers } from "../../../kit/src/clock"
 
 import type { DotState } from "../../../kit/src/index"
 import { droppedOutsideViewport, TAB_DRAG_SLOP_PX } from "../boards/own-window"
@@ -61,6 +62,7 @@ export const usePaneDrag = (
   root: { readonly current: HTMLElement | null },
   onDrop: (drop: DragDrop) => void,
 ) => {
+  const timers = useTimers()
   const candidate = useRef<{
     readonly pointerId: number
     readonly tabId: string
@@ -78,6 +80,7 @@ export const usePaneDrag = (
   const justDropped = useRef(false)
 
   useEffect(() => {
+    let resetDrop: unknown
     const clear = () => {
       candidate.current = null
       targetRef.current = null
@@ -114,7 +117,8 @@ export const usePaneDrag = (
       clear()
       if (!dragging) return
       justDropped.current = true
-      window.setTimeout(() => {
+      timers.clearTimeout(resetDrop)
+      resetDrop = timers.setTimeout(() => {
         justDropped.current = false
       }, 0)
       const outside = droppedOutsideViewport(
@@ -142,13 +146,15 @@ export const usePaneDrag = (
     window.addEventListener("blur", clear)
     window.addEventListener("keydown", keyCancel)
     return () => {
+      timers.clearTimeout(resetDrop)
+      justDropped.current = false
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", finish)
       window.removeEventListener("pointercancel", cancel)
       window.removeEventListener("blur", clear)
       window.removeEventListener("keydown", keyCancel)
     }
-  }, [root])
+  }, [root, timers])
 
   const begin = (
     event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void },
