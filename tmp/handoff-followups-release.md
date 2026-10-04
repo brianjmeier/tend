@@ -2,6 +2,21 @@
 
 ## Ongoing QR-only pairing repair — 2026-10-04
 
+Repair source is now locally committed at **bd2e30c5f**. Complete acceptance
+passes78/78, types/dependencies/web pass, but ordinary has five failures and gate
+has three. Exact failed receipts are recorded in REL-16. The only source change
+since that freeze is removal of the stale MobilePairingScreen count2 entry from
+`packages/kit/src/optimistic-by-default.test.ts` after its retry messages were
+removed; all three audit tests pass. Unchanged browser gates pass13/13 when
+TEND_CHROMIUM names installed Chrome after competing suites stop. Remaining
+hosting/visual timeout diagnostics are running; do not rebuild behind a failed
+complete receipt. New immutable native preparation exists but is not built.
+Current local Worker dry-run copy/receipt is `.cache/production-relay-bd2e30c5f/`;
+82,274bytes, hash c40cff37e5ddc5add769ae52398e0c2839925ef8332aaecab7c69e909fcae007.
+No Cloudflare deployment occurred. Browser access remains unavailable after
+editor timeout; native Tend UI read also AppleEvent-timed-out while suites ran.
+
+
 Brian's latest instructions: **"debug and fix that please"**, then **"Only QR
 and if there's already a trusted home you just connect or list the many
 machines"**. New native pairing is QR only; reopen the exact saved trusted home

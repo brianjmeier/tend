@@ -1389,3 +1389,31 @@ not its complete source. CLI authentication remains unavailable. Prepare the
 current relay bundle and matched new native artifacts; actual deployment / QR
 emulator pairing / revocation still require completion. Earlier failed QA and
 built source4c95ba1a4 remain distinct from this new production repair.
+
+Frozen repair **bd2e30c5fa1c6d75907e896263aa7f736f356d5e**: types/dependencies and
+both web builds pass; enabled acceptance **78/78**,817 assertions,136.58seconds.
+Ordinary retained failed receipt: **11,697 pass /five fail /141 skips /18 todos**,
+11,861 cases,768 files,578.2seconds. One failure is the stale optimistic audit
+ledger: removal of the two native code/camera fallback messages leaves zero
+matches, so its old count2 is now removed. Original audit assertions stay.
+The other four are two unchanged hosting cleanup hooks and two unchanged visual
+harness build/entry timeouts; no unrelated fixture or bound was changed.
+
+Gate retained failed receipt: **64 pass /three fail /11 skips**,78 cases,269.4s.
+One failure explicitly lacks TEND_CHROMIUM; two are browser/cleanup timeouts.
+The existing baseline uses the installed Chrome executable. With that configured,
+after the competing suites finished, the exact two browser files pass **13/13**
+in6.54seconds with unchanged bounds/assertions. Earlier no-path-prefix Bun
+invocation matched no .gate files and failed; it remains a non-test receipt.
+Hosting/visual diagnostics and a new frozen complete check are still pending.
+
+The fresh immutable preparation `alpha67-qr-bd2e30c5f` is **not built** behind
+these failures. Its archive SHA256 is
+`cdccfc9fd6e9ea33b7246c5200f762796f4e8295e092206912059c99547fb71e`.
+A local-only Wrangler dry run of the current unchanged relay source builds an
+82,274-byte Worker; SHA256
+`c40cff37e5ddc5add769ae52398e0c2839925ef8332aaecab7c69e909fcae007`.
+The review copy/metadata live in `.cache/production-relay-bd2e30c5f/`; the CLI
+also wrote original outputs under ignored `apps/relay/.cache/`. No upload
+occurred. Preserve existing variables and the existing RELAY Durable Object;
+full deployment identity/rollback and actual publication still need completion.

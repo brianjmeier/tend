@@ -33,7 +33,6 @@ const DISABLED_LEDGER: Readonly<Record<string, number>> = {
 const TRY_AGAIN_LEDGER: Readonly<Record<string, number>> = {
   "apps/daemon/src/sessions/board-comments.ts": 1,
   "apps/desktop/src/tauri-client.ts": 1,
-  "apps/mobile/web/src/MobilePairingScreen.tsx": 2,
   "examples/stations/brian/lib/lanes/store.ts": 5,
   "examples/stations/brian/stations/backlog/store.ts": 2,
   "examples/stations/brian/stations/prs/lanes.ts": 2,
