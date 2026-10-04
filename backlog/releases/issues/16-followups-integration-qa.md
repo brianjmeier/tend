@@ -1150,3 +1150,53 @@ state, real station cutover and broad-audit stops remain unchanged.
 This receipt update changes only REL-16 and the existing handoff; executable
 source is identical to the matched SHA above. The next source repair requires
 a new freeze and matched receipts, and a new preserved preparation if built.
+
+2026-10-04 — Approved four-fixture readiness repair:
+
+Brian approved extending fixture-only repairs to the four ordinary failures.
+No production file, assertion, process signal ladder or time bound changed.
+The original failed ordinary receipt at `53cd55f83` remains failed.
+
+- Diagnostic copies preserved the original test bodies, assertions and bounds,
+  changing only import locations and observation. The runner failed on repeat
+  one with its marker already `ready`, clock zero and pending `[25]`; hosting
+  failed on repeat two with its PID marker already written, clock zero and
+  pending `[2000]`; copied commands failed on repeat one with marker `ready`,
+  clock zero and pending `[20]`. Each was still awaiting file-watch readiness.
+  Exact evidence: `.cache/fixture-readiness-observer-20261004.log` and its
+  preserved originals/generated copies/per-run logs. This confirms readiness
+  notification loss before virtual-time advancement in all three fixtures.
+- Each affected child now acknowledges the marker write through its existing
+  real stdout pipe. The required spawn adapter observes and forwards the same
+  bytes through a transform; native PID/exit/kill, stderr, process-group signals,
+  environment and ownership remain real. Direct marker reads preserve the file
+  facts; original timeout/refusal/reaping/frame assertions remain, with marker
+  contents and exact PID agreement added. The copied command runner's unused
+  watcher is removed. No sleeps, retry loops, globals or production hooks added.
+- The sign-in failure did not recur in 15 isolated observations or one complete
+  instrumented UI shard (2,970 pass). Normal traces show its first poll armed at
+  clock zero. Its fixture now awaits React `act` around device-sign-in admission
+  before the original two ten-millisecond advances, preserving masked-code,
+  signed-in, poll-count and settled-UI assertions. This hardens commit/effect
+  ordering; it is not a proved diagnosis of the original intermittent failure.
+- Focused families pass: runner/commands **23 tests, 63 assertions**; settings
+  **23 tests, 133 assertions**; exact hosting case **one test, four assertions**.
+  All four scenarios pass **20 repeats each (80 total)**. Full core/UI/examples
+  types pass. Evidence: `.cache/process-fixture-readiness-green-20261004.log`,
+  `.cache/hosting-fixture-readiness-green-20261004.log`,
+  `.cache/signin-fixture-react-ready-green-20261004.log`,
+  `.cache/process-readiness-repeats-20261004.log`,
+  `.cache/signin-readiness-repeats-20261004.log`, and
+  `.cache/four-fixtures-final-types-20261004.log`.
+- Read-only `git fetch origin main` confirms main is still
+  **`093d33f43801572167515b9329d971e8585ab31f`**, already an ancestor. No new main
+  commits require a rebase. Final incremental comment review covers only these
+  four fixture diffs: **zero added/deleted lexical comments, suppressions or
+  MUST KILL findings**. Previous main cleanup and 13 retained public-contract
+  comments remain outside this scope; evidence is
+  `.cache/four-fixture-comment-review-20261004.json`.
+
+New frozen combined checks are next; passing focused repeats do not erase the
+old failures or authorize native builds before the required complete checks.
+Previous immutable native preparations and all binding denied-action, real-state,
+MCP, station-cutover and installed-app boundaries remain unchanged.

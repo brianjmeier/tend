@@ -2,7 +2,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
 import type { AgentLaunchPreview, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort, TendStationDefaultsChange } from "../../../protocol/src/client"
@@ -485,7 +485,7 @@ test("signing in with a pasted code goes through the masked field; a device code
   expect(view.container.textContent).not.toContain("pasted-code")
 
   const spare = view.container.querySelector('[data-account-row="codex/spare"]') as HTMLElement
-  fireEvent.click(within(spare).getByRole("button", { name: "Sign in" }))
+  await act(async () => { fireEvent.click(within(spare).getByRole("button", { name: "Sign in" })) })
   expect(await within(spare).findByText("ABCD-1234")).toBeDefined()
   await advanceSettled(10)
   await advanceSettled(10)

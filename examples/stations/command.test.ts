@@ -1,4 +1,3 @@
-import { watch } from "node:fs"
 import { testClock } from "../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
@@ -158,33 +157,37 @@ describe("the independently copied command runners", () => {
 
   test("teardown escalates past ignored TERM and drains inherited-pipe descendants", async () => {
     const world = await loopWorld()
-    const runner = workersRunner(world.handle, world.io, {
-      timeoutMs: 20,
-      termGraceMs: 20,
-    })
     const marked = (name: string) => {
       const ready = Promise.withResolvers<void>()
-      const watcher = watch(world.directory, (_event, file) => { if (file === name) ready.resolve() })
-      return { ready: ready.promise, path: join(world.directory, name), close: () => watcher.close() }
+      const io = { ...world.io, spawn: ((argv: string[], options: { detached: true; stdin: "ignore"; stdout: "pipe"; stderr: "pipe"; cwd?: string }) => {
+        const child = world.io.spawn(argv, options)
+        const stdout = child.stdout.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+          transform(bytes, controller) { ready.resolve(); controller.enqueue(bytes) },
+        }))
+        return new Proxy(child, { get(target, key) {
+          if (key === "stdout") return stdout
+          const value = Reflect.get(target, key, target)
+          return typeof value === "function" ? value.bind(target) : value
+        } })
+      }) as typeof Bun.spawn }
+      return { ready: ready.promise, path: join(world.directory, name), runner: workersRunner(world.handle, io, { timeoutMs: 20, termGraceMs: 20 }) }
     }
     const ignoring = marked("ignoring-term")
-    try {
-      const peer = `process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(${JSON.stringify(ignoring.path)}, "ready"); setInterval(() => {}, 1000)`
-      const refused = runner.run([process.execPath, "-e", peer]).then(() => null, error => error as Error)
-      await ignoring.ready
-      await world.clock.advance(40)
-      expect((await refused)?.message).toContain("timed out")
-    } finally { ignoring.close() }
+    const ignoringPeer = `process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(${JSON.stringify(ignoring.path)}, "ready"); process.stdout.write("ready"); setInterval(() => {}, 1000)`
+    const ignored = ignoring.runner.run([process.execPath, "-e", ignoringPeer]).then(() => null, error => error as Error)
+    await ignoring.ready
+    expect(await readFile(ignoring.path, "utf8")).toBe("ready")
+    await world.clock.advance(40)
+    expect((await ignored)?.message).toContain("timed out")
 
     const descendant = marked("inherited-pipes")
-    try {
-      const peer = `require("node:fs").writeFileSync(${JSON.stringify(descendant.path)}, "ready"); setInterval(() => {}, 1000)`
-      const parent = `const { spawn } = require("node:child_process"); const child = spawn(process.execPath, ["-e", ${JSON.stringify(peer)}], { stdio: ["ignore", "inherit", "inherit"] }); child.unref()`
-      const refused = runner.run([process.execPath, "-e", parent]).then(() => null, error => error as Error)
-      await descendant.ready
-      await world.clock.advance(40)
-      expect((await refused)?.message).toContain("timed out")
-    } finally { descendant.close() }
+    const descendantPeer = `require("node:fs").writeFileSync(${JSON.stringify(descendant.path)}, "ready"); process.stdout.write("ready"); setInterval(() => {}, 1000)`
+    const parent = `const { spawn } = require("node:child_process"); const child = spawn(process.execPath, ["-e", ${JSON.stringify(descendantPeer)}], { stdio: ["ignore", "inherit", "inherit"] }); child.unref()`
+    const inherited = descendant.runner.run([process.execPath, "-e", parent]).then(() => null, error => error as Error)
+    await descendant.ready
+    expect(await readFile(descendant.path, "utf8")).toBe("ready")
+    await world.clock.advance(40)
+    expect((await inherited)?.message).toContain("timed out")
   })
 
   test("normal completion drains large stdout and stderr before resolving", async () => {

@@ -1,5 +1,5 @@
 import { createVersionProbeRunner } from "./program-preflight-runner"
-import { readinessSignal, writtenFile } from "../conversations/test-support/waits"
+import { readinessSignal } from "../conversations/test-support/waits"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { hostProcessGroupSignals } from "../conversations/process-groups"
@@ -7577,14 +7577,20 @@ export default defineStation({
   test("a live activation with a hung probe times out, reaps its process, and clears the frame", async () => {
     const path = await fakePath()
     const pidFile = join(path.directory, "zellij.pid")
-    await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
+    await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nprintf ready\nexec /bin/sleep 30`)
     try {
       const started = Promise.withResolvers<Bun.Subprocess<"ignore", "pipe", "pipe">>()
+      const acknowledged = Promise.withResolvers<void>()
       const runner = createVersionProbeRunner({ timers: fixtureClock, environment: {},
         spawn: (argv, options) => {
           const child = Bun.spawn(argv, options)
           started.resolve(child)
-          return child
+          return {
+            exited: child.exited, stderr: child.stderr, kill: child.kill.bind(child),
+            stdout: child.stdout.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+              transform(bytes, controller) { acknowledged.resolve(); controller.enqueue(bytes) },
+            })),
+          }
         },
       })
       const { stationsRoot, writer, host } = await openWorld({
@@ -7593,8 +7599,10 @@ export default defineStation({
       await writeStationDirectory(stationsRoot, "first-run", terminalOnlySource("First run"))
       await host.tick()
       const child = await started.promise
-      const pid = Number(await writtenFile(pidFile))
+      await acknowledged.promise
+      const pid = Number(await readFile(pidFile, "utf8"))
       expect(pid).toBeNumber()
+      expect(pid).toBe(child.pid)
       await fixtureClock.whenPending(pending => pending.includes(2_000))
       await fixtureClock.advance(2_000)
       await child.exited

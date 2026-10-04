@@ -1,5 +1,32 @@
 # Follow-ups release handoff
 
+## Approved fixture continuation — 2026-10-04
+
+Brian approved the requested fixture-only scope extension to all four failures.
+Those four test files are now repaired; production and original assertions/time
+bounds remain unchanged. Three diagnostic copies reproduced lost file-watch
+readiness with their markers already written and virtual clocks still zero.
+Their children now acknowledge marker writes over existing real stdout, with
+native bytes/process custody retained. The UI failure did not recur in isolated
+or instrumented UI checks; the test now awaits committed React sign-in admission
+before its original clock advances. Its original cause remains unproved.
+
+Focused families: **47 passes / 200 assertions**. All four scenarios passed
+**20 repeats each (80 total)**; all types pass. Main was refreshed read-only and
+remains `093d33f43`, already included in this branch. The incremental four-file
+comment review found no added/deleted comments, suppressions or MUST KILL flags.
+See REL-16's newest entry and `.cache/fixture-readiness-observer-20261004.log`,
+`.cache/process-readiness-repeats-20261004.log`,
+`.cache/signin-readiness-repeats-20261004.log` and
+`.cache/four-fixture-comment-review-20261004.json`.
+
+Next: freeze this combined repair, rerun source-matched ordinary/gate/acceptance,
+types/dependencies and web builds, then prepare a new immutable native run and
+build desktop/Android only once the complete checks pass. No new native build,
+install, emulator or APK receipt exists yet. The older failures/preparations
+below remain historical evidence; no failed outcome was relabeled passed.
+All original binding stops and the current daily-driver boundary remain.
+
 ## Latest continuation — 2026-10-04
 
 The Files overlap repair is committed at **`53cd55f83263c01c9d4fa0c2535a9fe5249d2063`**.

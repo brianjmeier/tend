@@ -1,5 +1,4 @@
-import { writtenFile } from "../conversations/test-support/waits"
-import { mkdtemp, realpath, rm } from "node:fs/promises"
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -155,13 +154,24 @@ describe("the daemon's cancellable version-probe runner", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-probe-term-"))
     const ready = join(directory, "ready")
     const children: Bun.Subprocess[] = []
+    const acknowledged = Promise.withResolvers<void>()
+    const spawn = capturingSpawn(children)
     try {
       const runner = createVersionProbeRunner({ environment: {}, timers: clock,
         timeoutMs: 25,
-        spawn: capturingSpawn(children),
+        spawn: (argv, options) => {
+          const child = spawn(argv, options)
+          return {
+            exited: child.exited, stderr: child.stderr, kill: child.kill.bind(child),
+            stdout: child.stdout.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+              transform(bytes, controller) { acknowledged.resolve(); controller.enqueue(bytes) },
+            })),
+          }
+        },
       })
-      const outcome = settled(runner.run(["/bin/sh", "-c", `trap '' TERM; printf ready > ${JSON.stringify(ready)}; exec /bin/sleep 30`]))
-      await writtenFile(ready)
+      const outcome = settled(runner.run(["/bin/sh", "-c", `trap '' TERM; printf ready > ${JSON.stringify(ready)}; printf ready; exec /bin/sleep 30`]))
+      await acknowledged.promise
+      expect(await readFile(ready, "utf8")).toBe("ready")
       await clock.advance(25)
       await clock.whenPending(pending => pending.includes(1_500))
       await clock.advance(1_500)
