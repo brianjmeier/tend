@@ -283,6 +283,123 @@ All four become the protocol `TestClock`; the others re-export or go.
 
 ## Comments
 
+2026-10-03 — G2 continuation at local source **`fa6b4d403`**, based on
+`10217e7b3`. **The whole IO/date/gate audit remains incomplete.** This record
+supersedes the older comments' remaining Workers/business-ID list, not their
+dated verification receipts.
+
+Completed owner slices include profile-owned folder/monitor IDs (`51a05cb4d`),
+handoff/replacement IDs (`9450b44df`), active Workers draft/view IDs and joined
+launch readiness (`541bc5356`), loader variation through the existing kit ID
+owner (`27077996a`), Day report refresh through the renderer clock
+(`52138cf93`), Board focus/diagram/touch clocks (`e82bfe7ce`, `4dd92ce52`), full
+renderer entropy (`ba09cdd67`), captured terminal environment/full IDs
+(`f78046d1a`), and owner-bound authored staging IDs (`418799b51`). Canonical
+Clock/TestClock and required SDK launch identities are integrated local
+prerequisites; this does not assert that the coordinator has every G2 commit.
+
+The iframe post capability belongs to existing `client.isolatedViews`, not a
+new RegionView prop/context (`e89a6719b`). Failed handoff closes both ports and
+falls back; the real adapter refuses a frame without a receiving window
+(`c4ca9fd42`). The actual opaque-frame gate passed at those checkpoints.
+
+Desk focus now follows committed React state rather than two native timers
+(`439569646`). Drag release uses the existing renderer clock (`71eeba761`),
+**only with its required correction `d7ff9a5e2`**: logical dragging/released
+fences survive provider handoff, pending releases re-arm on the new clock,
+stale callbacks cannot clear a later record, and unmount cancels resources.
+Two session-click regressions and a sidebar-session sibling were red on the
+faulty cleanup; five focused cases and 191 adjacent cases now pass. No new
+clock context, component prop, test-only override or styling was added.
+
+Standalone completion now takes required `CompletionIo` for clock, waits,
+process launch/signals and environment (`fa6b4d403`). Its real adapter freezes
+the supplied environment. The existing StationIo process port carries actual
+platform/arch beside pid; the two roots/factories capture them. Both completion
+copies and Files/Desk availability use the unchanged predicate/platform set
+with supplied facts. Tests no longer patch process platform/arch; unsupported
+LSP refusal leaves file reads available, and a controlled clock proves EPERM
+at exactly 2,000 ms, not 1,999. Only the authorized two acceptance generated
+roots/imports/constructor bindings changed; their assertions, guard conditions,
+process-exit bounds and declaration-owned LSP lifetime remain unchanged.
+**134 tests across seven files pass**, all core/UI/examples type checks and
+`check-deps`/runtime pass; both generated roots parse/transpile. Enabled
+acceptance was not executed in this worktree and must be re-proved by the
+coordinator after integration.
+
+### Remaining G2 inventory at this source checkpoint
+
+Read-only draft AST detection across owned shared packages and examples gives
+these counts, **not approved exceptions or a complete semantic audit**:
+
+| Pattern | Shared packages | Examples |
+| --- | --- | --- |
+| Absolute test-time literals | 113 sites / 31 files | 840 sites / 98 files |
+| Positive real test waits | 4 / 3 | 19 / 5 |
+| Elapsed test bounds | 0 | 1 / 1 |
+| Detected global patches | 27 / 11 | 6 / 2 |
+| Ambient clock references | 4 / 4 | 9 / 5 |
+| Ambient timer references | 2 / 2 | 7 / 7 |
+| Ambient ID calls | 7 / 6 | 14 / 14 |
+| Ambient environment references | 12 / 4 | 46 / 20 |
+
+The positive-wait rows are `renderer/src/chat/chat-pages.test.ts` (1),
+`tend/src/terminals.test.ts` (1), `tend/src/test-support/play-fake-program.ts`
+(2); and `file-authoring/typescript-completion.test.ts` (2),
+`stations/brian/stations/day/tend.view.test.tsx` (1),
+`stations/brian/stations/workers/desk/worker-desk.test.tsx` (12),
+`stations/brian/stations/workers/tend.view.test.tsx` (3), and
+`stations/station-builder/publications.test.ts` (1). The standalone native
+completion suite retains the one detected elapsed bound and legacy readiness
+polling; source IO injection did not silently close that test work.
+
+Known real-boundary sites remain deliberate: protocol `timers.ts` is the
+canonical real clock/timer adapter; `trace-record.ts:newSpanId`,
+`page-attachments.ts:randomLeaseId` and `platform/ids.ts:randomRendererId` are
+real entropy adapters whose logic callers receive an ID source; terminal
+adapter roots mint complete session names; live/stock station entries bind
+real IO. The native browser interval is in
+`browserWindowDependencies.every`, while its consumer requires dependencies.
+Atomic temporary IDs inside real filesystem adapters still need classification
+under the agreed real-temp-directory test boundary; that boundary does not
+approve ambient entropy elsewhere. Public platform-helper defaults keep their
+existing native compatibility; completion logic no longer reads those defaults.
+These reasons still require precise gate rows, not a blanket file exemption.
+
+Still requiring ownership/classification review: kit's module-global
+`askFollowThrough` wall-clock instance versus the renderer clock, PenProbe's
+native diagnostic time, capability/browser/storage/instrumentation contracts,
+private reader/service fallback bags, caller-visible retained excerpt IDs
+(`examples/file-authoring/excerpt-store.ts:85`, not an atomic temporary nonce),
+and the remaining relative-date factories.
+CQ-01 records the 180 authored defaults and 13 all-optional input candidates.
+Clock-start and recognized real-fallback patterns currently detect zero owned
+rows, but limited alias recognition means that is not proof of absence.
+
+### Gate is not delivered
+
+`tooling/check-clock.ts` and `check-clock.test.ts` remain untracked/excluded.
+Six behavioral scanner tests pass, but there is no reviewed allowance manifest
+or package-script wiring. Read-only counterexamples prove seven misses:
+transitive optional-input aliases, imported testClock aliases, destructured
+timer aliases, optional IO properties, process platform patches, console
+patches and non-test ambient Bun sleeps. A named startsAt constant is a false
+positive absolute timestamp. Generated-source coverage and same-count
+replacement of an allowed operation also need review.
+No automatic baseline acceptance or debt allowance was written.
+
+Exact evidence is preserved in the G2 worktree's `.cache/g2/`:
+`clock-inventory-final.json` (path/rule/count),
+`owned-clock-findings-final.json` (path/rule/line),
+`station-default-sites-final.json` (owner/parameter/value),
+`clock-alias-audit-expanded.json`, `clock-gate-draft-tests.log`,
+`completion-io-full-green.log`, and `drag-handoff-full-green.log`.
+Daemon/CLI remaining work belongs to its owner; its later dirty machine slice
+and denied log/whitespace operations were not inspected or repaired here.
+Source completion is separated from non-complete audit closure for the build
+freeze. No remote Git, install, setup/MCP/live-state/power or permission change
+occurred.
+
 2026-10-03 — Bounded local business-ID follow-up: ask actions and mailbox
 records now require the owning profile's ID source; both independent delivery
 copies require a child-ID source; Station builder automatic publication

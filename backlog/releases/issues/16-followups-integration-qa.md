@@ -960,3 +960,51 @@ separate; no broad audit or release closure is claimed.
 Completion IO/process-fact source is still being finished separately; unfinished
 AST/default inventories remain open. No native build/install/emulator run,
 real configuration or user-state cleanup is part of these receipts.
+
+2026-10-03 — G2 shared/example continuation, isolated local base `10217e7b3`,
+source checkpoint **`fa6b4d403`**. The source checkpoints below are bounded
+proof, **not complete CQ-01/CQ-02 or integrated release closure**.
+
+| Source checkpoint | Proof actually run in G2 |
+| --- | --- |
+| `4e75729ca` required DeliveryFiles owner/callers | 28 ordinary tests pass; six generated delivery roots parse/transpile; all types/dependencies/runtime pass. Acceptance was not executed here. |
+| `de6910c11` explicit station/action authority | 145 Worker/PR tests and 82 Backlog tests pass; example types/dependencies/runtime pass. Backlog retirement is trusted cleanup of its recorded spec worker after the source ticket disappears, not authenticated human intent. |
+| `38cfaebf9` required Day private namespaces | 253 double/report/station tests pass; completed eight-path date conversion preserved; distinct team-day namespace proved. |
+| `2265f79ba` monitor choices/single compiler | 103 tests pass; omitted deadline/notify were red, now refuse with no persisted monitor; real compiler reruns are observed through listMonitors. |
+| `ddf12c370` database choices/dependencies | 101 tests pass; missing mode was red by dispatching to Pantry, now refuses first; canonical fixture clocks and controlled slot IDs retain restore/lease/custody behavior. |
+| `418799b51` authored stage identities | Baseline/final 77 delivery/builder tests pass; stages use required owner newId; publication assertion observes retained receipt identity rather than a private counter ordinal. |
+| `439569646` framework-owned desk focus | Three immediate committed-focus assertions were red; 188 desk/view/cue tests pass. No styling or new clock seam. |
+| `71eeba761` **plus** `d7ff9a5e2` renderer drag clocks/handoff correction | Do not deploy the first checkpoint alone. Provider cleanup lost a real session release-click fence; two session cases and a sidebar-session sibling were red. Five focused handoff/release/unmount cases and 191 adjacent tests pass; logical state survives handoff and resources cancel/re-arm correctly. |
+| `fa6b4d403` required standalone completion IO/process facts | 134 tests across seven files pass, including native private groups and exact controlled EPERM deadline; all core/UI/examples types, dependencies/runtime and diff checks pass. Two generated completion roots parse/transpile with required IO. |
+
+The completion slice carries only authorized mechanical imports/constructor
+bindings in `file-authoring.test.ts` and `files-actions.test.ts`; their
+assertions, public platform guards/sets, process-exit bounds, credential/reveal
+refusals and declaration-owned Files/LSP state are unchanged. Unsupported
+refusal now uses supplied process facts instead of patched globals. The
+coordinator must re-prove its permitted enabled acceptance after integration;
+G2 never executed acceptance or a whole gate containing it.
+
+Evidence is under the preserved G2 worktree
+`/Users/brianmeier/dev/tend/.claude/worktrees/agent-aa21cf22caa2b5933/.cache/g2/`:
+`completion-io-full-green.log`, `drag-handoff-{red,focused-green,full-green}.log`,
+`tab-drag-handoff-red.log`, the named slice logs, and
+`check-{delivery,completion}-roots.ts`. Adjacent App/Shell logs retain existing
+act warnings and the two exercised stacks render failures while reporting zero
+failed tests; the five new focused handoff cases emit no act warnings.
+
+The AST gate remains untracked/excluded and unwired, with six passing scanner
+cases but demonstrated alias/property misses and a startsAt-anchor false
+positive. Exact owned path/line and default owner/value inventories are in
+`.cache/g2/`; CQ-01/CQ-02 record the counts and still-open classifications.
+There is no approved allowance manifest or blanket debt acceptance. No new
+broad optionality sweep followed the coordinator's build freeze.
+
+This pass made no remote Git, publication, dependency/version/install,
+shared-setup, live configuration/state, MCP/entry, power or permission changes.
+The daemon owner's later dirty machine slice and binding denial on its log/
+whitespace work were not inspected or repaired for it. Drawing-scorecard todos,
+platform/tool/manual lanes and native/device/SSH/Pantry/cutover evidence remain
+separate from these passing source receipts. Source changes are complete for
+this bounded checkpoint; the broad audits and final integrated build remain
+with the coordinator.

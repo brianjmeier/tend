@@ -37,6 +37,53 @@ invoke an action with nothing and get behaviour nobody chose.
 
 ## Comments
 
+2026-10-03 — G2 continuation, local source checkpoint `fa6b4d403` from the
+isolated QA base `10217e7b3`. **CQ-01 remains incomplete.** Required choices now
+replace these additional silent defaults:
+
+| Owner | Completed choice | Checkpoint |
+| --- | --- | --- |
+| Kit HourRail | `firstHourAt` is required; aligned callers name `bounds.start`; Day retains its zone-derived anchor. | `673673ad0` |
+| Delivery workflow/coordinator state and station owners | `DeliveryFiles` is required, including the exact generated acceptance constructors/readers. | `4e75729ca` |
+| Worker/PR authority | Profile Workers namespace, archive requester and PR fix/push caller are explicit. Backlog cleanup retains its existing trusted owner-service policy; its person-policy value is not authenticated user intent. | `de6910c11` |
+| Day private roots | Report, apply and double roots require the resolved namespace; `team-day` remains distinct from `day`. | `38cfaebf9` |
+| Monitor admission | Deadline and notification policy are required; missing choices refuse without storing a monitor. Both action and runner use the real compiler, not an optional owned-code override. | `2265f79ba` |
+| Database admission | Mode is required and missing/unknown values refuse before Pantry; adapters, report sink and wait policy are required owner inputs. | `ddf12c370` |
+| Completion ownership | Clock/wait/process/environment are required; supplied native process facts govern the unchanged platform predicate. LSP absence remains meaningful absence. | `fa6b4d403` |
+
+Behavior changes are the intended refusal of omitted monitor deadline/notify
+and database mode. Accepted launch choices, native unknown/not-offered facts,
+wire/persisted inheritance and absent capabilities were not blanket-required.
+
+The untracked `tooling/check-clock.ts` and its six passing behavioral tests
+remain a **draft**, excluded from source commits and not wired into
+`check-deps`. There is no approved allowance manifest. Read-only inventory at
+this checkpoint finds **180 authored parameter defaults in 95 files** and
+**13 all-optional input candidates in eight files**. These are detection
+counts requiring classification, not approved debts.
+The input paths are `brian/lib/delegation-inputs.ts` (2),
+`brian/lib/recovery-actions.ts` (1), `brian/stations/backlog/action-inputs.ts`
+(1), `brian/stations/day/action-inputs.ts` (5),
+`brian/stations/workers/action-inputs.ts` (1),
+`brian/stations/workers/station.ts` (1), `delivery-workflow/station.ts` (1),
+and `station-builder/tend.station.ts` (1), all under `examples/stations/`.
+Read filters, authenticated-parent scope and named-versus-created destinations
+need individual classification; they are not silently approved mutations.
+
+Remaining constructor/implementation questions include `ProfileWorkersOptions`
+reader/service overrides and `workspaceTypeScript` availability probing,
+`DaySeams` reader fallbacks, reviewer repository/station defaults, BoardCanvas
+capability/instrumentation bags, and pure recursion/formatting seeds versus
+caller choices. Draft gate checks miss transitive input aliases, imported clock
+aliases, destructured timer aliases and optional IO properties; a named
+`startsAt` constant is currently falsely counted as an absolute date. These
+prevent gate/whole-audit closure even though source checkpoint tests pass.
+Exact path/line findings and default owner/parameter/value rows remain in the
+G2 worktree's `.cache/g2/{owned-clock-findings-final,station-default-sites-final}.json`.
+No blanket allowances or new broad rewrite followed the coordinator's build
+freeze. Verification and the remaining IO/test inventory are recorded under
+CQ-02 and REL-16.
+
 2026-10-03 — Daemon/CLI private-dependency phase, local only, parked for the
 required release unblock. Four owner slices were characterized first and kept
 behavioral assertions stable:
