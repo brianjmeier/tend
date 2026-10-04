@@ -52,7 +52,7 @@ const client=createDaemonChannelClient({timers:realTimers,now:realClock.now,sock
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
 return response}});
-let generationSnapshot;const remote=createRemoteStationCoordinator({runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectStationTransferSnapshot(directory,runtime),
+let generationSnapshot;const remote=createRemoteStationCoordinator({randomId:()=>crypto.randomUUID(),runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectStationTransferSnapshot(directory,runtime),
 gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaemon:async()=>client,wrapAttach:command=>command}),stop:async()=>{}}});
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
