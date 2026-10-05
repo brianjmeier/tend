@@ -45,6 +45,23 @@ D037 exception described above. D038's release gate requires integrated
 normal enrollment, sync/revoke, Mac-off behavior, authored isolation, and
 review with the actual signed mobile packages; local proofs alone do not lift it.
 
+The app and its one device-key vault keep one stable native origin. Every owner
+has an independent API-only loopback listener, addressed by a destination hash
+and restricted to the exact trusted app origin. These listeners serve no app
+code or key storage. Separate HTTP pools prevent persistent board/conversation
+streams from starving reads and actions; adding a peer preserves existing
+listeners, streams and native cookie jars. Opaque frames cannot read these API
+answers. The native boundary also drops gateway headers that could clear
+browser cookies/storage or install origin-wide browser policy.
+
+Android's locked Wry adapter previously discarded the existing main-frame-only
+flag while registering document-start scripts and in its HTML fallback. The
+reviewed source preparation now preserves that flag: Tauri's standard bridge
+and invoke key are installed only in the top frame, while scripts explicitly
+meant for all frames keep their original behavior. This keeps the one existing
+Tauri authority mechanism. Browser script tests are accompanied by a required
+signed Android test of opaque-frame native-command refusal before release.
+
 The bridge boundary is in `packages/renderer/src/stations/isolated-view-bridge.ts`:
 an iframe with exactly `sandbox="allow-scripts"` gets a private `MessagePort`
 whose parent accepts only bounded actions for the current station. A browser

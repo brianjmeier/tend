@@ -176,7 +176,8 @@ if (import.meta.main) {
     const original = readFileSync(entry, "utf8")
     const patchedMain = entry.endsWith(".mm") ? patchAppleMainMm(original) : patchAppleMain(original)
     writeFileSync(project, patched)
-    writeFileSync(join(directory, "tauri"), '#!/usr/bin/env node\nimport "../../../../node_modules/@tauri-apps/cli/tauri.js"\n')
+    // Delegate to the same preparation shim used by desktop and Android builds.
+    writeFileSync(join(directory, "tauri"), '#!/usr/bin/env node\nimport "../../tauri"\n', { mode: 0o755 })
     writeFileSync(entry, patchedMain)
   } else throw new Error("Expected android or apple")
   console.log(`gen-patch: ${platform} ok (${directory})`)

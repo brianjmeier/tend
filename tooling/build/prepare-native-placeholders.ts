@@ -1,5 +1,6 @@
 import { mkdir, stat, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
+import { preparePatchedWry } from "./prepare-wry-android"
 
 export type PlaceholderKind = "executable" | "json" | "empty" | "html"
 
@@ -120,6 +121,7 @@ export const hostTargetTriple = (): string => {
 
 if (import.meta.main) {
   const shellDirectory = resolve(import.meta.dir, "../../native/tend-shell")
+  await preparePatchedWry({ repositoryRoot: resolve(shellDirectory, "../..") })
   const config = (await Bun.file(resolve(shellDirectory, "tauri.conf.json")).json()) as TauriPlaceholderConfig
   const triple = process.argv[2] ?? hostTargetTriple()
   const report = await preparePlaceholders(nativePlaceholders(config, triple, shellDirectory))

@@ -1,2 +1,7 @@
 #!/usr/bin/env node
-import "../../node_modules/@tauri-apps/cli/tauri.js"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+const preparation = spawnSync("bun", [fileURLToPath(new URL("../../tooling/build/prepare-wry-android.ts", import.meta.url))], { stdio: "inherit" })
+if (preparation.status !== 0) process.exit(preparation.status ?? 1)
+process.chdir(fileURLToPath(new URL(".", import.meta.url)))
+await import("../../node_modules/@tauri-apps/cli/tauri.js")

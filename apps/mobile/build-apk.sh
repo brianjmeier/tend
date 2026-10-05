@@ -10,8 +10,8 @@ fi
 source "$here/env.sh"
 source "$here/gen-patch.sh"
 native="$(cd "$here/../../native/tend-shell" && pwd)"
-tauri="$here/../../node_modules/.bin/tauri"
-[[ -x "$tauri" ]] || { echo "run 'bun install' in tend/ first — $tauri is missing" >&2; exit 1; }
+tauri="$native/tauri"
+[[ -x "$tauri" ]] || { echo "the prepared native CLI shim is missing" >&2; exit 1; }
 [[ -f "$native/tauri" ]] || { echo "$native/tauri (the gradle→cli shim) is missing" >&2; exit 1; }
 cd "$native"
 android="$native/gen/android"

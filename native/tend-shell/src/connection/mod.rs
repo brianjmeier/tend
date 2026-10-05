@@ -70,15 +70,16 @@ fn catalog_contains(catalog: &NativeCatalog, group: &str, endpoint: &str) -> boo
 }
 
 fn catalog_valid(catalog: &NativeCatalog) -> bool {
-    if catalog.machines.len() > 32 || catalog.home.lines.len() != 1 { return false; }
+    if catalog.machines.len() > 32 { return false; }
     let Ok((group, _)) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint) else { return false; };
-    if !group.starts_with("installation:") || line_audience(&catalog.home.lines, &catalog.home.fingerprint) != Some(format!("{HOME_ROUTE}.{}", catalog.home.fingerprint)) { return false; }
+    if line_audience(&catalog.home.lines, &catalog.home.fingerprint) != Some(format!("{HOME_ROUTE}.{}", catalog.home.fingerprint)) ||
+        (!group.starts_with("installation:") && !catalog.machines.is_empty()) { return false; }
     let mut routes = std::collections::HashSet::new();
     catalog.machines.iter().all(|machine| {
         if machine.lines.len() != 1 { return false; }
         let Ok((machine_group, _)) = selection_identity(&machine.lines, &machine.fingerprint) else { return false; };
         let Some(audience) = line_audience(&machine.lines, &machine.fingerprint) else { return false; };
-        machine_group == group && !audience.starts_with("home.") && routes.insert(audience)
+        machine_group == group && !audience.starts_with("home.") && routes.insert(audience.split('.').next().unwrap_or("").to_string())
     })
 }
 
@@ -362,23 +363,37 @@ impl Held {
         }
         let index = OriginIndex::read(root)?;
         if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
-        let Some(catalog) = index.value.catalog else { return Ok(None); };
+        let catalog = match index.value.catalog {
+            Some(mut catalog) => {
+                if current.keeper.serves_home() && catalog_home_matches(&catalog, &current.group, current.keeper.audience()) {
+                    catalog.home = current.keeper.destination();
+                }
+                catalog
+            }
+            None if current.keeper.serves_home() => NativeCatalog { home: current.keeper.destination(), machines: Vec::new() },
+            None => return Ok(None),
+        };
         if !catalog_contains(&catalog, &current.group, &current.endpoint) && !catalog_home_matches(&catalog, &current.group, current.keeper.audience()) {
             return Err("The selected destination is not in this home catalog.".into());
         }
         let mut keepers = Vec::new();
-        let mut mount = |destination: NativeDestination| -> Result<MountedDestination, String> {
+        let mut prepare = |destination: NativeDestination| -> Result<(NativeDestination, Arc<line::LineKeeper>), String> {
             let (_, endpoint) = selection_identity(&destination.lines, &destination.fingerprint)?;
             let keeper = if endpoint == current.endpoint { current.keeper.clone() }
                 else { Arc::new(line::LineKeeper::new(destination.lines.clone(), destination.fingerprint.clone())) };
-            let base_url = current.door.peer_base(&keeper);
-            keepers.push(keeper);
-            Ok(MountedDestination { lines: destination.lines, fingerprint: destination.fingerprint, base_url })
+            keepers.push(keeper.clone());
+            Ok((destination, keeper))
         };
-        let home = mount(catalog.home)?;
-        let machines = catalog.machines.into_iter().map(&mut mount).collect::<Result<Vec<_>, _>>()?;
+        let home = prepare(catalog.home)?;
+        let machines = catalog.machines.into_iter().map(&mut prepare).collect::<Result<Vec<_>, _>>()?;
         current.door.mount_keepers(keepers).await.map_err(|error| error.to_string())?;
         if self.selection_epoch() != expected_epoch { return Err("The secure selection was superseded.".into()); }
+        let mount = |(destination, keeper): (NativeDestination, Arc<line::LineKeeper>)| -> Result<MountedDestination, String> {
+            let base_url = current.door.peer_base(&keeper).ok_or_else(|| "The admitted API listener is unavailable.".to_string())?;
+            Ok(MountedDestination { lines: destination.lines, fingerprint: destination.fingerprint, base_url })
+        };
+        let home = mount(home)?;
+        let machines = machines.into_iter().map(mount).collect::<Result<Vec<_>, _>>()?;
         Ok(Some(MountedCatalog { home, machines }))
     }
 
@@ -541,6 +556,35 @@ mod tests {
     const INSTALLATION: &str = "abcdefghijklmnopqrstuvwxyz";
     const MACHINE: &str = "bcdefghijklmnopqrstuvwxyza";
 
+    #[tokio::test]
+    async fn first_local_and_mixed_home_mounts_preserve_the_selected_home_api_on_catalog_normalization() {
+        for lines in [vec!["ws://127.0.0.1:9/pipe".to_string()], vec!["ws://127.0.0.1:9/pipe".to_string(), format!("ws://127.0.0.1:9/h/{INSTALLATION}/pipe")]] {
+            let root = std::env::temp_dir().join(format!("tend-home-api-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+            let held = Held::default();
+            let (group, endpoint) = selection_identity(&lines, PIN).unwrap();
+            let keeper = Arc::new(LineKeeper::new(lines.clone(), PIN.into()));
+            let door = proxy::open(keeper.clone()).await.unwrap();
+            let page: tauri::Url = door.url().parse().unwrap();
+            let mut index = OriginIndex::read(&root).unwrap();
+            index.value.origins.push(Origin { group: group.clone(), port: door.address.port() });
+            index.save().unwrap();
+            *held.0.lock().await = Some(Selection { group, endpoint, keeper: keeper.clone(), door });
+            let initial = held.mount_catalog(&root, &page).await.unwrap().unwrap();
+            assert_eq!(initial.home.lines, lines);
+            assert!(initial.machines.is_empty());
+            let home = NativeDestination { lines: vec![lines.last().unwrap().clone()], fingerprint: PIN.into() };
+            let machines = if lines.len() == 1 { Vec::new() } else { vec![NativeDestination { lines: vec![format!("ws://127.0.0.1:9/i/{INSTALLATION}/m/{MACHINE}/pipe")], fingerprint: "a".repeat(32) }] };
+            held.sync_catalog(&root, &page, NativeCatalog { home, machines }).await.unwrap();
+            let normalized = held.mount_catalog(&root, &page).await.unwrap().unwrap();
+            assert_eq!(normalized.home.lines, lines);
+            assert_eq!(normalized.home.base_url, initial.home.base_url, "relay-only catalog normalization must retain the selected home API and its jar");
+            assert_eq!(normalized.machines.len(), lines.len() - 1);
+            assert!(Arc::ptr_eq(&held.0.lock().await.as_ref().unwrap().keeper, &keeper));
+            held.close().await;
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
     /// Local test-host control only. It exercises the production native
     /// admission methods without adding a public API or WebView command.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -599,7 +643,8 @@ mod tests {
         let mut bases = std::collections::HashSet::new();
         for peer in std::iter::once(&mounted.home).chain(mounted.machines.iter()) {
             let base: tauri::Url = peer.base_url.parse().unwrap();
-            assert_eq!(base.origin(), page.origin(), "the installation keeps one key origin");
+            assert_ne!(base.origin(), page.origin(), "API-only listeners do not consume the shell's stream pool or hold its key");
+            assert_eq!(base.host_str(), Some("127.0.0.1"));
             assert!(base.path().starts_with("/_tend/peers/"));
             assert!(bases.insert(peer.base_url.clone()), "every endpoint has its own fetch base");
         }
@@ -710,6 +755,8 @@ mod tests {
         assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://relay.test/i/{MACHINE}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
         assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://other.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
         assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![machine.clone(), machine] }));
+        let duplicate_route = NativeDestination { lines: vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], fingerprint: "a".repeat(32) };
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![duplicate_route, NativeDestination { lines: vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], fingerprint: "b".repeat(32) }] }));
         let catalog = NativeCatalog { home: home.clone(), machines: vec![] };
         assert_eq!(catalog_group(&catalog), Some(selection_identity(&home.lines, &home.fingerprint).unwrap().0));
         assert_ne!(catalog_group(&catalog), Some(selection_identity(&[format!("wss://relay.test/h/{MACHINE}/pipe")], PIN).unwrap().0));

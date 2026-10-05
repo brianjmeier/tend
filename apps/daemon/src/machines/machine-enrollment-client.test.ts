@@ -5,6 +5,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
+import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
 import { startRelay, type Relay } from "../../../relay/relay"
 import { createHomeLink, type HomeLink } from "../phone/home-link"
 import { createPhoneGateway, type PhoneGateway } from "../phone/phone-gateway"
@@ -33,6 +34,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
+    homeFences: createMemoryHomeFenceStore(),
     machineFences: fences,
     machineEnrollment: fences,
   })

@@ -18,6 +18,7 @@ use crate::connection::trusted_app;
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
 const CACHE_HEADERS: &[&str] = &["cache-control", "expires"];
+const BROWSER_STATE_HEADERS: &[&str] = &["clear-site-data", "set-cookie2", "refresh", "report-to", "reporting-endpoints", "nel", "alt-svc", "strict-transport-security", "service-worker-allowed"];
 /// The door's word on who a proof over this line is for: `<route>.<fingerprint>`.
 pub const AUDIENCE_HEADER: &str = "tend-line-audience";
 const NONCE_PATH: &str = "/v1/session/nonce";
@@ -72,11 +73,18 @@ fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> R
         if html.matches("</head>").count() != 1 { return plain(StatusCode::SERVICE_UNAVAILABLE, "The trusted mobile shell has no unique isolation boundary."); }
         Bytes::from(html.replacen("</head>", "<meta name=\"tend-isolated-machine-views\" content=\"required\"></head>", 1))
     } else { Bytes::from_static(bytes) };
-    Response::builder().status(StatusCode::OK)
+    let response = Response::builder().status(StatusCode::OK)
         .header("content-type", trusted_app::content_type(path))
         .header("cache-control", "no-store")
         .header("x-content-type-options", "nosniff")
-        .header("access-control-allow-origin", "*")
+        .header("access-control-allow-origin", "*");
+    // The shell/key origin stays stable; only native loopback API ports vary.
+    // Native IPC is the other approved connection surface. Authored frames
+    // receive their own trusted document and cannot use this origin's key.
+    let response = if matches!(path, "/" | "/index.html") {
+        response.header("content-security-policy", "connect-src 'self' http://127.0.0.1:* ipc: http://ipc.localhost")
+    } else { response };
+    response
         .body(Full::new(body).map_err(|never| match never {}).boxed())
         .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "The trusted mobile asset could not be served."))
 }
@@ -126,10 +134,16 @@ enum DoorCommand {
     Close,
 }
 
+#[derive(Clone)]
+struct ApiAccess { root_origin: String, prefix: String }
+
+struct MountedApi { keeper: Arc<LineKeeper>, door: LocalDoor }
+
 pub struct LocalDoor {
     pub address: SocketAddr,
     commands: tokio::sync::mpsc::Sender<DoorCommand>,
     serving: Mutex<Option<tokio::task::JoinHandle<Result<(), String>>>>,
+    bases: Arc<Mutex<BTreeMap<String, String>>>,
 }
 
 impl LocalDoor {
@@ -137,8 +151,8 @@ impl LocalDoor {
         format!("http://{}/", self.address)
     }
 
-    pub fn peer_base(&self, keeper: &LineKeeper) -> String {
-        format!("http://{}{}/", self.address, peer_prefix(keeper))
+    pub fn peer_base(&self, keeper: &LineKeeper) -> Option<String> {
+        self.bases.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&keeper.endpoint_key()).cloned()
     }
 
     /// Mounting is lazy: an unavailable home never prevents another admitted
@@ -206,31 +220,56 @@ async fn drain_connections(connections: &mut tokio::task::JoinSet<()>) -> Option
     failure
 }
 
-async fn close_keepers(selected: &Arc<Peer>, peers: &BTreeMap<String, Arc<Peer>>) -> Option<String> {
-    let mut keepers = BTreeMap::new();
-    keepers.insert(selected.keeper.endpoint_key(), selected.keeper.clone());
-    for peer in peers.values() { keepers.insert(peer.keeper.endpoint_key(), peer.keeper.clone()); }
+async fn close_api(api: &MountedApi, retire_keeper: bool) -> Option<String> {
+    let listener = api.door.close_joined().await;
+    let seal = if retire_keeper { api.keeper.close_checked().await } else { Ok(()) };
+    listener.err().or_else(|| seal.err())
+}
+
+async fn close_sources(selected: &Arc<Peer>, peers: &BTreeMap<String, MountedApi>) -> Option<String> {
     let mut failure = None;
-    for keeper in keepers.values() {
-        if let Err(error) = keeper.close_checked().await { failure = Some(error); }
+    for api in peers.values() {
+        if let Some(error) = close_api(api, true).await { if failure.is_none() { failure = Some(error); } }
     }
+    if let Err(error) = selected.keeper.close_checked().await { if failure.is_none() { failure = Some(error); } }
     failure
 }
 
+fn open_api(keeper: Arc<LineKeeper>, root: SocketAddr) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::io::Result<LocalDoor>> + Send>> {
+    Box::pin(async move {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let access = ApiAccess { root_origin: format!("http://{root}"), prefix: peer_prefix(&keeper) };
+        start_listener(keeper, listener, Some(access))
+    })
+}
+
 pub async fn open_listener(keeper: Arc<LineKeeper>, listener: TcpListener) -> std::io::Result<LocalDoor> {
+    start_listener(keeper, listener, None)
+}
+
+/// Shell and API doors use the same forwarding, cookie and request owners.
+/// An API door has no executable assets or credential/key storage surface.
+fn start_listener(keeper: Arc<LineKeeper>, listener: TcpListener, access: Option<ApiAccess>) -> std::io::Result<LocalDoor> {
     let address = listener.local_addr()?;
     let (commands, mut incoming) = tokio::sync::mpsc::channel(8);
+    let bases = Arc::new(Mutex::new(BTreeMap::new()));
+    let published_bases = bases.clone();
     let serving = tokio::spawn(async move {
         let mut connections = tokio::task::JoinSet::new();
-        let mut selected = Arc::new(Peer::new(keeper, "/v1".into()));
-        let mut peers = BTreeMap::<String, Arc<Peer>>::new();
+        let cookie_path = access.as_ref().map_or_else(|| "/v1".into(), |access| format!("{}/v1", access.prefix));
+        let mut selected = Arc::new(Peer::new(keeper, cookie_path));
+        let mut peers = BTreeMap::<String, MountedApi>::new();
         loop {
             tokio::select! {
                 command = incoming.recv() => {
                     match command {
                         Some(DoorCommand::Replace { keeper: next, done }) => {
+                            if access.is_some() {
+                                if done.send(Err("An API listener cannot change its pinned owner.".into())).is_err() { }
+                                continue;
+                            }
                             let mut drain_failure = drain_connections(&mut connections).await;
-                            if let Some(error) = close_keepers(&selected, &peers).await { drain_failure = Some(error); }
+                            if let Some(error) = close_sources(&selected, &peers).await { if drain_failure.is_none() { drain_failure = Some(error); } }
                             if let Some(error) = drain_failure {
                                 next.close().await;
                                 if done.send(Err(error.clone())).is_err() { }
@@ -238,36 +277,57 @@ pub async fn open_listener(keeper: Arc<LineKeeper>, listener: TcpListener) -> st
                             }
                             selected = Arc::new(Peer::new(next, "/v1".into()));
                             peers.clear();
+                            published_bases.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
                             if done.send(Ok(())).is_err() {  }
                         }
                         Some(DoorCommand::Mount { keepers, done }) => {
-                            let mut next = BTreeMap::new();
-                            for keeper in keepers {
-                                let prefix = peer_prefix(&keeper);
-                                let peer = peers.get(&prefix).cloned().unwrap_or_else(|| Arc::new(Peer::new(keeper, format!("{prefix}/v1"))));
-                                next.insert(prefix, peer);
+                            if access.is_some() || keepers.len() > 33 {
+                                if done.send(Err("Only the shell can mount at most 32 peer APIs and its home.".into())).is_err() { }
+                                continue;
                             }
-                            if peers.keys().ne(next.keys()) {
-                                let mut drain_failure = drain_connections(&mut connections).await;
-                                for (prefix, peer) in &peers {
-                                    if !next.contains_key(prefix) && !Arc::ptr_eq(&peer.keeper, &selected.keeper) {
-                                        if let Err(error) = peer.keeper.close_checked().await { drain_failure = Some(error); }
-                                    }
+                            let wanted = keepers.into_iter().map(|keeper| (keeper.endpoint_key(), keeper)).collect::<BTreeMap<_, _>>();
+                            let removed = peers.keys().filter(|key| !wanted.contains_key(*key)).cloned().collect::<Vec<_>>();
+                            let mut failure = None;
+                            for key in removed {
+                                if let Some(api) = peers.remove(&key) {
+                                    if let Some(error) = close_api(&api, !Arc::ptr_eq(&api.keeper, &selected.keeper)).await { if failure.is_none() { failure = Some(error); } }
+                                    published_bases.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key);
                                 }
-                                if let Some(error) = drain_failure {
-                                    // Every admitted owner is joined even when another retirement failed.
-                                    if let Some(close_error) = close_keepers(&selected, &peers).await { eprintln!("[tend connection] {close_error}"); }
-                                    if let Some(close_error) = close_keepers(&selected, &next).await { eprintln!("[tend connection] {close_error}"); }
-                                    if done.send(Err(error.clone())).is_err() { }
-                                    return Err(error);
-                                }
-                                peers = next;
                             }
-                            if done.send(Ok(())).is_err() { }
+                            let mut added = BTreeMap::new();
+                            let mut opening_failure = None;
+                            for (key, keeper) in &wanted {
+                                if peers.contains_key(key) { continue; }
+                                match open_api(keeper.clone(), address).await {
+                                    Ok(door) => { added.insert(key.clone(), MountedApi { keeper: keeper.clone(), door }); }
+                                    Err(error) => { opening_failure = Some(error.to_string()); break; }
+                                }
+                            }
+                            if let Some(error) = opening_failure {
+                                for api in added.values() {
+                                    if let Some(close_error) = close_api(api, !Arc::ptr_eq(&api.keeper, &selected.keeper)).await { eprintln!("[tend connection] {close_error}"); }
+                                }
+                                if done.send(Err(error)).is_err() { }
+                                continue;
+                            }
+                            // Additive updates never cancel an unchanged source's
+                            // streams, session opening, or catalog publication.
+                            peers.extend(added);
+                            {
+                                let mut bases = published_bases.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                                bases.clear();
+                                for (key, api) in &peers {
+                                    bases.insert(key.clone(), format!("http://{}{}/", api.door.address, peer_prefix(&api.keeper)));
+                                }
+                            }
+                            if done.send(failure.map_or(Ok(()), Err)).is_err() { }
                         }
                         Some(DoorCommand::Close) | None => {
                             let mut drain_failure = drain_connections(&mut connections).await;
-                            if let Some(error) = close_keepers(&selected, &peers).await { drain_failure = Some(error); }
+                            if access.is_none() {
+                                if let Some(error) = close_sources(&selected, &peers).await { if drain_failure.is_none() { drain_failure = Some(error); } }
+                            }
+                            published_bases.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
                             return drain_failure.map_or(Ok(()), Err);
                         },
                     }
@@ -275,10 +335,10 @@ pub async fn open_listener(keeper: Arc<LineKeeper>, listener: TcpListener) -> st
                 accepted = listener.accept() => {
                     let Ok((stream, _)) = accepted else { continue };
                     let selected = selected.clone();
-                    let peers = peers.clone();
+                    let access = access.clone();
                     connections.spawn(async move {
                         let io = TokioIo::new(stream);
-                        let service = service_fn(move |request| answer(selected.clone(), peers.clone(), address, request));
+                        let service = service_fn(move |request| answer(selected.clone(), access.clone(), address, request));
                         if let Err(error) = http1::Builder::new()
                             .keep_alive(true)
                             .serve_connection(io, service)
@@ -292,7 +352,7 @@ pub async fn open_listener(keeper: Arc<LineKeeper>, listener: TcpListener) -> st
             }
         }
     });
-    Ok(LocalDoor { address, commands, serving: Mutex::new(Some(serving)) })
+    Ok(LocalDoor { address, commands, serving: Mutex::new(Some(serving)), bases })
 }
 
 type Body = BoxBody<Bytes, std::io::Error>;
@@ -343,30 +403,82 @@ fn peer_request_path(path: &str) -> Option<(String, String)> {
     Some((format!("/_tend/peers/{key}"), path))
 }
 
-async fn answer(selected: Arc<Peer>, peers: BTreeMap<String, Arc<Peer>>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+fn api_preflight(path: &str, method: Option<&str>, headers: Option<&str>) -> bool {
+    let Some(method @ ("GET" | "HEAD" | "POST")) = method else { return false; };
+    if !matches!(machine_route(method, path), MachineRoute::Api | MachineRoute::ViewData) { return false; }
+    let Some(headers) = headers else { return true; };
+    if headers.len() > 256 { return false; }
+    let mut found = std::collections::HashSet::new();
+    headers.split(',').map(|header| header.trim().to_ascii_lowercase()).all(|header|
+        matches!(header.as_str(), "content-type" | "accept") && found.insert(header))
+}
+
+fn api_cors(mut response: Response<Body>, root: &str, preflight: bool) -> Response<Body> {
+    // A gateway cannot select a CORS audience or expose a forged native head.
+    let foreign = response.headers().keys().filter(|name| name.as_str().starts_with("access-control-")).cloned().collect::<Vec<_>>();
+    for name in foreign { response.headers_mut().remove(name); }
+    let Ok(root) = hyper::header::HeaderValue::from_str(root) else { return plain(StatusCode::FORBIDDEN, "The trusted shell origin is invalid."); };
+    response.headers_mut().insert("access-control-allow-origin", root);
+    response.headers_mut().insert("access-control-allow-credentials", hyper::header::HeaderValue::from_static("true"));
+    if response.headers().contains_key(AUDIENCE_HEADER) {
+        response.headers_mut().insert("access-control-expose-headers", hyper::header::HeaderValue::from_static(AUDIENCE_HEADER));
+    }
+    if preflight && response.status() == StatusCode::NO_CONTENT {
+        response.headers_mut().insert("access-control-allow-methods", hyper::header::HeaderValue::from_static("GET, HEAD, POST"));
+        response.headers_mut().insert("access-control-allow-headers", hyper::header::HeaderValue::from_static("content-type, accept"));
+    }
+    response.headers_mut().insert("vary", hyper::header::HeaderValue::from_static("Origin"));
+    response
+}
+
+async fn answer(selected: Arc<Peer>, access: Option<ApiAccess>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+    let trusted = access.as_ref().is_some_and(|access|
+        request.headers().get("host").and_then(|value| value.to_str().ok()) == Some(address.to_string().as_str()) &&
+        request.headers().get("origin").and_then(|value| value.to_str().ok()) == Some(access.root_origin.as_str()) && request.headers().get_all("origin").iter().count() == 1);
+    let preflight = request.method() == "OPTIONS";
+    let response = answer_line(selected, access.as_ref(), address, request).await?;
+    Ok(match access { Some(access) if trusted => api_cors(response, &access.root_origin, preflight), _ => response })
+}
+
+async fn answer_line(peer: Arc<Peer>, access: Option<&ApiAccess>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
     let host = address.to_string();
     let origin = format!("http://{host}");
     let method = request.method().as_str().to_string();
     let requested_path = request.uri().path_and_query().map(|pq| pq.as_str().to_string()).unwrap_or_else(|| "/".to_string());
-    let mounted = requested_path.starts_with("/_tend/peers");
-    let (peer, path) = if mounted {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
+    if let Some(access) = access {
+        if header("host") != Some(host.as_str()) || header("origin") != Some(access.root_origin.as_str()) || request.headers().get_all("origin").iter().count() != 1 {
+            return Ok(plain(StatusCode::FORBIDDEN, "Only the exact trusted shell origin may request this API."));
+        }
+    }
+    let path = if let Some(access) = access {
         let Some((prefix, path)) = peer_request_path(&requested_path) else { return Ok(plain(StatusCode::FORBIDDEN, "The peer request does not name a plain Tend API path.")); };
-        let Some(peer) = peers.get(&prefix) else { return Ok(plain(StatusCode::FORBIDDEN, "This peer has not been admitted by the selected home.")); };
-        (peer.clone(), path)
-    } else { (selected, requested_path) };
+        if prefix != access.prefix { return Ok(plain(StatusCode::FORBIDDEN, "This API port serves another pinned owner.")); }
+        path
+    } else {
+        if requested_path.starts_with("/_tend/peers") { return Ok(plain(StatusCode::FORBIDDEN, "Peer APIs have their own data-only listeners.")); }
+        requested_path
+    };
     let keeper = &peer.keeper;
     // Every page is native bundled code, including a home page. Every daemon
     // view crosses this origin as opaque data for an isolated view frame.
     let route = machine_route(&method, &path);
-    let trusted_asset = !mounted && route == MachineRoute::TrustedAsset;
-    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
-    let admitted = origin_admitted(header("origin"), header("sec-fetch-site"), &origin, trusted_asset) ||
+    let trusted_asset = access.is_none() && route == MachineRoute::TrustedAsset;
+    let admitted = access.is_some() || origin_admitted(header("origin"), header("sec-fetch-site"), &origin, trusted_asset) ||
         page_navigation(&method, request.uri().path(), header("sec-fetch-mode"), header("sec-fetch-dest"));
     if header("host") != Some(host.as_str()) || !admitted {
         return Ok(plain(StatusCode::FORBIDDEN, "The request does not belong to this local connection origin."));
     }
     if request.headers().contains_key("service-worker") {
         return Ok(plain(StatusCode::FORBIDDEN, "A service worker would outlive this connection; the local door serves none."));
+    }
+    if access.is_some() && method == "OPTIONS" {
+        return Ok(if api_preflight(&path, header("access-control-request-method"), header("access-control-request-headers")) {
+            plain(StatusCode::NO_CONTENT, "")
+        } else { plain(StatusCode::FORBIDDEN, "The API preflight request was refused.") });
+    }
+    if access.is_some() && !matches!(method.as_str(), "GET" | "HEAD" | "POST") {
+        return Ok(plain(StatusCode::FORBIDDEN, "The API request method was refused."));
     }
     let nonce = method == "GET" && path.split('?').next() == Some(NONCE_PATH);
     match route {
@@ -434,7 +546,7 @@ async fn answer(selected: Arc<Peer>, peers: BTreeMap<String, Arc<Peer>>, address
         }
     }
     for (name, value) in &answered.headers {
-        if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) || (view_data && name.eq_ignore_ascii_case("content-type")) { continue; }
+        if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) || BROWSER_STATE_HEADERS.iter().any(|header| name.eq_ignore_ascii_case(header)) || (view_data && name.eq_ignore_ascii_case("content-type")) { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
@@ -465,6 +577,33 @@ fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_preflights_only_admit_canonical_data_methods_and_exact_supported_headers() {
+        assert!(api_preflight("/v1/session", Some("POST"), Some("Content-Type, Accept")));
+        assert!(api_preflight("/v1/session/nonce", Some("GET"), None));
+        for (path, method, headers) in [("/", Some("GET"), None), ("/v1/%76iews/Workers/ABC", Some("GET"), None),
+            ("/v1/session", None, None), ("/v1/session", Some("DELETE"), None), ("/v1/views/Workers/ABC", Some("POST"), None),
+            ("/v1/session", Some("POST"), Some("content-type, cookie")), ("/v1/session", Some("POST"), Some("content-type, content-type")),
+            ("/v1/session", Some("POST"), Some(""))] {
+            assert!(!api_preflight(path, method, headers), "{path} {method:?} {headers:?}");
+        }
+    }
+
+    #[test]
+    fn only_native_cors_can_name_the_root_and_expose_the_actual_nonce_audience() {
+        let root = "http://127.0.0.1:42001";
+        let mut forged = plain(StatusCode::OK, "data");
+        forged.headers_mut().insert("access-control-allow-origin", hyper::header::HeaderValue::from_static("*"));
+        forged.headers_mut().insert("access-control-expose-headers", hyper::header::HeaderValue::from_static("set-cookie"));
+        let response = api_cors(forged, root, false);
+        assert_eq!(response.headers()["access-control-allow-origin"], root);
+        assert_eq!(response.headers()["access-control-allow-credentials"], "true");
+        assert!(!response.headers().contains_key("access-control-expose-headers"));
+        let mut nonce = plain(StatusCode::OK, "nonce");
+        nonce.headers_mut().insert(AUDIENCE_HEADER, hyper::header::HeaderValue::from_static("home.abcdefghijklmnopqrstuvwxyz234567"));
+        assert_eq!(api_cors(nonce, root, false).headers()["access-control-expose-headers"], AUDIENCE_HEADER);
+    }
 
     #[test]
     fn peer_paths_are_exact_native_names_with_only_plain_api_paths() {

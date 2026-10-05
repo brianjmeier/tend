@@ -1,0 +1,26 @@
+--- a/src/android/main_pipe.rs
++++ b/src/android/main_pipe.rs
+@@ -179,0 +180,5 @@
++            let script = if init_script.for_main_frame_only {
++              format!("if (window === window.top) {{\n{}\n}}", init_script.script)
++            } else {
++              init_script.script
++            };
+@@ -183 +188 @@
+-              self.env.new_string(init_script.script)?,
++              self.env.new_string(script)?,
+--- a/src/inject_initialization_scripts.rs
++++ b/src/inject_initialization_scripts.rs
+@@ -55 +55,8 @@
+-  for script in scripts.iter().rev().map(|s| &s.script) {
++  for init_script in scripts.iter().rev() {
++    let guarded;
++    let script = if init_script.for_main_frame_only {
++      guarded = format!("if (window === window.top) {{\n{}\n}}", init_script.script);
++      guarded.as_str()
++    } else {
++      init_script.script.as_str()
++    };
+@@ -57 +64 @@
+-    script_tag.set_text(script.as_str());
++    script_tag.set_text(script);

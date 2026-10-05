@@ -29,6 +29,11 @@ const answer = async (request: Request): Promise<Response> => {
   }
   if (url.pathname === "/v1/redirect-peer") return new Response(null, { status: 307, headers: { location: "/v1/health" } })
   if (url.pathname === "/v1/active-answer") return new Response("export {}", { headers: { "content-type": "text/javascript" } })
+  if (url.pathname === "/v1/site-state-attack") {
+    const headers = new Headers({ "content-type": "application/json" })
+    headers.append("Clear-Site-Data", '"cookies"'); headers.append("clear-site-data", '"storage"'); headers.set("Report-To", '{"group":"foreign"}')
+    return new Response("{}", { headers })
+  }
   if (url.pathname === "/v1/health") {
     return Response.json({ ok: true, seen: Object.fromEntries(request.headers) })
   }
@@ -201,6 +206,7 @@ async function browserAcceptance(): Promise<void> {
   const { createMachineGrantOwner, machineGrantProjectionOf } = await import("../../../apps/daemon/src/machines/machine-device-grants")
   const { startDaemonServer } = await import("../../../apps/daemon/src/transport/daemon-server")
   const { openStateWriter } = await import("../../../apps/daemon/src/state/state-writer")
+  const { initialConversationState } = await import("../../../apps/daemon/src/conversations/conversation-state")
   const { sha256Hex } = await import("../../../packages/protocol/src/frames")
   const root = await mkdtemp("/private/tmp/tend-browser-origin-")
   const repository = resolve(import.meta.dir, "../../..")
@@ -228,6 +234,7 @@ async function browserAcceptance(): Promise<void> {
   const seenActions: unknown[] = []
   const ownedReads: Array<{ endpoint: string; procedure: string; deviceId?: string }> = []
   const boardReads: string[] = []
+  const browserDiagnostics: { commands: unknown[]; errors: string[]; console: string[] } = { commands: [], errors: [], console: [] }
   const gatewayAssetReads: Array<{ endpoint: string; path: string }> = []
   const sources = new Map<string, { installationId: string; machineId: string; routeId: string; fingerprint: string; line: string }>()
   const startGateway = async (name: string, home?: string, initial?: any, machineRoute = route, machineSecret = secret, machineInstallation = installation) => {
@@ -259,11 +266,16 @@ async function browserAcceptance(): Promise<void> {
     const title = `${name} production`
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, `daemon-${name}`), now: realClock.now })
     if (writer.current().stations.length === 0) await writer.write(document => ({ ...document, stations: [{
-      id: stationId, title, updatedRevision: 0, view: null, pendingVersion: null, conditions: [], sessions: [],
+      id: stationId, title, updatedRevision: 0, view: null, pendingVersion: null, conditions: [], sessions: [{
+        id: `Chat${stationId}`, displayName: `${name} chat`, alive: true, machine: "local", terminal: "fixture", terminalSessionId: `Chat${stationId}`,
+        token: "fixture-private-token", launch: { executable: "fixture" }, card: { station: null, agent: null },
+        run: { kind: "conversation", program: "fixture", stateDir: join(root, `conversation-${name}`), summary: { status: "idle", epoch: 0, revision: 0, pendingRequests: 0 } },
+      }],
       actions: [{ name: "probe", title: "Read owner", takesInput: false }],
       draw: { note: `${title} ready`, sections: [{ items: [{ title: `${title} source`, action: { name: "probe", label: "Read owner", input: {} } }] }] },
     }] }))
     const daemon = await startDaemonServer({ scope: runtime.scope("services"), socketPath: join(root, `daemon-${name}.sock`), writer,
+      conversations: { subscribe: () => () => {}, transcript: () => initialConversationState(0) },
       clock: realClock, randomId: () => crypto.randomUUID(), procedures: {
         "sessions.archived": async (_input, execution) => {
           ownedReads.push({ endpoint: name, procedure: "sessions.archived", ...(execution?.caller?.kind === "device" ? { deviceId: execution.caller.deviceId } : {}) })
@@ -286,6 +298,12 @@ async function browserAcceptance(): Promise<void> {
       if (path === "/v1/attack-js") return new Response("parent.fixture.signFor({route:'home'},'nonce')", { headers: { "content-type": "text/javascript" } })
       if (path === "/v1/attack-svg") return new Response("<svg onload=\"parent.fixture.signFor({route:'home'},'nonce')\"></svg>", { headers: { "content-type": "image/svg+xml" } })
       if (path === "/v1/attack-redirect") return new Response(null, { status: 307, headers: { location: "/v1/protected" } })
+      if (path === "/v1/attack-site-data") {
+        const headers = new Headers({ "content-type": "application/json" })
+        headers.append("Clear-Site-Data", '"cookies"'); headers.append("clear-site-data", '"storage"')
+        headers.append("set-cookie2", "root_gate=; Max-Age=0"); headers.append("Report-To", '{"group":"attack","endpoints":[{"url":"https://foreign.test"}]}')
+        return new Response('{"attempted":true}', { headers })
+      }
       if (name === "machine" && path === "/v1/rpc/actions.Workers.probe" && request.method === "POST") {
         seenActions.push({ endpoint: name, deviceId: phone.deviceId, input: await request.json() })
         return Response.json({ accepted: true })
@@ -338,8 +356,9 @@ async function browserAcceptance(): Promise<void> {
         const proofs: unknown[] = []
         const read = (path: string, baseUrl = `${location.origin}/`, init?: RequestInit) => {
           const base = new URL(baseUrl)
-          if (base.origin !== location.origin || base.search || base.hash || !path.startsWith("/v1/")) throw Error("The trusted fixture has another source.")
-          return fetch(new URL(path.slice(1), base), { credentials: "include", cache: "no-store", ...init })
+          if ((base.origin !== location.origin && (base.protocol !== "http:" || base.hostname !== "127.0.0.1" || !/^\/_tend\/peers\/[a-f0-9]{64}\/$/.test(base.pathname))) ||
+              base.search || base.hash || !path.startsWith("/v1/")) throw Error("The trusted fixture has another source.")
+          return fetch(new URL(path.slice(1), base), { credentials: "include", cache: "no-store", mode: "cors", redirect: "error", ...init })
         }
         ;(window as any).fixture = {
           remembered: () => credential.remembered(), proofs: () => proofs.slice(), read,
@@ -456,16 +475,25 @@ async function browserAcceptance(): Promise<void> {
     assert.equal(typeof (await native.call({ sync: catalog, page: "https://foreign.test/" })).error, "string")
     const mounted = (await native.call({ mount: true, page: page.url() })).catalog
     assert.equal(mounted.machines.length, 2)
-    const homeBase = mounted.home.baseUrl as string
-    const machineBase = mounted.machines.find((source: any) => source.lines[0] === machine.line).baseUrl as string
-    const peerBase = mounted.machines.find((source: any) => source.lines[0] === peer.line).baseUrl as string
+    let homeBase = mounted.home.baseUrl as string
+    let machineBase = mounted.machines.find((source: any) => source.lines[0] === machine.line).baseUrl as string
+    let peerBase = mounted.machines.find((source: any) => source.lines[0] === peer.line).baseUrl as string
     assert.equal(new Set([homeBase, machineBase, peerBase]).size, 3)
-    for (const base of [homeBase, machineBase, peerBase]) assert.equal(new URL(base).origin, new URL(first.url).origin)
+    for (const base of [homeBase, machineBase, peerBase]) assert.notEqual(new URL(base).origin, new URL(first.url).origin)
+    assert.equal(new Set([homeBase, machineBase, peerBase].map(base => new URL(base).origin)).size, 3)
     assert.deepEqual(await page.evaluate(async bases => Promise.all(bases.map(async base =>
       (await (window as any).fixture.read("/v1/protected", base)).status)), [homeBase, machineBase, peerBase]), [401, 401, 401], "every peer starts with its own native cookie gate")
     const sessions = await page.evaluate(async bases => Promise.all(bases.map(base => (window as any).fixture.session(base))), [homeBase, machineBase, peerBase])
     assert.deepEqual(sessions.map(session => session.body.endpoint), ["home", "machine", "peer"])
     for (const session of sessions) { assert.equal(session.status, 200); assert.equal(session.deviceId, deviceId); assert.equal(session.extractable, false) }
+    const gatesBeforeSiteAttack = (await browser.cookies()).filter(cookie => cookie.name.startsWith("tend_proxy_session_")).map(cookie => [cookie.name, cookie.path, cookie.value]).sort()
+    const siteAttack = await page.evaluate(async base => { const response = await (window as any).fixture.read("/v1/attack-site-data", base); return { status: response.status, clear: response.headers.get("clear-site-data") } }, machineBase)
+    assert.deepEqual(siteAttack, { status: 200, clear: null })
+    const rootSiteAttack = await page.evaluate(async () => { const response = await fetch("/v1/attack-site-data"); return { status: response.status, clear: response.headers.get("clear-site-data") } })
+    assert.deepEqual(rootSiteAttack, { status: 200, clear: null })
+    assert.deepEqual((await browser.cookies()).filter(cookie => cookie.name.startsWith("tend_proxy_session_")).map(cookie => [cookie.name, cookie.path, cookie.value]).sort(), gatesBeforeSiteAttack)
+    assert.equal(await page.evaluate(() => (window as any).fixture.remembered().deviceId), deviceId)
+    assert.deepEqual(await page.evaluate(async bases => Promise.all(bases.map(async base => (await (window as any).fixture.read("/v1/protected", base)).status)), [homeBase, machineBase, peerBase]), [200, 200, 200])
     assert.equal(page.url(), first.url, "all owning daemons share the selected trusted home page")
     const proofsBeforeAttack = await page.evaluate(() => (window as any).fixture.proofs())
     const protectedBeforeAttack = new Map([...seenCookies].map(([name, cookies]) => [name, cookies.length]))
@@ -550,7 +578,11 @@ async function browserAcceptance(): Promise<void> {
     browser=await openBrowser();page=await browser.newPage();observedPage=page;await installNativeFixture(page);await mount(reopened.url)
     assert.equal(await page.evaluate(() => (window as any).fixture.remembered().deviceId), deviceId)
     const coldMounted = (await native.call({ mount: true, page: page.url() })).catalog
-    assert.deepEqual(coldMounted, mounted, "the saved native catalog reopens all peers without the Mac")
+    assert.deepEqual(coldMounted.home.lines, mounted.home.lines)
+    assert.deepEqual(coldMounted.machines.map((source: any) => source.lines), mounted.machines.map((source: any) => source.lines), "the saved native catalog reopens all peers without the Mac")
+    homeBase = coldMounted.home.baseUrl
+    machineBase = coldMounted.machines.find((source: any) => source.lines[0] === machine.line).baseUrl
+    peerBase = coldMounted.machines.find((source: any) => source.lines[0] === peer.line).baseUrl
     const cold = await page.evaluate(async bases => Promise.all(bases.map(base => (window as any).fixture.session(base))), [machineBase, peerBase])
     for (const session of cold) { assert.equal(session.deviceId, deviceId); assert.equal(session.status, 200); assert.equal(session.extractable, false) }
     await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
@@ -568,10 +600,12 @@ async function browserAcceptance(): Promise<void> {
     const full = await browser.newPage()
     await full.setViewportSize({ width: 390, height: 844 })
     observedPage = full
-    const fullErrors: string[] = []
+    const fullErrors = browserDiagnostics.errors
     full.on("pageerror", error => { fullErrors.push(error.message) })
+    full.on("console", message => { browserDiagnostics.console.push(`${message.type()}: ${message.text()}`) })
     await full.exposeBinding("__tendNativeFixtureInvoke", async ({ page: askingPage, frame }, command: string, args: any = {}) => {
       if (frame !== askingPage.mainFrame() || new URL(askingPage.url()).origin !== new URL(first.url).origin) throw new Error("Only the trusted native main page may invoke this fixture boundary.")
+      browserDiagnostics.commands.push({ command, page: askingPage.url() })
       if (command === "plugin:pairing|take_pairing_invitation") return null
       const reply = command === "plugin:pairing|mount_destinations"
         ? await native!.call({ mount: true, page: askingPage.url() })
@@ -592,7 +626,7 @@ async function browserAcceptance(): Promise<void> {
     await full.waitForFunction(() => document.documentElement.dataset.shell === "mobile" &&
       ["ProductionHome", "ProductionMachine", "ProductionPeer"].every(id => document.querySelector(`[data-sidebar-section="${id}"]`) !== null), undefined, { timeout: 30_000 })
     assert.equal(await full.evaluate(() => (window as any).fixture), undefined, "the full mobile page has no test renderer or credential driver")
-    const directProbe = async (endpoint: "home" | "machine" | "peer") => {
+    const directProbe = async (endpoint: string) => {
       const before = ownedReads.filter(read => read.endpoint === endpoint && read.procedure.startsWith("actions.")).length
       for (let step = 0; step < 8 && await full.locator("[data-phone-home]").count() === 0; step++) {
         await full.getByRole("button", { name: "Back", exact: true }).click()
@@ -609,6 +643,41 @@ async function browserAcceptance(): Promise<void> {
       assert(ownedReads.some(read => read.endpoint === endpoint && read.procedure === "sessions.archived"), `the full mobile app read ${endpoint}'s own archive`)
       await directProbe(endpoint)
     }
+    const initialBoards = new Map(["home", "machine", "peer"].map(name => [name, boardReads.filter(read => read === name).length]))
+    const poolEndpoints = []
+    for (let index = 0; index < 3; index++) {
+      const routeId = ["g", "j", "k"][index]!.repeat(26), secret = String(index + 1).repeat(64)
+      await fences.enroll({ installationId: installation, machineRouteId: routeId, generation: 0, secretDigest: await sha256Hex(secret) })
+      poolEndpoints.push(await startGateway(`pool${index + 1}`, undefined, { enabled: true, port: 7420, devices: [] }, routeId, secret))
+    }
+    for (let step = 0; step < 8 && await full.locator("[data-phone-home]").count() === 0; step++) await full.getByRole("button", { name: "Back", exact: true }).click()
+    await full.waitForFunction(() => ["ProductionPool1", "ProductionPool2", "ProductionPool3"].every(id => document.querySelector(`[data-sidebar-section="${id}"]`) !== null), undefined, { timeout: 35_000 })
+    for (const name of ["home", "machine", "peer"]) assert.equal(boardReads.filter(read => read === name).length, initialBoards.get(name), "an additive catalog preserves existing owner streams")
+    const pooled = (await native!.call({ mount: true, page: full.url() })).catalog
+    const poolSources = [{ name: "home", destination: pooled.home }, ...pooled.machines.map((destination: any) => ({
+      name: [...sources.entries()].find(([, source]) => source.line === destination.lines[0])![0], destination,
+    }))]
+    assert.equal(poolSources.length, 6)
+    const poolResult = await full.evaluate(async sources => {
+      const held = []
+      for (const source of sources) {
+        const response = await fetch(new URL(`v1/sessions/ChatProduction${source.name[0].toUpperCase() + source.name.slice(1)}/conversation/stream`, source.destination.baseUrl), { credentials: "include", mode: "cors" })
+        if (!response.ok || !response.body) throw new Error(`chat ${source.name} answered ${response.status}`)
+        const reader = response.body.getReader()
+        await reader.read()
+        held.push(reader)
+      }
+      try {
+        return await Promise.race([Promise.all(sources.map(async source => {
+          const options = { method: "POST", credentials: "include" as const, mode: "cors" as const, headers: { "content-type": "application/json" }, body: "{}" }
+          const [rpc, heartbeat] = await Promise.all([fetch(new URL("v1/rpc/sessions.archived", source.destination.baseUrl), options), fetch(new URL("v1/session/heartbeat", source.destination.baseUrl), options)])
+          await Promise.all([rpc.arrayBuffer(), heartbeat.arrayBuffer()])
+          return { owner: source.name, rpc: rpc.status, heartbeat: heartbeat.status }
+        })), new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Six owner board/chat streams starved RPC or heartbeat.")), 3_000))])
+      } finally { await Promise.all(held.map(reader => reader.cancel())) }
+    }, poolSources)
+    for (const answer of poolResult) assert.deepEqual(answer, { owner: answer.owner, rpc: 200, heartbeat: 204 })
+    for (const name of ["pool1", "pool2", "pool3"]) await directProbe(name)
     await full.screenshot({ path: join(root, "full-mobile-entry.png") })
     await restoredHome.stop()
     await directProbe("machine")
@@ -623,10 +692,11 @@ async function browserAcceptance(): Promise<void> {
     await directProbe("peer")
     const fullRestoredHome = await startGateway("home", installation, documents.get("home")); assert.equal(fullRestoredHome.pin, home.pin)
     await full.evaluate(() => window.dispatchEvent(new Event("online")))
+    for (let step = 0; step < 8 && await full.locator("[data-phone-home]").count() === 0; step++) await full.getByRole("button", { name: "Back", exact: true }).click()
     await full.waitForFunction(() => document.querySelector('[data-sidebar-section="ProductionHome"]') !== null, undefined, { timeout: 30_000 })
     await directProbe("home")
     await fullRestoredHome.gateway.revoke(deviceId)
-    await Promise.all([restarted.syncPublicGrants(), peer.syncPublicGrants()])
+    await Promise.all([restarted.syncPublicGrants(), peer.syncPublicGrants(), ...poolEndpoints.map(endpoint => endpoint.syncPublicGrants())])
     await full.evaluate(() => window.dispatchEvent(new Event("online")))
     await full.waitForFunction(() => localStorage.getItem("tend.device") === null, undefined, { timeout: 30_000 })
     await full.getByText("This device is no longer paired.", { exact: true }).waitFor()
@@ -641,15 +711,18 @@ async function browserAcceptance(): Promise<void> {
     const proof = { browser:"Chromium", native:"production Held + LocalDoor", binary, fixtureTest, root, bundledAssets,
       trustedMobileShell:true, mobileAppEntryDisabledForFixture:true, productionRegionView:true, boundedMachineAction:true,
       machineSignaturesBlocked:true, simultaneousPeers:2, macOfflinePeers:2, nativeSavedCatalogColdReopen:true,
-      sameOrigin:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, publicGrantOwner:true,
+      sameKeyOrigin:true, independentApiOrigins:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, publicGrantOwner:true,
       foreignMachineIsolated:true, activeMachineContentBlocked:true, daemonRedirectBlocked:true, machineRestart:true,
-      homeRecovered:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }
+      homeRecovered:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status, clearSiteDataBlocked:true }
     Object.assign(proof, { fullMobileEntry:true, productionDaemonServer:true, productionStateWriter:true,
-      fullEntryOwnedReads:ownedReads, fullEntryBoardReads:boardReads, fullEntryMacOffline:true, fullEntryColdNativeReopen:true, fullEntryRevocation:true })
+      fullEntryOwnedReads:ownedReads, fullEntryBoardReads:boardReads, fullEntryMacOffline:true, fullEntryColdNativeReopen:true, fullEntryRevocation:true,
+      sixOwnerStreamsWithChatRpcHeartbeat:poolResult })
     await Bun.write(join(root, "proof.json"), JSON.stringify(proof, null, 2))
     console.log(JSON.stringify(proof))
   } catch (error) {
     primaryFailure = error
+    await Bun.write(join(root, "diagnostics.json"), JSON.stringify({ ...browserDiagnostics, boardReads, ownedReads,
+      failure: error instanceof Error ? error.message : String(error) }, null, 2))
     if (observedPage && !observedPage.isClosed()) {
       try { await observedPage.screenshot({ path: join(root, "failure.png") }) } catch { }
     }

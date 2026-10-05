@@ -3,6 +3,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
+import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { startRelay, type Relay } from "../../../relay/relay"
 import { RELAY_LINK_HELLO_DEADLINE_MS, RELAY_LINK_LADDER_MS } from "../phone/relay-link"
@@ -332,6 +333,7 @@ test("a pre-enrolled machine owns its sealed relay route", async () => {
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
+    homeFences: createMemoryHomeFenceStore(),
     machineFences,
   })
   running.push(relay)
@@ -344,6 +346,7 @@ test("an unenrolled machine never owns a sealed relay route", async () => {
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
+    homeFences: createMemoryHomeFenceStore(),
     machineFences: createMemoryMachineFenceRegistry(),
   })
   running.push(relay)
@@ -363,6 +366,7 @@ test("a wrong secret cannot claim an existing machine's sealed route", async () 
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
+    homeFences: createMemoryHomeFenceStore(),
     machineFences,
   })
   running.push(relay)

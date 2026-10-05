@@ -12,6 +12,13 @@ crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = "1"
+sha2 = "0.10"
+
+# Prepared offline from the reviewed, tracked upstream archive. Keep 0.55.1;
+# honor its existing main-frame-only flags before Android script registration.
+[patch.crates-io]
+wry = { path = "../../.cache/native-sources/wry-0.55.1" }
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

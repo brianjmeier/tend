@@ -1,7 +1,8 @@
 import { lstat, unlink } from "node:fs/promises"
+import { Socket } from "node:net"
 import { withDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
-import { DaemonStartupInterrupted, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { DaemonStartupInterrupted, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 
 type StopOutcome =
   | { readonly status: "fulfilled" }
@@ -28,6 +29,50 @@ const firstFailure = (
 
 export const isDaemonStartupInterrupted = (error: unknown): error is DaemonStartupInterrupted =>
   error instanceof DaemonStartupInterrupted
+
+// Supplemental liveness evidence for a socket already held by a dead-owner
+// lock handoff. This probe itself never grants unlink authority.
+export const probeDaemonSocketInactive = async (options: {
+  readonly scope: DaemonScope
+  readonly timers: Timers
+  readonly path: string
+}): Promise<boolean> => {
+  const socket = new Socket()
+  const result = Promise.withResolvers<boolean>()
+  const closed = Promise.withResolvers<void>()
+  const scope = options.scope.child(() => {
+    socket.destroy()
+    result.reject(new DaemonStartupInterrupted())
+  })
+  socket.once("close", () => closed.resolve())
+  socket.once("connect", () => result.resolve(false))
+  socket.once("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "ECONNREFUSED") result.resolve(true)
+    else result.reject(error)
+  })
+  scope.own(() => withDeadline(closed.promise, {
+    ms: 1_000, timers: options.timers,
+    expired: () => { throw new Error("The stale daemon socket probe did not close within1000ms.") },
+  }))
+  let primary: unknown
+  let failed = false
+  try {
+    socket.connect(options.path)
+    const inactive = await withDeadline(result.promise, {
+      ms: 1_000, timers: options.timers,
+      expired: () => { throw new Error("The stale daemon socket probe was ambiguous after1000ms.") },
+    })
+    if (!scope.accepting) throw new DaemonStartupInterrupted()
+    return inactive
+  } catch (error) { primary = error; failed = true; throw error }
+  finally {
+    try { await scope.close() }
+    catch (cleanup) {
+      if (failed) throw new AggregateError([primary, cleanup], "Daemon socket probe and cleanup failed.")
+      throw cleanup
+    }
+  }
+}
 
 export const createPublishedEndpointOwner = (path: string) => {
   let identity: { readonly device: number; readonly inode: number } | undefined

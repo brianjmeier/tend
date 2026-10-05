@@ -551,6 +551,10 @@ struct KeeperState {
 }
 
 impl LineKeeper {
+    pub(crate) fn destination(&self) -> super::NativeDestination {
+        super::NativeDestination { lines: self.lines.clone(), fingerprint: self.fingerprint.clone() }
+    }
+
     pub fn endpoint_key(&self) -> String {
         let mut lines = self.lines.clone(); lines.sort(); lines.dedup();
         format!("{}#{}", lines.join(","), self.fingerprint)

@@ -1,4 +1,6 @@
-import { lstat, open, readFile, unlink } from "node:fs/promises"
+import { constants, type Stats } from "node:fs"
+import { lstat, open, unlink } from "node:fs/promises"
+import { dirname } from "node:path"
 
 type DaemonLockDocument = {
   readonly version: 1
@@ -52,94 +54,119 @@ const processIsAlive = (pid: number): boolean => {
   }
 }
 
+type Identity = { readonly dev: number; readonly ino: number }
+const same = (left: Identity, right: Identity): boolean => left.dev === right.dev && left.ino === right.ino
+const socketIssue = (): Error => new Error("The existing Tend daemon socket is ambiguous or live.")
+const statusAt = async (path: string): Promise<Stats | undefined> => {
+  try { return await lstat(path) }
+  catch (error) { if (codeOf(error) === "ENOENT") return undefined; throw error }
+}
+const privateLock = (status: Stats, uid: number): boolean => status.isFile() && !status.isSymbolicLink() &&
+  status.uid === uid && (status.mode & 0o777) === 0o600 && status.nlink === 1 && status.size <= 256
+const unchanged = (left: Stats, right: Stats): boolean => same(left, right) &&
+  left.uid === right.uid && left.mode === right.mode && left.nlink === right.nlink &&
+  left.size === right.size && left.mtimeMs === right.mtimeMs && left.ctimeMs === right.ctimeMs
+
+// Read only a proved regular file through its held, no-follow descriptor.
+const readLock = async (path: string, expected: Stats, uid: number): Promise<string> => {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    const before = await handle.stat()
+    if (!privateLock(before, uid) || !unchanged(before, expected)) throw lockIssue()
+    const source = await handle.readFile("utf8")
+    const after = await handle.stat()
+    const named = await statusAt(path)
+    if (!unchanged(before, after) || named === undefined || !unchanged(after, named)) throw lockIssue()
+    return source
+  } finally { await handle.close() }
+}
+
 export const claimDaemonLock = async (options: {
   readonly path: string
   readonly document: DaemonLockDocument
   readonly processIsAlive?: (pid: number) => boolean
+  readonly socketPath?: string
+  readonly socketIsInactive?: (path: string) => Promise<boolean>
 }): Promise<void> => {
   const isAlive = options.processIsAlive ?? processIsAlive
+  const socketPath = options.socketPath
+  if (socketPath !== undefined && (!socketPath.startsWith("/") || options.path !== `${socketPath}.lock`)) throw socketIssue()
+  const parent = socketPath === undefined ? undefined : await lstat(dirname(socketPath))
+  if (parent !== undefined && (!parent.isDirectory() || parent.isSymbolicLink() ||
+      parent.uid !== options.document.uid || (parent.mode & 0o777) !== 0o700)) throw socketIssue()
+  const capturedSocket = socketPath === undefined ? undefined : await statusAt(socketPath)
+  const privateSocket = (status: Stats): boolean => status.isSocket() && !status.isSymbolicLink() &&
+    status.uid === options.document.uid && status.nlink === 1 &&
+    [(0o600), (0o700)].includes(status.mode & 0o777)
+  if (capturedSocket !== undefined && !privateSocket(capturedSocket)) throw socketIssue()
+  let deadOwner: DaemonLockDocument | undefined
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    let handle: Awaited<ReturnType<typeof open>> | undefined
-    let identity: { readonly device: number; readonly inode: number } | undefined
+    let handle: Awaited<ReturnType<typeof open>>
     try {
       handle = await open(options.path, "wx", 0o600)
     } catch (error) {
       if (codeOf(error) !== "EEXIST") throw error
-      const before = await lstat(options.path).catch(() => undefined)
-      if (
-        before === undefined ||
-        before.isSymbolicLink() ||
-        !before.isFile() ||
-        before.uid !== options.document.uid ||
-        (before.mode & 0o777) !== 0o600 ||
-        before.nlink !== 1 ||
-        before.size > 256
-      ) {
-        throw lockIssue()
-      }
-      const existing = decodeDaemonLock(
-        await readFile(options.path, "utf8").catch(() => {
-          throw lockIssue()
-        }),
-      )
+      const before = await statusAt(options.path)
+      if (before === undefined || !privateLock(before, options.document.uid)) throw lockIssue()
+      const source = await readLock(options.path, before, options.document.uid)
+      const existing = decodeDaemonLock(source)
       if (existing.uid !== options.document.uid) throw lockIssue()
-      if (isAlive(existing.pid)) {
-        throw new Error("Another Tend daemon is already starting.")
-      }
-      const after = await lstat(options.path).catch(() => undefined)
-      if (
-        after === undefined ||
-        after.dev !== before.dev ||
-        after.ino !== before.ino
-      ) {
-        throw lockIssue()
-      }
-      const verified = await open(options.path, "r").catch(() => undefined)
-      if (verified === undefined) throw lockIssue()
-      try {
-        const standing = await verified.stat()
-        if (standing.dev !== before.dev || standing.ino !== before.ino) {
-          throw lockIssue()
-        }
-      } finally {
-        await verified.close().catch(() => undefined)
-      }
+      if (isAlive(existing.pid)) throw new Error("Another Tend daemon is already starting.")
+      if (await readLock(options.path, before, options.document.uid) !== source) throw lockIssue()
       await unlink(options.path)
+      deadOwner = existing
       continue
     }
-    if (handle === undefined) throw lockIssue()
     const claimed = handle
-
+    let identity: Stats | undefined
+    let closed = false
+    const ownSource = JSON.stringify(options.document)
     try {
-      const initial = await claimed.stat()
-      identity = { device: initial.dev, inode: initial.ino }
+      identity = await claimed.stat()
       await claimed.chmod(0o600)
-      const status = await claimed.stat()
-      if (
-        !status.isFile() ||
-        status.uid !== options.document.uid ||
-        status.nlink !== 1 ||
-        (status.mode & 0o777) !== 0o600
-      ) {
-        throw lockIssue()
-      }
-      await claimed.writeFile(JSON.stringify(options.document))
+      if (!privateLock(await claimed.stat(), options.document.uid)) throw lockIssue()
+      await claimed.writeFile(ownSource)
       await claimed.sync()
       await claimed.close()
-      handle = undefined
-      return
-    } catch (error) {
-      await claimed.close().catch(() => undefined)
-      handle = undefined
-      const standing = await lstat(options.path).catch(() => undefined)
-      if (
-        identity !== undefined &&
-        standing?.dev === identity.device &&
-        standing.ino === identity.inode
-      ) {
-        await unlink(options.path).catch(() => undefined)
+      closed = true
+      const committed = await statusAt(options.path)
+      if (committed === undefined || !same(committed, identity) ||
+          await readLock(options.path, committed, options.document.uid) !== ownSource) throw lockIssue()
+      if (socketPath !== undefined) {
+        const assertClaim = async (): Promise<void> => {
+          const currentParent = await lstat(dirname(socketPath))
+          if (parent === undefined || !same(currentParent, parent) || !currentParent.isDirectory() ||
+              currentParent.isSymbolicLink() || currentParent.uid !== options.document.uid ||
+              (currentParent.mode & 0o777) !== 0o700) throw socketIssue()
+          if (await readLock(options.path, committed, options.document.uid) !== ownSource) throw lockIssue()
+        }
+        await assertClaim()
+        const standing = await statusAt(socketPath)
+        if (standing !== undefined) {
+          if (deadOwner === undefined || capturedSocket === undefined || !unchanged(standing, capturedSocket) ||
+              !privateSocket(standing) || options.socketIsInactive === undefined) throw socketIssue()
+          if (isAlive(deadOwner.pid) || !await options.socketIsInactive(socketPath)) throw socketIssue()
+          await assertClaim()
+          if (isAlive(deadOwner.pid)) throw socketIssue()
+          const finalSocket = await statusAt(socketPath)
+          if (finalSocket !== undefined) {
+            if (!privateSocket(finalSocket) || !unchanged(finalSocket, capturedSocket)) throw socketIssue()
+            await unlink(socketPath)
+          }
+        }
       }
-      throw error
+      return
+    } catch (primary) {
+      const failures: unknown[] = []
+      if (!closed) { try { await claimed.close() } catch (error) { failures.push(error) } }
+      try {
+        const standing = await statusAt(options.path)
+        if (identity !== undefined && standing !== undefined && same(standing, identity) &&
+            privateLock(standing, options.document.uid) &&
+            await readLock(options.path, standing, options.document.uid) === ownSource) await unlink(options.path)
+      } catch (error) { failures.push(error) }
+      if (failures.length > 0) throw new AggregateError([primary, ...failures], "Daemon lock claim and cleanup failed.")
+      throw primary
     }
   }
   throw lockIssue()

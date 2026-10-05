@@ -81,12 +81,12 @@ test("lease abort during sealed opening prevents a retry after joined cleanup", 
   const opening = Promise.withResolvers<void>()
   const stopped = Promise.withResolvers<void>()
   const cleanup = Promise.withResolvers<void>()
-  let sawSignal = false, opens = 0, sleeps = 0
+  let sawSignal = false, settled = false, opens = 0, sleeps = 0
   const probing = probePhoneEndpoint({ clock: realClock,  baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
     sleep: async () => { sleeps++ },
     openLine: async (_url, _fingerprint, signal) => {
       opens++
-      sawSignal = signal === lease.signal
+      sawSignal = signal instanceof AbortSignal && !signal.aborted
       opening.resolve()
       if (!sawSignal) throw new Error("the sealed opener had no lease signal")
       return new Promise((_, reject) => {
@@ -95,10 +95,12 @@ test("lease abort during sealed opening prevents a retry after joined cleanup", 
         else signal.addEventListener("abort", retire, { once: true })
       })
     },
-  })
+  }).finally(() => { settled = true })
   await opening.promise
   lease.abort()
   if (sawSignal) await stopped.promise
+  await Promise.resolve()
+  expect(settled).toBe(false)
   cleanup.resolve()
   await expect(probing).rejects.toThrow(/cancelled/)
   expect(sawSignal).toBe(true)

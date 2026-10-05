@@ -10,8 +10,8 @@ fi
 source "$here/env.sh"
 source "$here/gen-patch.sh"
 native="$(cd "$here/../../native/tend-shell" && pwd)"
-tauri="$here/../../node_modules/.bin/tauri"
-[[ -x "$tauri" ]] || { echo "run 'bun install' in tend/ first — $tauri is missing" >&2; exit 1; }
+tauri="$native/tauri"
+[[ -x "$tauri" ]] || { echo "the prepared native CLI shim is missing" >&2; exit 1; }
 [[ -d "${DEVELOPER_DIR:-}" ]] || { echo "Xcode.app is missing (DEVELOPER_DIR=$DEVELOPER_DIR) — install it from the App Store" >&2; exit 1; }
 [[ -n "${APPLE_DEVELOPMENT_TEAM:-}" ]] || { echo "APPLE_DEVELOPMENT_TEAM is required for the device IPA" >&2; exit 1; }
 

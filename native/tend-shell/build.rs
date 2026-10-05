@@ -1,5 +1,8 @@
+mod build_wry_source;
+
 #[allow(clippy::expect_used, reason = "a build script has no caller to report to; failing the build is the report")]
 fn main() {
+    build_wry_source::verify();
     embed_mobile_app();
     tauri_build::try_build(tauri_build::Attributes::new().plugin(
         "pairing",

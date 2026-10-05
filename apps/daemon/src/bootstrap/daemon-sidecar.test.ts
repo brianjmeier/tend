@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import {
   chmod,
   lstat,
+  link,
+  unlink,
   mkdir,
   readdir,
   readFile,
@@ -24,6 +26,7 @@ import {
   createDaemonShutdown,
   createPublishedEndpointOwner,
   installFatalHandlers,
+  probeDaemonSocketInactive,
   isDaemonStartupInterrupted,
 } from "./daemon-sidecar-lifecycle"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -1297,3 +1300,94 @@ test("a startup the daemon lock refuses leaves the state document untouched: no 
     await rm(root, { recursive: true, force: true })
   }
 }, 20_000)
+
+
+test("the bootstrap-owned socket probe distinguishes live and stale aliases and drains its child", async () => {
+  const root = await temporary.create("tend-stale-socket-probe-")
+  const birth = join(root, "birth.sock")
+  const path = join(root, "tend.sock")
+  const scope = runtime.scope("services")
+  const clock = testClock({ startsAt: 0 })
+  const server = Bun.serve({ unix: birth, fetch: () => new Response("live") })
+  try {
+    await link(birth, path)
+    await unlink(birth)
+    await expect(probeDaemonSocketInactive({ scope, timers: clock.timers, path })).resolves.toBe(false)
+    expect(scope.activeChildren).toBe(0)
+    expect(clock.armed()).toBe(0)
+    server.stop(true)
+    await expect(probeDaemonSocketInactive({ scope, timers: clock.timers, path })).resolves.toBe(true)
+    expect(scope.activeChildren).toBe(0)
+    expect(clock.armed()).toBe(0)
+    await expect(probeDaemonSocketInactive({ scope, timers: clock.timers, path: join(root, "missing.sock") })).rejects.toThrow()
+    expect(scope.activeChildren).toBe(0)
+    expect(clock.armed()).toBe(0)
+  } finally { server.stop(true) }
+})
+
+test("normal bootstrap reclaims its killed private socket through the dead-owner lock and publishes0600", async () => {
+  const root = await temporary.create("tend-stale-bootstrap-")
+  const stateDirectory = join(root, "state")
+  const stationsDirectory = join(root, "stations")
+  const socketPath = join(stateDirectory, "tend.sock")
+  await mkdir(stationsDirectory)
+  const launch = () => {
+    const child = Bun.spawn([process.execPath, new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+      "--socket-path", socketPath, "--stations-directory", stationsDirectory,
+      "--linux-runtime-path", join(root, "unused-linux-runtime.gz"),
+      "--linux-daemon-bundle-path", join(root, "unused-linux-daemon.mjs"),
+      "--linux-artifact-descriptor-path", join(root, "unused-linux-artifact.json")],
+      { stdout: "ignore", stderr: "pipe" })
+    const stderr = new Response(child.stderr).text()
+    return { child, stderr }
+  }
+  const ready = async (running: ReturnType<typeof launch>) => {
+    const until = Date.now() + 10_000
+    while (Date.now() < until) {
+      const response = await fetch("http://tend.local/v1/health", { unix: socketPath }).catch(() => undefined)
+      if (response?.ok) return await response.json() as { daemonInstanceId: string }
+      if (running.child.exitCode !== null) throw new Error(`Fixture daemon exited:${await running.stderr}`)
+      await Bun.sleep(20)
+    }
+    throw new Error("Fixture daemon did not become ready.")
+  }
+  let running = launch()
+  try {
+    const first = await ready(running)
+    const previousSocket = await lstat(socketPath)
+    running.child.kill("SIGKILL")
+    await running.child.exited
+    expect((await lstat(socketPath)).ino).toBe(previousSocket.ino)
+    expect(JSON.parse(await readFile(`${socketPath}.lock`, "utf8")).pid).toBe(running.child.pid)
+    running = launch()
+    const second = await ready(running)
+    expect(second.daemonInstanceId).not.toBe(first.daemonInstanceId)
+    const replacement = await lstat(socketPath)
+    expect(replacement.mode & 0o777).toBe(0o600)
+    expect(replacement.nlink).toBe(1)
+    expect(replacement.uid).toBe(process.getuid!())
+    expect(JSON.parse(await readFile(`${socketPath}.lock`, "utf8")).pid).toBe(running.child.pid)
+    running.child.kill("SIGTERM")
+    await running.child.exited
+    expect(running.child.exitCode).toBe(0)
+    expect(await lstat(socketPath).catch(() => undefined)).toBeUndefined()
+    expect(await lstat(`${socketPath}.lock`).catch(() => undefined)).toBeUndefined()
+  } finally { running.child.kill("SIGTERM"); await running.child.exited }
+}, 15_000)
+
+
+test("closing the bootstrap socket probe scope cancels and joins its native connection", async () => {
+  const root = await temporary.create("tend-stale-probe-cancel-")
+  const path = join(root, "tend.sock")
+  const scope = runtime.scope("services")
+  const clock = testClock({ startsAt: 0 })
+  const server = Bun.serve({ unix: path, fetch: () => new Response("live") })
+  try {
+    const checking = probeDaemonSocketInactive({ scope, timers: clock.timers, path })
+    const closing = scope.close()
+    await expect(checking).rejects.toThrow("interrupted")
+    await closing
+    expect(scope.activeChildren).toBe(0)
+    expect(clock.armed()).toBe(0)
+  } finally { server.stop(true) }
+})

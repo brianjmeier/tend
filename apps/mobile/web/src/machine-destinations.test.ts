@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Window } from "happy-dom"
 
-import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination } from "./machine-destinations"
+import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, decodeMountedMachineCatalog } from "./machine-destinations"
 
 const home = "a".repeat(26), machine = "b".repeat(26)
 const homeLine = `wss://relay.example/h/${home}/pipe`
@@ -42,15 +42,47 @@ test("the cached catalog preserves canonical owners and admits only the remember
   } finally { await window.happyDOM.close() }
 })
 
-test("mounted fetches address the pinned native base directly and refuse other paths and origins", async () => {
+test("native API ports carry only credentialed API fetches while the key stays on the trusted app origin", async () => {
   const calls: string[] = []
-  const base = `http://127.0.0.1:4200/_tend/peers/${"a".repeat(64)}/`
-  const fetch = fetchFromMountedDestination(async path => { calls.push(path); return Response.json({}) }, base, "http://127.0.0.1:4200")
+  const options: RequestInit[] = []
+  const base = `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/`
+  const fetch = fetchFromMountedDestination(async (path, init) => { calls.push(path); options.push(init!); return Response.json({}) }, base, "http://127.0.0.1:4200")
   await fetch("/v1/rpc/sessions.prompt", { method: "POST", body: "{}" })
   expect(calls).toEqual([`${base}v1/rpc/sessions.prompt`])
+  expect(options[0]).toMatchObject({ credentials: "include", mode: "cors", redirect: "error", method: "POST", body: "{}" })
   await expect(fetch("https://elsewhere.example/v1/session")).rejects.toThrow("origin")
   await expect(fetch("/outside")).rejects.toThrow("route")
-  expect(() => fetchFromMountedDestination(async () => Response.json({}), base, "http://127.0.0.1:4300")).toThrow("origin")
+  await expect(fetch("/assets/app.js")).rejects.toThrow("route")
+  await expect(fetch("/v1/rpc/%61ctions")).rejects.toThrow("route")
+  expect(() => fetchFromMountedDestination(async () => Response.json({}), base, "https://foreign.example")).toThrow("origin")
+})
+
+test.each(["https://127.0.0.1:4201", "http://localhost:4201", "http://127.0.0.2:4201", "http://evil.example:4201", "http://user@127.0.0.1:4201", "http://127.0.0.1:4200", "http://127.0.0.1:80", "http://127.0.0.1:0", "http://2130706433:4201"])("a non-native or shared API origin is refused: %s", origin => {
+  expect(() => fetchFromMountedDestination(async () => Response.json({}), `${origin}/_tend/peers/${"a".repeat(64)}/`, "http://127.0.0.1:4200")).toThrow("origin")
+})
+
+test("only bounded native IPC catalogs with independent API origins become transports", () => {
+  const native = { home: { lines: [homeLine], fingerprint: "c".repeat(32), baseUrl: `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/` }, machines: [{ lines: [machineLine], fingerprint: "d".repeat(32), baseUrl: `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/` }] }
+  expect(decodeMountedMachineCatalog(null, "http://127.0.0.1:4200")).toBeNull()
+  expect(decodeMountedMachineCatalog(native, "http://127.0.0.1:4200")?.machines[0]?.kind).toBe("sealed")
+  expect(() => decodeMountedMachineCatalog(native, "null")).toThrow("origin")
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], baseUrl: native.home.baseUrl }] }, "http://127.0.0.1:4200")).toThrow("origin")
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [null] }, "http://127.0.0.1:4200")).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: Array.from({ length: 33 }, () => native.machines[0]) }, "http://127.0.0.1:4200")).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ ...native, home: { ...native.home, baseUrl: native.home.baseUrl + "?elsewhere=1" } }, "http://127.0.0.1:4200")).toThrow("origin")
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/i/${"e".repeat(26)}/m/${machine}/pipe`] }] }, "http://127.0.0.1:4200")).toThrow("catalog")
+})
+
+test("native home metadata preserves bounded pinned LAN and relay alternatives, including LAN-only homes", () => {
+  const root = "http://127.0.0.1:4200"
+  const nativeHome = { lines: ["ws://192.168.0.217:7420/pipe", homeLine], fingerprint: "c".repeat(32), baseUrl: `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/` }
+  const peer = { lines: [machineLine], fingerprint: "d".repeat(32), baseUrl: `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/` }
+  expect(decodeMountedMachineCatalog({ home: nativeHome, machines: [peer] }, root)?.home.lines).toEqual(nativeHome.lines)
+  expect(decodeMountedMachineCatalog({ home: { ...nativeHome, lines: ["ws://192.168.0.217:7420/pipe"] }, machines: [] }, root)?.home.lines).toEqual(["ws://192.168.0.217:7420/pipe"])
+  expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: ["ws://192.168.0.217:7420/pipe"] }, machines: [peer] }, root)).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: [...nativeHome.lines, machineLine] }, machines: [] }, root)).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: [homeLine, `wss://relay.example/h/${"e".repeat(26)}/pipe`] }, machines: [] }, root)).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: Array.from({ length: 17 }, () => homeLine) }, machines: [] }, root)).toThrow("catalog")
 })
 
 test("an aborted home catalog reply cannot overwrite a newer admission or sync retired peers", async () => {

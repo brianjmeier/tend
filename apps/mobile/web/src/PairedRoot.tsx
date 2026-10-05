@@ -13,7 +13,7 @@ import { Opening } from "../../../../packages/renderer/src/shell/Opening"
 import { Icon } from "../../../../packages/kit/src/index"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { MobilePairingScreen } from "./MobilePairingScreen"
-import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, type MountedMachineCatalog } from "./machine-destinations"
+import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, decodeMountedMachineCatalog, type MountedMachineCatalog } from "./machine-destinations"
 import type { SealedDestination } from "../../bootstrap/connection-model.js"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
 import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
@@ -95,7 +95,7 @@ export const createPairedInstallationClient = (ports: PairedRootPorts, device: S
     return machine
   }
   const machines = async (): Promise<readonly InstallationMachineClient[]> => {
-    const mounted = await ports.mountNativeDestinations?.() ?? null
+    const mounted = decodeMountedMachineCatalog(await ports.mountNativeDestinations?.() ?? null, ports.browser.location.origin)
     if (mounted === null) return [source("local", ports.fetch, "home")]
     if (device.home !== undefined && mounted.home.fingerprint !== device.home.fingerprint) throw new Error("The mounted home is not this device's paired home.")
     homeFetch = fetchFromMountedDestination(ports.fetch, mounted.home.baseUrl, ports.browser.location.origin)

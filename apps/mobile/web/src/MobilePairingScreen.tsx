@@ -12,7 +12,7 @@ export function MobilePairingScreen(props: Omit<ComponentProps<typeof PairingScr
     setOpening(true)
     setScanRefusal(null)
     try { await camera() }
-    catch { setScanRefusal("The camera could not open. Try again.") }
+    catch { setScanRefusal("The camera could not open.") }
     finally { setOpening(false) }
   }
   return <PairingScreen {...props} pending={props.pending || opening}

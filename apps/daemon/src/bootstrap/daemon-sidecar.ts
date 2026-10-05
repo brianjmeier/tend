@@ -39,6 +39,7 @@ import {
   bootDaemonWithRollback,
   createDaemonShutdown,
   createPublishedEndpointOwner,
+  probeDaemonSocketInactive,
   installFatalHandlers,
   isDaemonStartupInterrupted,
   type DaemonShutdown,
@@ -287,15 +288,29 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
 
     await prepareStateDirectory(stateDirectory)
-    await claimDaemonLock({
-      path: lockPath,
-      document: {
-        version: 1,
-        pid: process.pid,
-        uid: process.getuid?.() ?? 0,
-      },
-    })
-    await lockEndpoint.capture()
+    const lockScope = runtime.scope("services")
+    let lockFailure: unknown
+    let lockFailed = false
+    try {
+      await claimDaemonLock({
+        path: lockPath,
+        document: {
+          version: 1,
+          pid: process.pid,
+          uid: process.getuid?.() ?? 0,
+        },
+        socketPath,
+        socketIsInactive: path => probeDaemonSocketInactive({ scope: lockScope, timers: realTimers, path }),
+      })
+      await lockEndpoint.capture()
+    } catch (error) { lockFailure = error; lockFailed = true; throw error }
+    finally {
+      try { await lockScope.close() }
+      catch (cleanup) {
+        if (lockFailed) throw new AggregateError([lockFailure, cleanup], "Daemon lock acquisition and probe cleanup failed.")
+        throw cleanup
+      }
+    }
     runtime.checkpoint()
 
     const movedToStationNames = await migratePreRenameLayout(stateDirectory)

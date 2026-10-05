@@ -30,7 +30,7 @@ import { Effect } from "effect"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
 import type { TraceCapture } from "../runtime/trace-capture"
 import { createHash } from "node:crypto"
-import { unlink } from "node:fs/promises"
+import { preparePrivateUnixSocketPublication } from "./private-unix-listener"
 import { createAttachmentRoutes } from "./attachment-routes"
 import type { AttachmentBackend } from "../sessions/terminal-attachments"
 import { ATTACHMENT_ROUTE_PREFIX } from "../../../../packages/protocol/src/attachment-wire"
@@ -272,12 +272,21 @@ export const startDaemonServer = async (options: {
   let acceptingRpc = true
   let server: Bun.Server<undefined> | undefined
   let serverStopping: Promise<void> | undefined
+  const nativeAcquired = Promise.withResolvers<void>()
+  let nativeClosing: Promise<void> | undefined
+  const stopNative = (): Promise<void> => serverStopping ??= (async () => { await server?.stop(true) })()
+  const joinNativeStop = (): Promise<void> => nativeClosing ??= (async () => {
+    await nativeAcquired.promise
+    await stopNative()
+  })()
   const scope = options.scope.child(() => {
     acceptingRpc = false
-    if (server !== undefined) serverStopping = Promise.resolve(server.stop(true))
-    void serverStopping?.catch(() => undefined)
+    if (server !== undefined) {
+      // The finalizer below owns this rejection and joins a late acquisition.
+      serverStopping = stopNative()
+    }
   })
-  scope.own(async () => { await serverStopping })
+  scope.own(joinNativeStop)
   try {
   const conversationProxies = scope.child()
   const streams = scope.child()
@@ -412,9 +421,6 @@ export const startDaemonServer = async (options: {
     )
   }
 
-  await unlink(socketPath).catch((error: NodeJS.ErrnoException) => {
-    if (error?.code !== "ENOENT") throw error
-  })
 
   const keepaliveMs = options.keepaliveMs ?? STREAM_KEEPALIVE_MS
   const timers = options.clock
@@ -1417,8 +1423,9 @@ export const startDaemonServer = async (options: {
     return new Response(null, { status: 404 })
   }
 
+  const publication = await preparePrivateUnixSocketPublication({ scope, socketPath, stopListener: joinNativeStop })
   const serverOptions = {
-    unix: socketPath,
+    unix: publication.birthPath,
     development: false,
     idleTimeout: 0,
     fetch(request: Request) {
@@ -1430,6 +1437,8 @@ export const startDaemonServer = async (options: {
   }
   if (!scope.accepting) throw new DaemonStartupInterrupted()
   server = (options.listen ?? bunListen)(serverOptions)
+  nativeAcquired.resolve()
+  await publication.publish()
 
 
   let stopping: Promise<void> | undefined
@@ -1444,6 +1453,7 @@ export const startDaemonServer = async (options: {
     }),
   }
   } catch (error) {
+    nativeAcquired.resolve()
     try { await scope.close() }
     catch (cleanup) { throw new AggregateError([error, cleanup], "Daemon server startup and cleanup failed.") }
     throw error

@@ -11,7 +11,7 @@ const executable = async (path, body) => {
   await chmod(path, 0o755);
 };
 
-const pairedWorld = async ({ failIos = false, failWeb = false } = {}) => {
+const pairedWorld = async ({ failIos = false, failWeb = false, failPreparation = false, failRecheck = false } = {}) => {
   const root = await mkdtemp(join(tmpdir(), "tend-mobile-pair-test-"));
   const mobile = join(root, "apps/mobile");
   const bin = join(root, "bin");
@@ -22,7 +22,22 @@ const pairedWorld = async ({ failIos = false, failWeb = false } = {}) => {
   await chmod(join(mobile, "build-mobile.sh"), 0o755);
   await executable(
     join(bin, "bun"),
-    '[[ "$PWD" == "$TEST_PROJECT_ROOT" ]]\n[[ "$#" -eq 2 && "$1" == "run" && "$2" == "build:mobile" ]]\nprintf "web\\n" >> "$TEST_LOG"\n[[ "$TEST_WEB_FAIL" == "0" ]] || exit 31',
+    `[[ "$PWD" == "$TEST_PROJECT_ROOT" ]]
+[[ "$#" -eq 2 && "$1" == "run" ]]
+case "$2" in
+  tooling/build/prepare-wry-android.ts)
+    [[ "$TEST_PREPARATION_FAIL" == "0" ]] || exit 32
+    if [[ "$TEST_RECHECK_FAIL" == "1" && -f "$TEST_LOG" && "$(cat "$TEST_LOG")" == *ipa* ]]; then exit 33; fi
+    printf "native-sources\\n" >> "$TEST_LOG"
+    mkdir -p .cache/native-sources
+    printf '{"verified":"wry-0.55.1"}\\n' > .cache/native-sources/wry-0.55.1.receipt.json
+    ;;
+  build:mobile)
+    printf "web\\n" >> "$TEST_LOG"
+    [[ "$TEST_WEB_FAIL" == "0" ]] || exit 31
+    ;;
+  *) exit 34 ;;
+esac`,
   );
   await executable(
     join(mobile, "build-apk.sh"),
@@ -51,6 +66,8 @@ const pairedWorld = async ({ failIos = false, failWeb = false } = {}) => {
       TEST_LOG: log,
       TEST_PROJECT_ROOT: root,
       TEST_WEB_FAIL: failWeb ? "1" : "0",
+      TEST_PREPARATION_FAIL: failPreparation ? "1" : "0",
+      TEST_RECHECK_FAIL: failRecheck ? "1" : "0",
     },
     stdout: "ignore",
     stderr: "ignore",
@@ -66,7 +83,7 @@ const pairedWorld = async ({ failIos = false, failWeb = false } = {}) => {
 test("publishes one release directory only after both mobile artifacts succeed", async () => {
   const world = await pairedWorld();
   expect(world.exitCode).toBe(0);
-  expect(await readFile(world.log, "utf8")).toBe("web\napk\nipa\n");
+  expect(await readFile(world.log, "utf8")).toBe("native-sources\nweb\napk\nipa\nnative-sources\n");
 
   const releases = (await readdir(join(world.mobile, "dist"))).filter((name) =>
     name.startsWith("Tend-mobile-"),
@@ -80,13 +97,15 @@ test("publishes one release directory only after both mobile artifacts succeed",
   );
   expect(world.stdout).toContain(`${release}/Tend-mobile.apk`);
   expect(world.stdout).toContain(`${release}/Tend-mobile.ipa`);
+  expect(await readFile(join(release, "Wry-source-receipt.json"), "utf8")).toContain("wry-0.55.1");
+  expect(await readFile(join(release, "SHA256SUMS"), "utf8")).toContain("Wry-source-receipt.json");
   expect(world.stderr).toBe("");
 });
 
 test("does not publish an APK when the matching IPA fails", async () => {
   const world = await pairedWorld({ failIos: true });
   expect(world.exitCode).toBe(23);
-  expect(await readFile(world.log, "utf8")).toBe("web\napk\nipa\n");
+  expect(await readFile(world.log, "utf8")).toBe("native-sources\nweb\napk\nipa\n");
   const entries = await readdir(join(world.mobile, "dist"));
   expect(entries.some((name) => name.startsWith("Tend-mobile-"))).toBe(false);
 });
@@ -94,10 +113,23 @@ test("does not publish an APK when the matching IPA fails", async () => {
 test("does not start native builds or publish artifacts when the web build fails", async () => {
   const world = await pairedWorld({ failWeb: true });
   expect(world.exitCode).toBe(31);
-  expect(await readFile(world.log, "utf8")).toBe("web\n");
+  expect(await readFile(world.log, "utf8")).toBe("native-sources\nweb\n");
   expect(await readdir(world.mobile)).not.toContain("dist");
   expect(world.stdout).toBe("");
   expect(world.stderr).toBe("");
+});
+
+test("refuses both native builds if source preparation fails", async () => {
+  const world = await pairedWorld({ failPreparation: true });
+  expect(world.exitCode).toBe(32);
+  expect(await readdir(world.mobile)).not.toContain("dist");
+});
+
+test("refuses publication if source revalidation fails after native builds", async () => {
+  const world = await pairedWorld({ failRecheck: true });
+  expect(world.exitCode).toBe(33);
+  expect(await readFile(world.log, "utf8")).toBe("native-sources\nweb\napk\nipa\n");
+  expect((await readdir(join(world.mobile, "dist"))).some(name => name.startsWith("Tend-mobile-"))).toBe(false);
 });
 
 for (const entrypoint of ["build-apk.sh", "build-ipa.sh"]) {

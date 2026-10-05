@@ -28,6 +28,17 @@ The public native library is `tend_native` on every platform; generated Android
 and Xcode projects must be regenerated after the crate merge so their entry
 points name that library.
 
+## Native source preparation
+
+Normal Tend native CLI/build wrappers run `bun run prepare:native-sources`
+before Cargo. Run it explicitly before direct `cargo test` or `cargo metadata`.
+It extracts the tracked, checksum-verified Wry 0.55.1 source archive into
+ignored `.cache/native-sources/`, applies the two reviewed Android fixes that
+honor existing main-frame-only script flags, and verifies every source file.
+It fetches no package and modifies no user Cargo or SDK cache. The native build
+checks the exact source receipt; mobile artifact manifests carry that receipt.
+An altered prepared source fails rather than being silently repaired.
+
 ## What the launcher does
 
 - **Scan** accepts only the installed computer's full home QR with a code and

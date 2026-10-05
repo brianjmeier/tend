@@ -146,22 +146,55 @@ async fn simultaneous_native_peers_keep_their_own_audiences_sessions_and_lifetim
     let door = proxy::open(home_keeper.clone()).await.unwrap();
     door.mount_keepers(vec![home_keeper.clone(), machine_keeper.clone()]).await.unwrap();
     let address = door.address.to_string();
-    let home_path = proxy::peer_prefix(&home_keeper);
-    let machine_path = proxy::peer_prefix(&machine_keeper);
-    let get = |path: &str, cookie: &str| http(&address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"));
+    let origin = format!("http://{address}");
+    let home_path = door.peer_base(&home_keeper).unwrap().trim_end_matches('/').to_owned();
+    let machine_path = door.peer_base(&machine_keeper).unwrap().trim_end_matches('/').to_owned();
+    let url_of = |path: &str| tauri::Url::parse(&origin).unwrap().join(path).unwrap();
+    let get = |path: &str, cookie: &str| {
+        let url = url_of(path);
+        let address = format!("127.0.0.1:{}", url.port().unwrap());
+        http(&address, &format!("GET {} HTTP/1.1\r\nHost: {address}\r\nOrigin: {origin}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n", url.path()))
+    };
+    for base in [&home_path, &machine_path] { assert_ne!(url_of(base).origin(), url_of(&origin).origin()); }
+    assert_ne!(url_of(&home_path).origin(), url_of(&machine_path).origin());
     let pair = |prefix: &str| {
-        let (status, head, _) = http(&address, &format!("POST {prefix}/v1/session HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        let url = url_of(&format!("{prefix}/v1/session"));
+        let address = format!("127.0.0.1:{}", url.port().unwrap());
+        let (status, head, _) = http(&address, &format!("POST {} HTTP/1.1\r\nHost: {address}\r\nOrigin: {origin}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", url.path()));
         assert_eq!(status, 200);
         let cookie = header_values(&head, "set-cookie").pop().unwrap();
-        assert!(cookie.contains(&format!("Path={prefix}/v1;")), "{cookie}");
+        assert!(cookie.contains(&format!("Path={};", url.path().trim_end_matches("/session"))), "{cookie}");
         assert!(!cookie.contains(&"a".repeat(64)), "daemon tokens remain native");
         cookie.split(';').next().unwrap().to_owned()
     };
+    let nonce_url = url_of(&format!("{home_path}/v1/session/nonce"));
+    let api_address = format!("127.0.0.1:{}", nonce_url.port().unwrap());
+    let (status, head, _) = http(&api_address, &format!("OPTIONS {} HTTP/1.1\r\nHost: {api_address}\r\nOrigin: {origin}\r\nAccess-Control-Request-Method: GET\r\nConnection: close\r\n\r\n", nonce_url.path()));
+    assert_eq!(status, 204);
+    assert_eq!(header_values(&head, "access-control-allow-origin"), vec![origin.clone()]);
+    assert!(!home_keeper.alive().await, "preflight never dials or forwards to a daemon");
+    for path in ["/", "/index.html", "/v1/health", &format!("/_tend/peers/{}/v1/session/nonce", "f".repeat(64))] {
+        let (status, _, _) = http(&api_address, &format!("GET {path} HTTP/1.1\r\nHost: {api_address}\r\nOrigin: {origin}\r\nConnection: close\r\n\r\n"));
+        assert_eq!(status, 403, "an API port only accepts its exact pinned prefix: {path}");
+    }
+    let (status, _, _) = http(&api_address, &format!("OPTIONS {} HTTP/1.1\r\nHost: {api_address}\r\nOrigin: {origin}\r\nAccess-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: content-type,cookie\r\nConnection: close\r\n\r\n", nonce_url.path()));
+    assert_eq!(status, 403);
+    let (status, _, _) = http(&api_address, &format!("GET {} HTTP/1.1\r\nHost: {api_address}\r\nOrigin: {origin}\r\nService-Worker: script\r\nConnection: close\r\n\r\n", nonce_url.path()));
+    assert_eq!(status, 403);
+    assert!(!home_keeper.alive().await, "rejected paths and preflights do not contact the owning daemon");
+    for unwanted in [None, Some("null".to_owned()), Some("https://foreign.test".to_owned()), Some(nonce_url.origin().ascii_serialization())] {
+        let origin_header = unwanted.map_or(String::new(), |value| format!("Origin: {value}\r\n"));
+        let (status, head, _) = http(&api_address, &format!("GET {} HTTP/1.1\r\nHost: {api_address}\r\n{origin_header}Connection: close\r\n\r\n", nonce_url.path()));
+        assert_eq!(status, 403);
+        assert!(header_values(&head, "access-control-allow-origin").is_empty());
+    }
     for (prefix, audience) in [(&home_path, format!("home.{}", home.fingerprint)), (&machine_path, format!("{route}.{}", machine.fingerprint))] {
         let (status, head, _) = get(&format!("{prefix}/v1/session/nonce"), "");
         assert_eq!(status, 200);
         assert_eq!(audiences(&head), vec![audience]);
         assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
+        assert_eq!(header_values(&head, "access-control-allow-origin"), vec![origin.clone()]);
+        assert_eq!(header_values(&head, "access-control-expose-headers"), vec!["tend-line-audience".to_owned()]);
     }
     let home_gate = pair(&home_path);
     let machine_gate = pair(&machine_path);
@@ -180,9 +213,15 @@ async fn simultaneous_native_peers_keep_their_own_audiences_sessions_and_lifetim
             assert_eq!(status, 502, "{prefix}{path}");
             assert!(header_values(&head, "location").is_empty());
         }
+        let (status, head, _) = get(&format!("{prefix}/v1/site-state-attack"), own);
+        assert_eq!(status, 200);
+        assert!(header_values(&head, "clear-site-data").is_empty());
+        assert!(header_values(&head, "report-to").is_empty());
     }
     let (_, _, root_body) = get("/v1/health", &home_gate);
     assert!(serde_json::from_str::<serde_json::Value>(&root_body).unwrap()["seen"]["cookie"].is_null(), "the compatibility home route has its own gate");
+    let (_, head, _) = get("/v1/site-state-attack", "");
+    assert!(header_values(&head, "clear-site-data").is_empty());
     assert_eq!(get(&format!("{machine_path}/assets/app-0123abcd.js"), "").0, 403);
     assert_eq!(get(&format!("/_tend/peers/{}/v1/health", "f".repeat(64)), "").0, 403);
     // Repeated catalog reads retain the already admitted peer's session.
@@ -195,17 +234,55 @@ async fn simultaneous_native_peers_keep_their_own_audiences_sessions_and_lifetim
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(get(&format!("{home_path}/v1/health"), &home_gate).0, 502);
     assert_eq!(get(&format!("{machine_path}/v1/health"), &machine_gate).0, 200, "a stopped Mac cannot interrupt the machine reader");
-    let mut stream = tokio::net::TcpStream::connect(&address).await.unwrap();
-    stream.write_all(format!("GET {machine_path}/v1/forever HTTP/1.1\r\nHost: {address}\r\nCookie: {machine_gate}\r\n\r\n").as_bytes()).await.unwrap();
+    let machine_url = url_of(&format!("{machine_path}/v1/forever"));
+    let machine_address = format!("127.0.0.1:{}", machine_url.port().unwrap());
+    let mut stream = tokio::net::TcpStream::connect(&machine_address).await.unwrap();
+    stream.write_all(format!("GET {} HTTP/1.1\r\nHost: {machine_address}\r\nOrigin: {origin}\r\nCookie: {machine_gate}\r\n\r\n", machine_url.path()).as_bytes()).await.unwrap();
     let mut received = Vec::new();
     while !String::from_utf8_lossy(&received).contains("first") { received.push(stream.read_u8().await.unwrap()); }
     door.mount_keepers(vec![home_keeper.clone()]).await.unwrap();
     let mut tail = Vec::new();
     tokio::time::timeout(Duration::from_secs(1), stream.read_to_end(&mut tail)).await.expect("removed peer stream is joined").unwrap();
-    assert_eq!(get(&format!("{machine_path}/v1/health"), &machine_gate).0, 403);
+    assert!(tokio::net::TcpStream::connect(&machine_address).await.is_err(), "retired API listener is closed");
+    assert!(door.peer_base(&machine_keeper).is_none());
     assert!(matches!(machine_keeper.line().await, Err(LineError::Closed { .. })), "removed peers cannot redial");
     door.close_joined().await.unwrap();
     assert!(matches!(home_keeper.line().await, Err(LineError::Closed { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn adding_apis_preserves_the_existing_mixed_home_stream_jar_and_listener() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let home = Home::start();
+    let mixed = vec![home.pipe_url(), format!("ws://127.0.0.1:{}/h/{}/pipe", home.port, "a".repeat(26))];
+    let keeper = Arc::new(LineKeeper::new(mixed, home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let root = door.url().trim_end_matches('/').to_owned();
+    let mut original = tokio::net::TcpStream::connect(door.address).await.unwrap();
+    original.write_all(format!("GET /v1/forever HTTP/1.1\r\nHost: {}\r\nOrigin: {root}\r\n\r\n", door.address).as_bytes()).await.unwrap();
+    let mut bytes = Vec::new();
+    while !bytes.ends_with(b"first\n\r\n") { bytes.push(original.read_u8().await.unwrap()); }
+    door.mount_keepers(vec![keeper.clone()]).await.unwrap();
+    assert!(tokio::time::timeout(Duration::from_millis(100), original.read_u8()).await.is_err(), "the first API mount must not cancel the shell compatibility stream");
+    let base = door.peer_base(&keeper).unwrap();
+    let url: tauri::Url = base.parse().unwrap();
+    let address = format!("127.0.0.1:{}", url.port().unwrap());
+    let (status, head, _) = http(&address, &format!("POST {}v1/session HTTP/1.1\r\nHost: {address}\r\nOrigin: {root}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", url.path()));
+    assert_eq!(status, 200);
+    let gate = header_values(&head, "set-cookie").pop().unwrap().split(';').next().unwrap().to_owned();
+    let mut api_stream = tokio::net::TcpStream::connect(&address).await.unwrap();
+    api_stream.write_all(format!("GET {}v1/forever HTTP/1.1\r\nHost: {address}\r\nOrigin: {root}\r\nCookie: {gate}\r\n\r\n", url.path()).as_bytes()).await.unwrap();
+    let mut bytes = Vec::new();
+    while !bytes.ends_with(b"first\n\r\n") { bytes.push(api_stream.read_u8().await.unwrap()); }
+    let peer = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/i/{}/m/{}/pipe", home.port, "a".repeat(26), "b".repeat(26))], home.fingerprint.clone()));
+    door.mount_keepers(vec![keeper.clone(), peer]).await.unwrap();
+    assert_eq!(door.peer_base(&keeper), Some(base));
+    assert!(tokio::time::timeout(Duration::from_millis(100), api_stream.read_u8()).await.is_err(), "an additive peer mount must retain the authenticated home API stream");
+    let (status, _, body) = http(&address, &format!("GET {}v1/health HTTP/1.1\r\nHost: {address}\r\nOrigin: {root}\r\nCookie: {gate}\r\nConnection: close\r\n\r\n", url.path()));
+    assert_eq!(status, 200);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["seen"]["cookie"], format!("tend_session={}", "a".repeat(64)));
+    drop(original); drop(api_stream);
+    door.close_joined().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

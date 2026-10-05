@@ -41,16 +41,69 @@ export const readHomeMachineCatalog = (storage: Storage, expectedFingerprint?: s
   } catch { return null }
 }
 
-/** Only native-mounted bases on this trusted origin can transport a source. */
+const nativeApiBase = (baseUrl: string, trustedOrigin: string): URL => {
+  const refused = () => new Error("The native machine API origin was refused.")
+  try {
+    const root = new URL(trustedOrigin), base = new URL(baseUrl)
+    const loopback = (url: URL) => url.protocol === "http:" && url.hostname === "127.0.0.1" &&
+      Number(url.port) >= 1024 && Number(url.port) <= 65_535 && !url.username && !url.password && !url.search && !url.hash
+    if (!loopback(root) || root.origin !== trustedOrigin || !loopback(base) || base.href !== baseUrl ||
+        base.origin === root.origin || !/^\/_tend\/peers\/[a-f0-9]{64}\/$/.test(base.pathname)) throw refused()
+    return base
+  } catch { throw refused() }
+}
+
+/** Decode only the authenticated native mount command's answer. API-only
+ * ports hold no UI or key storage; the installation app keeps its one origin. */
+export const decodeMountedMachineCatalog = (value: unknown, trustedOrigin: string): MountedMachineCatalog | null => {
+  if (value === null) return null
+  const refused = () => new Error("The native machine catalog was refused.")
+  const object = (candidate: unknown): candidate is Record<string, unknown> => typeof candidate === "object" && candidate !== null && !Array.isArray(candidate)
+  if (!object(value) || Object.keys(value).sort().join(",") !== "home,machines" || !Array.isArray(value.machines) || value.machines.length > 32) throw refused()
+  const destination = (candidate: unknown, maximumLines: number): MountedDestination => {
+    if (!object(candidate) || Object.keys(candidate).some(key => !["kind", "lines", "fingerprint", "baseUrl"].includes(key)) ||
+        (candidate.kind !== undefined && candidate.kind !== "sealed") || !Array.isArray(candidate.lines) || candidate.lines.length === 0 || candidate.lines.length > maximumLines ||
+        candidate.lines.some(line => typeof line !== "string" || line.length > 2048) || typeof candidate.fingerprint !== "string" ||
+        !/^[a-z2-7]{32}$/.test(candidate.fingerprint) || typeof candidate.baseUrl !== "string") throw refused()
+    nativeApiBase(candidate.baseUrl, trustedOrigin)
+    return { kind: "sealed", lines: [...candidate.lines] as string[], fingerprint: candidate.fingerprint, baseUrl: candidate.baseUrl }
+  }
+  const home = destination(value.home, 16), machines = value.machines.map(machine => destination(machine, 1))
+  if (new Set([home, ...machines].map(item => new URL(item.baseUrl).origin)).size !== machines.length + 1) throw new Error("The native machine API origins must be independent.")
+  try {
+    const sealedLine = (line: URL) => ["ws:", "wss:"].includes(line.protocol) && !line.username && !line.password && !line.search && !line.hash
+    let relay: { origin: string; installation: string } | undefined
+    for (const alternative of home.lines) {
+      const line = new URL(alternative)
+      if (!sealedLine(line)) throw refused()
+      if (line.pathname === "/pipe") continue
+      const installation = /^\/h\/([a-z2-7]{26})\/pipe$/.exec(line.pathname)?.[1]
+      if (installation === undefined || (relay !== undefined && (relay.installation !== installation || relay.origin !== line.origin))) throw refused()
+      relay = { origin: line.origin, installation }
+    }
+    if (machines.length > 0 && relay === undefined) throw refused()
+    const routes = new Set<string>()
+    for (const machine of machines) {
+      const line = new URL(machine.lines[0]!)
+      const route = new RegExp(`^/i/${relay!.installation}/m/([a-z2-7]{26})/pipe$`).exec(line.pathname)?.[1]
+      if (!sealedLine(line) || line.origin !== relay!.origin || route === undefined || routes.has(route)) throw refused()
+      routes.add(route)
+    }
+  } catch { throw refused() }
+  return { home, machines }
+}
+
+/** Bases come exclusively from authenticated native IPC, never /v1/lines.
+ * The native API listener also binds CORS to this exact trusted app origin. */
 export const fetchFromMountedDestination = (fetch: FetchLike, baseUrl: string, trustedOrigin: string): FetchLike => {
-  const base = new URL(baseUrl)
-  if (base.origin !== trustedOrigin || base.username || base.password || base.search || base.hash ||
-      !/^\/_tend\/peers\/[a-f0-9]{64}\/$/.test(base.pathname)) throw new Error("The mounted source has another origin.")
+  const base = nativeApiBase(baseUrl, trustedOrigin)
   return async (path, init) => {
     const route = new URL(path, base.origin)
     if (route.origin !== base.origin) throw new Error("The request has another origin.")
-    if (!route.pathname.startsWith("/v1/")) throw new Error("The request has no daemon route.")
-    return fetch(new URL(`${route.pathname.slice(1)}${route.search}`, base).toString(), init)
+    const pathname = path.split("?")[0]!
+    if (!pathname.startsWith("/v1/") || route.hash || /[%\\\x00-\x20\x7f-\uffff]/.test(pathname) || pathname.includes("//") ||
+        pathname.split("/").some(part => part === "." || part === "..")) throw new Error("The request has no plain daemon route.")
+    return fetch(new URL(`${route.pathname.slice(1)}${route.search}`, base).toString(), { ...init, credentials: "include", mode: "cors", redirect: "error" })
   }
 }
 
