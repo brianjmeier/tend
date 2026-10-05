@@ -20,6 +20,7 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 import { PairedRoot, pagePorts, createPairedInstallationClient } from "./PairedRoot"
 import { rememberHomeMachineLines, type MountedMachineCatalog } from "./machine-destinations"
 import { nativePairingScanner } from "./native-pairing"
+import { sessionProofMessage } from "../../../../packages/protocol/src/phone-gateway-wire"
 
 test("only the native machine shell marker selects isolated view loading", () => {
   expect(pagePorts(window).isolatedViews).toBeNull()
@@ -79,10 +80,10 @@ const networkArm = () => {
   const fetch: FetchLike = async (path, init) => {
     calls.push(`${init?.method ?? "GET"} ${path}`)
     if (path === "/v1/pair") return Response.json({ deviceId: "phone-1", ...(JSON.parse(init!.body as string).publicKey === undefined ? { token: "s".repeat(48) } : {}) })
+    if (path === "/v1/session/nonce") return Response.json({ nonce: "fresh-home-nonce" }, { headers: { "tend-line-audience": `home.${"a".repeat(32)}` } })
     if (revoked) {
       return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
     }
-    if (path === "/v1/session/nonce") return Response.json({ nonce: "fresh-home-nonce" }, { headers: { "tend-line-audience": `home.${"a".repeat(32)}` } })
     if (path === "/v1/session") return Response.json({ deviceId: "phone-1", expiresAt: new Date(3_600_000).toISOString() })
     if (path === "/v1/session/heartbeat") return new Response(null, { status: 204 })
     if (path === "/v1/rpc/sessions.archived") return Response.json({ sessions: [] })
@@ -110,6 +111,88 @@ const nativeBrowser = (): Window => {
   Object.defineProperty(browser, "location", { value: new URL("http://127.0.0.1:4200/") })
   return browser as unknown as Window
 }
+
+test("cold home recovery and peer refusal keep the same key; only a fresh home unknown-device verdict offers QR pairing", async () => {
+  setScreenWidth(390)
+  installPairingScanner(async () => {})
+  const clock = manualTimers({ startsAt: 0 }), store = memoryStore(), vault = createMemoryKeyVault()
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store, now: clock.now })
+  const enrolment = await credential.enrol(), fingerprint = "z".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
+  const device = await enrolment.remember("retained-phone", undefined, { fingerprint })
+  const pair = await vault.load(device.deviceId)
+  const publicKey = await crypto.subtle.importKey("jwk", enrolment.publicKey!, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
+  const homeLine = `wss://relay.example/h/${installation}/pipe`, peerLine = `wss://relay.example/i/${installation}/m/${route}/pipe`
+  const answer = { fingerprint, lines: [{ kind: "relay", url: homeLine }], machines: [{ machineId: "owner@peer", routeId: route, fingerprint: "c".repeat(32), line: peerLine }] }
+  await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })
+  const browser = nativeBrowser(), arm = networkArm(), peer = networkArm()
+  const homeBase = `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/`, peerBase = `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/`
+  let homeOffline = true, homeRefused = false, homeRevoked = false, peerRevoked = false
+  const cookies = { home: false, peer: false }, nonces = { home: "", peer: "" }, proofs = { home: 0, peer: 0 }
+  let nonceId = 0
+  const fetch: FetchLike = async (path, init) => {
+    const isHome = path.startsWith(homeBase), base = isHome ? homeBase : peerBase
+    if (!path.startsWith(base)) throw new Error("request escaped native owner")
+    const owner = isHome ? "home" : "peer", wire = `/${path.slice(base.length)}`
+    if (isHome && homeOffline) return new Response("home offline", { status: 503 })
+    const audience = { route: isHome ? "home" : route, fingerprint: isHome ? fingerprint : answer.machines[0]!.fingerprint }
+    if (wire === "/v1/session/nonce") {
+      nonces[owner] = (++nonceId).toString(16).padStart(32, "0")
+      return Response.json({ nonce: nonces[owner] }, { headers: { "tend-line-audience": `${audience.route}.${audience.fingerprint}` } })
+    }
+    if (wire === "/v1/session") {
+      proofs[owner] += 1
+      if (isHome ? homeRevoked : peerRevoked) return Response.json({ error: { code: DEVICE_UNPAIRED_CODE } }, { status: 401 })
+      if (isHome && homeRefused) return Response.json({ error: { code: "session-refused" } }, { status: 403 })
+      const body = JSON.parse(init!.body as string), proof = body.proof
+      expect(body.deviceId).toBe(device.deviceId)
+      expect(proof.nonce).toBe(nonces[owner])
+      expect(proof.route).toBe(audience.route)
+      expect(proof.fingerprint).toBe(audience.fingerprint)
+      expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey,
+        new Uint8Array(Buffer.from(proof.signature, "base64url")),
+        new TextEncoder().encode(sessionProofMessage(proof.nonce, body.deviceId, proof.ts, audience)))).toBe(true)
+      cookies[owner] = true
+      return Response.json({ deviceId: device.deviceId, expiresAt: new Date(clock.now() + 3_600_000).toISOString() })
+    }
+    if (!cookies[owner]) return Response.json({ error: { code: DEVICE_UNPAIRED_CODE } }, { status: 401 })
+    if (wire === "/v1/lines") { expect(isHome).toBe(true); return Response.json(answer) }
+    return (isHome ? arm : peer).fetch(wire, init)
+  }
+  const view = render(<PairedRoot isolatedViews={{ frameUrl: "/isolated-view.html", postFrame: () => {} }} page={document} browser={browser}
+    credential={credential} fetch={fetch} storage={window.localStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"}
+    hash="" replaceHash={() => {}} userAgent="iPhone" mountNativeDestinations={async () => ({
+      home: { kind: "sealed", fingerprint, lines: [homeLine], baseUrl: homeBase },
+      machines: [{ kind: "sealed", fingerprint: answer.machines[0]!.fingerprint, lines: [peerLine], baseUrl: peerBase }],
+    })} />)
+  try {
+    await waitFor(() => expect(peer.calls).toContain("GET /v1/board/stream"))
+    await act(async () => { peer.stream().snapshot([{ id: "workers", title: "Workers" }], 1) })
+    await waitFor(() => expect(view.getByRole("button", { name: "Workers" })).toBeDefined())
+    homeOffline = false; homeRefused = true
+    await act(async () => { await clock.next() })
+    await waitFor(() => expect(proofs.home).toBe(1))
+    expect(store.held()).toEqual(device)
+    expect(await vault.load(device.deviceId)).toBe(pair)
+    homeRefused = false
+    await act(async () => { await clock.next() })
+    await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+    await act(async () => { arm.stream().snapshot([{ id: "tunnels", title: "Tunnels" }], 1) })
+    await waitFor(() => expect(view.getByRole("button", { name: "Tunnels" })).toBeDefined())
+    peerRevoked = true; cookies.peer = false
+    await act(async () => { peer.stream().end() })
+    await act(async () => { await clock.next() })
+    await waitFor(() => expect(proofs.peer).toBe(2))
+    expect(store.held()).toEqual(device)
+    expect(await vault.load(device.deviceId)).toBe(pair)
+    homeRevoked = true; cookies.home = false
+    await act(async () => { arm.stream().end() })
+    await act(async () => { await clock.next() })
+    await waitFor(() => expect(store.held()).toBeNull())
+    await waitFor(() => expect(view.getByRole("button", { name: /scan/i })).toBeDefined())
+    expect(await vault.load(device.deviceId)).toBeNull()
+    expect(proofs.home).toBe(3)
+  } finally { view.unmount() }
+})
 
 test("a phone pairs into an empty world and stays paired: 'No stations yet', New station… to Settings › Stations and back, the last station leaving, and only revocation clears the credential", async () => {
   setScreenWidth(390)

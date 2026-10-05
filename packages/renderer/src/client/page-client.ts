@@ -214,8 +214,9 @@ export const createPageTendClient = (
             scheduleRenewal(opening.expiresAt)
             return true
           case "unpaired":
-          case "refused":
             onUnpaired()
+            return false
+          case "refused":
             return false
           case "outdated":
             onOutdated()
@@ -228,6 +229,24 @@ export const createPageTendClient = (
         renewing = undefined
       })
     return renewing
+  }
+
+  // Protected routes cannot distinguish a missing cookie from a forgotten
+  // device. Only a fresh session proof may deliver that authoritative verdict.
+  const recoverDeviceSession = async (status: number, text: string, renewed: boolean, signal?: AbortSignal, epoch = generation): Promise<boolean> => {
+    signal?.throwIfAborted()
+    if (stopped || outdated || unpaired) return false
+    if (session === undefined || !(isDeviceUnpaired(status, text) || isSessionExpired(status, text))) return false
+    if (epoch !== generation) return false
+    const opened = !renewed && await renew()
+    signal?.throwIfAborted()
+    if (unpaired) throw new DeviceUnpairedError()
+    if (epoch !== generation) return false
+    if (!opened && !stopped && !outdated) {
+      connected = false
+      setState(disconnectedState())
+    }
+    return opened && !stopped && !outdated
   }
 
   const rpc = async (name: string, body: object, signal?: AbortSignal, renewed = false): Promise<unknown> => {
@@ -243,6 +262,7 @@ export const createPageTendClient = (
       )
     }
     signal?.throwIfAborted()
+    const epoch = generation
     const response = await request(wirePath(`/v1/rpc/${name}`), {
       method: "POST",
       headers: { "content-type": "application/json", accept: STREAM_OBJECT_ACCEPT },
@@ -259,11 +279,11 @@ export const createPageTendClient = (
     if (response.ok && encoded && bytes) return decodeStreamObjectBytes(bytes, { signal, timers })
     const text = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : await response.text()
     if (!response.ok) {
-      if (isDeviceUnpaired(response.status, text)) {
+      if (session === undefined && isDeviceUnpaired(response.status, text)) {
         onUnpaired()
         throw new DeviceUnpairedError()
       }
-      if (!renewed && isSessionExpired(response.status, text) && (await renew())) {
+      if (await recoverDeviceSession(response.status, text, renewed, signal, epoch)) {
         return rpc(name, body, signal, true)
       }
       let message = `${name} refused (${response.status})`
@@ -282,13 +302,14 @@ export const createPageTendClient = (
   const ports = wireVerbs(rpc)
 
   const attachmentRequest = async (path: string, body: object, signal?: AbortSignal, renewed = false): Promise<Response> => {
+    const epoch = generation
     const response = await request(wirePath(path), {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
     })
     if (response.status !== 401) return response
     const text = await response.text()
-    if (isDeviceUnpaired(response.status, text)) { onUnpaired(); throw new DeviceUnpairedError() }
-    if (!renewed && isSessionExpired(response.status, text) && await renew()) {
+    if (session === undefined && isDeviceUnpaired(response.status, text)) { onUnpaired(); throw new DeviceUnpairedError() }
+    if (await recoverDeviceSession(response.status, text, renewed, signal, epoch)) {
       return attachmentRequest(path, body, signal, true)
     }
     return new Response(text, { status: response.status, headers: response.headers })
@@ -339,13 +360,17 @@ export const createPageTendClient = (
       chatStops.add(dispose)
       void track((async () => {
         try {
+          const epoch = generation
           let response = await request(
             wirePath(`/v1/sessions/${sessionId}/conversation/stream`),
             { signal: abort.signal },
           )
-          if (response.status === 401 && isSessionExpired(401, await response.clone().text())) {
-            if (!(await renew())) throw new Error("the session ended")
-            response = await request(wirePath(`/v1/sessions/${sessionId}/conversation/stream`), { signal: abort.signal })
+          if (response.status === 401) {
+            const text = await response.text()
+            if (await recoverDeviceSession(401, text, false, abort.signal, epoch)) {
+              if (cancelled || disposed || stopped) return
+              response = await request(wirePath(`/v1/sessions/${sessionId}/conversation/stream`), { signal: abort.signal })
+            }
           }
           httpStatus = response.status
           if (!response.ok || response.body === null) {
@@ -392,7 +417,7 @@ export const createPageTendClient = (
     settings,
   })
 
-  const open = async (): Promise<void> => {
+  const open = async (renewed = false): Promise<void> => {
     if (outdated || unpaired || stopped) return
     const epoch = ++generation
     cancelBoardConsumer()
@@ -500,18 +525,16 @@ export const createPageTendClient = (
       httpStatus = response.status
       if (!response.ok || response.body === null) {
         const text = await response.text()
-        if (isDeviceUnpaired(response.status, text)) {
+        if (epoch !== generation || !live()) return
+        if (session === undefined && isDeviceUnpaired(response.status, text)) {
           throw new DeviceUnpairedError()
         }
-        if (isSessionExpired(response.status, text)) {
-          if (await renew()) {
-            if (epoch !== generation) return
-            generation -= 1
-            return open()
-          }
-          if (!live()) return
-          throw new Error("the stream closed")
+        if (await recoverDeviceSession(response.status, text, renewed, abort.signal, epoch)) {
+          if (epoch !== generation || !live()) return
+          generation -= 1
+          return open(true)
         }
+        if (!live()) return
         throw new Error(`the stream answered ${response.status}`)
       }
       activeReader = response.body.getReader()
@@ -557,19 +580,15 @@ export const createPageTendClient = (
     if (!VIEW_ROUTE.test(href)) {
       throw new Error("the view bundle's address is not the daemon's")
     }
+    const epoch = generation
     const response = await request(wirePath(href))
     const text = await response.text()
     if (!response.ok) {
-      if (isDeviceUnpaired(response.status, text)) {
+      if (session === undefined && isDeviceUnpaired(response.status, text)) {
         onUnpaired()
         throw new DeviceUnpairedError()
       }
-      if (!renewed && isSessionExpired(response.status, text)) {
-        if (await renew()) return fetchViewBundleRaw(href, true)
-        if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) {
-          throw new DeviceUnpairedError()
-        }
-      }
+      if (await recoverDeviceSession(response.status, text, renewed, undefined, epoch)) return fetchViewBundleRaw(href, true)
       throw new Error(`the view bundle answered ${response.status}`)
     }
     return text

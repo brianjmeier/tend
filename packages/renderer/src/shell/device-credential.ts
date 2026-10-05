@@ -3,6 +3,7 @@ import type { FetchLike } from "./pairing"
 import {
   decodeLineAudience,
   decodeSessionAnswer,
+  DEVICE_UNPAIRED_CODE,
   isSealFingerprint,
   LINE_AUDIENCE_HEADER,
   SESSION_PROOF_OUTDATED_CODE,
@@ -273,6 +274,8 @@ export const createSessionPort = (ports: {
         proof = await ports.credential.prove(ports.device, { nonce, audience })
       }
       signal?.throwIfAborted()
+      // Local signing can be temporarily unavailable; it is not the home's
+      // verdict on the remembered key or device identity.
       if (proof === null) return { kind: "refused" }
       const response = await ports.fetch(wirePath("/v1/session"), {
         method: "POST",
@@ -289,8 +292,9 @@ export const createSessionPort = (ports: {
           ? { kind: "unreachable" }
           : { kind: "opened", expiresAt }
       }
-      if (await refusalCodeOf(response) === SESSION_PROOF_OUTDATED_CODE) return { kind: "outdated" }
-      if (response.status === 401) return { kind: "unpaired" }
+      const code = await refusalCodeOf(response)
+      if (code === SESSION_PROOF_OUTDATED_CODE) return { kind: "outdated" }
+      if (response.status === 401 && code === DEVICE_UNPAIRED_CODE) return { kind: "unpaired" }
       if (response.status === 403) return { kind: "refused" }
       return { kind: "unreachable" }
     } catch {

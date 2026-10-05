@@ -206,7 +206,7 @@ describe("the session port", () => {
         credential: credentialFor(undefined),
         device: secretDevice,
       })
-    expect(await answering(401).open()).toEqual({ kind: "unpaired" })
+    expect(await answering(401).open()).toEqual({ kind: "unreachable" })
     expect(await answering(403).open()).toEqual({ kind: "refused" })
     expect(await answering(503).open()).toEqual({ kind: "unreachable" })
     for (const status of [426, 403, 400]) {
@@ -225,6 +225,47 @@ describe("the session port", () => {
       device: secretDevice,
     })
     expect(await thrown.open()).toEqual({ kind: "unreachable" })
+  })
+
+  test("only an explicit unknown-device verdict from session opening is authoritative", async () => {
+    for (const [status, code, kind] of [[401, "device-unpaired", "unpaired"], [403, "device-unpaired", "refused"],
+      [401, "session-expired", "unreachable"], [403, "session-refused", "refused"]] as const) {
+      const port = createSessionPort({ fetch: async () => Response.json({ error: { code } }, { status }),
+        credential: credentialFor(undefined), device: secretDevice })
+      expect(await port.open()).toEqual({ kind })
+    }
+  })
+
+  test("a missing local private key cannot authorize automatic forgetting", async () => {
+    const { subtle } = fakeSubtle()
+    const credential = credentialFor(subtle)
+    const device: StoredDevice = { deviceId: "missing-key", credential: { kind: "key" } }
+    const paths: string[] = []
+    const port = createSessionPort({ fetch: async path => {
+      paths.push(path)
+      return Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `home.${HOME.fingerprint}` } })
+    }, credential, device })
+    expect(await port.open()).toEqual({ kind: "refused" })
+    expect(paths).toEqual(["/v1/session/nonce"])
+  })
+
+  test("temporary absence of SubtleCrypto preserves the same stored key and identity", async () => {
+    const { subtle } = fakeSubtle()
+    const store = createStorageDeviceStore(memoryStorage()), vault = createMemoryKeyVault()
+    const now = testClock({ startsAt: 0 }).now
+    const available = createDeviceCredentialPort({ subtle, store, vault, now })
+    const device = await (await available.enrol()).remember("retained-key", undefined)
+    const original = await vault.load(device.deviceId)
+    const unavailable = createDeviceCredentialPort({ subtle: undefined, store, vault, now })
+    const paths: string[] = []
+    const session = createSessionPort({ credential: unavailable, device, fetch: async path => {
+      paths.push(path)
+      return Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `home.${HOME.fingerprint}` } })
+    } })
+    expect(await session.open()).toEqual({ kind: "refused" })
+    expect(unavailable.remembered()).toEqual(device)
+    expect(await vault.load(device.deviceId)).toBe(original)
+    expect(paths).toEqual(["/v1/session/nonce"])
   })
 
   test("a malformed successful session answer is unreachable", async () => {

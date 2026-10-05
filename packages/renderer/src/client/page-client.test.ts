@@ -20,6 +20,8 @@ import type { FetchLike } from "../shell/pairing"
 import { installPhoneConnection } from "./phone-connection"
 import { manualTimers, type ManualTimers } from "../shell/manual-timers.test-support"
 import { randomLeaseId } from "./page-attachments"
+import { createDeviceCredentialPort, createMemoryKeyVault, createSessionPort, type StoredDevice } from "../shell/device-credential"
+import { sessionProofMessage } from "../../../protocol/src/phone-gateway-wire"
 
 interface Call {
   readonly path: string
@@ -179,6 +181,222 @@ let leases = 0
 const timed = (clock: ManualTimers = manualTimers({ startsAt: 0 })) => ({ timers: clock.timers, now: clock.now, leaseId: () => `lease-${++leases}` })
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+const until = async (condition: () => boolean) => {
+  for (let attempt = 0; attempt < 1000 && !condition(); attempt++) await Bun.sleep(1)
+  expect(condition()).toBe(true)
+}
+
+const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
+  const clock = manualTimers({ startsAt: 0, settle })
+  let stored: StoredDevice | null = null
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(),
+    store: { read: () => stored, write: device => { stored = device } }, now: clock.now })
+  const enrolment = await credential.enrol()
+  const audience = { route: "home", fingerprint: "a".repeat(32) }
+  const device = await enrolment.remember("retained-device", undefined, { fingerprint: audience.fingerprint })
+  const key = await crypto.subtle.importKey("jwk", enrolment.publicKey!, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
+  const world = { online: true, cookie: false, revoked: false, refused: false, denyCookie: false,
+    firstBoardEnds: false, nonceCalls: 0, proofs: 0, verified: 0, holdProof: undefined as Promise<void> | undefined }
+  let nonce = "", boards = 0
+  const transport = fakeFetch(async call => {
+    if (!world.online) return new Response("offline", { status: 503 })
+    if (call.path === "/v1/session/nonce") {
+      nonce = (++world.nonceCalls).toString(16).padStart(32, "0")
+      return Response.json({ nonce }, { headers: { "tend-line-audience": `home.${audience.fingerprint}` } })
+    }
+    if (call.path === "/v1/session") {
+      world.proofs += 1
+      if (world.holdProof) await world.holdProof
+      const value = JSON.parse(call.body!), proof = value.proof
+      if (world.revoked) return unpaired()
+      if (world.refused) return Response.json({ error: { code: "session-refused" } }, { status: 403 })
+      const valid = value.deviceId === device.deviceId && proof.nonce === nonce && proof.route === audience.route &&
+        proof.fingerprint === audience.fingerprint && await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key,
+          new Uint8Array(Buffer.from(proof.signature, "base64url")),
+          new TextEncoder().encode(sessionProofMessage(proof.nonce, value.deviceId, proof.ts, audience)))
+      expect(valid).toBe(true)
+      world.verified += 1
+      world.cookie = true
+      return Response.json({ deviceId: device.deviceId, expiresAt: new Date(clock.now() + 3_600_000).toISOString() })
+    }
+    if (!world.cookie || world.denyCookie) return Response.json({ error: { code } }, { status: 401 })
+    if (call.path === "/v1/board/stream" && ++boards === 1 && world.firstBoardEnds) return new Response(ndjsonEnded(boardLines()))
+    if (call.path === "/v1/attachments/open") return new Response(ndjson([]))
+    return answerEverything(call)
+  })
+  const session = createSessionPort({ fetch: transport.fetch, credential, device })
+  const client = createPageTendClient({ isolatedViews: null, session, fetch: transport.fetch, ...timed(clock), report: () => {} })
+  return { world, clock, client, credential, device, calls: transport.calls }
+}
+
+test("a cold unavailable home returns through a fresh proof of the same retained key", async () => {
+  const { world, clock, client, credential, device } = await retainedKeyWorld()
+  world.online = false
+  try {
+    await client.start(); await until(() => rungs(clock).length === 1)
+    expect(world.proofs).toBe(0)
+    world.online = true
+    await clock.next()
+    await until(() => client.getState().status === "ready" || client.getState().status === "unavailable")
+    expect(client.getState().status).toBe("ready")
+    expect(world.verified).toBe(1)
+    expect(credential.remembered()).toEqual(device)
+  } finally { await client.stop() }
+})
+
+for (const code of [DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE]) {
+  for (const operation of ["board", "rpc", "chat", "view", "attachment", "heartbeat"] as const) {
+    test(`${operation} re-proves a retained key once after protected ${code}`, async () => {
+      const { world, clock, client, credential, device, calls } = await retainedKeyWorld(code)
+      world.firstBoardEnds = operation === "board"
+      const path = { board: "/v1/board/stream", rpc: "/v1/rpc/sessions.archive", chat: "/v1/sessions/s-1/conversation/stream",
+        view: "/v1/views/prs/abc", attachment: "/v1/attachments/open", heartbeat: "/v1/session/heartbeat" }[operation]
+      try {
+        await client.start(); await until(() => client.getState().status === "ready")
+        const before = calls.filter(call => call.path === path).length
+        world.cookie = false
+        if (operation === "board") await clock.next()
+        else if (operation === "rpc") await client.sessions.archive("s-1")
+        else if (operation === "chat") client.chat.subscribe("s-1", { onLine() {}, onClosed() {} })
+        else if (operation === "view") await client.fetchViewBundle("/v1/views/prs/abc")
+        else if (operation === "attachment") await client.attachment.attach({ attachmentId: "term", rows: 24, cols: 80, onEvent() {} })
+        else await client.heartbeat()
+        await until(() => calls.filter(call => call.path === path).length >= before + 2)
+        expect(calls.filter(call => call.path === path)).toHaveLength(before + 2)
+        expect(world.proofs).toBe(2)
+        expect(world.verified).toBe(2)
+        expect(credential.remembered()).toEqual(device)
+        expect(client.getState().status).toBe("ready")
+      } finally { await client.stop() }
+    })
+  }
+}
+
+test("repeated protected refusal after a successful proof is bounded and cannot forget the key", async () => {
+  const { world, clock, client, credential, device, calls } = await retainedKeyWorld()
+  world.denyCookie = true
+  try {
+    await client.start()
+    await until(() => calls.filter(call => call.path === "/v1/board/stream").length === 2)
+    await until(() => rungs(clock).length === 1)
+    expect(calls.filter(call => call.path === "/v1/board/stream")).toHaveLength(2)
+    expect(world.proofs).toBe(2)
+    expect(client.getState()).not.toMatchObject({ issue: { code: DEVICE_UNPAIRED_CODE } })
+    expect(rungs(clock)).toEqual([REOPEN_LADDER_MS[0]])
+    expect(credential.remembered()).toEqual(device)
+  } finally { await client.stop() }
+})
+
+test("a refused fresh proof stays unavailable with its key, then the ordinary retry heals it", async () => {
+  const { world, clock, client, credential, device } = await retainedKeyWorld()
+  world.refused = true
+  try {
+    await client.start(); await until(() => client.getState().status === "unavailable")
+    expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: "daemon-unavailable" } })
+    expect(credential.remembered()).toEqual(device)
+    world.refused = false
+    await clock.next()
+    await until(() => client.getState().status === "ready")
+    expect(world.verified).toBe(1)
+    expect(credential.remembered()).toEqual(device)
+  } finally { await client.stop() }
+})
+
+test("concurrent protected refusals share one fresh key proof", async () => {
+  const { world, client } = await retainedKeyWorld()
+  const held = Promise.withResolvers<void>()
+  try {
+    await client.start(); await until(() => client.connected())
+    world.cookie = false; world.holdProof = held.promise
+    const reads = Promise.all([client.sessions.archive("s-1"), client.heartbeat(), client.fetchViewBundle("/v1/views/prs/abc")])
+    await until(() => world.proofs === 2)
+    await settle()
+    expect(world.nonceCalls).toBe(2)
+    held.resolve(); await reads
+    expect(world.proofs).toBe(2)
+    expect(world.verified).toBe(2)
+  } finally { held.resolve(); await client.stop() }
+})
+
+for (const operation of ["rpc", "view", "attachment", "heartbeat", "chat"] as const) {
+  test(`stopping a held ${operation} renewal joins it and cannot replay the request`, async () => {
+    const { world, client, calls, credential, device } = await retainedKeyWorld()
+    const held = Promise.withResolvers<void>()
+    const path = { rpc: "/v1/rpc/sessions.archive", view: "/v1/views/prs/abc", attachment: "/v1/attachments/open",
+      heartbeat: "/v1/session/heartbeat", chat: "/v1/sessions/s-1/conversation/stream" }[operation]
+    let pending: Promise<unknown> = Promise.resolve(), closed = false
+    try {
+      await client.start(); await until(() => client.connected())
+      world.cookie = false; world.holdProof = held.promise
+      if (operation === "rpc") pending = client.sessions.archive("s-1")
+      else if (operation === "view") pending = client.fetchViewBundle("/v1/views/prs/abc")
+      else if (operation === "attachment") pending = client.attachment.attach({ attachmentId: "term", rows: 24, cols: 80, onEvent() {} })
+      else if (operation === "heartbeat") pending = client.heartbeat()
+      else client.chat.subscribe("s-1", { onLine() {}, onClosed: () => { closed = true } })
+      const settled = pending.catch(() => {})
+      await until(() => world.proofs === 2)
+      let joined = false
+      const stopping = client.stop().then(() => { joined = true })
+      await settle(); expect(joined).toBe(false)
+      held.resolve(); await Promise.all([stopping, settled])
+      expect(calls.filter(call => call.path === path)).toHaveLength(1)
+      expect(closed).toBe(false)
+      expect(credential.remembered()).toEqual(device)
+    } finally { held.resolve(); await client.stop() }
+  })
+}
+
+test("a caller abort while key renewal is held prevents its RPC replay", async () => {
+  const { world, client, calls } = await retainedKeyWorld()
+  const held = Promise.withResolvers<void>(), abort = new AbortController()
+  try {
+    await client.start(); await until(() => client.connected())
+    world.cookie = false; world.holdProof = held.promise
+    const operation = client.rpc("sessions.archive", { id: "s-1" }, abort.signal).catch(error => error)
+    await until(() => world.proofs === 2)
+    abort.abort(); held.resolve()
+    expect(await operation).toBeInstanceOf(DOMException)
+    expect(calls.filter(call => call.path === "/v1/rpc/sessions.archive")).toHaveLength(1)
+  } finally { held.resolve(); await client.stop() }
+})
+
+test("a cancelled chat cannot reopen after a shared key renewal finishes", async () => {
+  const { world, client, calls } = await retainedKeyWorld()
+  const held = Promise.withResolvers<void>()
+  let closed = false
+  try {
+    await client.start(); await until(() => client.connected())
+    world.cookie = false; world.holdProof = held.promise
+    const cancel = client.chat.subscribe("s-1", { onLine() {}, onClosed: () => { closed = true } })
+    await until(() => world.proofs === 2)
+    cancel(); held.resolve(); await until(() => world.verified === 2); await settle()
+    expect(calls.filter(call => call.path === "/v1/sessions/s-1/conversation/stream")).toHaveLength(1)
+    expect(closed).toBe(false)
+  } finally { held.resolve(); await client.stop() }
+})
+
+test("an old held board 401 cannot prove or clobber a newer ready stream", async () => {
+  const clock = manualTimers({ startsAt: 0, settle })
+  let oldBody!: ReadableStreamDefaultController<Uint8Array>, boards = 0, proofs = 0
+  const transport = fakeFetch(call => {
+    if (call.path !== "/v1/board/stream") return answerEverything(call)
+    if (++boards === 1) return new Response(new ReadableStream({ start(controller) { oldBody = controller } }), { status: 401 })
+    return new Response(ndjson(boardLines()))
+  })
+  const client = createPageTendClient({ isolatedViews: null, ...timed(clock), fetch: transport.fetch,
+    session: { open: async () => ++proofs <= 2 ? { kind: "opened" as const, expiresAt: 3_600_000 } : { kind: "refused" as const } } })
+  try {
+    await client.start(); await until(() => boards === 1)
+    await client.retry(); await until(() => client.connected())
+    expect(proofs).toBe(2)
+    oldBody.enqueue(new TextEncoder().encode(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE } }))); oldBody.close()
+    await settle(); await settle()
+    expect(proofs).toBe(2)
+    expect(client.getState().status).toBe("ready")
+    expect(client.connected()).toBe(true)
+  } finally { await client.stop() }
+})
 
 test("the chat client names a target program on the existing agentInfo read", async () => {
   const transport = fakeFetch(answerEverything)
@@ -360,7 +578,7 @@ describe("the session", () => {
 describe("a 401 from the network arm", () => {
   test("on the board stream becomes the device-unpaired state, no retry implied", async () => {
     const { fetch } = fakeFetch(unpaired)
-    const client = createPageTendClient({ isolatedViews: null, ...timed(), session: sessionPort(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
     await client.start()
     await settle()
     const state = client.getState()
@@ -379,7 +597,10 @@ describe("a 401 from the network arm", () => {
       return streams === 1 ? new Response(ndjsonEnded(boardLines())) : unpaired()
     })
     const clock = manualTimers({ startsAt: 0, settle })
-    const client = createPageTendClient({ isolatedViews: null, session: sessionPort(), fetch, ...timed(clock) })
+    let proofs = 0
+    const client = createPageTendClient({ isolatedViews: null,
+      session: { open: async () => ++proofs === 1 ? { kind: "opened" as const, expiresAt: 3_600_000 } : { kind: "unpaired" as const } },
+      fetch, ...timed(clock) })
     await client.start()
     await settle()
     expect(client.getState().status).toBe("ready")
@@ -497,7 +718,7 @@ describe("a 401 from the network arm", () => {
 
   test("on an rpc rejects as DeviceUnpairedError", async () => {
     const { fetch } = fakeFetch(unpaired)
-    const client = createPageTendClient({ isolatedViews: null, ...timed(), session: sessionPort(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
     await expect(client.sessions.archive("s-1")).rejects.toBeInstanceOf(
       DeviceUnpairedError,
     )
