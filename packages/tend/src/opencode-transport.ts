@@ -11,6 +11,7 @@ import type {
   ProgramSetting,
 } from "./index"
 import { isRecord, numberOf, speakably, stringOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
+import { acpMcpServers } from "./mcp-registration"
 
 
 export type OpencodeResume = { readonly sessionId: string }
@@ -77,8 +78,8 @@ const handshake = (commandId: string, resume: unknown): readonly unknown[] => {
   return [
     rpc(requestIdOf(commandId, named === undefined ? "init" : "init-load"), "initialize", { ...INITIALIZE_PARAMS }),
     named === undefined
-      ? rpc(requestIdOf(commandId, "new"), "session/new", { cwd: ".", mcpServers: [] })
-      : rpc(requestIdOf(commandId, "load"), "session/load", { sessionId: named.sessionId, cwd: ".", mcpServers: [] }),
+      ? rpc(requestIdOf(commandId, "new"), "session/new", { cwd: ".", mcpServers: acpMcpServers() })
+      : rpc(requestIdOf(commandId, "load"), "session/load", { sessionId: named.sessionId, cwd: ".", mcpServers: acpMcpServers() }),
   ]
 }
 

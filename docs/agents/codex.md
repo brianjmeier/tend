@@ -122,6 +122,8 @@ on that one process or that one thread:
 - `skills/extraRoots/set` registers this run's verified program and
   conversation skills. Its acknowledgement is required before the thread
   starts; a refusal refuses startup rather than omitting instructions.
+- Three `-c mcp_servers.tend.*` overrides naming Tend's MCP server
+  (`tend mcp`), for this process only; never written to `config.toml`.
 - `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
   environment: the credentialed `tend` launcher, for this process only.
 - A model, approval policy or sandbox only when your declaration names one,
@@ -284,9 +286,11 @@ first message.
   call's tokens less its reasoning, against `modelContextWindow`), and the
   sandbox the thread runs in.
 
-## Tend's tools, from the shell
+## Tend's tools: its MCP server and its shell
 
-Tend registers no MCP server and no dynamic tool. The daemon puts a
+Each launch registers Tend's MCP server for that process only — three `-c` overrides after `app-server`: `mcp_servers.tend.command="tend"`, `mcp_servers.tend.args=["mcp"]` and `mcp_servers.tend.env_vars=["TEND_SOCKET","TEND_SESSION_TOKEN"]` (Codex starts MCP servers with a scrubbed environment, so the credential is forwarded by name, never by value). Codex 0.157.1 negotiates 2025-06-18 and does not refetch on `notifications/tools/list_changed`: after a move a tool it still lists is refused by the daemon, and a new one appears at the next launch. `tend mcp` serves this session's catalogue: every `tools/list` is the daemon's catalogue read afresh under the session's credential, every `tools/call` is the same daemon call `tend call` makes, with the same answer and refusal words, and the server refuses to start without a session credential (it never speaks as the user). When a move, a station reload or a revived credential changes what the session may call, it tells the client the list changed (`subscriptions/listen` on 2026-07-28, the legacy notification before it).
+
+The daemon also puts a
 credentialed `tend` launcher on every conversation's `PATH`, with
 `TEND_SOCKET` and `TEND_SESSION_TOKEN` in its environment. The same
 `tend-cli` skill every CLI adapter carries
@@ -300,8 +304,7 @@ tend board · tend sessions · tend send · tend prompt
 
 Whatever the agent can do, a shell with the same token can do — and nothing
 more: the daemon scopes both, stamps authorship from the token, and refuses
-an out-of-scope operation with a sentence the program relays. MCP, for
-discovery and schemas, is a later refinement.
+an out-of-scope operation with a sentence the program relays.
 
 ## What reading the provider's own home costs
 

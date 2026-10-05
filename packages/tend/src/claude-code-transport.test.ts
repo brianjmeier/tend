@@ -956,7 +956,7 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(first.executable).toBe("claude")
     expect(first.env).toBeUndefined()
     const args = first.args.join(" ")
-    expect(args).toStartWith("-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --replay-user-messages --permission-prompts host --permission-prompt-tool stdio --append-system-prompt-file /launch/tend-claude-code.md --model opus --permission-mode acceptEdits --effort high --session-id ")
+    expect(args).toStartWith(`-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --replay-user-messages --permission-prompts host --permission-prompt-tool stdio --append-system-prompt-file /launch/tend-claude-code.md --mcp-config {"mcpServers":{"tend":{"type":"stdio","command":"tend","args":["mcp"]}}} --model opus --permission-mode acceptEdits --effort high --session-id `)
     expect(args).toEndWith(" --add-dir /src")
     expect(first.args[first.args.indexOf("--session-id") + 1]).toMatch(/^[0-9a-f-]{36}$/)
     expect(first.args).not.toContain("--bare")

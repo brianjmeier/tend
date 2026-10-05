@@ -1,6 +1,7 @@
 import type { AgentProgram, AgentWear } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
 import { TEND_CLI_PRESENCE } from "../cli-guidance"
+import { claudeCodeMcpConfig } from "../mcp-registration"
 import { speakably } from "../refusals"
 import { cliSkillsOf } from "./instructions"
 import { expectArgs, expectExecutable, expectOptions } from "./options"
@@ -119,6 +120,7 @@ export const claudeCode = (options?: {
           "--permission-prompt-tool", "stdio",
           ...(bare ? ["--bare"] : []),
           "--append-system-prompt-file", presence!,
+          "--mcp-config", claudeCodeMcpConfig(),
           ...(carried === undefined ? [] : ["--plugin-dir", carried.root]),
           ...(wornModel === undefined ? [] : ["--model", wornModel]),
           ...(permissionMode === undefined ? [] : ["--permission-mode", permissionMode]),

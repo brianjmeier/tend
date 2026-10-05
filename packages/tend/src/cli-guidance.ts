@@ -13,8 +13,9 @@ export const TEND_CLI_PRESENCE = `# Tend
 You are running inside a Tend conversation. Tend is the workspace the person
 is watching you from: a board of sessions, a card for this conversation, a
 whiteboard the two of you share, and a mailbox. You reach every one of them
-through the \`tend\` command on your PATH. Read the \`tend-cli\` skill before
-your first \`tend\` call.
+through your \`tend\` MCP server, one typed tool per catalogue operation,
+or through the \`tend\` command on your PATH, which makes the same calls.
+Read the \`tend-cli\` skill before your first shell call.
 `
 
 export const TEND_CLI_SKILL_NAME = "tend-cli"

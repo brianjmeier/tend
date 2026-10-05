@@ -12,6 +12,7 @@ import {
   createTendPiExtension,
   replayActionInvocation,
   TEND_TOOL_NAME,
+  tendMcpServerFor,
   type PiCommandDefinition,
   LAST_REPLY_STATUS_KEY,
   REFUSAL_SENTENCE_MAX_CHARS,
@@ -258,6 +259,30 @@ describe("the shipped Pi program adapter", () => {
       },
     })
     expect(reloads).toBe(1)
+  })
+
+  test("on pi 1.0, registers the launcher's `tend mcp` as the session's codemode MCP server — and none without a credential", async () => {
+    const quietWire: TendPiWire = { listTools: async () => ({ tools: [] }), invoke: async () => ({}), watch: () => () => {} }
+    const servers: { name: string; config: unknown }[] = []
+    const withMcp = (handlers: PiHandlers): PiExtensionApi => ({
+      ...fakePi(handlers, [], [["read"]]),
+      registerMcpServer: (name, config) => { servers.push({ name, config }) },
+    })
+    const credentialed: PiHandlers = {}
+    createTendPiExtension({
+      timers: testClock({ startsAt: 0 }).timers, now: () => 0,
+      environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210" },
+      tendExecutable: "/state/program-adapters-v1/bin/tend",
+      connect: () => quietWire,
+    })(withMcp(credentialed))
+    await credentialed.session_start?.()
+    expect(servers).toEqual([{ name: "tend", config: tendMcpServerFor("/state/program-adapters-v1/bin/tend") }])
+    expect(tendMcpServerFor("/x/tend")).toMatchObject({ command: "/x/tend", args: ["mcp"], exposure: "codemode" })
+
+    const uncredentialed: PiHandlers = {}
+    createTendPiExtension({ timers: testClock({ startsAt: 0 }).timers, now: () => 0, environment: {}, connect: () => quietWire })(withMcp(uncredentialed))
+    await expect(uncredentialed.session_start?.()).rejects.toThrow("Tend's agent tools are unavailable.")
+    expect(servers).toHaveLength(1)
   })
 
   test("reads the injected credential, registers the scoped schemas, and calls the exact procedure", async () => {

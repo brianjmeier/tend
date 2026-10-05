@@ -1,6 +1,7 @@
 import type { AgentProgram, TranscriptRootsInput } from "../machines"
 import { codexTranscriptRootsOf, codexTransport, REASONING_EFFORTS } from "../codex-transport"
 import { TEND_CLI_PRESENCE } from "../cli-guidance"
+import { codexMcpOverrides } from "../mcp-registration"
 import { speakably } from "../refusals"
 import { cliSkillsOf } from "./instructions"
 import { expectArgs, expectExecutable, expectOptions } from "./options"
@@ -83,7 +84,7 @@ export const codex = (options?: {
     },
     command: () => ({
       executable,
-      args: ["app-server", ...extra],
+      args: ["app-server", ...codexMcpOverrides(), ...extra],
     }),
   })
 }

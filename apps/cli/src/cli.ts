@@ -3,22 +3,13 @@ import { readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
-import { createDaemonChannelClient } from "../../daemon/src/transport/daemon-channel-client"
-import { isMachineUnavailable, MachineUnavailable } from "../../daemon/src/machines/machine-failures"
+import { MachineUnavailable } from "../../daemon/src/machines/machine-failures"
 import { remoteDaemonSocketPathForUid } from "../../daemon/src/machines/remote-daemon-plan"
 import type { WireSnapshot } from "../../daemon/src/state/state-document"
-import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
-const READS: ReadonlySet<string> = new Set(
-  TEND_TOOL_DEFINITIONS.filter((entry) => entry.kind === "read").map((entry) => entry.name),
-)
-
-type UnixFetch = (
-  input: string | URL | Request,
-  init: RequestInit & { readonly unix: string },
-) => Promise<Response>
+import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
 
 export type CliIo = {
   readonly stdout: (text: string) => void
@@ -33,10 +24,8 @@ export type CliIo = {
   readonly uid?: number
 }
 
-export const EXIT_OK = 0
-export const EXIT_REFUSED = 1
-export const EXIT_UNREACHABLE = 2
-export const EXIT_USAGE = 64
+export { EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE }
+/** The daemon is still working on the call when the shell's patience ends. */
 export const EXIT_STILL_RUNNING = 3
 
 const DIAGNOSE_DEFAULT_LINES = 100
@@ -80,6 +69,8 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend action <station> <name> [--input <json>] [k=v…]
   tend draw <station> --input <json>
   tend gateway                             the phone gateway: address, code, paired phones
+  tend mcp                                 this session's catalogue as an MCP server on stdio
+                                           (needs TEND_SESSION_TOKEN; never speaks as the user)
   tend diagnose [--lines <n>] [--export <file>]
                                            the daemon log's tail (default 100 lines); --export also
                                            writes the tail and the daemon's trace capture as JSON
@@ -200,25 +191,6 @@ const inputFrom = (parsed: Parsed): Record<string, unknown> => {
   return { ...base, ...parsed.pairs }
 }
 
-type CatalogueEntry = {
-  readonly name: string
-  readonly description: string
-  readonly input: unknown
-}
-
-const decodeCatalogue = (answer: unknown): CatalogueEntry[] => {
-  const tools = (answer as { tools?: unknown } | null)?.tools
-  if (!Array.isArray(tools)) throw new Error("The daemon's catalogue is unreadable.")
-  return tools.flatMap((entry): CatalogueEntry[] => {
-    if (typeof entry !== "object" || entry === null) return []
-    const record = entry as Record<string, unknown>
-    if (typeof record.name !== "string") return []
-    return [record as CatalogueEntry]
-  })
-}
-
-const kindOf = (name: string): "verb" | "read" => (READS.has(name) ? "read" : "verb")
-
 const flattenSessions = (snapshot: WireSnapshot, stationId?: string) =>
   snapshot.stations
     .filter((station) => stationId === undefined || station.id === stationId)
@@ -254,8 +226,7 @@ export const runTendCli = async (
   argv: readonly string[],
   io: CliIo,
 ): Promise<number> => {
-  const print = (value: unknown) =>
-    io.stdout(`${JSON.stringify(value, null, io.tty === true ? 2 : 0)}\n`)
+  const print = (value: unknown) => io.stdout(`${answerText(value, io.tty === true)}\n`)
   const fail = (message: string, status: number): number => {
     io.stderr(`tend: ${message}\n`)
     return status
@@ -275,33 +246,19 @@ export const runTendCli = async (
 
   const socketPath = parsed.flags.get("socket") ?? defaultSocketPath(io)
   const token = parsed.flags.get("token") ?? io.env.TEND_SESSION_TOKEN
-  if (token !== undefined && !/^[0-9a-f]{32}$/.test(token)) {
-    return fail("The session token is not a Tend credential.", EXIT_USAGE)
+  let speaker: Speaker
+  try {
+    speaker = token === undefined ? USER : sessionSpeaker(token)
+  } catch (error) {
+    return fail((error as MalformedCredential).message, EXIT_USAGE)
   }
-  const bareFetch = io.fetch ?? (fetch as UnixFetch)
-  const fetchUnix: UnixFetch =
-    token === undefined
-      ? bareFetch
-      : (input, init) =>
-          bareFetch(input, {
-            ...init,
-            headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${token}` },
-          })
   const deadlineRaw = parsed.flags.get("deadline")
   const deadlineMs = deadlineRaw === undefined ? undefined : Number(deadlineRaw)
   if (deadlineMs !== undefined && (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0)) {
     return fail("--deadline must be a positive number of milliseconds.", EXIT_USAGE)
   }
-  const client = createDaemonChannelClient({
-    now: io.now,
-    timers: {
-      setTimeout: (onDue, ms) => io.startTimer(ms, onDue),
-      clearTimeout: handle => { if (typeof handle === "function") handle() },
-    },
-    socketPath,
-    machineId: "local",
-    fetch: fetchUnix,
-  })
+  const api = openTendApi({ socketPath, speaker, now: io.now, startTimer: io.startTimer, fetch: io.fetch ?? (fetch as UnixFetch), report: undefined })
+  const fetchUnix = api.fetch
   const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId()
 
   const boardAddress = (): { session?: string; station?: string } => {
@@ -313,20 +270,18 @@ export const runTendCli = async (
     }
   }
 
-  const catalogue = async (): Promise<CatalogueEntry[]> =>
-    decodeCatalogue(await client.rpc("tools", {}))
 
   const invoke = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
-    const stamped = kindOf(name) === "verb" ? { ...input, invocationId: mint() } : input
     const patience = deadlineMs ?? CLI_PATIENCE_MS
     const hangUp = new AbortController()
+    const call = api.call(name, input, { mint, deadlineMs: CHANNEL_PATIENCE_MS, signal: hangUp.signal })
     const overdue = Promise.withResolvers<never>()
     const stopTimer = io.startTimer(patience, () =>
-      overdue.reject(new StillRunning(name, patience, (stamped as { invocationId?: string }).invocationId)),
+      overdue.reject(new StillRunning(name, patience, call.invocationId)),
     )
     try {
       return await Promise.race([
-        client.rpc(name, stamped, { deadlineMs: CHANNEL_PATIENCE_MS, signal: hangUp.signal }).catch((error: unknown) => {
+        call.answer.catch((error: unknown) => {
           if (hangUp.signal.aborted) return new Promise<never>(() => {})
           throw error
         }),
@@ -424,11 +379,10 @@ export const runTendCli = async (
     let daemonProblem: string | undefined
     try {
       await health()
-      daemon = await client.rpc("diagnostics.read", {})
+      daemon = await api.read("diagnostics.read", {})
     } catch (error) {
-      daemonProblem = isMachineUnavailable(error, "local")
-        ? `no daemon at ${socketPath}`
-        : error instanceof Error ? error.message : String(error)
+      const refusal = refusalOf(error, socketPath)
+      daemonProblem = refusal.isUnreachable ? `no daemon at ${socketPath}` : refusal.sentence
     }
     if (tail === undefined && daemon === null) {
       return fail(`${logProblem}; ${daemonProblem}.`, EXIT_UNREACHABLE)
@@ -465,7 +419,7 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "tools": {
-        const entries = await catalogue()
+        const entries = await api.catalogue()
         const name = parsed.positional[1]
         if (name === undefined) {
           if (io.tty === true) {
@@ -586,7 +540,8 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "gateway": {
-        print(await client.rpc("gateway.status", {}))
+
+        print(await api.read("gateway.status", {}))
         return EXIT_OK
       }
       case "draw": {
@@ -607,27 +562,54 @@ export const runTendCli = async (
     if (error instanceof StillRunning) {
       return fail(error.message, EXIT_STILL_RUNNING)
     }
-    if (isMachineUnavailable(error, "local")) {
-      return fail(`no daemon at ${socketPath} — is Tend running?`, EXIT_UNREACHABLE)
-    }
-    return fail(error instanceof Error ? error.message : String(error), EXIT_REFUSED)
+    const refusal = refusalOf(error, socketPath)
+    return fail(refusal.sentence, refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED)
   }
 }
 
-export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
-  runTendCli(argv, {
-    stdout: (text) => {
-      process.stdout.write(text)
-    },
+const startProcessTimer = (ms: number, onDue: () => void): (() => void) => {
+  const timer = setTimeout(onDue, ms)
+  return () => clearTimeout(timer)
+}
+
+
+const runTendMcpInProcess = async (argv: readonly string[]): Promise<number> => {
+  if (argv.length > 0) {
+    process.stderr.write(`tend: tend mcp takes no arguments.\n${USAGE}`)
+    return EXIT_USAGE
+  }
+  const [{ runTendMcp }, { StdioServerTransport }] = await Promise.all([
+    import("./mcp"),
+    import("@modelcontextprotocol/server/stdio"),
+  ])
+  return runTendMcp({
+    env: process.env,
+    socketPath: defaultSocketPath({ env: process.env }),
+    fetch: fetch as UnixFetch,
     stderr: (text) => {
       process.stderr.write(text)
     },
-    env: process.env,
-    tty: process.stdout.isTTY === true,
-    startTimer: (ms, onDue) => {
-      const timer = setTimeout(onDue, ms)
-      return () => clearTimeout(timer)
-    },
+    transport: new StdioServerTransport(process.stdin, process.stdout),
+    startTimer: startProcessTimer,
     invocationId: () => crypto.randomUUID(),
     now: () => Date.now(),
   })
+}
+
+/** The process-bound form: argv in, exit status out, the terminal as io. */
+export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
+  argv[0] === "mcp"
+    ? runTendMcpInProcess(argv.slice(1))
+    : runTendCli(argv, {
+        stdout: (text) => {
+          process.stdout.write(text)
+        },
+        stderr: (text) => {
+          process.stderr.write(text)
+        },
+        env: process.env,
+        tty: process.stdout.isTTY === true,
+        startTimer: startProcessTimer,
+        invocationId: () => crypto.randomUUID(),
+        now: () => Date.now(),
+      })

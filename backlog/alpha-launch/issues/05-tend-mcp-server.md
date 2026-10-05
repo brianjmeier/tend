@@ -60,3 +60,25 @@ local stdio registration; Pi's installed package says MCP is extension based.
 No real client revision negotiation or Tend server call was run. The memo
 maps the daemon's dynamic authorized catalogue to a fail-closed stdio bridge
 and keeps A-06's remote endpoint scope unapproved. This ticket stays open.
+
+2026-10-02 — Built on `feat/al05-tend-mcp-server` (Brian approved the build
+and the SDK dependency today). `tend mcp` serves the session's catalogue on
+stdio from the same core as the `tend` CLI (`apps/cli/src/tend-api.ts`: who
+speaks, the catalogue, one call, a refusal's words), with
+`@modelcontextprotocol/server@2.2.0` — the SDK's v2 package; the v1
+`@modelcontextprotocol/sdk` stops at revision 2025-11-25. It refuses to start
+without a session credential, lists afresh under the credential on every
+request (`ttlMs: 0`, `cacheScope: "private"`), and announces a list change
+when a move, reload or rotation changes the scope. Each program registers it
+launch-locally: Claude Code `--mcp-config`, Codex `-c mcp_servers.tend.*`,
+OpenCode ACP `mcpServers`, Pi 1.0 `registerMcpServer` (codemode exposure,
+beside the kept `tend` tool). [Real-binary proof](../evidence/2026-10-02-al05-mcp-proof.md):
+Claude Code negotiated 2026-07-28 and proved discovery, a call, a refusal and
+a refetch after a move; Codex (2025-06-18) proved discovery, call and refusal
+but does not refetch on a list change (stale calls are refused); Pi 1.0
+proved discovery, call, refusal and the refetch without a model; OpenCode
+connected and listed but has no usable model on this Mac. A Tend-launched
+Codex conversation does not start on Codex 0.157.1 (`thread/read
+includeTurns` → "list_turns is not supported yet"), independent of this
+ticket. Stays open until the PRs land and OpenCode and a Pi model run are
+proven.

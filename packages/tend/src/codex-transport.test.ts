@@ -31,6 +31,12 @@ import {
   CODEX_USAGE_EXHAUSTED_TAPE,
 } from "./codex-transport.fixtures"
 import { TEND_CLI_PRESENCE } from "./cli-guidance"
+
+const TEND_MCP_OVERRIDES = [
+  "-c", 'mcp_servers.tend.command="tend"',
+  "-c", 'mcp_servers.tend.args=["mcp"]',
+  "-c", 'mcp_servers.tend.env_vars=["TEND_SOCKET","TEND_SESSION_TOKEN"]',
+]
 import type { AgentProgram, ChildTransport, ConversationEvent } from "./index"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
@@ -953,7 +959,7 @@ describe("codex() is a whole program with its transport", () => {
   test("the launch: app-server with the extra args passed exactly, the same argv and no forced environment at every revive", () => {
     const program = codex({ model: "gpt-5.3-codex", approvalPolicy: "never", sandbox: "danger-full-access", effort: "high", args: ["-c", "model_provider=azure"] })
     const first = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" })
-    expect(first).toEqual({ executable: "codex", args: ["app-server", "-c", "model_provider=azure"] })
+    expect(first).toEqual({ executable: "codex", args: ["app-server", ...TEND_MCP_OVERRIDES, "-c", "model_provider=azure"] })
     expect(first.env).toBeUndefined()
     expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", resume: { threadId: CODEX_THREAD_ID } })).toEqual(first)
     expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", environment: { CODEX_HOME: "/home/u/.codex" } })).toEqual(first)
@@ -983,7 +989,7 @@ describe("codex() is a whole program with its transport", () => {
 
   test("explicit options pass exactly; only malformed options are refused at definition time", () => {
     const permissive = codex({ approvalPolicy: "never", sandbox: "danger-full-access", args: ["-a", "never", "--full-auto", "-s", "danger-full-access", "-c", "sandbox_mode=danger-full-access", "-capproval_policy=never"] })
-    expect(permissive.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["app-server", "-a", "never", "--full-auto", "-s", "danger-full-access", "-c", "sandbox_mode=danger-full-access", "-capproval_policy=never"])
+    expect(permissive.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["app-server", ...TEND_MCP_OVERRIDES, "-a", "never", "--full-auto", "-s", "danger-full-access", "-c", "sandbox_mode=danger-full-access", "-capproval_policy=never"])
     expect(() => codex({ approvalPolicy: "" })).toThrow(/approvalPolicy must be a non-empty string/)
     expect(() => codex({ sandbox: "" })).toThrow(/sandbox must be a non-empty string/)
     expect(() => codex({ approvalPolicy: 7 } as never)).toThrow(/approvalPolicy must be a non-empty string/)

@@ -57,8 +57,18 @@ export interface PiCommandDefinition {
   ) => void | Promise<void>
 }
 
+/** A stdio entry of pi's `mcpServers` (pi 1.0, `docs/mcp.md`). */
+export interface PiMcpServerConfig {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly exposure: "codemode"
+  readonly description: string
+}
+
 export interface PiExtensionApi {
   registerTool(tool: PiToolDefinition): void
+  /** Pi 1.0 and later; an older pi has no MCP client. */
+  registerMcpServer?(name: string, config: PiMcpServerConfig): void
   registerCommand(name: string, command: PiCommandDefinition): void
   getAllTools(): readonly { readonly name: string }[]
   getActiveTools(): string[]
@@ -196,6 +206,17 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
 }
 
 export const TEND_TOOL_NAME = "tend"
+
+/** The same catalogue as Tend's MCP server (`tend mcp`), one tool per
+ *  procedure, for codemode scripts: pi lists it to the model, connects it
+ *  in the background, and follows its list changes when the session moves. */
+export const tendMcpServerFor = (tendExecutable: string): PiMcpServerConfig => ({
+  command: tendExecutable,
+  args: ["mcp"],
+  exposure: "codemode",
+  description: "Tend: this session's catalogue, one tool per procedure — the calls the tend tool makes, for scripts that batch or filter them.",
+})
+
 
 export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
 export const REFUSAL_SENTENCE_MAX_CHARS = 512
@@ -718,8 +739,10 @@ export const createTendPiExtension = (
       disconnect()
       let current: Connection | undefined
       try {
+        const credential = readCredential(environment)
+        pi.registerMcpServer?.(TEND_TOOL_NAME, tendMcpServerFor(options.tendExecutable ?? defaultTendExecutable()))
         const started: Connection = {
-          wire: connect(readCredential(environment)),
+          wire: connect(credential),
           controller: new AbortController(),
           stopWatch: () => {},
           commands: [],

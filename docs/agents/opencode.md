@@ -86,6 +86,8 @@ on the launch of that one process:
   declaration names one. This is an environment variable for this process only, not a
   file you own; OpenCode merges it over your `opencode.json` for that run
   (below).
+- Tend's MCP server (`tend mcp`) in the `mcpServers` of `session/new` and
+  `session/load`, for that session only; your configured servers stay.
 - `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
   environment: the credentialed `tend` launcher, for this process only.
 
@@ -223,9 +225,11 @@ session with the same sentence.
   no plan, mode change or session title over ACP, so the adapter reads
   none; a build that does gets a reading when a recording shows the shape.
 
-## Tend's tools, from the shell
+## Tend's tools: its MCP server and its shell
 
-Tend registers no MCP server. The daemon puts a credentialed `tend`
+Each launch registers Tend's MCP server for that process only — the `mcpServers` entry of `session/new` and `session/load` (`{"name":"tend","command":"tend","args":["mcp"],"env":[]}`), which the program spawns with its own environment. OpenCode 1.18.33 negotiates 2025-11-25. `tend mcp` serves this session's catalogue: every `tools/list` is the daemon's catalogue read afresh under the session's credential, every `tools/call` is the same daemon call `tend call` makes, with the same answer and refusal words, and the server refuses to start without a session credential (it never speaks as the user). When a move, a station reload or a revived credential changes what the session may call, it tells the client the list changed (`subscriptions/listen` on 2026-07-28, the legacy notification before it).
+
+The daemon also puts a credentialed `tend`
 launcher on every conversation's `PATH`, with `TEND_SOCKET` and
 `TEND_SESSION_TOKEN` in its environment. The same `tend-cli` skill every
 CLI adapter carries (`packages/tend/src/cli-guidance.ts`) tells it how to
@@ -239,8 +243,7 @@ tend board · tend sessions · tend send · tend prompt
 
 Whatever the agent can do, a shell with the same token can do — and nothing
 more: the daemon scopes both, stamps authorship from the token, and refuses
-an out-of-scope operation with a sentence the program relays. MCP, for
-discovery and schemas, is a later refinement.
+an out-of-scope operation with a sentence the program relays.
 
 ## Limitations
 

@@ -60,7 +60,7 @@ const PHRASES = new RegExp([
   "Compact the context", "compacted context", "prior context", "label \"context\" is printed", "Context [\\d,]+ tokens", "`Context \\$\\{choice",
   "\"contexts/\\*\\*", "`id` \\(`context`\\)", "rewriting context", "tend\\.new-context", "TEND_CONTEXT_(TEMPLATES|DRAFTS)", "\"context-drafts\"", "context-replacements",
   "verified in this context", "in their own context", "contexts: Tend<", "contexts_unavailable", "check\\.context",
-  "\"/contexts\"", "Context builder",
+  "\"/contexts\"", "Context builder", "modelcontextprotocol",
 ].join("|"), "g")
 
 const MARKERS = new RegExp([

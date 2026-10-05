@@ -81,6 +81,8 @@ on the launch of that one process:
   Tend and its CLI skill, for this process only.
 - `--plugin-dir <skills-root>`: this run's verified program and conversation
   skills; no user plugin or configuration is changed.
+- `--mcp-config` names Tend's MCP server (`tend mcp`) for this process
+  only; your own servers and `.mcp.json` stay as they are.
 - `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
   environment: the credentialed `tend` launcher, for this process only.
 - The stream-json and permission-prompt flags listed below, which are how
@@ -221,9 +223,11 @@ The conversation's Provider menu lists Claude Code in one of two states:
 - **Chips.** The context reading of the last message against the model's
   window (`29.1k / 1m (3%)`), and the session's running cost.
 
-## Tend's tools, from the shell
+## Tend's tools: its MCP server and its shell
 
-Tend registers no MCP server and no hook. The daemon puts a credentialed
+Each launch registers Tend's MCP server for that process only — `--mcp-config '{"mcpServers":{"tend":{"type":"stdio","command":"tend","args":["mcp"]}}}'`, merged with your own servers (a `--strict-mcp-config` in your `args` keeps only the configs named on the command line, Tend's included). Calls to its tools go through the program's own permission policy like any MCP tool. Claude Code 2.1.287 negotiates protocol revision 2026-07-28 and refetches the list on `notifications/tools/list_changed`. `tend mcp` serves this session's catalogue: every `tools/list` is the daemon's catalogue read afresh under the session's credential, every `tools/call` is the same daemon call `tend call` makes, with the same answer and refusal words, and the server refuses to start without a session credential (it never speaks as the user). When a move, a station reload or a revived credential changes what the session may call, it tells the client the list changed (`subscriptions/listen` on 2026-07-28, the legacy notification before it).
+
+The daemon also puts a credentialed
 `tend` launcher on every conversation's `PATH`, with `TEND_SOCKET` and
 `TEND_SESSION_TOKEN` in its environment, and the `tend-cli` skill (`packages/tend/src/cli-guidance.ts`)
 tells the program how to use it:
@@ -239,7 +243,6 @@ more: the daemon scopes both, stamps authorship from the token, and refuses
 an out-of-scope operation with a sentence the program relays. The `tend-board`
 skill carries the board practices pi's `tend-board` skill carries, with
 the one translation (`{"command", "input"}` → `tend call <command> --input`).
-MCP, for discovery and schemas, is a later refinement.
 
 ## The provider home
 
@@ -308,7 +311,7 @@ switched to another program from its resting history.
   conversation's transcript …* — until a read succeeds again; the card keeps
   what was read last. A conversation that reaches the budget is best
   compacted into a new one.
-- **Hooks and MCP servers registered by a host** are not something Tend
+- **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend
   does; the control requests they would raise are refused and printed, as
   above. Settings-file hooks run inside the program as they do in a terminal.
 - **A permission mode set outside Tend** (a settings file's
