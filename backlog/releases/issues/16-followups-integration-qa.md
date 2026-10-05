@@ -1789,3 +1789,69 @@ Fresh origin/main8113c6cc5 is an ancestor; only UI975ce4168 and compression68884
 implementation commits remain unpublished. PR511 is already merged. No unrelated
 binding stop or broad audit/QA gap is waived. Full build receipt is
 `.cache/candidate-alpha68-688840730-serial-verify-build-20261004.json`.
+
+## Alpha.68 installed; scoped native revocation QA verified — 2026-10-05
+
+Implementation source688840730 is installed asalpha68 after signature/inventory
+verification and backup. The actual socket-owning daemon PID81916 maps
+`/Applications/Tend.app/Contents/MacOS/tend-daemon`, matches the new bundle hash,
+and reports health buildalpha68; stale daemon67657 is gone. Normal dev-brian
+startup initially requested interactive SSH reauthentication, then automatically
+reconnected. Existing stations are visible; pre-existing Worker arrival failure
+remains. Brian's existing Day pane was restored after Connections QA.
+
+**The post-revocation code-entry issue is verified fixed.** The exact signed
+original APK (installed hash5afb16d18774dce7154e9ad52b59fbf47cba424a75378d90f214daccefc0d3ee)
+used the real desktop UI invitation, bundled native decoder and standard sealed
+TLS path to reach Home over production away. One QA device
+7d68c7a2-6516-481f-8a67-ecf47e196f71 was paired. Cold force-stop/relaunch reopened
+Home without scan/storage seeding, with the identical id/pairedAt and away link.
+Desktop UI revoked only that QA grant. The phone then showed “This device is no
+longer paired.” with QR instruction/Scan button and no EditText. Scan handed off
+to the actual native camera/Cancel view; its consumed QR was refused without
+reenrollment. The empty pre-QA device baseline is restored. Exact VM6868 /serial
+emulator-5580 was normally stopped, parent52273 joined, PID/serial/port5580 absent.
+No physical phone, real request, workflow, mirror or station cutover was mutated.
+
+**Open finding — first fresh install camera startup.** Two fresh original-release
+emulator starts showed “The camera could not scan” before Android's permission
+prompt. A normal cold app relaunch recovered; the complete native flow above
+passes after that recovery. This first-launch failure is NOT claimed fixed or
+relabeled passed. The isolated agent compared workingalpha67/finalalpha68:
+Java DEX/scanner/permission methods, launcher and generated capabilities match;
+fresh native library identity68 is proved. Private logger/event/command-name
+copies with unchanged Rust/permissions exposed successful QR decoding/sealed
+navigation and an expired-code refusal, with no diagnostic grant. They were NOT
+used for the final successful release run. Diagnostic VM89870 was stopped/joined
+and evidence renamed intact to`<run>/qa/production-phone-diagnostics-preserved/`.
+Original source/signatures/artifacts remain unchanged. Cause of first-start
+failure remains unconfirmed; broader phone Day/Workers views and REL-16 audits
+are still open. No dependency download, permission broadening, configuration or
+power workaround was used. One-time emulator camera access was the existing
+human-approved synthetic-image scope.
+
+Receipts/screenshots: `<run>/qa/production-phone/qa-result.json`,
+`revoked-screen.{xml,png}`,`revoked-native-scanner.png`,
+`revoked-native-handoff.{xml,png}`,`installed-release-proof.json`,
+`<run>/qa/running-daemon-proof.json`,`<run>/qa/daily-driver-install.json`.
+`<run>` is `.cache/release-preflight/alpha68-final-688840730`.
+Delivery and its source/signature/QA manifest:
+`<run>/delivery/Tend-alpha68-android-1110.apk`, `manifest.json`.
+
+Changed release paths: `apps/mobile/web/src/PairedRoot.test.tsx`,
+`packages/protocol/src/wire-vocabulary.ts`,
+`native/tend-shell/Cargo.toml`, `native/tend-shell/Cargo.lock`,
+`native/tend-shell/tauri.conf.json`, `native/tend-shell/tauri.android.conf.json`,
+`native/tend-shell/tauri.ios.conf.json`,
+`tooling/build/embedded-phone-app.ts`, `tooling/build/embedded-phone-app.test.ts`,
+`tmp/handoff-followups-release.md`,
+`backlog/releases/issues/16-followups-integration-qa.md`.
+The UI regression/version identity and lossless compression commits are975ce4168
+and688840730 respectively. PR511 was rebased/reviewed/fixed and merged8113c6cc5.
+11714 ordinary tests,174 gates and78 acceptance tests pass at the integrated UI
+source; final compression change has16 affected tests/80 assertions, full types,
+full native builds/signatures/startup proof. Original8MiB daemon budget is intact.
+No test/receipt/audit limit has been relaxed. Source/build identities and all
+failed attempts are retained separately. Final record-only commit and normal
+HEAD:refs/heads/main push are authorized; no force/tags/unrelated local-main work.
+Publication outcome will be verified from the remote immediately after push.
