@@ -18,6 +18,7 @@ import { manualTimers } from "../../../../packages/renderer/src/shell/manual-tim
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { PairedRoot, pagePorts } from "./PairedRoot"
+import { nativePairingScanner } from "./native-pairing"
 
 test("only the native machine shell marker selects isolated view loading", () => {
   expect(pagePorts(window).isolatedViews).toBeNull()
@@ -36,6 +37,7 @@ test("only the native machine shell marker selects isolated view loading", () =>
 afterEach(() => {
   cleanup()
   installPairingScanner()
+  Reflect.deleteProperty(globalThis, "__TAURI__")
   window.localStorage.clear()
   window.sessionStorage.clear()
   reloadBoardPreferences()
@@ -157,6 +159,41 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   expect(store.held()).toBeNull()
   expect(view.getByText("This device is no longer paired.")).toBeDefined()
   expect(home(view)).toBeNull()
+})
+
+test("revocation in the native phone returns to QR-only pairing and hands a fresh scan to the launcher", async () => {
+  setScreenWidth(390)
+  const nativeCalls: unknown[] = []
+  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (...args: unknown[]) => { nativeCalls.push(args) } } })
+  installPairingScanner(nativePairingScanner())
+  const arm = networkArm()
+  const clock = manualTimers({ startsAt: 0 })
+  const store = memoryStore()
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
+  const view = render(
+    <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={arm.fetch} hash="#pair=7KQ4-M2XD&seal=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" replaceHash={() => {}} userAgent="Android" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+  )
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  await act(async () => { arm.stream().snapshot([], 1) })
+  await waitFor(() => expect(home(view)).not.toBeNull())
+  expect(store.held()?.deviceId).toBe("phone-1")
+
+  arm.revoke()
+  await act(async () => { arm.stream().end() })
+  await waitFor(() => expect(clock.pending()).toContain(REOPEN_LADDER_MS[0]))
+  await act(async () => { await clock.next() })
+  await waitFor(() => expect(view.getByText("This device is no longer paired.")).toBeDefined())
+  await waitFor(() => expect(store.held()).toBeNull())
+  expect(home(view)).toBeNull()
+  expect(view.queryByRole("textbox")).toBeNull()
+  expect(view.queryByText("Enter the code or scan the QR code.")).toBeNull()
+  expect(view.getByText("Scan the pairing QR from Tend on your computer.")).toBeDefined()
+  fireEvent.click(view.getByRole("button", { name: "Scan QR code" }))
+  await waitFor(() => expect(nativeCalls).toEqual([["plugin:pairing|open_scanner", {
+    initialCode: "",
+    appearance: document.documentElement.dataset.appearance === "dark" ? "dark" : "light",
+  }]]))
+  expect(arm.calls.filter(call => call === "POST /v1/pair")).toHaveLength(1)
 })
 
 test("a phone whose Tend app is older than the daemon's proof is told to update it, keeps its pairing, and is never sent to pair again", async () => {

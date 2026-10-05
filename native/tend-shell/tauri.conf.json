@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Tend",
-  "version": "0.0.1-alpha.67",
+  "version": "0.0.1-alpha.68",
   "identifier": "dev.michiadas.tend",
   "build": {
     "beforeDevCommand": {
