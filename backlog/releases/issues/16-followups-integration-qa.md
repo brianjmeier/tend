@@ -1722,3 +1722,38 @@ Remote main093d33f43 was freshly fetched and is an ancestor of this release
 branch. Final record-only commit and normal HEAD:main push are explicitly
 approved; no force/tags or unrelated local main1869132a changes will be sent.
 The main publication result is confirmed from the remote after push.
+
+## Integrated alpha.68 build checkpoint — 2026-10-05
+
+PR511 is MERGED as8113c6cc5 after rebase/review. Two red/green regressions fixed
+its unauthenticated catalogue-change feed and uncancelled refresh retirement;
+225 affected tests,3702 core tests, full types/deps passed; scoped lexical review
+removed20 narration comments and retained18 contracts, with zero flags.
+
+Isolated phone subagent commit930ba723 was integrated as975ce4168. It proved that
+daily-driver daemon67657 still mapped the preserved pre-QR same-version alpha67
+bundle. Current UI was already scan-only. The repair adds a native revocation
+regression and advances wire/Cargo/Tauri toalpha68/mobile counters1110 so normal
+startup replaces that stale daemon. Combined checks pass:11714 ordinary/zero
+fail,174 gates/11 guards,78 acceptance/zero skips, full types/deps/web builds.
+The first sandbox-only targeted attempt failed EPERM on its isolated Unix socket;
+reviewed execution passes. Both receipts are retained.
+
+Full desktop build then correctly refused Linux daemon8389282bytes,674 over its
+unchanged8MiB cap. A packaging optimization preserves all asset bytes and small
+asset encoding but selects a Brotli window covering assets larger than4MiB,
+capped24. The real4.8MiB asset uses window23, giving daemon8365014bytes in the
+measured scratch build. A deterministic distant-repeat regression failed before
+(equal131529bytes) and passes after; exact decoding and small-byte compatibility
+are asserted. No size guard/decoder/auth check is relaxed. Failed native run:
+`.cache/release-preflight/alpha68-integrated-975ce4168/`; analysis/red-green logs
+remain in.cache. New source/fresh build run is required; no alpha68 install/QA
+or main publication is claimed yet. Existing alpha67 backups/live state remain.
+
+Next: fresh source-verified native desktop/Android builds, backed-up normal
+alpha68 install/startup, verify actual daemon executable and health build68,
+then production native QR/Home/restart/revoke and QR-only revoked screen/scanner
+handoff, exact test grant removal/VM stop, final main push. The isolated agent
+worktree is /Users/brianmeier/.codex/worktrees/phone-revocation-qr/tend; it did no
+heavy build, install or user-state mutation. Prior approvals and all unrelated
+binding stops remain. Heavy checks/builds stay serial with2 workers.

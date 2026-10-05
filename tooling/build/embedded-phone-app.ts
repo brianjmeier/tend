@@ -18,8 +18,10 @@ export const embeddedPhoneAppPlugin = async (
   const assets: Record<string, string> = {}
   if (paths.includes("/index.html")) {
     for (const path of paths) {
-      assets[path] = brotliCompressSync(await readFile(join(directory, path.slice(1))), {
-        params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+      const bytes = await readFile(join(directory, path.slice(1)))
+      const windowBits = Math.min(24, Math.max(22, Math.ceil(Math.log2(bytes.byteLength))))
+      assets[path] = brotliCompressSync(bytes, {
+        params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_LGWIN]: windowBits },
       }).toString("base64")
     }
   }
