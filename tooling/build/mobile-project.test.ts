@@ -11,6 +11,10 @@ const gradle = `android {
         }
     }
 }
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.14.0")
+}
 `
 const activity = `package dev.michiadas.tend.mobile
 import androidx.activity.enableEdgeToEdge
@@ -32,6 +36,16 @@ targets:
 `
 
 describe("mobile project patches", () => {
+  test("Android QR decoding is bundled and cannot resolve the Play Services download variant", () => {
+    const patched = patchAndroid(gradle, activity)
+    expect(patched.gradle).toContain('implementation("com.google.mlkit:barcode-scanning:17.3.0")')
+    expect(patched.gradle).toContain('exclude(group = "com.google.android.gms", module = "play-services-mlkit-barcode-scanning")')
+    expect(patched.gradle).toContain('implementation("androidx.webkit:webkit:1.14.0")')
+    expect(patchAndroid(patched.gradle, patched.activity)).toEqual(patched)
+    expect(() => patchAndroid(gradle.replace("dependencies {", "unrecognizedDependencies {"), activity)).toThrow("dependencies")
+    expect(() => patchAndroid(gradle + "dependencies {\n}\n", activity)).toThrow("dependencies")
+  })
+
   test("Android permits LAN traffic, lets status icons follow the system, and signs local APKs", () => {
     const patched = patchAndroid(gradle, activity)
     expect(patched.gradle).toContain('manifestPlaceholders["usesCleartextTraffic"] = "true"')

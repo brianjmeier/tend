@@ -1541,3 +1541,42 @@ child/parent session61986 remains available for continuation and cleanup.
 Actual pairing/Home/restart/revocation refusal remain unverified at this checkpoint.
 Evidence lives under the QR serial build's `qa/production-phone/`; updated
 verification manifest records publication success and the separate camera block.
+
+2026-10-04 — Native QR decoder diagnosis and approved repair:
+
+The relay deployment and sealed probe below remain successful. Brian explicitly
+approved **Only this time** camera permission; it was granted in the disposable
+emulator. The earlier pending-permission checkpoint is superseded.
+
+Real native scanning isolated two problems. The software renderer produced a
+black preview. A fresh private copy using `-gpu host` displays the complete
+synthetic QR through the actual scanner. The imagefile fixture also needed
+white space and an adjusted horizontal position; preserved camera controls
+prove the whole QR is visible. Neither attempt enrolled a device.
+
+The scanner cannot decode because its unbundled Google Play barcode module is
+unavailable. Host startup logs show `Waiting for the barcode module`, missing
+`com.android.vending` module service, `Unable to bind to Phonesky`, and
+`DynamicModuleDownloader: Zapp module request failed`. This proves the failure
+in this Google APIs emulator; physical phone behavior is not claimed.
+
+Brian approved changing **tooling/build/mobile-project.ts** and its test, and
+fetching Google's official **com.google.mlkit:barcode-scanning:17.3.0** plus
+required Maven dependencies into an isolated build cache. The generated Android
+project now selects that bundled decoder and excludes the unbundled Play Services
+variant. Staged regression failed before (13 pass/1 fail), passes after
+(14 pass/0 fail/58 assertions), and the applied source test also passes.
+No dependency download or rebuilt APK is claimed yet. No comments/suppressions
+were added. Desktop/relay application source is unchanged.
+
+Both owned VMs (39388 and 6983) were shut down through checked `emu kill` and
+parents61986/73160 joined. PID, serial and port5580 are absent. All data/logs
+remain. Public gateway status still lists zero devices, so none needed revoking.
+Diagnostic receipt: QR serial build `qa/scanner-diagnosis-20261004.json`;
+host logs/screenshots: `qa/production-phone-host/`; proposed/regression records:
+`.cache/android-bundled-scanner-review/`.
+
+Next: freeze the approved source, scoped Maven fetch, source-verified Android
+release rebuild, fresh owned host-renderer VM, real QR pairing/Home/restart,
+revoke only the newly enrolled device, verify refusal, stop/join. Keep memory
+workers capped and all historical failures. Original broader stops still apply.
