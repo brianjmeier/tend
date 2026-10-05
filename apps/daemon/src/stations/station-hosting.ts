@@ -1742,6 +1742,8 @@ export const startStationHosting = (options: {
     let committed = false
     try {
       for (const action of actions) prepared.push(prepareActivationCommit(action.state, action.ready))
+      const newActivations = new Set(prepared.flatMap(({ registryReplacement }) =>
+        registryReplacement === undefined ? [] : [registryReplacement.stationId]))
       const pinActivations = actions.filter(
         ({ state, ready }) => state.restored !== ready,
       )
@@ -1781,6 +1783,7 @@ export const startStationHosting = (options: {
             const preserved = (record?.conditions ?? []).filter(
               (condition) =>
                 !RECONCILER_KINDS.includes(condition.kind) &&
+                !(newActivations.has(entry.id) && RUNNING_CODE_KINDS.includes(condition.kind)) &&
                 !(condition.kind === "loop-failing" && !entry.hasLoop) &&
                 !(condition.kind === "arrival-failing" && !entry.hasArrival),
             )

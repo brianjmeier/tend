@@ -778,3 +778,43 @@ No test/receipt/audit limit has been relaxed. Source/build identities and all
 failed attempts are retained separately. Final record-only commit and normal
 HEAD:refs/heads/main push are authorized; no force/tags/unrelated local-main work.
 Publication outcome will be verified from the remote immediately after push.
+
+## Station activation fault lifetime repair — alpha.69 candidate, 2026-10-05
+
+The live station check applied both ready updates through Tend's UI and proved
+all12 station rows have no pending source version. Both daemon68 health identities
+are ready and the remote artifact generation matches the installed bundle.
+All8 configured station trees match the authoritative setup repository across
+1920 code files; no setup repository, credentials, configuration or mirror was
+edited/published. All8 authored view bundles serve HTTP200 at their active
+fingerprints;4 hosted stations use Tend's normal default surface.
+
+Workers still displays a historical arrival error even though its current source
+settles arrivals without naming. The isolated real-host regression proves the
+previous activation's arrival failure survives replacement/restart. The generic
+repair clears only loop/arrival runtime conditions when a new activation is
+committed; a view-only refresh retains the existing activation's error. New
+handler failures still narrate, successful arrivals clear them, and late retired
+callbacks remain fenced. No workflow names, message parsing, user data cleanup,
+new API, process policy or source-source replacement is introduced.
+
+Red evidence:2 expected failures/1 view-only control pass. Green:4 regressions /
+15 assertions, affected full suites198 pass/0fail/943 assertions. Full types pass.
+Full core/station/machine shards5353 pass/0fail,136 guarded skips/18 existing todos.
+Boundary/runtime checks pass. Receipt folder is the private ignored
+`.cache/stations-latest-audit-20261005/`; failed/interrupted checks are preserved.
+Version advances toalpha69/mobile counter1111 so actual daemon startup takes the
+changed implementation. Fresh source-frozen native builds, backup and install,
+remote generation and all-station health verification are still pending.
+
+The operator also requested devbox debugging and then explicitly approved resting
+33 idle Claude sessions while preserving the Day assistant. Global memory
+exhaustion was confirmed in kernel logs; a development server inside the Tend
+service group was killed. The VM was subsequently rebooted by the operator.
+32 supported rest operations are verified, all32 records remain, and the changed
+33rd session was skipped and verified in the archive without our rest call.
+Day assistant remains running. Tend group memory fell from15.2GiB to2.7GiB;
+available VM memory is21GiB and swap is effectively empty. Raw guest logs, cloud
+identities, user session lists and source metadata remain private under.cache;
+none are copied into this Git history. No VM resize/reset, arbitrary process kill,
+private-key/config read, power or policy edit was performed by this agent.

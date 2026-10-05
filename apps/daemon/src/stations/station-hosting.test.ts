@@ -5660,6 +5660,58 @@ describe("the walking skeleton", () => {
     })
   })
 
+  test.each(["replacement", "restart"] as const)("a %s retires the previous activation's arrival failure", async (mode) => {
+    const { stationsRoot, stateDirectory, writer, host, sessions } = await openWorld()
+    const source = (title: string, failure: string) => stationSource("greeting", title, "same loop").replace("  loop: {", `
+      arrival: {
+        async run(tend, session) {
+          if (session.displayName === "bad") throw new Error(${JSON.stringify(failure)})
+          await tend.draw({ greeted: session.id })
+        },
+      },
+      loop: {`)
+    const directory = await writeStationDirectory(stationsRoot, "greeting", source("Old greeting", "old arrival failure"))
+    await host.tick()
+    const bad = { id: "sess-1", displayName: "bad", alive: true }
+    await host.runArrival("greeting", bad)
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "arrival-failing", detail: "old arrival failure" }])
+
+    let active = host
+    if (mode === "replacement") {
+      await writeFile(join(directory, "tend.station.ts"), source("New greeting", "current arrival failure"))
+      await host.tick()
+      expect(stationsOf(writer)[0].title).toBe("New greeting")
+      expect(stationsOf(writer)[0].pendingVersion).toBeNull()
+    } else {
+      await host.stop()
+      active = startHosting({ stationsRoot, stateDirectory, writer, sessions })
+      sessions.wireHosting(active)
+      running.find(item => item.host === host)!.host = active
+      await active.tick()
+    }
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+    await active.runArrival("greeting", bad)
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "arrival-failing", detail: mode === "replacement" ? "current arrival failure" : "old arrival failure" }])
+    await active.runArrival("greeting", { ...bad, displayName: "good" })
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+  })
+
+  test("a view-only reload retains the current activation's arrival failure", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "greeting", stationSource("greeting", "Greeting", "same loop").replace("  loop: {", `
+      arrival: { async run() { throw new Error("current arrival failure") } },
+      loop: {`))
+    await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>first view</p> }")
+    await host.tick()
+    const originalView = stationsOf(writer)[0].view
+    await host.runArrival("greeting", { id: "sess-1", displayName: "Hello", alive: true })
+    await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>new view</p> }")
+    await host.tick()
+    expect(stationsOf(writer)[0].view).not.toEqual(originalView)
+    expect(stationsOf(writer)[0].pendingVersion).toBeNull()
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "arrival-failing", detail: "current arrival failure" }])
+  })
+
   test("an arrival finishing after replacement cannot narrate on the new activation", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const gateSymbol = Symbol.for("tend.test.replaced-arrival")
