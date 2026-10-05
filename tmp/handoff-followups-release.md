@@ -680,3 +680,35 @@ Original daemon52-site table:38 verified migrated,14 remain; nine have denied/un
 - Do not execute Theo prototype/workflow tools for Tend. No automatic user-home/config/permission edits. Max3 agents.
 - Prior agents/reviewers completed; **none appeared in current ListAgents** at handoff. Do not invent pending results or rely on old agent IDs. Relevant evidence is in artifacts/reports above; spawn focused replacements only as needed.
 - Main transcript context: `/Users/brianmeier/.claude/projects/-Users-brianmeier-dev-tend/9478d210-8901-437c-a127-09c61be556ad.jsonl` for historical approvals/tool boundaries if exact details are needed, not for bulk rereading.
+
+## Alpha.68 final artifacts verified; native UI QA awaiting unlock — 2026-10-05
+
+Frozen implementation source6888407306393d8e5bd9c629e3fbae6b9354a7e5 now has
+successful full desktop and Android builds in the fresh immutable run
+`.cache/release-preflight/alpha68-final-688840730/`. The unchanged Linux daemon
+budget is met at8365014bytes. All133 embedded assets decode;119 shared unchanged
+assets, including the large-window asset, byte-match Android's rebuilt web dist.
+The two HTML entry points and12 hashed platform-build assets are not claimed as
+cross-platform byte matches. The isolated packaged daemon startup/shutdown probe
+passes without forced kill, leftover endpoints, or cleanup errors.
+
+Android package dev.michiadas.tend.mobile has versionCode1110, verified signature,
+APK SHA2565afb16d18774dce7154e9ad52b59fbf47cba424a75378d90f214daccefc0d3ee.
+Official model assets/native decoder bytes and local module descriptors are
+verified in the APK. Delivery is
+`<run>/delivery/Tend-alpha68-android-1110.apk`; its manifest records source archive
+80f19241d1fb13022192ad298da65d5c848f6c28626592951e7fb8bd3880a2f4 (5976files),
+and scratch certificate34f23147fe2ec86a988eaa09760d480210baadc3bac2425dc0552e26e9517465.
+Physical phone is untouched; no in-place update over another signer is claimed.
+
+The existing alpha67 app has a signature/file-inventory verified backup at
+`<run>/qa/daily-driver-backup/Tend-alpha67-before-alpha68.app`. Alpha68 is staged at
+`/Applications/.Tend-alpha68-688840730-stage.app` but NOT swapped or launched.
+CUA reports the Mac locked. Brian has been asked to unlock manually; no unlock,
+backend invitation mint, daily-driver config change, or emulator launch occurred.
+Normal UI quit/swap/launch, actual daemon identity proof, production native QR/
+restart/revoke/QR-only scanner handoff, exact cleanup and final main push remain.
+Fresh origin/main8113c6cc5 is an ancestor; only UI975ce4168 and compression688840730
+implementation commits remain unpublished. PR511 is already merged. No unrelated
+binding stop or broad audit/QA gap is waived. Full build receipt is
+`.cache/candidate-alpha68-688840730-serial-verify-build-20261004.json`.
