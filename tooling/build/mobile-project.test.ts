@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { findAppleMain, patchAndroid, patchApple, patchAppleMain, patchAppleMainMm } from "./mobile-project"
+import { findAppleMain, patchAndroid, patchAndroidManifest, patchApple, patchAppleMain, patchAppleMainMm } from "./mobile-project"
 
 const gradle = `android {
     defaultConfig { manifestPlaceholders["usesCleartextTraffic"] = "false" }
@@ -23,6 +23,17 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
 }
 `
+const configChanges = "orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.CAMERA" />
+  <application>
+    <activity android:configChanges="${configChanges}" android:name=".MainActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN" /></intent-filter>
+    </activity>
+    <activity android:name=".OtherActivity" android:configChanges="locale" />
+  </application>
+</manifest>
+`
 const project = `name: tend-native
 options:
   bundleIdPrefix: dev.michiadas
@@ -36,6 +47,70 @@ targets:
 `
 
 describe("mobile project patches", () => {
+  test("an Android resource overlay retains the main activity's permission registry and plugin owners", () => {
+    const patched = patchAndroidManifest(manifest)
+    expect(patched).toBe(manifest.replace(`configChanges="${configChanges}"`, `configChanges="${configChanges}|assetsPaths"`))
+    expect(patchAndroidManifest(patched)).toBe(patched)
+    expect(patched).toContain('<uses-permission android:name="android.permission.CAMERA" />')
+    expect(patched).toContain('<activity android:name=".OtherActivity" android:configChanges="locale" />')
+    expect(patched).not.toContain("allKnown")
+    expect(patched).not.toContain("resourcesUnused")
+    const otherHandlesAssets = manifest.replace('android:configChanges="locale"', 'android:configChanges="locale|assetsPaths"')
+    expect(patchAndroidManifest(otherHandlesAssets)).toContain(`configChanges="${configChanges}|assetsPaths"`)
+  })
+
+  test("only the exact generated main activity receives the resource update policy", () => {
+    const singleQuotes = manifest.replaceAll('"', "'")
+    expect(patchAndroidManifest(singleQuotes)).toBe(singleQuotes.replace(`configChanges='${configChanges}'`, `configChanges='${configChanges}|assetsPaths'`))
+    const fullyQualified = manifest.replace('android:name=".MainActivity"', 'android:name="dev.michiadas.tend.mobile.MainActivity"')
+    expect(patchAndroidManifest(fullyQualified)).toContain(`configChanges="${configChanges}|assetsPaths"`)
+    expect(() => patchAndroidManifest(manifest.replace('android:name=".MainActivity"', 'android:name=".OtherMainActivity"'))).toThrow("MainActivity")
+    expect(() => patchAndroidManifest(manifest.replace('android:name=".OtherActivity"', 'android:name=".MainActivity"'))).toThrow("MainActivity")
+    expect(() => patchAndroidManifest(manifest.replace(`android:configChanges="${configChanges}"`, ""))).toThrow("configChanges")
+    expect(() => patchAndroidManifest(manifest.replace(`android:configChanges="${configChanges}"`, `android:configChanges="${configChanges}" android:configChanges="locale"`))).toThrow("configChanges")
+    expect(() => patchAndroidManifest(manifest.replace(configChanges, ""))).toThrow("configChanges")
+  })
+
+  test("commented activity examples never supply or move the live main activity's flags", () => {
+    const comment = '<!-- 🧭 <activity android:name=".MainActivity" android:configChanges="locale" /> -->\n'
+    const commented = comment + manifest
+    expect(patchAndroidManifest(commented)).toBe(comment + patchAndroidManifest(manifest))
+    expect(() => patchAndroidManifest(comment + manifest.replace('android:name=".MainActivity"', 'android:name=".ChangedActivity"'))).toThrow("MainActivity")
+    for (const invalid of ["<!-- unclosed", "<!-- nested <!-- invalid --> -->", "<!-- invalid -- interior -->", "<!-- invalid--->"]) {
+      expect(() => patchAndroidManifest(invalid + manifest)).toThrow("comment")
+    }
+  })
+
+  test("the entire active activity tag must have separated, quoted, distinct attributes", () => {
+    for (const tag of [
+      '<activity android:name=".MainActivity" android:configChanges="locale" android:configChanges=bad />',
+      '<activity android:name=".MainActivity" android:name=bad android:configChanges="locale" />',
+      '<activity android:name=".MainActivity" android:configChanges="locale"android:configChanges="fontScale" />',
+    ]) {
+      const source = `<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>${tag}</application></manifest>`
+      expect(() => patchAndroidManifest(source)).toThrow()
+    }
+    const malformedDuplicate = '<activity android:name=".MainActivity" android:configChanges="locale\' />'
+    expect(() => patchAndroidManifest(manifest.replace("</application>", `${malformedDuplicate}</application>`))).toThrow()
+    expect(() => patchAndroidManifest(manifest + "<activity")).toThrow()
+  })
+
+  test("Android manifest drift refuses the CLI patch before any generated files change", () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-android-manifest-"))
+    try {
+      const main = join(root, "app", "src", "main")
+      const java = join(main, "java", "dev", "michiadas", "tend", "mobile")
+      mkdirSync(java, { recursive: true })
+      const files = [[join(root, "app", "build.gradle.kts"), gradle], [join(java, "MainActivity.kt"), activity],
+        [join(main, "AndroidManifest.xml"), manifest.replace('android:name=".MainActivity"', 'android:name=".ChangedActivity"')]] as const
+      for (const [path, value] of files) writeFileSync(path, value)
+      const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "mobile-project.ts"), "android", root], { stdout: "pipe", stderr: "pipe" })
+      expect(child.exitCode).not.toBe(0)
+      expect(child.stderr.toString()).toContain("MainActivity")
+      for (const [path, value] of files) expect(readFileSync(path, "utf8")).toBe(value)
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
   test("Android QR decoding ships the local model with its required public API", () => {
     const patched = patchAndroid(gradle, activity)
     expect(patched.gradle).toContain('implementation("com.google.mlkit:barcode-scanning:17.3.0")')

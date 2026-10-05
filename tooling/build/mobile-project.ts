@@ -43,6 +43,61 @@ const SYSTEM_BARS_BRIDGE = [
   "",
 ].join("\n")
 
+export function patchAndroidManifest(text: string) {
+  const masked = text.replace(/<!--[\s\S]*?-->/g, comment => {
+    const body = comment.slice(4, -3)
+    if (body.includes("--") || body.endsWith("-")) drift("valid non-nested XML comments")
+    return comment.replace(/[^\r\n]/g, " ")
+  })
+  if (masked.includes("<!--")) drift("terminated XML comments")
+  const attributes = (tag: string) => {
+    const held: { name: string; value: string; at: number }[] = []
+    let at = "<activity".length
+    while (at < tag.length) {
+      const space = /^\s+/.exec(tag.slice(at))
+      if (space) at += space[0].length
+      if (/^\/?>$/.test(tag.slice(at))) return held
+      if (!space) drift("whitespace between activity attributes")
+      const header = /^([A-Za-z_][\w:.-]*)\s*=\s*(["'])/.exec(tag.slice(at))
+      if (!header) return drift("quoted activity attribute values")
+      const valueAt = at + header[0].length
+      const end = tag.indexOf(header[2]!, valueAt)
+      if (end < 0 || tag.slice(valueAt, end).includes("<")) drift("valid quoted activity attribute values")
+      const name = header[1]!
+      if (held.some(attribute => attribute.name === name)) drift(`distinct activity ${name} attributes`)
+      held.push({ name, value: tag.slice(valueAt, end), at: valueAt })
+      at = end + 1
+    }
+    return drift("closed activity opening tag")
+  }
+  const starts = [...masked.matchAll(/<activity(?=\s|\/?>|$)/g)]
+  const openings = [...masked.matchAll(/<activity(?=\s|\/?>)(?:[^"'<>]|"[^"]*"|'[^']*')*>/g)]
+  if (starts.length !== openings.length || starts.some((start, index) => start.index !== openings[index]!.index)) {
+    drift("complete activity opening tags")
+  }
+  const activities = openings
+    .map(opening => ({ opening, attributes: attributes(opening[0]) }))
+  const main = activities.filter(activity => activity.attributes.some(attribute =>
+    attribute.name === "android:name" && [".MainActivity", "dev.michiadas.tend.mobile.MainActivity"].includes(attribute.value),
+  ))
+  if (main.length !== 1) drift("exactly one generated MainActivity")
+  const { opening, attributes: held } = main[0]!
+  const configured = held.filter(attribute => attribute.name === "android:configChanges")
+  if (configured.length !== 1) drift("one MainActivity android:configChanges")
+  const attribute = configured[0]!
+  const value = attribute.value
+  const flags = value.split("|")
+  if (flags.some(flag => !/^[A-Za-z][A-Za-z0-9]*$/.test(flag)) || new Set(flags).size !== flags.length) {
+    drift("nonempty distinct MainActivity configChanges flags")
+  }
+  if (flags.includes("assetsPaths")) return text
+  // Runtime overlays replace Android's asset paths. Retain the existing
+  // activity so its stock permission registry and plugin lifecycle owners
+  // remain live. Tauri forwards configuration updates to AppCompat and plugins.
+  const at = opening.index! + attribute.at
+  return text.slice(0, at) + value + "|assetsPaths" + text.slice(at + value.length)
+}
+
 export function patchAndroid(gradle: string, activity: string, signingMode: "debug" | "unsigned" = "debug") {
   if (signingMode !== "debug" && signingMode !== "unsigned") throw new Error("gen-patch: Android signing mode must be debug or unsigned")
   const cleartext = 'manifestPlaceholders["usesCleartextTraffic"]'
@@ -165,10 +220,13 @@ if (import.meta.main) {
   if (platform === "android") {
     const gradle = join(directory, "app/build.gradle.kts")
     const activity = join(directory, "app/src/main/java/dev/michiadas/tend/mobile/MainActivity.kt")
+    const manifest = join(directory, "app/src/main/AndroidManifest.xml")
     if (signingMode !== "debug" && signingMode !== "unsigned") throw new Error("gen-patch: Android signing mode must be debug or unsigned")
+    const patchedManifest = patchAndroidManifest(readFileSync(manifest, "utf8"))
     const patched = patchAndroid(readFileSync(gradle, "utf8"), readFileSync(activity, "utf8"), signingMode)
     writeFileSync(gradle, patched.gradle)
     writeFileSync(activity, patched.activity)
+    writeFileSync(manifest, patchedManifest)
   } else if (platform === "apple") {
     const project = join(directory, "project.yml")
     const patched = patchApple(readFileSync(project, "utf8"), process.env.APPLE_DEVELOPMENT_TEAM)

@@ -192,6 +192,11 @@ class MainActivity : TauriActivity() {
 `,
   );
 
+  await writeFile(
+    join(root, "app/src/main/AndroidManifest.xml"),
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name=".MainActivity" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" /></application></manifest>',
+  );
+
   const process = Bun.spawn([
     "bash",
     "-c",
