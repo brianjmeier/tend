@@ -62,36 +62,30 @@ const readState = () => {
     allFrames: frame.allFramesMarker, reply: frame.__TAURI_INTERNALS__?.invoke?.("fixture-command") ?? null }
 }
 
-const loadedFrame = async (page: Page, name: string, urlReady: (url: string) => boolean): Promise<Frame> => {
+const loadedFrame = async (owner: Page | Frame, name: string, urlReady: (url: string) => boolean): Promise<Frame> => {
   const expiresAt = Date.now() + 15_000
-  const frame = await new Promise<Frame>((resolve, reject) => {
-    const close = () => { cleanup(); reject(new Error(`The page closed before ${name} loaded.`)) }
-    const inspect = (frame: Frame) => {
-      if (frame.name() === name && urlReady(frame.url())) { cleanup(); resolve(frame) }
-    }
-    const timeout = setTimeout(() => { cleanup(); reject(new Error(`The ${name} frame did not navigate within 15s.`)) }, 15_000)
-    const cleanup = () => {
-      clearTimeout(timeout)
-      page.off("frameattached", inspect)
-      page.off("framenavigated", inspect)
-      page.off("close", close)
-    }
-    // Listen before inspecting already loaded frames: navigation cannot escape
-    // between a stale inventory and registering the next-event listener.
-    page.on("frameattached", inspect)
-    page.on("framenavigated", inspect)
-    page.on("close", close)
-    for (const held of page.frames()) inspect(held)
-    if (page.isClosed()) close()
-  })
   const remaining = () => Math.max(1, expiresAt - Date.now())
-  await frame.waitForLoadState("domcontentloaded", { timeout: remaining() })
-  // Require the unflagged script to have run in the actual document before
-  // assessing withheld authority; an initial blank frame cannot pass.
-  await frame.waitForFunction(() => document.readyState !== "loading" &&
-    (window as unknown as { allFramesMarker?: number }).allFramesMarker === 1,
-  undefined, { timeout: remaining() })
-  return frame
+  const element = owner.locator(`iframe[name="${name}"]`)
+  // Bind through the DOM owner, which also disambiguates a nested iframe from
+  // unrelated documents. No runtime window/frame name selects the document.
+  const handle = await element.elementHandle({ timeout: remaining() })
+  try {
+    await element.contentFrame().locator("body").waitFor({ state: "attached", timeout: remaining() })
+    const frame = await handle.contentFrame()
+    if (frame === null) throw new Error(`The ${name} iframe has no document.`)
+    await frame.waitForURL(url => urlReady(url.href), { waitUntil: "domcontentloaded", timeout: remaining() })
+    // Require the unflagged script in the actual document; an initial blank
+    // frame, detached owner or withheld initializer cannot pass.
+    await frame.waitForFunction(() => document.readyState !== "loading" &&
+      (window as unknown as { allFramesMarker?: number }).allFramesMarker === 1,
+    undefined, { timeout: remaining() })
+    return frame
+  } catch (error) {
+    const page = "frames" in owner ? owner : owner.page()
+    const inventory = page.frames().map(frame => ({ name: frame.name(), url: frame.url() }))
+    const dom = await handle.evaluate(element => ({ name: element.getAttribute("name"), src: element.getAttribute("src"), srcdoc: element.hasAttribute("srcdoc"), connected: element.isConnected })).catch(() => null)
+    throw new Error(`The ${name} iframe did not become ready: ${JSON.stringify({ dom, inventory })}`, { cause: error })
+  } finally { await handle.dispose() }
 }
 
 test("locked Android main-only serialization withholds flagged authority from nested opaque, srcdoc and blob frames", async () => {
@@ -142,10 +136,13 @@ test("locked Android main-only serialization withholds flagged authority from ne
       // Each nested document must finish navigation before inspecting its state.
       await page.waitForFunction(() => document.querySelectorAll("iframe").length === 3)
       const wanted = ["opaque", "srcdoc", "blob", "nested-opaque"]
+      let opaque: Frame | undefined
       for (const name of wanted) {
-        const frame = await loadedFrame(page, name, url => name === "srcdoc" ? url === "about:srcdoc" :
+        if (name === "nested-opaque" && opaque === undefined) throw new Error("The opaque owner was not loaded.")
+        const frame = await loadedFrame(name === "nested-opaque" ? opaque! : page, name, url => name === "srcdoc" ? url === "about:srcdoc" :
           name === "blob" ? url.startsWith(`blob:${origin}/`) :
           url === `${origin}/${name === "opaque" ? "nested" : "leaf"}?mode=${mode}`)
+        if (name === "opaque") opaque = frame
         const held = await frame.evaluate(readState)
         expect(held.isTauri).toBe(false)
         expect(held.authority).toBe(false)
