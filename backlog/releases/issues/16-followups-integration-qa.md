@@ -1888,10 +1888,59 @@ The operator also requested devbox debugging and then explicitly approved restin
 33 idle Claude sessions while preserving the Day assistant. Global memory
 exhaustion was confirmed in kernel logs; a development server inside the Tend
 service group was killed. The VM was subsequently rebooted by the operator.
-32 supported rest operations are verified, all32 records remain, and the changed
-33rd session was skipped and verified in the archive without our rest call.
+32 supported rest operations are verified, all32 records remain, and the
+33rd session changed epoch and was verified in the archive; an earlier rest
+reply was unconfirmed, so no further operation was sent after that change.
+The archive cause is not established.
 Day assistant remains running. Tend group memory fell from15.2GiB to2.7GiB;
 available VM memory is21GiB and swap is effectively empty. Raw guest logs, cloud
 identities, user session lists and source metadata remain private under.cache;
 none are copied into this Git history. No VM resize/reset, arbitrary process kill,
 private-key/config read, power or policy edit was performed by this agent.
+
+## Alpha.69 installed; all-station health and memory recovery verified — 2026-10-05
+
+Frozen implementation source `0cd8f591c2a3daa6112ecf95cfce85d46612f6e7`
+is installed as `0.0.1-alpha.69` after signature and file-inventory verification.
+The previous daily-driver bundle is backed up at
+`.cache/release-preflight/alpha69-stations-0cd8f591c/qa/daily-driver-backup/Tend-alpha68-before-alpha69.app`.
+Normal app startup updated dev-brian. The actual local daemon executable matches
+the installed bundle; the remote health build and artifact generation match its
+packaged Linux artifacts. Both daemons report ready.
+
+All 12 stations are active: one local and 11 on dev-brian. No station has a
+pending source update or runtime fault. Workers' historical arrival failure is
+gone after activation replacement. The eight configured source trees match
+1,920 authoritative code files; their eight authored view bundles return HTTP
+200 at the active fingerprints. Four hosted stations use the normal default
+surface. Tend's Machines UI confirms all stations active, and the existing Pull
+Requests pane was restored afterward. These are runtime/source/view checks;
+business workflow side effects were not manufactured for this QA.
+
+Fresh post-restart memory check at 14:45 UTC: 31 GiB RAM, 10 GiB used, 21 GiB
+available, 56 KiB swap used, and load averages 0.28/0.45/0.64. Tend's service
+group uses 1,659,527,168 bytes (about 1.55 GiB), zero swap, and has no automatic
+restarts. The earlier global OOM exhausted RAM and swap; resident agents, tool
+processes, and the killed development server in Tend's group contributed.
+The daemon itself had been roughly 0.5 GiB. The operator's reboot and approved
+session rests relieved the pressure; resuming many concurrent workloads can
+recreate it. All 32 confirmed rested sessions retain their records and stayed
+rested through this upgrade. The 33rd session's earlier reply was unconfirmed;
+it changed epoch and was found archived, so no further operation was sent.
+Its archive cause remains unknown. The protected Day assistant is running.
+
+Verification at the frozen implementation: 11,718 ordinary tests pass, zero
+failures, 141 guarded skips and 18 existing todos; 174 gates pass with 11 guarded
+skips; all 78 acceptance tests pass. Types, dependency boundaries and runtime
+checks pass. Full desktop and Android builds, signatures, source/version checks
+and isolated packaged-daemon startup/shutdown pass. Android counter is 1111;
+the signed delivery APK is in the same run's `delivery/` directory. Alpha.69
+phone production QA was not repeated; the earlier first-install camera finding,
+broader workflow QA and unrelated audit allowances remain open.
+
+Final live receipts are `qa/station-maintenance-result.json`,
+`qa/running-daemon-proof.json` and `qa/daily-driver-install.json` under
+`.cache/release-preflight/alpha69-stations-0cd8f591c/`. Build/check receipts and
+failed attempts remain separate and ignored. This final record changes only
+this ledger and `tmp/handoff-followups-release.md`.
+Next is the already authorized normal main push and exact remote-HEAD check.
