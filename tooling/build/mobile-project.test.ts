@@ -36,10 +36,10 @@ targets:
 `
 
 describe("mobile project patches", () => {
-  test("Android QR decoding is bundled and cannot resolve the Play Services download variant", () => {
+  test("Android QR decoding ships the local model with its required public API", () => {
     const patched = patchAndroid(gradle, activity)
     expect(patched.gradle).toContain('implementation("com.google.mlkit:barcode-scanning:17.3.0")')
-    expect(patched.gradle).toContain('exclude(group = "com.google.android.gms", module = "play-services-mlkit-barcode-scanning")')
+    expect(patched.gradle).not.toContain("exclude(")
     expect(patched.gradle).toContain('implementation("androidx.webkit:webkit:1.14.0")')
     expect(patchAndroid(patched.gradle, patched.activity)).toEqual(patched)
     const minimal = gradle.slice(0, gradle.indexOf("\ndependencies {"))

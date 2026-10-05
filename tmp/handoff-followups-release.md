@@ -2,6 +2,23 @@
 
 ## Latest continuation — Android decoder repair approved (2026-10-04)
 
+2026-10-04 — Decoder build integration correction: 3587155a7 passed UI2,957,
+examples3,407, gate174/11 guards, acceptance78, types/dependencies and both web
+builds. Native preparation and the explicitly approved isolated Google Maven
+fetch succeeded (65 required artifacts,20,752,922bytes; hashes preserved).
+Rust compiled successfully, but R8 refused missing public BarcodeScanner/API
+classes. No APK was produced/installed. The bundled17.3.0 AAR supplies the local
+module/model and officially depends on play-services-mlkit-barcode-scanning18.3.1
+for its public API; excluding that artifact was incorrect. Direct inspection of
+the downloaded POM and classes.jar proves this. The correction retains Google's
+complete graph and adds only the pinned bundled model. No missing-class keep
+rule/suppression or dependency cache modification hides the failure. Both
+approved test files pass20/86 again. Old source/build/error receipts remain.
+Final rebuild uses a fresh preserved root, copied approved dependency artifacts,
+and offline native build. It retains completed unaffected checks and reruns the
+changed tooling tests/types and actual release build. Native QR QA remains pending.
+
+
 2026-10-04 — The first decoder verification freeze c3a61058f passed core3,692,
 stations781 and machines before one UI test failed: the existing native Android
 patch integration uses a valid minimal Gradle script with no dependencies block.
