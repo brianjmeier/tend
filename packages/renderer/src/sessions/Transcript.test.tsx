@@ -172,6 +172,66 @@ test("generic tools keep literal names and arguments without Pi conventions", ()
   expect(view.container.textContent).toContain('"count": 3')
 })
 
+describe("reading a skill", () => {
+  const tool: import("../chat/chat-session").ToolCallView = {
+    toolCallId: "skill-call", toolName: "read", args: { path: "/work/skills/review/SKILL.md" },
+    callCompleteness: "complete", partial: null, resultText: "Skill instructions", details: null,
+    isError: false, done: true, omitted: null, content: null,
+  }
+  const row = (overrides: Partial<typeof tool> = {}): ChatEntry => ({ kind: "assistant", key: "skill-entry", textParts: [], thinkingParts: [], tools: [{ ...tool, ...overrides }], aborted: false, errorMessage: null })
+
+  test("names a skill in the folded heading and retains its path and contents when opened", () => {
+    const view = render(<Entry entry={row()} />)
+    const heading = view.getByRole("button", { name: "Reading skill review" })
+    expect(heading.getAttribute("aria-expanded")).toBe("false")
+    expect(view.container.querySelector("[data-skill-read] svg")).not.toBeNull()
+    expect(view.queryByText("Skill instructions")).toBeNull()
+    expect(view.getByText("review").getAttribute("title")).toBe("/work/skills/review/SKILL.md")
+    fireEvent.click(heading)
+    expect(view.container.textContent).toContain("/work/skills/review/SKILL.md")
+    expect(view.getByText("Skill instructions")).toBeDefined()
+  })
+
+  test("keeps skill identity through running, completed and failed states", () => {
+    const view = render(<Entry entry={row({ done: false, resultText: null })} />)
+    expect(view.getByRole("button", { name: "Reading skill review running" }).getAttribute("aria-expanded")).toBe("true")
+    view.rerender(<Entry entry={row()} />)
+    expect(view.getByRole("button", { name: "Reading skill review" }).getAttribute("aria-expanded")).toBe("false")
+    view.rerender(<Entry entry={row({ isError: true, resultText: "Permission denied" })} />)
+    expect(view.getByRole("button", { name: "Reading skill review failed" }).getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByText("Permission denied")).toBeDefined()
+  })
+
+  test("recognizes the explicit Read file_path convention", () => {
+    const view = render(<Entry entry={row({ toolName: "Read", args: { file_path: "/skills/verify/SKILL.md" } })} />)
+    expect(view.getByRole("button", { name: "Reading skill verify" })).toBeDefined()
+  })
+
+  test("keeps ordinary files, unknown tools, incomplete arguments and orphan results generic", () => {
+    const view = render(<Entry entry={row()} />)
+    for (const overrides of [
+      { args: { path: "/skills/review/README.md" } },
+      { args: { path: "/skills/review/SKILL.md.bak" } },
+      { args: { path: "SKILL.md" } },
+      { args: { path: 7 } },
+      { toolName: "thread_read" },
+      { callCompleteness: "preview" as const },
+      { hasCall: false },
+    ]) {
+      view.rerender(<Entry entry={row(overrides)} />)
+      expect(view.container.querySelector("[data-skill-read]")).toBeNull()
+    }
+  })
+
+  test("a broken authored heading preserves the generic heading and host failure", () => {
+    const Broken = () => { throw new Error("heading failed") }
+    const view = render(<ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, component: null, heading: Broken }}><Entry entry={row({ isError: true })} /></ToolPresentationContext.Provider>)
+    expect(view.getByText("read")).toBeDefined()
+    expect(view.getByText("failed")).toBeDefined()
+    expect(view.getByText("Custom tool heading unavailable. Showing the default.")).toBeDefined()
+  })
+})
+
 describe("a tool result the page carried head-first", () => {
   const tool = {
     toolCallId: "c1", toolName: "bash", args: { command: "ls" }, partial: null,

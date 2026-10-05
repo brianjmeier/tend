@@ -1198,7 +1198,7 @@ function Connected({
       {head === undefined ? null : <div className={cx("flex-none", chatHidden && "hidden")} data-conversation-head="">{head}</div>}
       <ContentContext.Provider value={contentPort}>
       <AnnotationContext.Provider key={sessionId} value={annotationPort}>
-      <ToolPresentationContext.Provider value={{ ...identity, component: parts.ToolBody }}>
+      <ToolPresentationContext.Provider value={{ ...identity, component: parts.ToolBody, heading: parts.ToolHeading }}>
 
       <div
         ref={scroller}

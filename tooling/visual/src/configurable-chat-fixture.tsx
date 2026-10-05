@@ -142,6 +142,13 @@ export function ConfigurableChatFixture() {
         { item: { role: "agent", parts: [{ kind: "tool", callId: "unknown-fixture", name: "thread_read", input: { path: "/skills/example/SKILL.md", nested: { count: 4 } }, state: "running" }] } },
         { item: { role: "tool", parts: [{ kind: "tool", callId: "unknown-fixture", name: "thread_read", state: "failed", output: "Literal failed result" }] } },
       ); publish() },
+      skills() { ready = true; items.push(
+        { item: { role: "agent", parts: [{ kind: "text", text: "I'll read the review skill before checking this change." }, { kind: "tool", callId: "skill-fixture", name: "read", input: { path: "/work/skills/review/SKILL.md" }, state: "running" }] } },
+        { item: { role: "tool", parts: [{ kind: "tool", callId: "skill-fixture", name: "read", state: "done", output: "Review instructions: inspect the change and verify its behavior." }] } },
+        { item: { role: "agent", parts: [{ kind: "tool", callId: "skill-running", name: "read", input: { path: "/work/skills/verify-tend/SKILL.md" }, state: "running" }] } },
+        { item: { role: "agent", parts: [{ kind: "tool", callId: "skill-failed", name: "Read", input: { file_path: "/work/skills/unavailable/SKILL.md" }, state: "running" }] } },
+        { item: { role: "tool", parts: [{ kind: "tool", callId: "skill-failed", name: "Read", state: "failed", output: "The skill file could not be read." }] } },
+      ); publish() },
       stream() { revision++; for (const listener of listeners) listener.onLine({ kind: "progress", revision, event: { kind: "delta", delta: { part: 0, op: "append", text: "Live text through the selected presentation. " } } }) },
       reconnect() { for (const listener of listeners) listener.onClosed() },
       compact() { busy = "compacting"; publish() },
@@ -182,6 +189,7 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.groupAsk}>Group ask</Press>
       <Press size="sm" onClick={held.switched}>Switch note</Press>
       <Press size="sm" onClick={held.tools}>Show tools</Press>
+      <Press size="sm" onClick={held.skills}>Read skills</Press>
       <Press size="sm" onClick={held.stream}>Stream text</Press>
       <Press size="sm" onClick={held.reconnect}>Reconnect</Press>
       <Press size="sm" onClick={held.compact}>Compact</Press>

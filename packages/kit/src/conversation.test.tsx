@@ -23,6 +23,9 @@ describe("public conversation presentation", () => {
     expect(resolved.Activity).toBe(Owner)
     expect(resolved.InitialLoading).toBeNull()
     expect(resolveConversationPresentation({ Footer: Owner }, { Footer: undefined }).Footer).toBe(Owner)
+    expect(resolveConversationPresentation({ ToolHeading: Owner }, { ToolHeading: Local }).ToolHeading).toBe(Local)
+    expect(resolveConversationPresentation({ ToolHeading: Owner }, { ToolHeading: undefined }).ToolHeading).toBe(Owner)
+    expect(resolveConversationPresentation({ ToolHeading: Owner }, { ToolHeading: null }).ToolHeading).toBeNull()
   })
 
   test("replacing a footer preserves the same editor and unsent words", () => {

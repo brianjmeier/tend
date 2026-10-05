@@ -38,6 +38,7 @@ export function Trace({
   kind,
   label,
   arg,
+  heading,
   word,
   tone,
   open,
@@ -47,6 +48,7 @@ export function Trace({
   readonly kind: TraceKind
   readonly label: string
   readonly arg?: string
+  readonly heading?: ReactNode
   readonly word?: ReactNode
   readonly tone?: "error"
   readonly open?: boolean
@@ -77,9 +79,11 @@ export function Trace({
         <span className="shrink-0 text-faint">
           <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
         </span>
-        <span className="shrink-0"><Icon name={TRACE_ICON[kind]} size={12} /></span>
-        <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
-        <span className="min-w-0 truncate font-mono text-fact text-faint">{arg}</span>
+        {heading ?? <>
+          <span className="shrink-0"><Icon name={TRACE_ICON[kind]} size={12} /></span>
+          <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
+          <span className="min-w-0 truncate font-mono text-fact text-faint">{arg}</span>
+        </>}
         {word === undefined ? null : (
           <span className={cx("flex-none font-mono text-fact", tone === "error" ? "text-red" : "text-faint")}>
             {word}
