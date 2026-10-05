@@ -1,5 +1,29 @@
 # Follow-ups release handoff
 
+## Current publication work — approved mobile TLS fix (2026-10-04)
+
+Brian's **"commit and push to main"** followed the prepared native TLS fix and
+path-approval checkpoint. This authorizes applying and publishing that concrete
+mobile-only repair. Native Cargo.toml adds cached rustls0.23 ring/std/tls12 under
+Android/iOS dependencies; Cargo.lock adds only its existing rustls reference.
+No package versions or dependency downloads changed. Applied Android feature
+graph now selects ring; the same-version live TLS regression probe already
+proved the before panic and after certificate-verified production upgrade.
+No certificate/fingerprint bypass and no new lexical comments/suppressions.
+
+Remote main was freshly fetched at093d33f43801572167515b9329d971e8585ab31f,
+already an ancestor of the118-commit release branch. No rebase is needed. Local
+main1869132a belongs to separate work and will not be overwritten or published.
+Push will be a normal fast-forward of this release branch's HEAD to origin/main,
+with no force. The clean main checkout's other branch/untracked work is untouched.
+No PR511/dirty-machine/mirror/station/configuration/power stop is revoked.
+
+Next: full Cargo checks using a short private temp root and bounded workers,
+source/signature-verified Android rebuild, actual native production QR/Home/
+restart QA, exact test-device revocation/refusal, owned VM shutdown/join, then
+publish the final committed checkpoint to main. Earlier scanner success and TLS
+failure below remain historical; full pairing is not yet claimed.
+
 
 ## Latest native checkpoint — scanner fixed, mobile TLS fix awaits path approval
 

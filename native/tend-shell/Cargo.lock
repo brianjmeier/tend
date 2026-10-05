@@ -4371,6 +4371,7 @@ dependencies = [
  "p256",
  "portable-pty",
  "rand_core 0.6.4",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
