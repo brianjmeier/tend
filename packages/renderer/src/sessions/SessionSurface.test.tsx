@@ -397,6 +397,70 @@ describe("dropping files on the conversation", () => {
 })
 
 describe("the composer", () => {
+  test("an automatic text upload failure is immediately deletable and keeps newer words", async () => {
+    const upload = Promise.withResolvers<import("../../../protocol/src/client").TendUploadedFile>()
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: { upload: () => upload.promise, discard: async () => {} } })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "x".repeat(40_000) } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    fireEvent.input(field(view), { target: { value: "next thought" } })
+    upload.reject(new Error("The file upload was refused."))
+    const remove = await view.findByRole("button", { name: "Delete" })
+    expect(view.getByText("The file upload was refused.")).toBeDefined()
+    expect(spoken.prompts).toHaveLength(0)
+    fireEvent.click(remove)
+    expect(view.queryByText("Not delivered")).toBeNull()
+    expect(field(view).value).toBe("next thought")
+  })
+
+  test("a failed queued message can be deleted without touching transcript history", async () => {
+    const { view, spoken } = mount({ status: "running", items: [user("earlier message")] })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "queued message" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toHaveLength(1))
+    act(() => { pushLine("s1", { kind: "hello", epoch: 2 }); pushSnapshot("s1", { epoch: 2, revision: 1, status: "idle", items: [user("earlier message")] }) })
+    fireEvent.click(await view.findByRole("button", { name: "Delete" }))
+    expect(view.queryByText("queued message")).toBeNull()
+    expect(view.getByText("earlier message")).toBeDefined()
+  })
+
+  test("Delete removes a failed message while preserving the next draft and composer focus", async () => {
+    const { view } = mount({ status: "idle", messages: [] })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "failed message" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    fireEvent.input(field(view), { target: { value: "keep my next draft" } })
+    act(() => { pushLine("s1", { kind: "hello", epoch: 2 }); pushSnapshot("s1", { epoch: 2, revision: 1, status: "idle", messages: [] }) })
+    const remove = await view.findByRole("button", { name: "Delete" })
+    fireEvent.click(remove)
+    expect(view.queryByText("failed message")).toBeNull()
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(field(view).value).toBe("keep my next draft")
+    expect(document.activeElement).toBe(field(view))
+  })
+
+  test("an oversized message becomes a complete text attachment on the session's machine", async () => {
+    const words = "Detailed message 🪴\n".repeat(2000)
+    const uploads: { machine: string; input: Parameters<TendMachineFilesPort["upload"]>[1] }[] = []
+    const attached = { type: "file" as const, machine: "dev-brian", id: "long-message", name: "message.txt", mimeType: "text/plain", sizeBytes: new TextEncoder().encode(words).byteLength }
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: { upload: async (machine, input) => { uploads.push({ machine, input }); return attached }, discard: async () => {} } })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: words } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(spoken.prompts).toHaveLength(1))
+    expect(uploads).toHaveLength(1)
+    expect(uploads[0]!.machine).toBe("dev-brian")
+    expect(uploads[0]!.input.name).toMatch(/^message-.+\.txt$/)
+    expect(uploads[0]!.input.mimeType.startsWith("text/plain")).toBe(true)
+    const bytes = Uint8Array.from(atob(uploads[0]!.input.data), char => char.charCodeAt(0))
+    expect(new TextDecoder().decode(bytes)).toBe(words.trim())
+    expect(spoken.prompts[0]).toMatchObject({ attachments: [attached] })
+    const prompt = spoken.prompts[0] as Parameters<TendChatPort["prompt"]>[1]
+    expect(prompt.message).toContain(uploads[0]!.input.name)
+    expect(prompt.recall).not.toBe(words.trim())
+  })
+
   test("a failed send says Retrying… with its reason and lands on the transcript's echo, while a newer draft stays editable", async () => {
     const delivery = Promise.withResolvers<void>()
     let sends = 0

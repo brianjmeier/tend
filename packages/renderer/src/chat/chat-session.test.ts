@@ -51,6 +51,7 @@ const world = (options?: {
   deliveryRetryDelayMs?: number
   prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
   respond?: TendChatPort["respond"]
+  preparePrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<Parameters<TendChatPort["prompt"]>[1]>
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let close: (() => void) | undefined
@@ -114,6 +115,7 @@ const world = (options?: {
     ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: 5 }),
     draftDebounceMs: options?.draftDebounceMs ?? 5,
     deliveryRetryDelayMs: options?.deliveryRetryDelayMs ?? 1,
+    preparePrompt: options?.preparePrompt,
   })
   let renders = 0
   controller.subscribe(() => {
@@ -143,6 +145,50 @@ const world = (options?: {
     pendingFrames: () => scheduled.length,
   }
 }
+
+test("a folded prompt prepares once, retries identical bytes and matches its attachment echo", async () => {
+  const file = { type: "file" as const, machine: "local", id: "long-message", name: "message.txt", mimeType: "text/plain", sizeBytes: 40_000 }
+  let preparations = 0, attempts = 0
+  const w = world({
+    preparePrompt: async input => { preparations++; return { ...input, message: "Read message.txt", recall: "Read message.txt", attachments: [file] } },
+    prompt: async () => { if (++attempts === 1) throw new Error("lost response") },
+  })
+  w.emit(snapshotOf(1, []))
+  await w.until(w.controller.prompt("x".repeat(40_000), null))
+  expect(preparations).toBe(1)
+  expect(w.promptInputs).toHaveLength(2)
+  expect(w.promptInputs[1]).toEqual(w.promptInputs[0])
+  expect(userRows(w)[0]).toMatchObject({ text: "Read message.txt", attachmentNames: ["message.txt"] })
+  w.progress(2, { kind: "item", item: user("Read message.txt\n\n[tend attachments]\n[Attached file message.txt]") })
+  w.flush()
+  expect(userRows(w)).toHaveLength(1)
+  expect(userRows(w)[0]?.local).toBe(false)
+  w.controller.stop()
+})
+
+test("deleting a failed delivery preserves newer words and cannot retry the removed row", async () => {
+  const w = world({ prompt: async () => { throw new Error("offline") } })
+  await expect(w.until(w.controller.prompt("failed message", null))).rejects.toThrow("offline")
+  const key = userRows(w)[0]!.key
+  w.controller.draft("newer draft")
+  w.controller.deleteFailedDelivery(key)
+  expect(userRows(w)).toHaveLength(0)
+  expect(w.controller.getModel().draft).toBe("newer draft")
+  const count = w.promptInputs.length
+  await w.controller.retryDelivery(key)
+  expect(w.promptInputs).toHaveLength(count)
+  w.controller.stop()
+})
+
+test("closing a chat during text-file preparation never starts a provider prompt", async () => {
+  const prepared = Promise.withResolvers<Parameters<TendChatPort["prompt"]>[1]>()
+  const w = world({ preparePrompt: () => prepared.promise })
+  const sent = w.controller.prompt("x".repeat(40_000), null)
+  w.controller.stop()
+  prepared.resolve({ message: "Read the attached message", recall: null })
+  await sent
+  expect(w.promptInputs).toHaveLength(0)
+})
 
 type SnapshotFacts = {
   status?: string

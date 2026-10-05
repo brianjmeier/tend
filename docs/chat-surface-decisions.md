@@ -529,6 +529,26 @@ summary made the bubble 2103px wide inside an 800px column, painting out to the
 left under the board. Bounding it where the intrinsic width is born is better
 than clipping the pane, which would also clip menus and overlays.
 
+## Oversized messages and failed-send deletion — 2026-10-05
+
+Before delivering a chat message, the renderer measures both its UTF-8 text and
+the JSON request, including recall and attachment references. A message over
+the 16 KiB draft budget, or a request approaching the 64 KiB transport bound,
+is uploaded whole as a text file on the session's recorded machine. The short
+replacement asks the agent to read and respond to that file. Existing
+attachments and the selected delivery mode ride along. The filename uses the
+send's identity so different folded messages cannot confirm one another.
+Preparation happens once per outgoing message; retries reuse the same file,
+replacement words and invocation id. File preparation failures stand failed
+immediately, with the original words retained. The normal eight-file and
+10 MiB file bounds still apply.
+
+Every failed outgoing row offers Delete beside Retry, including steers and
+queued follow-ups. Delete removes only that local failed row; it neither
+changes transcript history nor consumes the current draft, and it returns
+focus to the composer. Sending, accepted and confirmed rows cannot be deleted
+through this gesture. No SDK verb or wire vocabulary is added.
+
 ## Backlog
 
 The v2 items above are tickets under [`backlog/chat-surface/`](../backlog/chat-surface/spec.md) (CH-01…CH-06), opened 2026-09-09.

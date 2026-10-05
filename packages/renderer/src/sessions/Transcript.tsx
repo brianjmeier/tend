@@ -268,11 +268,11 @@ function AgentParts({
   )
 }
 
-type DeliveryActions = { readonly onRetry?: (key: string) => void }
+type DeliveryActions = { readonly onRetry?: (key: string) => void; readonly onDelete?: (key: string) => void }
 const retryOf = (onRetry: DeliveryActions["onRetry"], key: string) =>
   onRetry === undefined ? {} : { onRetry: () => onRetry(key) }
 
-function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
+function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
   switch (entry.kind) {
     case "user":
       return (
@@ -281,6 +281,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
           delivery={entry.delivery}
           deliveryError={entry.deliveryError}
           {...retryOf(onRetry, entry.key)}
+          {...(onDelete === undefined ? {} : { onDelete: () => onDelete(entry.key) })}
           {...(entry.entryId !== null && onFork !== undefined ? { onFork: () => onFork(entry.entryId!) } : {})}
         >
           <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
@@ -355,10 +356,10 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
   )
 }
 
-export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage } & DeliveryActions) {
+export function QueuedRow({ queued, onRetry, onDelete }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.queued ? "follow-up" : "steer"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)}>
-      <UserWords text={queued.text} imageCount={0} />
+    <UserTurn queued={queued.queued ? "follow-up" : "steer"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })}>
+      <UserWords text={queued.text} imageCount={0} attachmentNames={queued.attachmentNames} />
     </UserTurn>
   )
 }

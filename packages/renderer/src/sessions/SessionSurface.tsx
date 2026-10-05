@@ -58,6 +58,7 @@ import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
+import { createPromptDelivery } from "./prompt-delivery"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
@@ -235,10 +236,13 @@ export function SessionSurface(props: SessionSurfaceProps) {
       ? props.client.chat.prompt(sessionId, input)
       : promptRoute.current(input),
   }), [props.client.chat])
+  const preparePrompt = useMemo(() => createPromptDelivery(props.client.machineFiles, props.session.machine, props.session.id), [props.client.machineFiles, props.session.machine, props.session.id])
   const controller = useChatController(
     chat,
     props.session.id,
     props.active !== false,
+    undefined,
+    preparePrompt,
   )
   const owner = useConversationPresentation(props.station, props.client.fetchViewBundle)
   const parts = resolveConversationPresentation(owner?.presentation, props.presentation)
@@ -279,6 +283,10 @@ function Connected({
       if (focused !== null && !focused.isConnected && document.activeElement === document.body) textarea.current?.focus()
     }
     void controller.retryDelivery(key).then(refocus, refocus)
+  }, [controller])
+  const deleteFailedDelivery = useCallback((key: string) => {
+    controller.deleteFailedDelivery(key)
+    textarea.current?.focus()
   }, [controller])
   const palette = useAgentPalette(model)
   const running = model.status === "running" && alive
@@ -1233,7 +1241,7 @@ function Connected({
           {[
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
-                <Entry entry={entry} onRetry={retryDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
+                <Entry entry={entry} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
                 {
 
 }
@@ -1258,7 +1266,7 @@ function Connected({
           {asksLoose.map(askNode)}
           { }
           {model.queued.map((queued) => (
-            <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} />
+            <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} onDelete={deleteFailedDelivery} />
           ))}
         </div>
       </div>

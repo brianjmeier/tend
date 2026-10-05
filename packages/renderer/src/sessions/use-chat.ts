@@ -38,6 +38,7 @@ export const useChatController = (
   sessionId: string,
   active = true,
   retentionMs = CHAT_BACKGROUND_RETENTION_MS,
+  preparePrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Parameters<TendChatPort["prompt"]>[1] | Promise<Parameters<TendChatPort["prompt"]>[1]>,
 ): ChatController | null => {
   const [retained, setRetained] = useState(active)
   const [controller, setController] = useState<ChatController | null>(null)
@@ -59,10 +60,10 @@ export const useChatController = (
       setController(null)
       return
     }
-    const created = createChatController(port, sessionId, { timers, mintId })
+    const created = createChatController(port, sessionId, { timers, mintId, preparePrompt })
     setController(created)
     return () => created.stop()
-  }, [port, sessionId, retained, timers, mintId])
+  }, [port, sessionId, retained, timers, mintId, preparePrompt])
   return controller
 }
 

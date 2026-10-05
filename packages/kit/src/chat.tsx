@@ -124,7 +124,7 @@ export type UserTurnDelivery = "sending" | "accepted" | "failed"
  *  (Brian's ruling, ledger 65 / the queued-rows ruling). A send walks its
  *  own retry ladder under the same caption slot — 'Sending…', then
  *  'Retrying…' with the reason — and a spent ladder stands as 'Not
- *  delivered' with one Retry press. */
+ *  delivered' with Retry and Delete presses. */
 export function UserTurn({
   children,
   queued,
@@ -132,6 +132,7 @@ export function UserTurn({
   delivery,
   deliveryError,
   onRetry,
+  onDelete,
   onFork,
 }: {
   readonly children: ReactNode
@@ -140,6 +141,7 @@ export function UserTurn({
   readonly delivery?: UserTurnDelivery
   readonly deliveryError?: string
   readonly onRetry?: () => void
+  readonly onDelete?: () => void
   readonly onFork?: () => void
 }) {
   const inFlight = delivery === "sending" || (delivery === undefined && pending)
@@ -172,6 +174,7 @@ export function UserTurn({
           delivery={inFlight ? "sending" : delivery}
           reason={deliveryError}
           onRetry={onRetry}
+          onDelete={onDelete}
         />
       </div>
     </div>
@@ -183,11 +186,13 @@ function TurnCaption({
   delivery,
   reason,
   onRetry,
+  onDelete,
 }: {
   readonly queued?: "steer" | "follow-up"
   readonly delivery?: UserTurnDelivery
   readonly reason?: string
   readonly onRetry?: () => void
+  readonly onDelete?: () => void
 }) {
   const detail = reason === undefined ? null : <p className="text-right">{reason}</p>
   switch (delivery) {
@@ -196,9 +201,10 @@ function TurnCaption({
         <div className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted">
           <span role="status" className="text-red">Not delivered</span>
           {detail}
-          {onRetry === undefined ? null : (
-            <Press kind="ghost" size="sm" icon="refresh" onClick={onRetry}>Retry</Press>
-          )}
+          <div className="flex items-center gap-1">
+            {onRetry === undefined ? null : <Press kind="ghost" size="sm" icon="refresh" onClick={onRetry}>Retry</Press>}
+            {onDelete === undefined ? null : <Press kind="ghost" size="sm" icon="trash" onClick={onDelete}>Delete</Press>}
+          </div>
         </div>
       )
     case "sending":

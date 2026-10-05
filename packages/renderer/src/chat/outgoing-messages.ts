@@ -1,4 +1,4 @@
-import type { TendUploadedFile } from "../../../protocol/src/client"
+import type { TendChatPort, TendUploadedFile } from "../../../protocol/src/client"
 import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 
@@ -23,7 +23,11 @@ export type OutgoingMessage = {
   error?: string
   observed: boolean
   epoch: number
+  prepared?: Parameters<TendChatPort["prompt"]>[1]
 }
+
+const textOf = (message: OutgoingMessage): string => message.prepared?.message ?? message.text
+const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] => message.prepared?.attachments ?? message.attachments
 
 export type QueuedSnapshot = readonly { readonly mode?: string; readonly message: string }[]
 
@@ -41,21 +45,21 @@ export class OutgoingMessages {
   }
 
   private promptOf(message: OutgoingMessage): string {
-    return message.text === "" && message.attachments.some(file => file.mimeType.startsWith("image/"))
-      ? "Please inspect the attached files." : message.text
+    return textOf(message) === "" && attachmentsOf(message).some(file => file.mimeType.startsWith("image/"))
+      ? "Please inspect the attached files." : textOf(message)
   }
 
   private matches(message: OutgoingMessage, text: string, witness?: Witness): boolean {
     if (message.epoch !== this.epoch) return false
     const prompt = this.promptOf(message)
     if (witness !== undefined) {
-      if (witness.whole !== undefined && witnessOf(message.text) === witness.whole) return true
-      return message.attachments.length > 0
+      if (witness.whole !== undefined && witnessOf(textOf(message)) === witness.whole) return true
+      return attachmentsOf(message).length > 0
         && witness.submitted !== undefined
         && witnessOf(prompt) === witness.submitted
     }
-    if (message.text === text) return true
-    if (message.attachments.length === 0) return false
+    if (textOf(message) === text) return true
+    if (attachmentsOf(message).length === 0) return false
     const manifest = `${prompt === "" ? "" : `${prompt}\n\n`}${ATTACHMENT_MANIFEST_HEADER}\n`
     return text === prompt || text.startsWith(manifest)
   }
@@ -103,6 +107,12 @@ export class OutgoingMessages {
     return message
   }
 
+  deleteFailed(key: string): boolean {
+    const message = this.pending.get(key)
+    if (message?.delivery !== "failed" || message.observed) return false
+    return this.pending.delete(key)
+  }
+
   changeEpoch(held: ReadonlySet<string>): void {
     this.epoch += 1
     this.remoteQueue = []
@@ -118,9 +128,9 @@ export class OutgoingMessages {
 
   entries(): ChatEntry[] {
     return [...this.pending.values()].filter(message => message.mode === undefined).map(message => ({
-      kind: "user", key: message.key, text: message.text,
-      imageCount: message.attachments.filter(file => file.mimeType.startsWith("image/")).length,
-      attachmentNames: message.attachments.filter(file => !file.mimeType.startsWith("image/")).map(file => file.name),
+      kind: "user", key: message.key, text: textOf(message),
+      imageCount: attachmentsOf(message).filter(file => file.mimeType.startsWith("image/")).length,
+      attachmentNames: attachmentsOf(message).filter(file => !file.mimeType.startsWith("image/")).map(file => file.name),
       local: true, entryId: null, delivery: message.delivery, deliveryError: message.error,
     }))
   }
@@ -134,7 +144,7 @@ export class OutgoingMessages {
       const message = unclaimed.splice(at, 1)[0]!
       message.observed = true
       message.delivery = "accepted"
-      return { key: message.key, text: message.text, mode, queued: queued(entry.mode) }
+      return { key: message.key, text: textOf(message), mode, queued: queued(entry.mode), ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }) }
     })
   }
 
@@ -142,7 +152,7 @@ export class OutgoingMessages {
     const claimed = new Set(this.remoteQueue.map(row => row.key))
     const local = [...this.pending.values()].filter(message => message.mode !== undefined && !claimed.has(message.key))
     const rows = [...this.remoteQueue, ...local.map((message): QueuedMessage => ({
-      key: message.key, text: message.text, mode: message.mode!, queued: queued(message.mode),
+      key: message.key, text: textOf(message), mode: message.mode!, queued: queued(message.mode), ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }),
       ...(message.delivery === "accepted" ? {} : { delivery: message.delivery, deliveryError: message.error }),
     }))]
     return [...rows.filter(row => !row.queued), ...rows.filter(row => row.queued)]

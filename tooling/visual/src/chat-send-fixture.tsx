@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Press } from "../../../packages/kit/src/index"
-import { createFakeTendClient, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
+import { createFakeTendClient, type TendBoardSession, type TendChatPort, type TendMachineFileUpload, type TendUploadedFile } from "../../../packages/protocol/src/client"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 import { presentFixtureStation } from "./presentation-fixtures"
 
@@ -8,13 +8,15 @@ function scenario(changed: () => void) {
   type Handlers = Parameters<TendChatPort["subscribe"]>[1]
   const listeners = new Set<Handlers>()
   const drafts: Array<{ text: string; resolve: () => void }> = []
-  const prompts: Array<{ text: string; resolve: () => void; reject: (error: Error) => void; confirmed: boolean; settled: boolean }> = []
+  const prompts: Array<{ text: string; input: Parameters<TendChatPort["prompt"]>[1]; resolve: () => void; reject: (error: Error) => void; confirmed: boolean; settled: boolean }> = []
+  const uploads: Array<{ machine: string; input: TendMachineFileUpload }> = []
   const items: Array<{ item: { role: string; parts: unknown[] }; cursor?: string }> = [{ item: { role: "agent", parts: [{ kind: "text", text: "Ready when you are." }] } }]
   let revision = 1
+  let epoch = 1
   let savedDraft = ""
   const program = { settings: [{ id: "model", label: "Model", kind: "choice", value: "fixture/agent", options: [{ value: "fixture/agent", label: "Fixture agent" }] }], commands: [], chips: [] }
   const snapshot = () => ({
-    epoch: 1, revision, status: "idle", busy: null, draft: savedDraft, items: [...items], pendingRequests: [], statusLine: null,
+    epoch, revision, status: "idle", busy: null, draft: savedDraft, items: [...items], pendingRequests: [], statusLine: null,
     chips: [], widgets: [], queue: [], modes: [], program, exit: null,
   })
   const broadcast = () => {
@@ -27,13 +29,13 @@ function scenario(changed: () => void) {
       listeners.add(handlers)
       queueMicrotask(() => {
         if (!listeners.has(handlers)) return
-        handlers.onLine({ kind: "hello", epoch: 1 })
+        handlers.onLine({ kind: "hello", epoch })
         handlers.onLine({ kind: "snapshot", state: snapshot() })
       })
       return () => { listeners.delete(handlers) }
     },
     draft: (_id, text) => new Promise(resolve => { drafts.push({ text, resolve }); changed() }),
-    prompt: (_id, { message }) => new Promise((resolve, reject) => { prompts.push({ text: message, resolve, reject, confirmed: false, settled: false }); changed() }),
+    prompt: (_id, input) => new Promise((resolve, reject) => { prompts.push({ text: input.message, input, resolve, reject, confirmed: false, settled: false }); changed() }),
     transcript: async () => ({ ...snapshot(), held: true }),
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
@@ -44,9 +46,20 @@ function scenario(changed: () => void) {
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
   }
   const station = presentFixtureStation({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null, sessions: [session] })
-  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat })
+  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat, machineFiles: {
+    upload: async (machine, input) => {
+      uploads.push({ machine, input }); changed()
+      return { type: "file", machine, id: `upload-${uploads.length}`, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes } satisfies TendUploadedFile
+    },
+    discard: async () => {},
+  } })
   return {
-    client, session, station, prompts, drafts,
+    client, session, station, prompts, drafts, uploads,
+    restart() {
+      epoch += 1
+      for (const listener of listeners) listener.onLine({ kind: "hello", epoch })
+      broadcast()
+    },
     echoDraft() {
       const draft = drafts.shift()
       if (draft === undefined) return
@@ -85,7 +98,9 @@ export function ChatSendFixture() {
         <Press kind="ghost" size="sm" onClick={() => held.confirm(true)}>Record silently</Press>
         <Press kind="ghost" size="sm" onClick={() => held.respond(false)}>Acknowledge request</Press>
         <Press kind="ghost" size="sm" onClick={() => held.respond(true)}>Lose response</Press>
+        <Press kind="ghost" size="sm" onClick={held.restart}>Restart session</Press>
       </div>
+      <details className="px-3 text-meta"><summary>Delivery evidence</summary><pre className="max-h-32 overflow-auto text-fact" data-send-evidence="">{JSON.stringify({ prompts: held.prompts.map(prompt => prompt.input), uploads: held.uploads })}</pre></details>
       <SessionSurface client={held.client} session={held.session} station={held.station} sessions={new Map([[held.session.id, held.session]])} />
     </div>
   )
