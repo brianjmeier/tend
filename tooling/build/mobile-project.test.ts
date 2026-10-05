@@ -42,7 +42,10 @@ describe("mobile project patches", () => {
     expect(patched.gradle).toContain('exclude(group = "com.google.android.gms", module = "play-services-mlkit-barcode-scanning")')
     expect(patched.gradle).toContain('implementation("androidx.webkit:webkit:1.14.0")')
     expect(patchAndroid(patched.gradle, patched.activity)).toEqual(patched)
-    expect(() => patchAndroid(gradle.replace("dependencies {", "unrecognizedDependencies {"), activity)).toThrow("dependencies")
+    const minimal = gradle.slice(0, gradle.indexOf("\ndependencies {"))
+    const added = patchAndroid(minimal, activity)
+    expect(added.gradle).toContain('dependencies {\n    implementation("com.google.mlkit:barcode-scanning:17.3.0")\n}')
+    expect(patchAndroid(added.gradle, added.activity)).toEqual(added)
     expect(() => patchAndroid(gradle + "dependencies {\n}\n", activity)).toThrow("dependencies")
   })
 

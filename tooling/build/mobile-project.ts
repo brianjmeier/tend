@@ -69,7 +69,9 @@ export function patchAndroid(gradle: string, activity: string, signingMode: "deb
   const decoder = 'configurations.configureEach {\n    exclude(group = "com.google.android.gms", module = "play-services-mlkit-barcode-scanning")\n}\n\n'
   if (!gradle.includes(barcode) && !gradle.includes(decoder)) {
     const dependencies = "\ndependencies {\n"
-    gradle = insertOnce(gradle, dependencies, "\n" + decoder + "dependencies {\n" + barcode)
+    gradle = gradle.includes(dependencies)
+      ? insertOnce(gradle, dependencies, "\n" + decoder + "dependencies {\n" + barcode)
+      : `${gradle.trimEnd()}\n\n${decoder}dependencies {\n${barcode}}\n`
   } else if (gradle.split(barcode).length !== 2 || gradle.split(decoder).length !== 2) {
     drift("one bundled barcode decoder with the Play Services variant excluded")
   }

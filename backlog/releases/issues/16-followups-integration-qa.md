@@ -1580,3 +1580,14 @@ Next: freeze the approved source, scoped Maven fetch, source-verified Android
 release rebuild, fresh owned host-renderer VM, real QR pairing/Home/restart,
 revoke only the newly enrolled device, verify refusal, stop/join. Keep memory
 workers capped and all historical failures. Original broader stops still apply.
+
+2026-10-04 — The first decoder verification freeze c3a61058f passed core3,692,
+stations781 and machines before one UI test failed: the existing native Android
+patch integration uses a valid minimal Gradle script with no dependencies block.
+The new patch incorrectly required that block. Corrected within the two approved
+tooling files: create a dependencies block when absent; retain unique insertion
+for an existing block and reject ambiguity. No additional fixture edit or scope
+exception was needed. Both template and actual patch-CLI integration tests pass
+**20 tests /86 assertions**. Failed serial receipt/logs remain under
+`.cache/candidate-bundled-c3a61058f-serial-*`; no native preparation/download/build
+had started. New source freeze and continuation verification follow.
