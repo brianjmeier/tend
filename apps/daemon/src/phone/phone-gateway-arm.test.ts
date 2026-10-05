@@ -1,3 +1,4 @@
+import { realClock } from "../runtime/timers"
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
@@ -58,6 +59,7 @@ const world = async (
     extra?: Record<string, Procedure>
     keepaliveMs?: number
     remoteHosting?: RemoteHostingController
+    machineLines?: () => Promise<readonly { machineId: string; routeId: string; fingerprint: string; line: string }[]>
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
@@ -78,6 +80,7 @@ const world = async (
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
+    ...(options.machineLines === undefined ? {} : { machineLines: options.machineLines }),
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
   const server = await startDaemonServer({
@@ -147,6 +150,17 @@ const pairPhone = async (it: Awaited<ReturnType<typeof world>>, base: string) =>
 }
 
 describe("the gateway arm", () => {
+  test("a secret-holding LAN phone is not handed machine routes", async () => {
+    let catalogReads = 0
+    const it = await world({ machineLines: async () => { catalogReads++; return [{ machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }] } })
+    const base = await it.enable()
+    const paired = await pairPhone(it, base)
+    const lines = await arm(base, "/v1/lines", { headers: bearer(paired.token) })
+    expect(lines.status).toBe(200)
+    expect(await lines.json()).not.toHaveProperty("machines")
+    expect(catalogReads).toBe(0)
+  })
+
   test("off, nothing listens; on, the status names the bound address", async () => {
     const it = await world()
     const { body: off } = await it.socketRpc("gateway.status")
@@ -473,7 +487,8 @@ describe("the gateway arm", () => {
   }
 
   test("a key-holding phone: pair with a public key, prove with a signature, ride a cookie", async () => {
-    const it = await world()
+    const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }
+    const it = await world({ machineLines: async () => [machine] })
     const base = await it.enable()
     const key = await deviceKey()
     const { body: minted } = await it.socketRpc("devices.pair")
@@ -530,6 +545,8 @@ describe("the gateway arm", () => {
     expect(line).toContain("Path=/v1")
     expect(line).not.toContain("Secure")
     const cookie = cookieOf(opened)
+    const lines = await arm(base, "/v1/lines", { headers: { cookie } })
+    expect(await lines.json()).toMatchObject({ machines: [machine] })
 
     expect((await rpcOn(base, "tools", {}, { cookie })).status).toBe(200)
     const stream = await arm(base, "/v1/board/stream", { headers: { cookie } })
@@ -670,6 +687,37 @@ describe("the gateway arm", () => {
     expect(await odd.text()).not.toContain("<base")
   })
 
+  test("a sealed home refuses keyless pairing without spending the QR code", async () => {
+    const it = await world()
+    const base = await it.enable()
+    const fingerprint = it.gateway.status().fingerprint!
+    const socket = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
+    const line = await openSealedLine({ timers: realClock,  socket, fingerprint })
+    const { body: minted } = await it.socketRpc("devices.pair")
+    const code = (minted.code as { code: string }).code
+
+    const keyless = await line.fetch("/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Unkeyed phone" }),
+    })
+    expect(keyless.status).toBe(403)
+    expect(it.gateway.status().code?.code).toBe(code)
+    expect(it.gateway.status().devices).toEqual([])
+
+    const key = await deviceKey()
+    const keyed = await line.fetch("/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Keyed phone", publicKey: key.publicKey }),
+    })
+    expect(keyed.status).toBe(200)
+    expect(await keyed.json()).toEqual({ deviceId: expect.any(String) })
+    const peerClosed = new Promise<void>((resolve) => (socket as unknown as WebSocket).addEventListener("close", () => resolve(), { once: true }))
+    line.close()
+    await peerClosed
+  })
+
   test("the arm's own /pipe: a sealed line to the fingerprint the status names, the same door behind it", async () => {
     const it = await world({ phoneApp: true })
     const base = await it.enable()
@@ -686,7 +734,9 @@ describe("the gateway arm", () => {
     expect(challenge.status).toBe(200)
     expect(challenge.headers.get(LINE_AUDIENCE_HEADER)).toBeNull()
     const { body: minted } = await it.socketRpc("devices.pair")
-    const paired = await line.fetch("/v1/pair", {
+    /* Plain HTTP LAN pairing still issues a bearer; an existing LAN phone can
+       carry that credential over this sealed home line as before. */
+    const paired = await arm(base, "/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code: (minted.code as { code: string }).code, name: "Sealed phone" }),

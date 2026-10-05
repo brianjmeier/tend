@@ -1,6 +1,8 @@
 
 import { createHash } from "node:crypto"
 
+import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
+import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import type { LinuxArtifactDescriptor } from "./artifact-generation"
 import { EXACT_ACTIVE_REMOTE_DAEMON_PROCESS } from "./remote-daemon-process-identity"
 import type { RemoteDaemonPlan } from "./remote-daemon-plan"
@@ -343,5 +345,68 @@ export const publishPrivateRemoteFileCommand = (input: {
       input.token,
     ],
     stdin: input.contents,
+  }
+}
+
+
+const INSPECT_PRIVATE_FILE = `
+set -eu
+set -f
+path=$1
+owner_uid=$2
+expected_digest=$3
+expected_bytes=$4
+parent=$(dirname "$path")
+[ -d "$parent" ]
+[ ! -L "$parent" ]
+[ "$(stat -c %u "$parent")" = "$owner_uid" ]
+[ "$(stat -c %a "$parent")" = 700 ]
+if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+  printf 'missing-v1\\n'
+  exit 0
+fi
+[ -f "$path" ]
+[ ! -L "$path" ]
+[ "$(stat -c %u "$path")" = "$owner_uid" ]
+[ "$(stat -c %a "$path")" = 600 ]
+[ "$(stat -c %h "$path")" = 1 ]
+[ "$(stat -c %s "$path")" = "$expected_bytes" ]
+[ "$(sha256sum "$path" | cut -d ' ' -f 1)" = "$expected_digest" ]
+printf 'matching-v1\\n'
+`
+
+/** Read-only custody check before deciding whether the exact persistent
+ * service must restart to load a home-issued verifier. Never adopts a peer. */
+export const inspectPrivateRemoteFileCommand = (input: {
+  readonly path: string
+  readonly ownerUid: string
+  readonly contents: string
+}): readonly string[] => [
+  "/bin/sh", "-c", INSPECT_PRIVATE_FILE, "tend-maintenance-private-file-state",
+  input.path, input.ownerUid, createHash("sha256").update(input.contents).digest("hex"),
+  String(Buffer.byteLength(input.contents)),
+]
+
+/** Existing-route adoption checks only identity custody. Legacy public grants
+ * stay inert until the single machine grant owner receives the home snapshot. */
+export const existingMachinePhoneRouteProofCommand = (input: {
+  readonly runtimePath: string
+  readonly stateDirectory: string
+  readonly ownerUid: string
+  readonly intent: MachineEndpointIntent
+  readonly relayUrl: string
+  readonly savedFingerprint?: string
+}): Readonly<{ argv: readonly string[]; stdin: string }> => {
+  const relay = new URL(input.relayUrl)
+  if (!input.intent.enrolled || !["ws:", "wss:"].includes(relay.protocol) ||
+      relay.username || relay.password || relay.search || relay.hash ||
+      /[\r\n\0]/.test(input.relayUrl) ||
+      (input.savedFingerprint !== undefined && !/^[a-z2-7]{32}$/.test(input.savedFingerprint))) {
+    throw new Error("The existing machine phone route was refused.")
+  }
+  return {
+    argv: [input.runtimePath, "--managed-phone-maintenance-v1", "existing-phone-route",
+      input.stateDirectory, input.ownerUid, input.savedFingerprint ?? "unrecorded"],
+    stdin: JSON.stringify({ relay: `${input.relayUrl}\n`, credential: encodeMachineEndpointCredential(input.intent) }),
   }
 }

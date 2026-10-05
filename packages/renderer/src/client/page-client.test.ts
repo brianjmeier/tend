@@ -67,6 +67,46 @@ const boardLines = () => [
   },
 ]
 
+test("stopping a page client joins its board stream and fences late renewal and callbacks", async () => {
+  const clock = manualTimers({ startsAt: 0 })
+  let cancelled = false
+  const stream = new ReadableStream<Uint8Array>({ cancel: () => { cancelled = true } })
+  const calls: string[] = []
+  const client = createPageTendClient({
+    isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease",
+    fetch: async path => { calls.push(path); return new Response(stream) },
+    report: () => {},
+  })
+  let notifications = 0
+  client.subscribe(() => { notifications += 1 })
+  await client.start()
+  await Promise.resolve()
+  await client.stop()
+  expect(cancelled).toBe(true)
+  expect(clock.pending()).toEqual([])
+  expect(notifications).toBe(0)
+  await client.retry()
+  await client.start()
+  expect(calls).toEqual(["/v1/board/stream"])
+})
+
+test("stopping during session renewal aborts and joins the opening without a later stream or timer", async () => {
+  const clock = manualTimers({ startsAt: 0 })
+  let cancelled = false
+  const calls: string[] = []
+  const client = createPageTendClient({ isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease",
+    fetch: async path => { calls.push(path); return new Response("{}") },
+    session: { open: signal => new Promise(resolve => signal!.addEventListener("abort", () => { cancelled = true; resolve({ kind: "unreachable" }) }, { once: true })) },
+  })
+  const starting = client.start()
+  await client.stop()
+  await starting
+  expect(cancelled).toBe(true)
+  expect(calls).toEqual([])
+  expect(clock.pending()).toEqual([])
+  expect(client.getState().status).toBe("connecting")
+})
+
 const fakeFetch = (
   answer: (call: Call) => Response | Promise<Response>,
 ): { fetch: FetchLike; calls: Call[] } => {

@@ -22,7 +22,7 @@ import type {
   TendReloadReceipt,
   TendSettings,
 } from "../../../protocol/src/client"
-import { wireVerbs } from "./shared-verbs"
+import { wireVerbs, type ProcedureCall } from "./shared-verbs"
 import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
@@ -38,6 +38,16 @@ export interface PageTendClientOptions {
   readonly now: () => number
   readonly leaseId: () => string
   readonly report?: (event: PageConnectionEvent) => void
+}
+
+/** One authenticated source. Federation reuses its wire decoder and transport. */
+export type PageTendClient = TendClientPort & {
+  readonly rpc: ProcedureCall
+  readonly streamGeneration: () => number
+  readonly heartbeat: () => Promise<void>
+  readonly stop: () => Promise<void>
+  readonly isStopped: () => boolean
+  readonly connected: () => boolean
 }
 
 export type PageConnectionEvent = {
@@ -96,7 +106,7 @@ const pump = async (
 
 export const createPageTendClient = (
   options: PageTendClientOptions,
-): TendClientPort => {
+): PageTendClient => {
   const doFetch = options.fetch
   const now = options.now
   const session = options.session
@@ -110,8 +120,19 @@ export const createPageTendClient = (
     stationsDirectory: "~/.config/tend/stations",
   }
   let state: TendClientState = { status: "connecting", settings }
+  let stopped = false
+  let connected = false
+  const sessionAbort = new AbortController()
+  const running = new Set<Promise<unknown>>()
+  const chatStops = new Set<() => void>()
+  const track = <Value,>(task: Promise<Value>): Promise<Value> => {
+    running.add(task)
+    void task.then(() => running.delete(task), () => running.delete(task))
+    return task
+  }
   const listeners = new Set<() => void>()
   const setState = (next: TendClientState): void => {
+    if (stopped) return
     state = next
     for (const listener of listeners) listener()
   }
@@ -120,12 +141,16 @@ export const createPageTendClient = (
   let cancelBoardConsumer = () => {}
 
   let outdated = false
+  let unpaired = false
   const onOutdated = (): void => {
-    if (outdated) return
+    if (outdated || stopped) return
     outdated = true
+    connected = false
+    sessionAbort.abort()
     timers.clearTimeout(renewTimer)
     clearReopen()
-    attachment.stop()
+    void attachment.stop()
+    for (const stop of chatStops) stop()
     cancelBoardConsumer()
     void reader?.cancel().catch(() => {})
     setState({
@@ -136,16 +161,21 @@ export const createPageTendClient = (
     })
   }
 
-  const onUnpaired = (): void => {
-    if (outdated) return
+  const onUnpaired = (message = "This device is no longer paired."): void => {
+    if (outdated || stopped) return
     if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) return
+    unpaired = true
+    connected = false
+    sessionAbort.abort()
     timers.clearTimeout(renewTimer)
-    attachment.stop()
+    clearReopen()
+    void attachment.stop()
+    for (const stop of chatStops) stop()
     cancelBoardConsumer()
     void reader?.cancel().catch(() => {})
     setState({
       status: "unavailable",
-      issue: { code: DEVICE_UNPAIRED_CODE, message: "This device is no longer paired." },
+      issue: { code: DEVICE_UNPAIRED_CODE, message },
       settings,
     })
   }
@@ -164,6 +194,7 @@ export const createPageTendClient = (
   let renewing: Promise<boolean> | undefined
   let renewTimer: unknown
   const scheduleRenewal = (expiresAt: number): void => {
+    if (stopped || outdated || unpaired) return
     timers.clearTimeout(renewTimer)
     const wait = Math.max(1_000, expiresAt - now() - SESSION_RENEW_AHEAD_MS)
     renewTimer = timers.setTimeout(() => {
@@ -172,11 +203,12 @@ export const createPageTendClient = (
     }, wait)
   }
   const renew = (): Promise<boolean> => {
-    if (session === undefined || outdated) return Promise.resolve(false)
+    if (session === undefined || outdated || unpaired || stopped) return Promise.resolve(false)
     if (renewing !== undefined) return renewing
     renewing = session
-      .open()
+      .open(sessionAbort.signal)
       .then((opening) => {
+        if (stopped || outdated || unpaired) return false
         switch (opening.kind) {
           case "opened":
             scheduleRenewal(opening.expiresAt)
@@ -199,6 +231,7 @@ export const createPageTendClient = (
   }
 
   const rpc = async (name: string, body: object, signal?: AbortSignal, renewed = false): Promise<unknown> => {
+    if (stopped) throw new Error("This Tend connection is closed.")
     if (state.status === "unavailable") {
       if (state.issue.code === DEVICE_UNPAIRED_CODE) {
         throw new DeviceUnpairedError(state.issue.message)
@@ -265,6 +298,7 @@ export const createPageTendClient = (
   const chatPort: TendChatPort = {
     ...ports.chatVerbs,
     subscribe: (sessionId, handlers) => {
+      if (stopped) return () => {}
       let cancelled = false
       let disposed = false
       const abort = new AbortController()
@@ -294,7 +328,16 @@ export const createPageTendClient = (
           handlers.onClosed()
         },
       })
-      void (async () => {
+      const dispose = () => {
+        disposed = true
+        cancelled = true
+        abort.abort()
+        consumer.cancel()
+        void reader?.cancel().catch(() => {})
+        chatStops.delete(dispose)
+      }
+      chatStops.add(dispose)
+      void track((async () => {
         try {
           let response = await request(
             wirePath(`/v1/sessions/${sessionId}/conversation/stream`),
@@ -321,14 +364,9 @@ export const createPageTendClient = (
         if (!disposed) {
           report({ stream: "chat", outcome: diagnostic.outcome, elapsedMs: now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
         }
-      })()
-      return () => {
-        disposed = true
-        cancelled = true
-        abort.abort()
-        consumer.cancel()
-        void reader?.cancel().catch(() => {})
-      }
+        chatStops.delete(dispose)
+      })())
+      return dispose
     },
   }
 
@@ -355,7 +393,7 @@ export const createPageTendClient = (
   })
 
   const open = async (): Promise<void> => {
-    if (outdated) return
+    if (outdated || unpaired || stopped) return
     const epoch = ++generation
     cancelBoardConsumer()
     const abort = new AbortController()
@@ -367,7 +405,7 @@ export const createPageTendClient = (
     let finished = false
     const live = (): boolean =>
       epoch === generation && !finished &&
-      !outdated &&
+      !outdated && !stopped &&
       !(
         state.status === "unavailable" &&
         (state.issue.code === DEVICE_UNPAIRED_CODE || state.issue.code === "daemon-build-skew")
@@ -375,6 +413,8 @@ export const createPageTendClient = (
     const ended = (publishFailure: () => void, outcome: PageConnectionEvent["outcome"] = "closed"): void => {
       if (!live() || finished) return
       finished = true
+      connected = false
+      setState({ ...state })
       report({ stream: "board", outcome, elapsedMs: now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
       abort.abort()
       void activeReader?.cancel().catch(() => {})
@@ -389,7 +429,7 @@ export const createPageTendClient = (
         }
         reopenPending = timers.setTimeout(() => {
           reopenPending = undefined
-          void open()
+          void track(open())
         }, wait)
         return
       }
@@ -399,6 +439,7 @@ export const createPageTendClient = (
       timers,
       onSnapshot: (snapshot) => {
         if (!live()) return
+        connected = true
         setState({ status: "ready", snapshot, settings })
         if (rung > 0 && reopenHealing === undefined) {
           reopenHealing = timers.setTimeout(() => {
@@ -421,6 +462,7 @@ export const createPageTendClient = (
           ended(publishFailure, "truncated")
         } else {
           finished = true
+          connected = false
           clearReopen()
           abort.abort()
           void activeReader?.cancel().catch(() => {})
@@ -431,6 +473,7 @@ export const createPageTendClient = (
       onBuildSkew: (buildId) => {
         if (!live()) return
         finished = true
+        connected = false
         clearReopen()
         abort.abort()
         void activeReader?.cancel().catch(() => {})
@@ -450,7 +493,7 @@ export const createPageTendClient = (
     cancelBoardConsumer = () => { consumer.cancel(); abort.abort(); void activeReader?.cancel().catch(() => {}) }
     try {
       const response = await request(wirePath("/v1/board/stream"), { signal: abort.signal })
-      if (epoch !== generation) {
+      if (epoch !== generation || stopped) {
         await response.body?.cancel().catch(() => {})
         return
       }
@@ -478,11 +521,7 @@ export const createPageTendClient = (
     } catch (error) {
       if (error instanceof DeviceUnpairedError) {
         if (epoch !== generation) return
-        setState({
-          status: "unavailable",
-          issue: { code: DEVICE_UNPAIRED_CODE, message: error.message },
-          settings,
-        })
+        onUnpaired(error.message)
         return
       }
       ended(() => setState(disconnectedState()), "transport-error")
@@ -491,10 +530,11 @@ export const createPageTendClient = (
 
   let retrying: Promise<void> | undefined
   const retry = (): Promise<void> => {
-    if (outdated) return Promise.resolve()
+    if (outdated || unpaired || stopped) return Promise.resolve()
     if (retrying !== undefined) return retrying
     const snapshot = state.snapshot
     generation += 1
+    connected = false
     cancelBoardConsumer()
     boardAbort?.abort()
     void reader?.cancel().catch(() => {})
@@ -502,12 +542,13 @@ export const createPageTendClient = (
     clearReopen()
     rung = 0
     reportedUnavailable = false
-    if (state.status !== "ready") {
+    if (state.status === "ready") setState({ ...state })
+    else {
       setState(snapshot === undefined ? { status: "connecting", settings } : disconnectedState(snapshot))
     }
     retrying = Promise.resolve().then(async () => {
       if (session !== undefined) await renew()
-      void open()
+      void track(open())
     }).finally(() => { retrying = undefined })
     return retrying
   }
@@ -535,14 +576,40 @@ export const createPageTendClient = (
   }
 
   return {
+    rpc,
+    isStopped: () => stopped,
+    connected: () => connected,
+    streamGeneration: () => generation,
+    heartbeat: async () => {
+      if (stopped) return
+      const response = await attachmentRequest("/v1/session/heartbeat", {}, sessionAbort.signal)
+      if (!response.ok) throw new Error(`the heartbeat answered ${response.status}`)
+    },
+    stop: async () => {
+      if (!stopped) {
+        stopped = true
+        connected = false
+        generation += 1
+        sessionAbort.abort()
+        clearReopen()
+        timers.clearTimeout(renewTimer)
+        cancelBoardConsumer()
+        boardAbort?.abort()
+        for (const stop of chatStops) stop()
+        void track(attachment.stop())
+        listeners.clear()
+      }
+      await Promise.allSettled([...running, ...(renewing === undefined ? [] : [renewing])])
+    },
     getState: () => state,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
     start: async () => {
+      if (stopped) return
       if (session !== undefined) await renew()
-      void open()
+      void track(open())
     },
     retry,
     updateSettings: async (next) => {

@@ -107,6 +107,24 @@ describe("the device credential", () => {
 })
 
 describe("the session port", () => {
+  test("aborting an opening cancels its nonce request and never sends a later proof", async () => {
+    const clock = testClock({ startsAt: 0 }), store = createStorageDeviceStore(memoryStorage())
+    const credential = createDeviceCredentialPort({ subtle: fakeSubtle().subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+    const device = await (await credential.enrol()).remember("dev", undefined)
+    const abort = new AbortController()
+    let cancelled = false
+    const paths: string[] = []
+    const session = createSessionPort({ device, credential, fetch: async (path, init) => {
+      paths.push(path)
+      await new Promise<void>((_resolve, reject) => init?.signal?.addEventListener("abort", () => { cancelled = true; reject(init.signal!.reason) }, { once: true }))
+      return Response.json({ nonce: "stale" })
+    } })
+    const opening = session.open(abort.signal)
+    abort.abort()
+    expect(await opening).toEqual({ kind: "unreachable" })
+    expect(cancelled).toBe(true)
+    expect(paths).toEqual(["/v1/session/nonce"])
+  })
   const secretDevice: StoredDevice = {
     deviceId: "dev-1",
     credential: { kind: "secret", token: "s".repeat(48) },

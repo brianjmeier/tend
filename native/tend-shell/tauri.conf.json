@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Tend",
-  "version": "0.0.1-alpha.69",
+  "version": "0.0.1-alpha.70",
   "identifier": "dev.michiadas.tend",
   "build": {
     "beforeDevCommand": {
@@ -65,6 +65,7 @@
     "resources": {
       "binaries/tend-bun-linux-x64.gz": "tend-bun-linux-x64.gz",
       "binaries/tend-daemon-linux-x64.mjs": "tend-daemon-linux-x64.mjs",
+      "binaries/tend-phone-probe-linux-x64.mjs": "tend-phone-probe-linux-x64.mjs",
       "binaries/tend-linux-x64.artifact.json": "tend-linux-x64.artifact.json",
       "binaries/tend-station-sources/": "tend-station-sources"
     },

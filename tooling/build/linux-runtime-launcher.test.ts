@@ -1,7 +1,56 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+
+test("the packaged Linux launcher dispatches only named managed-phone maintenance operations", async () => {
+  const launcher = new URL("./linux-runtime-launcher.ts", import.meta.url).pathname
+  const root = await mkdtemp("/tmp/tend-maintenance-launcher-")
+  try {
+    const known = Bun.spawn([process.execPath, launcher, "--managed-phone-maintenance-v1", "activation-intent", "read",
+      root, `${root}/managed-phone-activation-v1.intent`, String(process.getuid!()), "0".repeat(64), "0"],
+      { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    expect(await known.exited).toBe(0)
+    expect(await new Response(known.stdout).text()).toBe("missing-v1\n")
+    const unknown = Bun.spawn([process.execPath, launcher, "--managed-phone-maintenance-v1", "run-arbitrary-js"],
+      { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    expect(await unknown.exited).not.toBe(0)
+    expect(await new Response(unknown.stderr).text()).toContain("unknown managed phone maintenance operation")
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("a near-bound marker read emits every byte before the launcher exits naturally", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-large-marker-")
+  const marker = join(root, "managed-phone-activation-v1.intent")
+  const source = Buffer.alloc(1_099_900, 0x61)
+  source[source.length - 1] = 0x0a
+  try {
+    await writeFile(marker, source, { mode: 0o600 })
+    const launched = Bun.spawn([process.execPath,
+      new URL("./linux-runtime-launcher.ts", import.meta.url).pathname,
+      "--managed-phone-maintenance-v1", "activation-intent", "read", root, marker,
+      String(process.getuid!()), "0".repeat(64), "0"],
+    { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const [exitCode, output] = await Promise.all([launched.exited, new Response(launched.stdout).arrayBuffer()])
+    expect(exitCode).toBe(0)
+    expect(output.byteLength).toBe(source.byteLength)
+    expect(Buffer.compare(Buffer.from(output), source)).toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+test("all managed phone SSH commands use the packaged allowlist instead of a runtime eval", async () => {
+  const directory = new URL("../../apps/daemon/src/machines/", import.meta.url).pathname
+  const files = [...new Bun.Glob("**/*.ts").scanSync(directory)]
+    .filter(file => !file.endsWith(".test.ts") && !file.endsWith(".test-support.ts"))
+  expect(files).toContain("managed-phone-activation-intent.ts")
+  for (const file of files) {
+    const source = await readFile(join(directory, file), "utf8")
+    expect(source).not.toContain('"--eval"')
+  }
+  for (const file of ["managed-phone-activation-intent.ts", "managed-phone-files.ts",
+    "managed-phone-activation-recovery-ssh.ts", "remote-maintenance-bootstrap-ssh.ts"]) {
+    expect(await readFile(join(directory, file), "utf8")).toContain('"--managed-phone-maintenance-v1"')
+  }
+})
 
 test("the linux runtime launcher loads an external bundle that retains Bun.build", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-linux-launcher-test-"))

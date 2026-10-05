@@ -1114,6 +1114,43 @@ test("a live local session routes local while an archive-owning machine is unrea
   })
 })
 
+test("a known remote archive collision remains refused while that machine is offline and clears after successful refresh", async () => {
+  let offline = false, duplicate = true
+  const test = world({ remoteRpc: async name => {
+    if (offline) throw new MachineUnavailable({ machineId: "brian@dev.internal" })
+    return name === "sessions.archived" ? { sessions: duplicate ? [{ id: "session-local", stationId: "retired", displayName: "Duplicate" }] : [] } : {}
+  } })
+  await expect(test.routed.procedures["sessions.archive"]!({ id: "session-local" })).rejects.toThrow("More than one machine")
+  offline = true
+  await expect(test.routed.procedures["sessions.archive"]!({ id: "session-local" })).rejects.toThrow("More than one machine")
+  await expect(test.routed.procedures["sessions.restore"]!({ id: "session-local" })).rejects.toThrow("More than one machine")
+  expect(test.localCalls.filter(call => call.name === "sessions.archive" || call.name === "sessions.restore")).toEqual([])
+  offline = false; duplicate = false
+  await test.routed.procedures["sessions.archive"]!({ id: "session-local" })
+  expect(test.localCalls.filter(call => call.name === "sessions.archive")).toHaveLength(1)
+  test.merger.stop()
+})
+
+test("an older remote archive answer cannot erase a newer known collision", async () => {
+  let answer: unknown = { sessions: [] }
+  let offline = false
+  const fixture = world({ remoteRpc: async name => { if (offline) throw new MachineUnavailable({ machineId: "brian@dev.internal" }); return name === "sessions.archived" ? answer : {} } })
+  await fixture.routed.procedures["sessions.archived"]!({})
+  const stale = Promise.withResolvers<unknown>()
+  answer = stale.promise
+  const older = fixture.routed.procedures["sessions.archived"]!({})
+  await Promise.resolve()
+  answer = { sessions: [{ id: "session-local", stationId: "retired", displayName: "Newly observed claim" }] }
+  await fixture.routed.procedures["sessions.archived"]!({})
+  await expect(fixture.routed.procedures["sessions.archive"]!({ id: "session-local" })).rejects.toThrow("More than one machine")
+  stale.resolve({ sessions: [] })
+  await older
+  offline = true
+  await expect(fixture.routed.procedures["sessions.archive"]!({ id: "session-local" })).rejects.toThrow("More than one machine")
+  expect(fixture.localCalls.filter(call => call.name === "sessions.archive")).toEqual([])
+  fixture.merger.stop()
+})
+
 test("a session live only on an unreachable machine still refuses, never falling through", async () => {
   const machineId = "brian@unavailable.internal"
   const merger = createInstallationView({ local: localSource })

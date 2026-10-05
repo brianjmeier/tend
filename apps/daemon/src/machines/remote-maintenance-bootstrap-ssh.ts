@@ -1,3 +1,4 @@
+import { machinePhoneProjection } from "./machine-phone-projection"
 import { realClock, type Clock } from "../runtime/timers"
 import { armDeadline } from "../runtime/deadline"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
@@ -5,6 +6,7 @@ import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-
 import { MACHINE_SEAL_BINDING_MAX_BYTES, type MachineSealBinding } from "./machine-endpoint"
 
 import { readFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 import {
@@ -40,8 +42,6 @@ import {
 } from "./remote-daemon-plan"
 import { runRemoteMaintenanceCutover } from "./remote-maintenance-cutover"
 import {
-  preparePersistentRemoteRootCommand,
-  publishPersistentActiveCommand,
   publishPrivateRemoteFileCommand,
   stopLegacyRemoteDaemonCommand,
   withPersistentRemoteGate,
@@ -53,10 +53,9 @@ import {
 import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "./remote-state-migration-entry"
 import {
   createRemoteUserServicePlan,
-  proveRemoteUserServicePrerequisites,
-  remoteUserServiceInstallCommand,
   type RemoteUserServicePlan,
 } from "./remote-user-service"
+import { preparePersistentServiceCandidate } from "./persistent-service-candidate"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { realTimers } from "../runtime/timers"
 import {
@@ -69,6 +68,7 @@ export type RemoteMaintenanceArtifactPaths = Readonly<{
   descriptor: string
   runtimeArchive: string
   daemonBundle: string
+  phoneProbeBundle?: string
 }>
 
 type RemoteAccount = Readonly<{
@@ -140,20 +140,32 @@ const loadArtifacts = async (
   descriptor: LinuxArtifactDescriptor
   runtimeArchive: Uint8Array<ArrayBuffer>
   daemonBundle: Uint8Array<ArrayBuffer>
+  phoneProbeBundle?: Uint8Array<ArrayBuffer>
 }>> => {
-  const [descriptorBytes, runtimeArchive, daemonBundle] = await Promise.all([
-    readFile(paths.descriptor),
-    readFile(paths.runtimeArchive),
-    readFile(paths.daemonBundle),
-  ])
+  const descriptorBytes = await readFile(paths.descriptor)
   const descriptor = decodeLinuxArtifactDescriptor(descriptorBytes)
   if (descriptor === undefined) {
     throw new Error("Build Tend's Linux sidecar artifacts before bootstrapping.")
+  }
+  if (descriptor.phoneProbeBundle !== undefined && paths.phoneProbeBundle === undefined) {
+    throw new Error("Build Tend's Linux phone-only probe artifact before bootstrapping.")
+  }
+  const [runtimeArchive, daemonBundle, phoneProbeBundle] = await Promise.all([
+    readFile(paths.runtimeArchive),
+    readFile(paths.daemonBundle),
+    descriptor.phoneProbeBundle === undefined ? Promise.resolve(undefined) : readFile(paths.phoneProbeBundle!),
+  ])
+  if (descriptor.phoneProbeBundle !== undefined &&
+      (phoneProbeBundle === undefined ||
+        phoneProbeBundle.byteLength !== descriptor.phoneProbeBundle.bytes ||
+        createHash("sha256").update(phoneProbeBundle).digest("hex") !== descriptor.phoneProbeBundle.sha256)) {
+    throw new Error("The Linux phone-only probe artifact does not match its descriptor.")
   }
   return {
     descriptor,
     runtimeArchive: new Uint8Array(runtimeArchive),
     daemonBundle: new Uint8Array(daemonBundle),
+    ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle: new Uint8Array(phoneProbeBundle) }),
   }
 }
 
@@ -234,113 +246,81 @@ const readControlJson = async (response: Response): Promise<unknown> => {
   } finally { try { await reader.cancel() } finally { reader.releaseLock() } }
 }
 
-export const probePhoneEndpoint = async (input: {
+export type ProbePhoneEndpointInput = {
   readonly baseUrl: string
   readonly expectedGeneration: string
   readonly clock: Clock
   readonly binding: MachineSealBinding
-  readonly sleep: (milliseconds: number) => Promise<void>
-  readonly openLine: (url: string, fingerprint: string) => Promise<SealedLine>
-}): Promise<void> => {
+  readonly signal?: AbortSignal
+  readonly sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>
+  readonly openLine?: (url: string, fingerprint: string, signal: AbortSignal) => Promise<SealedLine>
+}
+
+const probeCancelled = (): Error => new Error("The remote machine sealed phone probe was cancelled.")
+
+export const probePhoneEndpoint = async (input: ProbePhoneEndpointInput): Promise<void> => {
   const base = new URL(input.baseUrl)
   if (base.pathname !== `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/` || base.search !== "" || base.hash !== "") {
     throw new Error("The machine phone route does not match its trusted binding.")
   }
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:"
   base.pathname += "pipe"
-  const openLine = input.openLine
+  const signal = input.signal ?? new AbortController().signal
+  const checkLease = () => { if (signal.aborted) throw probeCancelled() }
+  const sleep = input.sleep ?? ((milliseconds: number, waiting: AbortSignal) => new Promise<void>((resolve, reject) => {
+    if (waiting.aborted) { reject(probeCancelled()); return }
+    const timer = input.clock.setTimeout(() => { waiting.removeEventListener("abort", cancel); resolve() }, milliseconds)
+    const cancel = () => { input.clock.clearTimeout(timer); waiting.removeEventListener("abort", cancel); reject(probeCancelled()) }
+    waiting.addEventListener("abort", cancel, { once: true })
+  }))
+  const openLine = input.openLine ?? (async (url: string, fingerprint: string, opening: AbortSignal) => {
+    const socket = new WebSocket(url) as unknown as SealSocket
+    const closeOnAbort = () => { try { socket.close(1001, "activation cancelled") } catch { } }
+    opening.addEventListener("abort", closeOnAbort, { once: true })
+    try {
+      if (opening.aborted) closeOnAbort()
+      return await openSealedLine({ socket, fingerprint, timers: input.clock, handshakeTimeoutMs: 5_000 })
+    } finally { opening.removeEventListener("abort", closeOnAbort) }
+  })
   const deadline = input.clock.now() + 180_000
   for (let attempt = 0; attempt < 720 && input.clock.now() < deadline; attempt += 1) {
+    checkLease()
     let line: SealedLine | undefined
     const abort = new AbortController()
     const timeout = armDeadline({ ms: 5_000, timers: input.clock }, () => abort.abort(new DOMException("The phone endpoint probe timed out.", "TimeoutError")))
+    const fetchSignal = AbortSignal.any([signal, abort.signal])
     try {
-      line = await openLine(base.toString(), input.binding.fingerprint)
-      const signal = abort.signal
-      const health = await line.fetch("/v1/health", { signal })
+      line = await openLine(base.toString(), input.binding.fingerprint, fetchSignal)
+      checkLease()
+      const health = await line.fetch("/v1/health", { signal: fetchSignal })
       const value = await readControlJson(health)
-      const board = await line.fetch("/v1/board/stream", { signal })
+      checkLease()
+      const board = await line.fetch("/v1/board/stream", { signal: fetchSignal })
       const refused = await readControlJson(board)
+      checkLease()
       if (health.status === 200 && isRecord(value) && value.status === "ready" && value.gateway === true &&
           value.daemonInstanceId === input.binding.daemonInstanceId && value.buildId === TEND_BUILD_ID &&
           value.artifactGeneration === input.expectedGeneration && board.status === 401 && isRecord(refused) &&
           isRecord(refused.error) && refused.error.code === "device-unpaired") return
-    } catch {  }
-    finally { timeout.release(); if (line !== undefined) { line.close(); await line.closed } }
-    await input.sleep(250)
+    } catch { }
+    finally {
+      timeout.release()
+      if (line !== undefined) { line.close(); await line.closed }
+      checkLease()
+    }
+    await sleep(250, signal)
+    checkLease()
   }
+  checkLease()
   throw new Error("The remote machine sealed phone endpoint did not become ready.")
 }
 
-export const machinePhoneProjection = (
-  gateway: Pick<GatewayDocument, "port" | "devices">,
-): Readonly<{ enabled: true; port: number; devices: GatewayDocument["devices"] }> => {
-  const devices = gateway.devices.filter((device) => device.credential.kind === "publicKey")
-  if (devices.length === 0) {
-    throw new Error("No phone paired with this Mac holds a device key, and a machine's route accepts nothing else.")
-  }
-  return { enabled: true, port: gateway.port, devices }
-}
+export { machinePhoneProjection } from "./machine-phone-projection"
 
 export const publishMachineGatewayCommand = (input: {
   readonly runtimePath: string; readonly path: string; readonly ownerUid: string; readonly contents: string
 }): Readonly<{ argv: readonly string[]; stdin: string }> => ({
-  argv: [input.runtimePath, "--eval", String.raw`
-const { lstat, open, rename, unlink } = await import("node:fs/promises");
-const { dirname } = await import("node:path");
-const [path, uidText] = process.argv.slice(-2); const uid = Number(uidText);
-const refuse = () => { throw new Error("The remote gateway projection was refused.") };
-const exact = (x, keys) => x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).length === keys.length && keys.every(k => Object.hasOwn(x,k));
-const same = (a,b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
-const privateFile = s => s.isFile() && !s.isSymbolicLink() && s.uid === uid && (s.mode & 511) === 384 && s.nlink === 1 && s.size <= 1048576;
-const parent = dirname(path), directory = await lstat(parent);
-if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== uid || (directory.mode & 511) !== 448) refuse();
-const reader = Bun.stdin.stream().getReader(); let size=0; const chunks=[];
-for (;;) { const {value,done}=await reader.read(); if(done) break; size+=value.length; if(size>1048576) refuse(); chunks.push(value); }
-const projection = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-if (!exact(projection,["enabled","port","devices"]) || projection.enabled !== true || !Number.isInteger(projection.port) || !Array.isArray(projection.devices)) refuse();
-let before; try { before = await lstat(path) } catch(e) { if(e.code !== "ENOENT") throw e }
-let seal;
-if (before !== undefined) {
-  if (!privateFile(before)) refuse();
-  const handle = await open(path,"r"); let raw;
-  try {
-    if (!same(before,await handle.stat())) refuse();
-    const buffer=Buffer.alloc(1048577); let length=0;
-    for (;;) { const {bytesRead}=await handle.read(buffer,length,buffer.length-length,length); if(bytesRead===0) break; length+=bytesRead; if(length>1048576) refuse(); }
-    raw=buffer.subarray(0,length);
-    if (!same(before,await handle.stat())) refuse();
-  } finally { await handle.close() }
-  const current=JSON.parse(raw.toString("utf8"));
-  if (!current || typeof current!=="object" || Array.isArray(current) || typeof current.enabled !== "boolean" || !Number.isInteger(current.port) || !Array.isArray(current.devices) || Object.keys(current).some(k => !["enabled","port","devices","seal"].includes(k))) refuse();
-  seal=current.seal;
-  if (seal !== undefined) {
-    if (!exact(seal,["privateJwk","publicJwk"]) || "d" in seal.publicJwk || seal.privateJwk.x !== seal.publicJwk.x || seal.privateJwk.y !== seal.publicJwk.y) refuse();
-    await crypto.subtle.importKey("jwk",seal.privateJwk,{name:"ECDH",namedCurve:"P-256"},false,["deriveBits"]);
-    await crypto.subtle.importKey("jwk",seal.publicJwk,{name:"ECDH",namedCurve:"P-256"},false,[]);
-  }
-}
-const next=JSON.stringify({...projection,...(seal===undefined?{}:{seal})})+"\n";
-if(Buffer.byteLength(next)>1048576) refuse();
-const stage=path+".incoming-"+crypto.randomUUID();
-const handle=await open(stage,"wx",384); const staged=await handle.stat();
-try {
-  try { await handle.writeFile(next); await handle.sync() } finally { await handle.close() }
-  const stageNow=await lstat(stage); if(stageNow.dev!==staged.dev || stageNow.ino!==staged.ino || !privateFile(stageNow)) refuse();
-  const now=await lstat(parent); if(now.dev!==directory.dev || now.ino!==directory.ino) refuse();
-  if(before !== undefined) { if(!same(before,await lstat(path))) refuse() }
-  else { try { await lstat(path); refuse() } catch(e) { if(e.code!=="ENOENT") throw e } }
-  await rename(stage,path);
-  const dir=await open(parent,"r"); try { await dir.sync() } finally { await dir.close() }
-} finally {
-  let remaining; try { remaining=await lstat(stage) } catch(e) { if(e.code!=="ENOENT") throw e }
-  if(remaining!==undefined) {
-    if(remaining.dev!==staged.dev || remaining.ino!==staged.ino) refuse();
-    await unlink(stage);
-  }
-}
-process.stdout.write("tend-machine-gateway-published\n");
-`, input.path, input.ownerUid],
+  argv: [input.runtimePath, "--managed-phone-maintenance-v1", "gateway-publish", input.path, input.ownerUid],
   stdin: input.contents,
 })
 
@@ -418,12 +398,8 @@ export const bootstrapRemoteOverSsh = async (options: {
     }
     const gateway = await gatewayDocumentAt(options.macStateDirectory).load()
     const home = gateway.home
-    if (
-      gateway.enabled !== true ||
-      home === undefined ||
-      gateway.devices.length === 0
-    ) {
-      throw new Error("This Mac has no paired Tend phone identity.")
+    if (gateway.enabled !== true || home === undefined) {
+      throw new Error("This Mac has no active Tend home identity.")
     }
     const machineGateway = machinePhoneProjection(gateway)
     const relayUrl = secureRelayUrl(
@@ -486,33 +462,12 @@ export const bootstrapRemoteOverSsh = async (options: {
         report(`relay endpoint: enrolled (${intent.machineRouteId})`)
       },
       prepareCandidate: async () => {
-        await requireSuccess(
-          connection,
-          preparePersistentRemoteRootCommand({
-            daemon: service.daemon,
-            ownerUid: account.uid,
-          }),
-        )
-        await requireSuccess(
-          connection,
-          publishPersistentActiveCommand({
-            source: legacy,
-            target: service.daemon,
-            ownerUid: account.uid,
-            descriptor: artifacts.descriptor,
-            token: token(),
-          }),
-        )
-        await requireSuccess(
-          connection,
-          remoteUserServiceInstallCommand(service, token(), { replacing: "nothing", reloadManager: false }),
-          service.service.unitText,
-        )
-        await requireSuccess(connection, service.lifecycle.daemonReload)
-        await requireSuccess(connection, service.lifecycle.enable)
-        await proveRemoteUserServicePrerequisites(service, (argv) =>
-          connection.runRemote(argv),
-        )
+        await preparePersistentServiceCandidate({
+          source: legacy, service, ownerUid: account.uid,
+          descriptor: artifacts.descriptor, token,
+          ...(artifacts.phoneProbeBundle === undefined ? {} : { phoneProbeBundle: artifacts.phoneProbeBundle }),
+          runRemote: (argv, options) => connection.runRemote(argv, options),
+        })
         report("persistent candidate: artifacts and inert service prepared")
       },
       proveMacClientClosed: async () => {
@@ -639,6 +594,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           expectedGeneration: generation,
           sleep,
         })
+        await ledger.confirmBinding(binding)
         machineBinding = binding
       },
     })

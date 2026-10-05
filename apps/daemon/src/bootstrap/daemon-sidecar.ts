@@ -34,6 +34,7 @@ import {
 import { isDaemonMachineId, isRemoteMachineId } from "../machines/machine-id"
 import { openMachineEndpoint } from "../machines/machine-endpoint"
 import { loadMachineEndpointCredential } from "../machines/machine-endpoint-credential"
+import { machinePhoneCredentialAdmission } from "../machines/managed-phone-activation-intent"
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
@@ -69,6 +70,10 @@ import { createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
 import { createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore } from "../machines/machine-files"
+import { createMachineEndpointLedgerOwner } from "../machines/machine-endpoint-ledger"
+import { machinePhoneCatalog } from "../machines/machine-phone-catalog"
+import { loadMachineGrantAuthority } from "../machines/machine-grant-authority"
+import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
@@ -373,36 +378,32 @@ const boot = bootDaemonWithRollback({
       runtime.own(() => mergedSnapshots.stop(), "merger")
     }
 
+    const endpointLedgers = machineId === "local" ? createMachineEndpointLedgerOwner({ stateDirectory }) : undefined
+
     const publicationStateDirectory = await realpath(stateDirectory)
     const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
     const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
-    const remoteStations =
-      machineId === "local" &&
-      linuxRuntimePath !== undefined &&
-      linuxDaemonBundlePath !== undefined &&
-      linuxArtifactDescriptorPath !== undefined &&
+    const machineGateway =
+      machineId === "local" && linuxRuntimePath !== undefined &&
+      linuxDaemonBundlePath !== undefined && linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
-        ? createRemoteStationCoordinator({ randomId: () => crypto.randomUUID(),
-            runtime,
-            gateway: createSshMachineGateway({ now: realClock.now,
-              timers: realTimers,
-              runtime,
-              linuxRuntimePath,
-              linuxDaemonBundlePath,
-              linuxArtifactDescriptorPath,
-              stateDirectory,
-              heartbeat,
-            }),
-            merger: mergedSnapshots,
-            stateDirectory,
-            issuePublication: publicationAuthority.issue,
-            collectSnapshot: (directory) => collectStationTransferSnapshot(directory, runtime),
-            onLinkUp: () => publicationRelay?.rearm(),
+        ? createSshMachineGateway({
+            now: realClock.now, timers: realTimers, runtime,
+            linuxRuntimePath, linuxDaemonBundlePath, linuxArtifactDescriptorPath,
+            stateDirectory, heartbeat, endpointLedgers,
+            automaticPhoneActivation: true,
           })
         : undefined
-    if (remoteStations !== undefined) {
-      runtime.own(() => remoteStations.stop())
-    }
+    const remoteStations = machineGateway === undefined || mergedSnapshots === undefined
+      ? undefined
+      : createRemoteStationCoordinator({
+          randomId: () => crypto.randomUUID(), runtime, gateway: machineGateway,
+          merger: mergedSnapshots, stateDirectory,
+          issuePublication: publicationAuthority.issue,
+          collectSnapshot: directory => collectStationTransferSnapshot(directory, runtime),
+          onLinkUp: () => publicationRelay?.rearm(),
+        })
+    if (remoteStations !== undefined) runtime.own(() => remoteStations.stop())
 
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
@@ -484,33 +485,82 @@ const boot = bootDaemonWithRollback({
     publicationRelay?.start()
     runtime.checkpoint()
 
+    /* The phone gateway (mobile-app-plan.md §3): default placement remains
+       the reading daemon's network arm. Remote placement is an explicit,
+       separately selected capability; daemon identity does not imply it. */
+    /* A persistent machine service may auto-restart after activation has
+       published its credential but before the activation intent commits. An
+       intent of any shape keeps this ordinary boot inert. The separately
+       owned activation probe must prove the new route before that marker can
+       be cleared. An arbitrary remote state layout has no managed marker
+       custody, so it can still host stations but cannot open a phone door. */
+    const machinePhoneAdmission = machineId === "local"
+      ? "allowed"
+      : stateDirectory !== join(dirname(stateDirectory), "state")
+        ? "inert"
+        : await machinePhoneCredentialAdmission({ stateDirectory })
+    const admittedPhoneHome = machinePhoneAdmission === "inert" ? "off" : phoneHome
     const machineCredential =
-      machineId === "local"
+      machineId === "local" || machinePhoneAdmission === "inert"
         ? undefined
         : await loadMachineEndpointCredential({
             stateDirectory,
             expectedMachineId: machineId,
           })
     const gatewayBind =
-      phoneHome === "local-and-relay"
+      admittedPhoneHome === "local-and-relay"
         ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
         : undefined
     const gateway =
-      phoneHome !== "off" || machineCredential !== undefined
+      admittedPhoneHome !== "off" || machineCredential !== undefined
         ? await createPhoneGateway({
             now: realClock.now, random: secureRandom, randomId: () => crypto.randomUUID(),
             timers: realTimers,
             scope: runtime.scope("services"),
-            placement: phoneHome === "off" ? "relay-only" : phoneHome,
+            placement: admittedPhoneHome === "off" ? "relay-only" : admittedPhoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
             phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
             ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
-            ...(phoneHome === "off"
+            /* The home link: the outbound line to the Tend relay, so a phone
+               reaches this daemon from anywhere. The relay is the app's own; a
+               developer points a daemon elsewhere with TEND_RELAY_URL or
+               <state>/relay.url. */
+            ...(admittedPhoneHome === "off"
               ? {}
               : { relay: { timers: realTimers, url: await relayUrlForStateDirectory(stateDirectory, process.env) } }),
+            ...(machineId !== "local" ? {} : { machineLines: async () => {
+              const document = await gatewayDocumentAt(stateDirectory).load()
+              const home = document.home
+              if (home === undefined || remoteStations === undefined || endpointLedgers === undefined || machineGateway === undefined) return []
+              const confirmed = new Set(machineGateway.status(document).machines.filter(machine => machine.state === "confirmed").map(machine => machine.machineId))
+              const ledger = await endpointLedgers.forInstallation(home.id)
+              return machinePhoneCatalog({
+                installationId: home.id,
+                relayUrl: document.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env),
+                intents: ledger.entries().filter(intent => confirmed.has(intent.machineId)),
+                bindingFor: async intent => remoteStations.clientForMachine(intent.machineId)?.readMachineSealBinding?.({
+                  version: 1, machineId: intent.machineId, installationId: intent.installationId, machineRouteId: intent.machineRouteId,
+                }),
+              })
+            } }),
+            ...(machineId !== "local" || machineGateway === undefined ? {} : { grantConvergence: machineGateway }),
           })
         : undefined
+    if (machineGateway !== undefined && gateway !== undefined) {
+      machineGateway.setHomeGrantLease(gateway.withHomeGrantLease)
+    }
+
+    const grantAuthority = machineId !== "local" && stateDirectory === join(dirname(stateDirectory), "state")
+      ? await loadMachineGrantAuthority({ installationRoot: dirname(stateDirectory), expectedMachineId: machineId })
+      : undefined
+    const machineGrants = grantAuthority === undefined ? undefined : await createMachineGrantOwner({
+      scope: runtime.scope("services"), stateDirectory, machineId,
+      installationId: grantAuthority.installationId,
+      capabilityDigest: grantAuthority.capabilityDigest,
+      onCommitted: projection => gateway?.replaceMachineGrantVerifier(projection),
+    })
+    if (gateway !== undefined && machineGrants !== undefined) gateway.replaceMachineGrantVerifier(machineGrants.current())
 
     const composer = {
       note: (model: ModelRef) =>
@@ -563,7 +613,7 @@ const boot = bootDaemonWithRollback({
         enter: (input) => hosting.enterCredential(input),
       },
       remoteHosting,
-      ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
+      ...(gateway === undefined || admittedPhoneHome === "off" ? {} : { gateway }),
       connections: {
         rearm: (reason) => {
           remoteStations?.rearm(reason)
@@ -592,6 +642,8 @@ const boot = bootDaemonWithRollback({
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
       clock: { now: () => performance.now(), ...realTimers },
+      ...(machineGrants === undefined ? {} : { machineGrants }),
+      ...(machineId !== "local" || gateway === undefined ? {} : { relayOwnerProof: () => gateway.relayOwnerProof() }),
       machineSealBinding: () => {
         if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined
         const fingerprint = gateway.status().fingerprint

@@ -121,7 +121,9 @@ fn connection_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
         .local(false)
         .window("main")
         .permission("pairing:allow-open-scanner")
-        .permission("pairing:allow-open-code")
+        .permission("pairing:allow-take-pairing-invitation")
+        .permission("pairing:allow-sync-destinations")
+        .permission("pairing:allow-mount-destinations")
 }
 
 #[tauri::command]
@@ -150,26 +152,14 @@ fn scanner_url(android: bool) -> tauri::Url {
     address.parse().expect("the bundled scanner URL is valid")
 }
 
-fn code_url(android: bool) -> tauri::Url {
-    let mut url = scanner_url(android);
-    url.set_query(Some("connect=1"));
-    url
-}
-
 #[tauri::command]
-fn open_code(
+async fn take_pairing_invitation(
     window: tauri::WebviewWindow,
-    returning: State<'_, PairingHandoffState>,
-    initial_code: String,
-) -> Result<(), String> {
-    returning.remember(
-        window.url().map_err(|error| error.to_string())?,
-        Some(initial_code),
-        None,
-    )?;
-    window
-        .navigate(code_url(cfg!(target_os = "android")))
-        .map_err(|error| error.to_string())
+    held: State<'_, crate::connection::Held>,
+) -> Result<Option<crate::connection::PairingInvitation>, String> {
+    if window.label() != "main" { return Err("Only the phone app may consume a pairing invitation.".into()); }
+    let page = window.url().map_err(|error| error.to_string())?;
+    Ok(held.take_pairing_intent(&page).await)
 }
 
 #[tauri::command]
@@ -218,16 +208,19 @@ pub fn run() {
             crate::connection::line_alive,
             crate::connection::line_state,
             crate::connection::close_line,
+            crate::connection::saved_destinations,
             take_opened_url
         ])
         .plugin(
             tauri::plugin::Builder::<_, ()>::new("pairing")
                 .invoke_handler(tauri::generate_handler![
                     open_scanner,
-                    open_code,
+                    take_pairing_invitation,
                     pairing_draft,
                     return_to_connection,
-                    allow_connection
+                    allow_connection,
+                    crate::connection::sync_destinations,
+                    crate::connection::mount_destinations
                 ])
                 .build(),
         );
@@ -254,7 +247,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        OpenedUrl, PairingHandoffState, code_url, connection_capability, connection_origin,
+        OpenedUrl, PairingHandoffState, connection_capability, connection_origin,
         scanner_url,
     };
 
@@ -323,9 +316,12 @@ mod tests {
             );
             assert!(
                 authority
-                    .resolve_access("plugin:pairing|open_code", "main", "main", &remote)
+                    .resolve_access("plugin:pairing|take_pairing_invitation", "main", "main", &remote)
                     .is_none()
             );
+            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|mount_destinations"] {
+                assert!(authority.resolve_access(command, "main", "main", &remote).is_none(), "unselected {command} on {address}");
+            }
             authority
                 .add_capability(connection_capability(&connection_origin(address).unwrap()))
                 .unwrap();
@@ -337,9 +333,12 @@ mod tests {
             );
             assert!(
                 authority
-                    .resolve_access("plugin:pairing|open_code", "main", "main", &remote)
+                    .resolve_access("plugin:pairing|take_pairing_invitation", "main", "main", &remote)
                     .is_some()
             );
+            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|mount_destinations"] {
+                assert!(authority.resolve_access(command, "main", "main", &remote).is_some(), "selected {command} on {address}");
+            }
             for command in [
                 "plugin:barcode-scanner|scan",
                 "plugin:pairing|return_to_connection",
@@ -410,14 +409,6 @@ mod tests {
 
     #[test]
     fn camera_handoff_uses_the_bundled_mobile_origin() {
-        assert_eq!(
-            code_url(false).as_str(),
-            "tauri://localhost/index.html?connect=1"
-        );
-        assert_eq!(
-            code_url(true).as_str(),
-            "http://tauri.localhost/index.html?connect=1"
-        );
         assert_eq!(
             scanner_url(false).as_str(),
             "tauri://localhost/index.html?scan=1"

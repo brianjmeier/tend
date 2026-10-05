@@ -1,3 +1,4 @@
+import { realClock } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile, chmod, symlink } from "node:fs/promises"
@@ -42,9 +43,91 @@ test("plain HTML or a different daemon behind the pin cannot report ready", asyn
   }
 })
 
+test("lease abort joins an in-flight sealed fetch and line close before the probe returns", async () => {
+  const lease = new AbortController()
+  const fetching = Promise.withResolvers<void>()
+  const releaseFetch = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<{ code: number; reason: string }>()
+  let fetchAborted = false, settled = false, opens = 0, closes = 0, sleeps = 0
+  const probing = probePhoneEndpoint({ clock: realClock,  baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
+    sleep: async () => { sleeps++ },
+    openLine: async () => {
+      if (opens++ > 0) throw new Error("machine offline")
+      return { close: () => { closes++ }, closed: closed.promise, fetch: async (_path, init) => {
+        fetching.resolve()
+        return new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => { fetchAborted = true; reject(new Error("sealed fetch aborted")) }, { once: true })
+          void releaseFetch.promise.then(() => resolve(new Response("<html>not ready</html>")))
+        })
+      } }
+    },
+  }).finally(() => { settled = true })
+  await fetching.promise
+  lease.abort()
+  await Promise.resolve()
+  const abortedBeforeRelease = fetchAborted
+  releaseFetch.resolve()
+  await Promise.resolve()
+  const settledBeforeClose = settled
+  closed.resolve({ code: 1000, reason: "" })
+  await expect(probing).rejects.toThrow(/cancelled/)
+  expect(abortedBeforeRelease).toBe(true)
+  expect(settledBeforeClose).toBe(false)
+  expect({ opens, closes, sleeps }).toEqual({ opens: 1, closes: 1, sleeps: 0 })
+})
+
+test("lease abort during sealed opening prevents a retry after joined cleanup", async () => {
+  const lease = new AbortController()
+  const opening = Promise.withResolvers<void>()
+  const stopped = Promise.withResolvers<void>()
+  const cleanup = Promise.withResolvers<void>()
+  let sawSignal = false, opens = 0, sleeps = 0
+  const probing = probePhoneEndpoint({ clock: realClock,  baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
+    sleep: async () => { sleeps++ },
+    openLine: async (_url, _fingerprint, signal) => {
+      opens++
+      sawSignal = signal === lease.signal
+      opening.resolve()
+      if (!sawSignal) throw new Error("the sealed opener had no lease signal")
+      return new Promise((_, reject) => {
+        const retire = () => { stopped.resolve(); void cleanup.promise.then(() => reject(new Error("sealed opening cancelled"))) }
+        if (signal.aborted) retire()
+        else signal.addEventListener("abort", retire, { once: true })
+      })
+    },
+  })
+  await opening.promise
+  lease.abort()
+  if (sawSignal) await stopped.promise
+  cleanup.resolve()
+  await expect(probing).rejects.toThrow(/cancelled/)
+  expect(sawSignal).toBe(true)
+  expect({ opens, sleeps }).toEqual({ opens: 1, sleeps: 0 })
+})
+
+test("a successful sealed proof cannot return after the lease aborts during line cleanup", async () => {
+  const lease = new AbortController()
+  const closing = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<{ code: number; reason: string }>()
+  const probing = probePhoneEndpoint({ clock: realClock,  baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
+    sleep: async () => { throw new Error("a valid proof must not retry") },
+    openLine: async () => ({
+      close: () => closing.resolve(), closed: closed.promise,
+      fetch: async path => path === "/v1/health"
+        ? Response.json({ status: "ready", gateway: true, buildId: TEND_BUILD_ID, artifactGeneration: generation, daemonInstanceId: binding.daemonInstanceId })
+        : Response.json({ error: { code: "device-unpaired" } }, { status: 401 }),
+    }),
+  })
+  await closing.promise
+  lease.abort()
+  closed.resolve({ code: 1000, reason: "" })
+  await expect(probing).rejects.toThrow(/cancelled/)
+})
+
 const publish = async (root: string, contents: object) => {
   const command = publishMachineGatewayCommand({ runtimePath: process.execPath, path: join(root, "gateway.json"), ownerUid: String(process.getuid!()), contents: JSON.stringify(contents) })
-  const child = Bun.spawn([...command.argv], { stdin: new Blob([command.stdin]), stdout: "pipe", stderr: "pipe" })
+  const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
+  const child = Bun.spawn([process.execPath, sourceLauncher, ...command.argv.slice(1)], { stdin: new Blob([command.stdin]), stdout: "pipe", stderr: "pipe" })
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
   return { code, stdout, stderr }
 }
@@ -53,7 +136,7 @@ test("maintenance keeps the target's exact private seal while replacing only its
   const root = await mkdtemp("/tmp/tend-gateway-preserve-")
   await chmod(root, 0o700)
   const targetSeal = await mintSealKey(crypto.subtle)
-  const projection = { enabled: true, port: 7420, devices: [] }
+  const projection = { enabled: true, port: 7420, devices: [], grantRevision: 0 }
   try {
     expect((await publish(root, projection)).code).toBe(0)
     await writeFile(join(root, "gateway.json"), JSON.stringify({ ...projection, seal: targetSeal }), { mode: 0o600 })
@@ -66,10 +149,29 @@ test("maintenance keeps the target's exact private seal while replacing only its
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test("a stopped machine's durable grant projection can remove a key without replacing its seal", async () => {
+  const root = await mkdtemp("/tmp/tend-gateway-revoke-")
+  await chmod(root, 0o700)
+  const seal = await mintSealKey(crypto.subtle)
+  const device = { id: "phone-key", name: "Phone", credential: { kind: "publicKey", jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt: "2026-09-24T00:00:00.000Z" }
+  try {
+    await writeFile(join(root, "gateway.json"), JSON.stringify({ enabled: true, port: 7420, devices: [device], grantRevision: 1, seal }), { mode: 0o600 })
+    const result = await publish(root, { enabled: true, port: 7420, devices: [], grantRevision: 2 })
+    expect(result.code, result.stderr).toBe(0)
+    const standing = JSON.parse(await readFile(join(root, "gateway.json"), "utf8"))
+    expect(standing).toEqual({ enabled: true, port: 7420, devices: [], grantRevision: 2, seal })
+    expect(JSON.stringify(standing)).not.toContain(device.id)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [], grantRevision: 2 })).code).toBe(0)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [device], grantRevision: 1 })).code).not.toBe(0)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [device], grantRevision: 2 })).code).not.toBe(0)
+    expect(JSON.parse(await readFile(join(root, "gateway.json"), "utf8"))).toEqual(standing)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test("maintenance refuses malformed seal and linked gateway evidence without replacing it", async () => {
   const root = await mkdtemp("/tmp/tend-gateway-refuse-")
   await chmod(root, 0o700)
-  const path = join(root, "gateway.json"), projection = { enabled: true, port: 7420, devices: [] }
+  const path = join(root, "gateway.json"), projection = { enabled: true, port: 7420, devices: [], grantRevision: 0 }
   try {
     const raw = JSON.stringify({ ...projection, seal: { corrupt: true } })
     await writeFile(path, raw, { mode: 0o600 })
@@ -88,6 +190,7 @@ test("a machine is given only the Mac's phones that hold a key: a LAN phone's se
   const pairedAt = "2026-09-24T00:00:00.000Z"
   const keyed = { id: "phone-key", name: "Phone", credential: { kind: "publicKey" as const, jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt }
   const lan = { id: "phone-lan", name: "LAN phone", credential: { kind: "secret" as const, digest: "a".repeat(64) }, pairedAt }
-  expect(machinePhoneProjection({ port: 7420, devices: [lan, keyed] })).toEqual({ enabled: true, port: 7420, devices: [keyed] })
-  expect(() => machinePhoneProjection({ port: 7420, devices: [lan] })).toThrow("holds a device key")
+  expect(machinePhoneProjection({ port: 7420, devices: [lan, keyed], grantRevision: 4 })).toEqual({ enabled: true, port: 7420, devices: [keyed], grantRevision: 4 })
+  expect(machinePhoneProjection({ port: 7420, devices: [lan] })).toEqual({ enabled: true, port: 7420, devices: [], grantRevision: 0 })
+  expect(() => machinePhoneProjection({ port: 7420, devices: [keyed], grantRevision: -1 })).toThrow("revision")
 })

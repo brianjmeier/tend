@@ -307,7 +307,11 @@ export type SshConnection = {
   readonly id: string
   readonly host: string
   readonly controlPath: string
-  ensureMaster(): Promise<void>
+  /** A cancelled caller joins the shared startup, then is refused before
+   * dispatch. One caller's signal never retires a master others may use. */
+  ensureMaster(signal?: AbortSignal): Promise<void>
+  /** Present on the owned pool connection. Optional so bounded provisioner
+   *  adapters need not pretend to own a ControlMaster generation. */
   readonly transportRecovery?: {
     snapshot(): number
     invalidate(generation: number): Promise<void>
@@ -320,8 +324,11 @@ export type SshConnection = {
       readonly timeoutMs?: number
     },
   ): Promise<SshCommandResult>
-  spawnRemote(argv: readonly string[]): Promise<SshCustodyProcess>
-  forward(localSocketPath: string, remoteSocketPath: string): Promise<void>
+  /** A dedicated non-multiplexed channel whose held-open stdin is an EOF
+   *  tether to local custody. Callers explicitly release the remote owner;
+   *  exact remote retirement remains the partition fallback. */
+  spawnRemote(argv: readonly string[], options?: { readonly signal?: AbortSignal }): Promise<SshCustodyProcess>
+  forward(localSocketPath: string, remoteSocketPath: string, options?: { readonly signal?: AbortSignal }): Promise<void>
   readonly bulk?: SshBulkLane
   wrapAttach(
     command: import("../../../../packages/tend/src/index").AttachCommand,
@@ -559,6 +566,8 @@ export const createSshConnectionPool = (options: {
     let reconnect: Promise<void> | undefined
     let masterRetirement: Promise<void> | undefined
     let forwardMapping:
+      { readonly local: string; readonly remote: string } | undefined
+    let requestedForward:
       { readonly local: string; readonly remote: string } | undefined
     let forwardReady = false
     let forwarding: Promise<void> | undefined
@@ -799,6 +808,7 @@ export const createSshConnectionPool = (options: {
       const mapping = forwardMapping
       if (mapping === undefined) return undefined
       await prepareSocketPath(mapping.local)
+      if (signal?.aborted) throw machineUnavailable(id)
       forwardCustody = undefined
       const result = await runSshCommand(
         [
@@ -814,8 +824,10 @@ export const createSshConnectionPool = (options: {
         ],
         signal === undefined ? undefined : { signal },
       )
+      if (signal?.aborted) throw machineUnavailable(id)
       if (result.exitCode !== 0) throw machineUnavailable(id)
       const installed = await inspectForwardPath(mapping.local)
+      if (signal?.aborted) throw machineUnavailable(id)
       if (installed === undefined || !sameSocket(mapping.local, installed)) {
         throw machineUnavailable(id)
       }
@@ -1035,9 +1047,10 @@ export const createSshConnectionPool = (options: {
       id,
       host,
       controlPath,
-      ensureMaster: () => {
+      ensureMaster: (signal) => {
         if (
           closed ||
+          signal?.aborted ||
           masterExitObservationFailed ||
           remoteProcessExitObservationFailed
         ) {
@@ -1046,47 +1059,57 @@ export const createSshConnectionPool = (options: {
         isParked = false
         if (ready) return Promise.resolve()
         if (masterRetirement !== undefined) {
-          return masterRetirement.then(() => connection.ensureMaster())
+          return masterRetirement.then(() => connection.ensureMaster(signal))
         }
         start ??= begin().catch((error) => {
           start = undefined
           throw error
         })
         void start.catch(() => undefined)
-        return start
+        /* This startup belongs to the pool, not this caller. Join it, then
+         * refuse a cancelled caller before it can dispatch a remote command. */
+        return signal === undefined ? start : start.then(() => {
+          if (signal.aborted) throw machineUnavailable(id)
+        })
       },
       transportRecovery: {
         snapshot: () => masterGeneration,
         invalidate: invalidateMaster,
       },
       runRemote: async (argv, runOptions) => {
-        if (closed) throw machineUnavailable(id)
-        await connection.ensureMaster()
-        if (closed) throw machineUnavailable(id)
+        if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
+        await connection.ensureMaster(runOptions?.signal)
+        if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
         const generation = masterGeneration
         const result = await runSshCommand(
           ["ssh", "-S", controlPath, "--", host, remoteCommand(argv)],
           runOptions,
         )
-        if (closed) throw machineUnavailable(id)
+        if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
         if (result.exitCode === 255) {
           await invalidateMaster(generation)
           throw machineUnavailable(id)
         }
         return result
       },
-      spawnRemote: async (argv) => {
-        if (closed) throw machineUnavailable(id)
-        await connection.ensureMaster()
+      spawnRemote: async (argv, spawnOptions) => {
+        const signal = spawnOptions?.signal
+        if (closed || signal?.aborted) throw machineUnavailable(id)
+        await connection.ensureMaster(signal)
         if (
           closed ||
+          signal?.aborted ||
           masterExitObservationFailed ||
           remoteProcessExitObservationFailed
         ) {
           throw machineUnavailable(id)
         }
-        const spawned = await ownProcess(false, () => options.runner.spawn(
-          [
+        const spawned = await ownProcess(false, () => {
+          /* The owner may schedule acquisition after the caller's abort.
+           * Refuse at the synchronous spawn edge, before systemd-run can
+           * outlive the grant lease that authorized it. */
+          if (closed || signal?.aborted) throw machineUnavailable(id)
+          return options.runner.spawn([
             "ssh",
             ...livenessOptions,
             "-o",
@@ -1098,9 +1121,14 @@ export const createSshConnectionPool = (options: {
             "--",
             host,
             remoteCommand(argv),
-          ],
-          { holdStdinOpen: true },
-        ))
+          ], { holdStdinOpen: true })
+        })
+        if (signal?.aborted) {
+          /* A synchronous runner may abort reentrantly after creating the
+           * child. Join that exact child before the lease may release. */
+          await retireOwnedProcess(spawned)
+          throw machineUnavailable(id)
+        }
         const releaseStdin = (
           spawned as SshProcess & { readonly releaseStdin?: unknown }
         ).releaseStdin
@@ -1108,45 +1136,63 @@ export const createSshConnectionPool = (options: {
           await retireOwnedProcess(spawned)
           throw machineUnavailable(id)
         }
+        if (signal?.aborted) {
+          await retireOwnedProcess(spawned)
+          throw machineUnavailable(id)
+        }
         const custodyProcess = spawned as SshCustodyProcess
         return custodyProcess
       },
-      forward: async (localSocketPath, remoteSocketPath) => {
+      forward: async (localSocketPath, remoteSocketPath, forwardOptions) => {
+        const signal = forwardOptions?.signal
         const safeSocket = (path: string, local: boolean): boolean =>
           path.startsWith("/") &&
           !/[\u0000-\u001f\u007f:]/.test(path) &&
           (!local || path.length < 100)
         if (
+          signal?.aborted ||
           !safeSocket(localSocketPath, true) ||
           !safeSocket(remoteSocketPath, false)
         ) {
           throw machineUnavailable(id)
         }
-        if (
-          forwardMapping !== undefined &&
-          (forwardMapping.local !== localSocketPath ||
-            forwardMapping.remote !== remoteSocketPath)
-        ) {
+        if ([forwardMapping, requestedForward].some(mapping => mapping !== undefined &&
+          (mapping.local !== localSocketPath || mapping.remote !== remoteSocketPath))) {
           throw machineUnavailable(id)
         }
-        forwardMapping ??= {
-          local: localSocketPath,
-          remote: remoteSocketPath,
+        requestedForward ??= { local: localSocketPath, remote: remoteSocketPath }
+        let claimedMapping = false
+        /* Existing persistent callers keep their original readiness rule:
+         * the master is ready only once its requested forward is installed.
+         * A cancellable caller defers the mapping until startup joins, so
+         * its aborted lease cannot leave a late forward behind. */
+        if (signal === undefined && forwardMapping === undefined) {
+          forwardMapping = requestedForward
+          claimedMapping = true
         }
         const grant =
           forwarding ??
           ownTask(owner, async () => {
-            await connection.ensureMaster()
+            /* Do not publish the requested mapping before master startup:
+             * `begin()` would otherwise install it after this caller aborts. */
+            await connection.ensureMaster(signal)
+            if (signal?.aborted) throw machineUnavailable(id)
             const active = child
             if (closed || !ready || active === undefined) {
               throw machineUnavailable(id)
             }
+            if (forwardMapping === undefined) {
+              forwardMapping = requestedForward
+              claimedMapping = true
+            }
             try {
               if (!forwardReady || !(await ownedForwardIsLive())) {
+                if (signal?.aborted) throw machineUnavailable(id)
                 forwardReady = false
-                const installed = await installForward()
+                const installed = await installForward(signal)
                 if (
                   closed ||
+                  signal?.aborted ||
                   installed === undefined ||
                   installed !== forwardMapping ||
                   !ready ||
@@ -1157,6 +1203,7 @@ export const createSshConnectionPool = (options: {
                 forwardReady = true
               }
             } catch (error) {
+              if (signal?.aborted && claimedMapping) forwardMapping = undefined
               if (child === active) {
                 await invalidateMaster(masterGeneration)
               }
@@ -1166,8 +1213,19 @@ export const createSshConnectionPool = (options: {
         forwarding = grant
         try {
           await grant
+          if (signal?.aborted) {
+            if (claimedMapping && forwardMapping?.local === localSocketPath && forwardMapping.remote === remoteSocketPath) {
+              forwardMapping = undefined
+              forwardReady = false
+              if (ready) await invalidateMaster(masterGeneration)
+            }
+            throw machineUnavailable(id)
+          }
         } finally {
-          if (forwarding === grant) forwarding = undefined
+          if (forwarding === grant) {
+            forwarding = undefined
+            requestedForward = undefined
+          }
         }
       },
       wrapAttach: (command) => {

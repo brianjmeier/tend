@@ -96,7 +96,7 @@ function switchSentence(status: TendGatewayStatus | null, issue: string | null):
       ? "Reading whether connections are allowed…"
       : "Connection status is unavailable."
   }
-  if (!status.enabled) return "Turn on to let paired phones reach this Mac and to make a pairing code."
+  if (!status.enabled) return "Turn on to let paired phones reach this computer and to make a pairing QR."
   const awayClause =
     status.away === null
       ? "there is no away link"
@@ -197,8 +197,12 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   const enabled = status?.enabled === true
   const timers = useTimers()
   const now = useNow()
+  /* While the gateway is on, or an offline machine still owes a grant ACK,
+     the same read every few seconds observes the link and convergence. */
+  const pendingGrants = status?.grantConvergence?.machines.filter(machine => machine.state === "pending") ?? []
+  const shouldPoll = enabled || pendingGrants.length > 0
   useEffect(() => {
-    if (!enabled) return
+    if (!shouldPoll) return
     let cancelled = false
     let handle: unknown
     const arm = () => {
@@ -212,7 +216,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       cancelled = true
       timers.clearTimeout(handle)
     }
-  }, [read, enabled, timers])
+  }, [read, shouldPoll, timers])
 
   const run = (kind: Exclude<Busy, null>, verb: () => Promise<TendGatewayStatus>) => {
     const ticket = ++statusTicket.current
@@ -279,33 +283,26 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       {status?.enabled === true ? (
         <div
           className="grid gap-2 rounded-card border border-line bg-card p-3 shadow-card"
-          data-pairing-card={status.code === null ? "absent" : status.code.url === null ? "manual" : "qr"}
+          data-pairing-card={status.code?.url === null || status.code === null ? "absent" : "qr"}
         >
-          <span className="text-eyebrow uppercase text-muted">Pairing code</span>
-          {status.code === null ? (
+          <span className="text-eyebrow uppercase text-muted">Pairing QR</span>
+          {status.code === null || status.code.url === null ? (
             <>
-              <span className="text-meta text-muted">There is no pairing code right now.</span>
+              <span className="text-meta text-muted">{status.away?.state !== "connected" ? "The away link must connect before a pairing QR can be scanned." : "There is no pairing QR right now."}</span>
               <div>
-                <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
-                  New code
-                </Press>
+                {status.code === null && status.away?.state === "connected" ? <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
+                  New QR
+                </Press> : null}
               </div>
             </>
           ) : (
             <div className="flex items-start gap-4">
-              {status.code.url === null ? null : <PairingQr text={status.code.url} />}
+              <PairingQr text={status.code.url} />
               <div className="grid content-start gap-2">
-                <span className="font-mono text-[22px] tracking-[0.14em] text-ink" data-pairing-code>
-                  {status.code.code}
-                </span>
-                <span className="text-meta text-muted">
-                  {status.code.url === null
-                    ? "The pairing QR needs a connected away link."
-                    : "Scan this QR with the Tend app on your phone."}
-                </span>
+                <span className="text-meta text-muted">Scan this QR with the Tend app on your phone.</span>
                 <div>
                   <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
-                    New code
+                    New QR
                   </Press>
                 </div>
               </div>
@@ -332,6 +329,18 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
             </li>
           ))}
         </ul>
+      ) : null}
+      {status?.grantConvergence !== undefined && status.grantConvergence.machines.length > 0 && status.grantConvergence.revision > 0 ? (
+        <div className="grid gap-1 font-mono text-fact text-muted" data-grant-convergence={pendingGrants.length > 0 ? "pending" : "confirmed"}>
+          <p className="m-0">{pendingGrants.length > 0
+            ? "Phone grants are pending on some machines. An offline machine may still accept an earlier phone grant until it confirms this change."
+            : "Phone grants are confirmed on all enrolled machines."}</p>
+          <ul className="m-0 list-none p-0" aria-label="Machine phone grants">
+            {status.grantConvergence.machines.map(machine => (
+              <li key={machine.machineId}>{machine.machineId} · {machine.state}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {status === null || status.away === null ? null : (
         <label className="grid gap-1">
@@ -382,7 +391,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           }}
           onCancel={() => setRevoking(null)}
         >
-          The device loses its credential; pair it again with a new code.
+          The device is removed here first. An offline machine may retain its old grant until it reconnects and confirms the removal. Pair it again by scanning a new QR.
         </Confirm>
       )}
     </section>

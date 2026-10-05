@@ -3,7 +3,6 @@ import { DurableObject } from "cloudflare:workers"
 
 import {
   RELAY_HOSTS_PATH,
-  RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
   relayBuildOf,
   relayBrowserGuidance,
@@ -12,6 +11,7 @@ import {
   type RelayCore,
 } from "./relay-core"
 import { createWorkerDoorState, rememberWorkerPipe, type WorkerDoorState } from "./worker-door-state"
+import { initializeWorkerHomeFenceMigration } from "./worker-home-fence"
 
 type Env = {
   RELAY: DurableObjectNamespace
@@ -19,6 +19,7 @@ type Env = {
   TEND_RELAY_DOMAIN?: string
   ALLOWED_HOMES?: string
   TEND_RELAY_HOME_FENCES?: string
+  TEND_RELAY_HOME_FENCE_MIGRATION?: string
   TEND_RELAY_BUILD?: string
   TEND_RELAY_AUTH_GRACE_MS?: string
 }
@@ -32,6 +33,8 @@ export class TendRelayDoor extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    const allowedHomes = env.TEND_RELAY_HOME_FENCE_MIGRATION === undefined ? env.ALLOWED_HOMES
+      : initializeWorkerHomeFenceMigration(ctx.storage, env.TEND_RELAY_HOME_FENCES, env.TEND_RELAY_HOME_FENCE_MIGRATION, env.ALLOWED_HOMES)
     const state = createWorkerDoorState({
       storage: ctx.storage,
       getWebSockets: () => ctx.getWebSockets(),
@@ -46,9 +49,9 @@ export class TendRelayDoor extends DurableObject<Env> {
       ...(env.TEND_RELAY_DOMAIN === undefined
         ? {}
         : { domain: env.TEND_RELAY_DOMAIN }),
-      ...(env.ALLOWED_HOMES === undefined
+      ...(allowedHomes === undefined
         ? {}
-        : { allowedHomes: env.ALLOWED_HOMES }),
+        : { allowedHomes }),
       ...(env.TEND_RELAY_HOME_FENCES === undefined
         ? {}
         : { homeFenceMode: env.TEND_RELAY_HOME_FENCES }),
@@ -86,9 +89,6 @@ export class TendRelayDoor extends DurableObject<Env> {
         { relay: "tend", homes: this.core.connectedHomes().length },
         { headers: { "cache-control": "no-store" } },
       )
-    }
-    if (url.pathname === RELAY_LOOKUP_PATH) {
-      return this.core.lookup(request, request.headers.get("cf-connecting-ip") ?? "unknown")
     }
     if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
       return this.core.enrollMachine(

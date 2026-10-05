@@ -1,3 +1,4 @@
+import { realClock } from "../runtime/timers"
 import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
@@ -41,6 +42,7 @@ import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-station
 import {
   createPackagedLinuxArtifactDescriptorReader,
   createRemoteStationCoordinator,
+  createPackagedPhoneProbeBundleReader,
   createSshMachineGateway,
   readPackagedArtifact,
 } from "./remote-stations"
@@ -64,6 +66,8 @@ import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/
 import type { WireStation, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodePublicationProvision } from "./remote-source-publication-protocol"
+import { gatewayDocumentAt } from "../phone/phone-gateway"
+import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 
 for (const failureAt of ["sync", "activate"] as const) for (const publicationSync of [true, false] as const) test(`unavailable host.${failureAt} with publication=${publicationSync} has the expected outcome`, async () => {
   const machineId = "brian@dev.internal"
@@ -447,6 +451,7 @@ test.each([[false, false], [false, true], [true, false], [true, true]])("SSH gat
       if (command.includes("tend-remote-state-authority")) {
         return sshAnswer(0, "legacy-v1\n")
       }
+      if (command.includes("tend-managed-fresh-intent")) return sshAnswer(0, "missing-v1\n")
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
@@ -597,6 +602,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       if (command.includes("tend-remote-state-authority")) {
         return sshAnswer(0, "legacy-v1\n")
       }
+      if (command.includes("tend-managed-fresh-intent")) return sshAnswer(0, "missing-v1\n")
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
@@ -864,6 +870,118 @@ test("a refused packaged descriptor read is cached with its safe copy", async ()
   expect((second as Error).message).toBe(
     "A packaged Tend artifact could not be read safely.",
   )
+})
+
+test("the managed phone probe is read only from the descriptor-bound sibling artifact", async () => {
+  const directory = await mkdtemp("/tmp/tend-carried-phone-probe-")
+  const daemonPath = join(directory, "tend-daemon-linux-x64.mjs")
+  const probePath = join(directory, "tend-phone-probe-linux-x64.mjs")
+  const probe = new TextEncoder().encode("the separate phone-only bundle")
+  const descriptor = describeLinuxArtifact({ runtimeArchive: new Uint8Array([1]),
+    runtime: new Uint8Array([2]), daemonBundle: new Uint8Array([3]), phoneProbeBundle: probe })
+  try {
+    await writeFile(probePath, probe, { mode: 0o600 })
+    const readProbe = createPackagedPhoneProbeBundleReader(async () => descriptor, daemonPath)
+    expect(await readProbe()).toEqual(probe)
+    await rm(probePath)
+    expect(await readProbe()).toEqual(probe)
+    await writeFile(probePath, "other bundle", { mode: 0o600 })
+    await expect(createPackagedPhoneProbeBundleReader(async () => descriptor, daemonPath)()).rejects.toThrow(/artifact/)
+    await expect(createPackagedPhoneProbeBundleReader(async () => descriptor, join(directory, "foreign-daemon.mjs"))()).rejects.toThrow(/artifact/)
+    await rm(probePath)
+    expect(await createPackagedPhoneProbeBundleReader(async () => ({ ...descriptor, phoneProbeBundle: undefined }), daemonPath)()).toBeUndefined()
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("the late-bound home grant lease refuses while phone access is off and detaches explicitly", async () => {
+  const directory = await mkdtemp("/tmp/tend-late-home-grant-")
+  const home = { id: "a".repeat(26), secret: "e".repeat(64) }
+  const disabled = { enabled: false, port: 7420, devices: [], grantRevision: 0, home }
+  const gateway = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory: directory,
+    linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json" })
+  try {
+    await gatewayDocumentAt(directory).save(disabled)
+    const publish = async () => "published"
+    await expect(gateway.withHomeGrantLease(disabled, publish)).rejects.toThrow(/phone access is off/)
+    let delegated = 0
+    gateway.setHomeGrantLease(async (_expected, run) => { delegated++; return run(new AbortController().signal) })
+    await expect(gateway.withHomeGrantLease(disabled, publish)).rejects.toThrow(/phone access is off/)
+    expect(delegated).toBe(0)
+    const enabled = { ...disabled, enabled: true }
+    await gatewayDocumentAt(directory).save(enabled)
+    await expect(gateway.withHomeGrantLease(disabled, publish)).rejects.toThrow(/phone access is off/)
+    await expect(gateway.withHomeGrantLease({ ...enabled, home: { ...home, id: "b".repeat(26) } }, publish)).rejects.toThrow(/phone access is off/)
+    expect(await gateway.withHomeGrantLease(enabled, publish)).toBe("published")
+    expect(delegated).toBe(1)
+    gateway.setHomeGrantLease(undefined)
+    await expect(gateway.withHomeGrantLease(enabled, publish)).rejects.toThrow(/phone access is off/)
+    gateway.setHomeGrantLease(async (_expected, run) => run(new AbortController().signal))
+    await gateway.stop()
+    await expect(gateway.withHomeGrantLease(enabled, publish)).rejects.toThrow(/after shutdown/)
+  } finally { await gateway.stop(); await rm(directory, { recursive: true, force: true }) }
+})
+
+test("a managed machine gateway releases only its own current client-fence generation", async () => {
+  const directory = await mkdtemp("/tmp/tend-gateway-admission-")
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    throw new Error("Unexpected SSH command")
+  }, spawn: () => { throw new Error("A lookup must not start a process") } }
+  const gateway = carriedGateway({ runner, runtimeDirectory: directory })
+  try {
+    const machine = await gateway.resolve("dev")
+    const token = await gateway.fenceManagedClient(machine.id)
+    gateway.releaseManagedClient(machine.id, token)
+    expect(() => gateway.releaseManagedClient(machine.id, token)).toThrow(/generation/)
+    const next = await gateway.fenceManagedClient(machine.id)
+    expect(() => gateway.releaseManagedClient(machine.id, token)).toThrow(/generation/)
+    gateway.releaseManagedClient(machine.id, next)
+  } finally { await gateway.stop(); await rm(directory, { recursive: true, force: true }) }
+})
+
+test("a home restart refuses managed client deployment while a durable phone activation is pending", async () => {
+  const directory = await mkdtemp("/tmp/tend-pending-phone-admission-")
+  const stateDirectory = join(directory, "state")
+  await mkdir(stateDirectory, { mode: 0o700 })
+  const home = { id: "a".repeat(26), secret: "e".repeat(64) }
+  const machineId = "brian@dev.internal"
+  const calls: string[] = []
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    calls.push(argv.join(" "))
+    throw new Error("A pending machine must not run a remote command")
+  }, spawn: () => { throw new Error("A pending machine must not spawn SSH") } }
+  try {
+    await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [], home })
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id,
+      mintIdentity: () => ({ id: "b".repeat(26), secret: "f".repeat(64) }) })
+    await ledger.confirmEnrollment(await ledger.ensure(machineId))
+    await ledger.markPhoneActivationPending(machineId)
+    for (let boot = 0; boot < 2; boot += 1) {
+      const gateway = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory,
+        linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+        linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, `ssh-${boot}`) })
+      try {
+        const machine = await gateway.resolve("dev")
+        await expect(machine.deployDaemon()).rejects.toThrow(/pending phone activation/)
+        await expect(machine.deployDaemon()).rejects.toThrow(/fenced|pending phone activation/)
+        expect(calls).toEqual([])
+      } finally { await gateway.stop() }
+    }
+    /* If the home identity is absent, the standing endpoint directory is
+       still a phone custody obligation; a fresh client cannot assume it is
+       unrelated just because it cannot decode the installation id. */
+    await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [] })
+    const withoutHome = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory,
+      linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+      linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh-no-home") })
+    try {
+      const machine = await withoutHome.resolve("dev")
+      await expect(machine.deployDaemon()).rejects.toThrow(/pending phone activation/)
+      expect(calls).toEqual([])
+    } finally { await withoutHome.stop() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
 const transferredFiles = [

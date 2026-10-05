@@ -47,7 +47,7 @@ if (stateName === "configurable-chat") {
 } else if (stateName === "conversation-pages") {
   createRendererRoot(rootElement, browserRendererIO()).render(<ConversationPagesFixture />)
 } else if (stateName === "pairing" || stateName === "pairing-native") {
-  createRendererRoot(rootElement, browserRendererIO()).render(<PairingScreen pending={false} refusal={null} onPair={() => {}} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
+  createRendererRoot(rootElement, browserRendererIO()).render(<PairingScreen pending={false} refusal={null} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
 } else
 if (stateName === "kit" || stateName === "kit-dark") {
   const appearance = stateName === "kit" ? "light" : "dark"

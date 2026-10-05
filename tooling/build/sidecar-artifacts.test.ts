@@ -37,6 +37,10 @@ test("a macOS build carries its native daemon plus a split linux runtime and dae
       outfile:
         "/checkout/tend/native/tend-shell/binaries/tend-daemon-linux-x64.mjs",
     },
+    linuxPhoneProbeBundle: {
+      outfile:
+        "/checkout/tend/native/tend-shell/binaries/tend-phone-probe-linux-x64.mjs",
+    },
     linuxArtifactDescriptor: {
       outfile:
         "/checkout/tend/native/tend-shell/binaries/tend-linux-x64.artifact.json",
@@ -108,6 +112,20 @@ test("descriptor emission proves the archive, runtime, and daemon bundle corresp
   ).toThrow("does not contain the built runtime")
 })
 
+test("the Linux builder carries a distinct phone-only bundle fact and keeps its bytes bounded", () => {
+  const runtime = new TextEncoder().encode("runtime\n".repeat(64 * 1024))
+  const runtimeArchive = compressLinuxRuntime(runtime)
+  const daemonBundle = new TextEncoder().encode("full daemon")
+  const phoneProbeBundle = new TextEncoder().encode("phone-only, no hosting")
+  const decoded = decodeLinuxArtifactDescriptor(buildLinuxArtifactDescriptor({ runtimeArchive, runtime, daemonBundle, phoneProbeBundle } as Parameters<typeof buildLinuxArtifactDescriptor>[0]))
+  expect(decoded?.phoneProbeBundle).toEqual({
+    sha256: createHash("sha256").update(phoneProbeBundle).digest("hex"), bytes: phoneProbeBundle.byteLength,
+  })
+  expect(() => buildLinuxArtifactDescriptor({ runtimeArchive, runtime, daemonBundle,
+    phoneProbeBundle: new Uint8Array(8 * 1024 * 1024 + 1),
+  } as Parameters<typeof buildLinuxArtifactDescriptor>[0])).toThrow(/phone-only/)
+})
+
 test("the build refuses an oversized daemon bundle or ineffective runtime compression", () => {
   expect(() =>
     assertLinuxArtifactSizes({
@@ -153,6 +171,7 @@ test("Tauri carries the split Linux artifacts and their descriptor, never a mono
   expect(config.bundle.resources).toEqual({
     "binaries/tend-bun-linux-x64.gz": "tend-bun-linux-x64.gz",
     "binaries/tend-daemon-linux-x64.mjs": "tend-daemon-linux-x64.mjs",
+    "binaries/tend-phone-probe-linux-x64.mjs": "tend-phone-probe-linux-x64.mjs",
     "binaries/tend-linux-x64.artifact.json":
       "tend-linux-x64.artifact.json",
     "binaries/tend-station-sources/": "tend-station-sources",
@@ -167,6 +186,7 @@ test("every generated sidecar artifact stays out of source control", async () =>
     "native/tend-shell/binaries/tend-daemon-aarch64-apple-darwin",
     "native/tend-shell/binaries/tend-bun-linux-x64.gz",
     "native/tend-shell/binaries/tend-daemon-linux-x64.mjs",
+    "native/tend-shell/binaries/tend-phone-probe-linux-x64.mjs",
     "native/tend-shell/binaries/tend-linux-x64.artifact.json",
     "native/tend-shell/binaries/tend-station-sources/manifest.json",
   ]

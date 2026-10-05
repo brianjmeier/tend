@@ -219,16 +219,18 @@ The conventions are short and mechanical
 
 ## Tend on phones and tablets
 
-The mobile app is a window onto a home daemon, which serves its matching page.
-A shared native connection reaches that daemon directly or through a relay.
-The daemon can also own sessions on remote Linux machines.
+The mobile app reads the home and its enrolled machines together. Its bundled
+trusted shell opens a sealed line to each owning daemon, and the shared
+installation view combines their stations. The home owns pairing and the
+trusted machine catalog. Saved machine routes remain usable with the home
+offline; a remote station's data and operations go directly to its daemon.
 
-Open **Settings › Connections** on the Mac and generate a pairing code. On the
-mobile device, enter the code directly or choose **Scan** beside the input.
-A complete code connects automatically; Enter retries a refused code. The
-iPad/tablet camera opens below the same form, while phones use a full-screen
-preview. Cancel restores the original form and its draft, with the same palette
-and typography throughout.
+Open **Settings › Connections** on the trusted Mac or Linux computer running
+Tend and show its pairing QR. Scan it in the installed mobile app. Only that
+computer mints the one-use, short-lived invitation; the QR carries its sealed
+home address and key fingerprint. The phone pins that native home door before
+creating its device key. A relay page or another machine cannot mint the QR,
+and there is no typed-code lookup through the relay.
 
 Mobile Shells use the session's recorded terminal and machine. An SSH-backed
 Shells station opens a terminal on that remote machine, with its ordinary
@@ -236,41 +238,36 @@ filesystem and programs available. The phone or tablet renders the terminal
 and sends input and resize events; it does not run a local shell.
 
 ```
-        PHONE                                              HOME MAC
-┌──────────────────────────┐                     ┌─────────────────────────────┐
-│ Tend page (webview)      │                     │ daemon                      │
-│    │ plain http          │                     │   phone gateway :7420       │
-│    ▼                     │                     │     pairing · sessions      │
-│ launcher (Rust)          │                     │     /pipe   sealed door     │
-│   seal + line keeper     │                     │     home link ──────────┐   │
-│   local door 127.0.0.1   │                     └─────────────────────────┼───┘
-└─────────────┬────────────┘                                               │
-              │ sealed bytes                                               │ dials out,
-              │                                                            │ outbound relay
-   ═══ same network (LAN / IPv6) ═══► straight to the gateway ◄════════════╡
-              │                                                            │
-   ═══ anywhere ══► wss://<relay>/h/<home>/pipe ══► RELAY ◄════════════════╛
-                                                   carries ciphertext only
-                                                   Cloudflare Worker (default)
-                                                   or the same code on any box (Bun)
+PHONE / IPAD — trusted bundled app, one installation view
+   │
+   └─ native connection owner — independent pinned lines
+        ├─ LAN or sealed relay ─► HOME DAEMON
+        │                         pairing · catalog · its own stations
+        ├─ sealed relay ────────► MACHINE A DAEMON — its own stations
+        └─ sealed relay ────────► MACHINE B DAEMON — its own stations
+
+RELAY carries ciphertext. Each daemon owns its reads and operations.
+DESKTOP keeps its socket/SSH transports and the same shared ownership rules.
 ```
 
-- **Phone gateway** — the daemon's network arm. Pairing is a short code the
-  desktop shows; the phone trades it for a credential and proves itself per
-  session from then on. Direct LAN access uses the gateway listener; remote
-  relay access uses an outbound connection.
+- **Phone gateway** — the daemon's network arm. The trusted installation
+  shows a QR with a one-use pairing secret; the phone exchanges it for a
+  device grant on that pinned home door and proves itself per session from
+  then on. Direct LAN access uses the gateway listener; remote relay access
+  uses an outbound connection.
 - **Lines** — the ways to reach the gateway. On the same network the phone
   goes straight to it. Away, it goes through a relay the daemon dialled out
   to. The phone tries the nearest line first and redials a dropped one on the
   next request, the way autossh keeps a tunnel.
 - **Seal** — end-to-end encryption between the phone and the daemon. The
-  pairing QR carries the Mac's key fingerprint; the phone pins it, and a relay
+  pairing QR carries the home's key fingerprint; the phone pins it, and a relay
   sees only that a line exists. Implemented once in TypeScript for the Mac
   and once in Rust for the phone, with interop tests holding them to one
   wire.
-- **Launcher** — the Android/iOS shell. It holds the seal, keeps the line, and
-  serves the daemon's page to its own webview from a local door, so the page
-  fetches normally and knows nothing about relays.
+- **Launcher** — the Android/iOS shell. It pins the home and verified machine
+  catalog, keeps independent lines, and serves the bundled trusted app from a
+  local door. Each source has its own native session cookies and proof
+  audience. Authored views run in opaque frames outside the phone-key origin.
 - **Relay** — one TypeScript program with three shipped hosts, chosen the
   way a station chooses its terminal: the Cloudflare Worker (free, the app's
   default), Bun on Fly.io or any container, or Bun on a machine of your own —

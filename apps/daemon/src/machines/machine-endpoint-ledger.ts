@@ -12,6 +12,7 @@ import {
 } from "../phone/relay-identity"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
 
 const DIRECTORY_NAME = "machine-endpoints"
 const DOCUMENT_NAME = "ledger-v1.json"
@@ -28,6 +29,10 @@ export type MachineEndpointIntent = Readonly<{
   generation: 0
   secret: string
   enrolled: boolean
+  /** Last seal observed over the managed channel, retained for an offline phone route. */
+  fingerprint?: string
+  /** Suppress the saved pin until the ordinary daemon is reproved after a phone cutover. */
+  phoneActivationPending?: true
 }>
 
 type MachineEndpointDocument = Readonly<{
@@ -42,6 +47,12 @@ export type MachineEndpointLedger = {
   confirmEnrollment(
     intent: MachineEndpointIntent,
   ): Promise<MachineEndpointIntent>
+  confirmBinding(binding: MachineSealBinding): Promise<MachineEndpointIntent>
+  markPhoneActivationPending(machineId: string): Promise<MachineEndpointIntent>
+  confirmPhoneActivationReady(binding: MachineSealBinding): Promise<MachineEndpointIntent>
+  /** Only the exact inert SSH retreat may call this after proving no marker,
+   *  phone files or pin. It cannot erase a verified or unpublished pin. */
+  clearPhoneActivationPendingWithoutPin(machineId: string): Promise<MachineEndpointIntent>
 }
 
 const refused = (): Error =>
@@ -59,14 +70,20 @@ const decodeIntent = (
 ): MachineEndpointIntent => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, [
+    !(hasExactKeys(value, [
       "machineId",
       "installationId",
       "machineRouteId",
       "generation",
       "secret",
       "enrolled",
-    ]) ||
+    ]) || hasExactKeys(value, [
+      "machineId", "installationId", "machineRouteId", "generation", "secret", "enrolled", "fingerprint",
+    ]) || hasExactKeys(value, [
+      "machineId", "installationId", "machineRouteId", "generation", "secret", "enrolled", "phoneActivationPending",
+    ]) || hasExactKeys(value, [
+      "machineId", "installationId", "machineRouteId", "generation", "secret", "enrolled", "fingerprint", "phoneActivationPending",
+    ])) ||
     !isRemoteMachineId(value.machineId) ||
     value.installationId !== installationId ||
     typeof value.machineRouteId !== "string" ||
@@ -74,7 +91,9 @@ const decodeIntent = (
     value.generation !== 0 ||
     typeof value.secret !== "string" ||
     !RELAY_SECRET_PATTERN.test(value.secret) ||
-    typeof value.enrolled !== "boolean"
+    typeof value.enrolled !== "boolean" ||
+    (value.fingerprint !== undefined && (value.enrolled !== true || typeof value.fingerprint !== "string" || !/^[a-z2-7]{32}$/.test(value.fingerprint))) ||
+    (value.phoneActivationPending !== undefined && (value.enrolled !== true || value.phoneActivationPending !== true))
   ) {
     throw refused()
   }
@@ -142,13 +161,42 @@ const cloneIntent = (intent: MachineEndpointIntent): MachineEndpointIntent => ({
   ...intent,
 })
 
-export const openMachineEndpointLedger = async (options: {
+export type MachineEndpointLedgerOptions = {
   readonly stateDirectory: string
   readonly installationId: string
   readonly mintIdentity?: () => RelayIdentity
   readonly syncDirectory?: typeof syncOwnerDirectory
   readonly writeDocument?: typeof writeOwnerFile
-}): Promise<MachineEndpointLedger> => {
+}
+
+export type MachineEndpointLedgerOwner = Readonly<{
+  forInstallation(installationId: string): Promise<MachineEndpointLedger>
+}>
+
+/** Create once in the owning daemon and pass this getter to enrollment,
+ * activation, recovery and catalog readers. Reopening per call creates
+ * independent write queues and can retire another caller's live atomic stage.
+ * A refused open stays refused for this owner's lifetime. */
+export const createMachineEndpointLedgerOwner = (
+  options: Omit<MachineEndpointLedgerOptions, "installationId">,
+): MachineEndpointLedgerOwner => {
+  const installations = new Map<string, Promise<MachineEndpointLedger>>()
+  return {
+    forInstallation: installationId => {
+      if (!RELAY_ROUTING_ID_PATTERN.test(installationId)) return Promise.reject(refused())
+      let ledger = installations.get(installationId)
+      if (ledger === undefined) {
+        ledger = openMachineEndpointLedger({ ...options, installationId })
+        installations.set(installationId, ledger)
+      }
+      return ledger
+    },
+  }
+}
+
+export const openMachineEndpointLedger = async (
+  options: MachineEndpointLedgerOptions,
+): Promise<MachineEndpointLedger> => {
   if (!RELAY_ROUTING_ID_PATTERN.test(options.installationId)) throw refused()
   const path = machineEndpointLedgerPath(options.stateDirectory)
   const directory = dirname(path)
@@ -316,6 +364,47 @@ export const openMachineEndpointLedger = async (options: {
         ),
       })
       return cloneIntent(enrolled)
+    }),
+    confirmBinding: (binding) => serialize(async () => {
+      assertUsable()
+      const existing = document.machines.find(candidate => candidate.machineId === binding.machineId)
+      if (existing === undefined || !existing.enrolled || binding.installationId !== options.installationId ||
+          binding.machineRouteId !== existing.machineRouteId || decodeMachineSealBinding(binding, {
+            version: 1, machineId: existing.machineId, installationId: existing.installationId, machineRouteId: existing.machineRouteId,
+          }) === undefined) throw refused()
+      if (existing.fingerprint === binding.fingerprint) return cloneIntent(existing)
+      const updated: MachineEndpointIntent = { ...existing, fingerprint: binding.fingerprint }
+      await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === updated.machineId ? updated : candidate) })
+      return cloneIntent(updated)
+    }),
+    markPhoneActivationPending: machineId => serialize(async () => {
+      assertUsable()
+      const existing = document.machines.find(candidate => candidate.machineId === machineId)
+      if (existing === undefined || !existing.enrolled || !isRemoteMachineId(machineId)) throw refused()
+      if (existing.phoneActivationPending === true) return cloneIntent(existing)
+      const pending: MachineEndpointIntent = { ...existing, phoneActivationPending: true }
+      await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === machineId ? pending : candidate) })
+      return cloneIntent(pending)
+    }),
+    confirmPhoneActivationReady: binding => serialize(async () => {
+      assertUsable()
+      const existing = document.machines.find(candidate => candidate.machineId === binding.machineId)
+      if (existing === undefined || existing.phoneActivationPending !== true || !existing.enrolled ||
+          existing.fingerprint !== binding.fingerprint ||
+          decodeMachineSealBinding(binding, { version: 1, machineId: existing.machineId,
+            installationId: existing.installationId, machineRouteId: existing.machineRouteId }) === undefined) throw refused()
+      const { phoneActivationPending: _pending, ...ready } = existing
+      await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === ready.machineId ? ready : candidate) })
+      return cloneIntent(ready)
+    }),
+    clearPhoneActivationPendingWithoutPin: machineId => serialize(async () => {
+      assertUsable()
+      const existing = document.machines.find(candidate => candidate.machineId === machineId)
+      if (existing === undefined || !existing.enrolled || existing.phoneActivationPending !== true ||
+          existing.fingerprint !== undefined || !isRemoteMachineId(machineId)) throw refused()
+      const { phoneActivationPending: _pending, ...retreated } = existing
+      await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === machineId ? retreated : candidate) })
+      return cloneIntent(retreated)
     }),
   }
 }

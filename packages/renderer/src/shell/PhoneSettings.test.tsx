@@ -68,7 +68,7 @@ const fakeGateway = (
     },
     pair: async () => {
       spoken.push("pair")
-      current = { ...on, code: { ...on.code!, code: "AAAA-BBBB" } }
+      current = { ...on, code: { ...on.code!, code: "AAAA-BBBB", url: `${AWAY}/#pair=AAAA-BBBB` } }
       return current
     },
     revoke: async (id) => {
@@ -87,7 +87,7 @@ const fakeGateway = (
     },
     rekey: async () => {
       spoken.push("rekey")
-      current = { ...current, devices: [], fingerprint: "newkeynewkeynewkeynewkeynewkey22", code: { ...on.code!, code: "NEWK-EYCD" } }
+      current = { ...current, devices: [], fingerprint: "newkeynewkeynewkeynewkeynewkey22", code: { ...on.code!, code: "NEWK-EYCD", url: `${AWAY}/#pair=NEWK-EYCD` } }
       return current
     },
   }
@@ -117,7 +117,7 @@ describe("Settings → Phone", () => {
     )
     expect(gateway.spoken).toEqual(["status", "configure:true"])
     expect(view.container.querySelector("[data-link-state]")?.getAttribute("data-link-state")).toBe("connected")
-    expect(view.getByText("7KQ4-M2XD")).toBeDefined()
+    expect(view.queryByText("7KQ4-M2XD")).toBeNull()
     expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
     expect(view.getByText("Android phone · paired 28 Aug · away")).toBeDefined()
     expect(view.container.querySelector("[data-device-connection=\"connected\"]")).not.toBeNull()
@@ -133,27 +133,30 @@ describe("Settings → Phone", () => {
     await waitFor(() => expect(view.container.querySelector("[data-device-connection=\"offline\"]")).not.toBeNull())
   })
 
-  test("while the link is still coming up the code stands without a QR", async () => {
+  test("while the link is still coming up there is no scannable QR or visible code", async () => {
     const gateway = fakeGateway(connecting)
     const view = render(<PhoneSettings gateway={gateway} />)
-    await view.findByText("7KQ4-M2XD")
+    await view.findByText("The away link must connect before a pairing QR can be scanned.")
+    expect(view.queryByText("7KQ4-M2XD")).toBeNull()
     expect(view.queryByRole("img", { name: "Pairing QR" })).toBeNull()
     expect(view.container.querySelector("[data-link-state]")?.getAttribute("data-link-state")).toBe("connecting")
   })
 
-  test("New code speaks pair and shows the new code", async () => {
+  test("New QR speaks pair and redraws the QR without displaying its code", async () => {
     const gateway = fakeGateway(on)
     const view = render(<PhoneSettings gateway={gateway} />)
-    fireEvent.click(await view.findByRole("button", { name: "New code" }))
-    await view.findByText("AAAA-BBBB")
+    const oldPath = view.container.querySelector('svg[aria-label="Pairing QR"] path')?.getAttribute("d")
+    fireEvent.click(await view.findByRole("button", { name: "New QR" }))
+    await waitFor(() => expect(view.container.querySelector('svg[aria-label="Pairing QR"] path')?.getAttribute("d")).not.toBe(oldPath))
+    expect(view.queryByText("AAAA-BBBB")).toBeNull()
     expect(gateway.spoken).toEqual(["status", "pair"])
   })
 
   test("a slow status poll cannot restore the code replaced by a mutation", async () => {
     let answerPoll: ((status: TendGatewayStatus) => void) | undefined
     let reads = 0
-    const fresh = { ...on, code: { ...on.code!, code: "FRESH-CODE" } }
-    const spent = { ...on, code: { ...on.code!, code: "SPENT-CODE" } }
+    const fresh = { ...on, code: { ...on.code!, code: "FRESH-CODE", url: `${AWAY}/#pair=FRESH-CODE` } }
+    const spent = { ...on, code: { ...on.code!, code: "SPENT-CODE", url: `${AWAY}/#pair=SPENT-CODE` } }
     const gateway: TendGatewayPort = {
       status: () => {
         reads += 1
@@ -175,19 +178,21 @@ describe("Settings → Phone", () => {
           <PhoneSettings gateway={gateway} />
         </TimersContext.Provider>,
       )
-      const button = await view.findByRole("button", { name: "New code" })
+      const button = await view.findByRole("button", { name: "New QR" })
       await waitFor(() => expect(clock.pending()).toEqual([PHONE_STATUS_REFRESH_MS]))
       await act(() => clock.advance(PHONE_STATUS_REFRESH_MS))
       await waitFor(() => expect(answerPoll).toBeDefined())
 
+      const oldPath = view.container.querySelector('svg[aria-label="Pairing QR"] path')?.getAttribute("d")
       fireEvent.click(button)
-      await view.findByText("FRESH-CODE")
+      await waitFor(() => expect(view.container.querySelector('svg[aria-label="Pairing QR"] path')?.getAttribute("d")).not.toBe(oldPath))
+      const freshPath = view.container.querySelector('svg[aria-label="Pairing QR"] path')?.getAttribute("d")
       await act(async () => {
         answerPoll?.(spent)
         await Promise.resolve()
       })
 
-      expect(view.getByText("FRESH-CODE")).toBeDefined()
+      expect(view.container.querySelector('svg[aria-label="Pairing QR"] path')?.getAttribute("d")).toBe(freshPath)
       expect(view.queryByText("SPENT-CODE")).toBeNull()
       view.unmount()
     }
@@ -286,7 +291,8 @@ describe("Settings → Phone", () => {
     expect(view.queryByText(NEW_KEY_SENTENCE)).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "New key…" }))
     fireEvent.click(view.getByRole("button", { name: "New key" }))
-    await view.findByText("NEWK-EYCD")
+    await view.findByRole("img", { name: "Pairing QR" })
+    expect(view.queryByText("NEWK-EYCD")).toBeNull()
     expect(gateway.spoken).toEqual(["status", "rekey"])
     expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull()
     expect(view.container.querySelector("[data-fingerprint]")?.textContent).toBe("key newkeyne…")
@@ -301,6 +307,45 @@ describe("Settings → Phone", () => {
     await waitFor(() =>
       expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull(),
     )
+  })
+
+  test("revoke reports each pending machine until an exact grant confirmation arrives", async () => {
+    const pending: TendGatewayStatus = { ...on, grantConvergence: { revision: 2, machines: [
+      { machineId: "dev@linux", state: "pending" }, { machineId: "desk@linux", state: "confirmed" },
+    ] } }
+    let current = on
+    const gateway: TendGatewayPort = {
+      ...fakeGateway(on),
+      status: async () => current,
+      revoke: async () => { current = { ...pending, devices: [] }; return current },
+    }
+    const view = render(<PhoneSettings gateway={gateway} />)
+    fireEvent.click(await view.findByRole("button", { name: "Revoke Android phone" }))
+    expect(view.getByText(/An offline machine may retain its old grant/)).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Revoke" }))
+    await waitFor(() => expect(view.container.querySelector("[data-grant-convergence=pending]")).not.toBeNull())
+    expect(view.getByText("dev@linux · pending")).toBeDefined()
+    expect(view.getByText("desk@linux · confirmed")).toBeDefined()
+    current = { ...current, grantConvergence: { revision: 2, machines: [
+      { machineId: "dev@linux", state: "confirmed" }, { machineId: "desk@linux", state: "confirmed" },
+    ] } }
+    // A fresh server status (including after restart) clears the visible pending result.
+    view.unmount()
+    const reopened = render(<PhoneSettings gateway={gateway} />)
+    await reopened.findByText("Phone grants are confirmed on all enrolled machines.")
+  })
+
+  test("pending offline revoke keeps polling even when phone access is off", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const pending = { revision: 2, machines: [{ machineId: "dev@linux", state: "pending" as const }] }
+    let current: TendGatewayStatus = { ...off, grantConvergence: pending }
+    const gateway: TendGatewayPort = { ...fakeGateway(off), status: async () => current }
+    const view = render(<TimersContext.Provider value={{ ...clock.timers, now: clock.now }}><PhoneSettings gateway={gateway} /></TimersContext.Provider>)
+    await view.findByText(/Phone grants are pending on some machines/)
+    await waitFor(() => expect(clock.pending()).toEqual([PHONE_STATUS_REFRESH_MS]))
+    current = { ...current, grantConvergence: { revision: 2, machines: [{ machineId: "dev@linux", state: "confirmed" }] } }
+    await act(async () => { await clock.advance(PHONE_STATUS_REFRESH_MS); await Promise.resolve() })
+    await view.findByText("Phone grants are confirmed on all enrolled machines.")
   })
 
   test("a daemon that refuses the read leaves the switch inert and says why", async () => {
@@ -393,7 +438,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-busy")).toBe("false")
     expect(linkState(view)).toBe("off")
     expect(view.queryByText("reading…")).toBeNull()
-    expect(sentence(view)).toBe("Turn on to let paired phones reach this Mac and to make a pairing code.")
+    expect(sentence(view)).toBe("Turn on to let paired phones reach this computer and to make a pairing QR.")
   })
 
   test("a refused read says unknown, never off", async () => {
@@ -484,62 +529,59 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     expect(linkState(loopback)).toBe("connected")
   })
 
-  test("the card stands only while on: off it is absent, on it names itself and shows the code", async () => {
+  test("the card stands only while on and shows a scannable QR without the code", async () => {
     const gateway = fakeGateway(off)
     const view = render(<PhoneSettings gateway={gateway} />)
     const toggle = await view.findByRole("switch", { name: "Allow connections" })
     await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
     expect(cardState(view)).toBeNull()
-    expect(view.queryByText("Pairing code")).toBeNull()
+    expect(view.queryByText("Pairing QR")).toBeNull()
 
     fireEvent.click(toggle)
     await waitFor(() => expect(cardState(view)).toBe("qr"))
-    expect(view.getByText("Pairing code")).toBeDefined()
-    expect(view.getByText("7KQ4-M2XD")).toBeDefined()
+    expect(view.getByText("Pairing QR")).toBeDefined()
+    expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
+    expect(view.queryByText("7KQ4-M2XD")).toBeNull()
     expect(view.getByText("Scan this QR with the Tend app on your phone.")).toBeDefined()
 
     await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull())
     fireEvent.click(toggle)
     await waitFor(() => expect(cardState(view)).toBeNull())
     expect(gateway.spoken).toEqual(["status", "configure:true", "configure:false"])
-    expect(sentence(view)).toBe("Turn on to let paired phones reach this Mac and to make a pairing code.")
+    expect(sentence(view)).toBe("Turn on to let paired phones reach this computer and to make a pairing QR.")
   })
 
-  test("on without a code: the card says there is none, offers New code, and never calls it expired", async () => {
+  test("on without a QR: the card says there is none, offers New QR, and never calls it expired", async () => {
     const gateway = fakeGateway({ ...on, code: null })
     const view = render(<PhoneSettings gateway={gateway} />)
-    const newCode = await view.findByRole("button", { name: "New code" })
+    const newCode = await view.findByRole("button", { name: "New QR" })
     expect(cardState(view)).toBe("absent")
-    expect(view.getByText("There is no pairing code right now.")).toBeDefined()
+    expect(view.getByText("There is no pairing QR right now.")).toBeDefined()
     expect(view.container.querySelector("[data-pairing-code]")).toBeNull()
     expect(view.queryByRole("img", { name: "Pairing QR" })).toBeNull()
     expect(view.container.textContent?.toLowerCase()).not.toContain("expired")
     expect(linkState(view)).toBe("connected")
 
     fireEvent.click(newCode)
-    await view.findByText("AAAA-BBBB")
+    await view.findByRole("img", { name: "Pairing QR" })
+    expect(view.queryByText("AAAA-BBBB")).toBeNull()
     expect(cardState(view)).toBe("qr")
     expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
     expect(gateway.spoken).toEqual(["status", "pair"])
   })
 
-  test("a code without a QR says why and still takes New code", async () => {
+  test("a code without a reachable QR is hidden until the away link connects", async () => {
     const gateway = fakeGateway(connecting)
     const view = render(<PhoneSettings gateway={gateway} />)
-    await view.findByText("7KQ4-M2XD")
-    expect(cardState(view)).toBe("manual")
-    expect(view.getByText("The pairing QR needs a connected away link.")).toBeDefined()
+    await view.findByText("The away link must connect before a pairing QR can be scanned.")
+    expect(cardState(view)).toBe("absent")
+    expect(view.queryByText("7KQ4-M2XD")).toBeNull()
     expect(view.queryByRole("img", { name: "Pairing QR" })).toBeNull()
-
-    fireEvent.click(view.getByRole("button", { name: "New code" }))
-    await view.findByText("AAAA-BBBB")
-    expect(cardState(view)).toBe("qr")
-    expect(view.queryByText("The pairing QR needs a connected away link.")).toBeNull()
-    expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
-    expect(gateway.spoken).toEqual(["status", "pair"])
+    expect(view.queryByRole("button", { name: "New QR" })).toBeNull()
+    expect(gateway.spoken).toEqual(["status"])
   })
 
-  test("while New code is pending the presses hold but the switch stays free (only its own flip holds it); a refusal is said and the old code stands", async () => {
+  test("while New QR is pending the presses hold but the switch stays free; a refusal leaves the old QR", async () => {
     let refuse: ((reason: Error) => void) | undefined
     const gateway: TendGatewayPort = {
       status: async () => on,
@@ -553,7 +595,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
       rekey: async () => on,
     }
     const view = render(<PhoneSettings gateway={gateway} />)
-    const newCode = (await view.findByRole("button", { name: "New code" })) as HTMLButtonElement
+    const newCode = (await view.findByRole("button", { name: "New QR" })) as HTMLButtonElement
     fireEvent.click(newCode)
     await waitFor(() => expect(newCode.disabled).toBe(true))
     expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBeNull()
@@ -567,7 +609,8 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     expect(view.getByRole("alert").textContent).toBe("The daemon refused a new code.")
     await waitFor(() => expect(newCode.disabled).toBe(false))
     expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-disabled")).toBeNull()
-    expect(view.getByText("7KQ4-M2XD")).toBeDefined()
+    expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
+    expect(view.queryByText("7KQ4-M2XD")).toBeNull()
     expect(cardState(view)).toBe("qr")
   })
 })

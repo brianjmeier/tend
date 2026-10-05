@@ -59,6 +59,15 @@ describe("the gateway's wire shapes", () => {
     expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, connection: { kind: "asleep" } } })).toThrow("connection.kind")
   })
 
+  test("grant convergence preserves each enrolled machine's pending or confirmed state", () => {
+    const withGrants: GatewayStatus = { ...status, grantConvergence: { revision: 8, machines: [
+      { machineId: "a@dev.internal", state: "pending" }, { machineId: "b@dev.internal", state: "confirmed" },
+    ] } }
+    expect(decodeGatewayStatus(withGrants)).toEqual(withGrants)
+    expect(() => decodeGatewayStatus({ ...withGrants, grantConvergence: { revision: 8, machines: [{ machineId: "a", state: "done" }] } })).toThrow("grantConvergence.machines[0]")
+    expect(() => decodeGatewayStatus({ ...withGrants, grantConvergence: { revision: 8, machines: [{ machineId: "a", state: "pending" }, { machineId: "a", state: "confirmed" }] } })).toThrow("repeats a machine")
+  })
+
   test("a drifted status refuses by name", () => {
     expect(() => decodeGatewayStatus({ ...status, extra: 1 })).toThrow('unknown key "extra"')
     expect(() => decodeGatewayStatus({ ...status, lines: [{ kind: "carrier-pigeon", url: "x" }] })).toThrow("lines[0].kind")
@@ -86,6 +95,10 @@ describe("the gateway's wire shapes", () => {
     expect(decodeLinesAnswer({ fingerprint: null, lines: [] })).toEqual({ fingerprint: null, lines: [] })
     expect(() => decodeLinesAnswer({ fingerprint: 7, lines: [] })).toThrow("lines.fingerprint")
     expect(() => decodeLinesAnswer({ fingerprint: "f", lines: [{ kind: "lan" }] })).toThrow("lines[0].url")
+    const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }
+    expect(decodeLinesAnswer({ ...lines, machines: [machine] })).toEqual({ ...lines, machines: [machine] })
+    expect(() => decodeLinesAnswer({ ...lines, machines: [{ ...machine, routeId: "d".repeat(26) }] })).toThrow("machines[0]")
+    expect(() => decodeLinesAnswer({ ...lines, machines: [{ ...machine, line: "https://evil.example/script" }] })).toThrow("machines[0]")
   })
 })
 

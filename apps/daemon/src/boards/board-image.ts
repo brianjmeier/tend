@@ -1,4 +1,4 @@
-import { gunzipSync } from "node:zlib"
+import { brotliDecompressSync } from "node:zlib"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { boardToSvg } from "../../../../packages/boards/src/board-svg"
@@ -17,8 +17,8 @@ export const boardToImage = async (board: BoardRecord): Promise<{
   if (![image.width, image.height].every((value) => Number.isFinite(value) && value > 0)) {
     throw new Error("The board's drawing bounds cannot be rendered as an image.")
   }
-  await (ready ??= initWasm(gunzipSync(Buffer.from(assets.wasm, "base64"))))
-  fonts ??= [assets.font, assets.symbols, assets.math].map((data) => gunzipSync(Buffer.from(data, "base64")))
+  await (ready ??= initWasm(brotliDecompressSync(Buffer.from(assets.wasm, "base64"))))
+  fonts ??= [assets.font, assets.symbols, assets.math].map((data) => brotliDecompressSync(Buffer.from(data, "base64")))
   const longest = Math.max(image.width, image.height)
   for (let side = Math.min(MAX_SIDE, Math.ceil(longest * 2)); side >= 128; side = Math.floor(side * 0.75)) {
     const renderer = new Resvg(image.svg, {

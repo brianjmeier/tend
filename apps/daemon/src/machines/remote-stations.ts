@@ -1,5 +1,8 @@
 
 import { Effect } from "effect"
+import { createHash } from "node:crypto"
+import { lstat } from "node:fs/promises"
+import { basename, dirname, join } from "node:path"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
@@ -8,6 +11,7 @@ import {
   decodeLinuxArtifactDescriptor,
   LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES,
   LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES,
   LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
   type LinuxArtifactDescriptor,
 } from "./artifact-generation"
@@ -22,6 +26,7 @@ import {
   createRemoteDaemonProvisioner,
   type BuildSkew,
   type RemoteDaemonProvisioner,
+  type ManagedPersistentPhonePreparation,
 } from "./machine-provisioner"
 import {
   createBunSshProcessRunner,
@@ -64,6 +69,21 @@ import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import type { Timers } from "../runtime/timers"
+import { gatewayDocumentAt, type GatewayDocument, type HomeGrantLease, type PhoneGrantConvergence } from "../phone/phone-gateway"
+import { createHomeGrantCapabilities } from "./home-grant-capabilities"
+import { createHomeMachineGrantSync, type MachineGrantSyncOutcome } from "./home-machine-grant-sync"
+import { machineGrantProjectionOf } from "./machine-device-grants"
+import type { MachineGrantAuthority } from "./machine-grant-authority"
+import { machineEndpointLedgerPath, createMachineEndpointLedgerOwner, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
+import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
+import { activateManagedPhoneOverSsh, retreatPendingManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
+import { recoverManagedPhoneInsideTransition } from "./managed-phone-activation-recovery-ssh"
+import { existingMachinePhoneRouteProofCommand } from "./remote-maintenance-commands"
+import { probePhoneEndpoint } from "./remote-maintenance-bootstrap-ssh"
+import { relayUrlForStateDirectory } from "../phone/relay-url"
+import { decodeMachineSealBinding, type MachineSealBinding, type MachineSealBindingRequest } from "./machine-endpoint"
+import { deriveArtifactGeneration } from "./artifact-generation"
+import { createManagedClientAdmission, type ManagedClientFence } from "./managed-client-admission"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -149,6 +169,99 @@ const sharedPackagedBytesReader = (
     }))
 }
 
+/** The separate phone-only artifact rides beside the packaged daemon bundle.
+ * Its descriptor fact controls whether it exists and which exact bytes may be
+ * carried; older two-artifact packages continue without a phone probe. */
+export const createPackagedPhoneProbeBundleReader = (
+  readDescriptor: () => Promise<LinuxArtifactDescriptor>,
+  linuxDaemonBundlePath: string,
+): (() => Promise<Uint8Array<ArrayBuffer> | undefined>) => {
+  const path = join(dirname(linuxDaemonBundlePath), "tend-phone-probe-linux-x64.mjs")
+  const read = sharedPackagedBytesReader(path, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES)
+  let reading: Promise<Uint8Array<ArrayBuffer> | undefined> | undefined
+  return () => (reading ??= readDescriptor().then(async descriptor => {
+    const expected = descriptor.phoneProbeBundle
+    if (expected === undefined) return undefined
+    if (basename(linuxDaemonBundlePath) !== "tend-daemon-linux-x64.mjs") throw packagedArtifactRefused()
+    const bytes = await read()
+    if (bytes.byteLength !== expected.bytes || createHash("sha256").update(bytes).digest("hex") !== expected.sha256) throw packagedArtifactRefused()
+    return bytes
+  }).catch(() => { throw packagedArtifactRefused() }))
+}
+
+/** Production gateway: identity, ControlMaster, carried daemon and tunneled
+ * client collapse behind the public Machine-shaped boundary. */
+export const reconcileManagedMachinePhone = async (input: {
+  readonly machineId: string
+  readonly endpointLedgers: MachineEndpointLedgerOwner
+  readonly transitionGate: ManagedPhoneTransitionGate
+  readonly automaticPhoneActivation?: boolean
+  readonly activationCommitted?: boolean
+  readonly readHome: () => Promise<GatewayDocument>
+  readonly readRelay: (home: GatewayDocument) => Promise<string>
+  readonly withHomeGrantLease: HomeGrantLease
+  readonly prepare: () => Promise<ManagedPersistentPhonePreparation>
+  readonly synchronize: () => Promise<MachineGrantSyncOutcome>
+  readonly activate: (prepared: ManagedPersistentPhonePreparation, synchronizeHeld: () => Promise<void>) => Promise<void>
+  readonly refreshClient: () => Promise<void>
+  readonly readBinding: (request: MachineSealBindingRequest, signal: AbortSignal) => Promise<MachineSealBinding>
+  readonly probe: (prepared: ManagedPersistentPhonePreparation, binding: MachineSealBinding, relayUrl: string, signal: AbortSignal) => Promise<void>
+}): Promise<"off" | "inert" | "ready"> => {
+  let home = await input.readHome()
+  if (!home.enabled || home.home === undefined) return "off"
+  let prepared = await input.prepare()
+  const synchronizeHeld = async () => {
+    const outcome = await input.synchronize()
+    if (outcome.state !== "converged") throw new Error("The machine's current phone grants have not been durably acknowledged.")
+  }
+  if (prepared.phoneState === "inert") {
+    if (input.automaticPhoneActivation !== true || input.activationCommitted !== true) return "inert"
+    await input.activate(prepared, synchronizeHeld)
+    await input.refreshClient()
+    prepared = await input.prepare()
+    if (prepared.phoneState !== "existing") throw new Error("The managed machine remained phone-inert after activation.")
+  }
+  home = await input.readHome()
+  if (!home.enabled || home.home === undefined) return "off"
+  return input.transitionGate.run(input.machineId, () => input.withHomeGrantLease(home, signal =>
+    proveManagedMachinePhoneRoute(input, prepared, home, signal)))
+}
+
+type ManagedMachinePhoneControllerInput = Parameters<typeof reconcileManagedMachinePhone>[0]
+
+/** Pending-pin callers first prove marker absence and exact phone-file custody
+ * under this same gate and lease; ordinary adoption cannot clear pending. */
+const proveManagedMachinePhoneRoute = async (input: ManagedMachinePhoneControllerInput,
+  prepared: ManagedPersistentPhonePreparation, home: GatewayDocument, signal: AbortSignal, pendingPin = false): Promise<"ready"> => {
+    if (signal.aborted) throw new Error("The managed machine phone reconciliation stopped.")
+    if ((await input.synchronize()).state !== "converged") throw new Error("The machine's current phone grants have not been durably acknowledged.")
+    const ledger = await input.endpointLedgers.forInstallation(home.home!.id)
+    const intent = ledger.entries().find(entry => entry.machineId === input.machineId)
+    if (intent === undefined || !intent.enrolled || (intent.phoneActivationPending === true && (!pendingPin || intent.fingerprint === undefined))) throw new Error("The machine phone route is not ready for adoption.")
+    const request = { version: 1 as const, machineId: input.machineId, installationId: home.home!.id, machineRouteId: intent.machineRouteId }
+    const binding = decodeMachineSealBinding(await input.readBinding(request, signal), request)
+    if (binding === undefined || (intent.fingerprint !== undefined && intent.fingerprint !== binding.fingerprint)) {
+      throw new Error("The existing machine phone route changed its saved seal or identity.")
+    }
+    await input.probe(prepared, binding, await input.readRelay(home), signal)
+    const after = decodeMachineSealBinding(await input.readBinding(request, signal), request)
+    if (after === undefined || after.fingerprint !== binding.fingerprint || after.daemonInstanceId !== binding.daemonInstanceId) {
+      throw new Error("The machine phone daemon changed during its sealed adoption proof.")
+    }
+    if (signal.aborted) throw new Error("The managed machine phone reconciliation stopped.")
+    if (intent.phoneActivationPending === true) await ledger.confirmPhoneActivationReady(binding)
+    else if (intent.fingerprint === undefined) await ledger.confirmBinding(binding)
+    return "ready" as const
+}
+
+export type ManagedSshMachinePhonePorts = Readonly<{
+  activationCommitted(machineId: string): void
+  fenceManagedClient(machineId: string): Promise<ManagedClientFence>
+  releaseManagedClient(machineId: string, token: ManagedClientFence): void
+  setHomeGrantLease(lease: HomeGrantLease | undefined): void
+  withHomeGrantLease: HomeGrantLease
+}>
+
 export const createSshMachineGateway = (options: {
   readonly runtime: DaemonRuntime
   readonly linuxRuntimePath: string
@@ -167,7 +280,10 @@ export const createSshMachineGateway = (options: {
   ) => void
   readonly heartbeat?: HeartbeatPolicy
   readonly stateDirectory?: string
-}): RemoteMachineGateway => {
+  readonly endpointLedgers?: MachineEndpointLedgerOwner
+  /** Release preparation keeps first phone activation off until the D038 proof. */
+  readonly automaticPhoneActivation?: boolean
+}): RemoteMachineGateway & PhoneGrantConvergence & ManagedSshMachinePhonePorts => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
   )
@@ -179,19 +295,98 @@ export const createSshMachineGateway = (options: {
     options.linuxDaemonBundlePath,
     LINUX_DAEMON_BUNDLE_MAX_BYTES,
   )
+  const readOptionalPhoneProbeBundle = createPackagedPhoneProbeBundleReader(
+    readArtifactDescriptor, options.linuxDaemonBundlePath,
+  )
 
   const machines = new Map<
     string,
     {
       readonly handle: RemoteMachineHandle
       readonly provisioner: RemoteDaemonProvisioner
+      readonly grantSync: () => ReturnType<typeof createHomeMachineGrantSync> | undefined
+      readonly admission: ReturnType<typeof createManagedClientAdmission>
+      readonly retireClient: () => void
+      readonly reconcilePhone: () => Promise<"off" | "inert" | "ready">
     }
   >()
+  const activatedMachines = new Set<string>()
   let stopped = false
   let shutdownDrain: Promise<void> | undefined
   const scope = options.runtime.scope("services").child(beginShutdown)
   const resolutions = scope.child()
+  const phoneTransitions = createManagedPhoneTransitionGate({ scope })
   let provisionerStops: Promise<ShutdownOutcome[]> | undefined
+  let grantCapabilities: Promise<Awaited<ReturnType<typeof createHomeGrantCapabilities>>> | undefined
+  let grantStore: Awaited<ReturnType<typeof createHomeGrantCapabilities>> | undefined
+  let grantInstallationId: string | undefined
+  let enrolledAtBoot: readonly string[] = []
+  let homeGrantLease: HomeGrantLease | undefined
+  let enrolledRead: Promise<readonly string[]> | undefined
+  const endpointLedgers = options.endpointLedgers ?? (options.stateDirectory === undefined ? undefined : createMachineEndpointLedgerOwner({ stateDirectory: options.stateDirectory }))
+  const prepare = async (installationId: string): Promise<void> => {
+    if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return
+    if (grantInstallationId !== undefined && grantInstallationId !== installationId) throw new Error("The home grant installation changed.")
+    grantInstallationId = installationId
+    grantCapabilities ??= createHomeGrantCapabilities({ scope, stateDirectory: options.stateDirectory, installationId })
+    grantStore = await grantCapabilities
+    /* A previously enrolled endpoint may predate this grant capability
+     * ledger. Its old verifier is still a revoke obligation, even when no
+     * managed channel can currently contact it. */
+    enrolledRead ??= endpointLedgers!.forInstallation(installationId)
+      .then(endpoints => endpoints.entries().filter(entry => entry.enrolled).map(entry => entry.machineId))
+    enrolledAtBoot = await enrolledRead
+  }
+  const grantStatus = (home: GatewayDocument): NonNullable<ReturnType<PhoneGrantConvergence["status"]>> => {
+    if (home.home === undefined || grantInstallationId !== home.home.id || grantStore === undefined) {
+      throw new Error("The home grant ledger is not ready.")
+    }
+    const machineIds = [...new Set([...grantStore.machineIds(), ...enrolledAtBoot])].sort()
+    return { revision: home.grantRevision ?? 0,
+      machines: machineIds.map(machineId => ({ machineId,
+        state: grantStore!.pendingFor(machineGrantProjectionOf(home, machineId, grantInstallationId!)) ? "pending" as const : "confirmed" as const,
+      })),
+    }
+  }
+  const changed = (): void => {
+    for (const { grantSync, reconcilePhone } of machines.values()) {
+      const sync = grantSync()
+      if (sync === undefined) continue
+      void sync.synchronize().then(outcome => {
+        if (outcome.state === "pending") defaultReport(`[tend] device grants remain pending at revision ${outcome.revision}.`)
+        else return reconcilePhone()
+      }).catch(error => defaultReport("[tend] device grants could not be reconciled:", error))
+    }
+  }
+  const grantAuthorityFor = async (machineId: string): Promise<{ authority: MachineGrantAuthority; token: string } | undefined> => {
+    if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return undefined
+    const home = (await gatewayDocumentAt(options.stateDirectory).load()).home
+    if (home === undefined) return undefined
+    await prepare(home.id)
+    const owner = grantStore!
+    const token = await owner.getOrCreate(machineId)
+    return { token, authority: { version: 1, machineId, installationId: home.id, capabilityDigest: owner.digest(token) } }
+  }
+  /** The home can restart after the durable pending mark and lose its
+   * in-memory client fence. Check the standing owner ledger before every
+   * deployment, while the activation-side fence joins a concurrent deploy
+   * before it can publish its marker. */
+  const phoneActivationPending = async (machineId: string): Promise<boolean> => {
+    if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return false
+    const home = (await gatewayDocumentAt(options.stateDirectory).load()).home
+    if (home === undefined) {
+      /* A missing home identity cannot identify which installation owns a
+       * standing endpoint directory. Treat any such directory as pending
+       * custody until a trusted recovery restores the authority. */
+      try { await lstat(dirname(machineEndpointLedgerPath(options.stateDirectory))); return true }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+        throw error
+      }
+    }
+    const ledger = await endpointLedgers!.forInstallation(home.id)
+    return ledger.entries().some(entry => entry.machineId === machineId && entry.phoneActivationPending === true)
+  }
   function stopProvisioners() {
     if (provisionerStops !== undefined) return provisionerStops
     const completion = Promise.withResolvers<ShutdownOutcome[]>()
@@ -248,6 +443,7 @@ export const createSshMachineGateway = (options: {
     if (stopped) throw unavailable(connection.id)
     const existing = machines.get(connection.id)
     if (existing !== undefined) return existing.handle
+    const admission = createManagedClientAdmission({ scope, machineId: connection.id })
     const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
     const provisioner = createRemoteDaemonProvisioner({
       timers: options.timers,
@@ -262,6 +458,22 @@ export const createSshMachineGateway = (options: {
       readArtifactDescriptor,
       readRuntimeArchive,
       readDaemonBundle,
+      readPhoneProbeBundle: async () => {
+        const bytes = await readOptionalPhoneProbeBundle()
+        if (bytes === undefined) throw packagedArtifactRefused()
+        return bytes
+      },
+      managedFresh: options.remoteRoot === undefined,
+      readHomeGrantAuthority: async () => (await grantAuthorityFor(connection.id))?.authority,
+      readManagedPhoneEndpoint: async () => {
+        if (options.stateDirectory === undefined || endpointLedgers === undefined || options.remoteRoot !== undefined) return undefined
+        const home = await gatewayDocumentAt(options.stateDirectory).load()
+        if (home.home === undefined) return undefined
+        const intent = (await endpointLedgers.forInstallation(home.home.id)).entries().find(entry => entry.machineId === connection.id)
+        if (intent === undefined || !intent.enrolled) return undefined
+        return { intent, relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(options.stateDirectory, process.env),
+          ...(intent.fingerprint === undefined ? {} : { savedFingerprint: intent.fingerprint }) }
+      },
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       label: host,
       ...(options.stateDirectory === undefined
@@ -269,15 +481,167 @@ export const createSshMachineGateway = (options: {
         : { downgradeChoice: downgradeChoiceFor(options.stateDirectory, connection.id) }),
     })
     let client: DaemonChannelClient | undefined
+    let grantSync: ReturnType<typeof createHomeMachineGrantSync> | undefined
     let skew: BuildSkew | undefined
+    let phoneReconciliation: Promise<"off" | "inert" | "ready"> | undefined
+    let phoneRequests = 0
+    let pendingRecovery: Promise<void> | undefined
+    const makeGrantSync = async (connectedClient: DaemonChannelClient) => {
+      const grant = await grantAuthorityFor(connection.id)
+      if (grant === undefined || options.stateDirectory === undefined) return undefined
+      const stateDirectory = options.stateDirectory
+      return createHomeMachineGrantSync({
+        projection: async () => machineGrantProjectionOf(await gatewayDocumentAt(stateDirectory).load(), connection.id, grant.authority.installationId),
+        send: projection => connectedClient.replaceMachineGrants!(projection, grant.token),
+        status: () => connectedClient.readMachineGrantStatus!(grant.token),
+        onConverged: async (projection, receipt) => { if (!await grantStore!.acknowledge(projection, receipt)) throw new Error("The machine grant acknowledgment was refused.") },
+      })
+    }
+    const recoverPendingPhone = (): Promise<void> => {
+      if (pendingRecovery !== undefined) return pendingRecovery
+      const run = async () => {
+        client = undefined; grantSync = undefined
+        const held = await admission.fence()
+        if (options.stateDirectory === undefined || endpointLedgers === undefined || homeGrantLease === undefined) throw new Error("The managed machine has a pending phone activation; installation recovery authority is unavailable.")
+        const stateDirectory = options.stateDirectory
+        let recovered = false
+        const prepared = await phoneTransitions.run(connection.id, async turn => {
+          const facts = await provisioner.prepareManagedPhoneRecovery()
+          recovered = await recoverManagedPhoneInsideTransition({ connection, service: facts.service, stateDirectory, endpointLedgers,
+            transitionGate: phoneTransitions, fenceManagedClient: async () => held,
+            restoreManagedClient: async token => {
+              const home = await gatewayDocumentAt(stateDirectory).load()
+              if (home.home === undefined) throw new Error("The recovery home identity is unavailable.")
+              const ledger = await endpointLedgers.forInstallation(home.home.id)
+              const intent = ledger.entries().find(entry => entry.machineId === connection.id)
+              if (intent?.fingerprint !== undefined) throw new Error("A pinned phone route needs exact normal-route reproof.")
+              await ledger.clearPhoneActivationPendingWithoutPin(connection.id)
+              admission.release(token)
+            },
+          }, turn)
+          return facts
+        })
+        if (recovered) return
+        const home = await gatewayDocumentAt(stateDirectory).load()
+        if (home.home === undefined) throw new Error("The recovery home identity is unavailable.")
+        const ledger = await endpointLedgers.forInstallation(home.home.id)
+        const intent = ledger.entries().find(entry => entry.machineId === connection.id)
+        if (intent === undefined || intent.phoneActivationPending !== true) throw new Error("The pending endpoint changed during recovery.")
+        if (intent.fingerprint === undefined && !home.enabled) {
+          await retreatPendingManagedPhoneOverSsh({ connection, service: prepared.service, stateDirectory, endpointLedgers,
+            transitionGate: phoneTransitions, fenceManagedClient: async () => held, restoreManagedClient: async token => admission.release(token) })
+          return
+        }
+        if (!home.enabled || (intent.fingerprint === undefined && options.automaticPhoneActivation !== true)) throw new Error("The pending phone route remains fenced while activation is unavailable.")
+        // This raw private channel is owned only by recovery while ordinary
+        // clients remain fenced; no SDK/client handle is handed out.
+        const channel = await provisioner.deploy()
+        const privateClient = createDaemonChannelClient({ timers: options.timers, now: options.now, socketPath: channel.socketPath, machineId: connection.id })
+        const synchronize = await makeGrantSync(privateClient)
+        if (synchronize === undefined) throw new Error("Pending phone recovery has no managed grant capability.")
+        if (intent.fingerprint === undefined) {
+          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath,
+            transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
+            synchronizeGrants: async () => { if ((await synchronize.synchronize()).state !== "converged") throw new Error("Recovery grants remain pending.") },
+            fenceManagedClient: async () => held, restoreManagedClient: async token => admission.release(token),
+          })
+          return
+        }
+        await phoneTransitions.run(connection.id, () => homeGrantLease!(home, async signal => {
+          const proof = existingMachinePhoneRouteProofCommand({ runtimePath: prepared.service.daemon.active.runtimePath,
+            stateDirectory: prepared.service.daemon.stateDirectory, ownerUid: prepared.service.owner.uid, intent,
+            relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env), savedFingerprint: intent.fingerprint })
+          const answer = await connection.runRemote(proof.argv, { stdin: proof.stdin, signal })
+          if (answer.exitCode !== 0 || answer.stdout !== `existing-phone-route-proved-v1 ${intent.fingerprint}\n`) throw new Error("The pending pinned route files were refused.")
+          await proveManagedMachinePhoneRoute({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
+            readHome: async () => home, readRelay: async () => home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env),
+            withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work), prepare: async () => ({ ...prepared, phoneState: "existing" }),
+            synchronize: synchronize.synchronize, activate: async () => { throw new Error("A pinned route cannot run first activation.") },
+            refreshClient: async () => {}, readBinding: (request, signal) => privateClient.readMachineSealBinding!(request, { signal }),
+            probe: async (facts, binding, relayUrl, signal) => {
+              const base = new URL(relayUrl); base.protocol = base.protocol === "wss:" ? "https:" : "http:"; base.pathname = `/i/${binding.installationId}/m/${binding.machineRouteId}/`
+              await probePhoneEndpoint({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
+                expectedGeneration: deriveArtifactGeneration(facts.activeIdentity.runtimeDigest, facts.activeIdentity.bundleDigest) })
+            },
+          }, { ...prepared, phoneState: "existing" }, home, signal, true)
+          admission.release(held)
+        }))
+      }
+      const started = run()
+      pendingRecovery = started
+      void started.then(() => { if (pendingRecovery === started) pendingRecovery = undefined },
+        () => { if (pendingRecovery === started) pendingRecovery = undefined })
+      return started
+    }
+    const reconcilePhone = (): Promise<"off" | "inert" | "ready"> => {
+      phoneRequests += 1
+      if (phoneReconciliation !== undefined) return phoneReconciliation
+      if (options.stateDirectory === undefined || endpointLedgers === undefined || options.remoteRoot !== undefined || homeGrantLease === undefined) return Promise.resolve("off")
+      const stateDirectory = options.stateDirectory
+      const runOnce = () => reconcileManagedMachinePhone({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
+        automaticPhoneActivation: options.automaticPhoneActivation, activationCommitted: activatedMachines.has(connection.id),
+        readHome: () => gatewayDocumentAt(stateDirectory).load(),
+        readRelay: home => home.relayUrl === undefined ? relayUrlForStateDirectory(stateDirectory, process.env) : Promise.resolve(home.relayUrl),
+        withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
+        prepare: () => provisioner.prepareManagedPhone(),
+        synchronize: async () => { if (grantSync === undefined) throw new Error("The managed machine grant channel is unavailable."); return grantSync.synchronize() },
+        activate: async (prepared, synchronizeHeld) => {
+          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath,
+            transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
+            synchronizeGrants: async () => synchronizeHeld(),
+            fenceManagedClient: async () => { client = undefined; grantSync = undefined; return admission.fence() },
+            restoreManagedClient: async token => { admission.release(token) },
+          })
+        },
+        refreshClient: async () => { await machine.deployDaemon() },
+        readBinding: async (request, signal) => {
+          if (client?.readMachineSealBinding === undefined) throw new Error("The private machine binding channel is unavailable.")
+          return client.readMachineSealBinding(request, { signal })
+        },
+        probe: async (prepared, binding, relayUrl, signal) => {
+          const base = new URL(relayUrl)
+          base.protocol = base.protocol === "wss:" ? "https:" : "http:"
+          base.pathname = `/i/${binding.installationId}/m/${binding.machineRouteId}/`
+          await probePhoneEndpoint({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
+            expectedGeneration: deriveArtifactGeneration(prepared.activeIdentity.runtimeDigest, prepared.activeIdentity.bundleDigest) })
+        },
+      })
+      const started = Promise.resolve().then(async (): Promise<"off" | "inert" | "ready"> => {
+        try {
+          let outcome: "off" | "inert" | "ready" = "inert"
+          for (let round = 0; round < 4; round += 1) {
+            const request = phoneRequests
+            outcome = await runOnce()
+            if (request === phoneRequests) return outcome
+          }
+          return outcome
+        } finally {
+          if (phoneReconciliation === started) phoneReconciliation = undefined
+        }
+      })
+      phoneReconciliation = started
+      return started
+    }
     const machine: RemoteMachineHandle = {
       id: connection.id,
       label: host,
       skew: () => skew,
       deployDaemon: async () => {
+        let pending: boolean
+        try { pending = await phoneActivationPending(connection.id) }
+        catch (error) {
+          client = undefined
+          grantSync = undefined
+          await admission.fence()
+          throw error
+        }
+        if (pending) {
+          await recoverPendingPhone()
+          if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")
+        }
         let channel: Awaited<ReturnType<typeof provisioner.deploy>>
         try {
-          channel = await provisioner.deploy()
+          channel = await admission.runForward(() => provisioner.deploy())
           skew = channel.skew
         } catch (error) {
           const lines: string[] = []
@@ -313,7 +677,7 @@ export const createSshMachineGateway = (options: {
           },
         })
         const bulk = connection.bulk
-        client ??= createDaemonChannelClient({
+        client ??= admission.issue(createDaemonChannelClient({
           timers: options.timers, now: options.now,
           socketPath: channel.socketPath,
           machineId: connection.id,
@@ -329,16 +693,72 @@ export const createSshMachineGateway = (options: {
                   transportFailure: reportingTo(bulk.transportRecovery),
                 },
               }),
-        })
+        }))
+        if (grantSync === undefined && options.stateDirectory !== undefined) grantSync = await makeGrantSync(client)
+        if (grantSync !== undefined) {
+          try {
+            const outcome = await grantSync.onReconnect()
+            if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
+            else if (phoneReconciliation === undefined) await reconcilePhone()
+          } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
+        }
         return client
       },
       wrapAttach: (command) => connection.wrapAttach(command),
     }
-    machines.set(connection.id, { handle: machine, provisioner })
+    machines.set(connection.id, { handle: machine, provisioner, grantSync: () => grantSync, admission, reconcilePhone,
+      retireClient: () => { client = undefined; grantSync = undefined } })
     return machine
   }
 
   return {
+    activationCommitted: machineId => {
+      if (stopped || !scope.accepting) return
+      const managed = machines.get(machineId)
+      if (managed === undefined) return
+      activatedMachines.add(machineId)
+      void managed.reconcilePhone().catch(error => defaultReport(`[tend] phone access for "${machineId}" remains pending:`, error))
+    },
+    prepare,
+    status: grantStatus,
+    changed,
+    fenceManagedClient: async machineId => {
+      const managed = machines.get(machineId)
+      if (managed === undefined) throw new Error("The managed machine client is unavailable for fencing.")
+      managed.retireClient()
+      return managed.admission.fence()
+    },
+    releaseManagedClient: (machineId, token) => {
+      const managed = machines.get(machineId)
+      if (managed === undefined) throw new Error("The managed machine client is unavailable for release.")
+      managed.admission.release(token)
+    },
+    setHomeGrantLease: lease => {
+      if (stopped || !scope.accepting) throw new Error("The home grant lease is unavailable after shutdown.")
+      if (lease !== undefined && (options.stateDirectory === undefined || options.remoteRoot !== undefined)) {
+        throw new Error("The home grant lease is unavailable for this machine gateway.")
+      }
+      if (lease !== undefined && homeGrantLease !== undefined && homeGrantLease !== lease) {
+        throw new Error("A different home grant lease is already installed.")
+      }
+      homeGrantLease = lease
+      if (lease !== undefined) for (const managed of machines.values()) {
+        void managed.reconcilePhone().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
+      }
+    },
+    withHomeGrantLease: async (expected, publish) => {
+      if (stopped || !scope.accepting) throw new Error("The home grant lease is unavailable after shutdown.")
+      const lease = homeGrantLease
+      if (lease === undefined || options.stateDirectory === undefined || options.remoteRoot !== undefined) {
+        throw new Error("The home grant lease is unavailable while phone access is off.")
+      }
+      const standing = await gatewayDocumentAt(options.stateDirectory).load()
+      if (!standing.enabled || expected.enabled !== true || standing.home?.id !== expected.home?.id ||
+          standing.home?.secret !== expected.home?.secret) {
+        throw new Error("The home grant lease is unavailable while phone access is off.")
+      }
+      return lease(expected, publish)
+    },
     resolve: (host) => {
       if (!scope.accepting) return Promise.reject(unavailable(host))
       const reply = Promise.withResolvers<RemoteMachineHandle>()
@@ -472,6 +892,12 @@ export const createRemoteStationCoordinator = (options: {
   ) => Promise<void>
   readonly onLinkUp?: () => void
 }): RemoteStationCoordinator => {
+  const machineActivationCommitted = (machineId: string): void => {
+    try {
+      (options.gateway as RemoteMachineGateway & Partial<Pick<ManagedSshMachinePhonePorts, "activationCommitted">>).activationCommitted?.(machineId)
+    } catch (error) { defaultReport(`[tend] phone access for "${machineId}" remains pending after committed station activation:`, error) }
+  }
+
   const stations = new Map<string, HostedStation>()
   const machines = new Map<
     string,
@@ -1005,6 +1431,7 @@ export const createRemoteStationCoordinator = (options: {
             activeFingerprint: input.fingerprint,
           })
           resolved.snapshots.setPending(input.stationId, null)
+          machineActivationCommitted(resolved.machine.id)
           pruneViewSources(resolved.machine.id, input.stationId)
           return
         } catch (error) {
@@ -1145,6 +1572,7 @@ export const createRemoteStationCoordinator = (options: {
         if (confirmed && ownership.isCurrentGeneration(generation)) {
           hosted.activeFingerprint = activated.fingerprint
           snapshots.setPending(input.stationId, null)
+          machineActivationCommitted(machine.id)
         } else {
           snapshots.setPending(input.stationId, input.fingerprint)
         }
@@ -1314,6 +1742,7 @@ export const createRemoteStationCoordinator = (options: {
       if (confirmed && ownership.isCurrentGeneration(generation)) {
         hosted.activeFingerprint = receipt.fingerprint
         machines.get(hosted.machine.id)?.snapshots.setPending(stationId, null)
+        machineActivationCommitted(hosted.machine.id)
         pruneViewSources(hosted.machine.id, stationId)
       }
       return {
@@ -1346,6 +1775,7 @@ export const createRemoteStationCoordinator = (options: {
       if (stopped || ownership.get(stationId) !== declaration || JSON.stringify(acknowledged) !== JSON.stringify(receipt)) throw noUpdate(stationId)
       hosted.activeFingerprint = fingerprint
       machines.get(hosted.machine.id)?.snapshots.setPending(stationId, null)
+      machineActivationCommitted(hosted.machine.id)
       pruneViewSources(hosted.machine.id, stationId)
       return receipt
     }, async () => { throw noUpdate(stationId) }),

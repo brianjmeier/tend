@@ -71,7 +71,19 @@ const credentialOn = (held: DeviceStore) =>
 const remembered: StoredDevice = { deviceId: "dev-1", credential: { kind: "secret", token: "t".repeat(48) } }
 
 describe("the phone's credential at boot", () => {
-  test("a code in the URL wins over a remembered device, and the fragment is stripped before the exchange", async () => {
+  test("a relay page fragment alone cannot create a phone key or replace a remembered device", async () => {
+    const held = store(remembered)
+    let exchanges = 0
+    const { result } = renderHook(() => usePhoneCredential({
+      credential: credentialOn(held), fetch: async () => { exchanges += 1; return Response.json({}) },
+      hash: "#pair=ABCD-EFGH", replaceHash: () => {}, userAgent: "iPhone",
+      openClient: () => createFakeTendClient({ status: "connecting" }),
+    }))
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+    expect(held.held()?.deviceId).toBe("dev-1")
+    expect(exchanges).toBe(0)
+  })
+  test("a native scanned invitation wins over a remembered device, and the fragment is stripped before the exchange", async () => {
     const order: string[] = []
     const fetch: FetchLike = async () => {
       order.push("exchange")
@@ -84,6 +96,7 @@ describe("the phone's credential at boot", () => {
         fetch,
         hash: "#pair=ABCD-EFGH",
         replaceHash: () => order.push("strip"),
+        takePairingInvitation: async () => ({ code: "ABCD-EFGH", fingerprint: "a".repeat(32) }),
         userAgent: "Android",
         openClient: () => createFakeTendClient({ status: "connecting" }),
       }),
@@ -145,6 +158,7 @@ describe("the phone's credential at boot", () => {
         fetch: async () => Response.json({ deviceId: "dev-2" }),
         hash: "#pair=ABCD-EFGH",
         replaceHash: () => {},
+        takePairingInvitation: async () => ({ code: "ABCD-EFGH", fingerprint: "a".repeat(32) }),
         userAgent: "Android",
         openClient: () => createFakeTendClient({ status: "connecting" }),
       }),

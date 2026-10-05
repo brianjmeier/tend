@@ -21,12 +21,16 @@ export type LinuxArtifactDescriptor = Readonly<{
   runtimeArchive: ArtifactFact
   runtime: ArtifactFact
   daemonBundle: ArtifactFact
+  /** Present only when a separately built phone-only entry is packaged. An
+   * older two-artifact descriptor cannot authorize a transient phone probe. */
+  phoneProbeBundle?: ArtifactFact
 }>
 
 export const LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES = 1024
 export const LINUX_RUNTIME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024
 export const LINUX_RUNTIME_MAX_BYTES = 256 * 1024 * 1024
 export const LINUX_DAEMON_BUNDLE_MAX_BYTES = 8 * 1024 * 1024
+export const LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES = 8 * 1024 * 1024
 
 const decodeArtifactFact = (
   value: unknown,
@@ -52,12 +56,14 @@ const decodeDescriptorValue = (
 ): LinuxArtifactDescriptor | undefined => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, [
+    !(hasExactKeys(value, [
       "version",
       "runtimeArchive",
       "runtime",
       "daemonBundle",
-    ]) ||
+    ]) || hasExactKeys(value, [
+      "version", "runtimeArchive", "runtime", "daemonBundle", "phoneProbeBundle",
+    ])) ||
     value.version !== 1
   ) {
     return undefined
@@ -71,11 +77,15 @@ const decodeDescriptorValue = (
     value.daemonBundle,
     LINUX_DAEMON_BUNDLE_MAX_BYTES,
   )
+  const phoneProbeBundle = value.phoneProbeBundle === undefined ? undefined :
+    decodeArtifactFact(value.phoneProbeBundle, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES)
   return runtimeArchive === undefined ||
     runtime === undefined ||
-    daemonBundle === undefined
+    daemonBundle === undefined ||
+    (value.phoneProbeBundle !== undefined && phoneProbeBundle === undefined)
     ? undefined
-    : { version: 1, runtimeArchive, runtime, daemonBundle }
+    : { version: 1, runtimeArchive, runtime, daemonBundle,
+      ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }) }
 }
 
 const artifactFact = (bytes: Uint8Array): ArtifactFact => ({
@@ -87,11 +97,13 @@ export const describeLinuxArtifact = (input: {
   readonly runtimeArchive: Uint8Array
   readonly runtime: Uint8Array
   readonly daemonBundle: Uint8Array
+  readonly phoneProbeBundle?: Uint8Array
 }): LinuxArtifactDescriptor => ({
   version: 1,
   runtimeArchive: artifactFact(input.runtimeArchive),
   runtime: artifactFact(input.runtime),
   daemonBundle: artifactFact(input.daemonBundle),
+  ...(input.phoneProbeBundle === undefined ? {} : { phoneProbeBundle: artifactFact(input.phoneProbeBundle) }),
 })
 
 export const encodeLinuxArtifactDescriptor = (

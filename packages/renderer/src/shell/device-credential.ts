@@ -248,7 +248,7 @@ const refusalCodeOf = async (response: Response): Promise<unknown> => {
 }
 
 export interface SessionPort {
-  readonly open: () => Promise<SessionOpening>
+  readonly open: (signal?: AbortSignal) => Promise<SessionOpening>
 }
 
 export const createSessionPort = (ports: {
@@ -256,13 +256,15 @@ export const createSessionPort = (ports: {
   readonly credential: DeviceCredentialPort
   readonly device: StoredDevice
 }): SessionPort => ({
-  open: async () => {
+  open: async (signal) => {
     try {
+      signal?.throwIfAborted()
       let proof: SessionProof | null
       if (ports.device.credential.kind === "secret") {
         proof = await ports.credential.prove(ports.device)
       } else {
-        const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include" })
+        const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include", signal })
+        signal?.throwIfAborted()
         if (!challenge.ok) return { kind: "unreachable" }
         const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
         if (audience === undefined) return { kind: "outdated" }
@@ -270,13 +272,16 @@ export const createSessionPort = (ports: {
         if (typeof nonce !== "string") return { kind: "unreachable" }
         proof = await ports.credential.prove(ports.device, { nonce, audience })
       }
+      signal?.throwIfAborted()
       if (proof === null) return { kind: "refused" }
       const response = await ports.fetch(wirePath("/v1/session"), {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ deviceId: ports.device.deviceId, proof }),
+        signal,
       })
+      signal?.throwIfAborted()
       if (response.ok) {
         const body = decodeSessionAnswer(await response.json())
         const expiresAt = Date.parse(body.expiresAt)

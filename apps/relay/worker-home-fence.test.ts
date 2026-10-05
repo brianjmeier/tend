@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
 import { encodeChunk, sha256Hex, type RelayControl } from "../../packages/protocol/src/frames"
-import type { HomeFence } from "./home-fence"
+import { createMemoryHomeFenceStore, type HomeFence } from "./home-fence"
 import type { MachineFence } from "./machine-fence"
 import {
   configureWorkerHomeFences,
+  initializeWorkerHomeFenceMigration,
   rememberWorkerHome,
   restoreWorkerHome,
   WORKER_HOME_FENCE_MODE,
@@ -24,14 +25,18 @@ import { HOME_A, HOME_B } from "./relay-suite"
 class FakeTransactionalKv implements WorkerHomeFenceStorage {
   readonly values = new Map<string, unknown>()
   failNextPut = false
+  failOnPut: number | undefined
+  private writes = 0
   private inTransaction = false
 
   readonly kv = {
     get: <T>(key: string): T | undefined => structuredClone(this.values.get(key)) as T | undefined,
     put: (key: string, value: unknown): void => {
       this.values.set(key, structuredClone(value))
-      if (this.failNextPut) {
+      this.writes += 1
+      if (this.failNextPut || this.failOnPut === this.writes) {
         this.failNextPut = false
+        this.failOnPut = undefined
         throw new Error("injected durable write failure")
       }
     },
@@ -49,6 +54,7 @@ class FakeTransactionalKv implements WorkerHomeFenceStorage {
     if (this.inTransaction) throw new Error("nested fake transaction")
     const before = structuredClone(this.values)
     this.inTransaction = true
+    this.writes = 0
     try {
       return callback()
     } catch (error) {
@@ -60,6 +66,142 @@ class FakeTransactionalKv implements WorkerHomeFenceStorage {
     }
   }
 }
+
+describe("Worker owner-first migration", () => {
+  const migration = (owners: readonly HomeFence[]) => JSON.stringify({ version: 1, owners })
+
+  test("migration-scoped admission is bounded and preserves an existing allowlist exactly", () => {
+    const raw = migration([fence(HOME_B, 0, "b"), fence(HOME_A, 0, "a")])
+    const inferred = initializeWorkerHomeFenceMigration(new FakeTransactionalKv(), WORKER_HOME_FENCE_MODE, raw, undefined)
+    expect(inferred).toBe([HOME_A, HOME_B].sort().join(","))
+    const explicit = ` ${HOME_B} ,${HOME_A}, ${HOME_B} `
+    expect(initializeWorkerHomeFenceMigration(new FakeTransactionalKv(), WORKER_HOME_FENCE_MODE, raw, explicit)).toBe(explicit)
+    for (const wanted of ["", HOME_A, `${HOME_A},${HOME_B},${"2".repeat(26)}`, "unknown"]) {
+      const storage = new FakeTransactionalKv()
+      expect(() => initializeWorkerHomeFenceMigration(storage, WORKER_HOME_FENCE_MODE, raw, wanted)).toThrow(/migration.*scope/i)
+      expect(storage.values.size).toBe(0)
+    }
+  })
+
+  test("seed ordering does not change the exact canonical migration receipt", () => {
+    const storage = new FakeTransactionalKv(), a = fence(HOME_A, 0, "a"), b = fence(HOME_B, 0, "b")
+    configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration([b, a]))
+    const before = structuredClone(storage.values)
+    configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration([a, b]))
+    expect(storage.values).toEqual(before)
+  })
+
+  test("trusted owner seeds and sticky mode commit together without touching machine fences", async () => {
+    const storage = new FakeTransactionalKv()
+    const machine = { installationId: HOME_A, machineRouteId: HOME_B, generation: 0, secretDigest: "c".repeat(64) }
+    await createWorkerMachineFenceRegistry(storage).enroll(machine)
+    const before = structuredClone(storage.values)
+    const owner = fence(HOME_A, 0, "a")
+    const configured = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration([owner]))
+    if (configured.kind !== "fenced") throw new Error("expected seeded fenced mode")
+    expect(configured.homeFences.authenticateExisting(owner)).toEqual({ kind: "accepted", fence: owner })
+    expect(configured.homeFences.authenticateExisting(fence(HOME_A, 0, "b"))).toEqual({ kind: "refused" })
+    for (const [key, value] of before) expect(storage.values.get(key)).toEqual(value)
+    expect(createWorkerMachineFenceRegistry(storage).authenticateExistingSync(machine)).toEqual({ kind: "accepted", fence: machine })
+    const committed = structuredClone(storage.values)
+    configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration([owner]))
+    expect(storage.values).toEqual(committed)
+  })
+
+  test("an exact receipt is replayed without reverting or refusing an authorized owner rotation", async () => {
+    const storage = new FakeTransactionalKv()
+    const owner = fence(HOME_A, 0, "a"), successor = fence(HOME_A, 1, "b")
+    const raw = migration([owner])
+    const seeded = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, raw)
+    if (seeded.kind !== "fenced") throw new Error("expected seeded fenced mode")
+    expect(await seeded.homeFences.rotate(owner, successor)).toEqual({ kind: "accepted", fence: successor })
+    const committed = structuredClone(storage.values)
+    const reopened = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, raw)
+    if (reopened.kind !== "fenced") throw new Error("expected reopened fenced mode")
+    expect(reopened.homeFences.authenticateExisting(successor)).toEqual({ kind: "accepted", fence: successor })
+    expect(reopened.homeFences.authenticateExisting(owner)).toEqual({ kind: "refused" })
+    expect(storage.values).toEqual(committed)
+    expect(configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE).kind).toBe("fenced")
+    expect(storage.values).toEqual(committed)
+  })
+
+  test("a mismatched standing owner cannot be replaced by initial operator configuration", async () => {
+    for (const standing of [fence(HOME_A, 0, "b"), fence(HOME_A, 1, "b")]) {
+      const storage = new FakeTransactionalKv()
+      const configured = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE)
+      if (configured.kind !== "fenced") throw new Error("expected fenced mode")
+      await configured.homeFences.authenticateOrRegister(fence(HOME_A, 0, "b"))
+      if (standing.generation === 1) await configured.homeFences.rotate(fence(HOME_A, 0, "b"), standing)
+      const before = structuredClone(storage.values)
+      expect(() => configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration([fence(HOME_A, 0, "a")]))).toThrow(/migration.*owner/i)
+      expect(storage.values).toEqual(before)
+    }
+  })
+
+  test("the immutable migration receipt refuses a different owner list", () => {
+    const storage = new FakeTransactionalKv(), owner = fence(HOME_A, 0, "a")
+    configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration([owner]))
+    const before = structuredClone(storage.values)
+    for (const next of [[fence(HOME_A, 0, "b")], [owner, fence(HOME_B, 0, "b")]]) {
+      expect(() => configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, migration(next))).toThrow(/migration.*manifest/i)
+      expect(storage.values).toEqual(before)
+    }
+  })
+
+  test("invalid and unbounded operator JSON never enables fencing or changes storage", () => {
+    const owner = fence(HOME_A, 0, "a")
+    const invalid = ["", "{}", "not-json", JSON.stringify({ version: 2, owners: [owner] }), migration([]), migration([owner, owner]),
+      JSON.stringify({ version: 1, owners: [owner], extra: true }), JSON.stringify({ version: 1, owners: [{ ...owner, secret: "not-accepted" }] }),
+      ...["short", "A".repeat(26)].map(homeId => migration([{ ...owner, homeId }])),
+      ...[-1, 0.5, Number.MAX_SAFE_INTEGER + 1].map(generation => migration([{ ...owner, generation }])),
+      ...["a".repeat(63), "A".repeat(64)].map(secretDigest => migration([{ ...owner, secretDigest }])),
+      migration(Array.from({ length: 33 }, () => owner)), " ".repeat(16 * 1024) + migration([owner]),
+    ]
+    for (const raw of invalid) {
+      const storage = new FakeTransactionalKv()
+      expect(() => configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, raw)).toThrow(/migration/i)
+      expect(storage.values.size).toBe(0)
+    }
+    const storage = new FakeTransactionalKv()
+    expect(() => configureWorkerHomeFences(storage, undefined, migration([owner]))).toThrow(/migration.*mode/i)
+    expect(storage.values.size).toBe(0)
+  })
+
+  test("every durable write failure rolls back owners, mode and migration receipt together", async () => {
+    for (const failingWrite of [1, 2, 3, 4]) {
+      const storage = new FakeTransactionalKv()
+      const machine = { installationId: HOME_A, machineRouteId: HOME_B, generation: 0, secretDigest: "c".repeat(64) }
+      await createWorkerMachineFenceRegistry(storage).enroll(machine)
+      const before = structuredClone(storage.values)
+      storage.failOnPut = failingWrite
+      const raw = migration([fence(HOME_A, 0, "a"), fence(HOME_B, 3, "b")])
+      expect(() => configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, raw)).toThrow(/injected durable write failure/)
+      expect(storage.values).toEqual(before)
+      const retry = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, raw)
+      if (retry.kind !== "fenced") throw new Error("expected complete retry")
+      expect(retry.homeFences.authenticateExisting(fence(HOME_B, 3, "b"))).toEqual({ kind: "accepted", fence: fence(HOME_B, 3, "b") })
+    }
+  })
+
+  test("missing or corrupt committed owner evidence is never repaired from the initial seed", () => {
+    for (const corruption of ["missing", "changed", "manifest"] as const) {
+      const storage = new FakeTransactionalKv(), owner = fence(HOME_A, 0, "a"), raw = migration([owner])
+      configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, raw)
+      const [key, value] = entryWhoseValue(storage, candidate => candidate.homeId === HOME_A)
+      if (corruption === "missing") storage.values.delete(key)
+      else if (corruption === "changed") storage.values.set(key, { ...value, secretDigest: "b".repeat(64) })
+      else {
+        const [manifestKey, manifest] = entryWhoseValue(storage, candidate => Array.isArray(candidate.owners))
+        storage.values.set(manifestKey, { ...manifest, extra: true })
+      }
+      const before = structuredClone(storage.values)
+      for (const config of [raw, undefined]) {
+        expect(() => configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, config)).toThrow(/migration/i)
+        expect(storage.values).toEqual(before)
+      }
+    }
+  })
+})
 
 const fence = (homeId: string, generation: number, digest: string): HomeFence => ({
   homeId,
@@ -490,13 +632,7 @@ describe("Worker durable home fences", () => {
     expect(restoredSocket.attachment).toEqual(socket.attachment)
     expect([...storage.values]).toEqual([])
     await servePhone(restoredCore, restored, restoredSocket, greeting.origin, "legacy A restored")
-    const lookup = await restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: "aaaa-2222" }),
-    }), "192.0.2.1")
-    expect(lookup.status).toBe(200)
-    expect(await lookup.json()).toEqual({ home: HOME_A })
+    expect(restoredCore.routeOf(new Request("https://relay.test/pair-lookup"))).toBeUndefined()
 
     const forgedGenerationSocket = new FakeWorkerHomeSocket({
       ...(socket.attachment as Record<string, unknown>),
@@ -673,13 +809,7 @@ describe("Worker durable home fences", () => {
     const restoredCore = workerCore(restoredConfiguration)
     const restoredSocket = new FakeWorkerHomeSocket(socket.attachment)
     expect(restoreWorkerHome(restoredCore, restoredSocket, restoredConfiguration)).toBeDefined()
-    const lookup = await restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: "aaaa-2222" }),
-    }), "192.0.2.1")
-    expect(lookup.status).toBe(200)
-    expect(await lookup.json()).toEqual({ home: HOME_A })
+    expect(restoredCore.routeOf(new Request("https://relay.test/pair-lookup"))).toBeUndefined()
 
     initialCore.stop()
     restoredCore.stop()
@@ -801,6 +931,7 @@ describe("Worker durable machine fences", () => {
       getWebSockets: () => [malformed, unreadable],
     }, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
 
@@ -813,7 +944,10 @@ describe("Worker durable machine fences", () => {
       reason: "invalid endpoint attachment",
     }])
     expect(state.sessions.size).toBe(0)
-    expect([...storage.values]).toEqual([])
+    expect([...storage.values]).toEqual([["tend:relay:home-fences:mode", {
+      version: 1,
+      mode: WORKER_HOME_FENCE_MODE,
+    }]])
 
     state.core.stop()
   })
@@ -841,6 +975,7 @@ describe("Worker durable machine fences", () => {
     }
     const initial = createWorkerDoorState(station, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     const liveSocket = new FakeWorkerHomeSocket()
@@ -863,6 +998,7 @@ describe("Worker durable machine fences", () => {
     liveSockets.push(restoredSocket)
     const reconstructed = createWorkerDoorState(station, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     const restoredSession = reconstructed.sessions.get(restoredSocket)
@@ -902,6 +1038,7 @@ describe("Worker durable machine fences", () => {
       getWebSockets: () => [],
     }, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     const liveSocket = new FakeWorkerHomeSocket()
@@ -922,6 +1059,7 @@ describe("Worker durable machine fences", () => {
       getWebSockets: () => [restoredSocket],
     }, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     expect(restoredSocket.closed).toEqual([{
@@ -957,6 +1095,7 @@ describe("Worker durable machine fences", () => {
 
     const core = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences,
       onMachine: rememberWorkerMachine,
       report: () => {},
@@ -1056,6 +1195,7 @@ describe("Worker durable machine fences", () => {
 
     const initialCore = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences,
       onMachine: rememberWorkerMachine,
     })
@@ -1088,6 +1228,7 @@ describe("Worker durable machine fences", () => {
     const reconstructedFences = createWorkerMachineFenceRegistry(storage)
     const reconstructedCore = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: reconstructedFences,
       onMachine: rememberWorkerMachine,
     })
@@ -1119,6 +1260,7 @@ describe("Worker durable machine fences", () => {
     const finalFences = createWorkerMachineFenceRegistry(storage)
     const finalCore = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: finalFences,
       onMachine: rememberWorkerMachine,
     })

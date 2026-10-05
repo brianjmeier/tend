@@ -15,6 +15,9 @@ export const WORKER_HOME_FENCE_MODE = "durable-object-v1"
 
 const MODE_KEY = "tend:relay:home-fences:mode"
 const FENCE_KEY_PREFIX = "tend:relay:home-fence:"
+const MIGRATION_KEY = "tend:relay:home-fences:owner-first-v1"
+const MIGRATION_MAX_BYTES = 16 * 1024
+const MIGRATION_MAX_OWNERS = 32
 const FORMAT_VERSION = 1
 const ATTACHMENT_VERSION = 1
 const READ_HOME_ATTACHMENT = Symbol("read home attachment")
@@ -50,6 +53,40 @@ type StoredMode = {
 
 type StoredHomeFence = HomeFence & {
   readonly version: typeof FORMAT_VERSION
+}
+
+type HomeFenceMigration = {
+  readonly version: 1
+  readonly owners: readonly HomeFence[]
+}
+
+const migrationError = (detail: string): Error => new Error(`Worker home migration ${detail}`)
+
+const decodeMigration = (value: unknown): HomeFenceMigration => {
+  if (typeof value !== "object" || value === null || !hasExactKeys(value, ["owners", "version"]) ||
+      (value as Partial<HomeFenceMigration>).version !== 1 || !Array.isArray((value as Partial<HomeFenceMigration>).owners)) {
+    throw migrationError("manifest is invalid")
+  }
+  const owners = (value as HomeFenceMigration).owners
+  if (owners.length < 1 || owners.length > MIGRATION_MAX_OWNERS) throw migrationError("manifest exceeds its owner bound")
+  const ids = new Set<string>()
+  const checked = owners.map(owner => {
+    if (!isValidHomeFence(owner) || !hasExactKeys(owner, ["generation", "homeId", "secretDigest"]) || ids.has(owner.homeId)) {
+      throw migrationError("manifest has an invalid or duplicate owner")
+    }
+    ids.add(owner.homeId)
+    return { homeId: owner.homeId, generation: owner.generation, secretDigest: owner.secretDigest }
+  }).sort((left, right) => left.homeId < right.homeId ? -1 : left.homeId > right.homeId ? 1 : 0)
+  return { version: 1, owners: checked }
+}
+
+const parseMigration = (raw: string): HomeFenceMigration => {
+  if (typeof raw !== "string" || raw.length > MIGRATION_MAX_BYTES || new TextEncoder().encode(raw).byteLength > MIGRATION_MAX_BYTES) {
+    throw migrationError("manifest exceeds its byte bound")
+  }
+  let value: unknown
+  try { value = JSON.parse(raw) } catch { throw migrationError("manifest is not JSON") }
+  return decodeMigration(value)
 }
 
 const hasExactKeys = (value: object, expected: readonly string[]): boolean => {
@@ -254,14 +291,19 @@ const createWorkerHomeFenceAuthority = (
 export const configureWorkerHomeFences = (
   storage: WorkerHomeFenceStorage,
   configuredMode: string | undefined,
+  configuredMigration?: string,
 ): WorkerHomeFenceConfiguration => {
   if (configuredMode !== undefined && configuredMode !== WORKER_HOME_FENCE_MODE) {
     throw new Error("unsupported Worker home fence mode")
   }
+  const migration = configuredMigration === undefined ? undefined : parseMigration(configuredMigration)
+  if (migration !== undefined && configuredMode !== WORKER_HOME_FENCE_MODE) throw migrationError("requires its explicit durable mode")
 
   const fenced = storage.transactionSync(() => {
     const stored = storage.kv.get<unknown>(MODE_KEY)
+    const savedMigration = storage.kv.get<unknown>(MIGRATION_KEY)
     if (stored === undefined) {
+      if (savedMigration !== undefined) throw migrationError("manifest has no sticky mode marker")
       const existingFence = storage.kv
         .list({ prefix: FENCE_KEY_PREFIX, limit: 1 })
         [Symbol.iterator]()
@@ -270,15 +312,40 @@ export const configureWorkerHomeFences = (
         throw new Error("Worker home fence authority is missing its mode marker")
       }
       if (configuredMode === undefined) return false
-      storage.kv.put(MODE_KEY, {
-        version: FORMAT_VERSION,
-        mode: WORKER_HOME_FENCE_MODE,
-      } satisfies StoredMode)
+    } else {
+      decodeMode(stored)
+      if (configuredMode === undefined) throw new Error("durable Worker home fencing cannot be disabled")
+    }
+    if (savedMigration !== undefined) {
+      const manifest = decodeMigration(savedMigration)
+      if (migration !== undefined && JSON.stringify(manifest) !== JSON.stringify(migration)) throw migrationError("manifest differs from its committed receipt")
+      for (const initial of manifest.owners) {
+        const row = storage.kv.get<unknown>(fenceKey(initial.homeId))
+        if (row === undefined) throw migrationError("owner is missing from its committed receipt")
+        let current: HomeFence
+        try { current = decodeFence(row, initial.homeId) } catch { throw migrationError("owner evidence is corrupt") }
+        if (current.generation < initial.generation || (current.generation === initial.generation && !sameHomeFence(current, initial))) {
+          throw migrationError("owner contradicts its committed receipt")
+        }
+      }
       return true
     }
-    decodeMode(stored)
-    if (configuredMode === undefined) {
-      throw new Error("durable Worker home fencing cannot be disabled")
+    if (migration !== undefined) {
+      // Validate every existing owner before writing any part of the plan.
+      // Socket attachments and requests never contribute a migration owner.
+      const missing: HomeFence[] = []
+      for (const owner of migration.owners) {
+        const row = storage.kv.get<unknown>(fenceKey(owner.homeId))
+        if (row === undefined) { missing.push(owner); continue }
+        let current: HomeFence
+        try { current = decodeFence(row, owner.homeId) } catch { throw migrationError("owner evidence is corrupt") }
+        if (!sameHomeFence(current, owner)) throw migrationError("owner differs from the existing authority")
+      }
+      for (const owner of missing) storage.kv.put(fenceKey(owner.homeId), encodeFence(owner))
+      if (stored === undefined) storage.kv.put(MODE_KEY, { version: FORMAT_VERSION, mode: WORKER_HOME_FENCE_MODE } satisfies StoredMode)
+      storage.kv.put(MIGRATION_KEY, migration)
+    } else if (stored === undefined) {
+      storage.kv.put(MODE_KEY, { version: FORMAT_VERSION, mode: WORKER_HOME_FENCE_MODE } satisfies StoredMode)
     }
     return true
   })
@@ -286,4 +353,25 @@ export const configureWorkerHomeFences = (
   return fenced
     ? { kind: "fenced", homeFences: createWorkerHomeFenceAuthority(storage) }
     : { kind: "unfenced" }
+}
+
+/** Deployment-control-plane binding only. An explicit existing allowlist is
+ * retained byte-for-byte and must cover exactly the trusted migration owners.
+ * Without one, the migration binding supplies its own bounded admission scope. */
+export const initializeWorkerHomeFenceMigration = (
+  storage: WorkerHomeFenceStorage,
+  configuredMode: string | undefined,
+  configuredMigration: string,
+  allowedHomes: string | undefined,
+): string => {
+  const migration = parseMigration(configuredMigration)
+  const owners = migration.owners.map(owner => owner.homeId)
+  if (allowedHomes !== undefined) {
+    const permitted = [...new Set(allowedHomes.split(",").map(homeId => homeId.trim()).filter(Boolean))].sort()
+    if (permitted.length !== owners.length || permitted.some((homeId, index) => homeId !== owners[index])) {
+      throw migrationError("scope differs from the configured allowed homes; every wanted owner needs trusted proof")
+    }
+  }
+  configureWorkerHomeFences(storage, configuredMode, configuredMigration)
+  return allowedHomes ?? owners.join(",")
 }

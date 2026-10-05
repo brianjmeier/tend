@@ -1,0 +1,151 @@
+/** A machine's bounded, public-key-only device grants. The home transports a
+ * complete revision over its private managed SSH channel; the machine saves
+ * it before replacing the live verifier and answers that exact revision. A
+ * machine route, phone or relay carrier never writes this owner. */
+
+import { createHash, timingSafeEqual } from "node:crypto"
+import { lstat } from "node:fs/promises"
+import { join } from "node:path"
+
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { createDurableDocument } from "../state/durable-document"
+import { writeOwnerFile } from "../state/owner-file"
+import { readStableRegularFile } from "../state/stable-regular-file"
+import { isRemoteMachineId } from "./machine-id"
+import { compareOrdinalIds } from "./ordinal-id"
+import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
+import { hasExactKeys, isIsoStamp, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+
+const FILE = "machine-device-grants-v1.json"
+export const MACHINE_GRANT_PATH = "/v1/machines/device-grants"
+export const MACHINE_GRANT_MAX_BYTES = 64 * 1024
+export const MACHINE_GRANT_MAX_DEVICES = 256
+const TOKEN = /^[0-9a-f]{64}$/
+const COORDINATE = /^[A-Za-z0-9_-]{43}$/
+const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+export type MachineGrant = Readonly<{ id: string; name: string; pairedAt: string; jwk: { kty: "EC"; crv: "P-256"; x: string; y: string } }>
+export type MachineGrantProjection = Readonly<{
+  version: 1
+  machineId: string
+  installationId: string
+  revision: number
+  grants: readonly MachineGrant[]
+}>
+export type MachineGrantReceipt = Readonly<{ version: 1; revision: number; digest: string }>
+
+const refused = (reason: string): Error => new Error(`The machine device grants were refused: ${reason}.`)
+export class MachineGrantCapabilityError extends Error {
+  constructor() { super("The home capability for machine grants was refused.") }
+}
+export class MachineGrantUnseededError extends Error {
+  constructor() { super("The machine has not committed an initial grant revision.") }
+}
+const digestOf = (projection: MachineGrantProjection): string => createHash("sha256").update(JSON.stringify(projection)).digest("hex")
+export const machineGrantDigest = digestOf
+
+export const decodeMachineGrantProjection = (value: unknown, expected: { machineId: string; installationId: string }): MachineGrantProjection => {
+  if (Buffer.byteLength(JSON.stringify(value)) > MACHINE_GRANT_MAX_BYTES ||
+      !isRecord(value) || !hasExactKeys(value, ["version", "machineId", "installationId", "revision", "grants"]) ||
+      value.version !== 1 || value.machineId !== expected.machineId || value.installationId !== expected.installationId ||
+      !Number.isSafeInteger(value.revision) || (value.revision as number) < 0 ||
+      !Array.isArray(value.grants) || value.grants.length > MACHINE_GRANT_MAX_DEVICES) throw refused("invalid or over-bound projection")
+  let previous = ""
+  const grants = value.grants.map((item: unknown): MachineGrant => {
+    if (!isRecord(item) || !hasExactKeys(item, ["id", "name", "pairedAt", "jwk"]) || typeof item.id !== "string" || !ID.test(item.id) || compareOrdinalIds(item.id, previous) <= 0 ||
+        typeof item.name !== "string" || item.name.length === 0 || item.name.length > 80 || /[\r\n\0]/.test(item.name) || !isIsoStamp(item.pairedAt) ||
+        !isRecord(item.jwk) || !hasExactKeys(item.jwk, ["kty", "crv", "x", "y"]) || item.jwk.kty !== "EC" || item.jwk.crv !== "P-256" ||
+        typeof item.jwk.x !== "string" || !COORDINATE.test(item.jwk.x) || typeof item.jwk.y !== "string" || !COORDINATE.test(item.jwk.y)) {
+      throw refused("only ordered, unique public P-256 keys are accepted")
+    }
+    previous = item.id
+    return { id: item.id, name: item.name, pairedAt: item.pairedAt, jwk: { kty: "EC", crv: "P-256", x: item.jwk.x, y: item.jwk.y } }
+  })
+  return { version: 1, machineId: expected.machineId, installationId: expected.installationId, revision: value.revision as number, grants }
+}
+
+/** The home projects no device secret, last-seen metadata or private JWK. */
+export const machineGrantProjectionOf = (
+  home: { readonly grantRevision?: number; readonly devices: readonly { readonly id: string; readonly name: string; readonly pairedAt: string; readonly credential: { readonly kind: string; readonly jwk?: JsonWebKey } }[] },
+  machineId: string,
+  installationId: string,
+): MachineGrantProjection => {
+  if (home.grantRevision !== undefined && (!Number.isSafeInteger(home.grantRevision) || home.grantRevision < 0)) throw refused("the home grant revision is invalid")
+  const grants = home.devices.flatMap(device => device.credential.kind === "publicKey"
+    ? [{ id: device.id, name: device.name, pairedAt: device.pairedAt, jwk: device.credential.jwk }]
+    : []).sort((left, right) => compareOrdinalIds(left.id, right.id))
+  if (grants.length > MACHINE_GRANT_MAX_DEVICES) throw refused("device bound exceeded")
+  return decodeMachineGrantProjection({ version: 1, machineId, installationId, revision: home.grantRevision ?? 0, grants }, { machineId, installationId })
+}
+
+export type MachineGrantOwner = Readonly<{
+  current(): MachineGrantProjection
+  status(homeToken: string): MachineGrantReceipt
+  apply(projection: unknown, homeToken: string): Promise<MachineGrantReceipt>
+  close(): Promise<void>
+}>
+
+export const createMachineGrantOwner = async (options: {
+  readonly scope: DaemonScope
+  readonly stateDirectory: string
+  readonly machineId: string
+  readonly installationId: string
+  /** Only this hash is installed on the machine; the home keeps the token. */
+  readonly capabilityDigest: string
+  /** Synchronous, non-throwing live-verifier swap after durable commit. */
+  readonly onCommitted?: (projection: MachineGrantProjection) => void
+  /** Test seam for before-replace and uncertain-commit faults. */
+  readonly save?: (next: MachineGrantProjection) => Promise<void>
+}): Promise<MachineGrantOwner> => {
+  if (!isRemoteMachineId(options.machineId) || !RELAY_ROUTING_ID_PATTERN.test(options.installationId) || !TOKEN.test(options.capabilityDigest)) throw refused("authority identity is invalid")
+  const directory = await lstat(options.stateDirectory)
+  if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o777) !== 0o700 ||
+      (process.getuid !== undefined && directory.uid !== process.getuid())) throw refused("state directory is not owner-held")
+  const path = join(options.stateDirectory, FILE)
+  let initial: MachineGrantProjection = { version: 1, machineId: options.machineId, installationId: options.installationId, revision: 0, grants: [] }
+  let exists = true
+  try {
+    await lstat(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") exists = false
+    else throw error
+  }
+  if (exists) {
+    const bytes = await readStableRegularFile({ path, maximumSize: MACHINE_GRANT_MAX_BYTES,
+      accepts: metadata => (metadata.mode & 0o777) === 0o600 && metadata.nlink === 1 && (process.getuid === undefined || metadata.uid === process.getuid()),
+      refused: () => refused("saved document is unsafe"),
+    })
+    initial = decodeMachineGrantProjection(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), options)
+  }
+  let seeded = exists
+  const durable = createDurableDocument({ scope: options.scope, initial,
+    save: options.save ?? (next => writeOwnerFile(path, `${JSON.stringify(next)}\n`, 0o600)),
+  })
+  const assertHomeCapability = (homeToken: string): void => {
+    if (!TOKEN.test(homeToken)) throw new MachineGrantCapabilityError()
+    const actual = createHash("sha256").update(homeToken).digest()
+    if (!timingSafeEqual(actual, Buffer.from(options.capabilityDigest, "hex"))) throw new MachineGrantCapabilityError()
+  }
+  const receipt = (): MachineGrantReceipt => ({ version: 1, revision: durable.current().revision, digest: digestOf(durable.current()) })
+  return {
+    current: durable.current,
+    status: homeToken => { assertHomeCapability(homeToken); if (!seeded) throw new MachineGrantUnseededError(); return receipt() },
+    apply: async (value, homeToken) => {
+      assertHomeCapability(homeToken)
+      const next = decodeMachineGrantProjection(value, options)
+      await durable.update(current => {
+        if (next.revision < current.revision) throw refused("stale revision")
+        if (next.revision === current.revision) {
+          // A fresh owner has no committed revision yet. A legacy home can
+          // legitimately begin at zero with already-paired public keys.
+          if (!seeded) return next
+          if (digestOf(next) !== digestOf(current)) throw refused("conflicting replay")
+          return undefined
+        }
+        return next
+      }, committed => { seeded = true; options.onCommitted?.(committed) })
+      return receipt()
+    },
+    close: durable.close,
+  }
+}

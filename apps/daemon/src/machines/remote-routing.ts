@@ -23,7 +23,7 @@ import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
 } from "../sessions/session-mail"
-import type { InstallationView } from "../../../../packages/protocol/src/installation-view"
+import { INSTALLATION_PROCEDURE_TARGETS, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -157,34 +157,6 @@ const unreadableArchiveForDelete = (
     `Tend cannot delete "${sessionId}" while ${machineId} is out of reach; its archive could not be read.`,
   )
 
-type ArchiveOwner = {
-  readonly machineId: string
-  readonly identity: string
-}
-
-const archiveOwnerIdentity = (
-  machineId: string,
-  session: Record<string, unknown>,
-): string =>
-  JSON.stringify([
-    machineId,
-    typeof session.stationId === "string" ? session.stationId : null,
-    typeof session.sourceName === "string" ? session.sourceName : null,
-  ])
-
-const archiveRepresentativeIdentity = (
-  machineId: string,
-  session: Record<string, unknown>,
-): string =>
-  JSON.stringify([
-    machineId === "local" ? 0 : 1,
-    machineId,
-    typeof session.stationId === "string" ? session.stationId : null,
-    typeof session.sourceName === "string" ? session.sourceName : null,
-    typeof session.displayName === "string" ? session.displayName : null,
-    typeof session.subtitle === "string" ? session.subtitle : null,
-  ])
-
 const decodeAttach = (value: unknown): AttachCommand => {
   if (!isRecord(value)) throw new Error("The remote attach command was refused.")
   const keys = value.env === undefined ? ["argv"] : ["argv", "env"]
@@ -316,7 +288,8 @@ export const createRemoteProcedureRouter = (options: {
   procedures: Record<string, Procedure>
   resolveProcedure(name: string): Procedure | undefined
 } => {
-  const archivedOwners = new Map<string, readonly ArchiveOwner[]>()
+  const archivedOwners = new Map<string, readonly InstallationArchiveOwner[]>()
+  const archives = createInstallationArchiveCache()
   let collectArchived:
     | ((
         input: unknown,
@@ -362,15 +335,11 @@ export const createRemoteProcedureRouter = (options: {
     if (live.kind === "ambiguous") {
       throw ambiguousSession(sessionId)
     }
-    const archivedClaims = archivedOwners.get(sessionId)
-    const liveOwner = live.kind === "machine" ? live.machineId : undefined
-    if (
-      (liveOwner !== undefined && archivedClaims !== undefined) ||
-      (archivedClaims !== undefined && archivedClaims.length > 1)
-    ) {
+    const owner = installationSessionOwner(live, archivedOwners.get(sessionId))
+    if (owner.kind === "ambiguous") {
       throw ambiguousSession(sessionId)
     }
-    const machineId = liveOwner ?? archivedClaims?.[0]?.machineId
+    const machineId = owner.kind === "machine" ? owner.machineId : undefined
     if (machineId === undefined || machineId === "local") return undefined
     return { machineId, client: options.remote.clientForMachine(machineId) }
   }
@@ -498,19 +467,11 @@ export const createRemoteProcedureRouter = (options: {
     }
 
   const procedures = { ...options.local }
-  for (const name of [
-    "machines.upload",
-    "machines.discard",
-    "accounts.add",
-    "accounts.remove",
-    "accounts.signIn.begin",
-    "accounts.signIn.complete",
-    "accounts.signIn.status",
-  ] as const) {
+  for (const name of INSTALLATION_PROCEDURE_TARGETS.machine) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardMachine(name, local)
   }
-  for (const name of ["draw", "sessions.spawn", "stations.configureDefaults", "requests.list", "requests.settle", "stations.programs", "stations.start", "stations.models"] as const) {
+  for (const name of INSTALLATION_PROCEDURE_TARGETS.station) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
@@ -541,44 +502,14 @@ export const createRemoteProcedureRouter = (options: {
       return forwardedSpawn(input, execution)
     }
   }
-  for (const name of [
-    "sessions.revive",
-    "sessions.draw",
-    "sessions.archive",
-    "sessions.rename",
-    "sessions.show",
-    "sessions.rest",
-    "sessions.desk",
-    "sessions.send",
-    "sessions.messages",
-    "sessions.prompt",
-    "sessions.draft",
-    "sessions.fork",
-    "sessions.abort",
-    "sessions.respond",
-    "sessions.configure",
-    "sessions.transcript",
-    "sessions.agentInfo",
-    "sessions.programs",
-  ] as const) {
+  for (const name of INSTALLATION_PROCEDURE_TARGETS.session) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)
   }
 
   const boardSessionOf = (input: unknown): string | undefined =>
     isRecord(input) && typeof input.session === "string" ? input.session : undefined
-  for (const name of [
-    "board.patch",
-    "board.read",
-    "boards.archived",
-    "boards.delete",
-    "board.comments.list",
-    "board.comments.draft",
-    "board.comments.send",
-    "board.comments.reply",
-    "board.comments.resolve",
-    "board.comments.delete",
-  ] as const) {
+  for (const name of INSTALLATION_PROCEDURE_TARGETS.board) {
     const local = options.local[name]
     if (local === undefined) continue
     procedures[name] = async (input, execution) => {
@@ -593,7 +524,7 @@ export const createRemoteProcedureRouter = (options: {
         : callRemote(target, name, input, execution)
     }
   }
-  for (const name of ["boards.present", "boards.absent"] as const) {
+  for (const name of INSTALLATION_PROCEDURE_TARGETS.presence) {
     const local = options.local[name]
     if (local === undefined) continue
     procedures[name] = async (input, execution) => {
@@ -704,46 +635,9 @@ export const createRemoteProcedureRouter = (options: {
           execution?: ProcedureExecutionContext,
           tolerateUnavailable = false,
         ): Promise<ArchiveListing> => {
-          const representatives = new Map<string, unknown>()
+          const request = archives.beginRefresh()
           const unreachable: ArchiveListing["unreachable"] = []
-          const representativeIdentities = new Map<string, string>()
-          const unidentified: unknown[] = []
-          const owners = new Map<string, Map<string, ArchiveOwner>>()
-          const collect = (machineId: string, sessions: unknown[]): void => {
-            for (const session of sessions) {
-              if (!isRecord(session) || typeof session.id !== "string") {
-                unidentified.push(session)
-                continue
-              }
-              const representativeIdentity = archiveRepresentativeIdentity(
-                machineId,
-                session,
-              )
-              const existingRepresentative = representativeIdentities.get(
-                session.id,
-              )
-              if (
-                existingRepresentative === undefined ||
-                representativeIdentity < existingRepresentative
-              ) {
-                representatives.set(session.id, session)
-                representativeIdentities.set(
-                  session.id,
-                  representativeIdentity,
-                )
-              }
-              const claims =
-                owners.get(session.id) ?? new Map<string, ArchiveOwner>()
-              const identity = archiveOwnerIdentity(machineId, session)
-              claims.set(identity, { machineId, identity })
-              owners.set(session.id, claims)
-            }
-          }
-
-          collect(
-            "local",
-            decodeList(await localArchived(input, execution), "sessions"),
-          )
+          const sources: { machineId: string; sessions?: unknown[] }[] = [{ machineId: "local", sessions: decodeList(await localArchived(input, execution), "sessions") }]
           const machineIds = options.remote
             .machineIds()
             .sort((left, right) => left.localeCompare(right))
@@ -775,23 +669,12 @@ export const createRemoteProcedureRouter = (options: {
           )
           for (let index = 0; index < machineIds.length; index += 1) {
             const archives = remoteArchives[index]
-            if (archives !== undefined) collect(machineIds[index]!, archives)
+            sources.push({ machineId: machineIds[index]!, ...(archives === undefined ? {} : { sessions: archives }) })
           }
-
+          const claims = archives.refresh(sources, request)
           archivedOwners.clear()
-          for (const [sessionId, claims] of owners) {
-            archivedOwners.set(
-              sessionId,
-              [...claims.values()].sort((left, right) =>
-                left.identity < right.identity
-                  ? -1
-                  : left.identity > right.identity
-                    ? 1
-                    : 0,
-              ),
-            )
-          }
-          return { sessions: [...representatives.values(), ...unidentified], unreachable }
+          for (const [sessionId, owners] of claims.owners) archivedOwners.set(sessionId, owners)
+          return { sessions: claims.sessions, unreachable }
         }
   if (localArchived !== undefined) {
     procedures["sessions.archived"] = async (input, execution) =>
@@ -815,22 +698,14 @@ export const createRemoteProcedureRouter = (options: {
       }
       const owners =
         sessionId === undefined ? undefined : archivedOwners.get(sessionId)
-      const liveOwner =
-        sessionId === undefined
-          ? undefined
-          : (() => {
-              const owner = options.view.sessionOwner(sessionId)
-              return owner.kind === "machine" ? owner.machineId : undefined
-            })()
-      if (
-        (sessionId !== undefined &&
-          options.view.sessionOwner(sessionId).kind === "ambiguous") ||
-        (liveOwner !== undefined && owners !== undefined) ||
-        (owners !== undefined && owners.length > 1)
-      ) {
+      const owner = installationSessionOwner(
+        sessionId === undefined ? { kind: "unknown" } : options.view.sessionOwner(sessionId),
+        owners,
+      )
+      if (owner.kind === "ambiguous") {
         throw ambiguousSession(sessionId!)
       }
-      const machineId = liveOwner ?? owners?.[0]?.machineId
+      const machineId = owner.kind === "machine" ? owner.machineId : undefined
       const client =
         machineId === undefined || machineId === "local"
           ? undefined
@@ -899,14 +774,7 @@ export const createRemoteProcedureRouter = (options: {
           }
         }),
       ])
-      return answers.reduce<DeleteArchivedAnswer>(
-        (total, answer) => ({
-          deleted: total.deleted + answer.deleted,
-          skipped: total.skipped + answer.skipped,
-          unreachable: [...total.unreachable, ...answer.unreachable],
-        }),
-        { deleted: 0, skipped: 0, unreachable: [] },
-      )
+      return mergeInstallationDeleteArchivedAnswers(answers)
     }
   }
 
@@ -966,16 +834,13 @@ export const createRemoteProcedureRouter = (options: {
             const answer = decode(
               await callRemote({ machineId, client: options.remote.clientForMachine(machineId) }, name, input, execution),
             )
-            return { hosts: answer.hosts.map((host) => ({ ...host, local: false })), unreachable: answer.unreachable }
+            return { machineId, hosts: answer.hosts, unreachable: answer.unreachable }
           } catch (error) {
-            return { hosts: [], unreachable: [{ machineId, detail: messageOf(error) }] }
+            return { machineId, hosts: [], unreachable: [{ machineId, detail: messageOf(error) }] }
           }
         }),
       )
-      return {
-        hosts: [...here.hosts, ...answers.flatMap((answer) => answer.hosts)],
-        unreachable: [...here.unreachable, ...answers.flatMap((answer) => answer.unreachable)],
-      }
+      return mergeInstallationHostListings([{ machineId: "local", ...here }, ...answers])
     }
   }
   acrossMachines("credentials.list", decodeCredentialListing)

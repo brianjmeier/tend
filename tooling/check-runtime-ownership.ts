@@ -43,6 +43,11 @@ export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
     reason: "Bootstrap creates and disposes the one daemon runtime (EFF-02; ADR 2026-09-05-daemon-effect-runtime).",
   },
   {
+    file: "apps/daemon/src/bootstrap/phone-probe-entry.ts",
+    allow: ["createDaemonRuntime"],
+    reason: "A separately packaged, bounded phone-only transient process owns one runtime and drains its sealed link, gateway and private control socket without starting daemon hosting or sessions.",
+  },
+  {
     file: "apps/daemon/src/machines/remote-maintenance-bootstrap-ssh.ts",
     allow: ["createDaemonRuntime"],
     reason: "Standalone maintenance entry point: the owner inventory keeps remote maintenance on its own bounded lifetime and never folds one-off remote utilities into daemon restart policy.",

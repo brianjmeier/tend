@@ -17,7 +17,8 @@ import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { manualTimers } from "../../../../packages/renderer/src/shell/manual-timers.test-support"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { PairedRoot, pagePorts } from "./PairedRoot"
+import { PairedRoot, pagePorts, createPairedInstallationClient } from "./PairedRoot"
+import { rememberHomeMachineLines, type MountedMachineCatalog } from "./machine-destinations"
 import { nativePairingScanner } from "./native-pairing"
 
 test("only the native machine shell marker selects isolated view loading", () => {
@@ -77,12 +78,14 @@ const networkArm = () => {
   let opened: ReturnType<typeof liveStream> | null = null
   const fetch: FetchLike = async (path, init) => {
     calls.push(`${init?.method ?? "GET"} ${path}`)
-    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1", token: "s".repeat(48) })
+    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1", ...(JSON.parse(init!.body as string).publicKey === undefined ? { token: "s".repeat(48) } : {}) })
     if (revoked) {
       return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
     }
+    if (path === "/v1/session/nonce") return Response.json({ nonce: "fresh-home-nonce" }, { headers: { "tend-line-audience": `home.${"a".repeat(32)}` } })
     if (path === "/v1/session") return Response.json({ deviceId: "phone-1", expiresAt: new Date(3_600_000).toISOString() })
     if (path === "/v1/session/heartbeat") return new Response(null, { status: 204 })
+    if (path === "/v1/rpc/sessions.archived") return Response.json({ sessions: [] })
     if (path === "/v1/board/stream") {
       opened = liveStream()
       return new Response(opened.stream)
@@ -108,13 +111,14 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   const arm = networkArm()
   const clock = manualTimers({ startsAt: 0 })
   const store = memoryStore()
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
   const view = render(
-    <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+    <PairedRoot isolatedViews={null} page={document} browser={window} timers={clock.timers} now={clock.now} leaseId={() => "lease"} credential={credential} fetch={arm.fetch} hash="#pair=7KQ4-M2XD" replaceHash={() => {}}
+      takePairingInvitation={async () => ({ code: "7KQ4-M2XD", fingerprint: "a".repeat(32) })}
+      userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
   )
 
-  const field = await view.findByRole("textbox", { name: "Pairing code" })
-  fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
+  /* Nothing remembered: only the matching native QR intent starts pairing. */
   await waitFor(() => expect(store.held()?.deviceId).toBe("phone-1"))
 
   await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
@@ -155,7 +159,8 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   await act(async () => {
     await clock.next()
   })
-  await waitFor(() => expect(view.queryByRole("textbox", { name: "Pairing code" })).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector("[data-pairing]")).not.toBeNull())
+  expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
   expect(store.held()).toBeNull()
   expect(view.getByText("This device is no longer paired.")).toBeDefined()
   expect(home(view)).toBeNull()
@@ -171,7 +176,7 @@ test("revocation in the native phone returns to QR-only pairing and hands a fres
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
-    <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={arm.fetch} hash="#pair=7KQ4-M2XD&seal=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" replaceHash={() => {}} userAgent="Android" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+    <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={arm.fetch} hash="#pair=7KQ4-M2XD" takePairingInvitation={async () => ({ code: "7KQ4-M2XD", fingerprint: "a".repeat(32) })} replaceHash={() => {}} userAgent="Android" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
   await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
   await act(async () => { arm.stream().snapshot([], 1) })
@@ -187,8 +192,8 @@ test("revocation in the native phone returns to QR-only pairing and hands a fres
   expect(home(view)).toBeNull()
   expect(view.queryByRole("textbox")).toBeNull()
   expect(view.queryByText("Enter the code or scan the QR code.")).toBeNull()
-  expect(view.getByText("Scan the pairing QR from Tend on your computer.")).toBeDefined()
-  fireEvent.click(view.getByRole("button", { name: "Scan QR code" }))
+  expect(view.getByText("Scan the pairing QR shown by Tend on your computer.")).toBeDefined()
+  fireEvent.click(view.getByRole("button", { name: "Scan" }))
   await waitFor(() => expect(nativeCalls).toEqual([["plugin:pairing|open_scanner", {
     initialCode: "",
     appearance: document.documentElement.dataset.appearance === "dark" ? "dark" : "light",
@@ -221,4 +226,155 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   expect(view.queryByText(/pair/i)).toBeNull()
   expect(store.held()).toEqual(device)
   expect(calls).toEqual(["POST /v1/session"])
+})
+
+test("a ready paired home refreshes its machine destinations once per connection", async () => {
+  const arm = networkArm()
+  const store = memoryStore()
+  store.write({ deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } })
+  const clock = manualTimers({ startsAt: 0 })
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: clock.now })
+  const installation = "a".repeat(26), route = "b".repeat(26)
+  let lineCalls = 0
+  const fetch: FetchLike = async (path, init) => {
+    if (path === "/v1/lines") {
+      lineCalls += 1
+      return Response.json({ fingerprint: "c".repeat(32), lines: [{ kind: "relay", url: `wss://relay.example/h/${installation}/pipe` }], machines: [{ machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }] })
+    }
+    return arm.fetch(path, init)
+  }
+  render(<PairedRoot isolatedViews={null} page={document} browser={window} timers={clock.timers} now={clock.now} leaseId={() => "lease"} credential={credential} fetch={fetch} storage={window.localStorage} hash="" replaceHash={() => {}} userAgent="iPhone" />)
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  await act(async () => { arm.stream().snapshot([], 1) })
+  await waitFor(() => expect(lineCalls).toBe(1))
+  expect(JSON.parse(window.localStorage.getItem("tend.machine-lines")!)).toEqual([{ kind: "sealed", lines: [`wss://relay.example/i/${installation}/m/${route}/pipe`], fingerprint: "d".repeat(32) }])
+  await act(async () => { arm.stream().snapshot([], 2) })
+  expect(lineCalls).toBe(1)
+})
+
+test("a native phone joins its authenticated home and peer concurrently without asking a peer for the home catalog", async () => {
+  setScreenWidth(390)
+  const arm = networkArm(), peer = networkArm()
+  const store = memoryStore()
+  const clock = manualTimers({ startsAt: 0 })
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+  const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
+  await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const answer = { fingerprint, lines: [{ kind: "relay", url: `wss://relay.example/h/${installation}/pipe` }], machines: [{ machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }] }
+  await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })
+  const origin = window.location.origin
+  const homeBase = `${origin}/_tend/peers/${"a".repeat(64)}/`, peerBase = `${origin}/_tend/peers/${"b".repeat(64)}/`
+  const catalog: MountedMachineCatalog = { home: { kind: "sealed", fingerprint, lines: [answer.lines[0].url], baseUrl: homeBase }, machines: [{ kind: "sealed", fingerprint: "d".repeat(32), lines: [answer.machines[0].line], baseUrl: peerBase }] }
+  const paths: string[] = [], proofs: { route: string; fingerprint: string }[] = []
+  let homeCatalogCalls = 0
+  const fetch: FetchLike = async (path, init) => {
+    paths.push(path)
+    const isHome = path.startsWith(homeBase)
+    const base = isHome ? homeBase : peerBase
+    if (!path.startsWith(base)) throw new Error("an owner was proxied through the root")
+    const wire = `/${path.slice(base.length)}`
+    if (wire === "/v1/lines") {
+      if (!isHome) throw new Error("the peer cannot supply the home catalog")
+      homeCatalogCalls += 1
+      return Response.json(answer)
+    }
+    if (wire === "/v1/session/nonce") return Response.json({ nonce: "owner-nonce" }, { headers: { "tend-line-audience": `${isHome ? "home" : route}.${isHome ? fingerprint : "d".repeat(32)}` } })
+    if (wire === "/v1/session") proofs.push(JSON.parse(init!.body as string).proof)
+    return (isHome ? arm : peer).fetch(wire, init)
+  }
+  const view = render(<PairedRoot isolatedViews={{ frameUrl: "/isolated-view.html", postFrame: () => {} }} page={document} browser={window}
+    timers={clock.timers} now={clock.now} leaseId={() => "lease"} credential={credential} fetch={fetch} storage={window.localStorage}
+    hash="" replaceHash={() => {}} userAgent="iPhone" mountNativeDestinations={async () => catalog} />)
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  await waitFor(() => expect(peer.calls).toContain("GET /v1/board/stream"))
+  await act(async () => { arm.stream().snapshot([{ id: "tunnels", title: "Tunnels" }], 1); peer.stream().snapshot([{ id: "workers", title: "Workers" }], 1) })
+  await waitFor(() => expect(within(home(view) as HTMLElement).getByText("Tunnels")).toBeDefined())
+  expect(within(home(view) as HTMLElement).getByText("Workers")).toBeDefined()
+  expect(proofs.map(proof => [proof.route, proof.fingerprint])).toEqual(expect.arrayContaining([["home", fingerprint], [route, "d".repeat(32)]]))
+  expect(homeCatalogCalls).toBe(1)
+  expect(paths.some(path => path.startsWith(peerBase))).toBe(true)
+  view.unmount()
+  await act(async () => {})
+  expect(clock.pending()).toEqual([])
+})
+
+test("a cached peer opens from the trusted installation origin while the Mac is off, and receives its actions directly", async () => {
+  const clock = manualTimers({ startsAt: 0 }), peer = networkArm(), store = memoryStore()
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+  const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
+  const device = await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const answer = { fingerprint, lines: [{ kind: "relay", url: `wss://relay.example/h/${installation}/pipe` }], machines: [{ machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }] }
+  await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })
+  const origin = window.location.origin, homeBase = `${origin}/_tend/peers/${"a".repeat(64)}/`, peerBase = `${origin}/_tend/peers/${"b".repeat(64)}/`
+  const paths: string[] = []
+  const fetch: FetchLike = async (path, init) => {
+    paths.push(path)
+    if (path.startsWith(homeBase)) return new Response("Mac is off", { status: 503 })
+    if (!path.startsWith(peerBase)) throw new Error("an owner was proxied through the root")
+    const wire = `/${path.slice(peerBase.length)}`
+    if (wire === "/v1/session/nonce") return Response.json({ nonce: "peer-nonce" }, { headers: { "tend-line-audience": `${route}.${"d".repeat(32)}` } })
+    if (wire === "/v1/lines") throw new Error("peer catalog admission")
+    return peer.fetch(wire, init)
+  }
+  const client = createPairedInstallationClient({ isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} }, page: document, browser: window, credential, fetch,
+    storage: window.localStorage, timers: clock.timers, now: clock.now, leaseId: () => "lease", hash: "", replaceHash: () => {}, userAgent: "iPhone",
+    mountNativeDestinations: async () => ({ home: { kind: "sealed", fingerprint, lines: [answer.lines[0].url], baseUrl: homeBase }, machines: [{ kind: "sealed", fingerprint: "d".repeat(32), lines: [answer.machines[0].line], baseUrl: peerBase }] }),
+  }, device)
+  await client.start()
+  await waitFor(() => expect(peer.calls).toContain("GET /v1/board/stream"))
+  peer.stream().snapshot([{ id: "workers", title: "Workers" }], 1)
+  await waitFor(() => expect(client.getState().status).toBe("ready"))
+  expect(client.getState().snapshot?.stations.map(station => station.id)).toEqual(["workers"])
+  await client.dispatchAction("workers", "run", { opaque: true })
+  expect(paths).toContain(`${peerBase}v1/rpc/actions.workers.run`)
+  expect(paths.some(path => path.endsWith("/v1/lines"))).toBe(false)
+  expect(store.held()?.deviceId).toBe("phone-1")
+  await client.stop()
+  expect(clock.pending()).toEqual([])
+})
+
+test("a successful home heartbeat admits a late machine grant and retires a revoked source without fallback", async () => {
+  const clock = manualTimers({ startsAt: 0 }), arm = networkArm(), peer = networkArm(), store = memoryStore()
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+  const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
+  const device = await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const homeLine = `wss://relay.example/h/${installation}/pipe`
+  const machine = { machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }
+  let granted = false, lineReads = 0
+  const answer = () => ({ fingerprint, lines: [{ kind: "relay", url: homeLine }], machines: granted ? [machine] : [] })
+  await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer()) })
+  const origin = window.location.origin, homeBase = `${origin}/_tend/peers/${"a".repeat(64)}/`, peerBase = `${origin}/_tend/peers/${"b".repeat(64)}/`
+  let mounted: MountedMachineCatalog = { home: { kind: "sealed", lines: [homeLine], fingerprint, baseUrl: homeBase }, machines: [] }
+  const fetch: FetchLike = async (path, init) => {
+    const isHome = path.startsWith(homeBase), base = isHome ? homeBase : peerBase
+    if (!path.startsWith(base)) throw new Error("a source escaped its pinned native base")
+    const wire = `/${path.slice(base.length)}`
+    if (wire === "/v1/lines") { expect(isHome).toBe(true); lineReads += 1; return Response.json(answer()) }
+    if (wire === "/v1/session/nonce") return Response.json({ nonce: "nonce" }, { headers: { "tend-line-audience": `${isHome ? "home" : route}.${isHome ? fingerprint : machine.fingerprint}` } })
+    return (isHome ? arm : peer).fetch(wire, init)
+  }
+  const client = createPairedInstallationClient({ isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} }, page: document, browser: window, credential, fetch,
+    storage: window.localStorage, timers: clock.timers, now: clock.now, leaseId: () => "lease", hash: "", replaceHash: () => {}, userAgent: "iPhone",
+    mountNativeDestinations: async () => mounted,
+    syncNativeDestinations: async (_home, machines) => { mounted = { ...mounted, machines: machines.map(destination => ({ ...destination, baseUrl: peerBase })) } },
+  }, device)
+  await client.start()
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  arm.stream().snapshot([{ id: "tunnels", title: "Tunnels" }], 1)
+  await waitFor(() => expect(lineReads).toBe(1))
+  granted = true
+  await client.heartbeat()
+  await waitFor(() => expect(peer.calls).toContain("GET /v1/board/stream"))
+  peer.stream().snapshot([{ id: "workers", title: "Workers" }], 1)
+  await waitFor(() => expect(client.getState().snapshot?.stations.some(station => station.id === "workers")).toBe(true))
+  await client.dispatchAction("workers", "run", {})
+  granted = false
+  await client.heartbeat()
+  expect(client.getState().snapshot?.stations.map(station => station.id)).toEqual(["tunnels"])
+  await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow("owner")
+  expect(peer.calls.filter(call => call === "POST /v1/rpc/actions.workers.run")).toHaveLength(1)
+  expect(arm.calls).not.toContain("POST /v1/rpc/actions.workers.run")
+  expect(store.held()?.deviceId).toBe("phone-1")
+  await client.stop()
+  expect(clock.pending()).toEqual([])
 })

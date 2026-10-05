@@ -1,19 +1,20 @@
 # Tend mobile bootstrap
 
-The mobile app is a webview that carries one launcher page. A new device finds
-the Mac home by scanning or typing its pairing code; an already-enrolled iPad
-can instead receive an exact direct-machine relay URL from iOS. The launcher
-checks the selected page and then navigates itself to the app that daemon
-serves. Everything after that — pairing, the board, the chat — is the daemon's
-own build, so the shell does not carry a second copy of Tend's product logic.
+The mobile app is a webview with a bundled launcher. A new device scans a
+complete pairing QR minted by Tend on an installed Mac or Linux computer.
+The native shell verifies the pinned home line before its page can create a
+phone key. An already-enrolled iPad can receive an exact direct-machine relay
+URL from iOS. A machine supplies API data only; the shell serves trusted
+bundled app assets and isolates authored views from the phone key.
 
-Architecture: **Tend Mobile → a line (straight to the Mac on the same
-network, or a relay from anywhere) → Tend Desktop (the daemon's phone
-gateway) → SSH → devbox.** The desktop daemon must be running and its phone
-gateway turned on. An already-enrolled machine also has the explicit direct
-route **Tend Mobile → Relay → devbox**, which does not require the Mac to be
-awake. The overview is in the root `README.md` ("Tend on a phone") and the
-detail in `docs/architecture.md` §10; this file is the build and the shell.
+Architecture: **Tend Mobile → sealed line → owning daemon**, for both the
+home and each enrolled machine. The bundled app reads these sources together
+through the shared installation view and routes operations to their owners.
+The home authorizes devices and publishes the machine catalog; it does not
+proxy machine reads. Saved, pinned machine routes keep working while the home
+is unavailable. Desktop keeps its existing socket and SSH transports. The
+overview is in the root `README.md` ("Tend on a phone") and the detail in
+`docs/architecture.md` §10; this file is the build and the shell.
 
 ## Native ownership
 
@@ -21,24 +22,25 @@ Desktop and mobile share the crate in `../../native/tend-shell/`. Its `src/conne
 owns the sealed line and local proxy; `src/desktop/` owns daemon supervision,
 windows and PTY attachment; `src/mobile.rs` owns camera and incoming-URL setup.
 `tauri.android.conf.json` and `tauri.ios.conf.json` select this bootstrap page
-and mobile permissions. The daemon serves the actual shared React application.
+and mobile permissions. On every native home or machine route, the proxy
+serves the bundled trusted application; daemons supply API data.
 The public native library is `tend_native` on every platform; generated Android
 and Xcode projects must be regenerated after the crate merge so their entry
 points name that library.
 
 ## What the launcher does
 
-- One field, "Tend address" (`192.168.0.217:7420` — the address the desktop's
-  Phone settings print). A bare host uses port 7420; a whole pairing URL with
-  `#pair=…` is opened as typed, fragment included.
-- **Open** probes `http://<address>/v1/health` (3 s) and, when it answers,
-  remembers the address and replaces the page with `http://<address>/`.
-- When it does not answer: "Tend is not answering at <address>." and the field
-  stays open.
-- On launch with a remembered address it probes and opens on its own. The app
-  is entered with `location.replace`, so the launcher is not in the history
-  behind it: Android's back button leaves the app; to change the address,
-  relaunch while the old one no longer answers (the field then stays open).
+- **Scan** accepts only the installed computer's full home QR with a code and
+  seal fingerprint. A bare code or unpinned URL cannot start pairing.
+- The shell opens that exact sealed home route, verifies the pin, and lends
+  its trusted page a one-use, short-lived invitation. The page creates its
+  P-256 phone key there and removes the code fragment before exchange.
+- On later launches, the shell reopens the remembered pinned home. A paired
+  phone reads the home and the enrolled machines in its home-authored catalog
+  together. Machine enrollment follows committed normal setup, and a route
+  appears only after its pin and durable device-grant acknowledgment agree.
+  Shipping automatic doors requires the signed-package review recorded in
+  D038; a local build alone does not close that release gate.
 
 ## Prerequisites (this Mac, already installed)
 
@@ -113,15 +115,14 @@ adb install -r tend/apps/mobile/dist/Tend-mobile-<timestamp>/Tend-mobile.apk
 Or copy the `.apk` to the phone (AirDrop-equivalent, Drive, a USB copy), tap
 it, and allow installs from that app when Android asks.
 
-Then, on the desktop: Settings → Phone → turn the gateway on, read the address
-and the pairing code; on the phone: open Tend, type the address, Open, type
-the code.
+Then, on the installed computer: Settings → Connections → Allow connections,
+make a pairing QR, and scan it with Tend on the phone.
 
 ## The sealed line (2026-09-03)
 
-The shell's second native ability, beside the camera: a local door. When the
-QR carries the Mac's seal fingerprint (`#pair=…&key=…`, every Tend since the
-seal), the launcher hands the shell the pipe door the QR named
+The shell's second native ability, beside the camera: a local door. The
+complete QR carries the computer's seal fingerprint (`#pair=…&key=…`). The
+launcher hands the shell the pipe door the QR named
 (`wss://<relay>/h/<id>/pipe`) and the fingerprint (`open_line`); the shell
 dials it, proves the home by the fingerprint (`../../native/tend-shell/src/connection/seal.rs`, the native port
 of `apps/daemon/src/transport/seal.ts`), and serves the daemon's page to the webview from
@@ -130,8 +131,7 @@ the sealed request line). Nothing between the phone and the Mac reads a
 byte, and the page is a secure context, so the P-256 device key works as it
 does behind https. The launcher remembers `{lines, fingerprint}`
 (`localStorage` `tend.line`) and opens the door on its own next launch; the
-page's own device record does the rest. A QR without a key takes the plain
-way to the relay's page as before.
+page's own device record does the rest. A QR without a key is refused.
 
 The line is kept the way autossh keeps a tunnel: the door on 127.0.0.1 never
 moves, and a dropped line is dialed again behind it on the next request
@@ -161,11 +161,11 @@ answered offline relay page still opens and performs its own same-address retry.
 If a scan's camera closes without an answer (seen on emulators without Google's
 ML Kit decoder), the form re-arms itself when the launcher returns to view.
 
-The launcher's first press is **Scan**: the camera reads the pairing QR the
-desktop shows (a URL whose fragment carries `#pair=XXXX-XXXX`), remembers the
-address, and opens the daemon's page, which pairs from the fragment. Typing an
-address stays as the fallback under it. The parse lives in `page/pair-url.js`
-(`bun test test/pair-url.test.js`).
+The launcher's first press is **Scan**: the camera reads the complete pairing
+QR shown by Tend on the computer. The native shell verifies its home route
+and pin before the trusted page may consume the one-use invitation. There is
+no typed-code or typed-address pairing fallback. The parse lives in
+`bootstrap/pair-url.js` (`bun test apps/mobile/test/pair-url.test.js`).
 
 - Native side: `tauri-plugin-barcode-scanner` (mobile targets only, `lib.rs`),
   reached from the page over `window.__TAURI__.core.invoke` (`withGlobalTauri`)
@@ -238,23 +238,25 @@ APK from the same launcher sources.
 Or open `gen/apple/tend-native.xcodeproj` in Xcode, pick your team under
 Signing & Capabilities, choose the iPad, Run. A free personal team installs to
 your own device for 7 days at a time; an Apple Developer membership lifts that.
-The launcher then behaves exactly as on Android: type the Mac's address,
-Open, pair inside the daemon-served app.
+The launcher then behaves exactly as on Android: scan the pairing QR shown
+by the installed computer app.
 
 **The iPad without the shell:** Safari → `http://192.168.0.217:7420/` →
 Share → Add to Home Screen. `apps/mobile/web/mobile.html` carries Safari's web-app meta
 (standalone, translucent status bar, "Tend" as the icon's name, touch icons),
 so it opens full-screen like an app; Apple Pencil reaches the board as pen
-pointer events.
+pointer events. A fresh browser page has no native QR pin and cannot pair;
+phone pairing requires the installed Tend app.
 
-## Pairing is a code, never a URL
+## Pairing uses the computer's QR
 
-The launcher's two doors are **Scan the code** and **Type the code**. A typed
-(or bare-QR) code goes to the relay's `/pair-lookup`, which answers which home
-shows it; the launcher then opens `https://<relay>/h/<home>/#pair=<CODE>` and
-the daemon's own page pairs from the fragment. The relay origin is baked into
-`bootstrap/index.html` as `RELAY_ORIGIN` — the deployment's one edit. A scanned
-Tend QR (a full URL) still opens directly. The app icon is regenerated from
+Turn on phone connections in Tend on a Mac or Linux computer, then scan the
+complete pairing QR with the installed phone app. The QR names the home route,
+one-use code, and seal fingerprint. The native shell verifies the pinned home
+door and gives its page one short-lived pairing invitation. A typed code,
+bare-code QR, relay page, or machine route cannot start pairing. The relay
+origin is baked into `bootstrap/launcher.js` as `RELAY_ORIGIN` — the deployment's
+one edit. The app icon is regenerated from
 `../../native/tend-shell/icons/icon-1024.png` by `gen_patch_icons` (gen-patch.sh) on every
 build, so a fresh `tauri android init`/`ios init` never ships the template's
 logo.

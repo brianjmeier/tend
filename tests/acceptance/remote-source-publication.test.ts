@@ -36,7 +36,7 @@ import {createStationLoadService} from ${module("stations/station-load.ts")};
 import {collectStationTransferSnapshot} from ${module("stations/station-discovery.ts")};
 import {createRemoteStationCoordinator} from ${module("machines/remote-stations.ts")};
 import {openSourcePublicationAuthority,createSourcePublicationRelay} from ${module("machines/remote-source-publication-relay.ts")};
-import {createSnapshotMerger} from ${module("state/snapshot-merge.ts")};
+import {createSnapshotMerger} from ${JSON.stringify(resolve(import.meta.dir, "../../packages/protocol/src/snapshot-merge.ts"))};
 import {createDaemonChannelClient} from ${module("transport/daemon-channel-client.ts")};
 import {isMachineUnavailable} from ${module("machines/machine-failures.ts")};
 import {startDaemonServer} from ${module("transport/daemon-server.ts")};
@@ -71,7 +71,7 @@ for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=
 /* A channel deadline can leave a committed activation with its answer retained.
    Repeat the same invocation ID; sync may itself return after a channel loss,
    in which case publicationReceipt reports that no update is ready yet. */
-const snapshot=await collectStationTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")||error.message==='The station "generation-cycle" has no update ready to reload.'||isMachineUnavailable(error,${JSON.stringify(peer)}));
+const snapshot=await collectStationTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")||error.message==="Publication authority is busy; retry."||error.message==='The station "generation-cycle" has no update ready to reload.'||isMachineUnavailable(error,${JSON.stringify(peer)}));
 await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"started"}));let activated;while(!activated){try{await remote.syncStation({directoryName:"generation-cycle",directory,stationId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"retrying",reason:error.message,connectionReason:error.reason}));await Bun.sleep(20)}}
 if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"activated",elapsedMs:Date.now()-started}));}
 return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};

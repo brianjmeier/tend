@@ -53,7 +53,8 @@ export type MachinePinSink = {
 }
 
 export type SnapshotMerger = SnapshotSource & MachinePinSink & {
-  machine(machineId: string, label: string): RemoteSnapshotMachine
+  machine(machineId: string, label: string, options?: { readonly ownsSnapshot?: boolean }): RemoteSnapshotMachine
+  forgetMachine(machineId: string): void
   setStationCollision(
     stationId: string,
     detail: string | null,
@@ -69,6 +70,7 @@ export type SnapshotMerger = SnapshotSource & MachinePinSink & {
 
 type MachineState = {
   readonly id: string
+  readonly ownsSnapshot: boolean
   label: string
   state: "provisioning" | "ready" | "reconnecting"
   connection: ConnectionState
@@ -188,6 +190,7 @@ export const createSnapshotMerger = (options: {
     }
   >()
   const subscribers = new Set<(snapshot: WireSnapshot) => void>()
+  let stopped = false
 
   const stationFrame = (machine: MachineState): FrameCondition | null => {
     if (machine.state === "provisioning") {
@@ -258,7 +261,7 @@ export const createSnapshotMerger = (options: {
   }
 
   const speaksFor = (machine: MachineState, remote: WireStation): boolean =>
-    machine.declarations.has(remote.id) ||
+    machine.ownsSnapshot || machine.declarations.has(remote.id) ||
     remote.sessions.length > 0 ||
     (remote.ownerSessionId !== undefined &&
       (machine.snapshot?.stations ?? []).some((station) =>
@@ -477,6 +480,7 @@ export const createSnapshotMerger = (options: {
   const publishIfChanged = (
     baselineStationIds: ReadonlySet<string> = new Set(),
   ): void => {
+    if (stopped) return
     const nextRevision = revision + 1
     const stations = remintUpdatedStations(
       current.stations,
@@ -514,11 +518,12 @@ export const createSnapshotMerger = (options: {
       subscribers.add(subscriber)
       return () => subscribers.delete(subscriber)
     },
-    machine: (machineId, label) => {
+    machine: (machineId, label, machineOptions) => {
       let machine = machines.get(machineId)
       if (machine === undefined) {
         machine = {
           id: machineId,
+          ownsSnapshot: machineOptions?.ownsSnapshot ?? false,
           label,
           state: "provisioning",
           connection: { kind: "reconnecting", attempt: 1 },
@@ -652,6 +657,7 @@ export const createSnapshotMerger = (options: {
           return {
             publish: (snapshot) => {
               if (
+                stopped ||
                 generation !== state.generation ||
                 snapshot.revision <= state.latestRevision
               ) {
@@ -706,6 +712,13 @@ export const createSnapshotMerger = (options: {
       }
       publishIfChanged()
     },
+    forgetMachine: (machineId) => {
+      const machine = machines.get(machineId)
+      if (machine === undefined) return
+      machine.generation += 1
+      machines.delete(machineId)
+      publishIfChanged()
+    },
     stationIsAmbiguous,
     sessionIsAmbiguous,
     machineForStation: (stationId) => {
@@ -735,6 +748,9 @@ export const createSnapshotMerger = (options: {
         ?.snapshot?.stations.find((station) => station.id === stationId)
         ?.sessions.filter((session) => session.alive).length ?? 0,
     stop: () => {
+      if (stopped) return
+      stopped = true
+      for (const machine of machines.values()) machine.generation += 1
       unsubscribeLocal()
       subscribers.clear()
     },

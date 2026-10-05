@@ -1,3 +1,4 @@
+import { realClock } from "../runtime/timers"
 import { afterAll, expect, test } from "bun:test"
 import { mkdtemp as createTemporaryDirectory, rm, rmdir, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -20,6 +21,7 @@ import {
 } from "./daemon-channel-client"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable } from "../machines/machine-failures"
+import { MACHINE_GRANT_PATH, machineGrantDigest, type MachineGrantProjection } from "../machines/machine-device-grants"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
@@ -2185,4 +2187,25 @@ test("a second consecutive upload deadline retires the bulk generation, an answe
   expect(bulkReports).toEqual([11])
   expect(interactiveReports).toEqual([])
   expect(clock.pending()).toEqual([])
+})
+
+test("home grant transport uses the private machine route and accepts only an exact revision and digest ACK", async () => {
+  const token = "b".repeat(64)
+  const projection: MachineGrantProjection = { version: 1, machineId: machineSealRequest.machineId, installationId: machineSealRequest.installationId, revision: 8, grants: [] }
+  const receipt = { version: 1 as const, revision: 8, digest: machineGrantDigest(projection) }
+  const calls: string[] = []
+  const client = createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: "/tmp/private-machine.sock", machineId: projection.machineId, fetch: async (url, init) => {
+    calls.push(init.method ?? "")
+    expect(String(url)).toBe(`http://tend.local${MACHINE_GRANT_PATH}`)
+    expect(init.unix).toBe("/tmp/private-machine.sock")
+    expect(new Headers(init.headers).get("x-tend-home-grant")).toBe(token)
+    expect(new Headers(init.headers).has("authorization")).toBe(false)
+    if (init.method === "POST") expect(JSON.parse(String(init.body))).toEqual(projection)
+    return Response.json(receipt)
+  } })
+  expect(await client.replaceMachineGrants!(projection, token)).toEqual(receipt)
+  expect(await client.readMachineGrantStatus!(token)).toEqual(receipt)
+  expect(calls).toEqual(["POST", "GET"])
+  const bad = createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: "/tmp/private-machine.sock", machineId: projection.machineId, fetch: async () => Response.json({ ...receipt, digest: "0".repeat(64) }) })
+  await expect(bad.replaceMachineGrants!(projection, token)).rejects.toBeInstanceOf(MachineUnavailable)
 })

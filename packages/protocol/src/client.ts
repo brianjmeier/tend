@@ -577,6 +577,8 @@ export interface TendClientPort {
   readonly subscribe: (listener: () => void) => () => void
   readonly start: () => Promise<void>
   readonly retry: () => Promise<void>
+  /** Join this transport's streams and release its timers when its surface closes. */
+  readonly stop?: () => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
   readonly reloadStation: (
     stationId: string,

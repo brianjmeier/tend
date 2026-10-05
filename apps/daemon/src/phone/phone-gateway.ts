@@ -53,6 +53,7 @@ import {
   type GatewayLine,
   type GatewayStatus,
   type LinesAnswer,
+  type MachineLine,
   type PairingCode,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
@@ -86,11 +87,23 @@ export type GatewayDocument = {
   readonly enabled: boolean
   readonly port: number
   readonly devices: readonly GatewayDevice[]
+  /** Monotonic durable generation of the device grant set, for machine sync. */
+  readonly grantRevision?: number
   readonly home?: HomeIdentity
   readonly seal?: SealKey
   readonly relayUrl?: string
 }
 
+/** The home owns the grant revision; managed machines own their durable
+ * receipt. This port lets the gateway report the latter without making a
+ * network operation part of its synchronous status read. */
+export type PhoneGrantConvergence = {
+  prepare(installationId: string): Promise<void>
+  status(document: GatewayDocument): NonNullable<GatewayStatus["grantConvergence"]>
+  changed(): void
+}
+
+/** A relay URL a person may set: a WebSocket URL, nothing else. */
 export const decodeRelayUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined
   const trimmed = value.trim()
@@ -230,6 +243,12 @@ const decodeDevice = (value: unknown): GatewayDevice | undefined => {
   }
 }
 
+/** Tolerant: a malformed document is the default one, a malformed device
+ *  is dropped — the daemon must boot whatever the file holds. */
+class InvalidGrantRevision extends Error {
+  constructor() { super("The phone grant revision is invalid; the saved grants were left in place.") }
+}
+
 export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
   if (!isRecord(value)) return DEFAULT_GATEWAY_DOCUMENT
   const port =
@@ -255,10 +274,16 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
       : undefined
   const seal = decodeSealKey(value.seal)
   const relayUrl = decodeRelayUrl(value.relayUrl)
+  if (Object.hasOwn(value, "grantRevision") &&
+      (typeof value.grantRevision !== "number" || !Number.isSafeInteger(value.grantRevision) || value.grantRevision < 0)) {
+    throw new InvalidGrantRevision()
+  }
+  const grantRevision = value.grantRevision as number | undefined
   return {
     enabled: value.enabled === true,
     port,
     devices,
+    ...(grantRevision === undefined ? {} : { grantRevision }),
     ...(home === undefined ? {} : { home }),
     ...(seal === undefined ? {} : { seal }),
     ...(relayUrl === undefined ? {} : { relayUrl }),
@@ -268,7 +293,8 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
 export const parseGatewayDocument = (text: string): GatewayDocument => {
   try {
     return decodeGatewayDocument(JSON.parse(text))
-  } catch {
+  } catch (error) {
+    if (error instanceof InvalidGrantRevision) throw error
     return DEFAULT_GATEWAY_DOCUMENT
   }
 }
@@ -458,7 +484,20 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
 
 type DoorLabel = { readonly route: string | undefined; readonly direct: boolean; readonly secrets: boolean }
 
+/** The SSH activation adapter takes only this port, not the gateway's phone
+ * routes. It must run its final recheck, credential/pin publication and any
+ * rollback in the callback. On shutdown the signal aborts; the callback must
+ * cancel and join its remote work before settling. It must not call a gateway
+ * write, which would wait behind its own lease. */
+export type HomeGrantLease = <T>(expected: GatewayDocument, publish: (signal: AbortSignal) => Promise<T>) => Promise<T>
+
 export type PhoneGateway = {
+  /** Replace a machine's live key verifier after its grant owner commits. */
+  replaceMachineGrantVerifier(projection: import("../machines/machine-device-grants").MachineGrantProjection): void
+  /** Hold the exact home gateway snapshot while the adapter publishes it.
+   * Every home document write waits for this callback to settle. */
+  withHomeGrantLease: HomeGrantLease
+  /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
   openSealedPipe: import("./relay-link").SealedPipeFactory
   status(): GatewayStatus
   setEnabled(enabled: boolean): Promise<GatewayStatus>
@@ -468,6 +507,7 @@ export type PhoneGateway = {
   rekey(): Promise<GatewayStatus>
   rearm(reason: RearmReason): void
   home(): HomeIdentity
+  relayOwnerProof(): { homeId: string; generation: number; secretDigest: string } | undefined
   authorizeDevice(token: string): GatewayDevice | undefined
   touch(deviceId: string, via?: GatewayDoor): Promise<void>
   pair(typed: string, name: string, publicKey?: JsonWebKey): Promise<PairingOutcome>
@@ -486,6 +526,11 @@ export const createPhoneGateway = async (options: {
   phoneApp?: PhoneAppFiles
   relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers }
   machineRoute?: string
+  /** The home-authored routes and seals of enrolled machines. A machine door
+   *  and a secret-holding device receive none of this catalog. */
+  machineLines?: () => Promise<readonly MachineLine[]>
+  /** Home-only grant convergence over the private managed machine channel. */
+  grantConvergence?: PhoneGrantConvergence
   listen?: ArmListen
   now: () => number
   random: RandomSource
@@ -494,6 +539,7 @@ export const createPhoneGateway = async (options: {
 }): Promise<PhoneGateway> => {
   let acceptingTransitions = true
   let acceptingAnswers = true
+  const leaseAbort = new AbortController()
   const initialized = Promise.withResolvers<void>()
   let shutdown = async () => {}
   let closePublishers = () => {}
@@ -501,6 +547,7 @@ export const createPhoneGateway = async (options: {
   const scope = options.scope.child(() => {
     acceptingTransitions = false
     acceptingAnswers = false
+    leaseAbort.abort(new Error("The phone gateway has stopped."))
     closePublishers()
   }, async () => {
     await initialized.promise
@@ -511,6 +558,7 @@ export const createPhoneGateway = async (options: {
   const transitions = scope.child()
   const durableScope = scope.child()
   const transitionWorker = createSerialWorker({ parent: transitions, closedMessage: "The phone gateway has stopped." })
+  const grantWorker = createSerialWorker({ parent: transitions, closedMessage: "The phone gateway has stopped." })
   closePublishers = () => {
     void transitionWorker.close().catch((error: unknown) => report("[tend] the phone gateway's transition worker did not close cleanly:", error))
     void answers.close().catch((error: unknown) => report("[tend] the phone gateway's answers did not close cleanly:", error))
@@ -551,6 +599,9 @@ export const createPhoneGateway = async (options: {
     document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
     await bootAwait(options.document.save(document))
   }
+  if (document.home !== undefined && options.grantConvergence !== undefined) {
+    await bootAwait(options.grantConvergence.prepare(document.home.id))
+  }
   let sealKey = document.seal
   let fingerprint =
     sealKey === undefined ? null : await bootAwait(sealFingerprint(crypto.subtle, sealKey.publicJwk))
@@ -571,15 +622,9 @@ export const createPhoneGateway = async (options: {
       now,
     })
   }
-  const tellRelayCode = () => {
-    if (link === undefined) return
-    const live = document.enabled ? code.current() : null
-    if (live === null) {
-      link.setCode(null)
-      return
-    }
-    link.setCode(digestSecret(normalizePairingCode(live.code)), Date.parse(live.expiresAt))
-  }
+  /* The arm has two doors on one port: the private address the phone
+     types at home, and loopback — where anything that forwards to the arm
+     speaks to, so a Wi-Fi change never moves it. */
   let door: ArmSocket | undefined
   let loopbackDoor: ArmSocket | undefined
   let ipv6Door: { socket: ArmSocket; address: string } | undefined
@@ -590,8 +635,36 @@ export const createPhoneGateway = async (options: {
     initial: document,
     save: (next) => options.document.save(next),
   })
-  const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> => {
-    return durable.update(revise, (next) => { document = next }).then(() => {})
+  const persistWithGrantHeld = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> =>
+    durable.update(revise, (next) => { document = next }).then(() => {})
+  const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> =>
+    grantWorker.serialize(() => persistWithGrantHeld(revise))
+  /** The decoder gives an identical field order to equivalent documents;
+   * this check includes public grants, their revision, the home identity,
+   * seal, relay choice and enabled bit. Last-seen writes also wait on the
+   * lease, so the adapter's exact projection cannot move under publication. */
+  const grantSnapshot = (value: GatewayDocument): string =>
+    encodeGatewayDocument(decodeGatewayDocument(value))
+  const withHomeGrantLease: PhoneGateway["withHomeGrantLease"] = (expected, publish) => {
+    if (options.machineRoute !== undefined) return Promise.reject(new Error("A machine is not home phone grant authority."))
+    if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
+    const expectedSnapshot = grantSnapshot(expected)
+    return grantWorker.serialize(async () => {
+      if (leaseAbort.signal.aborted) throw new Error("The phone gateway has stopped.")
+      const latest = await options.document.load()
+      if (!document.enabled || document.home === undefined ||
+          grantSnapshot(document) !== expectedSnapshot || grantSnapshot(latest) !== expectedSnapshot) {
+        throw new Error("The installation phone grants changed during machine activation.")
+      }
+      const result = await publish(leaseAbort.signal)
+      if (leaseAbort.signal.aborted) throw new Error("The phone gateway has stopped.")
+      return result
+    })
+  }
+  const nextGrantRevision = (current: GatewayDocument): number => {
+    const revision = current.grantRevision ?? 0
+    if (revision >= Number.MAX_SAFE_INTEGER) throw new Error("The phone grant revision is exhausted.")
+    return revision + 1
   }
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
@@ -605,12 +678,15 @@ export const createPhoneGateway = async (options: {
 
   const bindAddress = (): string => preferredOf(addresses())?.address ?? "127.0.0.1"
 
+  let machineDevices: readonly GatewayDevice[] | undefined
+  const verifiedDevices = (): readonly GatewayDevice[] => machineDevices ?? document.devices
+
   const authorizeDigest = (digest: string): GatewayDevice | undefined =>
-    document.devices.find(
+    verifiedDevices().find(
       (device) => device.credential.kind === "secret" && device.credential.digest === digest,
     )
   const deviceById = (deviceId: string): GatewayDevice | undefined =>
-    document.devices.find((device) => device.id === deviceId)
+    verifiedDevices().find((device) => device.id === deviceId)
   const authorizeSession = (sessionId: string): GatewayDevice | undefined => {
     const deviceId = sessions.deviceOf(sessionId)
     if (deviceId === undefined) return undefined
@@ -639,10 +715,12 @@ export const createPhoneGateway = async (options: {
       url,
       addresses: known,
       away,
-      devices: document.devices.map(({ credential: _credential, ...device }) => ({
+      devices: verifiedDevices().map(({ credential: _credential, ...device }) => ({
         ...device,
         connected: sessions.connected(device.id),
       })),
+      ...(document.home === undefined || options.grantConvergence === undefined ? {} :
+        { grantConvergence: options.grantConvergence.status(document) }),
       code:
         live === null || !reachableCode ? null : { ...live, url: codeUrl },
       fingerprint,
@@ -659,7 +737,6 @@ export const createPhoneGateway = async (options: {
     link = buildLink()
     if (link !== undefined && document.enabled) {
       link.connect()
-      tellRelayCode()
     }
   }
 
@@ -767,25 +844,30 @@ export const createPhoneGateway = async (options: {
   }
 
   const pair: PhoneGateway["pair"] = async (typed, name, publicKey) => {
+    if (options.machineRoute !== undefined) throw new Error("A machine is not pairing authority.")
     if (!acceptingAnswers) throw new Error("The phone gateway has stopped.")
-    const attempt = code.attempt(typed)
-    tellRelayCode()
-    if (attempt !== "paired") return { kind: attempt }
-    const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
-    const device: GatewayDevice = {
-      id: options.randomId(),
-      name,
-      credential:
-        publicKey === undefined
-          ? { kind: "secret", digest: digestSecret(token!) }
-          : { kind: "publicKey", jwk: publicKey },
-      pairedAt: new Date(now()).toISOString(),
-    }
-    await persist((current) => ({ ...current, devices: [...current.devices, device] }))
-    return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
+    return grantWorker.serialize(async () => {
+      /* Spending the code belongs to the grant write. A pairing that waits
+       * behind a machine publication cannot consume its code early. */
+      const attempt = code.attempt(typed)
+      if (attempt !== "paired") return { kind: attempt }
+      const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
+      const device: GatewayDevice = {
+        id: options.randomId(),
+        name,
+        credential:
+          publicKey === undefined
+            ? { kind: "secret", digest: digestSecret(token!) }
+            : { kind: "publicKey", jwk: publicKey },
+        pairedAt: new Date(now()).toISOString(),
+      }
+      await persistWithGrantHeld((current) => ({ ...current, devices: [...current.devices, device], grantRevision: nextGrantRevision(current) }))
+      options.grantConvergence?.changed()
+      return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
+    })
   }
 
-  const servePair = async (request: Request): Promise<Response> => {
+  const servePair = async (request: Request, via: DoorLabel): Promise<Response> => {
     const body = await readJsonBody(request)
     if (body instanceof Response) return body
     if (
@@ -798,6 +880,15 @@ export const createPhoneGateway = async (options: {
     const publicKey = body.publicKey === undefined ? undefined : decodePublicKey(body.publicKey)
     if (body.publicKey !== undefined && publicKey === undefined) {
       return errorResponse("Pairing takes a P-256 public key, or none.")
+    }
+    /* A new device on the sealed home door must carry its own key. Keep the
+       direct HTTP arm's LAN bearer compatibility;
+       a keyless sealed request cannot spend a live pairing code. */
+    if (!via.direct && publicKey === undefined) {
+      return errorResponse("A secure phone connection requires a P-256 public key.", {
+        status: 403,
+        code: PAIR_REFUSED_CODE,
+      })
     }
     const outcome = await pair(body.code, body.name.trim().slice(0, 80), publicKey)
     switch (outcome.kind) {
@@ -860,7 +951,7 @@ export const createPhoneGateway = async (options: {
     if (!acceptingAnswers) return
     const at = now()
     const written = lastSeenWritten.get(deviceId)
-    const known = document.devices.find((device) => device.id === deviceId)
+    const known = verifiedDevices().find((device) => device.id === deviceId)
     if (known === undefined) return
     if (
       written !== undefined &&
@@ -870,6 +961,12 @@ export const createPhoneGateway = async (options: {
       return
     }
     lastSeenWritten.set(deviceId, at)
+    if (machineDevices !== undefined) {
+      machineDevices = machineDevices.map(device => device.id === deviceId
+        ? { ...device, lastSeenAt: new Date(at).toISOString(), ...(via === undefined ? {} : { lastSeenVia: via }) }
+        : device)
+      return
+    }
     await persist((current) => ({
       ...current,
       devices: current.devices.map((device) =>
@@ -919,7 +1016,7 @@ export const createPhoneGateway = async (options: {
     if (document.home === undefined && pathname === "/v1/pair") {
       return new Response(null, { status: 404 })
     }
-    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
+    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request, via)
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
       const audience = via.direct ? audienceAt(via) : undefined
       return Response.json({ nonce: sessions.nonce() }, {
@@ -954,7 +1051,11 @@ export const createPhoneGateway = async (options: {
       return new Response(null, { status: 204 })
     }
     if (request.method === "GET" && pathname === "/v1/lines") {
-      return Response.json({ fingerprint, lines: lines() } satisfies LinesAnswer, {
+      /* Today's doors, for the phone to try nearest first next time. */
+      const machines = via.route === HOME_ROUTE && device.credential.kind === "publicKey"
+        ? await options.machineLines?.().catch(() => undefined)
+        : undefined
+      return Response.json({ fingerprint, lines: lines(), ...(machines === undefined ? {} : { machines }) } satisfies LinesAnswer, {
         headers: { "cache-control": "no-store" },
       })
     }
@@ -1187,9 +1288,9 @@ export const createPhoneGateway = async (options: {
       if (enabled === document.enabled) {
         if (enabled) {
           await startListening()
-          code.mint()
+          if (options.machineRoute === undefined) code.mint()
           link?.connect()
-          tellRelayCode()
+          options.grantConvergence?.changed()
         }
         return status()
       }
@@ -1205,9 +1306,10 @@ export const createPhoneGateway = async (options: {
             }`,
           )
         }
-        code.mint()
+        /* On means pairable: the switch shows a code at once. */
+        if (options.machineRoute === undefined) code.mint()
         link?.connect()
-        tellRelayCode()
+        options.grantConvergence?.changed()
       } else {
         link?.setCode(null)
         link?.disconnect()
@@ -1225,7 +1327,11 @@ export const createPhoneGateway = async (options: {
       const results = await Promise.allSettled(work.map(run => Promise.resolve().then(run)))
       for (const result of results) if (result.status === "rejected") errors.push(result.reason)
     }
+    /* An admitted switch or rekey may still enqueue its document save.
+     * Drain that producer before closing the grant worker; shutdown has
+     * already aborted an active publication through leaseAbort. */
     await drain([() => transitionWorker.close()])
+    await drain([() => grantWorker.close()])
     await drain([() => link?.stop(), () => stopListening(), () => answers.close()])
     await drain([() => sessions.stop(), () => durable.close()])
     lastSeenWritten.clear()
@@ -1233,27 +1339,49 @@ export const createPhoneGateway = async (options: {
   }
 
   return {
+    withHomeGrantLease,
+    replaceMachineGrantVerifier: (projection) => {
+      if (options.machineRoute === undefined) throw new Error("Only a machine gateway accepts projected device grants.")
+      if (!acceptingTransitions) return
+      const nextGrants = new Map(projection.grants.map(grant => [grant.id, grant]))
+      for (const device of verifiedDevices()) {
+        const next = nextGrants.get(device.id)
+        if (next !== undefined && device.credential.kind === "publicKey" &&
+            device.credential.jwk.kty === next.jwk.kty && device.credential.jwk.crv === next.jwk.crv &&
+            device.credential.jwk.x === next.jwk.x && device.credential.jwk.y === next.jwk.y) continue
+        sessions.endAllOf(device.id)
+        lastSeenWritten.delete(device.id)
+        for (const answer of deviceAnswers.values()) if (answer.deviceId === device.id) void answer.close().catch(error => report("[tend] a revoked machine device answer did not close cleanly:", error))
+      }
+      machineDevices = projection.grants.map(grant => ({
+        id: grant.id, name: grant.name, pairedAt: grant.pairedAt,
+        credential: { kind: "publicKey" as const, jwk: grant.jwk },
+      }))
+    },
     status,
     setEnabled,
     mintCode: () => {
+      if (options.machineRoute !== undefined) throw new Error("A machine is not pairing authority.")
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       if (!document.enabled) throw new Error("Turn the phone gateway on first.")
       code.mint()
-      tellRelayCode()
       return status()
     },
     revoke: async (deviceId) => {
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
-      if (!document.devices.some((device) => device.id === deviceId)) {
-        throw new Error("No paired phone carries that id.")
-      }
-      lastSeenWritten.delete(deviceId)
-      sessions.endAllOf(deviceId)
+      await grantWorker.serialize(async () => {
+        if (!verifiedDevices().some((device) => device.id === deviceId)) {
+          throw new Error("No paired phone carries that id.")
+        }
+        /* The home grant is the authority. A failed or uncertain save cannot
+         * return success or invite a machine to claim the new set. */
+        await persistWithGrantHeld((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId), grantRevision: nextGrantRevision(current) }))
+        lastSeenWritten.delete(deviceId)
+        sessions.endAllOf(deviceId)
+        options.grantConvergence?.changed()
+      })
       const retiring = [...deviceAnswers.values()].filter(answer => answer.deviceId === deviceId).map(answer => answer.close())
-      const outcomes = await Promise.allSettled([
-        ...retiring,
-        persist((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId) })),
-      ])
+      const outcomes = await Promise.allSettled(retiring)
       const errors = outcomes.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : [])
       if (errors.length > 0) throw new AggregateError(errors, "Phone revocation did not finish cleanly.")
       return status()
@@ -1269,6 +1397,9 @@ export const createPhoneGateway = async (options: {
       }
       return document.home
     },
+    relayOwnerProof: () => options.machineRoute !== undefined || document.home === undefined ? undefined : ({
+      homeId: document.home.id, generation: 0, secretDigest: digestSecret(document.home.secret),
+    }),
     setRelayUrl: (url) =>
       serialized(async () => {
         const typed = url === null ? "" : url.trim()
@@ -1289,15 +1420,16 @@ export const createPhoneGateway = async (options: {
         const fresh = await mintSealKey(crypto.subtle)
         acceptingPipes = false
         try {
-        for (const device of document.devices) {
+        for (const device of verifiedDevices()) {
           sessions.endAllOf(device.id)
           lastSeenWritten.delete(device.id)
         }
-        await persist((current) => ({ ...current, seal: fresh, devices: [] }))
+        await persist((current) => ({ ...current, seal: fresh, devices: [], grantRevision: nextGrantRevision(current) }))
+        options.grantConvergence?.changed()
         sealKey = fresh
         fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
         await closeCarriedDoors()
-        if (document.enabled) code.mint()
+        if (document.enabled && options.machineRoute === undefined) code.mint()
         await restartLink()
         return status()
         } finally { acceptingPipes = true }
@@ -1326,7 +1458,6 @@ export const createPhoneGateway = async (options: {
       routes = daemon
       if (link === undefined) {
         link = buildLink()
-        tellRelayCode()
       }
       if (!document.enabled) return
       try {

@@ -17,8 +17,14 @@ export const randomLeaseId = (): string =>
 
 export const createPageAttachments = (request: (
   path: string, body: object, signal?: AbortSignal,
-) => Promise<Response>, leaseId: () => string): TendAttachmentPort & { stop(): void } => {
+) => Promise<Response>, leaseId: () => string): TendAttachmentPort & { stop(): Promise<void> } => {
   const leases = new Map<string, Lease>()
+  const running = new Set<Promise<void>>()
+  const track = (task: Promise<void>): Promise<void> => {
+    running.add(task)
+    void task.then(() => running.delete(task), () => running.delete(task))
+    return task
+  }
   const drop = (sessionId: string, lease: Lease) => {
     if (leases.get(sessionId) === lease) leases.delete(sessionId)
     lease.abort.abort()
@@ -78,7 +84,7 @@ export const createPageAttachments = (request: (
     }
   }
   return {
-    attach: async ({ attachmentId, rows, cols, onEvent }) => {
+    attach: ({ attachmentId, rows, cols, onEvent }) => track((async () => {
       if (leases.has(attachmentId)) throw new Error("This surface is already attached to that session.")
       const id = leaseId()
       const lease: Lease = { id, abort: new AbortController(), tail: Promise.resolve(), pendingBytes: 0 }
@@ -88,9 +94,9 @@ export const createPageAttachments = (request: (
         if (lease.abort.signal.aborted) { await response.body?.cancel(); return }
         if (response.body === null) throw new Error("The terminal response has no stream.")
         lease.reader = response.body.getReader()
-        void pump(attachmentId, lease, onEvent)
+        void track(pump(attachmentId, lease, onEvent))
       } catch (error) { drop(attachmentId, lease); throw error }
-    },
+    })()),
     write: async (attachmentId, bytes) => {
       const lease = find(attachmentId)
       if (lease.pendingBytes + bytes.length > 64 * 1024) throw new Error("The terminal input is arriving too quickly.")
@@ -102,7 +108,7 @@ export const createPageAttachments = (request: (
         }
       }).finally(() => { lease.pendingBytes -= carried.length })
       lease.tail = writing.catch(() => {})
-      await writing
+      await track(writing)
     },
     resize: async (attachmentId, rows, cols) => {
       const lease = find(attachmentId)
@@ -110,7 +116,7 @@ export const createPageAttachments = (request: (
         await command("resize", { id: lease.id, rows, cols }, lease.abort.signal)
       })
       lease.tail = resizing.catch(() => {})
-      await resizing
+      await track(resizing)
     },
     detach: async attachmentId => {
       const lease = leases.get(attachmentId)
@@ -118,8 +124,9 @@ export const createPageAttachments = (request: (
       drop(attachmentId, lease)
       await command("close", { id: lease.id })
     },
-    stop: () => {
+    stop: async () => {
       for (const [id, lease] of leases) drop(id, lease)
+      await Promise.allSettled([...running])
     },
   }
 }

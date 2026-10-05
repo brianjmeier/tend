@@ -61,8 +61,6 @@ export const RELAY_AUTH_OPERATIONS_MAX = 64
 export const RELAY_AUTH_TIMEOUT_CODE = 4409
 export const RELAY_AUTH_BUSY_CODE = 4430
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
-export const RELAY_LOOKUP_PATH = "/pair-lookup"
-export const RELAY_LOOKUPS_PER_10_MIN = 5
 
 export type HomeSocket = {
   send(data: string | Uint8Array): unknown
@@ -162,7 +160,7 @@ export type RelayCore = {
   isPipeRoute(route: Route): boolean
   pipeOpened(socket: PipeSocket, route: Route): PipeSession | { refused: number; reason: string }
   adoptPipe(socket: PipeSocket, known: { key: string; id: number }): PipeSession | undefined
-  lookup(request: Request, address: string): Promise<Response>
+  /** Enroll one machine through the exact currently connected legacy home. */
   enrollMachine(request: Request, address: string): Promise<Response>
   homeOpened(socket: HomeSocket, request?: Request): HomeSession
   adoptHome(
@@ -185,7 +183,9 @@ export type RelayCore = {
       secretDigest: string
     },
     replaceExisting?: boolean,
-  ): HomeSession
+  ): HomeSession | undefined
+  /** A hibernating socket that never authenticated: its phase and absolute
+   *  deadline survive the nap and are retained, never restarted. */
   adoptPending(socket: HomeSocket, pending: PendingAuthentication): HomeSession
   connectedHomes(): readonly string[]
   sweep(): void
@@ -375,59 +375,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     return pipeSession(home, known.id, socket)
   }
 
-  const lookupAttempts = createRateWindow({
-    limit: RELAY_LOOKUPS_PER_10_MIN,
-    windowMs: 600_000,
-    now,
-  })
-
-  const corsHeaders = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type",
-    "cache-control": "no-store",
-  }
-
-  const lookup = async (request: Request, address: string): Promise<Response> => {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders })
-    if (request.method !== "POST") return new Response(null, { status: 405, headers: corsHeaders })
-    let body: unknown
-    try {
-      body = await request.json()
-    } catch {
-      body = undefined
-    }
-    const typed = (body as { code?: unknown } | undefined)?.code
-    const normalized = typeof typed === "string" ? typed.toUpperCase().replace(/[^A-Z0-9]/g, "") : ""
-    if (normalized.length !== 8) {
-      return Response.json(
-        { error: { code: "code-unknown", message: "That is not a Tend code." } },
-        { status: 404, headers: corsHeaders },
-      )
-    }
-    if (lookupAttempts.consume(address)) {
-      return Response.json(
-        { error: { code: "pair-burnt", message: "Too many code lookups from this address." } },
-        { status: 429, headers: corsHeaders },
-      )
-    }
-    const digest = await sha256Hex(normalized)
-    const at = now()
-    for (const home of endpoints.values()) {
-      if (
-        home.identity.kind === "home" &&
-        home.codeDigest === digest &&
-        (home.codeExpiresAt === undefined || home.codeExpiresAt > at)
-      ) {
-        return Response.json({ home: home.id }, { headers: corsHeaders })
-      }
-    }
-    return Response.json(
-      { error: { code: "code-unknown", message: "No Tend is showing that code." } },
-      { status: 404, headers: corsHeaders },
-    )
-  }
-
   const enrollmentHeaders = { "cache-control": "no-store" }
   const enrollmentError = (
     status: number,
@@ -476,7 +423,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         "Too many machine enrollment attempts from this address.",
       )
     }
-    if (machineEnrollment === undefined) {
+    /* A live home is not ownership authority after it disconnects. Never
+       let an unfenced home mint a durable machine route on a shared relay. */
+    if (homeFences === undefined || machineFences === undefined || machineEnrollment === undefined) {
       return enrollmentError(
         503,
         "enrollment-unavailable",
@@ -634,7 +583,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   }
 
   const doors: readonly RelayDoor[] = RELAY_DOORS.filter(
-    (door) => door !== "machine" || (machineFences !== undefined && machineEnrollment !== undefined),
+    (door) => door !== "machine" || (homeFences !== undefined && machineFences !== undefined && machineEnrollment !== undefined),
   )
   const greeting = (home: Home, request: Request | undefined): RelayControl => {
     if (home.identity.kind === "machine") {
@@ -1011,7 +960,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("malformed machine", 4400)
         return
       }
-      if (machineFences === undefined) {
+      if (homeFences === undefined || machineFences === undefined) {
         refuse("another machine holds that route", 4403)
         return
       }
@@ -1155,6 +1104,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       if (
         current.identity.kind !== "machine" ||
         endpoints.get(current.key) !== current ||
+        homeFences === undefined ||
         machineFences === undefined ||
         typeof control.secret !== "string" ||
         control.secret.length < 16 ||
@@ -1478,7 +1428,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     isPipeRoute,
     pipeOpened,
     adoptPipe,
-    lookup,
     enrollMachine,
     homeOpened: (socket, request) => session(socket, request),
     adoptHome: (socket, known, replaceExisting = false) => {
@@ -1503,6 +1452,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       return session(socket, undefined, home)
     },
     adoptMachine: (socket, known, replaceExisting = false) => {
+      if (homeFences === undefined || machineFences === undefined) {
+        socket.close(4403, "machine home authority unavailable")
+        return undefined
+      }
       const identity = {
         kind: "machine" as const,
         installationId: known.installationId,

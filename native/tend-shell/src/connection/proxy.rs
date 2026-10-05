@@ -1,5 +1,6 @@
 
 use std::net::SocketAddr;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sha2::{Digest, Sha256};
 
@@ -56,7 +57,7 @@ fn origin_admitted(origin: Option<&str>, site: Option<&str>, expected: &str, tru
 }
 
 fn page_navigation(method: &str, path: &str, mode: Option<&str>, destination: Option<&str>) -> bool {
-    method == "GET" && mode == Some("navigate") && destination == Some("document") && path != "/v1" && !path.starts_with("/v1/")
+    method == "GET" && mode == Some("navigate") && destination == Some("document") && path != "/v1" && !path.starts_with("/v1/") && !path.starts_with("/_tend/peers")
 }
 
 fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> Response<Body> {
@@ -65,8 +66,11 @@ fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> R
     }
     let Some(bytes) = trusted_app::asset_in(path, files) else { return plain(StatusCode::NOT_FOUND, "No bundled mobile asset at this path."); };
     let body = if matches!(path, "/" | "/index.html") {
-        let html = String::from_utf8_lossy(bytes).replace("</head>", "<meta name=\"tend-isolated-machine-views\" content=\"required\"></head>");
-        Bytes::from(html)
+        // The paired React app treats a missing marker as the home shell. A
+        // changed bundle must fail closed before any machine view is loaded.
+        let Ok(html) = std::str::from_utf8(bytes) else { return plain(StatusCode::SERVICE_UNAVAILABLE, "The trusted mobile shell is invalid."); };
+        if html.matches("</head>").count() != 1 { return plain(StatusCode::SERVICE_UNAVAILABLE, "The trusted mobile shell has no unique isolation boundary."); }
+        Bytes::from(html.replacen("</head>", "<meta name=\"tend-isolated-machine-views\" content=\"required\"></head>", 1))
     } else { Bytes::from_static(bytes) };
     Response::builder().status(StatusCode::OK)
         .header("content-type", trusted_app::content_type(path))
@@ -94,8 +98,31 @@ fn machine_active_content(headers: &[(String, String)]) -> bool {
         "image/png" | "image/jpeg" | "image/gif" | "image/webp")
 }
 
+/// Peer paths are native-derived from the complete pinned endpoint, never
+/// supplied by a daemon response or by authored view code.
+pub fn peer_prefix(keeper: &LineKeeper) -> String {
+    format!("/_tend/peers/{:x}", Sha256::digest(keeper.endpoint_key().as_bytes()))
+}
+
+struct Peer {
+    keeper: Arc<LineKeeper>,
+    session: Mutex<Option<SessionCookie>>,
+    cookie_name: String,
+    cookie_path: String,
+}
+
+impl Peer {
+    fn new(keeper: Arc<LineKeeper>, cookie_path: String) -> Self {
+        Self {
+            cookie_name: format!("tend_proxy_session_{:x}", Sha256::digest(keeper.endpoint_key().as_bytes())),
+            keeper, session: Mutex::new(None), cookie_path,
+        }
+    }
+}
+
 enum DoorCommand {
     Replace { keeper: Arc<LineKeeper>, done: tokio::sync::oneshot::Sender<Result<(), String>> },
+    Mount { keepers: Vec<Arc<LineKeeper>>, done: tokio::sync::oneshot::Sender<Result<(), String>> },
     Close,
 }
 
@@ -108,6 +135,20 @@ pub struct LocalDoor {
 impl LocalDoor {
     pub fn url(&self) -> String {
         format!("http://{}/", self.address)
+    }
+
+    pub fn peer_base(&self, keeper: &LineKeeper) -> String {
+        format!("http://{}{}/", self.address, peer_prefix(keeper))
+    }
+
+    /// Mounting is lazy: an unavailable home never prevents another admitted
+    /// daemon from being read. Unchanged endpoints retain their native session.
+    pub async fn mount_keepers(&self, keepers: Vec<Arc<LineKeeper>>) -> std::io::Result<()> {
+        let (done, finished) = tokio::sync::oneshot::channel();
+        self.commands.send(DoorCommand::Mount { keepers, done }).await
+            .map_err(|_| std::io::Error::other("The local connection door has closed."))?;
+        finished.await.map_err(|_| std::io::Error::other("The local peer mounting did not finish."))?
+            .map_err(std::io::Error::other)
     }
 
     /// The listener stays bound, so browser credential storage keeps its origin.
@@ -156,48 +197,88 @@ pub async fn open_at(keeper: Arc<LineKeeper>, port: u16) -> std::io::Result<Loca
     open_listener(keeper, listener).await
 }
 
-pub async fn open_listener(mut keeper: Arc<LineKeeper>, listener: TcpListener) -> std::io::Result<LocalDoor> {
+async fn drain_connections(connections: &mut tokio::task::JoinSet<()>) -> Option<String> {
+    connections.abort_all();
+    let mut failure = None;
+    while let Some(result) = connections.join_next().await {
+        if let Err(error) = result { if !error.is_cancelled() { failure = Some(error.to_string()); } }
+    }
+    failure
+}
+
+async fn close_keepers(selected: &Arc<Peer>, peers: &BTreeMap<String, Arc<Peer>>) -> Option<String> {
+    let mut keepers = BTreeMap::new();
+    keepers.insert(selected.keeper.endpoint_key(), selected.keeper.clone());
+    for peer in peers.values() { keepers.insert(peer.keeper.endpoint_key(), peer.keeper.clone()); }
+    let mut failure = None;
+    for keeper in keepers.values() {
+        if let Err(error) = keeper.close_checked().await { failure = Some(error); }
+    }
+    failure
+}
+
+pub async fn open_listener(keeper: Arc<LineKeeper>, listener: TcpListener) -> std::io::Result<LocalDoor> {
     let address = listener.local_addr()?;
     let (commands, mut incoming) = tokio::sync::mpsc::channel(8);
     let serving = tokio::spawn(async move {
         let mut connections = tokio::task::JoinSet::new();
-        let mut session = Arc::new(Mutex::new(None));
-        let mut cookie_name = Arc::new(format!("tend_proxy_session_{:x}", Sha256::digest(keeper.endpoint_key().as_bytes())));
+        let mut selected = Arc::new(Peer::new(keeper, "/v1".into()));
+        let mut peers = BTreeMap::<String, Arc<Peer>>::new();
         loop {
             tokio::select! {
                 command = incoming.recv() => {
-                    connections.abort_all();
-                    let mut drain_failure = None;
-                    while let Some(result) = connections.join_next().await {
-                        if let Err(error) = result { if !error.is_cancelled() { drain_failure = Some(error.to_string()); } }
-                    }
                     match command {
                         Some(DoorCommand::Replace { keeper: next, done }) => {
-                            if let Err(error) = keeper.close_checked().await { drain_failure = Some(error); }
+                            let mut drain_failure = drain_connections(&mut connections).await;
+                            if let Some(error) = close_keepers(&selected, &peers).await { drain_failure = Some(error); }
                             if let Some(error) = drain_failure {
                                 next.close().await;
-                                let _ = done.send(Err(error.clone()));
+                                if done.send(Err(error.clone())).is_err() { }
                                 return Err(error);
                             }
-                            keeper = next;
-                            session = Arc::new(Mutex::new(None));
-                            cookie_name = Arc::new(format!("tend_proxy_session_{:x}", Sha256::digest(keeper.endpoint_key().as_bytes())));
+                            selected = Arc::new(Peer::new(next, "/v1".into()));
+                            peers.clear();
                             if done.send(Ok(())).is_err() {  }
                         }
+                        Some(DoorCommand::Mount { keepers, done }) => {
+                            let mut next = BTreeMap::new();
+                            for keeper in keepers {
+                                let prefix = peer_prefix(&keeper);
+                                let peer = peers.get(&prefix).cloned().unwrap_or_else(|| Arc::new(Peer::new(keeper, format!("{prefix}/v1"))));
+                                next.insert(prefix, peer);
+                            }
+                            if peers.keys().ne(next.keys()) {
+                                let mut drain_failure = drain_connections(&mut connections).await;
+                                for (prefix, peer) in &peers {
+                                    if !next.contains_key(prefix) && !Arc::ptr_eq(&peer.keeper, &selected.keeper) {
+                                        if let Err(error) = peer.keeper.close_checked().await { drain_failure = Some(error); }
+                                    }
+                                }
+                                if let Some(error) = drain_failure {
+                                    // Every admitted owner is joined even when another retirement failed.
+                                    if let Some(close_error) = close_keepers(&selected, &peers).await { eprintln!("[tend connection] {close_error}"); }
+                                    if let Some(close_error) = close_keepers(&selected, &next).await { eprintln!("[tend connection] {close_error}"); }
+                                    if done.send(Err(error.clone())).is_err() { }
+                                    return Err(error);
+                                }
+                                peers = next;
+                            }
+                            if done.send(Ok(())).is_err() { }
+                        }
                         Some(DoorCommand::Close) | None => {
-                            if let Err(error) = keeper.close_checked().await { drain_failure = Some(error); }
+                            let mut drain_failure = drain_connections(&mut connections).await;
+                            if let Some(error) = close_keepers(&selected, &peers).await { drain_failure = Some(error); }
                             return drain_failure.map_or(Ok(()), Err);
                         },
                     }
                 }
                 accepted = listener.accept() => {
                     let Ok((stream, _)) = accepted else { continue };
-                    let keeper = keeper.clone();
-                    let session = session.clone();
-                    let cookie_name = cookie_name.clone();
+                    let selected = selected.clone();
+                    let peers = peers.clone();
                     connections.spawn(async move {
                         let io = TokioIo::new(stream);
-                        let service = service_fn(move |request| answer(keeper.clone(), session.clone(), cookie_name.clone(), address, request));
+                        let service = service_fn(move |request| answer(selected.clone(), peers.clone(), address, request));
                         if let Err(error) = http1::Builder::new()
                             .keep_alive(true)
                             .serve_connection(io, service)
@@ -254,13 +335,30 @@ fn session_cookie(value: &str) -> Option<Option<SessionCookie>> {
     Some(Some(SessionCookie { value: format!("tend_session={token}"), browser_gate, seconds: age, expires: std::time::Instant::now() + std::time::Duration::from_secs(age) }))
 }
 
-async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie>>>, cookie_name: Arc<String>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+fn peer_request_path(path: &str) -> Option<(String, String)> {
+    let (key, path) = path.strip_prefix("/_tend/peers/")?.split_once('/')?;
+    if key.len() != 64 || !key.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) { return None; }
+    let path = format!("/{path}");
+    if !plain_v1_path(&path) { return None; }
+    Some((format!("/_tend/peers/{key}"), path))
+}
+
+async fn answer(selected: Arc<Peer>, peers: BTreeMap<String, Arc<Peer>>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
     let host = address.to_string();
     let origin = format!("http://{host}");
     let method = request.method().as_str().to_string();
-    let path = request.uri().path_and_query().map(|pq| pq.as_str().to_string()).unwrap_or_else(|| "/".to_string());
-    let machine_route = if keeper.serves_home() { None } else { Some(machine_route(&method, &path)) };
-    let trusted_asset = machine_route == Some(MachineRoute::TrustedAsset);
+    let requested_path = request.uri().path_and_query().map(|pq| pq.as_str().to_string()).unwrap_or_else(|| "/".to_string());
+    let mounted = requested_path.starts_with("/_tend/peers");
+    let (peer, path) = if mounted {
+        let Some((prefix, path)) = peer_request_path(&requested_path) else { return Ok(plain(StatusCode::FORBIDDEN, "The peer request does not name a plain Tend API path.")); };
+        let Some(peer) = peers.get(&prefix) else { return Ok(plain(StatusCode::FORBIDDEN, "This peer has not been admitted by the selected home.")); };
+        (peer.clone(), path)
+    } else { (selected, requested_path) };
+    let keeper = &peer.keeper;
+    // Every page is native bundled code, including a home page. Every daemon
+    // view crosses this origin as opaque data for an isolated view frame.
+    let route = machine_route(&method, &path);
+    let trusted_asset = !mounted && route == MachineRoute::TrustedAsset;
     let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
     let admitted = origin_admitted(header("origin"), header("sec-fetch-site"), &origin, trusted_asset) ||
         page_navigation(&method, request.uri().path(), header("sec-fetch-mode"), header("sec-fetch-dest"));
@@ -270,26 +368,23 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
     if request.headers().contains_key("service-worker") {
         return Ok(plain(StatusCode::FORBIDDEN, "A service worker would outlive this connection; the local door serves none."));
     }
-    let nonce = method == "GET" && request.uri().path() == NONCE_PATH;
-    if let Some(route) = &machine_route {
-        match route {
-            MachineRoute::Api => {}
-            MachineRoute::ViewData => {}
-            MachineRoute::TrustedAsset => return Ok(trusted_asset_response_from(request.uri().path(), trusted_app::TRUSTED_MOBILE_ASSETS)),
-            MachineRoute::Refuse => return Ok(plain(StatusCode::FORBIDDEN, "A machine line serves only Tend API data; its views cannot run beside the phone key.")),
-        }
+    let nonce = method == "GET" && path.split('?').next() == Some(NONCE_PATH);
+    match route {
+        MachineRoute::Api | MachineRoute::ViewData => {}
+        MachineRoute::TrustedAsset if trusted_asset => return Ok(trusted_asset_response_from(request.uri().path(), trusted_app::TRUSTED_MOBILE_ASSETS)),
+        MachineRoute::TrustedAsset | MachineRoute::Refuse => return Ok(plain(StatusCode::FORBIDDEN, "A daemon line serves only Tend API data; its views cannot run beside the phone key.")),
     }
     let mut headers: Vec<(String, String)> = request
         .headers()
         .iter()
-        .filter(|(name, _)| !HOP_HEADERS.contains(&name.as_str()) && !matches!(name.as_str(), "cookie" | "origin"))
+        .filter(|(name, _)| !HOP_HEADERS.contains(&name.as_str()) && !matches!(name.as_str(), "cookie" | "origin" | AUDIENCE_HEADER))
         .filter_map(|(name, value)| value.to_str().ok().map(|v| (name.as_str().to_string(), v.to_string())))
         .collect();
     if path == "/v1" || path.starts_with("/v1/") {
         let gates: Vec<_> = request.headers().get_all("cookie").iter().filter_map(|value| value.to_str().ok())
             .flat_map(|value| value.split(';')).filter_map(|part| part.trim().split_once('='))
-            .filter_map(|(name, value)| (name == cookie_name.as_str()).then_some(value)).collect();
-        if let Some(cookie) = session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+            .filter_map(|(name, value)| (name == peer.cookie_name).then_some(value)).collect();
+        if let Some(cookie) = peer.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
             if cookie.expires > std::time::Instant::now() && gates.len() == 1 && gates[0] == cookie.browser_gate {
                 headers.push(("cookie".into(), cookie.value.clone()));
             }
@@ -314,11 +409,17 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         Ok(answered) => answered,
         Err(error) => return Ok(not_on_the_line(error)),
     };
-    let view_data = machine_route == Some(MachineRoute::ViewData);
+    if (300..400).contains(&answered.status) {
+        // Fetch follows redirects before its caller can check the native
+        // audience. A redirect must never move a proof or RPC body to another
+        // peer, the home, or an external server.
+        return Ok(plain(StatusCode::BAD_GATEWAY, "A daemon API answer cannot redirect this connection."));
+    }
+    let view_data = route == MachineRoute::ViewData;
     if view_data && (answered.status != 200 || !answered.headers.iter().any(|(name, value)| name.eq_ignore_ascii_case("content-type") && value.to_ascii_lowercase().starts_with("text/javascript"))) {
         return Ok(plain(StatusCode::BAD_GATEWAY, "The machine view bundle is not JavaScript data."));
     }
-    if !keeper.serves_home() && !view_data && machine_active_content(&answered.headers) {
+    if !view_data && machine_active_content(&answered.headers) {
         return Ok(plain(StatusCode::BAD_GATEWAY, "A machine API answer cannot serve executable content."));
     }
     let mut response = Response::builder().status(answered.status);
@@ -327,28 +428,23 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         if cookies.len() == 1 {
             if let Some(cookie) = session_cookie(&cookies[0].1) {
                 let (gate, seconds) = cookie.as_ref().map_or(("", 0), |cookie| (cookie.browser_gate.as_str(), cookie.seconds));
-                response = response.header("set-cookie", format!("{cookie_name}={gate}; Path=/v1; Max-Age={seconds}; HttpOnly; SameSite=Strict"));
-                *session.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = cookie;
+                response = response.header("set-cookie", format!("{}={gate}; Path={}; Max-Age={seconds}; HttpOnly; SameSite=Strict", peer.cookie_name, peer.cookie_path));
+                *peer.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = cookie;
             }
         }
     }
-    let uncached = nonce || !keeper.serves_home();
     for (name, value) in &answered.headers {
         if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) || (view_data && name.eq_ignore_ascii_case("content-type")) { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
-        if uncached && (CACHE_HEADERS.iter().any(|header| name.eq_ignore_ascii_case(header)) ||
-            ["content-security-policy", "content-disposition", "x-content-type-options"].iter().any(|header| name.eq_ignore_ascii_case(header))) { continue; }
+        if CACHE_HEADERS.iter().any(|header| name.eq_ignore_ascii_case(header)) ||
+            ["content-security-policy", "content-disposition", "x-content-type-options"].iter().any(|header| name.eq_ignore_ascii_case(header)) { continue; }
         response = response.header(name, value);
     }
-    if uncached {
-        response = response.header("cache-control", "no-store");
-    }
-    if !keeper.serves_home() {
-        if view_data { response = response.header("content-type", "text/plain; charset=utf-8"); }
-        response = harden_machine_response(response);
-    }
+    response = response.header("cache-control", "no-store");
+    if view_data { response = response.header("content-type", "text/plain; charset=utf-8"); }
+    response = harden_machine_response(response);
     if let Some(audience) = keeper.audience().filter(|_| nonce) {
         response = response.header(AUDIENCE_HEADER, audience);
     }
@@ -369,6 +465,16 @@ fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn peer_paths_are_exact_native_names_with_only_plain_api_paths() {
+        let key = "a".repeat(64);
+        let prefix = format!("/_tend/peers/{key}");
+        assert_eq!(peer_request_path(&format!("{prefix}/v1/health?x=1")), Some((prefix.clone(), "/v1/health?x=1".into())));
+        for path in [format!("{prefix}/"), format!("{prefix}/assets/app.js"), format!("{prefix}/v1/%76iews/Workers/ABC"), format!("{prefix}/v1/../health"), format!("{prefix}/v1//health"), format!("{prefix}/v1\\health"), format!("{prefix}0/v1/health"), "/_tend/peers/home/v1/health".into()] {
+            assert!(peer_request_path(&path).is_none(), "refused {path}");
+        }
+    }
 
     #[test]
     fn direct_machine_reload_uses_bundled_shell_and_never_machine_code() {
@@ -393,6 +499,7 @@ mod tests {
         assert!(page_navigation("GET", "/assets/app.js", Some("navigate"), Some("document")));
         assert!(!page_navigation("GET", "/v1/health", Some("navigate"), Some("document")));
         assert!(!page_navigation("GET", "/v1", Some("navigate"), Some("document")));
+        assert!(!page_navigation("GET", &format!("/_tend/peers/{}/v1/health", "a".repeat(64)), Some("navigate"), Some("document")));
         assert!(!page_navigation("POST", "/", Some("navigate"), Some("document")));
         assert!(!page_navigation("GET", "/", Some("cors"), Some("empty")));
         assert!(!page_navigation("GET", "/", Some("navigate"), Some("iframe")));
@@ -411,6 +518,10 @@ mod tests {
         let script = trusted_asset_response_from("/assets/app.js", files);
         assert_eq!(script.into_body().collect().await.expect("trusted script").to_bytes(), Bytes::from_static(b"trusted-native-script"));
         assert_eq!(trusted_asset_response_from("/assets/attacker.js", files).status(), StatusCode::NOT_FOUND);
+        for malformed in [b"<HEAD></HEAD><body>unmarked".as_slice(), b"<head></head></head><body>ambiguous".as_slice(), b"<head>\xff</head>".as_slice()] {
+            let malformed_files: &[(&str, &'static [u8])] = &[("/index.html", malformed)];
+            assert_eq!(trusted_asset_response_from("/", malformed_files).status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
         assert_eq!(machine_route("GET", "/v1/views/workers/attacker"), MachineRoute::ViewData);
         let hardened = harden_machine_response(Response::builder());
         let headers = hardened.headers_ref().expect("hardened headers");

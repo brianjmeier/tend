@@ -3,6 +3,7 @@ import {
   fragmentWithoutKey,
   parseIncomingMachineAddress,
   parseTendScan,
+  pairingCodeFromFragment,
   pipeUrlOf,
   sealFingerprintOf,
 } from "./pair-url.js";
@@ -15,6 +16,7 @@ const destinations = createDestinationStore(localStorage, RELAY_ORIGIN);
 const body = document.body;
 const mainStatus = document.getElementById("main-status");
 const handoff = ["scan", "connect"].some(key => new URLSearchParams(location.search).get(key) === "1");
+const codeHandoff = new URLSearchParams(location.search).get("connect") === "1";
 let lastAttempt = null;
 let reopenRung = 0;
 let reopenTimer;
@@ -107,10 +109,13 @@ const depart = (address) => {
   location.replace(address);
 };
 
-const openSealed = async (line, fragment, remember) => {
+/* The sealed way in: the shell dials the door, proves the home by its
+   fingerprint, and answers the webview from 127.0.0.1. A QR without a
+   key (a Tend from before the seal) takes the plain way below. */
+const openSealed = async (line, fragment, remember, pairingCode) => {
   let local;
   try {
-    local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint });
+    local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint, ...(pairingCode === undefined ? {} : { pairingCode }) });
     await prepareConnection(local);
   } catch (error) {
     fail(`Tend could not be reached. Reconnecting… (${String(error).slice(0, 120)})`);
@@ -127,19 +132,19 @@ const openSealed = async (line, fragment, remember) => {
 
 const open = async (attempt) => {
   if (opening || scanning) return;
-  const { destination, fragment = "", remember = false } = attempt;
+  const { destination, fragment = "", remember = false, pairingCode } = attempt;
   stopReconnecting();
   if (lastAttempt?.destination.base !== destination.base) reopenRung = 0;
   lastAttempt = attempt;
   opening = true;
   show("loading");
   if (destination.kind === "sealed") {
-    await openSealed(destination, fragment, remember);
+    await openSealed(destination, fragment, remember, pairingCode);
     return;
   }
   const fingerprint = canSeal ? sealFingerprintOf(fragment) : null;
   if (fingerprint !== null) {
-    await openSealed({ lines: [pipeUrlOf(destination.base)], fingerprint }, fragment, remember);
+    await openSealed({ lines: [pipeUrlOf(destination.base)], fingerprint }, fragment, remember, pairingCode);
     return;
   }
   if (destination.kind === "machine") {
@@ -167,7 +172,9 @@ const open = async (attempt) => {
   scheduleReopen();
 };
 
-document.getElementById("connection-form").addEventListener("submit", event => event.preventDefault());
+document.getElementById("connection-form").addEventListener("submit", event => {
+  event.preventDefault();
+});
 document.getElementById("try-again").addEventListener("click", () => {
   say(mainStatus, "");
   if (somewhereToGo()) reopenNow();
@@ -206,11 +213,11 @@ const scan = async () => {
     scanning = false;
     show("form");
     const target = parseTendScan(scanned?.content);
-    if (target !== null && sealFingerprintOf(target.fragment) !== null) {
-      await open({ destination: pageDestination(target), fragment: target.fragment, remember: true });
+    if (target !== null && canSeal && sealFingerprintOf(target.fragment) !== null && pageDestination(target).kind === "pairing-authority") {
+      await open({ destination: pageDestination(target), fragment: target.fragment, pairingCode: pairingCodeFromFragment(target.fragment), remember: true });
       return;
     }
-    say(mainStatus, "That is not a trusted Tend QR code. Scan the QR shown on your computer.", "bad");
+    say(mainStatus, "Scan the QR shown by Tend on your computer.", "bad");
   } catch (error) {
     if (generation !== scanGeneration) return;
     show("form");
@@ -262,7 +269,7 @@ const acceptIncomingMachineAddress = (incoming) => {
 };
 
 const resumeConnection = () => {
-  const destination = destinations.read({ canSeal });
+  const destination = canSeal ? destinations.home() ?? destinations.read({ canSeal }) : destinations.read({ canSeal });
   if (destination === null) return;
   destinations.remember(destination);
   void open({ destination });
@@ -281,9 +288,22 @@ const start = async () => {
   }
   document.documentElement.dataset.appearance = appearance;
   document.documentElement.removeAttribute("data-booting");
+  if (canScan && codeHandoff) {
+    show("form");
+    return;
+  }
   if (canScan && handoff) {
     void scan();
     return;
+  }
+  if (canSeal) {
+    try {
+      const catalog = await invoke("saved_destinations");
+      if (catalog?.home && Array.isArray(catalog.machines)) {
+        destinations.remember({ kind: "sealed", ...catalog.home });
+        destinations.rememberMachines(catalog.machines.map(machine => ({ kind: "sealed", ...machine })));
+      }
+    } catch { /* A corrupt or unavailable native catalog never invents a destination. */ }
   }
   if (typeof invoke === "function" && typeof listen === "function") {
     try {

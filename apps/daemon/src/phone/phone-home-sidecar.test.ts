@@ -1,9 +1,11 @@
+import { realClock } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { startRelay } from "../../../relay/relay"
+import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
@@ -247,7 +249,7 @@ const readBoardSnapshot = async (response: Response): Promise<{
   }
 }
 
-const remoteStation = () => {
+const remoteStation = (stationId = "workers") => {
   const source = `
 import { defineStation, ssh, type Terminal } from "tend"
 const terminal: Terminal = {
@@ -258,8 +260,8 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake", "attach"] }),
 }
 export default defineStation({
-  id: "workers",
-  title: "Remote workers",
+  id: ${JSON.stringify(stationId)},
+  title: ${JSON.stringify(`Remote ${stationId}`)},
   machine: ssh({ host: "dev-brian", terminal }),
 })
 `
@@ -271,7 +273,7 @@ export default defineStation({
   ]
   const identity = {
     machineId: REMOTE_MACHINE,
-    stationId: "workers",
+    stationId,
     fingerprint: "fp-phone-home-characterization",
     transferDigest: digestEncodedStationTransferFiles(files),
   }
@@ -481,7 +483,9 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
+    homeFences: createMemoryHomeFenceStore(),
     machineFences,
+    machineEnrollment: machineFences,
   })
   let remote: Sidecar | undefined
   const credential = {
@@ -671,3 +675,122 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     await rm(root, { recursive: true, force: true })
   }
 }, 20_000)
+
+test("two installations sharing one relay and route id keep phone grants, cookies, nonces and station bytes apart", async () => {
+  const root = await mkdtemp("/tmp/tph-tenants-")
+  const sharedRoute = REMOTE_ROUTE
+  const tenants = [
+    { home: MAC_HOME, secret: "4".repeat(64), station: "alpha" },
+    { home: REMOTE_HOME, secret: "5".repeat(64), station: "beta" },
+  ] as const
+  const keys = await Promise.all(tenants.map(() => crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"],
+  )))
+  const fences = createMemoryMachineFenceRegistry()
+  for (const tenant of tenants) await fences.enroll({
+    installationId: tenant.home,
+    machineRouteId: sharedRoute,
+    generation: 0,
+    secretDigest: await sha256Hex(tenant.secret),
+  })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test",
+    homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
+  const sidecars: Sidecar[] = []
+  const lines: SealedLine[] = []
+  try {
+    for (const [index, tenant] of tenants.entries()) {
+      const publicKey = await crypto.subtle.exportKey("jwk", keys[index]!.publicKey)
+      const sidecar = await spawnSidecar({
+        root: join(root, tenant.station),
+        relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
+        machineId: REMOTE_MACHINE,
+        machineCredential: {
+          version: 1, machineId: REMOTE_MACHINE,
+          installationId: tenant.home, machineRouteId: sharedRoute,
+          generation: 0, secret: tenant.secret,
+        },
+        gatewayDocument: {
+          enabled: true, port: 7420,
+          devices: [{ id: "phone-key", name: `Phone ${index}`, pairedAt: "2026-09-25T00:00:00.000Z",
+            credential: { kind: "publicKey", jwk: publicKey } }],
+        },
+      })
+      sidecars.push(sidecar)
+      const station = remoteStation(tenant.station)
+      expect((await rpc(sidecar, "host.sync", station)).status).toBe(200)
+      expect((await rpc(sidecar, "host.activate", {
+        machineId: station.machineId, stationId: station.stationId,
+        fingerprint: station.fingerprint, transferDigest: station.transferDigest,
+      })).status).toBe(200)
+      const client = createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE })
+      const binding = await client.readMachineSealBinding!({
+        version: 1, machineId: REMOTE_MACHINE, installationId: tenant.home, machineRouteId: sharedRoute,
+      })
+      let lastConnectionError: unknown
+      for (let attempt = 0; attempt < 8 && lines[index] === undefined; attempt++) {
+        try {
+          lines[index] = await openSealedLine({ timers: realClock,
+            socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${tenant.home}/m/${sharedRoute}/pipe`) as unknown as SealSocket,
+            fingerprint: binding.fingerprint, handshakeTimeoutMs: 1_000,
+          })
+        } catch (error) {
+          lastConnectionError = error
+          await Bun.sleep(20)
+        }
+      }
+      if (lines[index] === undefined) throw lastConnectionError ?? new Error("The tenant machine line did not open.")
+    }
+
+    const audience = await Promise.all(sidecars.map(async (sidecar) => {
+      const binding = await createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE }).readMachineSealBinding!({
+        version: 1, machineId: REMOTE_MACHINE,
+        installationId: tenants[sidecars.indexOf(sidecar)]!.home, machineRouteId: sharedRoute,
+      })
+      return { route: sharedRoute, fingerprint: binding.fingerprint } satisfies LineAudience
+    }))
+    const nonceOn = async (line: SealedLine): Promise<string> => {
+      const challenge = await line.fetch("/v1/session/nonce")
+      expect(challenge.status).toBe(200)
+      return ((await challenge.json()) as { nonce: string }).nonce
+    }
+    const proof = async (index: number, nonce: string, forLine: LineAudience) => {
+      const ts = Date.now()
+      const signature = Buffer.from(await crypto.subtle.sign(
+        { name: "ECDSA", hash: "SHA-256" }, keys[index]!.privateKey,
+        new TextEncoder().encode(sessionProofMessage(nonce, "phone-key", ts, forLine)),
+      )).toString("base64url")
+      return { kind: "signature", version: 2, nonce, ts, route: forLine.route,
+        fingerprint: forLine.fingerprint, signature }
+    }
+    const sessionOn = (line: SealedLine, signed: object) => line.fetch("/v1/session", {
+      method: "POST", headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ deviceId: "phone-key", proof: signed }),
+    })
+    /* Even with the other tenant's route and seal named honestly, a foreign
+       phone key and a nonce issued by the peer cannot create this session. */
+    expect((await sessionOn(lines[1]!, await proof(0, await nonceOn(lines[1]!), audience[1]!))).status).toBe(403)
+    expect((await sessionOn(lines[1]!, await proof(1, await nonceOn(lines[0]!), audience[1]!))).status).toBe(403)
+
+    const cookies: string[] = []
+    for (const index of [0, 1]) {
+      const response = await sessionOn(lines[index]!, await proof(index, await nonceOn(lines[index]!), audience[index]!))
+      expect(response.status).toBe(200)
+      cookies[index] = response.headers.get("set-cookie")!
+      const board = await lines[index]!.fetch("/v1/board/stream", { headers: { cookie: cookies[index]! } })
+      expect(board.status).toBe(200)
+      expect((await readBoardSnapshot(board)).stations.map(station => station.id)).toEqual([tenants[index]!.station])
+    }
+    for (const index of [0, 1]) {
+      const other = 1 - index
+      expect((await lines[index]!.fetch("/v1/rpc/tools", {
+        method: "POST", headers: { cookie: cookies[other]!, "content-type": "application/json" }, body: "{}",
+      })).status).not.toBe(200)
+      expect((await lines[index]!.fetch("/v1/board/stream", { headers: { cookie: cookies[other]! } })).status).not.toBe(200)
+    }
+  } finally {
+    for (const line of lines) { line.close(); await line.closed }
+    for (const sidecar of sidecars.reverse()) await stopSidecar(sidecar)
+    await relay.stop()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)

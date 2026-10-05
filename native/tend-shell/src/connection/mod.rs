@@ -25,15 +25,84 @@ use tauri::{Manager, State};
 struct Selection { group: String, endpoint: String, keeper: Arc<line::LineKeeper>, door: proxy::LocalDoor }
 
 /// One serialized origin/endpoint owner. Browser keys remain in WebView storage.
+/// The second lock records explicit choices, including ones still waiting for
+/// the async selection lock, so a pending open or catalog mount cannot win later.
 #[derive(Default)]
-pub struct Held(tokio::sync::Mutex<Option<Selection>>);
+pub struct Held(tokio::sync::Mutex<Option<Selection>>, std::sync::Mutex<u64>, std::sync::Mutex<Option<PairingIntent>>);
+
+struct PairingIntent { code: String, fingerprint: String, endpoint: String, epoch: u64, expires: std::time::Instant }
+
+#[derive(serde::Serialize)]
+pub(crate) struct PairingInvitation { code: String, fingerprint: String }
+
+fn pairing_code_valid(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    bytes.len() == 9 && bytes[4] == b'-' && bytes.iter().enumerate().all(|(index, byte)|
+        index == 4 || b"ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(byte))
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Origin { group: String, port: u16 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Origins { version: u8, origins: Vec<Origin> }
+struct Origins { version: u8, origins: Vec<Origin>, #[serde(default, skip_serializing_if = "Option::is_none")] catalog: Option<NativeCatalog> }
+
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NativeDestination { lines: Vec<String>, fingerprint: String }
+
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NativeCatalog { home: NativeDestination, machines: Vec<NativeDestination> }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MountedDestination { lines: Vec<String>, fingerprint: String, base_url: String }
+
+#[derive(serde::Serialize)]
+pub(crate) struct MountedCatalog { home: MountedDestination, machines: Vec<MountedDestination> }
+
+fn catalog_contains(catalog: &NativeCatalog, group: &str, endpoint: &str) -> bool {
+    catalog_group(catalog).as_deref() == Some(group) &&
+        std::iter::once(&catalog.home).chain(catalog.machines.iter()).any(|destination|
+            selection_identity(&destination.lines, &destination.fingerprint).is_ok_and(|(_, found)| found == endpoint))
+}
+
+fn catalog_valid(catalog: &NativeCatalog) -> bool {
+    if catalog.machines.len() > 32 || catalog.home.lines.len() != 1 { return false; }
+    let Ok((group, _)) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint) else { return false; };
+    if !group.starts_with("installation:") || line_audience(&catalog.home.lines, &catalog.home.fingerprint) != Some(format!("{HOME_ROUTE}.{}", catalog.home.fingerprint)) { return false; }
+    let mut routes = std::collections::HashSet::new();
+    catalog.machines.iter().all(|machine| {
+        if machine.lines.len() != 1 { return false; }
+        let Ok((machine_group, _)) = selection_identity(&machine.lines, &machine.fingerprint) else { return false; };
+        let Some(audience) = line_audience(&machine.lines, &machine.fingerprint) else { return false; };
+        machine_group == group && !audience.starts_with("home.") && routes.insert(audience)
+    })
+}
+
+fn catalog_home_matches(catalog: &NativeCatalog, group: &str, audience: Option<&str>) -> bool {
+    catalog_group(catalog).as_deref() == Some(group) &&
+        line_audience(&catalog.home.lines, &catalog.home.fingerprint).as_deref() == audience &&
+        audience.is_some_and(|audience| audience.starts_with("home."))
+}
+
+fn catalog_from_selected_home(catalog: &NativeCatalog, group: &str, audience: Option<&str>, page: &tauri::Url, door: &tauri::Url) -> bool {
+    catalog_valid(catalog) && page.origin() == door.origin() && matches!(page.path(), "/" | "/index.html") &&
+        catalog_home_matches(catalog, group, audience)
+}
+
+fn catalog_group(catalog: &NativeCatalog) -> Option<String> {
+    selection_identity(&catalog.home.lines, &catalog.home.fingerprint).ok().map(|(group, _)| group)
+}
+
+fn retire_foreign_catalog(origins: &mut Origins, group: &str) -> bool {
+    if origins.catalog.as_ref().is_some_and(|catalog| catalog_group(catalog).as_deref() != Some(group)) {
+        origins.catalog = None;
+        true
+    } else { false }
+}
 
 fn origin_error() -> String { "The saved secure connection origins were refused; no replacement origin was opened.".into() }
 
@@ -111,9 +180,9 @@ impl OriginIndex {
             if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(origin_error()); }
             let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| origin_error())?;
             let mut groups = std::collections::HashSet::new(); let mut ports = std::collections::HashSet::new();
-            if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) { return Err(origin_error()); }
+            if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) || decoded.catalog.as_ref().is_some_and(|catalog| !catalog_valid(catalog)) { return Err(origin_error()); }
             decoded
-        } else { Origins { version: 1, origins: Vec::new() } };
+        } else { Origins { version: 1, origins: Vec::new(), catalog: None } };
         let mut index = Self { path, directory, before, value };
         if index.before.is_none() {
             index.save()?;
@@ -225,27 +294,162 @@ fn trusted_launcher(label: &str, url: &tauri::Url) -> bool {
 }
 
 impl Held {
+    fn selection_epoch(&self) -> u64 {
+        *self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn begin_explicit_selection(&self) -> u64 {
+        let mut epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *epoch = epoch.wrapping_add(1);
+        self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        *epoch
+    }
+
+    fn clear_pairing_intent(&self) {
+        self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    }
+
+    async fn arm_pairing_intent(&self, code: String, fingerprint: String, expected_epoch: u64) -> Result<(), String> {
+        if !pairing_code_valid(&code) { return Err("Only a complete trusted pairing QR may start pairing.".into()); }
+        let slot = self.0.lock().await;
+        let current = slot.as_ref().ok_or_else(|| "The selected home line is unavailable.".to_string())?;
+        let epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *epoch != expected_epoch || !current.keeper.serves_home() || current.keeper.audience() != Some(format!("{HOME_ROUTE}.{fingerprint}").as_str()) {
+            return Err("The pairing QR does not name the selected pinned home line.".into());
+        }
+        *self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(PairingIntent {
+            code, fingerprint, endpoint: current.endpoint.clone(), epoch: *epoch,
+            expires: std::time::Instant::now() + std::time::Duration::from_secs(120),
+        });
+        Ok(())
+    }
+
+    pub(crate) async fn take_pairing_intent(&self, page: &tauri::Url) -> Option<PairingInvitation> {
+        let slot = self.0.lock().await;
+        let current = slot.as_ref()?;
+        let local = tauri::Url::parse(&current.door.url()).ok()?;
+        if !current.keeper.serves_home() || page.origin() != local.origin() || !matches!(page.path(), "/" | "/index.html") { return None; }
+        let epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let intent = self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()?;
+        if intent.epoch != *epoch || intent.endpoint != current.endpoint || intent.expires <= std::time::Instant::now() { return None; }
+        Some(PairingInvitation { code: intent.code, fingerprint: intent.fingerprint })
+    }
+
+    pub(crate) async fn sync_catalog(&self, root: &Path, page: &tauri::Url, catalog: NativeCatalog) -> Result<(), String> {
+        if !catalog_valid(&catalog) { return Err("The machine destination catalog is invalid.".into()); }
+        let slot = self.0.lock().await;
+        let current = slot.as_ref().ok_or_else(|| "No home line is selected.".to_string())?;
+        let current_url = tauri::Url::parse(&current.door.url()).map_err(|error| error.to_string())?;
+        if !catalog_from_selected_home(&catalog, &current.group, current.keeper.audience(), page, &current_url) {
+            return Err("Only the selected home may publish machine destinations.".into());
+        }
+        let mut index = OriginIndex::read(root)?;
+        if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
+        if index.value.catalog.as_ref() == Some(&catalog) { return Ok(()); }
+        index.value.catalog = Some(catalog);
+        index.save()
+    }
+
+    /// The caller supplies no endpoint. Only the saved, home-admitted catalog
+    /// may create peer routes on the selected installation's credential origin.
+    pub(crate) async fn mount_catalog(&self, root: &Path, page: &tauri::Url) -> Result<Option<MountedCatalog>, String> {
+        let slot = self.0.lock().await;
+        let current = slot.as_ref().ok_or_else(|| "No secure connection is selected.".to_string())?;
+        let expected_epoch = self.selection_epoch();
+        let current_url = tauri::Url::parse(&current.door.url()).map_err(|error| error.to_string())?;
+        if page.origin() != current_url.origin() || !matches!(page.path(), "/" | "/index.html") {
+            return Err("Only the selected bundled Tend app may mount machine destinations.".into());
+        }
+        let index = OriginIndex::read(root)?;
+        if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
+        let Some(catalog) = index.value.catalog else { return Ok(None); };
+        if !catalog_contains(&catalog, &current.group, &current.endpoint) && !catalog_home_matches(&catalog, &current.group, current.keeper.audience()) {
+            return Err("The selected destination is not in this home catalog.".into());
+        }
+        let mut keepers = Vec::new();
+        let mut mount = |destination: NativeDestination| -> Result<MountedDestination, String> {
+            let (_, endpoint) = selection_identity(&destination.lines, &destination.fingerprint)?;
+            let keeper = if endpoint == current.endpoint { current.keeper.clone() }
+                else { Arc::new(line::LineKeeper::new(destination.lines.clone(), destination.fingerprint.clone())) };
+            let base_url = current.door.peer_base(&keeper);
+            keepers.push(keeper);
+            Ok(MountedDestination { lines: destination.lines, fingerprint: destination.fingerprint, base_url })
+        };
+        let home = mount(catalog.home)?;
+        let machines = catalog.machines.into_iter().map(&mut mount).collect::<Result<Vec<_>, _>>()?;
+        current.door.mount_keepers(keepers).await.map_err(|error| error.to_string())?;
+        if self.selection_epoch() != expected_epoch { return Err("The secure selection was superseded.".into()); }
+        Ok(Some(MountedCatalog { home, machines }))
+    }
+
+}
+
+#[tauri::command]
+pub(crate) async fn sync_destinations(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, home: NativeDestination, machines: Vec<NativeDestination>) -> Result<(), String> {
+    if window.label() != "main" { return Err("Only the phone app may publish machine destinations.".into()); }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    held.sync_catalog(&root, &window.url().map_err(|error| error.to_string())?, NativeCatalog { home, machines }).await
+}
+
+#[tauri::command]
+pub(crate) async fn mount_destinations(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>) -> Result<Option<MountedCatalog>, String> {
+    if window.label() != "main" { return Err("Only the phone app may mount machine destinations.".into()); }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    held.mount_catalog(&root, &window.url().map_err(|error| error.to_string())?).await
+}
+
+#[tauri::command]
+pub(crate) fn saved_destinations(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Option<NativeCatalog>, String> {
+    if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may read machine destinations.".into()); }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    Ok(OriginIndex::read(&root)?.value.catalog)
+}
+
+impl Held {
+    async fn replace_selection_keeper(&self, current: &mut Selection, keeper: Arc<line::LineKeeper>, endpoint: String) -> Result<(), String> {
+        current.door.replace_keeper(keeper.clone()).await.map_err(|error| error.to_string())?;
+        // Reusing an installation origin must not revive that home's old QR.
+        self.clear_pairing_intent();
+        current.keeper = keeper;
+        current.endpoint = endpoint;
+        Ok(())
+    }
+
     /// The path is supplied by AppHandle in production, never by the WebView.
     pub async fn open(&self, root: &Path, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
+        self.open_if_epoch(root, lines, fingerprint, None).await?
+            .ok_or_else(|| "The secure selection was superseded.".to_string())
+    }
+
+    async fn open_if_epoch(&self, root: &Path, lines: Vec<String>, fingerprint: String, expected: Option<u64>) -> Result<Option<String>, String> {
         let (group, endpoint) = selection_identity(&lines, &fingerprint)?;
         let mut slot = self.0.lock().await;
+        if expected.is_some_and(|epoch| self.selection_epoch() != epoch) { return Ok(None); }
         let mut index = OriginIndex::read(root)?;
+        // An exact previously home-admitted pin can open the trusted shell
+        // offline. Fresh invitations still prove the seal before creating or
+        // replacing an origin; saved peers are read independently after mount.
+        let admitted = index.value.catalog.as_ref().is_some_and(|catalog|
+            catalog_contains(catalog, &group, &endpoint) || catalog_home_matches(catalog, &group, line_audience(&lines, &fingerprint).as_deref()));
         if let Some(current) = slot.as_ref() {
             if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
             if current.group == group && current.endpoint == endpoint {
-                current.keeper.line().await.map_err(|error| error.to_string())?;
-                return Ok(current.door.url());
+                if !admitted { current.keeper.line().await.map_err(|error| error.to_string())?; }
+                return Ok(expected.is_none_or(|epoch| self.selection_epoch() == epoch).then(|| current.door.url()));
             }
         }
         let keeper = Arc::new(line::LineKeeper::new(lines, fingerprint));
-        keeper.line().await.map_err(|error| error.to_string())?;
+        if !admitted { keeper.line().await.map_err(|error| error.to_string())?; }
+        if expected.is_some_and(|epoch| self.selection_epoch() != epoch) {
+            keeper.close().await;
+            return Ok(None);
+        }
         let result = async {
             if let Some(current) = slot.as_mut() {
                 if current.group == group {
                     if !index.value.origins.iter().any(|origin| origin.group == group && origin.port == current.door.address.port()) { return Err(origin_error()); }
-                    current.door.replace_keeper(keeper.clone()).await.map_err(|error| error.to_string())?;
-                    current.keeper = keeper.clone(); current.endpoint = endpoint;
-                    return Ok(current.door.url());
+                    self.replace_selection_keeper(current, keeper.clone(), endpoint).await?;
+                    return Ok(Some(current.door.url()));
                 }
             }
             let port = index.value.origins.iter().find(|origin| origin.group == group).map(|origin| origin.port);
@@ -258,11 +462,15 @@ impl Held {
                 if port.is_some() || !index.value.origins.iter().any(|origin| origin.port == chosen) { selected = Some(listener); break; }
             }
             let listener = selected.ok_or_else(|| "No unused secure origin port could be reserved.".to_string())?;
+            let retire_catalog = retire_foreign_catalog(&mut index.value, &group);
             if port.is_none() {
                 index.value.origins.push(Origin { group: group.clone(), port: listener.local_addr().map_err(|error| error.to_string())?.port() });
+            }
+            if port.is_none() || retire_catalog {
                 index.save()?;
             }
             if let Some(previous) = slot.take() {
+                self.clear_pairing_intent();
                 let drained = previous.door.close_joined().await;
                 let sealed = previous.keeper.close_checked().await;
                 drained?; sealed?;
@@ -270,14 +478,15 @@ impl Held {
             let door = proxy::open_listener(keeper.clone(), listener).await.map_err(|error| error.to_string())?;
             let url = door.url();
             *slot = Some(Selection { group, endpoint, keeper: keeper.clone(), door });
-            Ok(url)
+            Ok(Some(url))
         }.await;
         if result.is_err() { keeper.close().await; }
-        result
+        result.map(|url| if expected.is_none_or(|epoch| self.selection_epoch() == epoch) { url } else { None })
     }
 
     pub async fn close(&self) {
         let mut slot = self.0.lock().await;
+        self.clear_pairing_intent();
         if let Some(previous) = slot.take() {
             if let Err(error) = previous.door.close_joined().await { eprintln!("[tend connection] {error}"); }
             previous.keeper.close().await;
@@ -286,10 +495,15 @@ impl Held {
 }
 
 #[tauri::command]
-pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
+pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String, pairing_code: Option<String>) -> Result<String, String> {
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may select a secure connection.".into()); }
+    if pairing_code.as_deref().is_some_and(|code| !pairing_code_valid(code)) { return Err("Only a complete trusted pairing QR may start pairing.".into()); }
+    let epoch = held.begin_explicit_selection();
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
-    held.open(&root, lines, fingerprint).await
+    let local = held.open_if_epoch(&root, lines, fingerprint.clone(), Some(epoch)).await?
+        .ok_or_else(|| "The secure selection was superseded.".to_string())?;
+    if let Some(code) = pairing_code { held.arm_pairing_intent(code, fingerprint, epoch).await?; }
+    Ok(local)
 }
 
 #[tauri::command]
@@ -313,6 +527,7 @@ pub(crate) async fn line_state(held: State<'_, Held>) -> Result<state::Connectio
 #[tauri::command]
 pub(crate) async fn close_line(window: tauri::WebviewWindow, held: State<'_, Held>) -> Result<(), String> {
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may close a secure connection.".into()); }
+    held.begin_explicit_selection();
     held.close().await;
     Ok(())
 }
@@ -325,6 +540,189 @@ mod tests {
     const PIN: &str = "abcdefghijklmnopqrstuvwxyz234567";
     const INSTALLATION: &str = "abcdefghijklmnopqrstuvwxyz";
     const MACHINE: &str = "bcdefghijklmnopqrstuvwxyza";
+
+    /// Local test-host control only. It exercises the production native
+    /// admission methods without adding a public API or WebView command.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "launched explicitly by the isolated browser acceptance fixture"]
+    async fn native_catalog_browser_fixture() {
+        use std::io::BufRead;
+        let root = PathBuf::from(std::env::var("TEND_ORIGIN_FIXTURE_ROOT").expect("temporary fixture root"));
+        let held = Held::default();
+        println!("TEND_ORIGIN_READY");
+        for command in std::io::stdin().lock().lines() {
+            let value: serde_json::Value = serde_json::from_str(&command.unwrap()).unwrap();
+            if value["stop"] == true { break; }
+            let reply = if value["close"] == true {
+                held.close().await;
+                serde_json::json!({ "closed": true })
+            } else if let Some(catalog) = value.get("sync") {
+                let catalog: NativeCatalog = serde_json::from_value(catalog.clone()).unwrap();
+                let page: tauri::Url = value["page"].as_str().unwrap().parse().unwrap();
+                match held.sync_catalog(&root, &page, catalog).await {
+                    Ok(()) => serde_json::json!({ "synced": true }),
+                    Err(error) => serde_json::json!({ "error": error }),
+                }
+            } else if value["mount"] == true {
+                let page: tauri::Url = value["page"].as_str().unwrap().parse().unwrap();
+                match held.mount_catalog(&root, &page).await {
+                    Ok(catalog) => serde_json::json!({ "catalog": catalog }),
+                    Err(error) => serde_json::json!({ "error": error }),
+                }
+            } else {
+                let lines: Vec<String> = serde_json::from_value(value["lines"].clone()).unwrap();
+                let fingerprint = value["fingerprint"].as_str().unwrap().to_owned();
+                match held.open(&root, lines, fingerprint).await {
+                    Ok(url) => serde_json::json!({ "url": url }),
+                    Err(error) => serde_json::json!({ "error": error }),
+                }
+            };
+            println!("TEND_ORIGIN_REPLY {reply}");
+        }
+        held.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_saved_home_catalog_mounts_every_peer_without_contacting_an_offline_home() {
+        let root = std::env::temp_dir().join(format!("tend-offline-catalog-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let home = NativeDestination { lines: vec![format!("ws://127.0.0.1:9/h/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
+        let machine = NativeDestination { lines: vec![format!("ws://127.0.0.1:9/i/{INSTALLATION}/m/{MACHINE}/pipe")], fingerprint: "a".repeat(32) };
+        let second = NativeDestination { lines: vec![format!("ws://127.0.0.1:9/i/{INSTALLATION}/m/{INSTALLATION}/pipe")], fingerprint: "b".repeat(32) };
+        let mut index = OriginIndex::read(&root).unwrap();
+        index.value.catalog = Some(NativeCatalog { home: home.clone(), machines: vec![machine.clone(), second] });
+        index.save().unwrap();
+        let held = Held::default();
+        let local = held.open(&root, home.lines.clone(), home.fingerprint.clone()).await.unwrap();
+        let page: tauri::Url = local.parse().unwrap();
+        let mounted = held.mount_catalog(&root, &page).await.unwrap().unwrap();
+        assert_eq!(mounted.machines.len(), 2, "all peers remain available together");
+        let mut bases = std::collections::HashSet::new();
+        for peer in std::iter::once(&mounted.home).chain(mounted.machines.iter()) {
+            let base: tauri::Url = peer.base_url.parse().unwrap();
+            assert_eq!(base.origin(), page.origin(), "the installation keeps one key origin");
+            assert!(base.path().starts_with("/_tend/peers/"));
+            assert!(bases.insert(peer.base_url.clone()), "every endpoint has its own fetch base");
+        }
+        assert!(!held.0.lock().await.as_ref().unwrap().keeper.alive().await, "mounting never dials the offline Mac");
+        assert!(held.mount_catalog(&root, &"http://127.0.0.1:9138/".parse().unwrap()).await.is_err());
+        assert!(held.mount_catalog(&root, &page.join("v1/health").unwrap()).await.is_err());
+        held.close().await;
+        assert_eq!(held.open(&root, home.lines.clone(), home.fingerprint.clone()).await.unwrap(), local, "saved offline startup keeps its durable port");
+        assert!(held.sync_catalog(&root, &page, NativeCatalog { home: home.clone(), machines: vec![machine.clone()] }).await.is_ok());
+        held.open(&root, machine.lines.clone(), machine.fingerprint.clone()).await.unwrap();
+        assert!(held.sync_catalog(&root, &page, NativeCatalog { home, machines: vec![machine] }).await.is_err(), "a trusted shell selected on a machine cannot author the home catalog");
+        held.close().await;
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_scanned_pinned_home_qr_is_one_use_and_belongs_to_its_selected_native_door() {
+        let held = Held::default();
+        let lines = vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")];
+        let (group, endpoint) = selection_identity(&lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        let page: tauri::Url = door.url().parse().unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint, keeper, door });
+        let epoch = held.begin_explicit_selection();
+
+        assert!(held.arm_pairing_intent("ABCD-EFGH".into(), "a".repeat(32), epoch).await.is_err());
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+        assert!(held.take_pairing_intent(&"https://relay.test/".parse().unwrap()).await.is_none());
+        assert!(held.take_pairing_intent(&page.join("assets/app.js").unwrap()).await.is_none());
+        let taken = held.take_pairing_intent(&page).await.unwrap();
+        assert_eq!(taken.code, "ABCD-EFGH");
+        assert_eq!(taken.fingerprint, PIN);
+        assert!(held.take_pairing_intent(&page).await.is_none());
+
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+        held.begin_explicit_selection();
+        assert!(held.take_pairing_intent(&page).await.is_none(), "a later explicit choice invalidates the old QR");
+        let epoch = held.selection_epoch();
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+        held.2.lock().unwrap().as_mut().unwrap().expires = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        assert!(held.take_pairing_intent(&page).await.is_none(), "an expired QR intent cannot pair");
+        held.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_machine_line_cannot_arm_a_phone_pairing_intent() {
+        let held = Held::default();
+        let lines = vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")];
+        let (group, endpoint) = selection_identity(&lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        let page: tauri::Url = door.url().parse().unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint, keeper, door });
+        let epoch = held.begin_explicit_selection();
+        assert!(held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.is_err());
+        assert!(held.take_pairing_intent(&page).await.is_none());
+        held.close().await;
+    }
+
+    #[tokio::test]
+    async fn selecting_a_machine_then_home_cannot_revive_an_unspent_qr() {
+        let held = Held::default();
+        let home_lines = vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")];
+        let machine_lines = vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")];
+        let (group, home_endpoint) = selection_identity(&home_lines, PIN).unwrap();
+        let (_, machine_endpoint) = selection_identity(&machine_lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(home_lines.clone(), PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        let page: tauri::Url = door.url().parse().unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint: home_endpoint.clone(), keeper, door });
+        let epoch = held.begin_explicit_selection();
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+
+        {
+            let mut slot = held.0.lock().await;
+            let current = slot.as_mut().unwrap();
+            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(machine_lines, PIN.into())), machine_endpoint).await.unwrap();
+            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(home_lines, PIN.into())), home_endpoint).await.unwrap();
+        }
+        assert_eq!(held.selection_epoch(), epoch, "replacing an endpoint does not itself record a new explicit choice");
+        assert!(held.take_pairing_intent(&page).await.is_none(), "returning to the home cannot revive the prior QR");
+        held.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_later_explicit_choice_cancels_a_pending_sealed_open() {
+        let held = Held::default();
+        let expected = held.selection_epoch();
+        held.begin_explicit_selection();
+        let root = std::env::temp_dir().join(format!("tend-stale-switch-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let result = held.open_if_epoch(
+            &root,
+            vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")],
+            PIN.into(),
+            Some(expected),
+        ).await.unwrap();
+        assert!(result.is_none());
+        assert!(!root.exists(), "the stale choice must not even prepare an origin");
+    }
+
+    #[test]
+    fn native_catalog_accepts_only_home_and_same_installation_pinned_machine_routes() {
+        let home = NativeDestination { lines: vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
+        let machine = NativeDestination { lines: vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], fingerprint: PIN.into() };
+        assert!(catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![machine.clone()] }));
+        assert!(!catalog_valid(&NativeCatalog { home: machine.clone(), machines: vec![] }));
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://relay.test/i/{MACHINE}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://other.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
+        assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![machine.clone(), machine] }));
+        let catalog = NativeCatalog { home: home.clone(), machines: vec![] };
+        assert_eq!(catalog_group(&catalog), Some(selection_identity(&home.lines, &home.fingerprint).unwrap().0));
+        assert_ne!(catalog_group(&catalog), Some(selection_identity(&[format!("wss://relay.test/h/{MACHINE}/pipe")], PIN).unwrap().0));
+        let group = selection_identity(&home.lines, &home.fingerprint).unwrap().0;
+        let audience = format!("home.{}", home.fingerprint);
+        let page = tauri::Url::parse("http://127.0.0.1:9137/").unwrap();
+        assert!(catalog_from_selected_home(&catalog, &group, Some(&audience), &page, &page));
+        assert!(!catalog_from_selected_home(&catalog, &group, Some(&audience), &tauri::Url::parse("http://127.0.0.1:9138/").unwrap(), &page));
+        assert!(!catalog_from_selected_home(&catalog, &group, Some(&format!("home.{}", "d".repeat(32))), &page, &page));
+        assert!(!catalog_from_selected_home(&catalog, &group, Some(&format!("{MACHINE}.{}", home.fingerprint)), &page, &page));
+        let both = vec!["ws://192.168.0.2:7420/pipe".to_string(), home.lines[0].clone()];
+        assert!(catalog_from_selected_home(&catalog, &selection_identity(&both, &home.fingerprint).unwrap().0, LineKeeper::new(both, home.fingerprint).audience(), &page, &page), "the pinned home may be reached by LAN and relay lines together");
+    }
 
     #[test]
     fn home_and_machine_share_only_their_derived_installation_origin() {
@@ -412,5 +810,22 @@ mod tests {
             assert!(OriginIndex::read(&root).is_err());
         }
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn selecting_another_installation_retires_the_saved_phone_catalog() {
+        let root = std::env::temp_dir().join(format!("tend-origin-catalog-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let mut index = OriginIndex::read(&root).unwrap();
+        let home = NativeDestination { lines: vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
+        let home_group = selection_identity(&home.lines, PIN).unwrap().0;
+        index.value.catalog = Some(NativeCatalog { home, machines: vec![] });
+        index.save().unwrap();
+        let mut retained = OriginIndex::read(&root).unwrap();
+        assert!(!retire_foreign_catalog(&mut retained.value, &home_group));
+        assert!(retained.value.catalog.is_some());
+        assert!(retire_foreign_catalog(&mut retained.value, "installation:https://relay.test/another"));
+        retained.save().unwrap();
+        assert!(OriginIndex::read(&root).unwrap().value.catalog.is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

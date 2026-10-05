@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { createInstallationView } from "./installation-view"
+import { createInstallationView, installationProcedureTarget, collectInstallationArchiveClaims, createInstallationArchiveCache, installationSessionOwner } from "./installation-view"
 import type {
   WireStation,
   WireSession,
@@ -124,4 +124,66 @@ test("one unavailable machine does not hide or degrade another machine", () => {
   })
 
   view.stop()
+})
+
+test("complete authenticated machine sources claim empty stations and remove absent ones", () => {
+  const view = createInstallationView({ local: fixedSource({ revision: 0, stations: [] }) })
+  const home = view.machine("local", "local", { ownsSnapshot: true })
+  const peer = view.machine("brian@peer", "peer", { ownsSnapshot: true })
+  home.beginStream("home", "1").publish({ revision: 1, stations: [station("tunnels", [])] })
+  const stream = peer.beginStream("peer", "1")
+  stream.publish({ revision: 1, stations: [station("workers", [])] })
+  expect(view.current().stations.map(station => station.id)).toEqual(["workers", "tunnels"])
+  expect(view.stationOwner("workers")).toEqual({ kind: "machine", machineId: "brian@peer" })
+  home.setState("reconnecting")
+  expect(view.current().stations.find(station => station.id === "workers")?.frame).toBeNull()
+  stream.publish({ revision: 2, stations: [] })
+  expect(view.stationOwner("workers")).toEqual({ kind: "unknown" })
+  view.stop()
+})
+
+test("procedure targets are shared station, session, board and machine facts", () => {
+  expect(installationProcedureTarget("actions.workers.run", {})).toEqual({ kind: "station", id: "workers" })
+  expect(installationProcedureTarget("stations.start", { stationId: "workers" })).toEqual({ kind: "station", id: "workers" })
+  expect(installationProcedureTarget("sessions.transcript", { id: "session" })).toEqual({ kind: "session", id: "session" })
+  expect(installationProcedureTarget("board.comments.reply", { session: "session" })).toEqual({ kind: "session", id: "session" })
+  expect(installationProcedureTarget("sessions.await", { session: { id: "session" } })).toEqual({ kind: "session", id: "session" })
+  expect(installationProcedureTarget("accounts.add", { machine: "brian@peer" })).toEqual({ kind: "machine", id: "brian@peer" })
+  expect(installationProcedureTarget("sessions.prompt", {})).toEqual({ kind: "invalid" })
+  expect(installationProcedureTarget("gateway.status", {})).toEqual({ kind: "home" })
+})
+
+test("archived claims share deterministic representatives and refuse live/archive or repeated archive ownership", () => {
+  const archive = collectInstallationArchiveClaims([
+    { machineId: "peer", sessions: [{ id: "archived", stationId: "workers", displayName: "Peer" }, { id: "duplicate", stationId: "workers", displayName: "Peer" }] },
+    { machineId: "local", sessions: [{ id: "duplicate", stationId: "tunnels", displayName: "Home" }] },
+  ])
+  expect(archive.sessions).toEqual([{ id: "archived", stationId: "workers", displayName: "Peer" }, { id: "duplicate", stationId: "tunnels", displayName: "Home" }])
+  expect(installationSessionOwner({ kind: "unknown" }, archive.owners.get("archived"))).toEqual({ kind: "machine", machineId: "peer" })
+  expect(installationSessionOwner({ kind: "unknown" }, archive.owners.get("duplicate"))).toEqual({ kind: "ambiguous" })
+  expect(installationSessionOwner({ kind: "machine", machineId: "peer" }, archive.owners.get("archived"))).toEqual({ kind: "ambiguous" })
+})
+
+test("archive cache retains known offline claims, accepts exact empty refresh, and forgets retired sources", () => {
+  const archives = createInstallationArchiveCache()
+  const row = { id: "same", stationId: "old", displayName: "Archived" }
+  archives.refresh([{ machineId: "local", sessions: [row] }, { machineId: "peer", sessions: [] }])
+  expect(archives.refresh([{ machineId: "local" }, { machineId: "peer", sessions: [] }]).owners.get("same")).toHaveLength(1)
+  expect(archives.refresh([{ machineId: "local", sessions: [] }, { machineId: "peer", sessions: [] }]).owners.has("same")).toBe(false)
+  archives.refresh([{ machineId: "local", sessions: [row] }, { machineId: "peer" }])
+  expect(archives.refresh([{ machineId: "peer" }]).owners.has("same")).toBe(false)
+  archives.refresh([{ machineId: "local", sessions: [row] }])
+  expect(archives.forgetMachine("local").owners.has("same")).toBe(false)
+})
+
+test("archive request order fences older complete replies and replies from retired sources", () => {
+  const archives = createInstallationArchiveCache()
+  const older = archives.beginRefresh(), newer = archives.beginRefresh()
+  const row = { id: "same", stationId: "old", displayName: "Archived" }
+  archives.refresh([{ machineId: "peer", sessions: [row] }], newer)
+  expect(archives.refresh([{ machineId: "peer", sessions: [] }], older).owners.has("same")).toBe(true)
+  const outstanding = archives.beginRefresh()
+  archives.forgetMachine("peer")
+  expect(archives.refresh([{ machineId: "peer", sessions: [row] }], outstanding).owners.has("same")).toBe(false)
+  expect(archives.refresh([{ machineId: "peer", sessions: [] }]).owners.has("same")).toBe(false)
 })

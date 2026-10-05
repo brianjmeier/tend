@@ -1,3 +1,4 @@
+import { foreignPromise } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
 
 import { Effect } from "effect"
@@ -95,6 +96,18 @@ import {
   type PersistentActiveCustody,
   type StartIntentUnit,
 } from "./persistent-active-custody"
+import { runManagedPersistentSetup } from "./managed-persistent-setup"
+import { managedFreshIntent, managedFreshIntentCommand, managedFreshIntentPresenceCommand, type ManagedFreshIntent } from "./managed-fresh-cutover-intent"
+import { preparePersistentServiceCandidate, publishPersistentPhoneProbeArtifact } from "./persistent-service-candidate"
+import { inspectPrivateRemoteFileCommand, existingMachinePhoneRouteProofCommand, preparePersistentRemoteRootCommand, publishPrivateRemoteFileCommand, stopLegacyRemoteDaemonCommand, withPersistentRemoteGate } from "./remote-maintenance-commands"
+import { decodeRemoteStateAuthorityProbe, remoteStateAuthorityProbeCommand } from "./remote-state-authority"
+import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "./remote-state-migration-entry"
+import { encodeMachineGrantAuthority, machineGrantAuthorityPath, type MachineGrantAuthority } from "./machine-grant-authority"
+import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
+import { managedPhoneRecoveryReadCommand } from "./managed-phone-activation-recovery-ssh"
+import { decodeManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
+import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
+import { managedPhoneFilesCommand } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 import { openRemoteForcedUpdateHold, type RemoteForcedUpdateHold } from "./remote-update-hold"
@@ -115,8 +128,24 @@ export const REMOTE_READINESS_TIMEOUT_MS = 60_000
 export const REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS = 120_000
 const REMOTE_LOG_TAIL_LINES = 40
 
+export type ManagedPhoneEndpoint = Readonly<{
+  intent: MachineEndpointIntent
+  relayUrl: string
+  savedFingerprint?: string
+}>
+
+export type ManagedPersistentPhonePreparation = Readonly<{
+  service: RemoteUserServicePlan
+  activeIdentity: ActiveGenerationIdentity
+  artifactDescriptor: LinuxArtifactDescriptor
+  phoneState: "inert" | "existing"
+}>
+
 export type RemoteDaemonProvisioner = {
   deploy(): Promise<RemoteDaemonChannel>
+  /** Read-only fresh proof of the exact persistent service this owner deployed. */
+  prepareManagedPhone(): Promise<ManagedPersistentPhonePreparation>
+  prepareManagedPhoneRecovery(): Promise<Omit<ManagedPersistentPhonePreparation, "phoneState">>
   stop(): Promise<void>
 }
 
@@ -1036,6 +1065,18 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly readArtifactDescriptor: () => Promise<LinuxArtifactDescriptor>
   readonly readRuntimeArchive: () => Promise<Uint8Array<ArrayBuffer>>
   readonly readDaemonBundle: () => Promise<Uint8Array<ArrayBuffer>>
+  /** Separately pinned phone-only entry for an ordinary persistent machine;
+   * read only if the Linux descriptor declares it. */
+  readonly readPhoneProbeBundle?: () => Promise<Uint8Array<ArrayBuffer>>
+  /** Normal managed SSH installs alone: a fresh transient first becomes a
+   *  persistent user service before a client is returned. Maintenance and
+   *  bounded smoke callers leave this absent. */
+  readonly managedFresh?: boolean
+  /** Home-issued verifier loaded before persistent managed client admission;
+   * absent when no home/key-phone authority exists. Never a phone door. */
+  readonly readHomeGrantAuthority?: () => Promise<MachineGrantAuthority | undefined>
+  /** Existing enrollment comes only from the home-owned endpoint ledger. */
+  readonly readManagedPhoneEndpoint?: () => Promise<ManagedPhoneEndpoint | undefined>
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly now?: () => number
   readonly label?: string
@@ -1057,6 +1098,7 @@ export const createRemoteDaemonProvisioner = (options: {
   let stopping: Promise<void> | undefined
   let stopped = false
   let retainedMaintenanceFailure: unknown
+  let managedPersistent: Omit<ManagedPersistentPhonePreparation, "phoneState"> | undefined
   const lifetimeAbort = new AbortController()
   const stoppedCancellation = new StoppedCancellation()
   const raceLifetimeFirstOutcome = async <T>(
@@ -1781,8 +1823,73 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
+  const homeGrantAuthority = async (): Promise<MachineGrantAuthority | undefined> => {
+    const authority = await options.readHomeGrantAuthority?.()
+    if (authority !== undefined) {
+      if (authority.machineId !== options.connection.id) throw unavailable(options.connection.id, "refused")
+      encodeMachineGrantAuthority(authority)
+    }
+    return authority
+  }
+  const inspectGrantAuthority = async (service: RemoteUserServicePlan, authority: MachineGrantAuthority,
+    execute: SshConnection["runRemote"]): Promise<"missing" | "matching"> => {
+    const result = await execute(inspectPrivateRemoteFileCommand({
+      path: machineGrantAuthorityPath(service.daemon.root), ownerUid: service.owner.uid,
+      contents: encodeMachineGrantAuthority(authority),
+    }))
+    if (result.exitCode !== 0 || !/^(missing|matching)-v1\n$/.test(result.stdout)) {
+      throw unavailable(options.connection.id, "refused", new Error("The existing machine grant authority was refused."))
+    }
+    return result.stdout === "matching-v1\n" ? "matching" : "missing"
+  }
+  const publishGrantAuthority = async (service: RemoteUserServicePlan, authority: MachineGrantAuthority,
+    execute: SshConnection["runRemote"]): Promise<void> => {
+    const publication = publishPrivateRemoteFileCommand({
+      path: machineGrantAuthorityPath(service.daemon.root), ownerUid: service.owner.uid,
+      contents: encodeMachineGrantAuthority(authority), token: crypto.randomUUID().replaceAll("-", ""),
+    })
+    const result = await execute(publication.argv, { stdin: publication.stdin })
+    if (result.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The machine grant authority could not be staged."))
+  }
+  const proveManagedPhoneState = async (service: RemoteUserServicePlan, endpoint: ManagedPhoneEndpoint | undefined,
+    execute: SshConnection["runRemote"], installationId: string): Promise<"inert" | "existing"> => {
+    if (endpoint !== undefined && (endpoint.intent.machineId !== options.connection.id ||
+        endpoint.intent.installationId !== installationId || !endpoint.intent.enrolled)) {
+      throw unavailable(options.connection.id, "refused", new Error("The machine phone enrollment names another authority."))
+    }
+    const inert = managedPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
+      stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
+      action: "prepare", gateway: "", relay: "", credential: "" })
+    const absent = await execute(inert.argv, { stdin: inert.stdin })
+    if (absent.exitCode === 0 && absent.stdout === "managed-phone-inert-v1\n") return "inert"
+    if (endpoint === undefined || endpoint.intent.machineId !== options.connection.id ||
+        (endpoint.savedFingerprint !== undefined && endpoint.intent.fingerprint !== undefined &&
+          endpoint.savedFingerprint !== endpoint.intent.fingerprint)) {
+      throw unavailable(options.connection.id, "refused", new Error("The standing machine phone route has no exact home authority."))
+    }
+    const proof = existingMachinePhoneRouteProofCommand({ runtimePath: service.daemon.active.runtimePath,
+      stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
+      ...endpoint, savedFingerprint: endpoint.savedFingerprint ?? endpoint.intent.fingerprint })
+    const observed = await execute(proof.argv, { stdin: proof.stdin })
+    if (observed.exitCode !== 0 || !/^existing-phone-route-proved-v1 [a-z2-7]{32}\n$/.test(observed.stdout)) {
+      throw unavailable(options.connection.id, "refused", new Error("The standing machine phone route custody was refused."))
+    }
+    return "existing"
+  }
+  const publishPhoneProbe = async (service: RemoteUserServicePlan, descriptor: LinuxArtifactDescriptor,
+    execute: SshConnection["runRemote"]): Promise<void> => {
+    if (descriptor.phoneProbeBundle === undefined) return
+    const phoneProbeBundle = await options.readPhoneProbeBundle?.()
+    await publishPersistentPhoneProbeArtifact({ service, descriptor, ownerUid: service.owner.uid,
+      ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }),
+      token: () => crypto.randomUUID().replaceAll("-", ""),
+      runRemote: (argv, callOptions) => execute(argv, callOptions),
+    })
+  }
+
   const convergeDeployment = async (): Promise<RemoteDaemonChannel> => {
     adoptedSkew = undefined
+    managedPersistent = undefined
     let artifactProof:
       | Promise<{
           readonly runtimeArchive: Uint8Array<ArrayBuffer>
@@ -1881,7 +1988,17 @@ export const createRemoteDaemonProvisioner = (options: {
       throw unsupported(options.connection.id)
     }
 
+    const requiredAuthority = await homeGrantAuthority()
     let persistentService: RemoteUserServicePlan | undefined
+    let freshService: RemoteUserServicePlan | undefined
+    let freshIntentRecord: ManagedFreshIntent | undefined
+    let persistentIntentRecord: ManagedFreshIntent | undefined
+    const clearManagedIntent = async (service: RemoteUserServicePlan, intent: ManagedFreshIntent): Promise<void> => {
+      const cleared = await directRunRemote(managedFreshIntentCommand("clear", service, remoteUid, intent))
+      if (cleared.exitCode !== 0 || cleared.stdout !== "cleared-v1\n") {
+        throw unavailable(options.connection.id, "refused", new Error("The proven managed cutover intent could not be retired."))
+      }
+    }
     if (options.remoteRoot === undefined) {
       const homeAnswer = await directRunRemote(
         [
@@ -1907,6 +2024,45 @@ export const createRemoteDaemonProvisioner = (options: {
       } catch (error) {
         if (isStoppedCancellation(error)) throw error
         throw unavailable(options.connection.id, undefined, error)
+      }
+      if (options.managedFresh === true) {
+        const presence = await directRunRemote(managedFreshIntentPresenceCommand(fence.service, remoteUid))
+        if (presence.exitCode !== 0 || !/^(missing|present)-v1\n$/.test(presence.stdout)) {
+          throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent is missing its exact owner or expected content."))
+        }
+        const present = presence.stdout === "present-v1\n"
+        if (fence.authority === "fresh" || present) {
+          const desired = await readDesiredArtifact()
+          const intent = managedFreshIntent({
+            service: fence.service,
+            ownerUid: remoteUid,
+            machineId: options.connection.id,
+            generation: desired.generation,
+          })
+          if (present) {
+            const exact = await directRunRemote(managedFreshIntentCommand("observe", fence.service, remoteUid, intent))
+            if (exact.exitCode !== 0 || exact.stdout !== "present-v1\n") {
+              throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent is missing its exact owner or expected content."))
+            }
+          }
+          if (fence.authority === "fresh" && !present) {
+            const prepared = await directRunRemote(preparePersistentRemoteRootCommand({ daemon: fence.service.daemon, ownerUid: remoteUid }))
+            if (prepared.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The managed installation root could not be prepared safely."))
+            const publication = publishPrivateRemoteFileCommand({
+              path: intent.path, ownerUid: remoteUid, contents: intent.text,
+              token: crypto.randomUUID().replaceAll("-", ""),
+            })
+            const written = await directRunRemote(publication.argv, { stdin: publication.stdin })
+            if (written.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent could not be published."))
+          }
+          /* Only an exact marker makes an interrupted transient a resumable
+           * fresh setup; a bona fide legacy install keeps its old path. */
+          if (fence.authority === "fresh" || fence.authority === "legacy") {
+            freshIntentRecord = intent
+            freshService = fence.service
+          }
+          if (fence.authority === "persistent") persistentIntentRecord = intent
+        }
       }
       if (fence.authority === "persistent") {
         let installedService: RemoteUserServicePlan
@@ -1948,7 +2104,18 @@ export const createRemoteDaemonProvisioner = (options: {
                 remoteUid,
               ))
             ) {
-              return forwardDaemon(installedService.daemon.socket.path)
+              if (persistentIntentRecord !== undefined) {
+                await clearManagedIntent(installedService, persistentIntentRecord)
+              }
+              if (requiredAuthority === undefined ||
+                  await inspectGrantAuthority(installedService, requiredAuthority, directRunRemote) === "matching") {
+                if (desired.descriptor.phoneProbeBundle === undefined) {
+                  managedPersistent = { service: installedService, activeIdentity: desiredIdentity, artifactDescriptor: desired.descriptor }
+                  return forwardDaemon(installedService.daemon.socket.path)
+                }
+                // A separately pinned probe is published only under the existing
+                // provision lease, even when the daemon pair itself is current.
+              }
             }
             persistentService = installedService
           } catch (error) {
@@ -2487,6 +2654,24 @@ export const createRemoteDaemonProvisioner = (options: {
               remoteUid,
             ])
           }
+          if (requiredAuthority !== undefined &&
+              await inspectGrantAuthority(launch, requiredAuthority, runRemote) === "missing") {
+            await retireHeldDaemon(async () => {
+              await requireSuccess(launch.lifecycle.stop)
+              await proveRemoteUserServiceQuiescent(launch, runRemote)
+            }, async () => {
+              const standing = await observePersistentRemoteDaemon(launch, runRemote)
+              if (standing.mainPid !== observed.mainPid ||
+                  !sameActiveGenerationIdentity(standing.activeIdentity, observed.activeIdentity)) throw unavailable(options.connection.id)
+            })
+            await proveManagedPhoneState(launch, await options.readManagedPhoneEndpoint?.(), runRemote, requiredAuthority.installationId)
+            await publishGrantAuthority(launch, requiredAuthority, runRemote)
+            await requireSuccess(launch.lifecycle.start)
+            await awaitPersistentAdoption(launch, { activeIdentity: desiredIdentity,
+              health: { buildId: options.buildId, generation: desired.generation } }, REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS)
+          }
+          await publishPhoneProbe(launch, desired.descriptor, runRemote)
+          managedPersistent = { service: launch, activeIdentity: desiredIdentity, artifactDescriptor: desired.descriptor }
           initial = "matching"
         } else {
           if (custody.previous !== undefined) {
@@ -2769,6 +2954,7 @@ export const createRemoteDaemonProvisioner = (options: {
           persistentPredecessor !== undefined
         ) {
           const installed = persistentLaunch
+          if (requiredAuthority !== undefined) await inspectGrantAuthority(installed, requiredAuthority, runRemote)
           await stageActivePairCandidate(activePair)
           await retireHeldDaemon(
             async () => {
@@ -2833,6 +3019,12 @@ export const createRemoteDaemonProvisioner = (options: {
               await settleIntentUnit(unitMove, installed)
             },
             startCandidate: async () => {
+              const descriptor = (await readDesiredArtifact()).descriptor
+              await publishPhoneProbe(launch, descriptor, runRemote)
+              if (requiredAuthority !== undefined) {
+                await proveManagedPhoneState(launch, await options.readManagedPhoneEndpoint?.(), runRemote, requiredAuthority.installationId)
+                await publishGrantAuthority(launch, requiredAuthority, runRemote)
+              }
               await requireSuccess(launch.lifecycle.start)
             },
             proveCandidate: () =>
@@ -2874,6 +3066,8 @@ export const createRemoteDaemonProvisioner = (options: {
               ])
             },
           })
+          managedPersistent = { service: launch, activeIdentity: desiredAdoption.activeIdentity,
+            artifactDescriptor: (await readDesiredArtifact()).descriptor }
           if (activation.maintenanceFailure !== undefined) {
             report(
               `[tend] remote active-generation cleanup failed on "${options.connection.id}":`,
@@ -2959,7 +3153,7 @@ export const createRemoteDaemonProvisioner = (options: {
         retainedMaintenanceFailure = error
       }
     }
-    await withProvisionLockLease({
+    const convergeTransient = () => withProvisionLockLease({
       targets: [
         {
           identity: {
@@ -3003,6 +3197,123 @@ export const createRemoteDaemonProvisioner = (options: {
         }
       },
     })
+    if (freshService === undefined) await convergeTransient()
+    if (persistentIntentRecord !== undefined) {
+      if (persistentService === undefined) throw unavailable(options.connection.id)
+      const desired = await readDesiredArtifact()
+      await provePersistentRemoteDaemonAdoption({
+        service: persistentService,
+        expectedActiveIdentity: {
+          runtimeDigest: desired.descriptor.runtime.sha256,
+          runtimeBytes: desired.descriptor.runtime.bytes,
+          bundleDigest: desired.descriptor.daemonBundle.sha256,
+          bundleBytes: desired.descriptor.daemonBundle.bytes,
+        },
+        expectedHealth: { buildId: options.buildId, generation: desired.generation },
+      }, directRunRemote)
+      await clearManagedIntent(persistentService, persistentIntentRecord)
+    }
+    if (freshService !== undefined) {
+      const service = freshService
+      const desired = await readDesiredArtifact()
+      const expected = {
+        activeIdentity: {
+          runtimeDigest: desired.descriptor.runtime.sha256,
+          runtimeBytes: desired.descriptor.runtime.bytes,
+          bundleDigest: desired.descriptor.daemonBundle.sha256,
+          bundleBytes: desired.descriptor.daemonBundle.bytes,
+        },
+        health: { buildId: options.buildId, generation: desired.generation },
+      }
+      const freshToken = () => crypto.randomUUID().replaceAll("-", "")
+      await runManagedPersistentSetup({
+        /* This one per-machine deployment promise owns the transient lease,
+         * its release, and the later cutover before any client is forwarded. */
+        convergeTransient,
+        provePersistentPrerequisites: async () => {
+          const linger = await directRunRemote(service.preflight.linger)
+          if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
+            throw new Error("The remote account needs linger enabled before Tend can install its managed user service.")
+          }
+          const manager = await directRunRemote(service.preflight.manager)
+          if (manager.exitCode !== 0) {
+            throw new Error("The remote systemd user manager must be running before Tend can install its managed user service.")
+          }
+        },
+        prepareCandidate: async () => {
+          const phoneProbeBundle = desired.descriptor.phoneProbeBundle === undefined
+            ? undefined
+            : await options.readPhoneProbeBundle?.()
+          await preparePersistentServiceCandidate({
+            source: daemonPlan,
+            service,
+            ownerUid: remoteUid,
+            descriptor: desired.descriptor,
+            ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }),
+            token: freshToken,
+            runRemote: (argv, runOptions) => directRunRemote(argv, runOptions),
+          })
+          if (requiredAuthority !== undefined) await publishGrantAuthority(service, requiredAuthority, directRunRemote)
+        },
+        /* These are structural fences: the transient lease is already gone,
+         * and no channel has been forwarded to the gateway or a station. */
+        fenceUnpublishedClient: async () => {},
+        unfenceUnpublishedClient: async () => {},
+        releaseTransientConvergence: async () => {},
+        stopTransient: () => requireSuccess(stopLegacyRemoteDaemonCommand({ daemon: daemonPlan, ownerUid: remoteUid })),
+        migrate: async () => {
+          const migration = await directRunRemote(withPersistentRemoteGate({
+            daemon: service.daemon,
+            ownerUid: remoteUid,
+            argv: [
+              daemonPlan.active.runtimePath,
+              daemonPlan.active.bundlePath,
+              REMOTE_STATE_MIGRATION_MODE_FLAG,
+              remoteUid,
+              daemonPlan.stateDirectory,
+              service.daemon.stateDirectory,
+              freshToken(),
+            ],
+          }))
+          if (migration.exitCode !== 0 || !/^tend-remote-state-migration-v1 (published|adopted)\n$/.test(migration.stdout)) {
+            throw unavailable(options.connection.id, "refused", new Error("The fresh managed state migration was refused."))
+          }
+        },
+        startPersistent: () => requireSuccess(service.lifecycle.start),
+        provePersistent: async () => {
+          await awaitPersistentAdoption(service, expected, REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS)
+          if (freshIntentRecord === undefined) throw unavailable(options.connection.id)
+          await clearManagedIntent(service, freshIntentRecord)
+        },
+        restoreTransient: async () => {
+          /* A migration may have committed before its answer was lost. Ask
+           * the machine which authority stands; never start a second legacy
+           * writer beside a published persistent state. */
+          const observed = await directRunRemote(remoteStateAuthorityProbeCommand({
+            remoteUid,
+            legacyStateDirectory: daemonPlan.stateDirectory,
+            persistentStateDirectory: service.daemon.stateDirectory,
+          }))
+          const authority = decodeRemoteStateAuthorityProbe(observed.exitCode, observed.stdout)
+          if (authority === "persistent") {
+            await requireSuccess(service.lifecycle.start)
+            await awaitPersistentAdoption(service, expected, REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS)
+            return
+          }
+          if (authority !== "legacy") throw unavailable(options.connection.id)
+          const health = await directRunRemote(remoteDaemonHealthCommand(daemonPlan.socket.path))
+          const identity = health.exitCode === 0 ? decodeRemoteDaemonHealthIdentity(health) : undefined
+          if (identity?.buildId === options.buildId && identity.artifactGeneration === desired.generation) return
+          const started = await directRunRemote([
+            "sh", "-c", START_DETACHED_PROVISION_COMMAND, "tend-start",
+            ...daemonPlan.process.launcherArgv,
+          ])
+          if (started.exitCode !== 0 || !/^[1-9][0-9]{0,9}\n$/.test(started.stdout)) throw unavailable(options.connection.id)
+          await awaitStarted(daemonPlan.socket.path, daemonPlan.stateDirectory)
+        },
+      })
+      managedPersistent = { service, activeIdentity: expected.activeIdentity, artifactDescriptor: desired.descriptor }
+    }
     return forwardDaemon(socketPath)
   }
 
@@ -3073,6 +3384,106 @@ export const createRemoteDaemonProvisioner = (options: {
         }
       })))
       return running
+    },
+    prepareManagedPhoneRecovery: () => {
+      if (!scope.accepting || deploying !== undefined || options.remoteRoot !== undefined) return Promise.reject(unavailable(options.connection.id, "refused"))
+      const completion = Promise.withResolvers<Omit<ManagedPersistentPhonePreparation, "phoneState">>()
+      scope.runFork(Effect.uninterruptible(foreignPromise(async () => {
+        try {
+          await options.connection.ensureMaster(lifetimeAbort.signal)
+          const system = await directRunRemote(["uname", "-s"])
+          const uid = await directRunRemote(["id", "-u"])
+          const remoteUid = uid.exitCode === 0 ? exactLine(uid.stdout, /^(0|[1-9][0-9]{0,9})$/) : undefined
+          if (system.exitCode !== 0 || system.stdout !== "Linux\n" || remoteUid === undefined) throw unavailable(options.connection.id, "refused")
+          const home = await directRunRemote(["/bin/sh", "-c",
+            'set -eu; [ "$#" = 1 ]; command -v getent >/dev/null; exec getent passwd "$1"',
+            "tend-user-home-probe", remoteUid])
+          const remoteHome = homeFromPasswdRecord(home, remoteUid)
+          if (remoteHome === undefined) throw unavailable(options.connection.id, "refused")
+          const fence = await prepareCurrentClientProvisionFence({ remoteUid, remoteHome, machineId: options.connection.id, runRemote: directRunRemote })
+          if (fence.authority !== "persistent") throw unavailable(options.connection.id, "refused")
+          const service = await identifyInstalledUnit(fence.service, directRunRemote)
+          const token = crypto.randomUUID().replaceAll("-", "")
+          const prepared = await withProvisionLockLease({ targets: [{
+            identity: { root: service.daemon.root, lockPath: service.daemon.provision.lockPath,
+              gatePath: service.daemon.provision.gatePath, uid: remoteUid, token },
+            acquire: async () => {
+              const holder = await acquireTransactionLock(service.daemon, remoteUid, token)
+              return { exited: holder.exited, release: () => releaseTransactionLock(service.daemon, remoteUid, token, holder) }
+            },
+          }], execute: directRunRemote, holderScript: HOLD_TRANSACTION_LOCK, runnerScript: runTransactionCommand,
+            lostError: () => unavailable(options.connection.id), isCancellation: isStoppedCancellation,
+            failureMessage: "Managed phone recovery proof failed.", operation: async lease => {
+              const desired = await readDesiredArtifact()
+              const activeIdentity = { runtimeDigest: desired.descriptor.runtime.sha256, runtimeBytes: desired.descriptor.runtime.bytes,
+                bundleDigest: desired.descriptor.daemonBundle.sha256, bundleBytes: desired.descriptor.daemonBundle.bytes }
+              const authority = await homeGrantAuthority()
+              if (authority === undefined || await inspectGrantAuthority(service, authority, lease.runRemote) !== "matching") throw unavailable(options.connection.id, "refused")
+              await proveRemoteUserServicePrerequisites(service, lease.runRemote)
+              const custody = await observePersistentActiveCustody(service.daemon, remoteUid, lease.runRemote)
+              if (custody.startIntent !== undefined || custody.previous !== undefined ||
+                  !sameActiveGenerationIdentity(custody.activeIdentity, activeIdentity)) throw unavailable(options.connection.id, "refused")
+              try {
+                await provePersistentRemoteDaemonAdoption({ service, expectedActiveIdentity: activeIdentity,
+                  expectedHealth: { buildId: options.buildId, generation: desired.generation } }, lease.runRemote)
+              } catch (error) {
+                if (isStoppedCancellation(error)) throw error
+                await proveRemoteUserServiceQuiescent(service, lease.runRemote)
+              }
+              const endpoint = await options.readManagedPhoneEndpoint?.()
+              if (endpoint === undefined || !endpoint.intent.enrolled || endpoint.intent.machineId !== options.connection.id ||
+                  endpoint.intent.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused")
+              const marker = await lease.runRemote(managedPhoneRecoveryReadCommand(service))
+              if (marker.exitCode !== 0) throw unavailable(options.connection.id, "refused")
+              if (marker.stdout !== "missing-v1\n") {
+                if (!marker.stdout.startsWith("present-v1\n")) throw unavailable(options.connection.id, "refused")
+                const document = decodeManagedPhoneActivationIntent(marker.stdout.slice("present-v1\n".length))
+                const credential = encodeMachineEndpointCredential(endpoint.intent)
+                if (document.machineId !== options.connection.id || document.ownerUid !== service.owner.uid ||
+                    document.installationId !== authority.installationId || document.machineRouteId !== endpoint.intent.machineRouteId ||
+                    document.artifactGeneration !== desired.generation || document.credentialDigest !== digest(new TextEncoder().encode(credential)) ||
+                    document.credentialBytes !== Buffer.byteLength(credential)) throw unavailable(options.connection.id, "refused")
+              }
+              lease.checkpoint()
+              return { service, activeIdentity, artifactDescriptor: desired.descriptor }
+            },
+          })
+          completion.resolve(prepared)
+        } catch (error) { completion.reject(error) }
+      }, "settled")))
+      return completion.promise
+    },
+    prepareManagedPhone: () => {
+      const prepared = managedPersistent
+      if (!scope.accepting || deploying !== undefined || prepared === undefined || options.remoteRoot !== undefined) {
+        return Promise.reject(unavailable(options.connection.id, "refused", new Error("The managed persistent phone preparation is unavailable.")))
+      }
+      const completion = Promise.withResolvers<ManagedPersistentPhonePreparation>()
+      scope.runFork(Effect.uninterruptible(foreignPromise(async () => {
+        try {
+          const authority = await homeGrantAuthority()
+          if (authority === undefined || await inspectGrantAuthority(prepared.service, authority, directRunRemote) !== "matching") {
+            throw unavailable(options.connection.id, "refused", new Error("The managed machine grant verifier has not been adopted."))
+          }
+          await provePersistentRemoteDaemonAdoption({ service: prepared.service,
+            expectedActiveIdentity: prepared.activeIdentity,
+            expectedHealth: { buildId: options.buildId, generation: deriveArtifactGeneration(
+              prepared.activeIdentity.runtimeDigest, prepared.activeIdentity.bundleDigest) },
+          }, directRunRemote)
+          const endpoint = await options.readManagedPhoneEndpoint?.()
+          if (endpoint !== undefined && endpoint.intent.installationId !== authority.installationId) {
+            throw unavailable(options.connection.id, "refused")
+          }
+          const phoneState = await proveManagedPhoneState(prepared.service, endpoint, directRunRemote, authority.installationId)
+          const latestAuthority = await homeGrantAuthority()
+          const latestEndpoint = await options.readManagedPhoneEndpoint?.()
+          if (latestAuthority === undefined || encodeMachineGrantAuthority(latestAuthority) !== encodeMachineGrantAuthority(authority) ||
+              JSON.stringify(latestEndpoint) !== JSON.stringify(endpoint) || !scope.accepting ||
+              deploying !== undefined || managedPersistent !== prepared) throw unavailable(options.connection.id, "refused")
+          completion.resolve({ ...prepared, phoneState })
+        } catch (error) { completion.reject(error) }
+      }, "settled")))
+      return completion.promise
     },
     stop,
   }

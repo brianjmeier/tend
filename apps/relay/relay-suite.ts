@@ -246,7 +246,7 @@ export const runRelaySuite = (
       expect(await phone.closed).toEqual({ code: 4502, reason: "home-away" })
     })
 
-    test("pairing lookup retains CORS, expiry, unknown-code, and rate bounds", async () => {
+    test("public pairing lookup is closed even when a home publishes a live code", async () => {
       const relay = await relayOn()
       const it = await home(relay, HOME_A, "a-secret-long-enough")
       const code = "ABCD1234"
@@ -262,23 +262,13 @@ export const runRelaySuite = (
         body: JSON.stringify({ code: value }),
       })
       const found = await lookup(code)
-      expect(await found.json()).toEqual({ home: HOME_A })
-      expect(found.headers.get("access-control-allow-origin")).toBe("*")
+      expect(found.status).toBe(404)
+      expect(found.headers.get("access-control-allow-origin")).toBeNull()
       const preflight = await fetch(`${relay.url}/pair-lookup`, { method: "OPTIONS" })
-      expect(preflight.status).toBe(204)
-      expect(preflight.headers.get("access-control-allow-origin")).toBe("*")
+      expect(preflight.status).toBe(404)
+      expect(preflight.headers.get("access-control-allow-origin")).toBeNull()
       expect((await lookup("BBBB3333")).status).toBe(404)
-      it.socket.send(JSON.stringify({
-        t: "code",
-        digest: await sha256Hex(code),
-        expiresAt: nowOf(relay) - 1,
-      } satisfies RelayControl))
-      await Bun.sleep(25)
-      let status = 404
-      for (let attempt = 0; attempt < 6 && status !== 429; attempt += 1) {
-        status = (await lookup(code)).status
-      }
-      expect(status).toBe(429)
+      expect((await lookup(code)).status).toBe(404)
     }, 10_000)
 
     test("two homes keep independent sealed doors and a connected id cannot be taken", async () => {

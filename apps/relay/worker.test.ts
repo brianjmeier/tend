@@ -21,7 +21,9 @@ await withLocalWorker("cloudflare worker", runtime, () => {
   runRelaySuite("cloudflare worker", runtime.relay, {
     departedHomeCanBeReclaimed: true,
     build: `${TEND_BUILD_ID}+${BUILD_STAMP}`,
-    doors: ["hosts", "pipe", "machine"],
+    /* The Worker carries a machine registry, but the default unfenced home
+       mode cannot authorize machine enrollment or serve its door. */
+    doors: ["hosts", "pipe"],
     authGraceMs: AUTH_GRACE_MS,
   })
 })

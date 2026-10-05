@@ -96,6 +96,23 @@ test("the Linux artifact descriptor round-trips exact byte-derived facts", () =>
   expect(encoded.byteLength).toBeLessThanOrEqual(1024)
 })
 
+test("a phone-only bundle is separately hashed and decoded without changing the full daemon generation", () => {
+  const runtime = new TextEncoder().encode("runtime\n".repeat(128))
+  const runtimeArchive = Bun.gzipSync(runtime)
+  const daemonBundle = new TextEncoder().encode("full daemon with hosting")
+  const phoneProbeBundle = new TextEncoder().encode("phone-only entry, no hosting")
+  const descriptor = describeLinuxArtifact({ runtimeArchive, runtime, daemonBundle, phoneProbeBundle } as Parameters<typeof describeLinuxArtifact>[0])
+  expect(decodeLinuxArtifactDescriptor(encodeLinuxArtifactDescriptor(descriptor))).toHaveProperty("phoneProbeBundle", {
+    sha256: createHash("sha256").update(phoneProbeBundle).digest("hex"), bytes: phoneProbeBundle.byteLength,
+  })
+  expect(deriveArtifactGeneration(descriptor.runtime.sha256, descriptor.daemonBundle.sha256)).toBe(
+    deriveArtifactGeneration(createHash("sha256").update(runtime).digest("hex"), createHash("sha256").update(daemonBundle).digest("hex")),
+  )
+  expect(decodeLinuxArtifactDescriptor(new TextEncoder().encode(JSON.stringify({
+    ...descriptor, phoneProbeBundle: { ...descriptor.phoneProbeBundle, sha256: "bad" },
+  }) + "\n"))).toBeUndefined()
+})
+
 test("descriptor decoding accepts only its exact versioned bounded shape", () => {
   const digest = "c".repeat(64)
   const valid = {

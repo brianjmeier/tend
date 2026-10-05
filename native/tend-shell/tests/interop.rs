@@ -116,8 +116,10 @@ async fn the_shell_reaches_the_daemons_door_through_the_seal() {
     let (status, _, _) = http(&address, &format!("GET /v1/nothing HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 204);
 
-    let (status, _, _) = http(&address, &format!("GET / HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
-    assert_eq!(status, 200);
+    let (status, _, body) = http(&address, &format!("GET / HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert!(status == 200 || status == 503);
+    if status == 200 { assert!(body.contains("tend-isolated-machine-views")); }
+    assert!(!body.contains("Tend on a phone"), "even the home cannot replace bundled page code");
     door.close();
 }
 
@@ -134,6 +136,79 @@ fn audiences(head: &str) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn simultaneous_native_peers_keep_their_own_audiences_sessions_and_lifetimes() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let home = Home::start();
+    let machine = Home::start();
+    let home_keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let route = "bcdefghijklmnopqrstuvwxyza";
+    let machine_keeper = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/i/{}/m/{route}/pipe", machine.port, "a".repeat(26))], machine.fingerprint.clone()));
+    let door = proxy::open(home_keeper.clone()).await.unwrap();
+    door.mount_keepers(vec![home_keeper.clone(), machine_keeper.clone()]).await.unwrap();
+    let address = door.address.to_string();
+    let home_path = proxy::peer_prefix(&home_keeper);
+    let machine_path = proxy::peer_prefix(&machine_keeper);
+    let get = |path: &str, cookie: &str| http(&address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"));
+    let pair = |prefix: &str| {
+        let (status, head, _) = http(&address, &format!("POST {prefix}/v1/session HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        assert_eq!(status, 200);
+        let cookie = header_values(&head, "set-cookie").pop().unwrap();
+        assert!(cookie.contains(&format!("Path={prefix}/v1;")), "{cookie}");
+        assert!(!cookie.contains(&"a".repeat(64)), "daemon tokens remain native");
+        cookie.split(';').next().unwrap().to_owned()
+    };
+    for (prefix, audience) in [(&home_path, format!("home.{}", home.fingerprint)), (&machine_path, format!("{route}.{}", machine.fingerprint))] {
+        let (status, head, _) = get(&format!("{prefix}/v1/session/nonce"), "");
+        assert_eq!(status, 200);
+        assert_eq!(audiences(&head), vec![audience]);
+        assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
+    }
+    let home_gate = pair(&home_path);
+    let machine_gate = pair(&machine_path);
+    assert_ne!(home_gate, machine_gate);
+    for (prefix, own, other) in [(&home_path, &home_gate, &machine_gate), (&machine_path, &machine_gate, &home_gate)] {
+        let (_, _, own_body) = get(&format!("{prefix}/v1/health"), own);
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&own_body).unwrap()["seen"]["cookie"], format!("tend_session={}", "a".repeat(64)));
+        let (_, _, other_body) = get(&format!("{prefix}/v1/health"), other);
+        assert!(serde_json::from_str::<serde_json::Value>(&other_body).unwrap()["seen"]["cookie"].is_null(), "a gate never crosses a peer boundary");
+        let (status, head, body) = get(&format!("{prefix}/v1/views/Workers/ABC123"), own);
+        assert_eq!(status, 200);
+        assert_eq!(header_values(&head, "content-type"), vec!["text/plain; charset=utf-8".to_string()]);
+        assert!(body.contains("export default"));
+        for path in ["/v1/redirect-peer", "/v1/active-answer"] {
+            let (status, head, _) = get(&format!("{prefix}{path}"), own);
+            assert_eq!(status, 502, "{prefix}{path}");
+            assert!(header_values(&head, "location").is_empty());
+        }
+    }
+    let (_, _, root_body) = get("/v1/health", &home_gate);
+    assert!(serde_json::from_str::<serde_json::Value>(&root_body).unwrap()["seen"]["cookie"].is_null(), "the compatibility home route has its own gate");
+    assert_eq!(get(&format!("{machine_path}/assets/app-0123abcd.js"), "").0, 403);
+    assert_eq!(get(&format!("/_tend/peers/{}/v1/health", "f".repeat(64)), "").0, 403);
+    // Repeated catalog reads retain the already admitted peer's session.
+    let same_machine = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/i/{}/m/{route}/pipe", machine.port, "a".repeat(26))], machine.fingerprint.clone()));
+    door.mount_keepers(vec![home_keeper.clone(), same_machine]).await.unwrap();
+    let (_, _, retained) = get(&format!("{machine_path}/v1/health"), &machine_gate);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&retained).unwrap()["seen"]["cookie"], format!("tend_session={}", "a".repeat(64)));
+
+    drop(home);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(get(&format!("{home_path}/v1/health"), &home_gate).0, 502);
+    assert_eq!(get(&format!("{machine_path}/v1/health"), &machine_gate).0, 200, "a stopped Mac cannot interrupt the machine reader");
+    let mut stream = tokio::net::TcpStream::connect(&address).await.unwrap();
+    stream.write_all(format!("GET {machine_path}/v1/forever HTTP/1.1\r\nHost: {address}\r\nCookie: {machine_gate}\r\n\r\n").as_bytes()).await.unwrap();
+    let mut received = Vec::new();
+    while !String::from_utf8_lossy(&received).contains("first") { received.push(stream.read_u8().await.unwrap()); }
+    door.mount_keepers(vec![home_keeper.clone()]).await.unwrap();
+    let mut tail = Vec::new();
+    tokio::time::timeout(Duration::from_secs(1), stream.read_to_end(&mut tail)).await.expect("removed peer stream is joined").unwrap();
+    assert_eq!(get(&format!("{machine_path}/v1/health"), &machine_gate).0, 403);
+    assert!(matches!(machine_keeper.line().await, Err(LineError::Closed { .. })), "removed peers cannot redial");
+    door.close_joined().await.unwrap();
+    assert!(matches!(home_keeper.line().await, Err(LineError::Closed { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_machine_serves() {
     let home = Home::start();
     let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
@@ -147,13 +222,15 @@ async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_mac
     assert_eq!(body, "{\"nonce\":\"fixture\"}");
     assert_eq!(audiences(&head), vec![format!("home.{}", home.fingerprint)]);
     assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
-    for path in ["/v1/health", "/v1/audience-spoof", asset] {
+    for path in ["/v1/health", "/v1/audience-spoof"] {
         let (status, head, _) = get(path);
         assert_eq!(status, 200, "{path}");
         assert!(audiences(&head).is_empty(), "{path}: {head}");
     }
-    let (_, head, _) = get(asset);
-    assert_eq!(header_values(&head, "cache-control"), vec!["public, max-age=31536000, immutable".to_string()]);
+    let (status, head, body) = get(asset);
+    assert!(status == 404 || status == 503);
+    assert_ne!(body, "export {}", "the home cannot serve executable code into the installation origin");
+    assert_eq!(header_values(&head, "cache-control"), vec!["no-store".to_string()]);
     let (status, _, _) = http(&address, &format!("GET / HTTP/1.1\r\nHost: {address}\r\nService-Worker: script\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 403);
 

@@ -4,6 +4,7 @@ import {
   describeLinuxArtifact,
   encodeLinuxArtifactDescriptor,
   LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES,
   LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
   LINUX_RUNTIME_MAX_BYTES,
 } from "../../apps/daemon/src/machines/artifact-generation"
@@ -29,6 +30,9 @@ export type SidecarArtifacts = {
   readonly linuxDaemonBundle: {
     readonly outfile: string
   }
+  readonly linuxPhoneProbeBundle: {
+    readonly outfile: string
+  }
   readonly linuxArtifactDescriptor: {
     readonly outfile: string
   }
@@ -43,11 +47,13 @@ export const buildLinuxArtifactDescriptor = (input: {
   readonly runtimeArchive: Uint8Array<ArrayBuffer>
   readonly runtime: Uint8Array<ArrayBuffer>
   readonly daemonBundle: Uint8Array<ArrayBuffer>
+  readonly phoneProbeBundle?: Uint8Array<ArrayBuffer>
 }): Uint8Array<ArrayBuffer> => {
   assertLinuxArtifactSizes({
     runtimeBytes: input.runtime.byteLength,
     runtimeArchiveBytes: input.runtimeArchive.byteLength,
     daemonBundleBytes: input.daemonBundle.byteLength,
+    ...(input.phoneProbeBundle === undefined ? {} : { phoneProbeBundleBytes: input.phoneProbeBundle.byteLength }),
   })
   let expanded: Uint8Array<ArrayBuffer>
   try {
@@ -72,6 +78,7 @@ export const assertLinuxArtifactSizes = (sizes: {
   readonly runtimeBytes: number
   readonly runtimeArchiveBytes: number
   readonly daemonBundleBytes: number
+  readonly phoneProbeBundleBytes?: number
 }): void => {
   if (sizes.runtimeBytes > LINUX_RUNTIME_MAX_BYTES) {
     throw new Error("The Tend Linux runtime exceeds its 256 MiB bound.")
@@ -93,6 +100,10 @@ export const assertLinuxArtifactSizes = (sizes: {
     sizes.daemonBundleBytes > LINUX_DAEMON_BUNDLE_MAX_BYTES
   ) {
     throw new Error("The Tend Linux daemon bundle exceeds its 8 MiB bound.")
+  }
+  if (sizes.phoneProbeBundleBytes !== undefined &&
+      (sizes.phoneProbeBundleBytes <= 0 || sizes.phoneProbeBundleBytes > LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES)) {
+    throw new Error("The Tend Linux phone-only probe bundle exceeds its 8 MiB bound.")
   }
 }
 
@@ -131,6 +142,9 @@ export const sidecarArtifacts = (
     },
     linuxDaemonBundle: {
       outfile: resolve(binaries, "tend-daemon-linux-x64.mjs"),
+    },
+    linuxPhoneProbeBundle: {
+      outfile: resolve(binaries, "tend-phone-probe-linux-x64.mjs"),
     },
     linuxArtifactDescriptor: {
       outfile: resolve(binaries, "tend-linux-x64.artifact.json"),
