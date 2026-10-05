@@ -42,7 +42,7 @@ import {
   type WireSnapshot,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import type { SnapshotSource } from "../state/snapshot-merge"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/station-view-surface"
 import type { ViewStore } from "../stations/station-view-store"
 import type { PairedPhone } from "./caller"

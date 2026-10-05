@@ -1,6 +1,6 @@
 
-import { cloneBoards } from "../../../../packages/boards/src/board-geometry"
-import { cloneBoardViewers } from "../../../../packages/boards/src/board-hands"
+import { cloneBoards } from "../../boards/src/board-geometry"
+import { cloneBoardViewers } from "../../boards/src/board-hands"
 import {
   sameVisibleStation,
   type FrameCondition,
@@ -10,17 +10,17 @@ import {
   type WireSnapshot,
   cloneStationDefaults,
   cloneComposer,
-} from "./state-document"
-import { sameComposer } from "../sessions/composer-recents"
-import { duplicateStationMessage } from "../runtime/product-copy"
-import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
-import { describeBuildSkew, type BuildSkew } from "../../../../packages/protocol/src/build-version"
-import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+} from "./board-snapshot"
+import { sameComposer } from "./board-snapshot"
+import { duplicateStationMessage } from "./board-snapshot"
+import { FRAME_KINDS } from "./wire-vocabulary"
+import { describeBuildSkew, type BuildSkew } from "./build-version"
+import type { FrameKind } from "./wire-vocabulary"
 import {
   describeConnectionState,
   isDisconnectedState,
   type ConnectionState,
-} from "../../../../packages/protocol/src/connection-state"
+} from "./connection-state"
 
 export type SnapshotSource = {
   current(): WireSnapshot

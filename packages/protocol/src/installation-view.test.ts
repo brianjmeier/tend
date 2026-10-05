@@ -5,8 +5,8 @@ import type {
   WireStation,
   WireSession,
   WireSnapshot,
-} from "../state/state-document"
-import type { SnapshotSource } from "../state/snapshot-merge"
+} from "./board-snapshot"
+import type { SnapshotSource } from "./snapshot-merge"
 
 const session = (id: string, machine: string): WireSession => ({
   id,

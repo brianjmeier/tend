@@ -18,7 +18,7 @@ import {
 } from "../transport/daemon-channel-client"
 import type { RemoteMachineHandle } from "./remote-stations"
 import { createRemoteMachineSupervisor } from "./remote-machine-supervisor"
-import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-merge"
+import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 import { MachineUnavailable } from "./machine-failures"
 

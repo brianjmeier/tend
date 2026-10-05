@@ -16,7 +16,7 @@ import {
 import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
-import { createInstallationView } from "../../apps/daemon/src/bootstrap/installation-view"
+import { createInstallationView } from "../../packages/protocol/src/installation-view"
 import { collectTestTransferSnapshot, createTestStationLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
 import { createRemoteStationCoordinator } from "../../apps/daemon/src/machines/remote-stations"

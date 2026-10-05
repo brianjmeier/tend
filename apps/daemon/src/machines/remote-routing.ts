@@ -23,7 +23,7 @@ import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
 } from "../sessions/session-mail"
-import type { InstallationView } from "../bootstrap/installation-view"
+import type { InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"

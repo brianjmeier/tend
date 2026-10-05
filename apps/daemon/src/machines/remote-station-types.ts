@@ -1,7 +1,7 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { SyncedStationSource } from "./remote-hosting"
 import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
-import type { RemoteSnapshotMachine } from "../state/snapshot-merge"
+import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { AttachCommand, StationChange } from "../../../../packages/tend/src/index"
 
 export type RemoteMachineHandle = {

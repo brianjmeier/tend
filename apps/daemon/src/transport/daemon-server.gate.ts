@@ -10,7 +10,7 @@ import { join } from "node:path"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import type { SnapshotSource } from "../state/snapshot-merge"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const running: Array<{ runtime: DaemonRuntime; server: DaemonServer; writer: StateWriter }> = []

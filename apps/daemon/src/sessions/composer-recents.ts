@@ -31,12 +31,4 @@ export const noteRecentModel = (
   }
 }
 
-export const sameComposer = (
-  left: ComposerRecord | undefined,
-  right: ComposerRecord | undefined,
-): boolean =>
-  left === right ||
-  (left !== undefined &&
-    right !== undefined &&
-    left.recents.length === right.recents.length &&
-    left.recents.every((entry, index) => sameModel(entry, right.recents[index]!)))
+export { sameComposer } from "../../../../packages/protocol/src/board-snapshot"

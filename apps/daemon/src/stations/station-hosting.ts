@@ -75,7 +75,7 @@ import {
   type StationActivationLifetime,
 } from "./station-activation"
 import type { ViewStore } from "./station-view-store"
-import type { MachinePinSink } from "../state/snapshot-merge"
+import type { MachinePinSink } from "../../../../packages/protocol/src/snapshot-merge"
 import {
   duplicateStationMessage,
   unpinnedActivationMessage,

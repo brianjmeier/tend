@@ -207,7 +207,7 @@ adapter can vary; they are not themselves a measure of depth.
   directory. Failure after rename is explicitly ambiguous rather than treated
   as a rollback. The machine endpoint ledger may reconcile that ambiguity only
   by rereading the exact candidate and successfully syncing its directory.
-- `apps/daemon/src/state/snapshot-merge.ts` — the reading daemon's merged canvas: the local
+- `packages/protocol/src/snapshot-merge.ts` — the installation's transport-independent merged canvas: the local
   snapshot plus each machine's last-good remote snapshot, renumbered on the
   reader's own revision counter. It extends the local writer clock and
   re-mints every later visible local or remote station change onto that one

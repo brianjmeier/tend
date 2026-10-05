@@ -10,7 +10,7 @@ import { daemonLogPathFor } from "../../../apps/daemon/src/runtime/daemon-log"
 import { createDaemonChannelClient } from "../../../apps/daemon/src/transport/daemon-channel-client"
 import { createRemoteMachineSupervisor, type RemoteMachineSupervisor } from "../../../apps/daemon/src/machines/remote-machine-supervisor"
 import { MachineUnavailable } from "../../../apps/daemon/src/machines/machine-failures"
-import { createSnapshotMerger, type SnapshotMerger, type SnapshotSource } from "../../../apps/daemon/src/state/snapshot-merge"
+import { createSnapshotMerger, type SnapshotMerger, type SnapshotSource } from "../../../packages/protocol/src/snapshot-merge"
 import { CONVERGENCE_BACKOFF_CAP_MS } from "../../../apps/daemon/src/runtime/backoff-schedules"
 import type { ConnectionState } from "../../../packages/protocol/src/connection-state"
 

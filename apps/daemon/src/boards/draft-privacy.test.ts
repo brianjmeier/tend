@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import type { BoardComment } from "../../../../packages/boards/src/board-comments"
 import type { WireSnapshot } from "../state/state-document"
-import type { SnapshotSource } from "../state/snapshot-merge"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import { withoutDraftCommentsInSnapshot, withoutDraftCommentsSource } from "./draft-privacy"
 
 const comment = (id: string, state: "draft" | "sent"): BoardComment => ({

@@ -1,0 +1,144 @@
+import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
+import type { BoardsRecord } from "../../boards/src/board-geometry"
+import type { BoardViewersRecord } from "../../boards/src/board-hands"
+import { isRecord, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
+
+export type FrameCondition = { kind: FrameKind; detail: string }
+
+export type ConversationSummary = {
+  status: ConversationStatus
+  revision: number
+  epoch: number
+  pendingRequests: number
+  model?: string
+  thinkingLevel?: string
+  contextPercent?: number
+  statusLine?: string
+  question?: string
+  ask?: ConversationAsk
+}
+
+export type WireStationDefaults = {
+  model?: AgentModel
+}
+
+export type StationActionFacts = {
+  name: string
+  title: string
+  primary?: true
+  takesInput: boolean
+}
+
+export type ComposerRecord = {
+  recents: AgentModel[]
+}
+
+export type WireConversationSummary = ConversationSummary & {
+  program: string
+  interruptedTurn?: ConversationInterruption
+  programLabel?: string
+  programIcon?: string
+  boards?: BoardsRecord
+  boardViewers?: BoardViewersRecord
+}
+
+export type WireSession = {
+  id: string
+  inputRevision?: number
+  displayName: string
+  subtitle?: string
+  refs?: WireSessionRef[]
+  alive: boolean
+  machine: string
+  terminal: string
+  mail: { revision: number; count: number }
+  card: { station: unknown; agent: unknown }
+  conversation?: WireConversationSummary
+  createdAt?: string
+  lastActiveAt?: string
+  parentId?: string
+  desk?: string
+  unlisted?: true
+}
+
+export type WireStation = {
+  id: string
+  title: string
+  updatedRevision: number
+  defaults?: WireStationDefaults
+  icon?: string
+  actions?: StationActionFacts[]
+  agent?: string
+  agentLabel?: string
+  agentIcon?: string
+  launchPreview?: import("./agents-wire").AgentLaunchPreview
+  draw: unknown
+  view: { href: string; fingerprint: string } | null
+  pendingVersion: { fingerprint: string } | null
+  sessions: WireSession[]
+  frame: FrameCondition | null
+  boards?: BoardsRecord
+  ownerSessionId?: string
+  requests?: WireRequestCounts
+}
+
+export type WireMachinePin = {
+  stationId: string
+  pinned: string
+  declared: string | null
+}
+
+export type WireSnapshot = {
+  revision: number
+  stations: WireStation[]
+  machinePins?: WireMachinePin[]
+  composer?: ComposerRecord
+}
+
+export const cloneStationDefaults = (
+  defaults: WireStationDefaults,
+): WireStationDefaults => ({
+  ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
+})
+
+const canonicalJsonValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonicalJsonValue)
+  if (!isRecord(value)) return value
+  const sorted: Record<string, unknown> = Object.create(null)
+  for (const key of Object.keys(value).sort()) {
+    sorted[key] = canonicalJsonValue(value[key])
+  }
+  return sorted
+}
+
+const serializedVisibleStation = (station: WireStation): string => {
+  const { updatedRevision: _, ...visible } = station
+  const json = JSON.stringify(visible)
+  return JSON.stringify(canonicalJsonValue(JSON.parse(json)))
+}
+
+export const sameVisibleStation = (
+  left: WireStation,
+  right: WireStation,
+): boolean =>
+  serializedVisibleStation(left) === serializedVisibleStation(right)
+
+export const cloneComposer = (composer: ComposerRecord): ComposerRecord => ({
+  recents: composer.recents.map((model) => ({ ...model })),
+})
+
+export const sameComposer = (
+  left: ComposerRecord | undefined,
+  right: ComposerRecord | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.recents.length === right.recents.length &&
+    left.recents.every((entry, index) => modelValueOf(entry) === modelValueOf(right.recents[index]!)))
+
+export const duplicateStationMessage = (stationId: string): string =>
+  `The station "${stationId}" has duplicate declarations.`
+
+export const duplicateSessionMessage = (sessionId: string): string =>
+  `More than one machine claims the session "${sessionId}".`

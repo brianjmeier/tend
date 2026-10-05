@@ -62,7 +62,7 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
 import { repairStation } from "./station-repair"
-import { createInstallationView } from "../bootstrap/installation-view"
+import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import { projectSnapshot, type StationRecord, type SessionRecord } from "../state/state-document"
 import {
   openStateWriter,

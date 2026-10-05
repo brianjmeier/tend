@@ -49,7 +49,7 @@ import {
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
-import type { SnapshotSource } from "../state/snapshot-merge"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { encodeForwardedAgent } from "./daemon-forwarded-agent"
 import { createDaemonChannelClient } from "./daemon-channel-client"

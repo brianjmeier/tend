@@ -1,3 +1,6 @@
+import { cloneStationDefaults, cloneComposer, sameVisibleStation, type FrameCondition, type ConversationSummary, type WireStationDefaults, type StationActionFacts, type ComposerRecord, type WireConversationSummary, type WireSession, type WireStation, type WireMachinePin, type WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
+export { cloneStationDefaults, cloneComposer, sameVisibleStation } from "../../../../packages/protocol/src/board-snapshot"
+export type { FrameCondition, ConversationSummary, WireStationDefaults, StationActionFacts, ComposerRecord, WireConversationSummary, WireSession, WireStation, WireMachinePin, WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 
 import { normalize } from "node:path"
 import {
@@ -66,8 +69,6 @@ export const isConfiguredAgentLaunch = (
   launch: SessionLaunch,
 ): launch is ConfiguredAgentLaunchRecord => "kind" in launch && launch.kind === "configured-agent"
 
-export type FrameCondition = { kind: FrameKind; detail: string }
-
 export type PromptRequestRecord = { key: string; digest: string }
 
 export const PROMPT_REQUESTS_KEPT = 64
@@ -76,19 +77,6 @@ export type MailboxRecord = {
   revision: number
   bytes: number
   messages: SessionMessage[]
-}
-
-export type ConversationSummary = {
-  status: ConversationStatus
-  revision: number
-  epoch: number
-  pendingRequests: number
-  model?: string
-  thinkingLevel?: string
-  contextPercent?: number
-  statusLine?: string
-  question?: string
-  ask?: ConversationAsk
 }
 
 export type ConversationConfigured = {
@@ -254,10 +242,6 @@ export const SESSION_DESK_MAX_BYTES = 4096
 
 export type SessionLifecycleOwner = { stationId: string }
 
-export type WireStationDefaults = {
-  model?: AgentModel
-}
-
 export type StationDefaults = {
   agent?: AgentOverride
 }
@@ -266,13 +250,6 @@ export type AgentPolicyRecord = {
   default?: AgentChoice
   fallback?: AgentFallback
   handoff?: string
-}
-
-export type StationActionFacts = {
-  name: string
-  title: string
-  primary?: true
-  takesInput: boolean
 }
 
 export type StationRecord = {
@@ -330,10 +307,6 @@ export type StateDocument = {
   agents?: AgentPolicyRecord
 }
 
-export type ComposerRecord = {
-  recents: AgentModel[]
-}
-
 export const COMPOSER_RECENTS_MAX = 5
 
 export const emptyStateDocument = (): StateDocument => ({
@@ -361,74 +334,6 @@ export const frameOf = (
   return standing === null ? null : { kind: standing.kind, detail: standing.detail }
 }
 
-
-export type WireConversationSummary = ConversationSummary & {
-  program: string
-  interruptedTurn?: ConversationInterruption
-  programLabel?: string
-  programIcon?: string
-  boards?: BoardsRecord
-  boardViewers?: BoardViewersRecord
-}
-
-export type WireSession = {
-  id: string
-  inputRevision?: number
-  displayName: string
-  subtitle?: string
-  refs?: WireSessionRef[]
-  alive: boolean
-  machine: string
-  terminal: string
-  mail: { revision: number; count: number }
-  card: { station: unknown; agent: unknown }
-  conversation?: WireConversationSummary
-  createdAt?: string
-  lastActiveAt?: string
-  parentId?: string
-  desk?: string
-  unlisted?: true
-}
-
-export type WireStation = {
-  id: string
-  title: string
-  updatedRevision: number
-  defaults?: WireStationDefaults
-  icon?: string
-  actions?: StationActionFacts[]
-  agent?: string
-  agentLabel?: string
-  agentIcon?: string
-  launchPreview?: import("../../../../packages/protocol/src/agents-wire").AgentLaunchPreview
-  draw: unknown
-  view: { href: string; fingerprint: string } | null
-  pendingVersion: { fingerprint: string } | null
-  sessions: WireSession[]
-  frame: FrameCondition | null
-  boards?: BoardsRecord
-  ownerSessionId?: string
-  requests?: WireRequestCounts
-}
-
-export type WireMachinePin = {
-  stationId: string
-  pinned: string
-  declared: string | null
-}
-
-export type WireSnapshot = {
-  revision: number
-  stations: WireStation[]
-  machinePins?: WireMachinePin[]
-  composer?: ComposerRecord
-}
-
-export const cloneStationDefaults = (
-  defaults: WireStationDefaults,
-): WireStationDefaults => ({
-  ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
-})
 
 export const cloneRefs = (refs: readonly WireSessionRef[]): WireSessionRef[] =>
   refs.map((ref) => ({ ...ref, ...(ref.target === undefined ? {} : { target: { ...ref.target } }) }))
@@ -547,28 +452,6 @@ export const projectStation = (station: StationRecord): WireStation => ({
   frame: frameOf(station.conditions),
 })
 
-const canonicalJsonValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonicalJsonValue)
-  if (!isRecord(value)) return value
-  const sorted: Record<string, unknown> = Object.create(null)
-  for (const key of Object.keys(value).sort()) {
-    sorted[key] = canonicalJsonValue(value[key])
-  }
-  return sorted
-}
-
-const serializedVisibleStation = (station: WireStation): string => {
-  const { updatedRevision: _, ...visible } = station
-  const json = JSON.stringify(visible)
-  return JSON.stringify(canonicalJsonValue(JSON.parse(json)))
-}
-
-export const sameVisibleStation = (
-  left: WireStation,
-  right: WireStation,
-): boolean =>
-  serializedVisibleStation(left) === serializedVisibleStation(right)
-
 export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, WireRequestCounts> => {
   const counts = new Map<string, { waiting: number; asked: number }>()
   const of = (stationId: string) => {
@@ -602,11 +485,6 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => {
     : { composer: cloneComposer(document.composer) }),
   }
 }
-
-export const cloneComposer = (composer: ComposerRecord): ComposerRecord => ({
-  recents: composer.recents.map((model) => ({ ...model })),
-})
-
 
 export const CONVERSATION_RESUME_MAX_BYTES = 64 * 1024
 

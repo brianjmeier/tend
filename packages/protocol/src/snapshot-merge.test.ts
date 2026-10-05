@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import type { WireStation, WireSnapshot } from "./state-document"
+import type { WireStation, WireSnapshot } from "./board-snapshot"
 import {
   createSnapshotMerger,
   type SnapshotSource,

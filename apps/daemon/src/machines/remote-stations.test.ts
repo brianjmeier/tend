@@ -60,7 +60,7 @@ import {
   type RemoteStationOwnership,
 } from "./remote-ownership"
 import { MachineUnavailable, PublicationAuthorityBusy } from "./machine-failures"
-import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-merge"
+import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireStation, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodePublicationProvision } from "./remote-source-publication-protocol"

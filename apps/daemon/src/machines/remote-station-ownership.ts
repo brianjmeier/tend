@@ -1,6 +1,6 @@
 import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import type { SnapshotMerger, RemoteSnapshotMachine } from "../state/snapshot-merge"
+import type { SnapshotMerger, RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import {
   openRemoteOwnershipLedger,
   type RemoteStationOwnership,

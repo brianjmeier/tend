@@ -3,7 +3,7 @@ import {
   createSnapshotMerger,
   type SnapshotMerger,
   type SnapshotSource,
-} from "../state/snapshot-merge"
+} from "./snapshot-merge"
 
 export type InstallationOwner =
   | { readonly kind: "machine"; readonly machineId: string }

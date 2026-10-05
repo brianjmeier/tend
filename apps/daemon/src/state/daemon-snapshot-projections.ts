@@ -4,11 +4,11 @@ import {
   type StateDocument,
   type WireSnapshot,
 } from "./state-document"
-import type { SnapshotSource } from "./snapshot-merge"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import {
   createInstallationView,
   type InstallationViewController,
-} from "../bootstrap/installation-view"
+} from "../../../../packages/protocol/src/installation-view"
 
 export type StateDocumentSource = {
   current(): StateDocument

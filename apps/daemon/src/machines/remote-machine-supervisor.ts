@@ -11,7 +11,7 @@ import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import { convergenceBackoff } from "../runtime/backoff-schedules"
 import { RECONNECT_GRACE_MS, type ConnectionFailureReason, type ConnectionState } from "../../../../packages/protocol/src/connection-state"
 import { reporterOf, type Report } from "../runtime/report"
-import type { RemoteSnapshotMachine } from "../state/snapshot-merge"
+import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 
 type AttemptResult =

@@ -2,7 +2,7 @@
 import type { BoardsRecord } from "../../../../packages/boards/src/board-geometry"
 import { withoutDraftComments } from "../../../../packages/boards/src/board-comments"
 import type { WireSnapshot } from "../state/state-document"
-import type { SnapshotSource } from "../state/snapshot-merge"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 
 const holdsDraft = (boards: BoardsRecord | undefined): boolean =>
   boards !== undefined &&

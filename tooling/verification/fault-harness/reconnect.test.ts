@@ -6,7 +6,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/sr
 import { createDaemonChannelClient, type DaemonChannelClient } from "../../../apps/daemon/src/transport/daemon-channel-client"
 import { createRemoteMachineSupervisor } from "../../../apps/daemon/src/machines/remote-machine-supervisor"
 import { MachineUnavailable } from "../../../apps/daemon/src/machines/machine-failures"
-import { createSnapshotMerger, type SnapshotSource } from "../../../apps/daemon/src/state/snapshot-merge"
+import { createSnapshotMerger, type SnapshotSource } from "../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../../../apps/daemon/src/state/state-document"
 import type { Report } from "../../../apps/daemon/src/runtime/report"
 import { RECONNECT_GRACE_MS, type ConnectionState } from "../../../packages/protocol/src/connection-state"

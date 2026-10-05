@@ -8,11 +8,7 @@ export const machineUnreachableMessage = (machineId: string): string =>
 export const unsupportedMachineMessage = (machineId: string): string =>
   `The machine "${machineId}" does not support Tend's Linux/x64 runtime.`
 
-export const duplicateStationMessage = (stationId: string): string =>
-  `The station "${stationId}" has duplicate declarations.`
-
-export const duplicateSessionMessage = (sessionId: string): string =>
-  `More than one machine claims the session "${sessionId}".`
+export { duplicateStationMessage, duplicateSessionMessage } from "../../../../packages/protocol/src/board-snapshot"
 
 export const unpinnedActivationMessage = (
   refusal: "missing" | "different-build" | "invalid",
