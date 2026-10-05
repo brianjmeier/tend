@@ -1676,3 +1676,49 @@ source/signature-verified Android rebuild, actual native production QR/Home/
 restart QA, exact test-device revocation/refusal, owned VM shutdown/join, then
 publish the final committed checkpoint to main. Earlier scanner success and TLS
 failure below remain historical; full pairing is not yet claimed.
+
+## Latest main publication checkpoint — native production pairing verified (2026-10-04)
+
+**The concrete mobile TLS repair is committed at63acfe780** after Brian's
+"commit and push to main" instruction. It enables the cached ring/std/tls12
+provider only for Android/iOS and adds one existing rustls lockfile reference;
+no package version/download or certificate/fingerprint bypass. The affected
+Android build tests pass20/86; full Cargo passes238 tests/zero failures/3 ignores
+using a short private root and two workers. APK full offline build, frozen source
+and signature verification pass. All earlier failed/interrupted receipts remain.
+
+**Actual release-APK production QR pairing, restart persistence, revocation and
+access refusal now PASS.** The real desktop UI minted the QR; the native scanner
+used its bundled model and the standard TLS path, then reached Home over the
+production away link. One new Android device was enrolled. Force-stop/relaunch
+reopened Home without rescan or storage seeding, reusing exactly that same grant.
+Desktop Connections revoked only that QA device; the original empty device list
+is restored and the APK says "This device is no longer paired." Exact VM64078 /
+emulator-5580 was normally stopped and parent52180 joined; PID/serial/port5580
+are absent. All data/logs/screenshots remain; no real workflow was prompted or
+mutated and no other device or physical phone was touched.
+
+**Remaining observed UI gap:** the post-revocation remote page displays the
+browser code-entry form. Native scan-only adapter behavior on that served origin
+remains open. Home observed local Tunnels; remote Day/Workers phone views and the
+broader REL-16 integrated QA/audits are not claimed complete. Earlier Desktop
+React185 observation remains unproved/open. Publication does not waive original
+MCP511, dirty-machine, mirror/station/configuration/real-asks/power stops.
+
+Verified delivery:
+`.cache/release-preflight/alpha67-tls-63acfe780/delivery/Tend-alpha67-android-tls-1109.apk`.
+APK SHA256 9edc7479f396b541ea30afad7439cc5f7686bf27318a588c6464ef5a8a29cc8b;
+source archive SHA256 011a3d5e5df4b681b5bb9e05a21b7a9f63addb79f7781f5491c6c177e4700536,5971 files;
+fresh certificate SHA256 73f78fd330a13ffde67626f7770561c25bbf03d3e3985fec0dfbcb13bda4b122.
+Fresh scratch signer differs from previous phone installs; no in-place upgrade
+claim. QA receipt/screenshots:
+`<build root>/qa/production-phone/qa-result.json`; model byte proof:
+`<build root>/qa/bundled-decoder-proof.json`; build/tests:
+`.cache/candidate-tls-63acfe780-serial-verify-build-20261004.json`.
+Earlier unaffected TS/gates/acceptance/types/web receipts retain their exact
+source identities; no failed receipt is relabeled green.
+
+Remote main093d33f43 was freshly fetched and is an ancestor of this release
+branch. Final record-only commit and normal HEAD:main push are explicitly
+approved; no force/tags or unrelated local main1869132a changes will be sent.
+The main publication result is confirmed from the remote after push.
