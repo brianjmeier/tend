@@ -73,7 +73,16 @@ const loadedFrame = async (owner: Page | Frame, name: string, urlReady: (url: st
     await element.contentFrame().locator("body").waitFor({ state: "attached", timeout: remaining() })
     const frame = await handle.contentFrame()
     if (frame === null) throw new Error(`The ${name} iframe has no document.`)
-    await frame.waitForURL(url => urlReady(url.href), { waitUntil: "domcontentloaded", timeout: remaining() })
+    if (name === "srcdoc") {
+      // Full Chrome can omit srcdoc's CDP navigation URL even when its real
+      // opaque document is complete. Verify that document through its owner.
+      await frame.waitForFunction(() => location.href === "about:srcdoc" && document.URL === "about:srcdoc" &&
+        document.readyState === "complete" && document.body?.textContent === "srcdoc" &&
+        (window as unknown as { allFramesMarker?: number }).allFramesMarker === 1,
+      undefined, { timeout: remaining() })
+    } else {
+      await frame.waitForURL(url => urlReady(url.href), { waitUntil: "domcontentloaded", timeout: remaining() })
+    }
     // Require the unflagged script in the actual document; an initial blank
     // frame, detached owner or withheld initializer cannot pass.
     await frame.waitForFunction(() => document.readyState !== "loading" &&
