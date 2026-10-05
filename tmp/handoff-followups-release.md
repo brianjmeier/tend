@@ -1,5 +1,52 @@
 # Follow-ups release handoff
 
+
+## Latest native checkpoint — scanner fixed, mobile TLS fix awaits path approval
+
+**Application source1a8f18b76 built and source/signature-verified successfully.**
+The APK contains three official local model assets and the ARM64 libbarhopper
+engine, all byte-identical to Google's17.3.0 artifact, and its local module
+registry descriptor. Delivery: `.cache/release-preflight/alpha67-bundled-1a8f18b76/delivery/Tend-alpha67-android-bundled-1109.apk`.
+APK SHA256c0b29fc90101e1b4d0c70acfe80d98e94b21b0cdc5e3732825d83f5d55251638;
+fresh certificatee4cea2b9679733ab27762e37b2fb05e211db8170d1132631e2cf2034abc740de;
+source archive da1abf5d8f8223f361353fbf985ac10af9d3b09f0bc01c1ca7f94f5d3e14aa8f,
+5,971 files. Android build is fully offline using the copied approved Maven cache.
+Both corrected build tests20/86 and types pass at this source; prior complete
+UI/examples/gates174/acceptance78/deps/web pass at3587155a7 remain documented,
+with unaffected core/stations/machines passes atc3a61058f. Old failures stay failed.
+
+**Actual native QR decoding PASSES on first launch without Play Store.** New
+code was minted through live desktop Connections; a fresh private host-renderer
+VM (97158,emulator-5580,startSun Oct4 21:47:26 2026) installed this exact APK.
+Approved Only this time camera access was granted. Its native scanner selected
+local barcode module10000 and decoded the real invitation immediately.
+
+**Pairing still fails before enrollment:** native TLS panics inside rustls0.23.43
+with no CryptoProvider, leaving Connecting pending. The actual Android dependency
+feature graph enables only std, with neither ring nor aws-lc. Existing plain-ws
+Rust tests and the TypeScript production seal probe do not exercise this native
+HTTPS path. No QA device enrolled. Exact VM was stopped with guarded emu kill,
+parent31517 joined, and PID/serial/port absent. All native logs/screenshots and
+public device-status records remain under this build's `qa/production-phone/`.
+
+A concrete **mobile-only** dependency fix is staged under
+`.cache/rustls-provider-review/`: add cached rustls0.23 with ring/std/tls12 to the
+Android/iOS dependency section of **native/tend-shell/Cargo.toml**, and one existing
+rustls reference in **Cargo.lock**. No version changes/downloads or verification
+bypass. Same-version0.23.43 scratch probe reproduces the panic before, then passes
+normal TLS certificate validation and real production WebSocket upgrade with ring;
+it closes without enrollment. Proposed feature graph proves mobile now has ring.
+Tracked native files are unchanged. Async question requests Brian's path approval
+under AGENTS; await explicit reply before applying. Original desktop/mirror/MCP/
+real-station/configuration/power boundaries remain, and no new desktop install or
+relay publication is needed for this mobile-only dependency change.
+
+Next after approval: apply the two native files, appropriate Cargo/target feature
+verification and source-verified APK rebuild, then actual QR/Home/restart QA,
+revoke only the newly enrolled device, verify refusal, stop/join owned VM. If no
+approval arrives, preserve the staged diff and truthful failure rather than
+claiming pairing/restart/revocation succeeded.
+
 ## Latest continuation — Android decoder repair approved (2026-10-04)
 
 2026-10-04 — Decoder build integration correction: 3587155a7 passed UI2,957,
