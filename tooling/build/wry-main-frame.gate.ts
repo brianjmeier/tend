@@ -62,13 +62,36 @@ const readState = () => {
     allFrames: frame.allFramesMarker, reply: frame.__TAURI_INTERNALS__?.invoke?.("fixture-command") ?? null }
 }
 
-const loadedFrame = async (page: Page, name: string): Promise<Frame> => {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const frame = page.frames().find(frame => frame.name() === name && frame.url() !== "about:blank")
-    if (frame) { await frame.waitForLoadState("domcontentloaded"); return frame }
-    await new Promise(resolve => setTimeout(resolve, 10))
-  }
-  throw new Error(`The ${name} frame did not load.`)
+const loadedFrame = async (page: Page, name: string, urlReady: (url: string) => boolean): Promise<Frame> => {
+  const expiresAt = Date.now() + 15_000
+  const frame = await new Promise<Frame>((resolve, reject) => {
+    const close = () => { cleanup(); reject(new Error(`The page closed before ${name} loaded.`)) }
+    const inspect = (frame: Frame) => {
+      if (frame.name() === name && urlReady(frame.url())) { cleanup(); resolve(frame) }
+    }
+    const timeout = setTimeout(() => { cleanup(); reject(new Error(`The ${name} frame did not navigate within 15s.`)) }, 15_000)
+    const cleanup = () => {
+      clearTimeout(timeout)
+      page.off("frameattached", inspect)
+      page.off("framenavigated", inspect)
+      page.off("close", close)
+    }
+    // Listen before inspecting already loaded frames: navigation cannot escape
+    // between a stale inventory and registering the next-event listener.
+    page.on("frameattached", inspect)
+    page.on("framenavigated", inspect)
+    page.on("close", close)
+    for (const held of page.frames()) inspect(held)
+    if (page.isClosed()) close()
+  })
+  const remaining = () => Math.max(1, expiresAt - Date.now())
+  await frame.waitForLoadState("domcontentloaded", { timeout: remaining() })
+  // Require the unflagged script to have run in the actual document before
+  // assessing withheld authority; an initial blank frame cannot pass.
+  await frame.waitForFunction(() => document.readyState !== "loading" &&
+    (window as unknown as { allFramesMarker?: number }).allFramesMarker === 1,
+  undefined, { timeout: remaining() })
+  return frame
 }
 
 test("locked Android main-only serialization withholds flagged authority from nested opaque, srcdoc and blob frames", async () => {
@@ -95,7 +118,7 @@ test("locked Android main-only serialization withholds flagged authority from ne
     const unsafe = await control.newPage()
     await unsafe.goto(origin)
     await unsafe.evaluate(url => { const frame = document.createElement("iframe"); frame.name = "unsafe-opaque"; frame.sandbox.add("allow-scripts"); frame.src = url; document.body.append(frame) }, `${origin}/leaf`)
-    const unsafeFrame = await loadedFrame(unsafe, "unsafe-opaque")
+    const unsafeFrame = await loadedFrame(unsafe, "unsafe-opaque", url => url === `${origin}/leaf`)
     expect((await unsafeFrame.evaluate(readState)).authority).toBe(true)
     await control.close()
 
@@ -120,7 +143,9 @@ test("locked Android main-only serialization withholds flagged authority from ne
       await page.waitForFunction(() => document.querySelectorAll("iframe").length === 3)
       const wanted = ["opaque", "srcdoc", "blob", "nested-opaque"]
       for (const name of wanted) {
-        const frame = await loadedFrame(page, name)
+        const frame = await loadedFrame(page, name, url => name === "srcdoc" ? url === "about:srcdoc" :
+          name === "blob" ? url.startsWith(`blob:${origin}/`) :
+          url === `${origin}/${name === "opaque" ? "nested" : "leaf"}?mode=${mode}`)
         const held = await frame.evaluate(readState)
         expect(held.isTauri).toBe(false)
         expect(held.authority).toBe(false)

@@ -85,6 +85,14 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^examples\/stations\/brian\/stations\/prs\/checks\.ts$/, /\bcontext\?: string|entry\.context\b/, "GitHub's status-check context, a check's name"],
 ]
 
+// Mask only the known external/diff words, leaving every other token on the
+// same line subject to the guard. These are not file or whole-line exemptions.
+const SCOPED_WORDS: readonly (readonly [RegExp, RegExp, string])[] = [
+  [/^apps\/relay\/worker-owner-migration\.test\.ts$/, /\bcontext(?= = \(storage: Storage, sockets: Socket\[\] = \[\]\) => \(\{ storage, getWebSockets: \(\) => sockets \}\) as unknown as DurableObjectState\b|\(storage(?:, \[(?:homeSocket, foreign, machineSocket|home)\])?\))/g, "Cloudflare's DurableObjectState fixture and its exact calls"],
+  [/^tooling\/build\/prepare-wry-android\.ts$/, /zero-context unified diff offset\.|patch context/g, "unified diff hunk terminology"],
+  [/^tooling\/build\/wry-main-frame\.gate\.ts$/, /\bbrowser\.newContext(?=\(\))/g, "Playwright's external browser API"],
+]
+
 const TOKEN = /[A-Za-z0-9_$]*[Cc][Oo][Nn][Tt][Ee][Xx][Tt][A-Za-z0-9_$]*/g
 
 const contextLines = (): string[] => {
@@ -92,14 +100,36 @@ const contextLines = (): string[] => {
   return listing.split("\n").filter((row) => row !== "")
 }
 
+const unplacedRow = (row: string): boolean => {
+  const [path = "", number = "", ...rest] = row.split(":")
+  const line = rest.join(":")
+  const isOurs = EXTENSIONS.test(path) && !path.includes("/fixtures/") && !FILES.some(([pattern]) => pattern.test(path))
+  const isScoped = SCOPED.some(([file, lines]) => file.test(path) && lines.test(line))
+  let words = line.replace(PHRASES, " ")
+  for (const [file, phrase] of SCOPED_WORDS) if (file.test(path)) words = words.replace(phrase, " ")
+  const stray = (words.match(TOKEN) ?? []).filter((token) => !IDENTIFIERS.has(token))
+  return isOurs && number !== "" && stray.length > 0 && !MARKERS.test(line) && !isScoped
+}
+
+test("known Cloudflare, unified diff and Playwright words leave unrelated station vocabulary guarded", () => {
+  const rows = [
+    'apps/relay/worker-owner-migration.test.ts:48:const context = (storage: Storage, sockets: Socket[] = []) => ({ storage, getWebSockets: () => sockets }) as unknown as DurableObjectState',
+    'apps/relay/worker-owner-migration.test.ts:77:new TendRelayDoor(context(storage, [homeSocket, foreign, machineSocket]), env as never)',
+    'apps/relay/worker-owner-migration.test.ts:106:new TendRelayDoor(context(storage), env as never)',
+    'apps/relay/worker-owner-migration.test.ts:114:new TendRelayDoor(context(storage, [home]), env as never)',
+    'tooling/build/prepare-wry-android.ts:79:// This is the standard zero-context unified diff offset.',
+    'tooling/build/prepare-wry-android.ts:85:throw refused("patch context")',
+    'tooling/build/wry-main-frame.gate.ts:93:const control = await browser.newContext()',
+  ]
+  for (const row of rows) {
+    expect(unplacedRow(row)).toBe(false)
+    expect(unplacedRow(`${row}; const contexts = []`)).toBe(true)
+  }
+  expect(unplacedRow('apps/relay/worker-owner-migration.test.ts:1:const contexts = []')).toBe(true)
+  expect(unplacedRow('apps/daemon/src/stations/example.ts:1:const context = storage')).toBe(true)
+})
+
 test("every `context` left in current source is another sense, old data, or an alias", () => {
-  const unplaced = contextLines().filter((row) => {
-    const [path = "", number = "", ...rest] = row.split(":")
-    const line = rest.join(":")
-    const isOurs = EXTENSIONS.test(path) && !path.includes("/fixtures/") && !FILES.some(([pattern]) => pattern.test(path))
-    const isScoped = SCOPED.some(([file, lines]) => file.test(path) && lines.test(line))
-    const stray = (line.replace(PHRASES, " ").match(TOKEN) ?? []).filter((token) => !IDENTIFIERS.has(token))
-    return isOurs && number !== "" && stray.length > 0 && !MARKERS.test(line) && !isScoped
-  })
+  const unplaced = contextLines().filter(unplacedRow)
   expect(unplaced).toEqual([])
 })
