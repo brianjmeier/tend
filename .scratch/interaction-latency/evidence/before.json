@@ -1,0 +1,1142 @@
+{
+  "budgetMs": 16,
+  "source": "samples.json",
+  "browser": "154.0.8037.98",
+  "mode": "production",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "blockers": [],
+  "rows": [
+    {
+      "name": "sidebar-navigation",
+      "n": 10,
+      "feedback": {
+        "p50": 2,
+        "p95": 9.2,
+        "max": 9.2
+      },
+      "nextFrame": {
+        "p50": 14.9,
+        "p95": 35.1,
+        "max": 35.1
+      },
+      "inputDelay": {
+        "p50": 0.8,
+        "p95": 1.8,
+        "max": 1.8
+      },
+      "handlerToFeedback": {
+        "p50": 1.2,
+        "p95": 7.4,
+        "max": 7.4
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": true
+    },
+    {
+      "name": "open-chat",
+      "n": 1,
+      "feedback": {
+        "p50": 11.9,
+        "p95": null,
+        "max": 11.9
+      },
+      "nextFrame": {
+        "p50": 14.8,
+        "p95": null,
+        "max": 14.8
+      },
+      "inputDelay": {
+        "p50": 0.7,
+        "p95": null,
+        "max": 0.7
+      },
+      "handlerToFeedback": {
+        "p50": 11.2,
+        "p95": null,
+        "max": 11.2
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "composer-typing",
+      "n": 10,
+      "feedback": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2
+      },
+      "nextFrame": {
+        "p50": 8.9,
+        "p95": 16.1,
+        "max": 16.1
+      },
+      "inputDelay": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2
+      },
+      "handlerToFeedback": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": true
+    },
+    {
+      "name": "model-menu-open",
+      "n": 10,
+      "feedback": {
+        "p50": 1.5,
+        "p95": 2.4,
+        "max": 2.4
+      },
+      "nextFrame": {
+        "p50": 15.1,
+        "p95": 15.3,
+        "max": 15.3
+      },
+      "inputDelay": {
+        "p50": 0.3,
+        "p95": 0.5,
+        "max": 0.5
+      },
+      "handlerToFeedback": {
+        "p50": 1.2,
+        "p95": 1.9,
+        "max": 1.9
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "provider-tab",
+      "n": 10,
+      "feedback": {
+        "p50": 0.9,
+        "p95": 1.2,
+        "max": 1.2
+      },
+      "nextFrame": {
+        "p50": 14.9,
+        "p95": 15.2,
+        "max": 15.2
+      },
+      "inputDelay": {
+        "p50": 0.5,
+        "p95": 0.7,
+        "max": 0.7
+      },
+      "handlerToFeedback": {
+        "p50": 0.4,
+        "p95": 0.5,
+        "max": 0.5
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "model-search",
+      "n": 10,
+      "feedback": {
+        "p50": 0.5,
+        "p95": 0.5,
+        "max": 0.5
+      },
+      "nextFrame": {
+        "p50": 8.3,
+        "p95": 9.1,
+        "max": 9.1
+      },
+      "inputDelay": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2
+      },
+      "handlerToFeedback": {
+        "p50": 0.3,
+        "p95": 0.4,
+        "max": 0.4
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "jump-menu-open",
+      "n": 10,
+      "feedback": {
+        "p50": 2.6,
+        "p95": 4.7,
+        "max": 4.7
+      },
+      "nextFrame": {
+        "p50": 15,
+        "p95": 15.4,
+        "max": 15.4
+      },
+      "inputDelay": {
+        "p50": 0.3,
+        "p95": 0.6,
+        "max": 0.6
+      },
+      "handlerToFeedback": {
+        "p50": 2.3,
+        "p95": 4.1,
+        "max": 4.1
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "jump-search",
+      "n": 1,
+      "feedback": {
+        "p50": 1.8,
+        "p95": null,
+        "max": 1.8
+      },
+      "nextFrame": {
+        "p50": 5.3,
+        "p95": null,
+        "max": 5.3
+      },
+      "inputDelay": {
+        "p50": 0.1,
+        "p95": null,
+        "max": 0.1
+      },
+      "handlerToFeedback": {
+        "p50": 1.7,
+        "p95": null,
+        "max": 1.7
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "effort-menu-open",
+      "n": 1,
+      "feedback": {
+        "p50": 2.7,
+        "p95": null,
+        "max": 2.7
+      },
+      "nextFrame": {
+        "p50": 11.4,
+        "p95": null,
+        "max": 11.4
+      },
+      "inputDelay": {
+        "p50": 1.7,
+        "p95": null,
+        "max": 1.7
+      },
+      "handlerToFeedback": {
+        "p50": 1,
+        "p95": null,
+        "max": 1
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "send-optimistic-feedback",
+      "n": 1,
+      "feedback": {
+        "p50": 3.6,
+        "p95": null,
+        "max": 3.6
+      },
+      "nextFrame": {
+        "p50": 14.9,
+        "p95": null,
+        "max": 14.9
+      },
+      "inputDelay": {
+        "p50": 0.9,
+        "p95": null,
+        "max": 0.9
+      },
+      "handlerToFeedback": {
+        "p50": 2.7,
+        "p95": null,
+        "max": 2.7
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "stop-feedback-with-held-rpc",
+      "n": 1,
+      "feedback": {
+        "p50": 310.6,
+        "p95": null,
+        "max": 310.6
+      },
+      "nextFrame": {
+        "p50": 314.4,
+        "p95": null,
+        "max": 314.4
+      },
+      "inputDelay": {
+        "p50": 0.6,
+        "p95": null,
+        "max": 0.6
+      },
+      "handlerToFeedback": {
+        "p50": 310,
+        "p95": null,
+        "max": 310
+      },
+      "feedbackBudgetMiss": true,
+      "nextFrameBudgetMiss": true
+    },
+    {
+      "name": "continue-feedback-with-held-rpc",
+      "n": 1,
+      "feedback": {
+        "p50": 1.1,
+        "p95": null,
+        "max": 1.1
+      },
+      "nextFrame": {
+        "p50": 1.2,
+        "p95": null,
+        "max": 1.2
+      },
+      "inputDelay": {
+        "p50": 0.2,
+        "p95": null,
+        "max": 0.2
+      },
+      "handlerToFeedback": {
+        "p50": 0.9,
+        "p95": null,
+        "max": 0.9
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "permission-answer-feedback",
+      "n": 1,
+      "feedback": {
+        "p50": 1.6,
+        "p95": null,
+        "max": 1.6
+      },
+      "nextFrame": {
+        "p50": 14.4,
+        "p95": null,
+        "max": 14.4
+      },
+      "inputDelay": {
+        "p50": 0.7,
+        "p95": null,
+        "max": 0.7
+      },
+      "handlerToFeedback": {
+        "p50": 0.9,
+        "p95": null,
+        "max": 0.9
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "board-open",
+      "n": 1,
+      "feedback": {
+        "p50": 321.1,
+        "p95": null,
+        "max": 321.1
+      },
+      "nextFrame": {
+        "p50": 332,
+        "p95": null,
+        "max": 332
+      },
+      "inputDelay": {
+        "p50": 0.5,
+        "p95": null,
+        "max": 0.5
+      },
+      "handlerToFeedback": {
+        "p50": 320.6,
+        "p95": null,
+        "max": 320.6
+      },
+      "feedbackBudgetMiss": true,
+      "nextFrameBudgetMiss": true
+    },
+    {
+      "name": "board-tool-selection",
+      "n": 1,
+      "feedback": {
+        "p50": 1.3,
+        "p95": null,
+        "max": 1.3
+      },
+      "nextFrame": {
+        "p50": 14.6,
+        "p95": null,
+        "max": 14.6
+      },
+      "inputDelay": {
+        "p50": 0.6,
+        "p95": null,
+        "max": 0.6
+      },
+      "handlerToFeedback": {
+        "p50": 0.7,
+        "p95": null,
+        "max": 0.7
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "board-draw-preview",
+      "n": 1,
+      "feedback": {
+        "p50": 16,
+        "p95": null,
+        "max": 16
+      },
+      "nextFrame": {
+        "p50": 16.4,
+        "p95": null,
+        "max": 16.4
+      },
+      "inputDelay": {
+        "p50": 14.9,
+        "p95": null,
+        "max": 14.9
+      },
+      "handlerToFeedback": {
+        "p50": 1.1,
+        "p95": null,
+        "max": 1.1
+      },
+      "feedbackBudgetMiss": true,
+      "nextFrameBudgetMiss": true
+    },
+    {
+      "name": "archive-feedback-with-held-rpc",
+      "n": 1,
+      "feedback": {
+        "p50": 3.4,
+        "p95": null,
+        "max": 3.4
+      },
+      "nextFrame": {
+        "p50": 3.6,
+        "p95": null,
+        "max": 3.6
+      },
+      "inputDelay": {
+        "p50": 0.6,
+        "p95": null,
+        "max": 0.6
+      },
+      "handlerToFeedback": {
+        "p50": 2.8,
+        "p95": null,
+        "max": 2.8
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    },
+    {
+      "name": "split-pane",
+      "n": 1,
+      "feedback": {
+        "p50": 6.8,
+        "p95": null,
+        "max": 6.8
+      },
+      "nextFrame": {
+        "p50": 14,
+        "p95": null,
+        "max": 14
+      },
+      "inputDelay": {
+        "p50": 0.6,
+        "p95": null,
+        "max": 0.6
+      },
+      "handlerToFeedback": {
+        "p50": 6.2,
+        "p95": null,
+        "max": 6.2
+      },
+      "feedbackBudgetMiss": false,
+      "nextFrameBudgetMiss": false
+    }
+  ],
+  "samples": [
+    {
+      "id": "sidebar-navigation:1",
+      "event": "click",
+      "inputDelayMs": 1.8000001907348633,
+      "feedbackMs": 9.200000286102295,
+      "nextFrameMs": 35.09999990463257,
+      "handlerToFeedbackMs": 7.400000095367432,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:2",
+      "event": "click",
+      "inputDelayMs": 1,
+      "feedbackMs": 4,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 3,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:3",
+      "event": "click",
+      "inputDelayMs": 0.9000000953674316,
+      "feedbackMs": 2.5,
+      "nextFrameMs": 12,
+      "handlerToFeedbackMs": 1.5999999046325684,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:4",
+      "event": "click",
+      "inputDelayMs": 0.9000000953674316,
+      "feedbackMs": 2.299999713897705,
+      "nextFrameMs": 14.699999809265137,
+      "handlerToFeedbackMs": 1.3999996185302734,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:5",
+      "event": "click",
+      "inputDelayMs": 0.8000001907348633,
+      "feedbackMs": 2,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 1.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:6",
+      "event": "click",
+      "inputDelayMs": 0.8000001907348633,
+      "feedbackMs": 2,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 1.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:7",
+      "event": "click",
+      "inputDelayMs": 0.6999998092651367,
+      "feedbackMs": 1.9000000953674316,
+      "nextFrameMs": 15.199999809265137,
+      "handlerToFeedbackMs": 1.200000286102295,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:8",
+      "event": "click",
+      "inputDelayMs": 0.6000003814697266,
+      "feedbackMs": 1.8000001907348633,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 1.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:9",
+      "event": "click",
+      "inputDelayMs": 0.6999998092651367,
+      "feedbackMs": 1.8999996185302734,
+      "nextFrameMs": 14.899999618530273,
+      "handlerToFeedbackMs": 1.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "sidebar-navigation:10",
+      "event": "click",
+      "inputDelayMs": 0.7000002861022949,
+      "feedbackMs": 1.8000001907348633,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 1.0999999046325684,
+      "reactMs": null
+    },
+    {
+      "id": "open-chat:11",
+      "event": "click",
+      "inputDelayMs": 0.7000002861022949,
+      "feedbackMs": 11.900000095367432,
+      "nextFrameMs": 14.800000190734863,
+      "handlerToFeedbackMs": 11.199999809265137,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:12",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.19999980926513672,
+      "nextFrameMs": 16.09999990463257,
+      "handlerToFeedbackMs": 0.09999990463256836,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:13",
+      "event": "input",
+      "inputDelayMs": 0,
+      "feedbackMs": 0,
+      "nextFrameMs": 3.700000286102295,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:14",
+      "event": "input",
+      "inputDelayMs": 0,
+      "feedbackMs": 0,
+      "nextFrameMs": 9,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:15",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.09999990463256836,
+      "nextFrameMs": 8.800000190734863,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:16",
+      "event": "input",
+      "inputDelayMs": 0,
+      "feedbackMs": 0,
+      "nextFrameMs": 8.700000286102295,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:17",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.09999990463256836,
+      "nextFrameMs": 9.699999809265137,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:18",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.20000028610229492,
+      "nextFrameMs": 9.099999904632568,
+      "handlerToFeedbackMs": 0.10000038146972656,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:19",
+      "event": "input",
+      "inputDelayMs": 0,
+      "feedbackMs": 0,
+      "nextFrameMs": 9.200000286102295,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:20",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.09999990463256836,
+      "nextFrameMs": 8.599999904632568,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "composer-typing:21",
+      "event": "input",
+      "inputDelayMs": 0.19999980926513672,
+      "feedbackMs": 0.19999980926513672,
+      "nextFrameMs": 8.900000095367432,
+      "handlerToFeedbackMs": 0,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:22",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 2.4000000953674316,
+      "nextFrameMs": 15,
+      "handlerToFeedbackMs": 1.9000000953674316,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:23",
+      "event": "click",
+      "inputDelayMs": 0.40000009536743164,
+      "feedbackMs": 1.700000286102295,
+      "nextFrameMs": 15.300000190734863,
+      "handlerToFeedbackMs": 1.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:24",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 1.5,
+      "nextFrameMs": 15,
+      "handlerToFeedbackMs": 1.200000286102295,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:25",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 1.3999996185302734,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 1.0999999046325684,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:26",
+      "event": "click",
+      "inputDelayMs": 0.39999961853027344,
+      "feedbackMs": 1.5999999046325684,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 1.200000286102295,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:27",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 1.5999999046325684,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 1.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:28",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 1.4000000953674316,
+      "nextFrameMs": 15,
+      "handlerToFeedbackMs": 1.1000003814697266,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:29",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 1.5,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 1.200000286102295,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:30",
+      "event": "click",
+      "inputDelayMs": 0.19999980926513672,
+      "feedbackMs": 1.5999999046325684,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 1.4000000953674316,
+      "reactMs": null
+    },
+    {
+      "id": "model-menu-open:31",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 1.5,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 1.200000286102295,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:32",
+      "event": "click",
+      "inputDelayMs": 0.7000002861022949,
+      "feedbackMs": 1.200000286102295,
+      "nextFrameMs": 14.600000381469727,
+      "handlerToFeedbackMs": 0.5,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:33",
+      "event": "click",
+      "inputDelayMs": 0.39999961853027344,
+      "feedbackMs": 0.7999997138977051,
+      "nextFrameMs": 14.799999713897705,
+      "handlerToFeedbackMs": 0.40000009536743164,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:34",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 0.9000000953674316,
+      "nextFrameMs": 15,
+      "handlerToFeedbackMs": 0.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:35",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 0.7999997138977051,
+      "nextFrameMs": 15.199999809265137,
+      "handlerToFeedbackMs": 0.2999997138977051,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:36",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 0.8000001907348633,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 0.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:37",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 0.8000001907348633,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 0.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:38",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 0.8999996185302734,
+      "nextFrameMs": 14.799999713897705,
+      "handlerToFeedbackMs": 0.39999961853027344,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:39",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 0.9000000953674316,
+      "nextFrameMs": 13.699999809265137,
+      "handlerToFeedbackMs": 0.40000009536743164,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:40",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 1,
+      "nextFrameMs": 14.899999618530273,
+      "handlerToFeedbackMs": 0.40000009536743164,
+      "reactMs": null
+    },
+    {
+      "id": "provider-tab:41",
+      "event": "click",
+      "inputDelayMs": 0.6000003814697266,
+      "feedbackMs": 1,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 0.39999961853027344,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:42",
+      "event": "input",
+      "inputDelayMs": 0.10000038146972656,
+      "feedbackMs": 0.40000009536743164,
+      "nextFrameMs": 8.300000190734863,
+      "handlerToFeedbackMs": 0.2999997138977051,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:43",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.5,
+      "nextFrameMs": 7,
+      "handlerToFeedbackMs": 0.40000009536743164,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:44",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.40000009536743164,
+      "nextFrameMs": 8.5,
+      "handlerToFeedbackMs": 0.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:45",
+      "event": "input",
+      "inputDelayMs": 0.10000038146972656,
+      "feedbackMs": 0.5,
+      "nextFrameMs": 6,
+      "handlerToFeedbackMs": 0.39999961853027344,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:46",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.40000009536743164,
+      "nextFrameMs": 8.700000286102295,
+      "handlerToFeedbackMs": 0.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:47",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.5,
+      "nextFrameMs": 8.699999809265137,
+      "handlerToFeedbackMs": 0.40000009536743164,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:48",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.5,
+      "nextFrameMs": 7.699999809265137,
+      "handlerToFeedbackMs": 0.40000009536743164,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:49",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 0.40000009536743164,
+      "nextFrameMs": 7.5,
+      "handlerToFeedbackMs": 0.3000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:50",
+      "event": "input",
+      "inputDelayMs": 0.20000028610229492,
+      "feedbackMs": 0.5,
+      "nextFrameMs": 8.900000095367432,
+      "handlerToFeedbackMs": 0.2999997138977051,
+      "reactMs": null
+    },
+    {
+      "id": "model-search:51",
+      "event": "input",
+      "inputDelayMs": 0.10000038146972656,
+      "feedbackMs": 0.5,
+      "nextFrameMs": 9.100000381469727,
+      "handlerToFeedbackMs": 0.39999961853027344,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:52",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 4.699999809265137,
+      "nextFrameMs": 13.799999713897705,
+      "handlerToFeedbackMs": 4.099999904632568,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:53",
+      "event": "click",
+      "inputDelayMs": 0.40000009536743164,
+      "feedbackMs": 3,
+      "nextFrameMs": 12.900000095367432,
+      "handlerToFeedbackMs": 2.5999999046325684,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:54",
+      "event": "click",
+      "inputDelayMs": 0.40000009536743164,
+      "feedbackMs": 3,
+      "nextFrameMs": 12.5,
+      "handlerToFeedbackMs": 2.5999999046325684,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:55",
+      "event": "click",
+      "inputDelayMs": 0.3000001907348633,
+      "feedbackMs": 2.700000286102295,
+      "nextFrameMs": 15,
+      "handlerToFeedbackMs": 2.4000000953674316,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:56",
+      "event": "click",
+      "inputDelayMs": 0.3000001907348633,
+      "feedbackMs": 2.5,
+      "nextFrameMs": 15,
+      "handlerToFeedbackMs": 2.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:57",
+      "event": "click",
+      "inputDelayMs": 0.3000001907348633,
+      "feedbackMs": 2.5,
+      "nextFrameMs": 15.199999809265137,
+      "handlerToFeedbackMs": 2.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:58",
+      "event": "click",
+      "inputDelayMs": 0.3000001907348633,
+      "feedbackMs": 2.5999999046325684,
+      "nextFrameMs": 15.200000286102295,
+      "handlerToFeedbackMs": 2.299999713897705,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:59",
+      "event": "click",
+      "inputDelayMs": 0.3000001907348633,
+      "feedbackMs": 2.5,
+      "nextFrameMs": 15.199999809265137,
+      "handlerToFeedbackMs": 2.1999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:60",
+      "event": "click",
+      "inputDelayMs": 0.2999997138977051,
+      "feedbackMs": 2.4000000953674316,
+      "nextFrameMs": 15.400000095367432,
+      "handlerToFeedbackMs": 2.1000003814697266,
+      "reactMs": null
+    },
+    {
+      "id": "jump-menu-open:61",
+      "event": "click",
+      "inputDelayMs": 0.20000028610229492,
+      "feedbackMs": 2.5999999046325684,
+      "nextFrameMs": 15.099999904632568,
+      "handlerToFeedbackMs": 2.3999996185302734,
+      "reactMs": null
+    },
+    {
+      "id": "jump-search:62",
+      "event": "input",
+      "inputDelayMs": 0.09999990463256836,
+      "feedbackMs": 1.799999713897705,
+      "nextFrameMs": 5.299999713897705,
+      "handlerToFeedbackMs": 1.6999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "effort-menu-open:63",
+      "event": "click",
+      "inputDelayMs": 1.700000286102295,
+      "feedbackMs": 2.700000286102295,
+      "nextFrameMs": 11.400000095367432,
+      "handlerToFeedbackMs": 1,
+      "reactMs": null
+    },
+    {
+      "id": "send-optimistic-feedback:64",
+      "event": "click",
+      "inputDelayMs": 0.9000000953674316,
+      "feedbackMs": 3.5999999046325684,
+      "nextFrameMs": 14.900000095367432,
+      "handlerToFeedbackMs": 2.6999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "stop-feedback-with-held-rpc:65",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 310.59999990463257,
+      "nextFrameMs": 314.40000009536743,
+      "handlerToFeedbackMs": 310,
+      "reactMs": null
+    },
+    {
+      "id": "continue-feedback-with-held-rpc:66",
+      "event": "click",
+      "inputDelayMs": 0.19999980926513672,
+      "feedbackMs": 1.0999999046325684,
+      "nextFrameMs": 1.1999998092651367,
+      "handlerToFeedbackMs": 0.9000000953674316,
+      "reactMs": null
+    },
+    {
+      "id": "permission-answer-feedback:67",
+      "event": "click",
+      "inputDelayMs": 0.7000002861022949,
+      "feedbackMs": 1.5999999046325684,
+      "nextFrameMs": 14.400000095367432,
+      "handlerToFeedbackMs": 0.8999996185302734,
+      "reactMs": null
+    },
+    {
+      "id": "board-open:68",
+      "event": "click",
+      "inputDelayMs": 0.5,
+      "feedbackMs": 321.09999990463257,
+      "nextFrameMs": 332,
+      "handlerToFeedbackMs": 320.59999990463257,
+      "reactMs": null
+    },
+    {
+      "id": "board-tool-selection:69",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 1.299999713897705,
+      "nextFrameMs": 14.599999904632568,
+      "handlerToFeedbackMs": 0.6999998092651367,
+      "reactMs": null
+    },
+    {
+      "id": "board-draw-preview:70",
+      "event": "pointermove",
+      "inputDelayMs": 14.900000095367432,
+      "feedbackMs": 16,
+      "nextFrameMs": 16.40000009536743,
+      "handlerToFeedbackMs": 1.0999999046325684,
+      "reactMs": null
+    },
+    {
+      "id": "archive-feedback-with-held-rpc:71",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 3.4000000953674316,
+      "nextFrameMs": 3.5999999046325684,
+      "handlerToFeedbackMs": 2.8000001907348633,
+      "reactMs": null
+    },
+    {
+      "id": "split-pane:72",
+      "event": "click",
+      "inputDelayMs": 0.5999999046325684,
+      "feedbackMs": 6.800000190734863,
+      "nextFrameMs": 14,
+      "handlerToFeedbackMs": 6.200000286102295,
+      "reactMs": null
+    }
+  ],
+  "longTaskCount": 0,
+  "eventTiming": {
+    "count": 706,
+    "maximumDuration": 40
+  },
+  "notes": [
+    "DOM feedback and next requestAnimationFrame are separate metrics; neither establishes compositor paint time.",
+    "p95 requires at least 10 samples; smaller samples are smoke measurements.",
+    "Normal production React disables Profiler duration callbacks; null reactMs is unavailable, not zero.",
+    "Event Timing contains all observed events, is quantized, and is not an INP score for these named actions."
+  ]
+}

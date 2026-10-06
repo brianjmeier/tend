@@ -48,6 +48,7 @@ import {
   SubagentDeck,
   Toast,
   useIntents,
+  untilAnswered,
   useMintId,
   type LifeState,
   type MenuItem,
@@ -300,7 +301,13 @@ function Connected({
     identity: `chat-message-edit:${intentScopeKey(client)}:${sessionId}`,
     rows: [{ id: sessionId, model: authoritativeModel }],
     keyOf: row => row.id,
-    dispatch: async (_action, input) => {
+    dispatch: async (action, input) => {
+      if (action === "stop") {
+        const queued = controller.getModel().queued.length
+        await controller.abort()
+        if (queued > 0) controller.notify("info", `Aborted · ${queued} queued ${queued === 1 ? "message runs" : "messages run"} next`)
+        return {}
+      }
       const edit = input as MessageEdit
       const release = controller.holdInputs()
       try {
@@ -327,7 +334,8 @@ function Connected({
         return {}
       } finally { release() }
     },
-    projectionOf: (_action, input) => {
+    projectionOf: (action, input) => {
+      if (action === "stop") return untilAnswered<EditRow>()
       const edit = input as MessageEdit
       return {
         subject: sessionId,
@@ -344,6 +352,7 @@ function Connected({
     },
   })
   const editState = editIntents.controls.state("edit")
+  const stopState = editIntents.controls.state("stop")
   const model = editIntents.rows[0]?.model ?? authoritativeModel
   useEffect(() => { if (!editState.busy && editing.current?.accepted) editing.current = null }, [editState.busy])
   const retryDelivery = useCallback((key: string) => {
@@ -363,14 +372,10 @@ function Connected({
   const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending"), [model.entries])
   const { toasts, toast } = useToasts(model.notices)
   const abortRun = () => {
-    const queued = model.queued.length
-    void controller
-      .abort()
-      .then(() => {
-        if (queued > 0) toast(`Aborted · ${queued} queued ${queued === 1 ? "message runs" : "messages run"} next`)
-      })
-      .catch(() => {})
+    if (stopState.busy) return
+    editIntents.controls.run("stop", "stop", {})
   }
+
   const lastFacts = useRef<readonly string[]>([])
   const facts = printFactsOf(model, lastFacts.current)
   useEffect(() => {
@@ -1394,6 +1399,7 @@ function Connected({
           <div ref={composerColumn} className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
+          {stopState.busy ? <p role="status" className="m-0 px-3 text-meta text-muted">Stopping…</p> : null}
           {editState.busy ? <p role="status" className="m-0 px-3 text-meta text-muted">Restoring earlier message…</p> : null}
           {editState.failure ? <p role="status" className="m-0 px-3 text-meta text-red">{editState.failure}</p> : null}
           {notes.length > 0 ? <section aria-label="Review notes" className="mb-2 grid gap-2 rounded-tab border border-line bg-surface p-3">

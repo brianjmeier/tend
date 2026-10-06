@@ -1140,6 +1140,23 @@ describe("a questions ask answers each question separately", () => {
   })
 })
 
+test("Stop shows its intent immediately while the provider acknowledgement is held", async () => {
+  const acknowledgement = Promise.withResolvers<void>()
+  let aborts = 0
+  const { view } = mount({ status: "running", items: [] }, { chat: { abort: async () => { aborts += 1; await acknowledgement.promise } } })
+  await ready(view)
+  const stop = view.getByRole("button", { name: "Stop" })
+  fireEvent.click(stop)
+  fireEvent.click(stop)
+  expect(aborts).toBe(1)
+  expect(view.getByText("Stopping…")).toBeDefined()
+  expect(field(view).disabled).toBe(false)
+  fireEvent.input(field(view), { target: { value: "typing while stopping" } })
+  expect(field(view).value).toBe("typing while stopping")
+  acknowledgement.resolve()
+  await waitFor(() => expect(view.queryByText("Stopping…")).toBeNull())
+})
+
 describe("the transcript", () => {
   test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session, then delivers the words as an ordinary prompt", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })

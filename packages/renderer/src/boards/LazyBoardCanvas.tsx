@@ -2,7 +2,13 @@ import { lazy, Suspense, type ComponentProps } from "react"
 import type { BoardCanvas as CanvasComponent } from "./BoardCanvas"
 import { Wait } from "../../../kit/src/loader"
 
-const Canvas = lazy(async () => ({ default: (await import("./BoardCanvas")).BoardCanvas }))
+let readyCanvas: typeof CanvasComponent | undefined
+let loading: Promise<{ default: typeof CanvasComponent }> | undefined
+export const preloadBoardCanvas = () => loading ??= import("./BoardCanvas").then(module => {
+  readyCanvas = module.BoardCanvas
+  return { default: readyCanvas }
+})
+const Canvas = lazy(preloadBoardCanvas)
 
 function BoardWait() {
   return (
@@ -15,7 +21,8 @@ function BoardWait() {
 }
 
 export function BoardCanvas(props: ComponentProps<typeof CanvasComponent>) {
+  const CurrentCanvas = readyCanvas ?? Canvas
   return <Suspense fallback={<BoardWait />}>
-    <Canvas {...props} />
+    <CurrentCanvas {...props} />
   </Suspense>
 }

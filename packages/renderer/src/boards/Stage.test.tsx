@@ -10,6 +10,7 @@ import { fireEvent } from "@testing-library/react"
 import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences, setSheetShare } from "./board-preferences"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { Stage } from "./Stage"
+import { preloadBoardCanvas } from "./LazyBoardCanvas"
 
 beforeEach(() => {
   installBoardStorePort()
@@ -187,6 +188,29 @@ describe("the desktop's hand on a board", () => {
   })
 })
 
+
+test("a warmed board opens immediately without mounting its presence while closed", async () => {
+  const presence: string[] = []
+  const client = createFakeTendClient({ status: "ready" } as never, {
+    presence: {
+      present: async () => { presence.push("present"); return { kind: "desktop", name: "Mac" } },
+      absent: async () => { presence.push("absent") },
+    },
+  })
+  const held = session({ plan: { name: "plan", revision: 1, shapes: [] } })
+  const props = { client, appearance: "light" as const, session: held, visible: true, renderChat: () => <div>Chat remains available</div> }
+  const view = render(<Stage {...props} boards={false} />)
+  await preloadBoardCanvas()
+  expect(view.getByText("Chat remains available")).toBeDefined()
+  expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+  expect(presence).toEqual([])
+  view.rerender(<Stage {...props} boards />)
+  expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+  expect(view.queryByText("Loading board…")).toBeNull()
+  expect(presence).toEqual(["present"])
+  view.unmount()
+  expect(presence).toEqual(["present", "absent"])
+})
 
 test("phone board tools clear the measured chat drawer as it grows, expands, and hides", async () => {
   setScreenWidth(390)

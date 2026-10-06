@@ -10,7 +10,7 @@ import {
   subscribeBoardPreferences,
 } from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
-import { BoardCanvas } from "./LazyBoardCanvas"
+import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -78,6 +78,10 @@ export function Stage({
   const stageRef = useRef<HTMLElement>(null)
   const sessionId = session?.id
   const alive = session?.alive === true
+  const conversation = session?.conversation !== undefined
+  useEffect(() => {
+    if (conversation && visible) void preloadBoardCanvas().catch(() => {})
+  }, [conversation, visible])
   useEffect(() => {
     setWaking(false)
     setRefusal(undefined)
