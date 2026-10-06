@@ -14,6 +14,7 @@ This audit pins the comparisons so that a moving `main` does not obscure which i
 | [`cf7fe689a`](https://github.com/brianjmeier/tend/commit/cf7fe689a8465b7fe0ee2eed942f90af111217e3) | Main immediately before the alpha72 follow-up. Already contains the shared mobile reader and native multi-owner fixes. |
 | [`9f5e9fa96`](https://github.com/brianjmeier/tend/commit/9f5e9fa966159397fae111bf2dd0410b7a1d460f) | Immutable source used for the signed alpha72 builds. |
 | [`0a1381c1e`](https://github.com/brianjmeier/tend/commit/0a1381c1e9dea6c009ad0a5dc07238967dde29e7) | Main after the fixes were pushed. Differs from the artifact source only in two test fixtures. |
+| [`9b3d11388`](https://github.com/brianjmeier/tend/commit/9b3d11388b83d411f907cca919f59267f7ddce21) | Main observed when this documentation PR was created, after the later PR523 integration. Retains the relay and reader repair, with additional MCP and custody changes. |
 
 The release preflight's preserved GET-only inspection at **2026-10-06 03:46 UTC** recorded production running the older `fc89ef849` build, without an owner-migration binding or a home allowlist. This documentation audit did not perform a deployment or a new live-state inspection. The single-home proposal was rejected before upload. Alpha72's corrected ownership behavior requires its separately approved production rollout. Source merged into main, signed-package verification, and production behavior are distinct milestones.
 
@@ -128,7 +129,9 @@ The desktop renderer connects to the home daemon over its local socket; that dae
 
 ## How the current architecture differs from main
 
-At `main@0a1381c1e`, it does not differ: the implementation has already been pushed there. This documentation PR adds explanations only.
+The reviewed remote-access implementation reached main at `0a1381c1e`; this documentation PR adds explanations only. Main advanced to `9b3d11388` through [PR523](https://github.com/brianjmeier/tend/pull/523) while this audit was being published. The entire relay implementation, home identity codec, installation-view and snapshot merger, installation reader, paired mobile composition, and native connection modules are byte-identical between those two commits. Their relay ownership and station-reading topology is therefore the same.
+
+The [later main diff](https://github.com/brianjmeier/tend/compare/0a1381c1e9dea6c009ad0a5dc07238967dde29e7...9b3d11388b83d411f907cca919f59267f7ddce21) also adds MCP-only agent integration, grant-filtered remote action discovery, and stricter auxiliary-file identity checks during custody transitions, plus other UI and lifecycle changes. Those are additional behavior and security changes. The alpha72 artifacts are **not** byte-equivalent to that later main, and their validation cannot be claimed as testing it.
 
 For a useful before-and-after code comparison, use [`cf7fe689a...0a1381c1e`](https://github.com/brianjmeier/tend/compare/cf7fe689a8465b7fe0ee2eed942f90af111217e3...0a1381c1e9dea6c009ad0a5dc07238967dde29e7). The earlier main already contained simultaneous phone federation, the native mount repair, and bounded same-key recovery. Claiming alpha72 first introduced that reader would be inaccurate.
 
@@ -142,7 +145,7 @@ For a useful before-and-after code comparison, use [`cf7fe689a...0a1381c1e`](htt
 | Retry after relay readiness | No home-greeting rearm for the existing controller. | Verified-capability greeting rearms the same controller; no parallel activation path. |
 | Native identity codec and storage | Legacy home-length assumptions. | Shared canonical identity rules across TS, bootstrap JS, Rust URLs, and transactional SQLite migration. |
 
-The signed build's production inputs at `9f5e9fa96` are identical to `0a1381c1e`; [their diff](https://github.com/brianjmeier/tend/compare/9f5e9fa966159397fae111bf2dd0410b7a1d460f...0a1381c1e9dea6c009ad0a5dc07238967dde29e7) contains only conversation clock and fresh-home enrollment test fixtures.
+The signed build's production inputs at `9f5e9fa96` are identical to the earlier main checkpoint `0a1381c1e`; [their diff](https://github.com/brianjmeier/tend/compare/9f5e9fa966159397fae111bf2dd0410b7a1d460f...0a1381c1e9dea6c009ad0a5dc07238967dde29e7) contains only conversation clock and fresh-home enrollment test fixtures.
 
 ## The separate desktop reconnect bug
 
