@@ -118,7 +118,7 @@ export function MailTurn({ children }: { readonly children: ReactNode }) {
 
 export type UserTurnDelivery = "sending" | "accepted" | "failed"
 
-/** A user turn: a paper-deep block, right-aligned; the fork pencil only on
+/** A user turn: a paper-deep block, right-aligned; the edit pencil only on
  *  hover (h3). A queued turn is an ordinary bubble with a muted caption
  *  under it — 'Steering…' / 'Queued…' — that goes when pi reads it
  *  (Brian's ruling, ledger 65 / the queued-rows ruling). A send walks its
@@ -153,7 +153,7 @@ export function UserTurn({
       {onFork === undefined ? null : (
         <IconButton
           name="pencil"
-          label="Fork from here"
+          label="Edit message"
           size={13}
           box={24}
           className="mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"

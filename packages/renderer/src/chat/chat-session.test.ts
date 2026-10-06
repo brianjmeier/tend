@@ -293,6 +293,24 @@ test("words held for a conversation that is lost before it ever syncs stand as n
   w.controller.stop()
 })
 
+test("a new epoch keeps the visible transcript until its replacement snapshot arrives", () => {
+  const w = world()
+  w.emit({ kind: "hello", epoch: 1 })
+  w.emit(snapshotAt(1, [user("Keep these words"), say("Keep this reply")]))
+  w.flush()
+  const entries = w.controller.getModel().entries
+  w.controller.draft("Keep my draft")
+  w.emit({ kind: "hello", epoch: 2 })
+  w.flush()
+  expect(w.controller.getModel().entries).toEqual(entries)
+  expect(w.controller.getModel().draft).toBe("Keep my draft")
+  expect(w.controller.getModel().synced).toBe(false)
+  w.emit(snapshotAt(1, [user("Replacement")], 2))
+  w.flush()
+  expect(userRows(w).map(row => row.text)).toEqual(["Replacement"])
+  w.controller.stop()
+})
+
 test("words sent while the program switches wait for the new program instead of failing with the old one", async () => {
   const switched = Promise.withResolvers<void>()
   const w = world({ configure: () => switched.promise })
@@ -313,6 +331,28 @@ test("words sent while the program switches wait for the new program instead of 
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(w.prompts.map(prompt => prompt.message)).toEqual(["on the new one"])
   expect(userRows(w).map(row => row.delivery)).not.toContain("failed")
+  w.controller.stop()
+})
+
+test("messages wait for every queued program choice, and releasing a hold twice does not send twice", async () => {
+  const switched = Promise.withResolvers<void>()
+  const w = world({ configure: () => switched.promise })
+  w.emit({ kind: "hello", epoch: 1 })
+  w.emit(snapshotAt(1, []))
+  w.flush()
+  const release = w.controller.holdInputs()
+  const switching = w.controller.configure({ setting: "program", value: "codex" })
+  await w.controller.prompt("after all choices", null)
+  switched.resolve()
+  await switching
+  expect(w.prompts).toHaveLength(0)
+  w.emit({ kind: "hello", epoch: 2 })
+  w.emit(snapshotAt(1, [], 2))
+  w.flush()
+  release()
+  release()
+  await new Promise(resolve => setImmediate(resolve))
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["after all choices"])
   w.controller.stop()
 })
 
@@ -863,7 +903,7 @@ describe("the chat controller", () => {
     ).toBe(true)
   })
 
-  test("a new epoch resets the previous child's caches whole", () => {
+  test("a new epoch replaces the previous child's display at the first new snapshot", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(3, [user("old life")]))
@@ -872,7 +912,8 @@ describe("the chat controller", () => {
 
     w.emit({ kind: "hello", epoch: 2 })
     w.flush()
-    expect(w.controller.getModel().entries.length).toBe(0)
+    expect(w.controller.getModel().entries.length).toBe(1)
+    expect(w.controller.getModel().synced).toBe(false)
     expect(w.controller.getModel().epoch).toBe(2)
 
     w.emit(snapshotAt(4, [user("new life")], 2))

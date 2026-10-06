@@ -891,7 +891,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: answer a conversation's pending extension-UI dialog. Tend
      *  relays the answer; it never answers for the user. */
     respond(input: ConversationRespondInput): Promise<void>
-    /** Verb: one control change — model, thinking level, or compaction. */
+    /** Verb: one control change. `fork` returns this conversation to an
+     * earlier user-message cursor for editing, without changing workspace files. */
     configure(input: ConversationConfigureInput): Promise<void>
     /** Read: recent/older/newer history page or an exact content segment. */
     transcript: ConversationTranscriptReader

@@ -489,7 +489,7 @@ export interface TendChatPort {
     },
   ) => () => void
   readonly transcript: (sessionId: string, query?: ConversationRead, signal?: AbortSignal) => Promise<unknown>
-  readonly agentInfo?: (sessionId: string, program?: string) => Promise<unknown>
+  readonly agentInfo?: (sessionId: string, program?: string, signal?: AbortSignal) => Promise<unknown>
   readonly programs: (sessionId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly prompt: (
     sessionId: string,

@@ -402,6 +402,7 @@ export type ChatController = {
   abort: () => Promise<void>
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
   configure: (change: TendChatConfigure) => Promise<boolean>
+  holdInputs: () => () => void
   programs: (signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   seed: () => Promise<void>
   notify: (tone: string, message: string) => void
@@ -490,6 +491,7 @@ export const createChatController = (
   let protocolFailed = false
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
+  let previousEpochEntries: readonly ChatEntry[] | null = null
   const outgoing = new OutgoingMessages(options.mintId)
   const confirmedAhead = new Map<string, number>()
   let whileBusy: OutgoingMessage[] = []
@@ -551,7 +553,7 @@ export const createChatController = (
       ...model,
       draft: draft.value,
       draftVersion: draft.version,
-      entries: [...confirmed, ...folded, ...outgoing.entries()],
+      entries: [...(previousEpochEntries ?? [...confirmed, ...folded]), ...outgoing.entries()],
       live: liveTail(),
       queued: outgoing.queue(isQueuedMode),
     }
@@ -691,6 +693,7 @@ export const createChatController = (
       confirmed = reduceConfirmed(rows)
     }
     folded = []
+    previousEpochEntries = null
     foldedBytes = 0
     const status = statusOf(state.status)
     const busy = typeof state.busy === "string" ? state.busy : null
@@ -798,6 +801,7 @@ export const createChatController = (
   }
 
   const resetForEpoch = (epoch: number): void => {
+    previousEpochEntries = previousEpochEntries ?? [...confirmed, ...folded]
     invalidateReads()
     forgetHistory()
     liveBytes = 0
@@ -1022,6 +1026,17 @@ export const createChatController = (
   }
 
   const isHolding = (): boolean => model.busy !== null || configuring > 0 || !model.synced
+
+  const holdInputs = (): (() => void) => {
+    configuring += 1
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      configuring -= 1
+      drainWhileBusy()
+    }
+  }
 
   const failUnsyncedHolds = (): void => {
     if (model.synced || whileBusy.length === 0) return
@@ -1486,7 +1501,8 @@ export const createChatController = (
     },
     configure: async (change) => {
       const compaction = change.setting === COMPACT_SETTING
-      configuring += 1
+      const askedEpoch = model.epoch
+      const release = holdInputs()
       const previousBusy = model.busy
       if (compaction && previousBusy === null && model.status === "idle") {
         model = { ...model, busy: settingOf(model.program, COMPACT_SETTING)?.label ?? "compacting" }
@@ -1496,6 +1512,19 @@ export const createChatController = (
       try {
         await port.configure(sessionId, change)
         accepted = true
+        if ((change.setting === "program" || change.setting === "fork") && model.epoch === askedEpoch) {
+          model = { ...model, synced: false }
+          publish()
+          void boundedRead({ read: "recent" }).then(answer => {
+            if (stopped || model.epoch !== askedEpoch || typeof answer !== "object" || answer === null) return
+            const snapshot = answer as Partial<ConversationSnapshot>
+            if (typeof snapshot.epoch !== "number" || !Array.isArray(snapshot.items)) return
+            if (change.setting === "fork" && snapshot.epoch === askedEpoch) return
+            applySnapshot(snapshot)
+          }).catch(error => {
+            if (!stopped && model.epoch === askedEpoch) notice("error", error instanceof Error ? error.message : "The updated conversation could not be read.")
+          })
+        }
       } catch (error) {
         notice(
           "error",
@@ -1507,8 +1536,7 @@ export const createChatController = (
           publish()
           drainWhileBusy()
         }
-        configuring -= 1
-        drainWhileBusy()
+        release()
       }
       return accepted
     },
@@ -1534,6 +1562,7 @@ export const createChatController = (
       notice(tone, message)
     },
     programs: (signal) => boundedPrograms(signal),
+    holdInputs,
     stop: () => {
       draft.flush()
       stopped = true
@@ -1541,6 +1570,7 @@ export const createChatController = (
       finishPublication()
       invalidateReads()
       forgetHistory()
+      previousEpochEntries = null
       if (retryTimer !== null) timers.clearTimeout(retryTimer)
       unsubscribe()
     },

@@ -33,6 +33,34 @@ const queued = (id: string, kind: string): Projection<Item> => ({
 const running: Item = { id: "a", state: "running", queued: [] }
 
 describe("the intent ledger", () => {
+  test("an intent that finishes after its last view leaves releases the retained row", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const leave = intents.subscribe(() => {})
+    intents.observe([running])
+    const answer = deferred()
+    const outcome = intents.run("stop:a", "stop", { id: "a" }, stopping("a"), answer.dispatch)
+    leave()
+    answer.resolve({})
+    await outcome
+    expect(intents.state("stop:a").busy).toBe(false)
+  })
+
+  test("one view leaving cannot clear a projection still observed by another view", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const first = intents.subscribe(() => {})
+    const second = intents.subscribe(() => {})
+    intents.observe([running])
+    const answer = deferred()
+    const outcome = intents.run("stop:a", "stop", { id: "a" }, stopping("a"), answer.dispatch)
+    first()
+    answer.resolve({})
+    await outcome
+    expect(intents.state("stop:a").busy).toBe(true)
+    intents.observe([{ ...running, state: "idle" }])
+    expect(intents.state("stop:a").busy).toBe(false)
+    second()
+  })
+
   test("a press shows the asked-for state before the daemon answers, and the snapshot settles it", async () => {
     const intents = createIntents<Item>(keyOf)
     const answer = deferred()

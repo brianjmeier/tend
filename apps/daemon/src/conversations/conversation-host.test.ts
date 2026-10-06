@@ -6478,6 +6478,110 @@ describe("a program this machine does not have (C2)", () => {
 describe("a program switch", () => {
   const namedFakeAgent = (id: string) => ({ ...fakeAgent({ executable: process.execPath }), id })
 
+  test.each(["fake", "pi"] as const)("rewinding %s restores the selected message in the same session without changing workspace files", async kind => {
+    const program = kind === "pi" ? fakeProgram : namedFakeAgent("without-native-fork")
+    const workspace = fixtureDirectory("tend-edit-workspace-")
+    const changedFile = join(workspace, "work.txt")
+    writeFileSync(changedFile, "Keep the code changes made after the message.")
+    const { host, writer } = await world()
+    const { id } = await spawnSettled(host, writer, { displayName: "Editor", program, cwd: workspace }, "first")
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "edit this", recall: null }), "edit this")
+    const point = host.transcript(id)!.items.find(row => row.item.role === "user" && row.item.parts.some(part => part.kind === "text" && part.text === "edit this"))!
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "future words", recall: null }), "future words")
+    const before = recordOf(writer, id)!
+    const epoch = runOf(writer, id).summary.epoch
+    await host.relaunch(id, program, { source: program, rewind: point.cursor! })
+    expect(writer.current().stations.flatMap(station => station.sessions).map(session => session.id)).toEqual([id])
+    expect(recordOf(writer, id)!.displayName).toBe("Editor")
+    expect(recordOf(writer, id)!.launch).toEqual(before.launch)
+    expect(runOf(writer, id).summary.epoch).toBe(epoch + 1)
+    expect(host.transcript(id)?.draft).toBe("edit this")
+    expect(JSON.stringify(host.transcript(id)?.items)).not.toContain("future words")
+    expect(readFileSync(changedFile, "utf8")).toBe("Keep the code changes made after the message.")
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "edited version", recall: null }), "edited version")
+    expect(JSON.stringify(host.transcript(id)?.items)).not.toContain("future words")
+  })
+
+  test("an invalid edit point refuses before changing the source or standing a target", async () => {
+    const launches: ChildSpawn[] = []
+    const { host, writer } = await world({ spawnProcess: spawnCapturing(input => launches.push(input)) })
+    const program = namedFakeAgent("without-native-fork")
+    const { id } = await spawnSettled(host, writer, { displayName: "Editor", program }, "before")
+    const before = JSON.stringify(recordOf(writer, id))
+    const launched = launches.length
+    await expect(host.relaunch(id, program, { source: program, rewind: "unknown-message" })).rejects.toThrow("not a message of this conversation to edit")
+    expect(JSON.stringify(recordOf(writer, id))).toBe(before)
+    expect(launches).toHaveLength(launched)
+  })
+
+  test("a resting message edit keeps the session identity, model and effort while preparing its input", async () => {
+    const { host, writer } = await world()
+    const program = fakeProgram
+    const { id } = await spawnSettled(host, writer, { displayName: "Resting editor", program, model: { provider: "fake", modelId: "fake-pi" }, thinkingLevel: "low" }, "edit this")
+    const point = host.transcript(id)!.items.find(row => row.item.role === "user" && row.cursor !== undefined)!
+    await host.rest(id)
+    const configured = runOf(writer, id).configured
+    await host.relaunch(id, program, { source: program, rewind: point.cursor! })
+    expect(runOf(writer, id).configured).toEqual(configured)
+    expect(host.transcript(id)?.draft).toBe("edit this")
+    expect(writer.current().stations.flatMap(station => station.sessions).map(session => session.id)).toEqual([id])
+    expect(recordOf(writer, id)!.alive).toBe(true)
+  })
+
+  test("an edit cannot silently change programs when an earlier program choice overtakes it", async () => {
+    const { host, writer } = await world()
+    const first = namedFakeAgent("fake-a")
+    const second = namedFakeAgent("fake-b")
+    const { id } = await spawnSettled(host, writer, { displayName: "Editor", program: first }, "edit this")
+    const point = host.transcript(id)!.items.find(row => row.item.role === "user" && row.cursor !== undefined)!
+    await host.switchProgram(id, second, { source: first })
+    const before = JSON.stringify(recordOf(writer, id))
+    await expect(host.relaunch(id, first, { source: first, rewind: point.cursor! })).rejects.toThrow("program changed")
+    expect(JSON.stringify(recordOf(writer, id))).toBe(before)
+    expect(runOf(writer, id).program).toBe("fake-b")
+  })
+
+  test("the committed target accepts work while source cleanup runs, and shutdown joins that cleanup", async () => {
+    const cleanup = Promise.withResolvers<void>()
+    const sourceExited = Promise.withResolvers<void>()
+    let spawned = 0
+    const launch = spawnCapturing(() => {})
+    const { host, writer } = await world({ spawnProcess: input => {
+      const child = launch(input)
+      if (++spawned !== 1) return child
+      const exited = child.exited.then(async code => {
+        sourceExited.resolve()
+        await cleanup.promise
+        return code
+      })
+      return new Proxy(child, { get(target, key) {
+        if (key === "exited") return exited
+        const value = Reflect.get(target, key, target)
+        return typeof value === "function" ? value.bind(target) : value
+      } })
+    } })
+    let stopped = false
+    try {
+      const { id } = await spawnSettled(host, writer, { displayName: "Background cleanup", program: namedFakeAgent("fake-a") }, "before")
+      let answered = false
+      const switching = host.switchProgram(id, namedFakeAgent("fake-b")).then(() => { answered = true })
+      await sourceExited.promise
+      await until(() => answered ? true : undefined, "switch answer before source cleanup", 500)
+      await switching
+      expect(runOf(writer, id).program).toBe("fake-b")
+      await settledTurn(host, writer, id, () => host.prompt(id, { message: "while old cleanup waits", recall: null }), "while old cleanup waits")
+      const stopping = host.stop().then(() => { stopped = true })
+      await new Promise(resolve => setTimeout(resolve, 25))
+      expect(stopped).toBe(false)
+      cleanup.resolve()
+      await stopping
+      expect(stopped).toBe(true)
+    } finally {
+      cleanup.resolve()
+      await host.stop()
+    }
+  })
+
   const isRecordValue = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -6638,7 +6742,7 @@ describe("a program switch", () => {
     expect(existsSync(goneOwner)).toBe(true)
   })
 
-  test("past its bound the oldest retired directory is removed at the switch that overflows it", async () => {
+  test("past its bound the oldest retired directory is removed in the background after the switch", async () => {
     const { host, writer } = await world()
     const programs = [namedFakeAgent("fake-a"), namedFakeAgent("fake-b")]
     const { id } = await spawnSettled(host, writer, { displayName: "Many", program: programs[0]! }, "first attempt")
@@ -6649,6 +6753,7 @@ describe("a program switch", () => {
     }
     const run = runOf(writer, id)
     expect(run.retired).toEqual(dirs.slice(1, -1))
+    await until(() => existsSync(dirs[0]!) ? undefined : true, "the overflow directory's cleanup")
     expect(existsSync(dirs[0]!)).toBe(false)
     expect(dirs.slice(1).every(path => existsSync(path))).toBe(true)
     await host.rest(id)
@@ -6910,6 +7015,7 @@ describe("a program switch", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Ledger", program: a }, "first attempt")
     await until(() => ledgerNotes(directory).some(name => name.startsWith(`${id}-1-`)) ? true : undefined, "the source's note")
     await host.switchProgram(id, b)
+    await until(() => ledgerNotes(directory).filter(name => name.startsWith(id)).length === 1 ? true : undefined, "the source note's background retirement")
     const after = ledgerNotes(directory).filter(name => name.startsWith(id))
     expect(after).toHaveLength(1)
     expect(after[0]!.startsWith(`${id}-2-`)).toBe(true)

@@ -406,6 +406,29 @@ test("the chat client names a target program on the existing agentInfo read", as
   expect(read?.body === undefined ? undefined : JSON.parse(read.body)).toEqual({ id: "sess-one", program: "opencode" })
 })
 
+test("leaving a chat cancels its in-flight catalog request through the HTTP client", async () => {
+  let signal: AbortSignal | null | undefined
+  const ready = Promise.withResolvers<void>()
+  const transport = fakeFetch(answerEverything)
+  const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch: (input, init) => {
+    if (String(input).endsWith("/v1/rpc/sessions.agentInfo")) {
+      signal = init?.signal
+      ready.resolve()
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal?.reason), { once: true })
+      })
+    }
+    return transport.fetch(input, init)
+  } })
+  const read = new AbortController()
+  const pending = client.chat.agentInfo!("sess-one", "opencode", read.signal)
+  void pending.catch(() => {})
+  await ready.promise
+  read.abort()
+  expect(signal?.aborted).toBe(true)
+  await expect(pending).rejects.toThrow()
+})
+
 test("a phone terminal streams daemon output and sends input, size and detach under one private lease", async () => {
   let cancelled = false
   const transport = fakeFetch(call => call.path === "/v1/attachments/open"

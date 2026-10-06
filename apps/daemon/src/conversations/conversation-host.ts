@@ -880,6 +880,7 @@ export type RelaunchOptions = {
   account?: string
   reason?: string
   fallbackFrom?: ConversationFallbackFrom
+  rewind?: string
 }
 
 export type ConversationHost = {
@@ -2937,16 +2938,17 @@ export const createConversationHost = (options: {
       }
       const standingAccount = accountNamed(found.session.run.configured?.account)
       const isSameProgram = found.session.run.program === program.id
+      if (options?.rewind !== undefined && !isSameProgram) speakably("The conversation's program changed before its earlier message could be prepared; edit it again.")
       const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(options?.account)
-      const launchConfigured: ConversationConfigured = {
+      let launchConfigured: ConversationConfigured = options?.rewind !== undefined ? { ...found.session.run.configured } : {
         ...(options?.targetModel === undefined ? {} : { model: modelOfValue(options.targetModel.value) }),
         ...(options?.effort === undefined ? {} : { thinkingLevel: options.effort }),
         ...(account === undefined ? {} : { account }),
       }
-      const wear = wearOf(launchConfigured)
+      let wear = wearOf(launchConfigured)
       const isStandingAccount = account === standingAccount
       const isWearing = Object.keys(wear).length > 0
-      if (isSameProgram && isStandingAccount && !isWearing) return false
+      if (isSameProgram && isStandingAccount && !isWearing && options?.rewind === undefined) return false
       const base = accountBaseOf(inherited, program.id, launchConfigured)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
@@ -2955,6 +2957,16 @@ export const createConversationHost = (options: {
       let entry = running.get(id)
       if (entry !== undefined && (entry.state.status !== "idle" || entry.state.busy !== null || entry.state.pendingRequests.length > 0)) {
         speakably("Wait for the conversation to settle before switching its program.")
+      }
+      if (options?.rewind !== undefined && entry !== undefined) {
+        const model = settingOf(entry.state.program, RESERVED_SETTINGS.model)
+        const effort = settingOf(entry.state.program, RESERVED_SETTINGS.effort)
+        launchConfigured = {
+          ...launchConfigured,
+          ...(model?.kind === "choice" && typeof model.value === "string" ? { model: modelOfValue(model.value) } : {}),
+          ...(effort?.kind === "choice" && typeof effort.value === "string" ? { thinkingLevel: effort.value } : {}),
+        }
+        wear = wearOf(launchConfigured)
       }
       if (ambientCwd.kind === "unavailable") throw ambientCwd.failure
       const actualCwd = await canonicalLaunchCwd(ambientCwd.cwd, found.session.launch.cwd)
@@ -3031,6 +3043,13 @@ export const createConversationHost = (options: {
         history = canonicalRows(entry.prefix, read.rows, envelopeOf(entry))
         if (read.unread !== undefined) unread = { kind: "past-bounds", ...read.unread }
       }
+      let restoredDraft: string | undefined
+      if (options?.rewind !== undefined) {
+        const point = (history ?? []).findIndex(row => row.cursor === options.rewind && row.item.role === "user")
+        if (point === -1) speakably(`The cursor "${options.rewind}" is not a message of this conversation to edit.`)
+        restoredDraft = textOfItem(history![point]!.item)
+        history = history!.slice(0, point)
+      }
       const judged = requireConversation(id)
       if (judged.session.run?.kind !== "conversation") speakably(`The session "${id}" is not a conversation.`)
       const run = judged.session.run
@@ -3050,12 +3069,12 @@ export const createConversationHost = (options: {
       const carriedWearing = (worn: AgentWear) => carriedRowsOf(
         prefixRowsOf(history ?? []),
         {
-          switched: {
+          ...(options?.rewind !== undefined ? { rewound: true as const } : { switched: {
             from: source?.label ?? run.program,
             faces: switchFacesOf(run, program, worn),
             ...(options?.reason === undefined ? {} : { reason: options.reason }),
             ...(account === undefined ? {} : { account }),
-          },
+          } }),
           to: program.label ?? program.id,
           kept,
           held,
@@ -3100,7 +3119,7 @@ export const createConversationHost = (options: {
           sessionId: id,
           epoch,
           token,
-          draft: run.draft ?? "",
+          draft: restoredDraft ?? run.draft ?? "",
           ...(run.sent === undefined ? {} : { sent: run.sent }),
           transport,
           resume: undefined,
@@ -3124,8 +3143,13 @@ export const createConversationHost = (options: {
         let failure: unknown = provisional.failure
         let probe: HistoryRead = { kind: "incomplete" }
         try {
-          probe = await readHistory(live, provisionalRun)
-          if (probe.kind === "complete") await refreshFacts(live)
+          const [read] = await Promise.all([readHistory(live, provisionalRun), refreshFacts(live)])
+          probe = read
+          if (options?.rewind !== undefined && read.kind === "complete") {
+            const refused = await wearConfigured(live, launchConfigured)
+            if (refused !== undefined) speakably(`The conversation refused its settings while returning to the message: ${refused}.`)
+            await refreshFacts(live)
+          }
         } catch (error) {
           failure = failure ?? error
         }
@@ -3144,7 +3168,7 @@ export const createConversationHost = (options: {
         }
         const wornEffort = settingOf(live.state.program, RESERVED_SETTINGS.effort) === undefined ? undefined : options?.effort
         const { thinkingLevel: _unworn, ...unworn } = launchConfigured
-        const configured = wornEffort === undefined ? unworn : launchConfigured
+        const configured = options?.rewind !== undefined ? launchConfigured : wornEffort === undefined ? unworn : launchConfigured
         if (failure === undefined && probe.kind === "complete" && wornEffort !== undefined) {
           await request(live, { kind: "configure", setting: RESERVED_SETTINGS.effort, value: wornEffort })
         }
@@ -3162,6 +3186,7 @@ export const createConversationHost = (options: {
         live.state = withItems(live.state, canonicalRows(carried.rows, probe.rows, undefined))
         const {
           configured: _cleared,
+          draft: _earlierDraft,
           resume: _retired,
           handoff: _retiredHandoff,
           files: _retiredFiles,
@@ -3183,6 +3208,7 @@ export const createConversationHost = (options: {
         const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
         const nextRun: ConversationRunRecord = {
           ...restRun,
+          ...((restoredDraft ?? run.draft ?? "") === "" ? {} : { draft: restoredDraft ?? run.draft }),
           program: program.id,
           ...(Object.keys(configured).length === 0 ? {} : { configured }),
           ...programFaceOf(program),
@@ -3244,9 +3270,6 @@ export const createConversationHost = (options: {
         throw error
       }
       provisional.committed = true
-      for (const failure of await removeRetiredAll(plan.overflow, conversationsDirectory)) {
-        diagnose(`[tend] an old program directory of "${id}" past the retired bound could not be removed:`, messageOf(failure))
-      }
       adopted.prefix = carried.rows
       adopted.handoff = plan.handoff
       running.delete(id)
@@ -3255,13 +3278,11 @@ export const createConversationHost = (options: {
       armReturn(adopted)
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: adopted.state })
-      if (standing !== undefined) {
-        try {
-          await takeChild(standing)
-        } catch (error) {
-          diagnose(`[tend] the retired program child for "${id}" did not close cleanly after the switch:`, messageOf(error))
-        }
-      }
+      if (standing !== undefined) report(operations, () => takeChild(standing), `[tend] the retired program child for "${id}" did not close cleanly after the switch:`)
+      if (plan.overflow.length > 0) report(operations, async () => {
+        const failures = await removeRetiredAll(plan.overflow, conversationsDirectory)
+        if (failures.length > 0) throw new AggregateError(failures, "Retired program directories could not be removed.")
+      }, `[tend] old program directories of "${id}" past the retired bound could not be removed:`)
       return true
       })
     } finally {

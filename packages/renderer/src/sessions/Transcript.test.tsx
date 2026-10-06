@@ -108,7 +108,7 @@ describe("delivered coordination prints as Messages", () => {
     expect(mail!.textContent).not.toContain("message 3")
     expect(mail!.textContent).toContain("lane one is green")
     expect(view.container.querySelector('[data-turn="user"]')).toBeNull()
-    expect(view.queryByRole("button", { name: "Fork from here" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
   })
 
   test("each message shows its body as sent, then one muted line of who, via and tags", () => {

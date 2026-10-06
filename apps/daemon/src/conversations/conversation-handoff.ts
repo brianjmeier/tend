@@ -252,6 +252,7 @@ const unreadText = (unread: HandoffUnread): string => {
 }
 
 export type HandoffNoteFacts = {
+  readonly rewound?: true
   readonly switched?: {
     readonly from: string
     readonly faces?: { readonly from: ProgramFace; readonly to: ProgramFace }
@@ -311,6 +312,7 @@ const handoffNoteSaid = (facts: HandoffNoteFacts): { headline: string; caveats: 
         `${plural(facts.left, "is", "are")} only in ${facts.history ?? "the history file"}.`,
     )
   }
+  if (facts.rewound === true) return { headline: "Returned to an earlier message. Workspace files are unchanged.", caveats }
   if (facts.switched?.reason !== undefined) {
     return { headline: `${facts.switched.reason}; switched to ${wornName(facts.to, facts.switched.faces?.to, facts.switched.account)}.`, caveats }
   }

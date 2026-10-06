@@ -571,6 +571,22 @@ test("a resting catalog failure never sends a credential-bearing error to the ca
   await expect(host.userVerbs().agentInfo({ id: "sess-conversation" })).rejects.toThrow("The model catalog is unavailable; retry shortly.")
 })
 
+test.each(["pi", "claude-code", "codex", "opencode"])("editing on %s relaunches the recorded program through the same generic rewind", async id => {
+  const { host, writer } = await world()
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
+    sessions: station.sessions.map(session => session.id === "sess-conversation" ? mapConversationRun(session, run => ({ ...run, program: id })) : session),
+  })) }))
+  const edited: unknown[] = []
+  host.wireHosting(hostingPort({ agentPrograms: () => [program(id)] }))
+  host.wireConversations({ relaunch: async (sessionId, target, options) => {
+    edited.push({ sessionId, program: target.id, source: options?.source?.id, rewind: options?.rewind })
+    options?.guard?.(writer.current().stations[0]!.sessions[0]!, "workers")
+  } } as ConversationCustody)
+  await host.userVerbs().configure({ id: "sess-conversation", setting: "fork", value: "message-1" })
+  expect(edited).toEqual([{ sessionId: "sess-conversation", program: id, source: id, rewind: "message-1" }])
+  expect(writer.current().stations[0]!.sessions).toHaveLength(1)
+})
+
 test("a program switch on a resting session reaches the conversation host with the record's own program as its source", async () => {
   const { host } = await world({ resting: true })
   const switched: Array<{ id: string; program: string; source: string | undefined }> = []
