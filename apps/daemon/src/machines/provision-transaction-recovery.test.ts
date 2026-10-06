@@ -22,7 +22,7 @@ import {
   MARK_PERSISTENT_CANDIDATE_START,
   persistentStartIntentLine,
 } from "./persistent-active-custody"
-import { deriveArtifactGeneration } from "./artifact-generation"
+import { deriveArtifactGeneration, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES } from "./artifact-generation"
 
 const writeGeneration = async (
   directory: string,
@@ -81,6 +81,270 @@ const exists = (path: string): Promise<boolean> =>
       throw error
     },
   )
+
+const gnuImage = process.env.TEND_GNU_FILESYSTEM_IMAGE ?? process.env.TEND_LINUX_SHELL_IMAGE
+const hasGnuFixture = process.platform === "linux" || gnuImage !== undefined
+const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`
+const recoveryFixture = (body: string): string => `
+set -eu
+root=$(mktemp -d /tmp/tend-recovery-probe-XXXXXX)
+trap 'rm -rf -- "$root"' EXIT
+chmod 700 "$root"
+expected_uid=$(id -u)
+gate="$root/provision.gate"
+touch "$gate"
+chmod 600 "$gate"
+active="$root/active"
+previous="$root/active.previous-${"a".repeat(16)}"
+incoming="$root/active.incoming-${"b".repeat(16)}"
+generation() {
+  directory=$1
+  label=$2
+  mkdir -m700 "$directory"
+  printf 'runtime-%s\\n' "$label" > "$directory/runtime"
+  printf 'daemon-%s\\n' "$label" > "$directory/daemon.mjs"
+  chmod 700 "$directory/runtime"
+  chmod 600 "$directory/daemon.mjs"
+  runtime_digest=$(sha256sum "$directory/runtime"); runtime_digest=\${runtime_digest%% *}
+  daemon_digest=$(sha256sum "$directory/daemon.mjs"); daemon_digest=\${daemon_digest%% *}
+  printf 'runtime %s\\ndaemon %s\\n' "$runtime_digest" "$daemon_digest" > "$directory/manifest"
+  chmod 600 "$directory/manifest"
+}
+probe() {
+  printf '// probe-%s\\n' "$2" > "$1/phone-probe.mjs"
+  chmod 600 "$1/phone-probe.mjs"
+}
+snapshot() {
+  find "$root" -printf '%P %y %m %U %n %s %D %i %T@ %C@ %l\\n' | sort
+  find "$root" -type f -print | sort | while IFS= read -r file; do
+    if [ -r "$file" ]; then sha256sum "$file"; fi
+  done
+}
+recover() {
+  /bin/sh -c ${shellQuote(RECOVER_TRANSACTION_STATE)} tend-recovery-probe "$root" "$expected_uid" unused-holder "$gate"
+}
+${body}
+`
+
+const runGnuFixture = async (source: string) => {
+  const argv = gnuImage === undefined ? ["/bin/sh", "-s"] : [
+    "docker", "run", "--rm", "-i", "--pull=never", "--network=none", "--read-only",
+    "--memory=256m", "--cpus=1", "--cap-drop=ALL", "--cap-add=CHOWN", "--user=0:0",
+    "--tmpfs", "/tmp:rw,exec,mode=1777", "--entrypoint", "/bin/sh", gnuImage, "-s",
+  ]
+  const child = Bun.spawn(argv, { stdin: new Blob([source]), stdout: "pipe", stderr: "pipe" })
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+  ])
+  return { exitCode, stdout, stderr }
+}
+
+test.skipIf(!hasGnuFixture).each([
+  { activeProbe: true, previousProbe: true },
+  { activeProbe: true, previousProbe: false },
+  { activeProbe: false, previousProbe: true },
+])("real GNU recovery preserves started active and predecessor with optional probes %o", async ({ activeProbe, previousProbe }) => {
+  const identity = (label: string) => {
+    const runtime = `runtime-${label}\n`
+    const bundle = `daemon-${label}\n`
+    return { runtimeDigest: createHash("sha256").update(runtime).digest("hex"), runtimeBytes: Buffer.byteLength(runtime),
+      bundleDigest: createHash("sha256").update(bundle).digest("hex"), bundleBytes: Buffer.byteLength(bundle) }
+  }
+  const current = identity("current")
+  const intent = persistentStartIntentLine({ buildId: "0.0.1-alpha.71",
+    generation: deriveArtifactGeneration(current.runtimeDigest, current.bundleDigest), candidateIdentity: current,
+    previous: { path: `/fixture/active.previous-${"a".repeat(16)}`, identity: identity("previous") }, unit: { kind: "unchanged" } })
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$active" current
+generation "$previous" previous
+${activeProbe ? 'probe "$active" current' : ""}
+${previousProbe ? 'probe "$previous" previous' : ""}
+printf '%s\\n' ${shellQuote(intent)} > "$root/active.start-intent"
+chmod 600 "$root/active.start-intent"
+before=$(snapshot)
+[ "$(recover)" = valid ]
+[ "$before" = "$(snapshot)" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("real GNU recovery restores predecessor manifest and keeps its optional probe inode", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$previous" previous
+generation "$incoming" disposable
+probe "$previous" previous
+probe "$incoming" disposable
+mv "$previous/manifest" "$previous/manifest.incoming"
+probe_before=$(stat -c '%d %i %u %a %h %s %y %z' "$previous/phone-probe.mjs")
+manifest_before=$(cat "$previous/manifest.incoming")
+[ "$(recover)" = valid ]
+[ ! -e "$previous" ]
+[ ! -e "$incoming" ]
+[ ! -e "$active/manifest.incoming" ]
+[ "$manifest_before" = "$(cat "$active/manifest")" ]
+[ "$probe_before" = "$(stat -c '%d %i %u %a %h %s %y %z' "$active/phone-probe.mjs")" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("real GNU recovery normalizes only active manifest with five-entry optional probe custody", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$active" current
+generation "$previous" previous
+probe "$active" current
+probe "$previous" previous
+cp "$active/manifest" "$active/manifest.incoming"
+cp "$previous/manifest" "$previous/manifest.incoming"
+chmod 600 "$active/manifest.incoming" "$previous/manifest.incoming"
+previous_before=$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)
+probe_before=$(stat -c '%d %i %u %a %h %s %y %z' "$active/phone-probe.mjs")
+[ "$(recover)" = valid ]
+[ ! -e "$active/manifest.incoming" ]
+[ -e "$previous/manifest.incoming" ]
+[ "$previous_before" = "$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)" ]
+[ "$probe_before" = "$(stat -c '%d %i %u %a %h %s %y %z' "$active/phone-probe.mjs")" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("real GNU recovery removes safe abandoned probe with its generation and retains live probes", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$active" current
+generation "$previous" previous
+generation "$incoming" abandoned
+probe "$active" current
+probe "$previous" previous
+probe "$incoming" abandoned
+active_before=$(find "$active" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)
+previous_before=$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)
+[ "$(recover)" = valid ]
+[ ! -e "$incoming" ]
+[ "$active_before" = "$(find "$active" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)" ]
+[ "$previous_before" = "$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+const maliciousProbes = [
+  { kind: "symlink", command: 'rm "$target/phone-probe.mjs"; ln -s "$active/runtime" "$target/phone-probe.mjs"' },
+  { kind: "hardlink", command: 'ln "$target/phone-probe.mjs" "$root/probe-alias"' },
+  { kind: "mode", command: 'chmod 644 "$target/phone-probe.mjs"' },
+  { kind: "empty", command: ': > "$target/phone-probe.mjs"' },
+  { kind: "oversize", command: `truncate -s ${LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES + 1} "$target/phone-probe.mjs"` },
+  { kind: "directory", command: 'rm "$target/phone-probe.mjs"; mkdir "$target/phone-probe.mjs"' },
+  { kind: "extra", command: 'printf unexpected > "$target/extra"' },
+  { kind: "foreign", command: 'chown 1 "$target/phone-probe.mjs"' },
+] as const
+
+for (const location of ["active", "previous", "incoming"] as const) {
+  for (const { kind, command } of maliciousProbes) {
+    test.skipIf(!hasGnuFixture || (kind === "foreign" && gnuImage === undefined && process.getuid?.() !== 0))(
+      `real GNU recovery refuses ${location} ${kind} probe before any cleanup mutation`, async () => {
+        const result = await runGnuFixture(recoveryFixture(`
+generation "$active" current
+generation "$previous" previous
+generation "$incoming" disposable
+target="$${location}"
+probe "$target" malicious
+${command}
+owner="$root/provision.owner-${"c".repeat(32)}"
+touch "$owner"
+chmod 600 "$owner"
+before=$(snapshot)
+if recover; then exit 90; fi
+[ "$before" = "$(snapshot)" ]
+`))
+        expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+      }, 30_000,
+    )
+  }
+}
+
+test.skipIf(!hasGnuFixture).each([
+  { location: "active", change: "replacement", present: true },
+  { location: "incoming", change: "replacement", present: true },
+  { location: "incoming", change: "appearance", present: false },
+  { location: "active", change: "disappearance", present: true },
+])("real GNU recovery pins optional probe before later inventory %o", async ({ location, change, present }) => {
+  const mutation = change === "replacement"
+    ? 'cp "$TEND_FIXTURE_PROBE" "$TEND_FIXTURE_BIN/replacement"; chmod 600 "$TEND_FIXTURE_BIN/replacement"; mv -T "$TEND_FIXTURE_BIN/replacement" "$TEND_FIXTURE_PROBE"'
+    : change === "appearance"
+      ? 'printf "// appeared\\n" > "$TEND_FIXTURE_PROBE"; chmod 600 "$TEND_FIXTURE_PROBE"'
+      : 'rm "$TEND_FIXTURE_PROBE"'
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$active" current
+generation "$incoming" disposable
+target="$${location}"
+${present ? 'probe "$target" initial' : ""}
+owner="$root/provision.owner-${"c".repeat(32)}"
+touch "$owner"
+chmod 600 "$owner"
+cp "$active/manifest" "$active/manifest.incoming"
+chmod 600 "$active/manifest.incoming"
+manifest_before=$(sha256sum "$active/manifest" "$active/manifest.incoming")
+aux_bin=$(mktemp -d /tmp/tend-recovery-find-XXXXXX)
+trap 'rm -rf -- "$root" "$aux_bin"' EXIT
+export TEND_FIXTURE_ROOT="$root" TEND_FIXTURE_BIN="$aux_bin" TEND_FIXTURE_PROBE="$target/phone-probe.mjs"
+cat > "$aux_bin/find" <<'TEND_FIND'
+#!/bin/sh
+if [ "$1" = "$TEND_FIXTURE_ROOT" ]; then
+  count=0
+  if [ -e "$TEND_FIXTURE_BIN/count" ]; then count=$(cat "$TEND_FIXTURE_BIN/count"); fi
+  count=$((count + 1))
+  printf '%s\\n' "$count" > "$TEND_FIXTURE_BIN/count"
+  if [ "$count" = 3 ]; then
+    ${mutation}
+    touch "$TEND_FIXTURE_BIN/triggered"
+  fi
+fi
+exec /usr/bin/find "$@"
+TEND_FIND
+chmod 700 "$aux_bin/find"
+if PATH="$aux_bin:$PATH" recover; then exit 90; fi
+[ -e "$aux_bin/triggered" ]
+[ -e "$owner" ]
+[ -d "$incoming" ]
+[ "$manifest_before" = "$(sha256sum "$active/manifest" "$active/manifest.incoming")" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("real GNU recovery rechecks probe before artifact-stage deletion", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$active" current
+probe "$active" current
+artifacts="$root/artifacts"
+stage="$artifacts/bun-1.4.2-${"d".repeat(64)}.incoming-${"e".repeat(16)}"
+mkdir -m700 "$artifacts" "$stage"
+printf 'fixture-archive\\n' > "$stage/runtime.gz"
+chmod 600 "$stage/runtime.gz"
+archive_before=$(sha256sum "$stage/runtime.gz")
+aux_bin=$(mktemp -d /tmp/tend-recovery-artifact-find-XXXXXX)
+trap 'rm -rf -- "$root" "$aux_bin"' EXIT
+export TEND_FIXTURE_ARTIFACTS="$artifacts" TEND_FIXTURE_BIN="$aux_bin" TEND_FIXTURE_PROBE="$active/phone-probe.mjs"
+cat > "$aux_bin/find" <<'TEND_FIND'
+#!/bin/sh
+if [ "$1" = "$TEND_FIXTURE_ARTIFACTS" ]; then
+  count=0
+  if [ -e "$TEND_FIXTURE_BIN/count" ]; then count=$(cat "$TEND_FIXTURE_BIN/count"); fi
+  count=$((count + 1))
+  printf '%s\\n' "$count" > "$TEND_FIXTURE_BIN/count"
+  if [ "$count" = 4 ]; then
+    cp "$TEND_FIXTURE_PROBE" "$TEND_FIXTURE_BIN/replacement"
+    chmod 600 "$TEND_FIXTURE_BIN/replacement"
+    mv -T "$TEND_FIXTURE_BIN/replacement" "$TEND_FIXTURE_PROBE"
+    touch "$TEND_FIXTURE_BIN/triggered"
+  fi
+fi
+exec /usr/bin/find "$@"
+TEND_FIND
+chmod 700 "$aux_bin/find"
+if PATH="$aux_bin:$PATH" recover; then exit 90; fi
+[ -e "$aux_bin/triggered" ]
+[ "$archive_before" = "$(sha256sum "$stage/runtime.gz")" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
 
 test.skipIf(process.platform !== "linux").each([
   { kind: "unchanged" },

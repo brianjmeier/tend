@@ -1,0 +1,38 @@
+{
+  "sourceCommit": "9b3d11388b83d411f907cca919f59267f7ddce21",
+  "buildId": "0.0.1-alpha.73",
+  "status": "installed; remote recovery defect reproduced; follow-up patch in progress",
+  "installedInventory": "239 exact-main files; deep strict ad-hoc signature verified",
+  "aiSharingCommit": "9155828e5bfcb7cc9d153bba6d32561d71c1c8af",
+  "nativeMcp": {
+    "allFiveConnected": true,
+    "services": [
+      "moneta",
+      "posthog",
+      "honeycomb",
+      "fireflies",
+      "slack"
+    ],
+    "businessToolsCalled": false
+  },
+  "preservation": {
+    "localCold": "1235 entries /40879023 bytes; source/copy/source fidelity passed",
+    "remoteCold": "state6735 entries;68sessions; active pair/unit/new native MCP credentials exact and stable",
+    "liveSource": "89 hash-guarded scoped paths; unrelated git dirt retained"
+  },
+  "nativeQa": {
+    "localDaemon": "alpha73 ready",
+    "localSettings": "all8 sections captured",
+    "tunnels": "empty/intake Cancel/menu passed",
+    "layout": "existing tabs/split restored",
+    "remoteViews": "pending; remote service remains verified alpha71, Tend retrying"
+  },
+  "blocker": {
+    "cause": "RECOVER_TRANSACTION_STATE safe_generation omits legitimate phone-probe.mjs, although adoption/custody accepts it",
+    "proof": "read-only current classifier exits1 on exact standing old71 generation; service, process/manifest/health, prerequisites and active custody all pass",
+    "action": "Behavior-first guarded optional auxiliary recovery fix; adversarial review; exact-main rebuild required",
+    "remoteFilesMovedOrDeletedForWorkaround": false
+  },
+  "tendy": "Framing/prototype/spec retained; production implementation follows completed delivery QA",
+  "capturedAt": "2026-10-06T12:24:45.642070+00:00"
+}

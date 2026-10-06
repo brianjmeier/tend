@@ -1,4 +1,4 @@
-import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
+import { LINUX_DAEMON_BUNDLE_MAX_BYTES, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES } from "./artifact-generation"
 
 export const RECOVER_TRANSACTION_STATE = `
 set -eu
@@ -32,6 +32,24 @@ if [ -e "$intent" ] || [ -L "$intent" ]; then
   [ -d "$active" ]
   [ ! -L "$active" ]
 fi
+phone_probe_identity() {
+  auxiliary="$1/phone-probe.mjs"
+  if [ -e "$auxiliary" ] || [ -L "$auxiliary" ]; then
+    auxiliary_before=$(stat -c '%d %i %u %a %h %s %y %z' "$auxiliary") || return 1
+    [ -f "$auxiliary" ] || return 1
+    [ ! -L "$auxiliary" ] || return 1
+    [ "$(stat -c %u "$auxiliary")" = "$expected_uid" ] || return 1
+    [ "$(stat -c %a "$auxiliary")" = 600 ] || return 1
+    [ "$(stat -c %h "$auxiliary")" = 1 ] || return 1
+    auxiliary_bytes=$(stat -c %s "$auxiliary") || return 1
+    [ "$auxiliary_bytes" -gt 0 ] || return 1
+    [ "$auxiliary_bytes" -le ${LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES} ] || return 1
+    [ "$auxiliary_before" = "$(stat -c '%d %i %u %a %h %s %y %z' "$auxiliary")" ] || return 1
+    printf '%s\\n' "$auxiliary_before"
+  else
+    printf 'none\\n'
+  fi
+}
 safe_generation() {
   dir=$1
   [ -d "$dir" ] || return 1
@@ -39,8 +57,8 @@ safe_generation() {
   [ "$(stat -c %u "$dir")" = "$expected_uid" ] || return 1
   [ "$(stat -c %a "$dir")" = 700 ] || return 1
   entries=$(find "$dir" -mindepth 1 -maxdepth 1 -printf x) || return 1
-  [ "\${#entries}" -le 4 ] || return 1
-  for generation_entry in runtime daemon.mjs manifest manifest.incoming; do
+  [ "\${#entries}" -le 5 ] || return 1
+  for generation_entry in runtime daemon.mjs manifest manifest.incoming phone-probe.mjs; do
     path="$dir/$generation_entry"
     if [ -e "$path" ] || [ -L "$path" ]; then
       [ -f "$path" ] || return 1
@@ -58,12 +76,14 @@ safe_generation() {
         manifest|manifest.incoming)
           [ "$(stat -c %a "$path")" = 600 ] || return 1
           [ "$(stat -c %s "$path")" -le 145 ] || return 1 ;;
+        phone-probe.mjs)
+          phone_probe_identity "$dir" > /dev/null || return 1 ;;
       esac
     fi
   done
   foreign=$(find "$dir" -mindepth 1 -maxdepth 1 \
     ! -name runtime ! -name daemon.mjs ! -name manifest \
-    ! -name manifest.incoming -printf x -quit) || return 1
+    ! -name manifest.incoming ! -name phone-probe.mjs -printf x -quit) || return 1
   [ -z "$foreign" ] || return 1
 }
 manifest_is_valid() {
@@ -98,25 +118,63 @@ generation_is_recoverable() {
   fi
   manifest_is_valid "$generation_directory" "$generation_directory/manifest.incoming"
 }
+generation_probe_inventory=''
+record_generation_probe() {
+  safe_generation "$1" || return 1
+  recorded_probe=$(phone_probe_identity "$1") || return 1
+  [ "$recorded_probe" = "$(phone_probe_identity "$1")" ] || return 1
+  recorded_name=\${1#"$root/"}
+  generation_probe_inventory="$generation_probe_inventory
+$recorded_name $recorded_probe"
+}
+recorded_probe_identity() {
+  requested_name=\${1#"$root/"}
+  while IFS= read -r probe_record; do
+    case "$probe_record" in
+      "$requested_name "*) printf '%s\\n' "\${probe_record#"$requested_name "}"; return 0 ;;
+    esac
+  done <<TEND_PROBE_INVENTORY
+$generation_probe_inventory
+TEND_PROBE_INVENTORY
+  return 1
+}
+assert_generation_probe_inventory() {
+  while IFS= read -r probe_record; do
+    [ -n "$probe_record" ] || continue
+    probe_name=\${probe_record%% *}
+    probe_directory="$root/$probe_name"
+    if [ -e "$probe_directory" ] || [ -L "$probe_directory" ]; then
+      safe_generation "$probe_directory" || return 1
+      [ "\${probe_record#"$probe_name "}" = "$(phone_probe_identity "$probe_directory")" ] || return 1
+    fi
+  done <<TEND_PROBE_INVENTORY
+$generation_probe_inventory
+TEND_PROBE_INVENTORY
+}
 valid_generation() {
   generation_directory=$1
   generation_is_recoverable "$generation_directory" || return 1
   if ! manifest_is_valid "$generation_directory" "$generation_directory/manifest"; then
     manifest_is_valid "$generation_directory" "$generation_directory/manifest.incoming" || return 1
+    assert_generation_probe_inventory || return 1
     rm -f -- "$generation_directory/manifest" || return 1
+    assert_generation_probe_inventory || return 1
     mv -T -- "$generation_directory/manifest.incoming" "$generation_directory/manifest" || return 1
     sync -f "$generation_directory" || return 1
   fi
   manifest_is_valid "$generation_directory" "$generation_directory/manifest" || return 1
   if [ -e "$generation_directory/manifest.incoming" ]; then
+    assert_generation_probe_inventory || return 1
     rm -f -- "$generation_directory/manifest.incoming" || return 1
   fi
 }
 remove_generation() {
-  dir=$1
-  safe_generation "$dir"
-  rm -f -- "$dir/runtime" "$dir/daemon.mjs" "$dir/manifest" "$dir/manifest.incoming"
-  rmdir -- "$dir"
+  remove_directory=$1
+  safe_generation "$remove_directory"
+  assert_generation_probe_inventory
+  if [ "$(recorded_probe_identity "$remove_directory")" != none ]; then rm -- "$remove_directory/phone-probe.mjs"; fi
+  rm -f -- "$remove_directory/runtime" "$remove_directory/daemon.mjs" "$remove_directory/manifest" "$remove_directory/manifest.incoming"
+  rmdir -- "$remove_directory"
 }
 # Classify names before filtering them into the exact generation inventory.
 # A reserved prefix with any malformed suffix fails before recovery mutates.
@@ -154,8 +212,11 @@ if [ -e "$intent" ]; then
   done
   [ "$previous_count" -le 1 ]
 fi
+if [ -e "$active" ] || [ -L "$active" ]; then
+  record_generation_probe "$active"
+fi
 for name in $(generations); do
-  safe_generation "$root/$name"
+  record_generation_probe "$root/$name"
 done
 
 # Inventory every other exact Tend recovery name before any rollback,
@@ -307,6 +368,7 @@ find "$root" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
         # name. It is junk, not evidence — remove it rather than refuse every
         # recovery after it forever (dev-brian, 2026-08-28).
         if [ "$(stat -c %s "$candidate")" = 0 ] && ! [ "$candidate" -ef "$root/provision.lock" ]; then
+          assert_generation_probe_inventory
           rm -f -- "$candidate"
           continue
         fi
@@ -362,7 +424,12 @@ else
   fi
   if [ -n "$restore" ]; then
     valid_generation "$restore"
+    assert_generation_probe_inventory
+    restored_probe=$(recorded_probe_identity "$restore")
     mv -T -- "$restore" "$active"
+    generation_probe_inventory="$generation_probe_inventory
+active $restored_probe"
+    assert_generation_probe_inventory
     sync -f "$root"
     active_state=valid
   fi
@@ -391,6 +458,7 @@ if [ -e "$artifacts" ] || [ -L "$artifacts" ]; then
   }
   for name in $(stages); do
     stage="$artifacts/$name"
+    assert_generation_probe_inventory
     [ -d "$stage" ]
     [ ! -L "$stage" ]
     [ "$(stat -c %u "$stage")" = "$expected_uid" ]
@@ -419,6 +487,7 @@ if [ -e "$artifacts" ] || [ -L "$artifacts" ]; then
   done
   for name in $(stages); do
     stage="$artifacts/$name"
+    assert_generation_probe_inventory
     rm -f -- "$stage/runtime.gz" "$stage/runtime" "$stage/daemon.mjs"
     rmdir -- "$stage"
   done
@@ -460,6 +529,7 @@ owners | while read -r name; do
        printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"; then
       continue
     fi
+    assert_generation_probe_inventory
     rm -f -- "$candidate"
   done
 find "$root" -mindepth 1 -maxdepth 1 -name 'provision.closing-*' -printf '%f\n' |
@@ -481,6 +551,7 @@ find "$root" -mindepth 1 -maxdepth 1 -name 'provision.closing-*' -printf '%f\n' 
        printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"; then
       exit 1
     fi
+    assert_generation_probe_inventory
     rm -f -- "$closing"
   done
 printf '%s\n' "$active_state"
