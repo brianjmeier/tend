@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** A dedicated home-only grant transport capability for each managed machine.
  * The machine receives only its SHA-256 digest, never this token or the home
  * relay identity. Issuance is durable before the token can be sent. */
@@ -12,7 +13,6 @@ import { writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { isRemoteMachineId } from "./machine-id"
 import { compareOrdinalIds } from "./ordinal-id"
-import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { machineGrantDigest, type MachineGrantProjection, type MachineGrantReceipt } from "./machine-device-grants"
 
@@ -51,7 +51,7 @@ export const createHomeGrantCapabilities = async (options: {
   /** Test seam for a lost or uncertain home ACK-ledger write. */
   readonly save?: (next: Document) => Promise<void>
 }) => {
-  if (!RELAY_ROUTING_ID_PATTERN.test(options.installationId)) throw refused("installation id")
+  if (!isHomeId(options.installationId)) throw refused("installation id")
   const directory = await lstat(options.stateDirectory)
   if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o777) !== 0o700 ||
       (process.getuid !== undefined && directory.uid !== process.getuid())) throw refused("state directory ownership")

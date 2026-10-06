@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 
 import type { Stats } from "node:fs"
 import { lstat } from "node:fs/promises"
@@ -55,7 +56,7 @@ const decodeMachineEndpointCredential = (
     value.machineId !== expectedMachineId ||
     !isRemoteMachineId(value.machineId) ||
     typeof value.installationId !== "string" ||
-    !RELAY_ROUTING_ID_PATTERN.test(value.installationId) ||
+    !isHomeId(value.installationId) ||
     typeof value.machineRouteId !== "string" ||
     !RELAY_ROUTING_ID_PATTERN.test(value.machineRouteId) ||
     value.generation !== 0 ||

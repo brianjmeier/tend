@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-identity"
 import { isRemoteMachineId } from "./machine-id"
@@ -52,7 +53,7 @@ export const MACHINE_SEAL_BINDING_MAX_BYTES = 2 * 1024
 export const decodeMachineSealBindingRequest = (value: unknown): MachineSealBindingRequest | undefined => {
   if (!isRecord(value) || !hasExactKeys(value, ["version", "machineId", "installationId", "machineRouteId"]) ||
       value.version !== 1 || !isRemoteMachineId(value.machineId) ||
-      typeof value.installationId !== "string" || !RELAY_ROUTING_ID_PATTERN.test(value.installationId) ||
+      typeof value.installationId !== "string" || !isHomeId(value.installationId) ||
       typeof value.machineRouteId !== "string" || !RELAY_ROUTING_ID_PATTERN.test(value.machineRouteId)) return undefined
   return { version: 1, machineId: value.machineId, installationId: value.installationId, machineRouteId: value.machineRouteId }
 }

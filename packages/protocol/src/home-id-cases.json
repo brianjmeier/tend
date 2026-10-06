@@ -1,0 +1,86 @@
+[
+  {
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": true,
+    "machine": true,
+    "legacy": true
+  },
+  {
+    "value": "h2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": true,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h2-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzq",
+    "home": true,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "H2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h2%2daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "h2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  },
+  {
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaa1",
+    "home": false,
+    "machine": false,
+    "legacy": false
+  }
+]

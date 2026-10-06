@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** Fixed Linux maintenance operations compiled into the descriptor-pinned
  * runtime launcher. No source code or operation name is read from SSH stdin. */
 
@@ -365,7 +366,7 @@ const bindingRequest = (source: string): Record<"version" | "machineId" | "insta
   try { parsed = JSON.parse(source) } catch { refused() }
   if (!exact(parsed, ["version", "machineId", "installationId", "machineRouteId"]) || parsed.version !== 1 ||
       !isRemoteMachineId(parsed.machineId) || typeof parsed.installationId !== "string" ||
-      !/^[a-z2-7]{26}$/.test(parsed.installationId) || typeof parsed.machineRouteId !== "string" ||
+      !isHomeId(parsed.installationId) || typeof parsed.machineRouteId !== "string" ||
       !/^[a-z2-7]{26}$/.test(parsed.machineRouteId)) refused()
   return parsed as Record<"version" | "machineId" | "installationId" | "machineRouteId", string | number>
 }

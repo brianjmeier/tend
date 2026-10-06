@@ -1,7 +1,7 @@
 
 import type { RelayDoor } from "./relay-routes"
 
-export const HOME_ID_PATTERN = /^[a-z2-7]{26}$/
+export { HOME_ID_PATTERN } from "./home-id"
 
 export type RelayControl =
   | { t: "auth"; hostId: string; secret: string; generation?: number }

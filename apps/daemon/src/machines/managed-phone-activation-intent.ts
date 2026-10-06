@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** Durable phone-activation marker for an ordinary managed machine.
  *
  * The marker precedes every remote phone-file publication. While it exists,
@@ -98,7 +99,7 @@ export const decodeManagedPhoneActivationIntent = (
     "artifactGeneration", "projection", "relay", "credentialDigest", "credentialBytes",
   ]) || value.version !== 1 || typeof value.ownerUid !== "string" || !UID.test(value.ownerUid) ||
     !isRemoteMachineId(value.machineId) ||
-    typeof value.installationId !== "string" || !RELAY_ROUTING_ID_PATTERN.test(value.installationId) ||
+    typeof value.installationId !== "string" || !isHomeId(value.installationId) ||
     typeof value.machineRouteId !== "string" || !RELAY_ROUTING_ID_PATTERN.test(value.machineRouteId) ||
     typeof value.artifactGeneration !== "string" || !DIGEST.test(value.artifactGeneration) ||
     typeof value.projection !== "string" || !publicProjection(value.projection) ||
@@ -126,7 +127,7 @@ export const createManagedPhoneActivationIntent = (input: {
   if (installationRootOf(input.stateDirectory) !== input.installationRoot ||
     !UID.test(input.ownerUid) || endpoint.enrolled !== true ||
     !isRemoteMachineId(endpoint.machineId) ||
-    !RELAY_ROUTING_ID_PATTERN.test(endpoint.installationId) ||
+    !isHomeId(endpoint.installationId) ||
     !RELAY_ROUTING_ID_PATTERN.test(endpoint.machineRouteId) ||
     !DIGEST.test(input.artifactGeneration) || input.gateway.enabled !== true) throw refused()
   const credential = encodeMachineEndpointCredential(endpoint)

@@ -505,6 +505,7 @@ export const createLegacyHomeRelayLink = (options: {
   log?: RelayLinkLog
   sealKey?: SealKey
   subtle?: SubtleCrypto
+  onRelayConnected?: () => void
 }): LegacyHomeRelayLink => {
   let codeDigest: string | null = null
   let codeExpiresAt: number | undefined
@@ -539,6 +540,7 @@ export const createLegacyHomeRelayLink = (options: {
     afterHello: (send) => {
       sendConnected = send
       tellCode()
+      options.onRelayConnected?.()
     },
     onDisconnected: () => {
       sendConnected = undefined

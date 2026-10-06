@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** The machine's public verifier for one home-issued grant transport token.
  * It carries no home relay identity, token, device secret or pairing power. */
 
@@ -6,7 +7,6 @@ import { join } from "node:path"
 
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { isRemoteMachineId } from "./machine-id"
-import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const FILE = "machine-grant-authority-v1.json"
@@ -19,7 +19,7 @@ export const machineGrantAuthorityPath = (installationRoot: string): string => j
 export const decodeMachineGrantAuthority = (value: unknown, expectedMachineId: string): MachineGrantAuthority => {
   if (!isRecord(value) || !hasExactKeys(value, ["version", "machineId", "installationId", "capabilityDigest"]) || value.version !== 1 ||
       value.machineId !== expectedMachineId || !isRemoteMachineId(value.machineId) ||
-      typeof value.installationId !== "string" || !RELAY_ROUTING_ID_PATTERN.test(value.installationId) ||
+      typeof value.installationId !== "string" || !isHomeId(value.installationId) ||
       typeof value.capabilityDigest !== "string" || !/^[0-9a-f]{64}$/.test(value.capabilityDigest)) throw refused()
   return { version: 1, machineId: value.machineId, installationId: value.installationId, capabilityDigest: value.capabilityDigest }
 }

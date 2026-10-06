@@ -1,3 +1,4 @@
+import { homeIdFromSecret } from "../../../../packages/protocol/src/home-id"
 import { realClock } from "../runtime/timers"
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
@@ -700,7 +701,8 @@ describe("the home link on the host", () => {
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
     })
     const identity = first.home()
-    expect(identity.id).toMatch(/^[a-z2-7]{26}$/)
+    expect(identity.id).toMatch(/^h2-[a-z2-7]{51}[aq]$/)
+    expect(identity.id).toBe(await homeIdFromSecret(identity.secret))
     expect(identity.secret).toMatch(/^[0-9a-f]{64}$/)
     await first.stop()
     const calls: string[] = []

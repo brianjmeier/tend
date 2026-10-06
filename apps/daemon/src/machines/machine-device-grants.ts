@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** A machine's bounded, public-key-only device grants. The home transports a
  * complete revision over its private managed SSH channel; the machine saves
  * it before replacing the live verifier and answers that exact revision. A
@@ -13,7 +14,6 @@ import { writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { isRemoteMachineId } from "./machine-id"
 import { compareOrdinalIds } from "./ordinal-id"
-import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
 import { hasExactKeys, isIsoStamp, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const FILE = "machine-device-grants-v1.json"
@@ -97,7 +97,7 @@ export const createMachineGrantOwner = async (options: {
   /** Test seam for before-replace and uncertain-commit faults. */
   readonly save?: (next: MachineGrantProjection) => Promise<void>
 }): Promise<MachineGrantOwner> => {
-  if (!isRemoteMachineId(options.machineId) || !RELAY_ROUTING_ID_PATTERN.test(options.installationId) || !TOKEN.test(options.capabilityDigest)) throw refused("authority identity is invalid")
+  if (!isRemoteMachineId(options.machineId) || !isHomeId(options.installationId) || !TOKEN.test(options.capabilityDigest)) throw refused("authority identity is invalid")
   const directory = await lstat(options.stateDirectory)
   if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o777) !== 0o700 ||
       (process.getuid !== undefined && directory.uid !== process.getuid())) throw refused("state directory is not owner-held")

@@ -30,11 +30,11 @@ import { writeOwnerFile } from "../state/owner-file"
 import type { PhoneAppFiles } from "./phone-app"
 import type { PhoneHomePlacement } from "./phone-home-placement"
 import {
-  mintRelayIdentity,
   type RandomSource,
   type RelayIdentity,
 } from "./relay-identity"
 import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./seal"
+import { homeIdFromSecret, isHomeId } from "../../../../packages/protocol/src/home-id"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
@@ -128,9 +128,12 @@ export type { RandomSource }
 export const mintDeviceToken = (random: RandomSource): string =>
   Buffer.from(random(24)).toString("hex")
 
-export const mintHomeIdentity = (
+export const mintHomeIdentity = async (
   random: RandomSource,
-): HomeIdentity => mintRelayIdentity(random)
+): Promise<HomeIdentity> => {
+  const secret = Buffer.from(random(32)).toString("hex")
+  return { id: await homeIdFromSecret(secret), secret }
+}
 
 export const mintPairingCode = (random: RandomSource): string => {
   const letters: string[] = []
@@ -267,7 +270,7 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
   const home =
     isRecord(value.home) &&
     typeof value.home.id === "string" &&
-    /^[a-z2-7]{26}$/.test(value.home.id) &&
+    isHomeId(value.home.id) &&
     typeof value.home.secret === "string" &&
     value.home.secret.length >= 32
       ? { id: value.home.id, secret: value.home.secret }
@@ -524,7 +527,7 @@ export const createPhoneGateway = async (options: {
   addresses?: () => readonly GatewayAddress[]
   bind?: string
   phoneApp?: PhoneAppFiles
-  relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers }
+  relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers; onRelayConnected?: () => void }
   machineRoute?: string
   /** The home-authored routes and seals of enrolled machines. A machine door
    *  and a secret-holding device receive none of this catalog. */
@@ -591,7 +594,7 @@ export const createPhoneGateway = async (options: {
       )
     }
     if (placement !== "relay-only") {
-      document = { ...document, home: mintHomeIdentity(options.random) }
+      document = { ...document, home: await bootAwait(mintHomeIdentity(options.random)) }
       await bootAwait(options.document.save(document))
     }
   }
@@ -615,6 +618,7 @@ export const createPhoneGateway = async (options: {
       scope,
       relayUrl: url,
       identity: document.home!,
+      ...(relay.onRelayConnected === undefined ? {} : { onRelayConnected: relay.onRelayConnected }),
       ...(sealKey === undefined ? {} : { sealKey }),
       answer: (request) => answer(request, homeDoor),
       ...(relay.dial === undefined ? {} : { dial: relay.dial }),

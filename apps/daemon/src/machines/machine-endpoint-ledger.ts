@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 
 import { lstat, mkdir, readdir, unlink } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -183,7 +184,7 @@ export const createMachineEndpointLedgerOwner = (
   const installations = new Map<string, Promise<MachineEndpointLedger>>()
   return {
     forInstallation: installationId => {
-      if (!RELAY_ROUTING_ID_PATTERN.test(installationId)) return Promise.reject(refused())
+      if (!isHomeId(installationId)) return Promise.reject(refused())
       let ledger = installations.get(installationId)
       if (ledger === undefined) {
         ledger = openMachineEndpointLedger({ ...options, installationId })
@@ -197,7 +198,7 @@ export const createMachineEndpointLedgerOwner = (
 export const openMachineEndpointLedger = async (
   options: MachineEndpointLedgerOptions,
 ): Promise<MachineEndpointLedger> => {
-  if (!RELAY_ROUTING_ID_PATTERN.test(options.installationId)) throw refused()
+  if (!isHomeId(options.installationId)) throw refused()
   const path = machineEndpointLedgerPath(options.stateDirectory)
   const directory = dirname(path)
   try {

@@ -415,3 +415,14 @@ describe("the live code on the link", () => {
     void link.stop()
   })
 })
+
+test("a HOME relay callback runs after HELLO status and keeps capabilities advisory", () => {
+  const fake = relaySocket(), seen: Array<{ state: string; doors?: readonly string[] }> = [], clock = testClock({ startsAt: 0 })
+  const link = createHomeLink({ scope: fixtureScope(), timers: clock.timers, now: clock.now, identity, dial: () => fake.socket,
+    answer: async () => new Response("unused"), onRelayConnected: () => { seen.push({ state: link.status().state, doors: link.status().relayDoors }) },
+  })
+  running.push(link); link.connect(); fake.emit("open")
+  expect(seen).toEqual([])
+  fake.emit("message", { data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/home", base: "/h/home", doors: ["hosts", "pipe"] }) })
+  expect(seen).toEqual([{ state: "connected", doors: ["hosts", "pipe"] }])
+})
