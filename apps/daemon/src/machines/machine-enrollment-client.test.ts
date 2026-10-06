@@ -1,6 +1,8 @@
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { homeIdFromSecret } from "../../../../packages/protocol/src/home-id"
+import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 
@@ -13,9 +15,9 @@ import { openSealedLine, type SealSocket } from "../phone/seal-client"
 import { enrollMachineEndpoint } from "./machine-enrollment-client"
 import { createMachineLink, type MachineLink } from "../phone/relay-link"
 
-const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const MACHINE_ROUTE = "bcdefghijklmnopqrstuvwxyza"
 const HOME_SECRET = "0".repeat(64)
+const INSTALLATION = await homeIdFromSecret(HOME_SECRET)
 const MACHINE_SECRET = "1".repeat(64)
 const running: Array<Relay | HomeLink | MachineLink | PhoneGateway> = []
 
@@ -30,11 +32,13 @@ const until = async (condition: () => boolean): Promise<void> => {
 
 test("the live installation home enrolls the exact staged endpoint for Mac-off reconnect", async () => {
   const fences = createMemoryMachineFenceRegistry()
+  const homes = createMemoryHomeFenceStore()
+  expect(await homes.lookup(INSTALLATION)).toBeUndefined()
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
-    homeFences: createMemoryHomeFenceStore(),
+    homeFences: homes,
     machineFences: fences,
     machineEnrollment: fences,
   })
@@ -48,6 +52,8 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   running.push(home)
   home.connect()
   await until(() => home.status().state === "connected")
+  expect(home.status().relayDoors).toContain("machine")
+  expect(await homes.lookup(INSTALLATION)).toEqual({ homeId: INSTALLATION, generation: 0, secretDigest: await sha256Hex(HOME_SECRET) })
 
   const receipt = await enrollMachineEndpoint({
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
