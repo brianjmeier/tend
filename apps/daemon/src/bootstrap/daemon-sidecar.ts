@@ -398,6 +398,7 @@ const boot = bootDaemonWithRollback({
     const publicationStateDirectory = await realpath(stateDirectory)
     const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
     const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
+    let canActivateOwnMachinePhone = (): boolean => false
     const machineGateway =
       machineId === "local" && linuxRuntimePath !== undefined &&
       linuxDaemonBundlePath !== undefined && linuxArtifactDescriptorPath !== undefined &&
@@ -407,8 +408,12 @@ const boot = bootDaemonWithRollback({
             linuxRuntimePath, linuxDaemonBundlePath, linuxArtifactDescriptorPath,
             stateDirectory, heartbeat, endpointLedgers,
             automaticPhoneActivation: true,
+            canActivateMachinePhone: () => canActivateOwnMachinePhone(),
           })
         : undefined
+    const rearmMachinePhoneAccess = (): void => {
+      if (canActivateOwnMachinePhone()) machineGateway?.rearmPhoneAccess()
+    }
     const remoteStations = machineGateway === undefined || mergedSnapshots === undefined
       ? undefined
       : createRemoteStationCoordinator({
@@ -543,7 +548,7 @@ const boot = bootDaemonWithRollback({
                <state>/relay.url. */
             ...(admittedPhoneHome === "off"
               ? {}
-              : { relay: { timers: realTimers, url: await relayUrlForStateDirectory(stateDirectory, process.env) } }),
+              : { relay: { timers: realTimers, url: await relayUrlForStateDirectory(stateDirectory, process.env), onRelayConnected: rearmMachinePhoneAccess } }),
             ...(machineId !== "local" ? {} : { machineLines: async () => {
               const document = await gatewayDocumentAt(stateDirectory).load()
               const home = document.home
@@ -563,7 +568,12 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
     if (machineGateway !== undefined && gateway !== undefined) {
+      canActivateOwnMachinePhone = () => {
+        const status = gateway.status()
+        return status.enabled && status.away?.state === "connected" && status.away.relayDoors?.includes("machine") === true
+      }
       machineGateway.setHomeGrantLease(gateway.withHomeGrantLease)
+      rearmMachinePhoneAccess()
     }
 
     const grantAuthority = machineId !== "local" && stateDirectory === join(dirname(stateDirectory), "state")
