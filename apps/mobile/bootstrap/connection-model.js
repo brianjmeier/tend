@@ -1,4 +1,4 @@
-import { parseRememberedTendAddress, parseTendAddress } from "./pair-url.js";
+import { isHomeRoutingId, parseRememberedTendAddress, parseTendAddress } from "./pair-url.js";
 
 /**
  * A destination says whose page the launcher opens. It does not say whether
@@ -17,12 +17,12 @@ import { parseRememberedTendAddress, parseTendAddress } from "./pair-url.js";
 /** @returns {PageDestination} */
 export const pageDestination = ({ base, address }) => {
   const path = new URL(base).pathname;
-  const machine = path.match(/^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})\/$/);
-  if (machine !== null) {
+  const machine = path.match(/^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/$/);
+  if (machine !== null && isHomeRoutingId(machine[1])) {
     return { kind: "machine", base, address, installationId: machine[1], machineId: machine[2] };
   }
   const home = path.match(/^\/h\/([^/]+)\/$/);
-  if (home !== null) return { kind: "pairing-authority", base, address, homeId: home[1] };
+  if (home !== null && isHomeRoutingId(home[1])) return { kind: "pairing-authority", base, address, homeId: home[1] };
   return { kind: "gateway", base, address };
 };
 
@@ -41,8 +41,8 @@ const machineOf = (value, relayOrigin) => {
   try {
     const url = new URL(value.lines[0]);
     const relay = new URL(relayOrigin);
-    const match = /^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})\/pipe$/.exec(url.pathname);
-    return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash && match !== null
+    const match = /^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/pipe$/.exec(url.pathname);
+    return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash && match !== null && isHomeRoutingId(match[1])
       ? { installationId: match[1], machineId: match[2] } : null;
   } catch { return null; }
 };
@@ -53,7 +53,7 @@ const homeInstallation = (value, relayOrigin) => {
     const url = new URL(value.lines[0]);
     const relay = new URL(relayOrigin);
     return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash
-      ? /^\/h\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)?.[1] ?? null : null;
+      ? (() => { const id = /^\/h\/([^/]+)\/pipe$/.exec(url.pathname)?.[1]; return isHomeRoutingId(id) ? id : null; })() : null;
   }
   catch { return null; }
 };
@@ -102,7 +102,7 @@ export const createDestinationStore = (storage, relayOrigin) => ({
             if (!/^[a-z2-7]{32}$/.test(line.fingerprint) || line.lines.length !== 1) return null;
             const target = new URL(machineLines[0]);
             if (target.protocol !== relay.protocol.replace("http", "ws") || target.host !== relay.host || target.username || target.password || target.search || target.hash ||
-                !/^\/i\/[a-z2-7]{26}\/m\/[a-z2-7]{26}\/pipe$/.test(target.pathname)) return null;
+                !/^\/i\/[^/]+\/m\/[a-z2-7]{26}\/pipe$/.test(target.pathname) || !isHomeRoutingId(target.pathname.split("/")[2])) return null;
           }
           return { kind: "sealed", lines: line.lines, fingerprint: line.fingerprint };
         }

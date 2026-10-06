@@ -1,5 +1,5 @@
 
-import { HOME_ID_PATTERN } from "../../packages/protocol/src/frames"
+import { HOME_ID_PATTERN, isMachineRouteId } from "../../packages/protocol/src/home-id"
 import {
   createMemoryOwnershipFenceStore,
   type OwnershipFenceAuthentication,
@@ -44,7 +44,7 @@ export const isValidMachineFence = (
     typeof candidate.installationId === "string" &&
     HOME_ID_PATTERN.test(candidate.installationId) &&
     typeof candidate.machineRouteId === "string" &&
-    HOME_ID_PATTERN.test(candidate.machineRouteId) &&
+    isMachineRouteId(candidate.machineRouteId) &&
     typeof candidate.generation === "number" &&
     Number.isSafeInteger(candidate.generation) &&
     candidate.generation >= 0 &&

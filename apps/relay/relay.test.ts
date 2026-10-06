@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
+import { homeIdFromSecret } from "../../packages/protocol/src/home-id"
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -44,9 +45,11 @@ import {
 
 const BUILD = "0.0.1-test+bun-core"
 const clocks = new WeakMap<Relay, TestClock>()
+const privateHomeStores = new WeakMap<Relay, HomeFenceStore>()
 const startRelay = (options: RelayOptions = {}, clock = testClock({ startsAt: Date.now() })): Relay => {
   const relay = startBunRelay({ build: BUILD, now: clock.now, timers: clock.timers, wait: clock.wait, ...options })
   clocks.set(relay, clock)
+  if (options.homeFences !== undefined) privateHomeStores.set(relay, options.homeFences)
   return relay
 }
 const clockOf = (relay: Relay): TestClock => {
@@ -298,7 +301,7 @@ describe("what the relay says it is", () => {
     expect(await doorsOf({ machineFences: registry })).toEqual(["hosts", "pipe"])
     expect(await doorsOf({ machineEnrollment: registry })).toEqual(["hosts", "pipe"])
     expect(await doorsOf({ machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe"])
-    expect(await doorsOf({ homeFences: createMemoryHomeFenceStore(), machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe", "machine"])
+    expect(await doorsOf({ homeFences: createMemoryHomeFenceStore([{ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex("a-secret-long-enough") }]), machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe", "machine"])
   })
 
   test("a pre-enrolled machine cannot authenticate while its home authority is absent", async () => {
@@ -397,6 +400,7 @@ describe("relay core refusals", () => {
     const entered = deferred<void>()
     const release = deferred<void>()
     const homeFences: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => {
         entered.resolve()
         await release.promise
@@ -437,6 +441,7 @@ describe("relay core refusals", () => {
     const releases = [deferred<void>(), deferred<void>()]
     let calls = 0
     const homeFences: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => {
         const call = calls++
         if (calls === 2) bothEntered.resolve()
@@ -489,6 +494,7 @@ describe("relay core refusals", () => {
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
       homeFences: {
+        lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
         authenticateOrRegister: async () => {
           attempts += 1
           throw new Error("private store detail")
@@ -528,6 +534,7 @@ describe("relay core refusals", () => {
     const rotationEntered = deferred<void>()
     const releaseRotation = deferred<void>()
     const homeFences: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => ({ kind: "accepted", fence: candidate }),
       rotate: async (_current, successor) => {
         rotationEntered.resolve()
@@ -560,6 +567,7 @@ describe("relay core refusals", () => {
   test("a refused rotation retires the stale predecessor and leaves no route", async () => {
     const world = await relayCoreWorld({
       homeFences: {
+        lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
         authenticateOrRegister: async (candidate) => ({ kind: "accepted", fence: candidate }),
         rotate: async () => ({ kind: "refused" }),
       },
@@ -582,6 +590,7 @@ describe("relay core refusals", () => {
   test("a commit-ambiguous rotation error retires old routing but preserves its successor", async () => {
     const authority = createMemoryHomeFenceStore()
     const homeFences: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: (candidate) => authority.authenticateOrRegister(candidate),
       rotate: async (current, successor) => {
         const result = await authority.rotate(current, successor)
@@ -631,6 +640,7 @@ describe("relay core refusals", () => {
 
   test("a lost rotated receipt still closes the predecessor after the durable commit", async () => {
     const authority = createMemoryHomeFenceStore()
+    await authority.authenticateOrRegister({ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex("standing-secret-long-enough") })
     const sent: RelayControl[] = []
     const closed: Array<{ code?: number; reason?: string }> = []
     const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, homeFences: authority })
@@ -722,6 +732,15 @@ const dialEndpoint = (
       socket.close()
     }, 2_000)
   })
+}
+
+/** Explicit trusted fixture import for legacy lifecycle tests. This is not
+ * done by dialHome or by any public authentication/request path. */
+const importLegacyFixtureOwner = async (relay: Relay, secret: string) => {
+  const store = privateHomeStores.get(relay)
+  if (store === undefined) throw new Error("Expected an owned fixture registry")
+  if (await store.lookup(HOME_A) !== undefined) return
+  expect(await store.authenticateOrRegister({ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex(secret) })).toMatchObject({ kind: "accepted" })
 }
 
 const dialHome = (
@@ -917,15 +936,16 @@ describe("relay ownership fence", () => {
       await Promise.all(relays.map(async (relay) => (await fetch(`${relay.url}/health`)).status)),
     ).toEqual([200, 200])
 
+    const actualSecret = "01".repeat(32), birth = await homeIdFromSecret(actualSecret)
     const claims = await Promise.allSettled([
-      dialHome(relays[0]!, "first-secret-long-enough"),
-      dialHome(relays[1]!, "second-secret-long-enough"),
+      dialEndpoint(relays[0]!, { t: "auth", hostId: birth, secret: actualSecret }),
+      dialEndpoint(relays[1]!, { t: "auth", hostId: birth, secret: "02".repeat(32) }),
     ])
 
     expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1)
     const rejected = claims.filter((claim) => claim.status === "rejected")
     expect(rejected).toHaveLength(1)
-    expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
+    expect(String(rejected[0]!.reason)).toMatch(/secret does not own that id/)
     expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
   })
 
@@ -959,10 +979,11 @@ describe("relay ownership fence", () => {
     const successorSecret = "successor-secret-long-enough"
 
     await expect(dialHome(relay, successorSecret, undefined, 1)).rejects.toThrow(
-      /another home holds that id/,
+      /home ownership proof required/,
     )
     expect(relay.connectedHomes()).toEqual([])
 
+    await importLegacyFixtureOwner(relay, "standing-secret-long-enough")
     const standing = await dialHome(relay, "standing-secret-long-enough", "standing owner")
     await expectSealedPipe(relay, standing.socket)
     const rotated = nextControl(standing.socket, ["rotated", "refused"])
@@ -1015,7 +1036,8 @@ describe("relay ownership fence", () => {
     ]
 
     for (const rotation of invalidRotations) {
-      const standing = await dialHome(firstRelay, standingSecret)
+      await importLegacyFixtureOwner(firstRelay, standingSecret)
+    const standing = await dialHome(firstRelay, standingSecret)
       const outcome = nextControl(standing.socket, ["rotated", "refused"], 2_000)
       const retired = nextClose(standing.socket)
 
@@ -1060,6 +1082,7 @@ describe("relay ownership fence", () => {
     const releaseRotation = deferred<void>()
     let authentications = 0
     const homeFences: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => {
         authentications += 1
         if (authentications !== 2) return authority.authenticateOrRegister(candidate)
@@ -1123,6 +1146,7 @@ describe("relay ownership fence", () => {
       homeFences: firstStore,
     })
     running.push(firstRelay)
+    await importLegacyFixtureOwner(firstRelay, "first-secret-long-enough")
     const firstHome = await dialHome(firstRelay, "first-secret-long-enough", "before restart")
     expect(firstHome.greeting).toEqual({
       t: "hello",
@@ -1173,6 +1197,7 @@ describe("relay ownership fence", () => {
       homeFences: firstStore,
     })
     running.push(firstRelay)
+    await importLegacyFixtureOwner(firstRelay, standingSecret)
     const standing = await dialHome(firstRelay, standingSecret, "before rotation")
     await expectSealedPipe(firstRelay, standing.socket)
     const retired = nextClose(standing.socket)
@@ -1234,9 +1259,10 @@ describe("relay ownership fence", () => {
     })
     running.push(firstRelay)
     expect((await refuseHome(firstRelay, secrets[1], 1)).control.reason).toBe(
-      "another home holds that id",
+      "home ownership proof required",
     )
 
+    await importLegacyFixtureOwner(firstRelay, secrets[0])
     const generationZero = await dialHome(firstRelay, secrets[0])
     const firstRotation = nextControl(generationZero.socket, ["rotated", "refused"], 2_000)
     const firstRetirement = nextClose(generationZero.socket)
@@ -1320,14 +1346,15 @@ describe("relay ownership fence", () => {
       await Promise.all(relays.map(async (relay) => (await fetch(`${relay.url}/health`)).status)),
     ).toEqual([200, 200])
 
+    const actualSecret = "01".repeat(32), birth = await homeIdFromSecret(actualSecret)
     const claims = await Promise.allSettled([
-      dialHome(relays[0]!, "first-secret-long-enough"),
-      dialHome(relays[1]!, "second-secret-long-enough"),
+      dialEndpoint(relays[0]!, { t: "auth", hostId: birth, secret: actualSecret }),
+      dialEndpoint(relays[1]!, { t: "auth", hostId: birth, secret: "02".repeat(32) }),
     ])
     expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1)
     const rejected = claims.filter((claim) => claim.status === "rejected")
     expect(rejected).toHaveLength(1)
-    expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
+    expect(String(rejected[0]!.reason)).toMatch(/secret does not own that id/)
     expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
   })
 
@@ -1352,6 +1379,7 @@ describe("relay ownership fence", () => {
       "first-successor-secret-long-enough",
       "second-successor-secret-long-enough",
     ] as const
+    await importLegacyFixtureOwner(relays[0]!, standingSecret)
     const predecessors = await Promise.all(relays.map((relay) => dialHome(relay, standingSecret)))
     const outcomes = predecessors.map((predecessor) => nextControl(
       predecessor.socket,
@@ -1828,6 +1856,7 @@ describe("relay authentication deadlines", () => {
     const gate = Promise.withResolvers<void>()
     let entered = 0
     const authority: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => {
         entered += 1
         await gate.promise
@@ -1844,6 +1873,7 @@ describe("relay authentication deadlines", () => {
     let entered = 0
     const gate = Promise.withResolvers<void>()
     const authority: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => {
         entered += 1
         if (holds) await gate.promise
@@ -1892,6 +1922,7 @@ describe("relay authentication deadlines", () => {
     let entered = 0
     const gate = Promise.withResolvers<void>()
     const authority: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
       authenticateOrRegister: async (candidate) => {
         entered += 1
         if (holds) {
@@ -2564,6 +2595,7 @@ describe("relay authentication deadlines", () => {
       const gate = Promise.withResolvers<void>()
       let entered = 0
       const authority: HomeFenceStore = {
+      lookup: async homeId => ({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
         authenticateOrRegister: async () => {
           entered += 1
           await gate.promise
@@ -2890,7 +2922,7 @@ runRelaySuite("bun", async () => {
     port: 0,
     publicUrl: "https://relay.test",
     allowedHomes: [HOME_A, HOME_B],
-    homeFences: createMemoryHomeFenceStore(),
+    homeFences: createMemoryHomeFenceStore([{ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex("a-secret-long-enough") }]),
     machineFences,
     machineEnrollment: machineFences,
     authGraceMs: BUN_SUITE_AUTH_GRACE_MS,

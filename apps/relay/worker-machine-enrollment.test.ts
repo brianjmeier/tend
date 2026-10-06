@@ -7,6 +7,7 @@ import {
   type RelayCore,
 } from "./relay-core"
 import { createWorkerDoorState } from "./worker-door-state"
+import { configureWorkerHomeFences } from "./worker-home-fence"
 import type {
   WorkerHomeFenceStorage,
   WorkerHomeSocket,
@@ -113,6 +114,7 @@ const openSealedMachinePipe = async (
 
 test("machine enrollment survives Durable Object reconstruction and carries sealed bytes", async () => {
   const storage = new DurableStorage()
+  configureWorkerHomeFences(storage, "durable-object-v1", JSON.stringify({ version: 2, batchId: "known-legacy-enrollment", owners: [{ homeId: INSTALLATION_ID, generation: 0, secretDigest: await sha256Hex(HOME_SECRET) }] }))
   const first = createWorkerDoorState({
     storage,
     getWebSockets: () => [],

@@ -22,7 +22,7 @@ const runtime = new LocalWorkerRuntime({
   persistenceLabel: "tend-worker-machine-enrollment",
   publicUrl: "https://relay.test",
   homes: [INSTALLATION_ID],
-  variables: { TEND_RELAY_HOME_FENCES: "durable-object-v1" },
+  variables: { TEND_RELAY_HOME_FENCES: "durable-object-v1", TEND_RELAY_HOME_FENCE_MIGRATION: JSON.stringify({ version: 2, batchId: "known-legacy-enrollment", owners: [{ homeId: INSTALLATION_ID, generation: 0, secretDigest: await sha256Hex(HOME_SECRET) }] }) },
 })
 const links: Array<HomeLink | MachineLink> = []
 

@@ -1,3 +1,4 @@
+export const isHomeRoutingId = value => typeof value === "string" && /^(?:[a-z2-7]{26}|h2-[a-z2-7]{51}[aq])$/.test(value);
 // What the launcher accepts as "where Tend is": a typed address, a typed URL,
 // or the text inside the desktop's pairing QR. Pure — the page and its test
 // both import it.
@@ -83,8 +84,8 @@ export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
     url.search !== "" ||
     !/^#key=[a-z2-7]{32}$/.test(url.hash)
   ) return null;
-  const match = url.pathname.match(/^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})\/?$/);
-  if (match === null) return null;
+  const match = url.pathname.match(/^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/?$/);
+  if (match === null || !isHomeRoutingId(match[1])) return null;
   return parseTendAddress(`${relay.origin}/i/${match[1]}/m/${match[2]}/${url.hash}`);
 };
 

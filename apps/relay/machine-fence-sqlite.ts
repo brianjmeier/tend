@@ -12,8 +12,8 @@ import {
   type SqliteSchemaRow,
 } from "./ownership-fence-sqlite"
 
-const SCHEMA_VERSION = 1
-const MACHINE_FENCES_SCHEMA = `CREATE TABLE machine_fences (
+const SCHEMA_VERSION = 2
+const LEGACY_MACHINE_FENCES_SCHEMA = `CREATE TABLE machine_fences (
   installation_id TEXT NOT NULL
     CHECK(length(installation_id) = 26 AND installation_id NOT GLOB '*[^a-z2-7]*'),
   machine_route_id TEXT NOT NULL
@@ -23,6 +23,11 @@ const MACHINE_FENCES_SCHEMA = `CREATE TABLE machine_fences (
     CHECK(length(secret_digest) = 64 AND secret_digest NOT GLOB '*[^0-9a-f]*'),
   PRIMARY KEY (installation_id, machine_route_id)
 ) STRICT`
+
+const MACHINE_FENCES_SCHEMA = LEGACY_MACHINE_FENCES_SCHEMA.replace(
+  "CHECK(length(installation_id) = 26 AND installation_id NOT GLOB '*[^a-z2-7]*')",
+  "CHECK((length(installation_id) = 26 AND installation_id NOT GLOB '*[^a-z2-7]*') OR (length(installation_id) = 55 AND substr(installation_id, 1, 3) = 'h2-' AND substr(installation_id, 4) NOT GLOB '*[^a-z2-7]*' AND substr(installation_id, 55, 1) IN ('a', 'q')))",
+)
 
 type FenceRow = {
   installationId: string
@@ -120,6 +125,12 @@ export const openSqliteMachineFenceRegistry = (
     tableName: "machine_fences",
     createSchema: MACHINE_FENCES_SCHEMA,
     expectedSchema,
+    legacySchema: {
+      version: 1,
+      expectedSchema: expectedSchema.map(row => row.sql === null ? row : { ...row, sql: LEGACY_MACHINE_FENCES_SCHEMA }),
+      columns: ['installation_id', 'machine_route_id', 'generation', 'secret_digest'],
+      readAll: database => database.query<FenceRow, []>('SELECT installation_id AS installationId, machine_route_id AS machineRouteId, generation, secret_digest AS secretDigest FROM machine_fences ORDER BY installation_id, machine_route_id').all(),
+    },
     keyOf: machineFenceKey,
     isValid: isValidMachineFence,
     statements,

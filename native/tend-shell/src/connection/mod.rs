@@ -230,6 +230,12 @@ impl OriginIndex {
 
 fn routing_id(value: &str) -> bool { value.len() == 26 && value.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
+fn home_id(value: &str) -> bool {
+    routing_id(value) || value.strip_prefix("h2-").is_some_and(|digest| {
+        digest.len() == 52 && digest.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) && matches!(digest.as_bytes()[51], b'a' | b'q')
+    })
+}
+
 fn seal_pin(fingerprint: &str) -> bool { fingerprint.len() == 32 && fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
 /// The route a proof names for the installation's home.
@@ -246,9 +252,9 @@ pub fn line_audience(lines: &[String], fingerprint: &str) -> Option<String> {
     for line in lines {
         let url = tauri::Url::parse(line).ok()?;
         let named = match url.path().split('/').collect::<Vec<_>>().as_slice() {
-            ["", "h", id, "pipe"] if routing_id(id) => HOME_ROUTE.to_string(),
+            ["", "h", id, "pipe"] if home_id(id) => HOME_ROUTE.to_string(),
             ["", "pipe"] => HOME_ROUTE.to_string(),
-            ["", "i", id, "m", machine, "pipe"] if routing_id(id) && routing_id(machine) => (*machine).to_string(),
+            ["", "i", id, "m", machine, "pipe"] if home_id(id) && routing_id(machine) => (*machine).to_string(),
             _ => return None,
         };
         if route.as_ref().is_some_and(|current| *current != named) { return None; }
@@ -266,8 +272,8 @@ fn selection_identity(lines: &[String], fingerprint: &str) -> Result<(String, St
         if !matches!(url.scheme(), "ws" | "wss") || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() { return Err("The secure connection route is invalid.".into()); }
         let parts: Vec<_> = url.path().split('/').collect();
         let installation = match parts.as_slice() {
-            ["", "h", id, "pipe"] if routing_id(id) => { home = true; Some(*id) }
-            ["", "i", id, "m", machine_id, "pipe"] if routing_id(id) && routing_id(machine_id) => { machine = true; Some(*id) }
+            ["", "h", id, "pipe"] if home_id(id) => { home = true; Some(*id) }
+            ["", "i", id, "m", machine_id, "pipe"] if home_id(id) && routing_id(machine_id) => { machine = true; Some(*id) }
             ["", "pipe"] => None,
             _ => return Err("The secure connection route is invalid.".into()),
         };
@@ -744,6 +750,24 @@ mod tests {
         ).await.unwrap();
         assert!(result.is_none());
         assert!(!root.exists(), "the stale choice must not even prepare an origin");
+    }
+
+    #[test]
+    fn canonical_home_ids_and_machine_ids_share_protocol_vectors() {
+        let rows: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/protocol/src/home-id-cases.json"))).unwrap();
+        for row in rows.as_array().unwrap() {
+            let value = row["value"].as_str().unwrap();
+            assert_eq!(home_id(value), row["home"].as_bool().unwrap(), "home {value}");
+            assert_eq!(routing_id(value), row["machine"].as_bool().unwrap(), "machine {value}");
+        }
+        let pin = "a".repeat(32);
+        let id = format!("h2-{}", "a".repeat(52));
+        let home = format!("wss://relay.test/h/{id}/pipe");
+        let peer = format!("wss://relay.test/i/{id}/m/{}/pipe", "b".repeat(26));
+        assert_eq!(line_audience(&[home.clone()], &pin), Some(format!("home.{pin}")));
+        assert_eq!(line_audience(&[peer.clone()], &pin), Some(format!("{}.{pin}", "b".repeat(26))));
+        assert_eq!(selection_identity(&[home], &pin).unwrap().0, selection_identity(&[peer], &pin).unwrap().0);
+        assert!(selection_identity(&[format!("wss://relay.test/i/{id}/m/{id}/pipe")], &pin).is_err());
     }
 
     #[test]

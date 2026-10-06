@@ -8,6 +8,7 @@ import {
   type RelayControl,
 } from "../../packages/protocol/src/frames"
 import type { HomeFence, HomeFenceAuthentication, HomeFenceStore } from "./home-fence"
+import { homeIdFromSecret, isLegacyHomeId, isMachineRouteId, SELF_CERTIFYING_HOME_ID_PATTERN } from "../../packages/protocol/src/home-id"
 import {
   machineFenceKey,
   type MachineFence,
@@ -94,6 +95,7 @@ export type Home = {
   readonly id: string
   readonly generation: number
   readonly secretDigest: string
+  readonly ownerVerified: boolean
   readonly socket: HomeSocket
   readonly pipes: Map<number, PipeSocket>
   nextRequest: number
@@ -171,6 +173,7 @@ export type RelayCore = {
       secretDigest: string
       codeDigest?: string
       codeExpiresAt?: number
+      ownerVerified?: boolean
     },
     replaceExisting?: boolean,
   ): HomeSession
@@ -300,11 +303,11 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     }
     if (url.pathname.startsWith(RELAY_MACHINE_PATH_PREFIX)) {
       const match = url.pathname.match(
-        /^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})(?:\/|$)/,
+        /^\/i\/([^/]+)\/m\/([a-z2-7]{26})(?:\/|$)/,
       )
       if (match === null) return undefined
       const [, installationId, machineRouteId] = match
-      if (installationId === undefined || machineRouteId === undefined) {
+      if (installationId === undefined || !HOME_ID_PATTERN.test(installationId) || machineRouteId === undefined) {
         return undefined
       }
       const base = `${RELAY_MACHINE_PATH_PREFIX}${installationId}/m/${machineRouteId}`
@@ -490,7 +493,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       typeof value.installationId !== "string" ||
       !HOME_ID_PATTERN.test(value.installationId) ||
       typeof value.machineRouteId !== "string" ||
-      !HOME_ID_PATTERN.test(value.machineRouteId) ||
+      !isMachineRouteId(value.machineRouteId) ||
       value.generation !== 0 ||
       typeof value.secretDigest !== "string" ||
       !/^[0-9a-f]{64}$/.test(value.secretDigest)
@@ -516,6 +519,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       home === undefined ||
       home.identity.kind !== "home" ||
       home.generation !== homeGeneration ||
+      !home.ownerVerified ||
       transitioningHomes.has(value.installationId)
     ) {
       return enrollmentError(401, "home-refused", "The installation home refused enrollment.")
@@ -538,6 +542,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     ) {
       return enrollmentError(401, "home-refused", "The installation home refused enrollment.")
     }
+    let currentOwner: HomeFence | undefined
+    try { currentOwner = await homeFences.lookup(home.id) } catch { return enrollmentError(503, "enrollment-unavailable", "Machine enrollment is unavailable.") }
+    if (currentOwner === undefined || currentOwner.generation !== home.generation || currentOwner.secretDigest !== home.secretDigest || endpoints.get(home.key) !== home || transitioningHomes.has(home.id) || (transitionEpochs.get(home.id) ?? 0) !== homeEpoch) return enrollmentError(401, "home-refused", "The installation home refused enrollment.")
     const candidate: MachineFence = {
       installationId: value.installationId,
       machineRouteId: value.machineRouteId,
@@ -595,7 +602,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         ? `${publicOrigin(request)}${RELAY_PATH_PREFIX}${home.id}`
         : `${request === undefined ? "https" : publicOrigin(request).split("://")[0]}://${home.id}.${options.domain}`
     const base = options.domain === undefined ? `${RELAY_PATH_PREFIX}${home.id}` : ""
-    return { t: "hello", origin, base, version: build, doors }
+    return { t: "hello", origin, base, version: build, doors: home.ownerVerified ? doors : doors.filter(door => door !== "machine") }
   }
 
   const register = (
@@ -603,6 +610,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     identity: Home["identity"],
     generation: number,
     secretDigest: string,
+    ownerVerified = false,
   ): Home => {
     const key = identity.kind === "home"
       ? `home:${identity.hostId}`
@@ -616,6 +624,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       id,
       generation,
       secretDigest,
+      ownerVerified,
       socket,
       pipes: new Map(),
       nextRequest: 1,
@@ -868,8 +877,30 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       const endpointKey = `home:${control.hostId}`
+      let knownOwner: HomeFence | undefined
+      try { knownOwner = await homeFences?.lookup(control.hostId) } catch { authenticationUnavailable(); return }
+      expireAt(now())
+      if (ended) return
+      if (knownOwner === undefined && SELF_CERTIFYING_HOME_ID_PATTERN.test(control.hostId)) {
+        let birth: string
+        try { birth = await homeIdFromSecret(control.secret) } catch { refuse("home secret does not own that id", 4403); return }
+        expireAt(now())
+        if (ended) return
+        if (generation !== 0 || birth !== control.hostId) { refuse("home secret does not own that id", 4403); return }
+      } else if (knownOwner === undefined && (!isLegacyHomeId(control.hostId) || generation !== 0)) {
+        refuse("home ownership proof required", 4403); return
+      }
+      if (homeFences !== undefined && knownOwner === undefined && isLegacyHomeId(control.hostId)) {
+        try {
+          if (await homeFences.lookup(control.hostId) !== undefined) { refuse("home ownership changed", 4403); return }
+        } catch { authenticationUnavailable(); return }
+        expireAt(now())
+        if (ended) return
+      }
+      let ownerVerified = false
       let standing = endpoints.get(endpointKey)
       if (
+        knownOwner === undefined &&
         standing !== undefined &&
         (standing.generation !== generation || standing.secretDigest !== secretDigest)
       ) {
@@ -877,7 +908,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       let authenticatedFence: HomeFence = { homeId: control.hostId, generation, secretDigest }
-      if (homeFences !== undefined) {
+      if (homeFences !== undefined && (knownOwner !== undefined || SELF_CERTIFYING_HOME_ID_PATTERN.test(control.hostId))) {
         let authenticated: HomeFenceAuthentication
         try {
           authenticated = await homeFences.authenticateOrRegister({
@@ -913,11 +944,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           return
         }
         authenticatedFence = authenticated.fence
+        ownerVerified = true
       }
       expireAt(now())
       if (ended) return
       standing = endpoints.get(endpointKey)
       if (
+        !ownerVerified &&
         standing !== undefined &&
         (standing.generation !== generation || standing.secretDigest !== secretDigest)
       ) {
@@ -934,6 +967,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         { kind: "home", hostId: authenticatedFence.homeId },
         authenticatedFence.generation,
         authenticatedFence.secretDigest,
+        ownerVerified,
       )
       try {
         options.onHome?.(home)
@@ -950,7 +984,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     ) => {
       if (
         !HOME_ID_PATTERN.test(control.installationId) ||
-        !HOME_ID_PATTERN.test(control.machineRouteId) ||
+        !isMachineRouteId(control.machineRouteId) ||
         typeof control.secret !== "string" ||
         control.secret.length < 16 ||
         control.secret.length > 4096 ||
@@ -1188,6 +1222,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       if (current === undefined) return
       if (
         current.identity.kind !== "home" ||
+        !current.ownerVerified ||
         endpoints.get(current.key) !== current ||
         homeFences === undefined ||
         typeof control.secret !== "string" ||
@@ -1444,6 +1479,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         { kind: "home", hostId: known.id },
         known.generation ?? 0,
         known.secretDigest,
+        known.ownerVerified === true,
       )
       if (known.codeDigest !== undefined) {
         home.codeDigest = known.codeDigest

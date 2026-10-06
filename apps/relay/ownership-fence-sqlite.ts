@@ -34,6 +34,12 @@ export type SqliteOwnershipFenceOptions<Fence extends OwnershipFence> = {
   readonly keyOf: (fence: Fence) => string
   readonly isValid: (value: unknown) => value is Fence
   readonly statements: (database: Database) => FenceStatements<Fence>
+  readonly legacySchema?: {
+    readonly version: number
+    readonly expectedSchema: readonly SqliteSchemaRow[]
+    readonly columns: readonly string[]
+    readonly readAll: (database: Database) => readonly Fence[]
+  }
 }
 
 export type SqliteOwnershipFenceRegistry<Fence extends OwnershipFence> =
@@ -151,7 +157,24 @@ export const openSqliteOwnershipFenceRegistry = <
         database.exec(`PRAGMA user_version = ${options.schemaVersion}`)
       }).exclusive()
     } else if (version !== options.schemaVersion) {
-      throw new Error("relay fence registry has an unsupported schema")
+      const legacy = options.legacySchema
+      if (legacy === undefined || version !== legacy.version) throw new Error("relay fence registry has an unsupported schema")
+      const columns = legacy.columns
+      if (columns.length === 0 || columns.some(column => !/^[a-z][a-z0-9_]*$/.test(column))) throw new Error("relay fence migration columns are invalid")
+      database.transaction(() => {
+        assertCanonicalSchema(database, { ...options, expectedSchema: legacy.expectedSchema })
+        const before = legacy.readAll(database)
+        if (before.some(row => !options.isValid(row))) throw new Error("relay fence registry contains an invalid owner")
+        const staging = `${options.tableName}_v1_owner_copy`
+        database.exec(`ALTER TABLE ${options.tableName} RENAME TO ${staging}`)
+        database.exec(options.createSchema)
+        database.exec(`INSERT INTO ${options.tableName} (${columns.join(", ")}) SELECT ${columns.join(", ")} FROM ${staging}`)
+        const after = legacy.readAll(database)
+        if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error("relay fence migration did not preserve every owner")
+        database.exec(`DROP TABLE ${staging}`)
+        database.exec(`PRAGMA user_version = ${options.schemaVersion}`)
+        assertCanonicalSchema(database, options)
+      }).exclusive()
     }
 
     assertCanonicalSchema(database, options)
@@ -242,6 +265,7 @@ export const openSqliteOwnershipFenceRegistry = <
       if (!open) throw new Error("relay fence registry is closed")
     }
     return {
+      lookup: async candidate => { ensureOpen(); return options.isValid(candidate) ? standing(candidate) : undefined },
       authenticateOrRegister: async (candidate) => {
         ensureOpen()
         return authenticateOrRegister.immediate(candidate)

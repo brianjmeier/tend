@@ -108,16 +108,18 @@ describe("Worker operator owner-first cutover", () => {
     finally { stateOf(reconstructed).core.stop() }
   })
 
-  test("an existing allowlist mismatch fails before mode, seed or attachment mutation", async () => {
+  test("legacy owner evidence does not narrow an explicit multiuser operator policy", async () => {
     const storage = new Storage(), home = new Socket({ id: HOME, secretDigest: await sha256Hex(HOME_SECRET) })
-    const before = structuredClone(home.attachment)
-    expect(() => new TendRelayDoor(context(storage, [home]), { ALLOWED_HOMES: `${HOME},${MACHINE}`,
+    const door = new TendRelayDoor(context(storage, [home]), { ALLOWED_HOMES: `${HOME},${MACHINE}`,
       TEND_RELAY_HOME_FENCES: WORKER_HOME_FENCE_MODE,
-      TEND_RELAY_HOME_FENCE_MIGRATION: JSON.stringify({ version: 1, owners: [{ homeId: HOME, generation: 0, secretDigest: "a".repeat(64) }] }),
-    } as never)).toThrow(/migration.*scope/i)
-    expect(storage.values.size).toBe(0)
-    expect(home.attachment).toEqual(before)
-    expect(home.closed).toEqual([])
+      TEND_RELAY_HOME_FENCE_MIGRATION: JSON.stringify({ version: 1, owners: [{ homeId: HOME, generation: 0, secretDigest: await sha256Hex(HOME_SECRET) }] }),
+    } as never)
+    const other = new Socket()
+    try {
+      await stateOf(door).core.homeOpened(other, new Request("https://relay.test/hosts")).control(JSON.stringify({ t: "auth", hostId: MACHINE, secret: "other-legacy-user-secret-long-enough" }))
+      expect(other.closed).toEqual([])
+      expect([...stateOf(door).core.connectedHomes()].sort()).toEqual([HOME, MACHINE].sort())
+    } finally { stateOf(door).core.stop() }
   })
 
   test("an absent migration binding preserves legacy default storage and home traffic", async () => {

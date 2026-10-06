@@ -1,3 +1,4 @@
+import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** A paired phone learns machine routes only from the authenticated home
  * `/v1/lines` answer. This writes no credential: the one device key stays in
  * the existing vault on this installation origin. */
@@ -27,8 +28,8 @@ const catalogOf = (answer: LinesAnswer, expectedFingerprint?: string): HomeMachi
   const home = answer.lines.find(line => line.kind === "relay")
   if (home === undefined) return null
   const url = new URL(home.url)
-  const installationId = /^\/h\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)?.[1]
-  if (installationId === undefined || !["ws:", "wss:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null
+  const installationId = /^\/h\/([^/]+)\/pipe$/.exec(url.pathname)?.[1]
+  if (!isHomeId(installationId) || !["ws:", "wss:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null
   if (new Set(answer.machines.map(machine => machine.machineId)).size !== answer.machines.length ||
       answer.machines.some(machine => machine.machineId === "local" || new URL(machine.line).origin !== url.origin || !new URL(machine.line).pathname.startsWith(`/i/${installationId}/m/`))) return null
   return { home: { kind: "sealed", lines: [home.url], fingerprint: answer.fingerprint }, machines: answer.machines }
@@ -77,8 +78,8 @@ export const decodeMountedMachineCatalog = (value: unknown, trustedOrigin: strin
       const line = new URL(alternative)
       if (!sealedLine(line)) throw refused()
       if (line.pathname === "/pipe") continue
-      const installation = /^\/h\/([a-z2-7]{26})\/pipe$/.exec(line.pathname)?.[1]
-      if (installation === undefined || (relay !== undefined && (relay.installation !== installation || relay.origin !== line.origin))) throw refused()
+      const installation = /^\/h\/([^/]+)\/pipe$/.exec(line.pathname)?.[1]
+      if (!isHomeId(installation) || (relay !== undefined && (relay.installation !== installation || relay.origin !== line.origin))) throw refused()
       relay = { origin: line.origin, installation }
     }
     if (machines.length > 0 && relay === undefined) throw refused()

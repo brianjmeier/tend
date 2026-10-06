@@ -11,14 +11,19 @@ import {
   type SqliteSchemaRow,
 } from "./ownership-fence-sqlite"
 
-const SCHEMA_VERSION = 1
-const HOME_FENCES_SCHEMA = `CREATE TABLE home_fences (
+const SCHEMA_VERSION = 2
+const LEGACY_HOME_FENCES_SCHEMA = `CREATE TABLE home_fences (
   home_id TEXT PRIMARY KEY
     CHECK(length(home_id) = 26 AND home_id NOT GLOB '*[^a-z2-7]*'),
   generation INTEGER NOT NULL CHECK(generation >= 0),
   secret_digest TEXT NOT NULL
     CHECK(length(secret_digest) = 64 AND secret_digest NOT GLOB '*[^0-9a-f]*')
 ) STRICT`
+
+const HOME_FENCES_SCHEMA = LEGACY_HOME_FENCES_SCHEMA.replace(
+  "CHECK(length(home_id) = 26 AND home_id NOT GLOB '*[^a-z2-7]*')",
+  "CHECK((length(home_id) = 26 AND home_id NOT GLOB '*[^a-z2-7]*') OR (length(home_id) = 55 AND substr(home_id, 1, 3) = 'h2-' AND substr(home_id, 4) NOT GLOB '*[^a-z2-7]*' AND substr(home_id, 55, 1) IN ('a', 'q')))",
+)
 
 type FenceRow = {
   homeId: string
@@ -90,12 +95,19 @@ export const openSqliteHomeFenceStore = (path: string): SqliteHomeFenceStore => 
     tableName: "home_fences",
     createSchema: HOME_FENCES_SCHEMA,
     expectedSchema,
+    legacySchema: {
+      version: 1,
+      expectedSchema: expectedSchema.map(row => row.sql === null ? row : { ...row, sql: LEGACY_HOME_FENCES_SCHEMA }),
+      columns: ['home_id', 'generation', 'secret_digest'],
+      readAll: database => database.query<FenceRow, []>('SELECT home_id AS homeId, generation, secret_digest AS secretDigest FROM home_fences ORDER BY home_id').all(),
+    },
     keyOf: (fence) => `home:${fence.homeId}`,
     isValid: isValidHomeFence,
     statements,
   })
   return {
     authenticateOrRegister: registry.authenticateOrRegister,
+    lookup: homeId => registry.lookup({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
     rotate: registry.rotate,
     close: registry.close,
   }

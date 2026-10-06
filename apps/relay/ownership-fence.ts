@@ -20,6 +20,7 @@ export type OwnershipFenceStore<Fence extends OwnershipFence> = {
 
 export type OwnershipFenceRegistry<Fence extends OwnershipFence> =
   OwnershipFenceStore<Fence> & {
+    lookup(candidate: Fence): Promise<Fence | undefined>
     enroll(candidate: Fence): Promise<OwnershipFenceAuthentication<Fence>>
     authenticateExisting(
       candidate: Fence,
@@ -52,8 +53,13 @@ export const createMemoryOwnershipFenceStore = <
 >(options: {
   readonly keyOf: (fence: Fence) => string
   readonly isValid: (fence: unknown) => fence is Fence
+  readonly initial?: readonly Fence[]
 }): OwnershipFenceRegistry<Fence> => {
   const fences = new Map<string, Fence>()
+  for (const initial of options.initial ?? []) {
+    if (!options.isValid(initial) || fences.has(options.keyOf(initial))) throw new Error("Invalid or duplicate initial ownership fence")
+    fences.set(options.keyOf(initial), { ...initial })
+  }
   const authenticateExisting = async (
     candidate: Fence,
   ): Promise<OwnershipFenceAuthentication<Fence>> => {
@@ -99,6 +105,7 @@ export const createMemoryOwnershipFenceStore = <
   }
 
   return {
+    lookup: async candidate => options.isValid(candidate) ? fences.get(options.keyOf(candidate)) : undefined,
     authenticateOrRegister,
     enroll,
     authenticateExisting,

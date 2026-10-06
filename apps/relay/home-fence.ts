@@ -16,7 +16,9 @@ export type HomeFence = {
 
 export type HomeFenceAuthentication = OwnershipFenceAuthentication<HomeFence>
 
-export type HomeFenceStore = OwnershipFenceStore<HomeFence>
+export type HomeFenceStore = OwnershipFenceStore<HomeFence> & {
+  lookup(homeId: string): Promise<HomeFence | undefined>
+}
 
 export const isValidHomeFence = (value: unknown): value is HomeFence => {
   if (typeof value !== "object" || value === null) return false
@@ -45,9 +47,14 @@ export const isImmediateHomeFenceSuccessor = (
     ({ homeId }) => homeId,
   )
 
-export const createMemoryHomeFenceStore = (): HomeFenceStore => {
-  return createMemoryOwnershipFenceStore({
+export const createMemoryHomeFenceStore = (initial: readonly HomeFence[] = []): HomeFenceStore => {
+  const registry = createMemoryOwnershipFenceStore({
     keyOf: ({ homeId }) => homeId,
     isValid: isValidHomeFence,
+    initial,
   })
+  return {
+    authenticateOrRegister: registry.authenticateOrRegister, rotate: registry.rotate,
+    lookup: homeId => registry.lookup({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
+  }
 }

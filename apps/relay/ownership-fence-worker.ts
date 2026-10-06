@@ -20,6 +20,7 @@ export type WorkerFenceStorage = {
 
 export type WorkerOwnershipFenceRegistry<Fence extends OwnershipFence> =
   OwnershipFenceRegistry<Fence> & {
+    lookupSync(candidate: Fence): Fence | undefined
     authenticateExistingSync(
       candidate: Fence,
     ): OwnershipFenceAuthentication<Fence>
@@ -59,6 +60,8 @@ export const createWorkerOwnershipFenceRegistry = <
   }
 
   return {
+    lookup: async candidate => options.isValid(candidate) ? standing(candidate) : undefined,
+    lookupSync: candidate => options.isValid(candidate) ? standing(candidate) : undefined,
     authenticateOrRegister: async (candidate) => {
       if (!options.isValid(candidate)) return { kind: "refused" }
       return options.storage.transactionSync(() => {

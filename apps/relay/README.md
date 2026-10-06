@@ -138,57 +138,71 @@ redial on both hosts. Sealed pipe closure is propagated to the other end.
 Worker runtime tests remain necessary; core tests alone do not establish
 production hibernation or recovery behavior.
 
-The shipped Worker has no `TEND_RELAY_HOME_FENCES` mode, so it offers no
-machine door. Enabling `durable-object-v1` creates a sticky home ownership
-authority, but an empty authority accepts its first claimant. Migrate an
-existing unfenced relay only with a trusted owner-first plan; knowing a public
-home id is not ownership proof.
+The relay remains multiuser. An absent or empty `ALLOWED_HOMES` accepts
+independent homes; an explicitly configured list remains an operator policy.
+A migration owner list never becomes that list or changes it.
 
-An existing Worker can stage that owner-first cutover through deployment
-bindings. Obtain each wanted home's exact `{homeId,generation,secretDigest}`
-from its trusted Mac daemon over its private local socket. The digest is
-SHA-256 of the home transport secret; the secret itself must never enter the
-migration binding, a Page, relay request, or operator log. A public pipe URL,
-relay health response, and an unfenced hibernated socket attachment do not
-prove ownership.
+Fresh HOME identities use `h2-` followed by the full canonical base32 SHA-256
+of `"tend relay home id v2\0"` and the canonical existing 256-bit transport
+secret. The actual secret on the existing authenticated uplink must prove
+that id before a generation-zero owner is persisted. Supplying a digest,
+a public id, or an attachment is not a birth proof. Wrong secrets, malformed
+padding and unknown namespaces refuse; an h2 id never falls back to legacy
+admission. Machine route ids stay 26 characters. Existing saved home ids,
+transport secrets, seals, device records and on-device key origins are not
+reminted by an upgrade.
 
-Review the complete wanted home scope before deploying. Supply these two
-bindings together through the authenticated deployment control plane:
+`durable-object-v1` enables sticky per-home ownership. Known owners always
+require their exact stored generation and secret digest. Their current proof
+supersedes stale or unproved socket metadata; a different owner cannot replace
+them. Only a live home with current durable ownership may enroll a machine or
+receive the `machine` capability in its greeting. Existing independently
+fenced machine routes remain usable when that home is away.
+
+An unknown 26-character legacy id keeps the old sealed-home pipe behavior,
+explicitly **without durable ownership or machine-enrollment authority**.
+Its attachment may restore that same legacy-only pipe, never create an owner
+record. This retains the old availability/first-claim risk; it does not solve
+legacy TOFU. There is no cryptographic link between those older random ids
+and their secret, so automatic secure promotion from a public claim would
+be unsafe. Other legacy users can obtain their own private Mac owner proof
+and have the relay operator import it later without changing ids or pairing.
+
+Obtain each legacy home's `{homeId,generation,secretDigest}` from its trusted
+Mac daemon over the private local socket. No raw secret belongs in a migration
+binding or operator log. Normal WSS uplink authentication still uses the
+existing transport credential; phone data remains sealed end to end.
+A public pipe URL, machine record, health response or unfenced socket
+attachment is not ownership proof.
+
+Supply a bounded add-only batch through the authenticated deployment control
+plane, with a new opaque operation id for each additional batch:
 
 ```toml
-# Operator-staged values; replace placeholders with the private owner proof.
 TEND_RELAY_HOME_FENCES = "durable-object-v1"
-TEND_RELAY_HOME_FENCE_MIGRATION = '{"version":1,"owners":[{"homeId":"<26-character-home-id>","generation":0,"secretDigest":"<64-lowercase-hex-digest>"}]}'
+TEND_RELAY_HOME_FENCE_MIGRATION = '{"version":2,"batchId":"operator-import-1","owners":[{"homeId":"<legacy-26-character-id>","generation":0,"secretDigest":"<64-lowercase-hex-digest>"}]}'
 ```
 
-The migration is strict JSON, at most 16 KiB and 32 unique homes. It rejects
-unknown fields, invalid ids, generations, digests, duplicates, and empty owner
-lists. With no existing `ALLOWED_HOMES`, the migration binding admits exactly
-its seeded home ids. An explicitly configured allowlist is preserved exactly
-and must name exactly that same home set; an uncovered or extra wanted home
-refuses initialization before storage or sockets change. All wanted existing
-owners therefore need trusted proof before this global cutover. The binding
-does not derive an owner from a socket attachment or public authentication.
+A batch is strict JSON, at most 16 KiB and 32 unique legacy homes. Its id is
+1–64 lowercase letters, digits, underscores or hyphens. It validates every
+standing owner before any writes. One transaction adds missing proved owners,
+initializes the sticky mode when necessary, and records the exact canonical
+batch. It does not edit or remove existing ownership or machine fences.
+Failures roll back the complete transaction. Reusing an operation id with a
+different batch refuses. Replaying a committed batch retains a later authorized
+owner rotation and never rolls it back. A later batch imports another legacy
+owner independently. The earlier version-one receipt is retained and remains
+idempotent; it no longer restricts public admission.
 
-Before reconstructing sockets, one Durable Object transaction compares all
-standing owners, writes absent proved owners, enables the sticky mode, and
-persists the exact canonical migration manifest. An existing different owner
-is refused; no home or machine fence is reset. A failed write rolls the whole
-transaction back. Existing pre-enrolled machine fences keep their exact
-bytes. Legacy generation-zero home attachments restore only if they match
-the proved owner; a foreign attachment is refused. A pre-enrolled machine
-can then restore and carry its sealed pipe independently of the Mac.
-
-Reapplying the exact manifest is idempotent. A later home rotation through
-the normal authenticated protocol is retained; its initial seed never rolls
-that owner back. A changed manifest, missing owner, corrupt receipt, or
-regressed owner fails closed. The one-shot migration binding may be removed
-after verification while retaining `TEND_RELAY_HOME_FENCES`; removing it also
-removes its temporary derived admission scope, so separately review the
-normal allowlist policy. Sticky fencing cannot be disabled. This mechanism
-adds no public home-seeding endpoint and changes no default without its
-explicit migration binding. Prepare and review a concrete deployment plan
-and rollback version before applying these values to a live relay.
+Corrupt receipts, missing mode markers or contradicted owner evidence fail
+closed rather than being repaired from attachments. Keep verified authority
+backups: loss of ownership/generation history cannot safely be treated as a
+fresh store, particularly after transport-secret rotation. Recover through a
+verified backup or a separately reviewed trusted owner operation, preserving
+existing addresses and phone keys. The import binding may be removed after
+verification; sticky fencing remains and normal admission is unchanged. There
+is no public legacy-owner mutation endpoint. Review a concrete deployment and
+recovery plan before changing a live relay.
 
 ### Fly.io, or any container host
 

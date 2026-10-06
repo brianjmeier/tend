@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../packages/protocol/src/frames"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { runRelaySuite, WALL_CLOCK_SUITE_AUTH_GRACE_MS } from "./relay-suite"
 import { LocalWorkerRuntime, withLocalWorker } from "./worker-test-runtime"
@@ -12,6 +13,7 @@ const runtime = new LocalWorkerRuntime({
   homes: WORKER_HOMES,
   variables: {
     TEND_RELAY_HOME_FENCES: "durable-object-v1",
+    TEND_RELAY_HOME_FENCE_MIGRATION: JSON.stringify({ version: 2, batchId: "known-legacy-suite", owners: [{ homeId: WORKER_HOMES[0], generation: 0, secretDigest: await sha256Hex("a-secret-long-enough") }] }),
     TEND_RELAY_BUILD: BUILD_STAMP,
     TEND_RELAY_AUTH_GRACE_MS: String(AUTH_GRACE_MS),
   },

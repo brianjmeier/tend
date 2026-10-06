@@ -70,17 +70,41 @@ class FakeTransactionalKv implements WorkerHomeFenceStorage {
 describe("Worker owner-first migration", () => {
   const migration = (owners: readonly HomeFence[]) => JSON.stringify({ version: 1, owners })
 
-  test("migration-scoped admission is bounded and preserves an existing allowlist exactly", () => {
+  test("trusted migration evidence never becomes a tenant admission allowlist", () => {
     const raw = migration([fence(HOME_B, 0, "b"), fence(HOME_A, 0, "a")])
-    const inferred = initializeWorkerHomeFenceMigration(new FakeTransactionalKv(), WORKER_HOME_FENCE_MODE, raw, undefined)
-    expect(inferred).toBe([HOME_A, HOME_B].sort().join(","))
-    const explicit = ` ${HOME_B} ,${HOME_A}, ${HOME_B} `
-    expect(initializeWorkerHomeFenceMigration(new FakeTransactionalKv(), WORKER_HOME_FENCE_MODE, raw, explicit)).toBe(explicit)
-    for (const wanted of ["", HOME_A, `${HOME_A},${HOME_B},${"2".repeat(26)}`, "unknown"]) {
-      const storage = new FakeTransactionalKv()
-      expect(() => initializeWorkerHomeFenceMigration(storage, WORKER_HOME_FENCE_MODE, raw, wanted)).toThrow(/migration.*scope/i)
-      expect(storage.values.size).toBe(0)
+    for (const allowed of [undefined, "", HOME_A, ` ${HOME_B} ,${HOME_A}, ${HOME_B} `, "other-operator-policy"]) {
+      expect(initializeWorkerHomeFenceMigration(new FakeTransactionalKv(), WORKER_HOME_FENCE_MODE, raw, allowed)).toBe(allowed)
     }
+  })
+
+  test("later add-only legacy batches preserve earlier receipts and authorized rotations", async () => {
+    const storage = new FakeTransactionalKv(), a = fence(HOME_A, 0, "a"), b = fence(HOME_B, 0, "b")
+    const first = JSON.stringify({ version: 2, batchId: "operator-a", owners: [a] })
+    const later = JSON.stringify({ version: 2, batchId: "operator-b", owners: [b] })
+    const owned = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, first)
+    if (owned.kind !== "fenced") throw new Error("expected authority")
+    const successor = fence(HOME_A, 1, "c")
+    expect(await owned.homeFences.rotate(a, successor)).toEqual({ kind: "accepted", fence: successor })
+    const before = structuredClone(storage.values)
+    configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, first)
+    expect(storage.values).toEqual(before)
+    const added = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, later)
+    if (added.kind !== "fenced") throw new Error("expected authority")
+    expect(added.homeFences.authenticateExisting(successor)).toEqual({ kind: "accepted", fence: successor })
+    expect(added.homeFences.authenticateExisting(b)).toEqual({ kind: "accepted", fence: b })
+    for (const [key, value] of before) expect(storage.values.get(key)).toEqual(value)
+    const committed = structuredClone(storage.values)
+    expect(() => configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, JSON.stringify({ version: 2, batchId: "operator-a", owners: [b] }))).toThrow(/manifest/)
+    expect(storage.values).toEqual(committed)
+  })
+
+  test("an orphaned v2 receipt never downgrades to unfenced authority", () => {
+    const storage = new FakeTransactionalKv()
+    configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE, JSON.stringify({ version: 2, batchId: "operator-a", owners: [fence(HOME_A, 0, "a")] }))
+    for (const key of [...storage.values.keys()]) if (!key.includes("legacy-batch:v2:")) storage.values.delete(key)
+    const before = structuredClone(storage.values)
+    expect(() => configureWorkerHomeFences(storage, undefined)).toThrow(/mode|marker/)
+    expect(storage.values).toEqual(before)
   })
 
   test("seed ordering does not change the exact canonical migration receipt", () => {
@@ -502,6 +526,7 @@ describe("Worker durable home fences", () => {
     if (initialConfiguration.kind !== "fenced") throw new Error("expected fenced Worker mode")
     const predecessorSecret = "predecessor-secret-long-enough"
     const successorSecret = "successor-secret-long-enough"
+    await initialConfiguration.homeFences.authenticateOrRegister({ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex(predecessorSecret) })
     const predecessorSocket = new FakeWorkerHomeSocket()
     const initialCore = workerCore(initialConfiguration)
     const predecessorSession = initialCore.homeOpened(predecessorSocket)
@@ -644,7 +669,8 @@ describe("Worker durable home fences", () => {
       forgedGenerationSocket,
       restoredConfiguration,
     )
-    expect(forcedLegacy?.home?.generation).toBe(0)
+    expect(forcedLegacy).toBeUndefined()
+    expect(forgedGenerationSocket.closed).toEqual([{ code: 4401, reason: "auth first" }])
 
     initialCore.stop()
     restoredCore.stop()
@@ -696,8 +722,9 @@ describe("Worker durable home fences", () => {
     const beforeRestore = structuredClone(missingStorage.values)
     const missingCore = workerCore(missingConfiguration)
     const missingSocket = new FakeWorkerHomeSocket(legacyAttachment)
-    expect(restoreWorkerHome(missingCore, missingSocket, missingConfiguration)).toBeUndefined()
-    expect(missingSocket.closed).toEqual([{ code: 4403, reason: "stale home attachment" }])
+    const unproved = restoreWorkerHome(missingCore, missingSocket, missingConfiguration)
+    expect(unproved?.home?.ownerVerified).toBe(false)
+    expect(missingSocket.closed).toEqual([])
     expect(missingStorage.values).toEqual(beforeRestore)
 
     acceptedCore.stop()
@@ -745,6 +772,7 @@ describe("Worker durable home fences", () => {
     const configuration = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE)
     if (configuration.kind !== "fenced") throw new Error("expected fenced Worker mode")
     const secret = "duplicate-home-secret-long-enough"
+    await configuration.homeFences.authenticateOrRegister({ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex(secret) })
     const liveCore = workerCore(configuration)
     const liveSocket = new FakeWorkerHomeSocket()
     const liveSession = liveCore.homeOpened(liveSocket)
@@ -882,6 +910,7 @@ describe("Worker durable home fences", () => {
     const storage = new FakeTransactionalKv()
     const configuration = configureWorkerHomeFences(storage, WORKER_HOME_FENCE_MODE)
     if (configuration.kind !== "fenced") throw new Error("expected fenced Worker mode")
+    await configuration.homeFences.authenticateOrRegister({ homeId: HOME_A, generation: 0, secretDigest: await sha256Hex("corrupt-restore-secret-long-enough") })
     const liveCore = workerCore(configuration)
     const liveSocket = new FakeWorkerHomeSocket()
     const liveSession = liveCore.homeOpened(liveSocket)

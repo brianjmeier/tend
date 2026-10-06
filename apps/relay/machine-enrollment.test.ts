@@ -11,6 +11,7 @@ import {
   type MachineFenceRegistry,
 } from "./machine-fence"
 import { createMemoryHomeFenceStore } from "./home-fence"
+import { openSqliteHomeFenceStore } from "./home-fence-sqlite"
 import { sha256Hex } from "../../packages/protocol/src/frames"
 import { startRelay, type Relay } from "./relay"
 import { createRelayCore } from "./relay-core"
@@ -25,6 +26,7 @@ const MACHINE_ROUTE = "cdefghijklmnopqrstuvwxyzab"
 const HOME_SECRET = "home-secret-long-enough"
 const OTHER_HOME_SECRET = "other-home-secret-long-enough"
 const MACHINE_SECRET = "machine-secret-long-enough"
+const trustedLegacyOwners = [{ homeId: INSTALLATION, generation: 0, secretDigest: new Bun.CryptoHasher("sha256").update(HOME_SECRET).digest("hex") }, { homeId: OTHER_INSTALLATION, generation: 0, secretDigest: new Bun.CryptoHasher("sha256").update(OTHER_HOME_SECRET).digest("hex") }]
 const MACHINE_SECRET_DIGEST =
   "9dbed761530aa5498b196f28328604b18e06bf93d3fcfc51798bd0da8d733862"
 
@@ -50,7 +52,7 @@ const relayWith = (
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
-    homeFences: createMemoryHomeFenceStore(),
+    homeFences: createMemoryHomeFenceStore(trustedLegacyOwners),
     machineFences,
     machineEnrollment,
   })
@@ -208,6 +210,9 @@ test("the configured relay program preserves an enrolled devbox across a full re
     TEND_RELAY_MACHINE_FENCE_PATH: join(directory, "machine-fences.sqlite"),
     TEND_RELAY_HOME_FENCE_PATH: join(directory, "home-fences.sqlite"),
   }
+  const trustedHome = openSqliteHomeFenceStore(environment.TEND_RELAY_HOME_FENCE_PATH)
+  await trustedHome.authenticateOrRegister(trustedLegacyOwners[0]!)
+  trustedHome.close()
   const first = startRelayProgram(environment)
   running.push(first)
   const home = await connectHome(first)
@@ -243,6 +248,9 @@ test("the configured relay program preserves an enrolled devbox across a full re
 test("a departed installation cannot be reclaimed to enroll a foreign machine", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-home-machine-fence-"))
   temporaryDirectories.push(directory)
+  const trustedHome = openSqliteHomeFenceStore(join(directory, "home-fences.sqlite"))
+  await trustedHome.authenticateOrRegister(trustedLegacyOwners[0]!)
+  trustedHome.close()
   const relay = startRelayProgram({
     PORT: "0",
     TEND_RELAY_BIND: "127.0.0.1",
@@ -489,7 +497,7 @@ test("the private endpoint denies browsers, preflight, wrong media, and a stream
   expect(wrongMedia.status).toBe(415)
 
   const core = createRelayCore({
-    homeFences: createMemoryHomeFenceStore(),
+    homeFences: createMemoryHomeFenceStore(trustedLegacyOwners),
     machineFences,
     machineEnrollment: machineFences,
   })

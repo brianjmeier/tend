@@ -1,3 +1,4 @@
+import { isLegacyHomeId } from "../../packages/protocol/src/home-id"
 import {
   isValidHomeFence,
   sameHomeFence,
@@ -16,6 +17,7 @@ export const WORKER_HOME_FENCE_MODE = "durable-object-v1"
 const MODE_KEY = "tend:relay:home-fences:mode"
 const FENCE_KEY_PREFIX = "tend:relay:home-fence:"
 const MIGRATION_KEY = "tend:relay:home-fences:owner-first-v1"
+const MIGRATION_BATCH_PREFIX = "tend:relay:home-fences:legacy-batch:v2:"
 const MIGRATION_MAX_BYTES = 16 * 1024
 const MIGRATION_MAX_OWNERS = 32
 const FORMAT_VERSION = 1
@@ -27,6 +29,7 @@ export type WorkerHomeFenceStorage = WorkerFenceStorage
 
 export type WorkerHomeFenceAuthority = HomeFenceStore & {
   authenticateExisting(candidate: HomeFence): HomeFenceAuthentication
+  lookupSync(homeId: string): HomeFence | undefined
 }
 
 export type WorkerHomeFenceConfiguration =
@@ -55,29 +58,30 @@ type StoredHomeFence = HomeFence & {
   readonly version: typeof FORMAT_VERSION
 }
 
-type HomeFenceMigration = {
-  readonly version: 1
-  readonly owners: readonly HomeFence[]
-}
+type HomeFenceMigration =
+  | { readonly version: 1; readonly owners: readonly HomeFence[] }
+  | { readonly version: 2; readonly batchId: string; readonly owners: readonly HomeFence[] }
 
 const migrationError = (detail: string): Error => new Error(`Worker home migration ${detail}`)
 
 const decodeMigration = (value: unknown): HomeFenceMigration => {
-  if (typeof value !== "object" || value === null || !hasExactKeys(value, ["owners", "version"]) ||
-      (value as Partial<HomeFenceMigration>).version !== 1 || !Array.isArray((value as Partial<HomeFenceMigration>).owners)) {
+  if (typeof value !== "object" || value === null ||
+      !((value as { version?: unknown }).version === 1 ? hasExactKeys(value, ["owners", "version"]) :
+        (value as { version?: unknown }).version === 2 && hasExactKeys(value, ["batchId", "owners", "version"]) && typeof (value as { batchId?: unknown }).batchId === "string" && /^[a-z0-9_-]{1,64}$/.test((value as { batchId: string }).batchId)) ||
+      !Array.isArray((value as Partial<HomeFenceMigration>).owners)) {
     throw migrationError("manifest is invalid")
   }
   const owners = (value as HomeFenceMigration).owners
   if (owners.length < 1 || owners.length > MIGRATION_MAX_OWNERS) throw migrationError("manifest exceeds its owner bound")
   const ids = new Set<string>()
   const checked = owners.map(owner => {
-    if (!isValidHomeFence(owner) || !hasExactKeys(owner, ["generation", "homeId", "secretDigest"]) || ids.has(owner.homeId)) {
+    if (!isValidHomeFence(owner) || !isLegacyHomeId(owner.homeId) || !hasExactKeys(owner, ["generation", "homeId", "secretDigest"]) || ids.has(owner.homeId)) {
       throw migrationError("manifest has an invalid or duplicate owner")
     }
     ids.add(owner.homeId)
     return { homeId: owner.homeId, generation: owner.generation, secretDigest: owner.secretDigest }
   }).sort((left, right) => left.homeId < right.homeId ? -1 : left.homeId > right.homeId ? 1 : 0)
-  return { version: 1, owners: checked }
+  return (value as { version: unknown }).version === 1 ? { version: 1, owners: checked } : { version: 2, batchId: (value as { batchId: string }).batchId, owners: checked }
 }
 
 const parseMigration = (raw: string): HomeFenceMigration => {
@@ -189,7 +193,7 @@ const durableAttachment = (home: KnownWorkerHome): Record<string, unknown> => ({
   ...(home.codeExpiresAt === undefined ? {} : { codeExpiresAt: home.codeExpiresAt }),
 })
 
-const legacyAttachment = (home: Home): Record<string, unknown> => ({
+const legacyAttachment = (home: Pick<Home, "id" | "secretDigest" | "codeDigest" | "codeExpiresAt">): Record<string, unknown> => ({
   id: home.id,
   secretDigest: home.secretDigest,
   ...(home.codeDigest === undefined ? {} : { codeDigest: home.codeDigest }),
@@ -202,7 +206,7 @@ export const rememberWorkerHome = (
 ): void => {
   const socket = home.socket as WorkerHomeSocket
   socket.serializeAttachment(
-    configuration.kind === "fenced" ? durableAttachment(home) : legacyAttachment(home),
+    configuration.kind === "fenced" && home.ownerVerified ? durableAttachment(home) : legacyAttachment(home),
   )
 }
 
@@ -222,17 +226,12 @@ export const restoreWorkerHome = (
     return undefined
   }
   if (configuration.kind === "unfenced") {
-    if (attachment === null || attachment === undefined) {
+    const legacy = decodeAttachment(attachment)
+    if (legacy === undefined || !isLegacyHomeId(legacy.id) || legacy.generation !== 0) {
       socket.close(4401, "auth first")
       return undefined
     }
-    const legacy = attachment as {
-      id: string
-      secretDigest: string
-      codeDigest?: string
-      codeExpiresAt?: number
-    }
-    return core.adoptHome(socket, { ...legacy, generation: 0 })
+    return core.adoptHome(socket, legacy)
   }
 
   const known = decodeAttachment(attachment)
@@ -253,6 +252,10 @@ export const restoreWorkerHome = (
     throw error
   }
   if (authenticated.kind === "refused") {
+    if (isLegacyHomeId(known.id) && known.generation === 0 && configuration.homeFences.lookupSync(known.id) === undefined) {
+      try { socket.serializeAttachment(legacyAttachment(known)) } catch { socket.close(1011, "home attachment unavailable"); return undefined }
+      return core.adoptHome(socket, known)
+    }
     socket.close(4403, "stale home attachment")
     return undefined
   }
@@ -266,7 +269,7 @@ export const restoreWorkerHome = (
     socket.close(1011, "home attachment unavailable")
     return undefined
   }
-  return core.adoptHome(socket, known, true)
+  return core.adoptHome(socket, { ...known, ownerVerified: true }, true)
 }
 
 const createWorkerHomeFenceAuthority = (
@@ -283,6 +286,8 @@ const createWorkerHomeFenceAuthority = (
 
   return {
     authenticateOrRegister: registry.authenticateOrRegister,
+    lookup: homeId => registry.lookup({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
+    lookupSync: homeId => registry.lookupSync({ homeId, generation: 0, secretDigest: "0".repeat(64) }),
     rotate: registry.rotate,
     authenticateExisting: registry.authenticateExistingSync,
   }
@@ -304,6 +309,7 @@ export const configureWorkerHomeFences = (
     const savedMigration = storage.kv.get<unknown>(MIGRATION_KEY)
     if (stored === undefined) {
       if (savedMigration !== undefined) throw migrationError("manifest has no sticky mode marker")
+      if (!storage.kv.list({ prefix: MIGRATION_BATCH_PREFIX, limit: 1 })[Symbol.iterator]().next().done) throw migrationError("batch receipt has no sticky mode marker")
       const existingFence = storage.kv
         .list({ prefix: FENCE_KEY_PREFIX, limit: 1 })
         [Symbol.iterator]()
@@ -316,23 +322,36 @@ export const configureWorkerHomeFences = (
       decodeMode(stored)
       if (configuredMode === undefined) throw new Error("durable Worker home fencing cannot be disabled")
     }
-    if (savedMigration !== undefined) {
-      const manifest = decodeMigration(savedMigration)
-      if (migration !== undefined && JSON.stringify(manifest) !== JSON.stringify(migration)) throw migrationError("manifest differs from its committed receipt")
+    const checkReceipt = (manifest: HomeFenceMigration) => {
       for (const initial of manifest.owners) {
         const row = storage.kv.get<unknown>(fenceKey(initial.homeId))
         if (row === undefined) throw migrationError("owner is missing from its committed receipt")
         let current: HomeFence
         try { current = decodeFence(row, initial.homeId) } catch { throw migrationError("owner evidence is corrupt") }
-        if (current.generation < initial.generation || (current.generation === initial.generation && !sameHomeFence(current, initial))) {
-          throw migrationError("owner contradicts its committed receipt")
-        }
+        if (current.generation < initial.generation || (current.generation === initial.generation && !sameHomeFence(current, initial))) throw migrationError("owner contradicts its committed receipt")
       }
-      return true
+    }
+    if (savedMigration !== undefined) {
+      const old = decodeMigration(savedMigration)
+      if (old.version !== 1) throw migrationError("legacy receipt version is invalid")
+      checkReceipt(old)
+    }
+    for (const [key, value] of storage.kv.list({ prefix: MIGRATION_BATCH_PREFIX })) {
+      const batch = decodeMigration(value)
+      if (batch.version !== 2 || key !== `${MIGRATION_BATCH_PREFIX}${batch.batchId}`) throw migrationError("batch receipt is corrupt")
+      checkReceipt(batch)
     }
     if (migration !== undefined) {
-      // Validate every existing owner before writing any part of the plan.
-      // Socket attachments and requests never contribute a migration owner.
+      const receiptKey = migration.version === 1 ? MIGRATION_KEY : `${MIGRATION_BATCH_PREFIX}${migration.batchId}`
+      const receipt = storage.kv.get<unknown>(receiptKey)
+      if (receipt !== undefined) {
+        const committed = decodeMigration(receipt)
+        if (JSON.stringify(committed) !== JSON.stringify(migration)) throw migrationError("manifest differs from its committed receipt")
+        checkReceipt(committed)
+        return true
+      }
+      // This trusted control-plane import is add-only. Requests and socket
+      // attachments never supply owners, and existing authority cannot change.
       const missing: HomeFence[] = []
       for (const owner of migration.owners) {
         const row = storage.kv.get<unknown>(fenceKey(owner.homeId))
@@ -343,7 +362,7 @@ export const configureWorkerHomeFences = (
       }
       for (const owner of missing) storage.kv.put(fenceKey(owner.homeId), encodeFence(owner))
       if (stored === undefined) storage.kv.put(MODE_KEY, { version: FORMAT_VERSION, mode: WORKER_HOME_FENCE_MODE } satisfies StoredMode)
-      storage.kv.put(MIGRATION_KEY, migration)
+      storage.kv.put(receiptKey, migration)
     } else if (stored === undefined) {
       storage.kv.put(MODE_KEY, { version: FORMAT_VERSION, mode: WORKER_HOME_FENCE_MODE } satisfies StoredMode)
     }
@@ -355,23 +374,13 @@ export const configureWorkerHomeFences = (
     : { kind: "unfenced" }
 }
 
-/** Deployment-control-plane binding only. An explicit existing allowlist is
- * retained byte-for-byte and must cover exactly the trusted migration owners.
- * Without one, the migration binding supplies its own bounded admission scope. */
+/** Trusted owner evidence only. It never supplies an admission allowlist. */
 export const initializeWorkerHomeFenceMigration = (
   storage: WorkerHomeFenceStorage,
   configuredMode: string | undefined,
   configuredMigration: string,
   allowedHomes: string | undefined,
-): string => {
-  const migration = parseMigration(configuredMigration)
-  const owners = migration.owners.map(owner => owner.homeId)
-  if (allowedHomes !== undefined) {
-    const permitted = [...new Set(allowedHomes.split(",").map(homeId => homeId.trim()).filter(Boolean))].sort()
-    if (permitted.length !== owners.length || permitted.some((homeId, index) => homeId !== owners[index])) {
-      throw migrationError("scope differs from the configured allowed homes; every wanted owner needs trusted proof")
-    }
-  }
+): string | undefined => {
   configureWorkerHomeFences(storage, configuredMode, configuredMigration)
-  return allowedHomes ?? owners.join(",")
+  return allowedHomes
 }

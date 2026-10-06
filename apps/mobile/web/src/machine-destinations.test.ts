@@ -102,3 +102,17 @@ test("an aborted home catalog reply cannot overwrite a newer admission or sync r
     expect(synced).toBe(false)
   } finally { await window.happyDOM.close() }
 })
+
+test("new HOME ids mount and cache only their exact installation, without widening machine IDs", async () => {
+  const id = "h2-" + "a".repeat(52), other = "h2-" + "b".repeat(51) + "q", route = "c".repeat(26)
+  const homeLine = `wss://relay.example/h/${id}/pipe`, peerLine = `wss://relay.example/i/${id}/m/${route}/pipe`
+  const native = { home: { lines: [homeLine], fingerprint: "a".repeat(32), baseUrl: `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/` }, machines: [{ lines: [peerLine], fingerprint: "b".repeat(32), baseUrl: `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/` }] }
+  expect(decodeMountedMachineCatalog(native, "http://127.0.0.1:4200")?.machines).toHaveLength(1)
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/i/${other}/m/${route}/pipe`] }] }, "http://127.0.0.1:4200")).toThrow()
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/i/${id}/m/${id}/pipe`] }] }, "http://127.0.0.1:4200")).toThrow()
+  const window = new Window()
+  try {
+    expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json({ fingerprint: native.home.fingerprint, lines: [{ kind: "relay", url: homeLine }], machines: [{ machineId: "owned-peer", routeId: route, fingerprint: "b".repeat(32), line: peerLine }] }) })).toBe(true)
+    expect(readHomeMachineCatalog(window.localStorage)?.machines[0]?.line).toBe(peerLine)
+  } finally { await window.happyDOM.close() }
+})
