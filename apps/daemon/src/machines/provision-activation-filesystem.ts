@@ -1,6 +1,6 @@
 
 import type { SshCommandResult } from "./machine-ssh"
-import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
+import { LINUX_DAEMON_BUNDLE_MAX_BYTES, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES } from "./artifact-generation"
 
 export type ActiveGenerationIdentity = Readonly<{
   runtimeDigest: string
@@ -45,15 +45,40 @@ export const decodeActiveGenerationIdentity = (
   }
 }
 
+/** The daemon pair keeps its two-line manifest. A separately descriptor-proved
+ * phone entry may accompany it, but inventory custody never authorizes that
+ * entry's execution. Partial rollback cleanup uses the same named-file fence. */
+const EXACT_GENERATION_INVENTORY = `
+optional_phone_probe_is_private() {
+  generation_probe="$1/phone-probe.mjs"
+  if [ ! -e "$generation_probe" ] && [ ! -L "$generation_probe" ]; then return 0; fi
+  [ -f "$generation_probe" ] || return 1
+  [ ! -L "$generation_probe" ] || return 1
+  [ "$(stat -c %u "$generation_probe")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$generation_probe")" = 600 ] || return 1
+  [ "$(stat -c %h "$generation_probe")" = 1 ] || return 1
+  generation_probe_bytes=$(stat -c %s "$generation_probe") || return 1
+  [ "$generation_probe_bytes" -gt 0 ] || return 1
+  [ "$generation_probe_bytes" -le ${LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES} ] || return 1
+}
+
+generation_entries_are_known() {
+  generation_foreign=$(find "$1" -mindepth 1 -maxdepth 1 \\
+    ! -name runtime ! -name daemon.mjs ! -name manifest ! -name phone-probe.mjs -printf x -quit) || return 1
+  [ -z "$generation_foreign" ] || return 1
+  optional_phone_probe_is_private "$1"
+}
+`
+
 export const EXACT_GENERATION_IDENTITY = `
+${EXACT_GENERATION_INVENTORY}
 generation_identity() {
 generation=$1
 [ -d "$generation" ]
 [ ! -L "$generation" ]
 [ "$(stat -c %u "$generation")" = "$expected_uid" ]
 [ "$(stat -c %a "$generation")" = 700 ]
-entries=$(find "$generation" -mindepth 1 -maxdepth 1 -printf x)
-[ "\${#entries}" = 3 ]
+generation_entries_are_known "$generation"
 for name in runtime daemon.mjs manifest; do
   path="$generation/$name"
   [ -f "$path" ]
@@ -193,6 +218,7 @@ sync -f "$stage"
 
 export const MOVE_ACTIVE_TO_PREVIOUS = `
 set -eu
+${EXACT_GENERATION_INVENTORY}
 active=$1
 previous=$2
 expected_uid=$3
@@ -202,7 +228,7 @@ if [ -e "$active" ] || [ -L "$active" ]; then
   [ -d "$active" ]
   [ ! -L "$active" ]
   [ "$(stat -c %u "$active")" = "$expected_uid" ]
-  [ "$(find "$active" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
+  generation_entries_are_known "$active"
   for name in runtime daemon.mjs manifest; do
     [ -f "$active/$name" ]
     [ ! -L "$active/$name" ]
@@ -248,19 +274,21 @@ sync -f "$(dirname "$active")"
 
 export const CLEAN_ACTIVE_PREVIOUS = `
 set -eu
+${EXACT_GENERATION_INVENTORY}
 previous=$1
 expected_uid=$2
 if [ ! -e "$previous" ] && [ ! -L "$previous" ]; then exit 0; fi
 [ -d "$previous" ]
 [ ! -L "$previous" ]
 [ "$(stat -c %u "$previous")" = "$expected_uid" ]
-[ "$(find "$previous" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
+[ "$(stat -c %a "$previous")" = 700 ]
+generation_entries_are_known "$previous"
 for name in runtime daemon.mjs manifest; do
   [ -f "$previous/$name" ]
   [ ! -L "$previous/$name" ]
   [ "$(stat -c %u "$previous/$name")" = "$expected_uid" ]
 done
-rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest"
+rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest" "$previous/phone-probe.mjs"
 rmdir -- "$previous"
 sync -f "$(dirname "$previous")"
 `
@@ -312,6 +340,8 @@ missing() {
   [ ! -e "$1" ] && [ ! -L "$1" ]
 }
 
+${EXACT_GENERATION_INVENTORY}
+
 generation_is_exact() {
   directory=$1
   runtime_digest=$2
@@ -322,8 +352,7 @@ generation_is_exact() {
   [ ! -L "$directory" ] || return 1
   [ "$(stat -c %u "$directory")" = "$expected_uid" ] || return 1
   [ "$(stat -c %a "$directory")" = 700 ] || return 1
-  entries=$(find "$directory" -mindepth 1 -maxdepth 1 -printf x) || return 1
-  [ "\${#entries}" = 3 ] || return 1
+  generation_entries_are_known "$directory" || return 1
   [ -f "$directory/runtime" ] || return 1
   [ ! -L "$directory/runtime" ] || return 1
   [ "$(stat -c %u "$directory/runtime")" = "$expected_uid" ] || return 1
@@ -402,9 +431,7 @@ rejected_cleanup_is_safe() {
   [ ! -L "$directory" ] || return 1
   [ "$(stat -c %u "$directory")" = "$expected_uid" ] || return 1
   [ "$(stat -c %a "$directory")" = 700 ] || return 1
-  foreign=$(find "$directory" -mindepth 1 -maxdepth 1 \
-    ! -name runtime ! -name daemon.mjs ! -name manifest -printf x -quit) || return 1
-  [ -z "$foreign" ] || return 1
+  generation_entries_are_known "$directory" || return 1
 
   runtime_present=false
   bundle_present=false
@@ -466,7 +493,7 @@ if [ "$state" = parked ]; then
 fi
 if [ "$state" = restored ] || [ "$state" = cleaning ]; then
   rejected_cleanup_is_safe "$rejected"
-  for name in runtime daemon.mjs manifest; do
+  for name in phone-probe.mjs runtime daemon.mjs manifest; do
     if ! missing "$rejected/$name"; then
       rejected_cleanup_is_safe "$rejected"
       rm -- "$rejected/$name"

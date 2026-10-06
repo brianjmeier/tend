@@ -478,13 +478,15 @@ test.skipIf(process.platform !== "linux").each(
 test.skipIf(process.platform !== "linux")(
   "active-generation identity is read-only and reports only verified exact bytes",
   async () => {
-    for (const variant of ["valid", "digest", "extra", "symlink"] as const) {
+    for (const variant of ["valid", "probe", "digest", "extra", "symlink"] as const) {
       const root = await mkdtemp(join(tmpdir(), `tend-active-read-${variant}-`))
       const active = join(root, "active")
       try {
         await chmod(root, 0o700)
         await writeGeneration(active, oldGeneration)
-        if (variant === "digest") {
+        if (variant === "probe") {
+          await writeFile(join(active, "phone-probe.mjs"), "// private probe\n", { mode: 0o600 })
+        } else if (variant === "digest") {
           await writeFile(join(active, "runtime"), "corrupt\n", { mode: 0o700 })
         } else if (variant === "extra") {
           await writeFile(join(active, "foreign"), "foreign\n", { mode: 0o600 })
@@ -500,7 +502,7 @@ test.skipIf(process.platform !== "linux")(
           [active, expectedUid],
         )
 
-        if (variant === "valid") {
+        if (variant === "valid" || variant === "probe") {
           expect({
             exitCode: executed.exitCode,
             stderr: executed.stderr?.toString(),
