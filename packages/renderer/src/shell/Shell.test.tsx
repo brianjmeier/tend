@@ -217,89 +217,94 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
   })
 
-  const forkingChat = (branchId: string, fork: TendChatPort["fork"] = async () => ({ cancelled: false, text: "first words", id: branchId })): TendChatPort => ({
-    subscribe: (_sessionId, handlers) => {
-      queueMicrotask(() => {
-        handlers.onLine({ kind: "hello", epoch: 1 })
-        handlers.onLine({
-          kind: "snapshot",
-          state: {
-            epoch: 1,
-            revision: 1,
-            status: "idle",
-            draft: "",
+  const editingChat = (configure: TendChatPort["configure"]) => {
+    let stream: Parameters<TendChatPort["subscribe"]>[1] | undefined
+    const port: TendChatPort = {
+      subscribe: (_sessionId, handlers) => {
+        stream = handlers
+        queueMicrotask(() => {
+          handlers.onLine({ kind: "hello", epoch: 1 })
+          handlers.onLine({ kind: "snapshot", state: {
+            epoch: 1, revision: 1, status: "idle", draft: "",
             items: [
               { item: { role: "user", parts: [{ kind: "text", text: "first words" }] }, cursor: "e1" },
               { item: { role: "agent", parts: [{ kind: "text", text: "ok" }] } },
             ],
-          },
+          } })
         })
-      })
-      return () => {}
-    },
-    transcript: async () => ({}),
-    draft: async () => {},
-    prompt: async () => {},
-    fork,
-    abort: async () => {},
-    respond: async () => {},
-    configure: async () => {},
-    programs: async () => ({ currentProgram: "pi", programs: [] }),
-  })
+        return () => {}
+      },
+      transcript: async () => ({}),
+      draft: async () => {},
+      prompt: async () => {},
+      fork: async () => { throw new Error("Editing must not create a branch") },
+      abort: async () => {},
+      respond: async () => {},
+      configure,
+      programs: async () => ({ currentProgram: "pi", programs: [] }),
+    }
+    return { port, rewind: () => {
+      stream!.onLine({ kind: "hello", epoch: 2 })
+      stream!.onLine({ kind: "snapshot", state: { epoch: 2, revision: 2, status: "idle", draft: "first words", items: [] } })
+    } }
+  }
 
-  test.each([1440, 390])("Fork from here opens the branch on its own desk once the board holds it, on a %dpx screen", async (width) => {
+  test.each([1440, 390])("editing rewinds the original chat when acknowledgement arrives before the stream, on a %dpx screen", async (width) => {
     setScreenWidth(width)
     const phone = width < 600
     const state = world()
-    const workers = (also: readonly TendBoardSession[]) => boardStation("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers([])] } }, { chat: forkingChat("w9") })
+    const changes: unknown[] = []
+    const chat = editingChat(async (id, change) => { changes.push({ id, ...change }) })
+    const workers = boardStation("workers", "Workers", [session("w1", "Extract Sprint")])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } }, { chat: chat.port })
     const original = "d:workers/session:w1"
     leftAs({ active: original, tree: { kind: "tile", tabs: [original], active: original } })
     const view = render(<TendApp client={client} />)
     if (phone) fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint( |$)/ })[0]!)
-    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
 
-    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
-    await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
+    fireEvent.click(await view.findByRole("button", { name: "Edit message" }))
+    await waitFor(() => expect(changes).toEqual([{ id: "w1", setting: "fork", value: "e1" }]))
+    expect(readBoardPreferences().workspace?.active).toBe(original)
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("first words")
+    expect(view.queryByText("ok", { exact: true })).toBeNull()
+
+    act(() => chat.rewind())
+    await waitFor(() => expect(view.queryByText("Restoring earlier message…")).toBeNull())
     expect(readBoardPreferences().workspace?.active).toBe(original)
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
-
-    act(() => {
-      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [workers([session("w9", "Extract Sprint (branch)")])] } })
-    })
-    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w9"))
-    expect(view.getByRole("region", { name: "Extract Sprint (branch) on stage" })).toBeDefined()
-    expect(view.queryByRole("region", { name: "Extract Sprint on stage" })).toBeNull()
-    if (!phone) expect(tabIds(view)).toEqual(["d:workers/session:w9"])
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("first words")
+    expect(client.getState().snapshot?.stations[0]?.sessions.map(held => held.id)).toEqual(["w1"])
+    if (!phone) expect(tabIds(view)).toEqual([original])
   })
 
-  test.each([1440, 390])("Fork from here opens the branch when the snapshot listing it lands before the daemon's answer, on a %dpx screen", async (width) => {
+  test.each([1440, 390])("editing stays in the original chat and preserves newer words when the stream arrives before acknowledgement, on a %dpx screen", async (width) => {
     setScreenWidth(width)
     const phone = width < 600
     const state = world()
-    const workers = (also: readonly TendBoardSession[]) => boardStation("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
-    let answer: (() => void) | null = null
-    const gate = new Promise<void>((resolve) => { answer = resolve })
-    const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, stations: [workers([])] } },
-      { chat: forkingChat("w9", async () => { await gate; return { cancelled: false, text: "first words", id: "w9" } }) },
-    )
+    const gate = Promise.withResolvers<void>()
+    const changes: unknown[] = []
+    const chat = editingChat(async (id, change) => { changes.push({ id, ...change }); await gate.promise })
+    const workers = boardStation("workers", "Workers", [session("w1", "Extract Sprint")])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } }, { chat: chat.port })
     const original = "d:workers/session:w1"
     leftAs({ active: original, tree: { kind: "tile", tabs: [original], active: original } })
     const view = render(<TendApp client={client} />)
     if (phone) fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint( |$)/ })[0]!)
-    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
-    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
-    act(() => {
-      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [workers([session("w9", "Extract Sprint (branch)")])] } })
-    })
+
+    fireEvent.click(await view.findByRole("button", { name: "Edit message" }))
+    expect(changes).toEqual([{ id: "w1", setting: "fork", value: "e1" }])
+    act(() => chat.rewind())
+    const field = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+    fireEvent.input(field, { target: { value: "Edited words" } })
     expect(readBoardPreferences().workspace?.active).toBe(original)
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
-    await act(async () => { answer!() })
-    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w9"))
-    expect(view.getByRole("region", { name: "Extract Sprint (branch) on stage" })).toBeDefined()
-    expect(view.queryByRole("region", { name: "Extract Sprint on stage" })).toBeNull()
-    if (!phone) expect(tabIds(view)).toEqual(["d:workers/session:w9"])
+
+    await act(async () => gate.resolve())
+    await waitFor(() => expect(view.queryByText("Restoring earlier message…")).toBeNull())
+    expect(field.value).toBe("Edited words")
+    expect(readBoardPreferences().workspace?.active).toBe(original)
+    expect(client.getState().snapshot?.stations[0]?.sessions.map(held => held.id)).toEqual(["w1"])
+    if (!phone) expect(tabIds(view)).toEqual([original])
   })
 
   test("the ⋯ on a session row splits and renames the desk the row itself opens", () => {

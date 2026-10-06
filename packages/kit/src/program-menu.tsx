@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Timers } from "../../protocol/src/timers"
 import { useTimers } from "./clock"
@@ -61,19 +61,25 @@ export const useProgramAvailability = (input: {
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs: number
   readonly timers: ProgramMenuTimers
+  readonly preload?: boolean
 }): ProgramAvailability => {
-  const { open, active, key, load, intervalMs } = input
+  const { open, active, key, load, intervalMs, preload = false } = input
   const timers = input.timers
   const [availability, setAvailability] = useState<Availability>(EMPTY_AVAILABILITY)
   const loadedFor = useRef<string | null>(null)
   const generation = useRef(0)
+  const isOpen = useRef(open)
+  useLayoutEffect(() => { isOpen.current = open }, [open])
+  const poll = useRef<(() => void) | null>(null)
+  const stopPolling = useRef<(() => void) | null>(null)
+  const enabled = active && (open || preload)
   const accept = useCallback((id: string) => {
     generation.current += 1
     setAvailability((held) => ({ ...held, currentProgram: id, error: null, loading: false }))
   }, [])
 
   useEffect(() => {
-    if (!open || !active) return
+    if (!enabled) return
     if (loadedFor.current !== key) {
       loadedFor.current = key
       setAvailability(EMPTY_AVAILABILITY)
@@ -81,7 +87,17 @@ export const useProgramAvailability = (input: {
     const cancelled = { current: false }
     const read = new AbortController()
     let timer: unknown = null
+    let pending = false
+    const clear = () => {
+      if (timer !== null) timers.clearTimeout(timer)
+      timer = null
+    }
+    const arm = () => {
+      if (cancelled.current || pending || timer !== null || !isOpen.current) return
+      timer = timers.setTimeout(() => { timer = null; void tick() }, intervalMs)
+    }
     const tick = async (): Promise<void> => {
+      pending = true
       const started = generation.current
       try {
         const answer = await load(read.signal)
@@ -95,15 +111,25 @@ export const useProgramAvailability = (input: {
           setAvailability((held) => ({ ...held, error: reasonOf(failure), loading: false }))
         }
       }
-      if (!cancelled.current) timer = timers.setTimeout(() => void tick(), intervalMs)
+      pending = false
+      arm()
     }
+    poll.current = arm
+    stopPolling.current = clear
     void tick()
     return () => {
       cancelled.current = true
       read.abort()
-      if (timer !== null) timers.clearTimeout(timer)
+      clear()
+      poll.current = null
+      stopPolling.current = null
     }
-  }, [open, active, key, load, intervalMs, timers])
+  }, [enabled, key, load, intervalMs, timers])
+
+  useEffect(() => {
+    if (open) poll.current?.()
+    else stopPolling.current?.()
+  }, [open])
 
   return { ...availability, accept }
 }

@@ -63,7 +63,10 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
     version: () => version,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
-      return () => { listeners.delete(listener) }
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) rows = []
+      }
     },
     observe: (next: readonly Row[]) => {
       rows = next

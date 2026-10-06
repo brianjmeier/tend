@@ -22,10 +22,11 @@ const rows: ModelChoice[] = [
   { value: "litellm/venice/us/deepseek-v4-1-flash", provider: "litellm", id: "venice/us/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", cost: { input: 0.375, output: 1.5 } },
 ]
 
+let nextSession = 0
 function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {}) {
   const calls: unknown[] = []
   const props: Parameters<typeof CombinedModelPicker>[0] = {
-    sessionId: "s1", face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, disabled: false, retryTimers: testClock({ startsAt: 0 }).timers,
+    sessionId: `picker-${++nextSession}`, face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, disabled: false, retryTimers: testClock({ startsAt: 0 }).timers,
     open: true, onOpenChange: () => {}, modelName: null, currentModel: null,
     rows, defaultKey: null, onModel: choice => { calls.push(["model", choice.value]) },
     onDefault: choice => { calls.push(["default", choice?.value ?? null]) }, loadPrograms: async () => programs,
@@ -40,6 +41,53 @@ const retryClock = () => {
   const clock = testClock({ startsAt: 0 })
   return { timers: clock.timers, clock, fire: (ms: number) => act(async () => clock.advance(ms)) }
 }
+
+test("the active chat preloads other programs before opening and reuses their catalogs", async () => {
+  const reads: string[] = []
+  const view = mount({ open: false, loadCatalog: async program => {
+    reads.push(program)
+    return { status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }
+  } })
+  await waitFor(() => expect(reads).toEqual(["claude-code"]))
+  view.rerender(<CombinedModelPicker {...view.props} open />)
+  fireEvent.click(view.getByRole("tab", { name: "Claude Code" }))
+  expect(view.getByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
+  expect(reads).toEqual(["claude-code"])
+  fireEvent.click(view.getByRole("tab", { name: "Pi" }))
+  fireEvent.click(view.getByRole("tab", { name: "Claude Code" }))
+  expect(reads).toEqual(["claude-code"])
+})
+
+test("a switch projects its choice and closes immediately; a background refusal rolls it back", async () => {
+  const switchAnswer = Promise.withResolvers<boolean>()
+  const openings: boolean[] = []
+  const view = mount({ modelName: "Kimi K3", onOpenChange: open => openings.push(open),
+    loadCatalog: async program => ({ status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }),
+    onProgramModel: () => switchAnswer.promise, failureReason: () => "Target refused the switch.",
+  })
+  fireEvent.click(await view.findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await view.findByRole("menuitemradio", { name: /Sonnet 5/ }))
+  expect(openings).toEqual([false])
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
+  view.rerender(<CombinedModelPicker {...view.props} open={false} />)
+  await act(async () => switchAnswer.resolve(false))
+  expect(view.getByRole("button", { name: "Provider and model: Pi, Kimi K3" })).toBeDefined()
+  expect(view.getByRole("status").textContent).toContain("Target refused the switch.")
+})
+
+test("leaving the chat aborts a preloaded catalog and ignores its late answer", async () => {
+  let signal: AbortSignal | undefined
+  const catalog = Promise.withResolvers<unknown>()
+  const view = mount({ open: false, loadCatalog: (_program, readSignal) => {
+    signal = readSignal
+    return catalog.promise
+  } })
+  await waitFor(() => expect(signal).toBeDefined())
+  view.rerender(<CombinedModelPicker {...view.props} active={false} />)
+  expect(signal?.aborted).toBe(true)
+  await act(async () => catalog.resolve({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }))
+  expect(view.queryByRole("menuitemradio", { name: /Sonnet 5/ })).toBeNull()
+})
 
 test("an open chat menu retries an unavailable target catalog and can choose its recovered route", async () => {
   const retry = retryClock()
@@ -100,7 +148,7 @@ test("a cold chat target can recover after the discovery deadline, then stops re
   expect(retry.clock.armed()).toBe(0)
 })
 
-test("chat retries cannot paint another tab, reset per visit, and clear the timer on close", async () => {
+test("chat retries cache another tab's late answer without painting it, and clear the timer on close", async () => {
   const retry = retryClock()
   let reads = 0
   let release!: (value: unknown) => void
@@ -117,7 +165,8 @@ test("chat retries cannot paint another tab, reset per visit, and clear the time
   await act(async () => release({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }))
   expect(within(dialog).queryByRole("menuitemradio", { name: /Sonnet 5/ })).toBeNull()
   fireEvent.click(within(dialog).getByRole("tab", { name: "Claude Code" }))
-  await waitFor(() => expect(retry.clock.pending().includes(1_000)).toBe(true))
+  expect(within(dialog).getByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
+  expect(reads).toBe(2)
   view.rerender(<CombinedModelPicker {...view.props} open={false} />)
   expect(retry.clock.armed()).toBe(0)
 })
@@ -291,7 +340,7 @@ test("a refused atomic choice keeps the current program and model", async () => 
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
-  await waitFor(() => expect(within(dialog).getByRole("status").textContent).toContain("Revive this conversation"))
+  await waitFor(() => expect(view.getByRole("status").textContent).toContain("Revive this conversation"))
   expect(attempts).toEqual([["claude-code", "anthropic/claude-sonnet-5"]])
   expect(view.getByRole("button", { name: /Provider and model: Pi, Kimi K3/i })).toBeDefined()
   expect(view.calls).toEqual([])
@@ -344,23 +393,43 @@ test.each([
   expect(within(dialog).queryByRole("menuitemradio")).toBeNull()
 })
 
-test("browsing back during a target switch cannot submit a current model or station default", async () => {
+test("another choice during a switch projects immediately and runs after that switch", async () => {
   let release: (accepted: boolean) => void = () => {}
   const attempts: string[] = []
-  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }), onProgramModel: (program, choice) => { attempts.push(`${program}/${choice.value}`); return new Promise(resolve => { release = resolve }) } })
+  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }), onProgramModel: (program, choice) => { attempts.push(`${program}/${choice.value}`); return program === "pi" ? Promise.resolve(true) : new Promise(resolve => { release = resolve }) } })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
   fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
   const model = within(dialog).getAllByRole("menuitemradio", { name: /DeepSeek/ })[0]!
-  const star = within(dialog).getAllByRole("button", { name: /station's default/ })[0]!
-  expect(model.getAttribute("aria-disabled")).toBe("true")
-  expect(star.getAttribute("aria-disabled")).toBe("true")
+  expect(model.getAttribute("aria-disabled")).toBeNull()
+  expect(within(dialog).queryByRole("button", { name: /station's default/ })).toBeNull()
   fireEvent.click(model)
-  fireEvent.click(star)
+  expect(view.getByRole("button", { name: /Provider and model: Pi, DeepSeek V4.1 Flash/ })).toBeDefined()
   expect(attempts).toEqual(["claude-code/sonnet"])
   expect(view.calls).toEqual([])
   await act(async () => { release(true) })
+  await waitFor(() => expect(attempts).toEqual(["claude-code/sonnet", `pi/${rows[0]!.value}`]))
+})
+
+test("an intermediate program snapshot cannot withdraw the user's later queued choice", async () => {
+  const first = Promise.withResolvers<boolean>()
+  const second = Promise.withResolvers<boolean>()
+  const view = mount({ modelName: "Kimi K3", intentScope: {},
+    loadCatalog: async program => ({ status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }),
+    onProgramModel: program => program === "claude-code" ? first.promise : second.promise,
+    failureReason: () => "Second choice refused.",
+  })
+  fireEvent.click(await view.findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await view.findByRole("menuitemradio", { name: /Sonnet 5/ }))
+  fireEvent.click(view.getByRole("tab", { name: "Pi" }))
+  fireEvent.click(view.getAllByRole("menuitemradio", { name: /DeepSeek/ })[0]!)
+  view.rerender(<CombinedModelPicker {...view.props} open={false} face={{ program: "claude-code", label: "Claude Code" }} modelName="Sonnet 5" currentModel="sonnet" />)
+  await act(async () => first.resolve(true))
+  expect(view.getByRole("button", { name: /Provider and model: Pi, DeepSeek V4.1 Flash/ })).toBeDefined()
+  await act(async () => second.resolve(false))
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
+  expect(view.getByRole("status").textContent).toContain("Second choice refused.")
 })
 
 test("the mounted dialog owns focus, traps Tab, and restores the opener", async () => {

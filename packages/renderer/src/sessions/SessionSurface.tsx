@@ -26,7 +26,8 @@ import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../board
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
-import { CONTINUE_SETTING, RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry } from "../chat/chat-session"
+import { CONTINUE_SETTING, RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
+import { intentScopeKey } from "../chat/intent-scope"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
@@ -46,6 +47,9 @@ import {
   SubagentCard,
   SubagentDeck,
   Toast,
+  useIntents,
+  untilAnswered,
+  useMintId,
   type LifeState,
   type MenuItem,
 } from "../../../kit/src/index"
@@ -76,7 +80,7 @@ import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, u
 const PAGE = 200
 
 const LOCAL_COMMANDS: readonly PaletteCommand[] = [
-  { id: "fork", label: "/fork", description: "Branch from a previous message" },
+  { id: "fork", label: "/fork", description: "Return to a previous message to edit it" },
   { id: "compact", label: "/compact", description: "Compact the context" },
   { id: "model", label: "/model", description: "Choose the model" },
   { id: "effort", label: "/effort", description: "Set the thinking level" },
@@ -91,6 +95,17 @@ const reasonOf = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message !== "" ? error.message : fallback
 
 type Reveal = { readonly boundary: string | null; readonly count: number }
+
+type EditSend = { readonly message: string; readonly recall: string; readonly files: readonly TendUploadedFile[] }
+type MessageEdit = {
+  readonly entryId: string
+  readonly epoch: number | null
+  text: string
+  changed: boolean
+  accepted: boolean
+  readonly queued: EditSend[]
+}
+type EditRow = { readonly id: string; readonly model: ChatModel }
 
 const windowOf = (
   entries: readonly ChatEntry[],
@@ -276,7 +291,70 @@ function Connected({
   const sessionId = session.id
   const alive = session.alive
   const surfaceActive = active !== false
-  const model = useChatModel(controller)
+  const authoritativeModel = useChatModel(controller)
+  const mintId = useMintId()
+  const editView = useRef(true)
+  useEffect(() => { editView.current = true; return () => { editView.current = false } }, [])
+  const editing = useRef<MessageEdit | null>(null)
+  const [, paintEdit] = useState(0)
+  const editIntents = useIntents<EditRow>({
+    identity: `chat-message-edit:${intentScopeKey(client)}:${sessionId}`,
+    rows: [{ id: sessionId, model: authoritativeModel }],
+    keyOf: row => row.id,
+    dispatch: async (action, input) => {
+      if (action === "stop") {
+        const queued = controller.getModel().queued.length
+        await controller.abort()
+        if (queued > 0) controller.notify("info", `Aborted · ${queued} queued ${queued === 1 ? "message runs" : "messages run"} next`)
+        return {}
+      }
+      const edit = input as MessageEdit
+      const release = controller.holdInputs()
+      try {
+        const accepted = await controller.configure({ setting: "fork", value: edit.entryId })
+        if (!accepted) {
+          if (edit.changed) {
+            const words = edit.queued.map(send => send.recall).concat(edit.text ? [edit.text] : []).join("\n\n")
+            if (editView.current) controller.draft(words)
+            else await client.chat.draft(sessionId, words)
+          }
+          editing.current = null
+          throw new Error(controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? "The earlier message could not be restored.")
+        }
+        edit.accepted = true
+        if (editView.current) controller.draft(edit.text)
+        else await client.chat.draft(sessionId, edit.text)
+        for (const send of edit.queued.splice(0)) {
+          if (editView.current) await controller.prompt(send.message, send.recall, send.files.length === 0 ? undefined : [...send.files])
+          else {
+            const prompt = { message: send.message, recall: send.recall, invocationId: mintId(), ...(send.files.length === 0 ? {} : { attachments: send.files }) }
+            await (onPrompt === undefined ? client.chat.prompt(sessionId, prompt) : onPrompt(prompt))
+          }
+        }
+        return {}
+      } finally { release() }
+    },
+    projectionOf: (action, input) => {
+      if (action === "stop") return untilAnswered<EditRow>()
+      const edit = input as MessageEdit
+      return {
+        subject: sessionId,
+        project: row => {
+          const point = row.model.entries.findIndex(entry => entry.kind === "user" && entry.entryId === edit.entryId)
+          const prefix = point === -1 ? row.model.entries : row.model.entries.slice(0, point)
+          const queued: ChatEntry[] = edit.queued.map((send, index) => ({ kind: "user", key: `edit-${edit.entryId}-${index}`, text: send.recall,
+            entryId: null, imageCount: send.files.filter(file => file.type.startsWith("image/")).length, local: true, delivery: "sending", omitted: null }))
+          return { ...row, model: { ...row.model, entries: [...prefix, ...queued], draft: edit.text, live: null } }
+        },
+        isSettled: (row, answered) => answered && (row === undefined ||
+          row.model.epoch !== edit.epoch && row.model.synced && row.model.draft === edit.text),
+      }
+    },
+  })
+  const editState = editIntents.controls.state("edit")
+  const stopState = editIntents.controls.state("stop")
+  const model = editIntents.rows[0]?.model ?? authoritativeModel
+  useEffect(() => { if (!editState.busy && editing.current?.accepted) editing.current = null }, [editState.busy])
   const retryDelivery = useCallback((key: string) => {
     const focused = document.activeElement
     const refocus = () => {
@@ -294,14 +372,10 @@ function Connected({
   const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending"), [model.entries])
   const { toasts, toast } = useToasts(model.notices)
   const abortRun = () => {
-    const queued = model.queued.length
-    void controller
-      .abort()
-      .then(() => {
-        if (queued > 0) toast(`Aborted · ${queued} queued ${queued === 1 ? "message runs" : "messages run"} next`)
-      })
-      .catch(() => {})
+    if (stopState.busy) return
+    editIntents.controls.run("stop", "stop", {})
   }
+
   const lastFacts = useRef<readonly string[]>([])
   const facts = printFactsOf(model, lastFacts.current)
   useEffect(() => {
@@ -310,6 +384,14 @@ function Connected({
 
   const draft = model.draft
   const setDraft = useCallback<Dispatch<SetStateAction<string>>>((next) => {
+    const edit = editing.current
+    if (edit !== null) {
+      edit.text = typeof next === "function" ? next(edit.text) : next
+      edit.changed = true
+      if (edit.accepted) controller.draft(edit.text)
+      paintEdit(value => value + 1)
+      return
+    }
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
@@ -353,13 +435,15 @@ function Connected({
   const [failedModelRead, setFailedModelRead] = useState<string | null>(null)
   const timers = useTimers()
   useEffect(() => {
-    if (popover !== "model" || client.chat.agentInfo === undefined) return
+    if (!surfaceActive) { setFreshModels(null); return }
+    if (client.chat.agentInfo === undefined) return
     let cancelled = false
     let pending = false
+    const read = new AbortController()
     const refresh = () => {
       if (pending) return
       pending = true
-      void client.chat.agentInfo!(sessionId).then(
+      void client.chat.agentInfo!(sessionId, undefined, read.signal).then(
         answer => {
           if (!cancelled) {
             setFreshModels({ sessionId, epoch: model.epoch, rows: modelsFromInfo(answer), catalog: catalogAgeFromInfo(answer) })
@@ -375,8 +459,8 @@ function Connected({
     }
     refresh()
     again()
-    return () => { cancelled = true; timers.clearTimeout(timer) }
-  }, [popover, alive, client.chat.agentInfo, sessionId, model.epoch, timers])
+    return () => { cancelled = true; read.abort(); timers.clearTimeout(timer) }
+  }, [surfaceActive, alive, client.chat.agentInfo, sessionId, model.epoch, timers])
   const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: ConversationAskRequest; readonly letter: string | null }>>>({})
   const sending = useRef<Readonly<Record<string, true>>>({})
   const [sendingState, setSending] = useState<Readonly<Record<string, true>>>({})
@@ -578,6 +662,17 @@ function Connected({
       return
     }
     const submit = (spoken: string, files: readonly TendUploadedFile[]) => {
+      const edit = editing.current
+      if (edit !== null) {
+        if (edit.accepted) void controller.prompt(spoken, words, files.length === 0 ? undefined : [...files]).then(prepared.remember, () => {})
+        else { edit.queued.push({ message: spoken, recall: words, files }); prepared.remember() }
+        edit.text = ""
+        edit.changed = true
+        if (edit.accepted) controller.draft("")
+        setAttachments([])
+        paintEdit(value => value + 1)
+        return true
+      }
       if (controller.getModel().draftVersion !== model.draftVersion) return false
       if (!alive) {
         setWaking(true)
@@ -651,19 +746,24 @@ function Connected({
     () => [...model.forkMessages].reverse().map((choice) => ({ ...choice, label: splitPromptBlocks(choice.text).words || choice.text })),
     [model.forkMessages],
   )
-  const forkAt = async (entryId: string) => {
-    if (busy) {
-      toast("Fork after the current run settles.")
+  const forkAt = (entryId: string) => {
+    if (editing.current !== null) return
+    if (busy || model.pendingRequests.length > 0) {
+      toast("Edit after the current run settles.")
       return
     }
-    const answer = await controller.fork(entryId).catch(() => null)
-    if (answer === null) return
+    const selected = authoritativeModel.entries.find(entry => entry.kind === "user" && entry.entryId === entryId)
+    if (selected?.kind !== "user") return
+    if (selected.omitted != null && (selected.omitted.bytes > 0 || selected.omitted.lines > 0)) { toast("Load the full message before editing it."); return }
+    const edit: MessageEdit = { entryId, epoch: authoritativeModel.epoch, text: selected.text, changed: false, accepted: false, queued: [] }
+    editing.current = edit
     setFork(null)
-    onOpenSession?.(answer.id, "replace")
+    editIntents.controls.run("edit", "rewind", edit)
+    textarea.current?.focus()
   }
   const runLocalCommand = (words: string): boolean => {
     if (words === "/fork") {
-      if (busy) toast("Fork after the current run settles.")
+      if (busy) toast("Edit after the current run settles.")
       else if (forkChoices.length === 0) toast("There is no previous message to fork from yet.")
       else setFork({ index: 0 })
       return true
@@ -705,7 +805,7 @@ function Connected({
   const setThinking = (level: string) => void controller.configure({ setting: "effort", value: level })
   const chooseModel = (choice: ModelChoice) => {
     void client.composer.recent(modelOfValue(choice.value)).catch(() => {})
-    void controller.configure({ setting: "model", value: choice.value })
+    return controller.configure({ setting: "model", value: choice.value })
   }
   const defaultKey = station.defaults?.model === undefined ? null : modelValueOf(station.defaults.model)
   const setDefault = (choice: ModelChoice | null) =>
@@ -934,7 +1034,7 @@ function Connected({
       </div>
     )
 
-  const fresh = freshModels?.sessionId === sessionId && freshModels.epoch === model.epoch && popover === "model" ? freshModels : null
+  const fresh = freshModels?.sessionId === sessionId && freshModels.epoch === model.epoch ? freshModels : null
   const models = fresh?.rows ?? (alive ? palette.models : [])
   const catalog = fresh?.catalog ?? null
   const catalogExpired = !alive && catalog?.selectable === false
@@ -1060,14 +1160,16 @@ function Connected({
   const shownModel = shortModel(model.modelName ?? glance?.model ?? "")
   const shownLevel = model.effort ?? glance?.thinkingLevel ?? ""
   const loadPrograms = useCallback((signal: AbortSignal) => controller.programs(signal), [controller])
-  const loadProgramCatalog = useCallback((program: string) =>
+  const loadProgramCatalog = useCallback((program: string, signal: AbortSignal) =>
     client.chat.agentInfo === undefined
       ? Promise.resolve({ status: "unavailable", sourceProgram: program, models: { models: [] } })
-      : client.chat.agentInfo(sessionId, program), [client.chat.agentInfo, sessionId])
+      : client.chat.agentInfo(sessionId, program, signal), [client.chat.agentInfo, sessionId])
   const provider = glance === undefined ? undefined : (
     <CombinedModelPicker
       key={sessionId}
       sessionId={sessionId}
+      intentScope={client}
+      holdInputs={controller.holdInputs}
       retryTimers={timers}
       active={surfaceActive}
       face={identityOf(glance)}
@@ -1241,7 +1343,7 @@ function Connected({
           {[
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
-                <Entry entry={entry} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
+                <Entry entry={entry} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !model.synced ? {} : { onFork: forkAt })} />
                 {
 
 }
@@ -1297,6 +1399,9 @@ function Connected({
           <div ref={composerColumn} className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
+          {stopState.busy ? <p role="status" className="m-0 px-3 text-meta text-muted">Stopping…</p> : null}
+          {editState.busy ? <p role="status" className="m-0 px-3 text-meta text-muted">Restoring earlier message…</p> : null}
+          {editState.failure ? <p role="status" className="m-0 px-3 text-meta text-red">{editState.failure}</p> : null}
           {notes.length > 0 ? <section aria-label="Review notes" className="mb-2 grid gap-2 rounded-tab border border-line bg-surface p-3">
             <div className="text-meta text-muted">{notes.length} {notes.length === 1 ? "note" : "notes"} to review · not sent</div>
             <ol className="m-0 grid max-h-64 list-none gap-2 overflow-y-auto p-0">

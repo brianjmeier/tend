@@ -768,7 +768,8 @@ export const createTendPiExtension = (
         ) {
           return
         }
-        disconnect()
+        if (current !== undefined) scheduleRetry(current)
+        else disconnect()
         throw unavailable()
       }
     })

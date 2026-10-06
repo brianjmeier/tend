@@ -388,6 +388,11 @@ export type ConversationCustody = {
     program: AgentProgram,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void>
+  relaunch(
+    id: string,
+    program: AgentProgram,
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; rewind?: string },
+  ): Promise<void>
   abort(id: string): Promise<void>
   respond(
     id: string,
@@ -1269,6 +1274,23 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           typeof target.value !== "string" || target.value.length === 0 || target.value.length > 4096) {
         speakably("A target model needs one exact model value.")
       }
+    }
+    if (input.setting === "fork") {
+      if (typeof input.value !== "string" || input.value.length === 0) speakably("Editing names the cursor of one earlier user message.")
+      const program = programAtHand(found.stationId, found.run.program).program
+      if (program === undefined) speakably(`The program "${found.run.program}" is not at hand; load its station/adapter to edit a message.`)
+      await advanceInputRevision(input.id, withinStationId, "a station edits only its own sessions")
+      const revision = requireOwnedConversation(input.id, withinStationId, "a station edits only its own sessions").session.inputRevision ?? 0
+      await conversationsOr().relaunch(input.id, program, {
+        source: program,
+        rewind: input.value,
+        guard: (record, ownerStationId) => {
+          lease?.assertLive()
+          requireOwnership(input.id, ownerStationId, withinStationId, "a station edits only its own sessions")
+          if ((record.inputRevision ?? 0) !== revision) speakably("The conversation received new input while its earlier message was being prepared; edit it again.")
+        },
+      })
+      return
     }
     if (input.setting === "program") {
       const programId = input.value

@@ -951,6 +951,94 @@ describe("the shipped Pi program adapter", () => {
     ])
   })
 
+  test("a failed first catalogue read recovers without restarting Pi", async () => {
+    const clock = fakeTimers()
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read", "bash"]]
+    let reads = 0
+    let changed: (() => void) | undefined
+    let stoppedWatching = false
+    let connections = 0
+    const invoked: string[] = []
+    const wire: TendPiWire = {
+      listTools: async () => {
+        if (++reads === 1) throw new Error("daemon temporarily unavailable")
+        return { tools: [{ name: "actions.workers.addMonitor", description: "Watch while resting.", input: { type: "object" } }] }
+      },
+      invoke: async (name) => { invoked.push(name); return { monitorId: "monitor-1" } },
+      watch: (onChange) => {
+        changed = onChange
+        return () => { stoppedWatching = true }
+      },
+    }
+    createTendPiExtension({
+      environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32) },
+      timers: clock.api,
+      now: () => 0,
+      connect: () => { connections += 1; return wire },
+    })(fakePi(handlers, registrations, active))
+
+    try {
+      await expect(handlers.session_start?.()).rejects.toThrow("Tend's agent tools are unavailable.")
+      expect(stoppedWatching).toBe(false)
+      expect(active.at(-1)).toEqual(["read", "bash"])
+      expect(registrations).toEqual([])
+      expect(clock.pending().map(({ delayMs }) => delayMs)).toEqual([250])
+      for (let index = 0; index < 10; index += 1) changed?.()
+      expect(reads).toBe(1)
+
+      expect(clock.fireNext()).toBe(250)
+      await flush()
+      expect(connections).toBe(1)
+      expect(reads).toBe(2)
+      expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
+      expect(commandsOf(registrations[0]!)).toEqual(["actions.workers.addMonitor"])
+      const answer = await registrations[0]!.execute("monitor-call", { command: "actions.workers.addMonitor", input: {} }, undefined)
+      expect(answer.details).toEqual({ monitorId: "monitor-1" })
+      expect(invoked).toEqual(["actions.workers.addMonitor"])
+    } finally {
+      await handlers.session_shutdown?.()
+    }
+    expect(stoppedWatching).toBe(true)
+    expect(clock.pending()).toEqual([])
+    expect(active.at(-1)).toEqual(["read", "bash"])
+  })
+
+  test("shutdown cancels recovery from failed startup discovery", async () => {
+    const clock = fakeTimers()
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    let reads = 0
+    let stoppedWatching = false
+    let changed: (() => void) | undefined
+    createTendPiExtension({
+      environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32) },
+      timers: clock.api,
+      now: () => 0,
+      connect: () => ({
+        listTools: async () => { reads += 1; throw new Error("temporarily unavailable") },
+        invoke: async () => ({}),
+        watch: (onChange) => {
+          changed = onChange
+          return () => { stoppedWatching = true }
+        },
+      }),
+    })(fakePi(handlers, registrations, [["read"]]))
+    await expect(handlers.session_start?.()).rejects.toThrow("Tend's agent tools are unavailable.")
+    expect(clock.fireNext()).toBe(250)
+    await flush()
+    expect(clock.pending().map(({ delayMs }) => delayMs)).toEqual([500])
+
+    await handlers.session_shutdown?.()
+    changed?.()
+    await flush()
+    expect(stoppedWatching).toBe(true)
+    expect(clock.pending()).toEqual([])
+    expect(reads).toBe(2)
+    expect(registrations).toEqual([])
+  })
+
   test("a transient move refresh failure keeps the standing surface up and retries to the new one", async () => {
     let descriptors = [
       {

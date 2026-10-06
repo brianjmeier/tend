@@ -1140,6 +1140,23 @@ describe("a questions ask answers each question separately", () => {
   })
 })
 
+test("Stop shows its intent immediately while the provider acknowledgement is held", async () => {
+  const acknowledgement = Promise.withResolvers<void>()
+  let aborts = 0
+  const { view } = mount({ status: "running", items: [] }, { chat: { abort: async () => { aborts += 1; await acknowledgement.promise } } })
+  await ready(view)
+  const stop = view.getByRole("button", { name: "Stop" })
+  fireEvent.click(stop)
+  fireEvent.click(stop)
+  expect(aborts).toBe(1)
+  expect(view.getByText("Stopping…")).toBeDefined()
+  expect(field(view).disabled).toBe(false)
+  fireEvent.input(field(view), { target: { value: "typing while stopping" } })
+  expect(field(view).value).toBe("typing while stopping")
+  acknowledgement.resolve()
+  await waitFor(() => expect(view.queryByText("Stopping…")).toBeNull())
+})
+
 describe("the transcript", () => {
   test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session, then delivers the words as an ordinary prompt", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
@@ -1162,74 +1179,107 @@ describe("the transcript", () => {
     expect(view.getByRole("button", { name: "Revive" })).toBeDefined()
   })
 
-  test("the fork pencil on a user turn opens the branch without rewriting the source composer", async () => {
+  test("editing restores the message immediately, keeps typing usable, and sends one rewind despite repeated presses", async () => {
+    const answer = Promise.withResolvers<void>()
+    const changes: unknown[] = []
     const opened: string[] = []
-    const { view, spoken } = mount({
-      status: "idle",
-      items: [{ item: user("the original words"), cursor: "e1" }, say("ok")],
-    }, { onOpenSession: (id) => opened.push(id) })
-    await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Fork from here" }))
-    await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
-    await waitFor(() => expect(opened).toEqual(["s9"]))
-    expect(field(view).value).toBe("")
-  })
-
-  test("a fork naming a new conversation opens it and leaves the original draft, transcript and boards alone", async () => {
-    const opened: string[] = []
-    const board = { revision: 1, shapes: [{ id: "r1", kind: "rect" as const, x: 0, y: 0, w: 10, h: 10 }] }
-    const { view, spoken } = mount(
-      { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
-      {
-        boards: { b1: board },
-        onOpenSession: (id, how) => opened.push(`${id}:${how}`),
-        chat: { fork: async () => ({ cancelled: false, text: "the original words\n\n[tend board]\nrect a", id: "s9" }) },
-      },
-    )
+    const { view, spoken } = mount({ status: "idle", items: [
+      { item: user("before"), cursor: "p0" }, say("earlier reply"),
+      { item: user("the original words"), cursor: "e1" }, say("later reply"),
+    ] }, { onOpenSession: id => opened.push(id), chat: {
+      configure: async (_id, change) => { changes.push(change); await answer.promise }, draft: async () => {},
+    } })
     await ready(view)
-    fireEvent.input(field(view), { target: { value: "first" } })
-    fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts.length).toBe(1))
-    expect(String((spoken.prompts[0] as { message: string }).message)).toContain("[tend board]")
-    fireEvent.input(field(view), { target: { value: "my draft" } })
-    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
-    await waitFor(() => expect(opened).toEqual(["s9:replace"]))
-    expect(field(view).value).toBe("my draft")
-    expect(view.getByText("the original words")).toBeDefined()
-    expect(view.getByText("ok")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(spoken.prompts.length).toBe(2))
-    expect(String((spoken.prompts[1] as { message: string }).message)).toBe("my draft")
-  })
-
-  test("a fork without a navigation callback leaves the source draft and transcript unchanged", async () => {
-    const { view, spoken } = mount(
-      { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
-    )
-    await ready(view)
-    fireEvent.input(field(view), { target: { value: "my draft" } })
-    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
-    await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
-    expect(field(view).value).toBe("my draft")
-    expect(view.getByText("the original words")).toBeDefined()
-  })
-
-  test("a refused fork leaves the draft and the transcript exactly where they were", async () => {
-    const opened: string[] = []
-    const { view } = mount(
-      { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
-      {
-        onOpenSession: (id, how) => opened.push(`${id}:${how}`),
-        chat: { fork: async () => { throw new Error("The fork was refused.") } },
-      },
-    )
-    await ready(view)
-    fireEvent.input(field(view), { target: { value: "my draft" } })
-    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
-    await turn()
-    expect(field(view).value).toBe("my draft")
+    fireEvent.input(field(view), { target: { value: "my old draft" } })
+    const edit = view.getAllByRole("button", { name: "Edit message" })[1]!
+    fireEvent.click(edit)
+    fireEvent.click(edit)
+    expect(field(view).value).toBe("the original words")
+    expect(view.queryByText("later reply")).toBeNull()
+    expect(view.getByText("before")).toBeDefined()
+    expect(changes).toEqual([{ setting: "fork", value: "e1" }])
+    expect(spoken.forks).toEqual([])
+    fireEvent.input(field(view), { target: { value: "edited while preparing" } })
+    expect(field(view).value).toBe("edited while preparing")
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "the original words", items: [{ item: user("before"), cursor: "p0" }, say("earlier reply")] }))
+    answer.resolve()
+    await waitFor(() => expect(view.queryByText("Restoring earlier message…")).toBeNull())
+    expect(field(view).value).toBe("edited while preparing")
     expect(opened).toEqual([])
-    expect(view.getByText("the original words")).toBeDefined()
+  })
+
+  test("a send while editing waits for the rewind and then reaches the same conversation", async () => {
+    const answer = Promise.withResolvers<void>()
+    const { view, spoken } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, { chat: {
+      configure: async () => answer.promise, draft: async () => {},
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.input(field(view), { target: { value: "new version" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(spoken.prompts).toEqual([])
+    expect(field(view).value).toBe("")
+    expect(view.getByText("new version")).toBeDefined()
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
+    answer.resolve()
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", recall: "new version" }]))
+    expect(spoken.forks).toEqual([])
+    expect(view.queryByText("future reply")).toBeNull()
+  })
+
+  test("a message edit works without navigation and never creates a fork session", async () => {
+    const changes: unknown[] = []
+    const { view, spoken } = mount({ status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] }, { chat: {
+      configure: async (_id, change) => { changes.push(change); pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "the original words", items: [] }) },
+      draft: async () => {},
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    await waitFor(() => expect(view.queryByText("Restoring earlier message…")).toBeNull())
+    expect(changes).toEqual([{ setting: "fork", value: "e1" }])
+    expect(field(view).value).toBe("the original words")
+    expect(spoken.forks).toEqual([])
+  })
+
+  test("a refused edit restores the source history and old draft", async () => {
+    const { view, spoken } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, { chat: {
+      configure: async () => { throw new Error("The rewind was refused.") },
+    } })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "my old draft" } })
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    await waitFor(() => expect(view.getByText("future reply")).toBeDefined())
+    expect(field(view).value).toBe("my old draft")
+    expect(spoken.forks).toEqual([])
+  })
+
+  test("a refused edit returns words sent while waiting to the input without sending them on the old history", async () => {
+    const answer = Promise.withResolvers<void>()
+    const { view, spoken } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, { chat: {
+      configure: () => answer.promise, draft: async () => {},
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.input(field(view), { target: { value: "keep this edit" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    answer.reject(new Error("The rewind was refused."))
+    await waitFor(() => expect(field(view).value).toBe("keep this edit"))
+    expect(view.getByText("future reply")).toBeDefined()
+    expect(spoken.prompts).toEqual([])
+  })
+
+  test("leaving the view while a message edit prepares preserves the typed draft on the same session", async () => {
+    const answer = Promise.withResolvers<void>()
+    const saved: unknown[] = []
+    const { view } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, { chat: {
+      configure: () => answer.promise, draft: async (id, words) => { saved.push([id, words]) },
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.input(field(view), { target: { value: "edited before leaving" } })
+    view.unmount()
+    answer.resolve()
+    await waitFor(() => expect(saved).toContainEqual(["s1", "edited before leaving"]))
   })
 
   test("a delegated child prints as a card at the transcript's end: state chip, goal, age, last line; the click opens it like a row", async () => {
@@ -2319,7 +2369,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     await waitFor(() => expect(configures).toEqual([{ setting: "model", value: "openai/gpt-5-mini" }]))
   })
 
-  test("opening the model menu asks the live program again, including newly exposed routes", async () => {
+  test("the active chat preloads its live catalog and opening reuses it", async () => {
     let reads = 0
     const { view } = mount({ status: "idle", items: [], program: NEXT_TURN }, {
       chat: { agentInfo: async () => {
@@ -2333,10 +2383,11 @@ describe("a program's settings wear its own labels (A21)", () => {
     const open = async () => fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*gpt-5/ }))
     await open()
     await waitFor(() => expect(within(view.getByRole("menu", { name: "Model (next turn)" })).getAllByRole("menuitemradio")).toHaveLength(2))
-    expect(reads).toBe(1)
+    const prefetched = reads
     fireEvent.keyDown(field(view), { key: "Escape" })
     await open()
-    await waitFor(() => expect(reads).toBe(2))
+    await turn()
+    expect(reads).toBe(prefetched)
   })
 
   test("a resting conversation asks its owning program catalog and can choose a route for revive", async () => {
@@ -2493,7 +2544,8 @@ test("a refused model and program switch shows the controller's exact reason", a
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
   fireEvent.click(await within(menu).findByRole("menuitemradio", { name: /Sonnet 5/ }))
-  await waitFor(() => expect(within(menu).getAllByRole("status").map(row => row.textContent)).toContain("Claude Code is not signed in."))
+  await waitFor(() => expect(view.getAllByRole("status").map(row => row.textContent)).toContain("Claude Code is not signed in."))
+  expect(view.queryByRole("dialog", { name: "Provider and model" })).toBeNull()
   expect(view.getByRole("button", { name: /Provider and model: pi/i })).toBeDefined()
 })
 
@@ -2559,7 +2611,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     expect(at("Provider and model: Claude Code, Opus 5")).toBeLessThan(at("high"))
   }
 
-  test("on the desktop the trigger, the model and the effort stand in the composer's line, drawn from the glance before any read", async () => {
+  test("on the desktop the trigger, model and effort stand in the composer's line while the catalog preloads", async () => {
     let reads = 0
     const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
     const client = createFakeTendClient(
@@ -2568,7 +2620,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
     await line(view)
-    expect(reads).toBe(0)
+    expect(reads).toBe(1)
   })
 
   test("on the phone the same line stands in the composer's print line", async () => {

@@ -1491,12 +1491,21 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   reach every program through them: `model`, `effort` and
   `permissionMode` (choices the board sorts on and a lane wears across
   revives), `compact` (an action — `configure` sends it with `value:
-  null`) and `fork` (an action — the cursor of a user item as its value,
-  the program continuing from before that item and speaking the new
-  branch as its `resume`). A program without the concept declares no such
-  setting and refuses the `configure` in its own words. Tend's own branch
-  gesture does not use the `fork` action: `sessions.fork` opens a new
-  session instead, so the source is never rewritten.
+  null`). A program without those concepts declares no such setting and
+  refuses the `configure` in its own words.
+
+  `fork` is the program-independent message-edit control (Brian, 2026-10-05):
+  `sessions.configure({ id, setting: "fork", value: entryId })` returns the
+  same conversation to just before that user message and restores its full
+  text in the input. Tend prepares a fresh incarnation through its shared
+  portable-history handoff and commits it atomically under the same session
+  id, name, owner, workspace, boards and settings. It sends no prompt and
+  never calls a program's native fork or changes workspace files. The edit
+  appears through an intent immediately; preparation and old-child cleanup
+  run in the background. Typing is preserved, a send waits for the new
+  incarnation, and a refusal restores the source history and hands waiting
+  words back to the input. `sessions.fork` remains the explicit SDK verb for
+  an author who wants a separate session (below).
 
   `continue` is the sixth (Brian, 2026-10-02; made universal, 2026-10-03):
   hosting offers it for every program after an explicit stop of a running
