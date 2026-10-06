@@ -45,8 +45,8 @@ work, with the caveats in the banner above.
 ## How it fits together
 
 One sentence per layer; the full picture — modules, seams, sources of truth,
-failure invariants — is [`docs/architecture.md`](docs/architecture.md), and the
-product contract it implements is [`docs/rebuild-plan.md`](docs/rebuild-plan.md).
+failure invariants — is [`docs/architecture.md`](docs/architecture.md).
+The public authoring surface lives in [`packages/tend/`](packages/tend/README.md).
 
 ```
    your station code (trusted TypeScript)          agents (pi sessions)
@@ -163,8 +163,8 @@ Where to read before changing things:
 
 - [AGENTS.md](AGENTS.md) — the working contract for anyone (or any agent) in
   this tree: the architecture rules, what never goes in core, how tests run.
-- [`docs/rebuild-plan.md`](docs/rebuild-plan.md) — the product contract; read
-  it before planning anything.
+- [`packages/tend/`](packages/tend/README.md) — the public SDK and authored
+  station contracts.
 - [`docs/architecture.md`](docs/architecture.md) — the implemented runtime.
 - [`docs/releases.md`](docs/releases.md) — cutting a release and the updater.
 - `backlog/` — the tickets; see [Backlog](#backlog) below.

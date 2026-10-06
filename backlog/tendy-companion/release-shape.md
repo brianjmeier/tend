@@ -65,7 +65,7 @@ Existing launch skills are pinned. A visual rename cannot silently replace the a
 
 ## Architecture interpretation
 
-The rebuild plan remains the product contract: one catalogued SDK, plain async authoring, framework-owned lifecycle and opaque authored draws. MCP makes the same operations available to agents. Connectors acquire facts; authored stations define workflows; Tend displays and carries them.
+The current SDK and architecture define the product contract: one catalogued SDK, plain async authoring, framework-owned lifecycle and opaque authored draws. MCP makes the same operations available to agents. Connectors acquire facts; authored stations define workflows; Tend displays and carries them.
 
 The referenced architecture session describes owners, ports, rules and obligations. It is not evidence of a decided Deno runtime replacement. Use its ownership discipline to simplify the implementation, without presenting an unverified runtime change as the product story.
 

@@ -6,6 +6,7 @@ import { isDeepStrictEqual, parseArgs } from "node:util"
 import { execute, HarnessFailure, type CleanupError, type Command, type CommandOptions } from "./command"
 import { readOwnedProbe, withStageLock } from "./native-files"
 import { decodePlist, encodePlist, type Plist } from "./plist"
+import { isTendCheckout } from "../tend-checkout"
 
 type Hashes = Record<string, string>
 type Signing = { identifier: string; signature: "adhoc"; entitlements: { "application-identifier": string; "keychain-access-groups": string[] } }
@@ -546,7 +547,7 @@ async function main(signal: AbortSignal) {
   }
   if (!values.source || existsSync(run)) throw new Error("prepare requires --source and a nonexistent --run directory")
   const source = realpathSync(values.source)
-  if (!existsSync(join(source, "docs/rebuild-plan.md"))) throw new Error("source must be a Tend checkout")
+  if (!isTendCheckout(source)) throw new Error("source must be a Tend checkout")
   signal.throwIfAborted()
   mkdirSync(run, { recursive: true, mode: 0o700 })
   const candidate = join(run, "candidate")

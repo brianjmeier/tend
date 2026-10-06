@@ -30,7 +30,7 @@ ink, Pencil hover, a general workflow engine, or a polished IDE**. Those rows
 are in `defer`. Basic Board touch and palm-safe Pencil ink get a physical
 BD-52 release pass. No user-created workflow meaning is
 added to Tend core: stations author the graph and its actions; the Board is
-the visual surface. This follows `docs/rebuild-plan.md`.
+the visual surface. See [architecture](../../docs/architecture.md#1-the-product-and-the-ownership-layers).
 
 ## Launch gates, in dependency order
 

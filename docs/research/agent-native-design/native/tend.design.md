@@ -14,7 +14,7 @@ Baseline: a5c77d277aa58e8ddc9461408b151ba09860de88.
 Tokens and named voices: packages/kit/src/design-system.css.
 Tested mirrors: packages/kit/src/tokens.ts.
 Real specimens: packages/kit/src/KitSheet.tsx and individual component modules.
-Contract: docs/rebuild-plan.md and docs/design-system.md.
+References: docs/architecture.md and docs/design-system.md.
 
 ## Foundations
 

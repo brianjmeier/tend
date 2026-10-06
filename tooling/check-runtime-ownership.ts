@@ -87,7 +87,7 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
   },
   {
     file: "apps/daemon/src/stations/managed-work.ts", pattern: "unowned void", count: 1,
-    reason: "Managed-work teardown diagnostic: `diagnose` is authored-facing and must never replace or delay the primary outcome, so its rejection is deliberately dropped after the primary error is preserved (rebuild plan §5, managed work).",
+    reason: "Managed-work teardown diagnostic: `diagnose` is authored-facing and must never replace or delay the primary outcome, so its rejection is deliberately dropped after the primary error is preserved (docs/daemon-runtime-ownership.md, primary-error precedence).",
   },
   {
     file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "unowned void", count: 2,

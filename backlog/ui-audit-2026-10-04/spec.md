@@ -29,7 +29,7 @@ The preserved report is a baseline. Reconcile against the latest build when a fl
 
 ## Boundaries
 
-This filing does not implement or approve any proposal. There is no new Day/Tendy core route or workflow interpretation. Respect `docs/rebuild-plan.md`: station semantics stay authored; Tend exposes generic navigation, sessions, requests, grants and the catalogued SDK. Real state-changing QA needs owned disposable fixtures or the specific authorization required for the action.
+This filing does not implement or approve any proposal. There is no new Day/Tendy core route or workflow interpretation. Respect the current SDK and `docs/architecture.md`: station semantics stay authored; Tend exposes generic navigation, sessions, requests, grants and the catalogued SDK. Real state-changing QA needs owned disposable fixtures or the specific authorization required for the action.
 
 ## Tickets
 

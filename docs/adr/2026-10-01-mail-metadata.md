@@ -3,8 +3,8 @@
 Date: 2026-10-01
 
 Rulings: Brian, 2026-10-01 (answers to the eight questions in
-`backlog/workers-collaboration/messaging-design.md` §7). Amends §5 of
-`docs/rebuild-plan.md` and `2026-09-27-generic-session-grants.md`; follows
+`backlog/workers-collaboration/messaging-design.md` §7). Updates the SDK
+mail contract and `2026-09-27-generic-session-grants.md`; follows
 item 9 of `2026-09-30-agent-policy.md`. Closes WC-12 and WC-19.
 
 ## Context

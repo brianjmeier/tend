@@ -5,24 +5,24 @@ Status: ready-for-agent
 Type: task
 Priority: alpha
 Created: 2026-09-26
-Blocked by: a reviewed machine-ownership decision under `docs/rebuild-plan.md`
+Blocked by: a reviewed machine-ownership decision for the public SDK
 Spec: [Alpha launch](../spec.md)
 
 ## Problem
 
 Workers has one station-level `machine` setting. New Worker shows a `Where`
 choice with exactly one option; its `delegate` action accepts no machine.
-The rebuild plan records a session's machine from its station at spawn. Brian
+The current SDK records a session's machine from its station at spawn. Brian
 wants the person and an agent to choose the device for each Worker, and the
 same choice must reach the one SDK/action surface.
 
 ## Outcome and acceptance
 
-- [ ] Compare at least two designs against the plan: multiple managed Workers
+- [ ] Compare at least two designs against the current ownership contracts: multiple managed Workers
   stations, one per machine, versus an explicit per-session machine choice
   owned by the existing station. Decide custody, context actions, remote
   source/credentials, workspace placement and move/revive semantics. Amend
-  the plan before introducing any generic spawn-machine override.
+  the relevant ADR and architecture before introducing any generic spawn-machine override.
 - [ ] The New Worker `Where` field lists available authorized devices,
   identifies local versus remote, remembers an appropriate default, and
   refuses an unavailable device with a useful reason. It never presents a

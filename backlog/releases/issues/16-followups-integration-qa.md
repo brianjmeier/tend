@@ -6,7 +6,7 @@ Type: record
 Priority: soon
 Created: 2026-10-02
 Project: releases
-Spec: [Tend rebuild plan](../../../docs/rebuild-plan.md)
+Spec: [Tend architecture](../../../docs/architecture.md)
 
 ## Why
 

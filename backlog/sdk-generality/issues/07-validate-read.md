@@ -67,7 +67,7 @@ action, the same scope `load` has.
   read; CA-03's harness consumes it.
 - [ ] Issues carry file and line for entry, view and style failures; the
   acceptance suite proves one of each.
-- [ ] `docs/rebuild-plan.md` §5 lists `contexts.validate` beside `load`.
+- [ ] `packages/tend/README.md` documents the validate read beside `load`, using the canonical station names.
 
 ## Comments
 

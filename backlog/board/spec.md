@@ -16,7 +16,7 @@ compares it with: Apple Freeform, tldraw, Excalidraw, Figma and FigJam, and Good
 ## What this project is not
 
 - **Not a workflow feature.** Tend renders the board and interprets nothing drawn on it
-  ([rebuild plan](../../docs/rebuild-plan.md)). Every ticket here is geometry, input or rendering.
+  ([architecture](../../docs/architecture.md#1-the-product-and-the-ownership-layers)). Every ticket here is geometry, input or rendering.
   Helpers produce ordinary shapes; the one reading ticket ([BD-51](issues/51-agents-read-ink.md)) names
   geometric relations only ("circles", "underlines"), never meaning.
 - **Not a rewrite.** Each ticket is one PR of size S or M (BD-53 is two, its parts A and B) against

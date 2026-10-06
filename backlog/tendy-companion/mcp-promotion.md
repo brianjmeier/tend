@@ -98,7 +98,7 @@ across the four programs. The daemon checks current identity and authority at
 discovery and invocation, including move, revocation, reload and credential
 rotation. A guessed or formerly visible tool name confers no access. New
 management or invocation powers require an explicit amendment to
-[the catalogued SDK contract](../../docs/rebuild-plan.md), not an uncatalogued
+[the catalogued SDK contract](../../packages/tend/README.md), not an uncatalogued
 agent route. Public authoring stays plain async/await.
 
 Credentials stay with the host-side owner, outside skills, results and previews.

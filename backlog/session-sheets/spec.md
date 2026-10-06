@@ -37,7 +37,7 @@ File ranges and frozen page snapshots can also become board evidence cards.
 These are retained design candidates. The artifact’s mock interactions and
 example command names do not establish working implementations or authorize
 new public APIs. Compare the current code with the design before building.
-Any new capability must follow the [product contract](../../docs/rebuild-plan.md)
+Any new capability must follow the [public authoring surface](../../packages/tend/README.md)
 and its shared SDK catalogue; Tend must not interpret authored workflow meaning.
 
 ## Product decisions from the sweep

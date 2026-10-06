@@ -68,7 +68,7 @@ run identifier, global graph, completion state or retention setting.
 
 Sources:
 
-- [Product contract](../../docs/rebuild-plan.md), especially context, session,
+- [Architecture](../../docs/architecture.md#3-principal-user-flows), especially station, session,
   move, action and arrival definitions.
 - [Session ownership and move](../../apps/daemon/src/sessions/session-host.ts),
   including `requireLikeHomes`, `moveSession` and its post-commit arrival call.

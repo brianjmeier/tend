@@ -6,7 +6,7 @@ instead of reinventing them.
 
 ## 1. Glossary
 
-### Tend core (defined in `docs/rebuild-plan.md` §2, unchanged)
+### Tend core (the public SDK and current architecture)
 
 | Term | What it is |
 | --- | --- |
@@ -167,7 +167,7 @@ launch discards the handoff stored for it.
 
 An owned station publishes its owner's agent, prepares no catalog of its
 own, and must declare its owner's machine; the node tree still writes it
-explicitly, because every station does (`docs/rebuild-plan.md` §2).
+explicitly, because every station declares its machine (`packages/tend/src/index.ts`).
 
 Not built yet: promotion, nested workflows, and the cross-program move by
 transcript handoff.

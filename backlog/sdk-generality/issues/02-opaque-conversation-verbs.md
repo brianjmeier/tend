@@ -109,7 +109,7 @@ typed fields.
 - [ ] The default UI behaves identically for pi users: same controls, same
   fork gesture, same dialogs; evidence from the visual harness.
 - [ ] `tend/testing` conversation kit exposes `program` and `chips` fakes.
-- [ ] `docs/rebuild-plan.md` §5 and the chat-surface decisions record the
+- [ ] `docs/architecture.md` and the chat-surface decisions record the
   replacement of D2's closed vocabulary by "one setting per call".
 
 ## Open questions / prerequisites

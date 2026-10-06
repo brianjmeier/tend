@@ -15,7 +15,7 @@ Use the caller's files or diff. Otherwise use the current diff against the
 base branch, default `main`, including the working tree. Resolve the exact
 file fence before spawning. Include untracked files only when they belong to
 the requested scope. Read applicable `AGENTS.md` instructions first; in Tend,
-read `docs/rebuild-plan.md`. Never widen the fence to make a finding easier to fix.
+read the architecture and SDK documentation relevant to the scoped change. Never widen the fence to make a finding easier to fix.
 
 ## Steps
 

@@ -36,12 +36,12 @@ must actually use Effect to own its asynchronous work; wrapping the existing
 Promise state machine adds no value. Reuse scopes/services at the right lifetime
 rather than creating a runtime per SDK call. Pure helpers need no Effect wrapper.
 
-The existing [product contract](../../docs/rebuild-plan.md) keeps Effect inside
+The existing [runtime ownership rule](../../docs/daemon-runtime-ownership.md) keeps Effect inside
 the daemon and the authoring surface plain. The
 [runtime ownership ADR](../../docs/adr/2026-09-04-runtime-ownership.md) defines
 owners and durability boundaries that the migration must preserve. Record the
 chosen execution model in a new ADR after EFF-01; if removal wins, explicitly
-revise the product contract's Effect guidance rather than leaving stale rules.
+revise the runtime ownership guidance rather than leaving stale rules.
 
 ## First proof and decision criteria
 

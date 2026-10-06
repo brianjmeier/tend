@@ -150,7 +150,7 @@ and three real deliverables land before the protocol moves.
 
 ## Working rules
 
-- `docs/rebuild-plan.md` is law; `AGENTS.md` is the contract. Behaviour-first TDD, plain `bun test`.
+- `AGENTS.md` is the contributor contract; read the relevant architecture and SDK documentation. Behaviour-first TDD, plain `bun test`.
 - Own only the paths in your task. Do not push, publish, or touch `~/.config/tend/`.
 - Evidence: `bun run tooling/visual/fixture-views.ts`, `bun run dev --port 5199`, then
   `tooling/visual/shot.mjs <url> <png> WxH [--full]`.

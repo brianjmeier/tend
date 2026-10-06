@@ -8,7 +8,7 @@ Two parallel research agents handled the design-system reference and framework c
 
 Make Tend's real kit the living design reference. Use Agent Native Design as an optional place to explore and compare proposals, with reviewed changes brought back into Tend's source. Keep arbitrary context React, opaque draws, copy-owned components, and the one SDK unchanged.
 
-The starting point is already present: [`KitSheet.tsx`](../../../packages/kit/src/KitSheet.tsx) renders actual kit components through `visual.html?state=kit` and `state=kit-dark`. Extend that reference with intended usage, interaction states, accessibility checks, and source links. A visually similar gallery implemented separately would introduce another thing to keep synchronized. The existing [design-system contract](../../design-system.md) and [rebuild plan §§8–9](../../rebuild-plan.md#8-views) remain authoritative.
+The starting point is already present: [`KitSheet.tsx`](../../../packages/kit/src/KitSheet.tsx) renders actual kit components through `visual.html?state=kit` and `state=kit-dark`. Extend that reference with intended usage, interaction states, accessibility checks, and source links. A visually similar gallery implemented separately would introduce another thing to keep synchronized. The existing [design-system contract](../../design-system.md) and [views and components](../../architecture.md#views-and-components) describe the current contracts.
 
 The evidence does **not** establish that Agent Native forces application UIs into a fixed component vocabulary. Its [framework](https://github.com/BuilderIO/agent-native) shares capabilities between UI and agents, while its [Design app](https://www.agent-native.com/apps/design/) works with editable HTML prototypes. The meaningful distinction is who can extend which surface: editing an application repository is different from a Tend user installing a context whose view owns arbitrary React inside its region. Preserve that latter property explicitly.
 
@@ -73,7 +73,7 @@ Each implementation slice should leave a small reviewable diff, component/source
 
 ## Verification and limitations
 
-- Read `AGENTS.md` and the full rebuild plan before research/planning.
+- At research time, `AGENTS.md` and the historical rebuild plan were read.
 - Baseline: `bun test packages/kit/src/design-system.test.ts packages/kit/src/tokens.test.ts` — **28 passed, 0 failed, 365 assertions**.
 - These gates establish the current stylesheet/token contract; they do not establish all control contrast or full accessibility.
 - Hosted editor interaction remains untested. Initial sign-in and later authenticated provider/MCP settings were inspected; no hosted generation, project mutation, upload, or export was performed.

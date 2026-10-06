@@ -6,11 +6,11 @@ is also the surface where the agents in those sessions and the person watching
 them see each other. Tend renders the workflow; it never defines one — so no
 workflow concept ever earns a Tend code path.
 
-**Read `docs/rebuild-plan.md` before planning or implementing anything.** It is
-the law: one catalogued SDK held by humans and agents alike, framework-calls-
-you, shadcn-style droppable components, plain `async`/`await` on the authoring
-surface, and Tend interpreting nothing it is handed. Everything below is
-subordinate to it.
+One catalogued SDK is held by humans and agents alike. The daemon calls authored
+station closures; authors write plain `async`/`await`. Components and adapters
+ship as droppable source the user owns. Tend carries authored draws without
+interpreting their workflow meaning. Read the documentation relevant to the
+area being changed; there is no mandatory historical plan to read.
 
 ## Where the tree stands
 
@@ -84,5 +84,5 @@ Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 ### Domain docs
 
-Single-station: `docs/rebuild-plan.md` is both the glossary and the product
-contract. See `docs/agents/domain.md`.
+Use the current SDK, architecture and relevant ADRs for domain terms and
+contracts. See `docs/agents/domain.md`.

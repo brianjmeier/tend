@@ -74,7 +74,7 @@ by Brian's 2026-09-26 request. DK-25 owns the `⌘T` shortcut decision.
   Evidence: `packages/tend/src/handle.ts` (`Launch`, `sessions.spawn`),
   `packages/tend/src/machines.ts` (`Terminal`),
   `apps/daemon/src/sessions/session-host.ts` (`spawnInto`), and
-  `docs/rebuild-plan.md` §§5 and 10.
+  `docs/architecture.md` (sessions and terminal adapters).
 
   **Current authority.** A Worker session cannot directly spawn, kill, write
   to, or resize a sibling session through its agent toolset. The context may
@@ -85,7 +85,7 @@ by Brian's 2026-09-26 request. DK-25 owns the `⌘T` shortcut decision.
   named session, so its session ID is not an access token or an isolation
   boundary. The built-in attachment stream's open/write/resize/close routes
   are limited to the user or a paired device and bind subsequent controls to
-  that viewer's lease. Evidence: `docs/rebuild-plan.md` §§5 and 7,
+  that viewer's lease. Evidence: `docs/architecture.md` (wire and session ownership),
   `packages/tend/src/catalogue.ts`,
   `apps/daemon/src/transport/procedures.ts`,
   `apps/daemon/src/transport/daemon-server.ts`, and

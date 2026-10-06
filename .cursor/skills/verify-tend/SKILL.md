@@ -5,7 +5,7 @@ description: "Verify Tend's desktop renderer, station requests, navigation and b
 
 # Verify Tend
 
-Read `AGENTS.md` and `docs/rebuild-plan.md` before planning a verification. Then
+Read `AGENTS.md` and the relevant architecture and SDK documentation before planning a verification. Then
 read [the feature index](features/README.md) and the matching feature recipe.
 
 Tend's primary surface is the desktop app. This skill drives its production

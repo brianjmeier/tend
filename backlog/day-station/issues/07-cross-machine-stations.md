@@ -75,5 +75,5 @@ setup.
     tests.
   - `apps/daemon/src/machines/remote-routing.test.ts` and
     `remote-action-listings.test.ts`.
-  - Docs: rebuild-plan §6 action routes, and an amendment to ADR
+  - Docs: `docs/architecture.md` action routes, and an amendment to ADR
     2026-10-01 one-action-seam.

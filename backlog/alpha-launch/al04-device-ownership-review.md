@@ -10,7 +10,7 @@ Workers station that accepts a per-session machine and routes each spawn?
 
 ## Existing contract and implementation
 
-The rebuild plan says a context declares one machine and terminal. A session
+The current SDK says a station declares one machine and terminal. A session
 records those facts at spawn; the owning context supplies the lifecycle owner.
 `sessions.spawn` takes no machine override. Move is ownership-only and requires
 the destination context to share the session's machine and terminal. Revive
@@ -121,11 +121,11 @@ host-local. This preserves the recorded-machine, action, and revive contracts.
 It does not settle how a single New Worker intake chooses among instances,
 how unique instance ids/titles appear, or whether a shared cross-machine roster
 is required. Brian's decision is needed on those product/ownership points before
-amending `docs/rebuild-plan.md` or changing the SDK.
+amending the relevant ADR and architecture or changing the SDK.
 
 ## Next implementation gate
 
-After Brian chooses the ownership model, amend the plan first. For A, specify
+After Brian chooses the ownership model, record the decision in the relevant ADR and architecture. For A, specify
 the authored instance identity and the UI's target-action routing, then prove
 one user launch on each of two machines, one same-machine agent launch on each,
 cross-machine agent delegation refusal/notification semantics, refusal for

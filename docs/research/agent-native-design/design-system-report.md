@@ -18,7 +18,7 @@ No accessibility compliance claim follows from this screenshot. No account was c
 
 | Area | Existing contract and evidence | Reference implication |
 | --- | --- | --- |
-| Ownership | [Rebuild plan §§8–9](../../rebuild-plan.md) allows arbitrary context React, optional defaults and copied source the user owns. | First-party consistency is a maintained choice; the reference cannot become an allowed-component vocabulary enforced on authors. |
+| Ownership | [Rebuild plan §§8–9](https://github.com/brianjmeier/tend/blob/5fccb0cad97ae1e936b59eb5674c0cb69be1d817/docs/rebuild-plan.md) allows arbitrary context React, optional defaults and copied source the user owns. | First-party consistency is a maintained choice; the reference cannot become an allowed-component vocabulary enforced on authors. |
 | Shared styling | [Design-system documentation](../../design-system.md), [stylesheet](../../../packages/kit/src/design-system.css) define Tailwind v4, explicit source roots, own reset, semantic tokens, `type-*` voices. | Use the real sheet in live React specimens; no new product component stylesheet. |
 | Existing living sheet | [KitSheet](../../../packages/kit/src/KitSheet.tsx) already imports production kit components; [visual entry](../../../tooling/visual/src/visual.tsx) renders `state=kit` and `kit-dark`. It is a 1240px-wide visual artboard. | Extend its documentation and add focused responsive stories. Do not create a competing specimen library. |
 | Token authority | [Kit token exports](../../../packages/kit/src/tokens.ts) mirror [design reference tokens](../../redesign/design/tokens.ts), while [token tests](../../../packages/kit/src/tokens.test.ts) compare them with CSS. | Current mirrors are intentional and tested. A future generator needs agreement; until then update all three together. |
@@ -89,7 +89,7 @@ No stage has permission to touch installed `~/.config/tend/`, restrict arbitrary
 
 ## Verification and limits
 
-- Read `AGENTS.md` and the complete rebuild plan before implementation; all new files are under this research directory.
+- Read `AGENTS.md` and the relevant design-system documentation for implementation; all new files are under this research directory.
 - Generated HTML successfully with Bun, with stylesheet hash `9aea13dee62d89eb0116873891b42fd7e4b50379d17ebe2682cfd1a854c08596`.
 - Coordinator baseline: `bun test packages/kit/src/design-system.test.ts packages/kit/src/tokens.test.ts` — 28 passed, 0 failed, 365 assertions. This does not test the newly identified accent pairing.
 - Live sign-in screenshot captured and saved file inspected. Editor functionality remains unverified.

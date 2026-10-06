@@ -84,7 +84,7 @@ verbs, `inbox` and `inboxItems` in the state document and snapshot, the
 protocol's `TendInbox*` and `INBOX_KINDS`, the SDK's `inbox(draw)` and
 `StationInboxItem`, the kit's `InboxRow`, the example stations' projections,
 visual fixtures, a native smoke test that still expects an Inbox button, and
-docs (AGENTS.md, `docs/architecture.md`, `docs/rebuild-plan.md`) that
+docs (AGENTS.md and `docs/architecture.md`) that
 describe it as live. A separate code PR removes this residue. The inventory
 (file:line, dead against still used under another name) was written on
 2026-09-23 for the orchestrator that launches that PR.

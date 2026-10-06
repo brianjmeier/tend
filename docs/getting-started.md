@@ -142,6 +142,6 @@ LAN, and [Mobile connections](mobile-connections.md) to choose a relay.
 
 ## Where to go next
 
-- What a station is and what the SDK promises: [`docs/rebuild-plan.md`](rebuild-plan.md).
+- Station authoring and the public SDK: [`packages/tend/`](../packages/tend/README.md).
 - How the runtime is built: [`docs/architecture.md`](architecture.md).
 - Cutting a release: [`docs/releases.md`](releases.md).

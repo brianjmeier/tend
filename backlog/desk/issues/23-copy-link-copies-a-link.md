@@ -30,8 +30,8 @@ the item is absent from the menu.
 ## Acceptance criteria
 
 - [ ] Brian decides the link scheme (why this is `needs-info`): a `tend://` URL the desktop app
-  registers, or a plain `file:` link with a fragment. If it is a new word, it is documented in
-  `docs/rebuild-plan.md`'s glossary. If he decides Copy link should go instead, the item is removed
+  registers, or a plain `file:` link with a fragment. Document the chosen scheme in
+  the relevant desktop/SDK documentation. If he decides Copy link should go instead, the item is removed
   from the bubble and the iPad menu, and this ticket closes on that.
 - [ ] Copy link puts that link on the clipboard through the shell's clipboard port. Opening the
   link lands on the owning Worker's desk with the range selected, through the same path DK-04's

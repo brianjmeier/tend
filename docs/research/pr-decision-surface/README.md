@@ -59,7 +59,7 @@ The ai-sharing skills `tend-explain-diff` and `explain-diff-html` already invest
 4. Distinguish a temporary wait from a human decision. CI pending is a visible wait with a next step; an unresolved trade-off needs a contextual question and comparison of choices.
 5. Reconcile the explanation when the head or evidence changes. Validate current facts before landing and clearly mark reasoning that belongs to an older head.
 
-PR semantics, explanation structure, and landing policy belong in trusted PR context code and its authored view. Tend core continues to transport opaque content and expose generic board and session capabilities, as required by [the rebuild plan](../../rebuild-plan.md).
+PR semantics, explanation structure, and landing policy belong in trusted PR context code and its authored view. Tend core continues to transport opaque content and expose generic board and session capabilities, as required by [the current architecture](../../architecture.md#1-the-product-and-the-ownership-layers).
 
 ## Verification and open decisions
 

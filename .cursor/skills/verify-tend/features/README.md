@@ -7,7 +7,7 @@ provider conversations, phone pairing and SSH remain separate verification work.
 
 ## Baseline preconditions
 
-- Read `AGENTS.md` and `docs/rebuild-plan.md` first.
+- Read `AGENTS.md` and the architecture and SDK documentation relevant to the feature first.
 - Use the skill's `run` or `serve` wrapper with already installed dependencies.
 - `serve` has two empty stations: Verification requester and Verification
   receiver. It provides a new URL, Unix socket, state and browser storage per run.

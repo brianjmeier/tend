@@ -35,8 +35,8 @@ not Brian's.
   comment to each ticket.
 - [ ] Confirm CS-04's two-desktops-one-machine case is in the supported set or
   explicitly refused with a message.
-- [ ] Record the result in `docs/rebuild-plan.md`'s glossary of machine and
-  terminal, and open the follow-up tasks.
+- [ ] Record the supported machine/terminal combinations in
+  `docs/architecture.md`, and open the follow-up tasks.
 
 ## Open questions / prerequisites
 
@@ -63,7 +63,7 @@ Definition gaps:
 
 Proposed acceptance criteria:
 
-- [ ] docs/rebuild-plan.md §2 (Glossary) gains a short 'machine shapes' entry naming which of single-machine / desktop+remote / desktop+several remotes / phone-only-against-remote launch supports.
+- [ ] docs/architecture.md gains a short 'supported machine combinations' entry naming which of single-machine / desktop+remote / desktop+several remotes / phone-only-against-remote launch supports.
 - [ ] Each of DK-03, CFG-01, CB-02 and D-03 (decisions.md) gets an appended comment naming the public example or shipped default that replaces its brian-setup/ reference, or confirmation that reference is already gone.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

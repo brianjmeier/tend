@@ -32,7 +32,7 @@ Agent Native also packages a much broader application runtime: SQL-backed state,
 
 ## Tend has two different visual contracts
 
-**Context views are arbitrary UI.** The plan explicitly says a context's `tend.view.tsx` owns its interior, including sessions, and that `tend/ui` is optional. Draws are opaque data carried to that author's React. Full component source can be copied and owned. A design-system agreement can bind first-party surfaces without changing that user promise. [View contract](../../rebuild-plan.md#8-views), [component ownership](../../rebuild-plan.md#9-components-are-full-code-in-the-users-hands)
+**Context views are arbitrary UI.** The plan explicitly says a context's `tend.view.tsx` owns its interior, including sessions, and that `tend/ui` is optional. Draws are opaque data carried to that author's React. Full component source can be copied and owned. A design-system agreement can bind first-party surfaces without changing that user promise. [View contract](https://github.com/brianjmeier/tend/blob/5fccb0cad97ae1e936b59eb5674c0cb69be1d817/docs/rebuild-plan.md#8-views), [component ownership](https://github.com/brianjmeier/tend/blob/5fccb0cad97ae1e936b59eb5674c0cb69be1d817/docs/rebuild-plan.md#9-components-are-full-code-in-the-users-hands)
 
 **Boards are a specific drawing document.** `packages/boards/src/board-geometry.ts:3` defines shared decoded geometry, with `BoardShape` at line 68 and named theme-aware colors at line 35. It accepts rectangles, ellipses, diamonds, text, arrows, lines, paths and file cards; it does not render arbitrary React. A session link is an ID reference, and file provenance stays a reference. This is deliberately a finite geometry vocabulary rather than a workflow ontology.
 

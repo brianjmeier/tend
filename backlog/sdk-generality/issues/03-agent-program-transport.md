@@ -98,7 +98,7 @@ without a child; pick one in the ticket and record it.
   regexes (`/ask/i`, `FREEFORM_SENTINEL`) in daemon or renderer.
 - [ ] `HAND_STATUS_KEY` leaves the protocol; the hand line is the
   `statusLine` event.
-- [ ] `docs/rebuild-plan.md` §10 documents writing an agent adapter beside
+- [ ] `docs/architecture.md` documents writing an agent adapter beside
   writing a terminal adapter, with the probe rule.
 
 ## Open questions / prerequisites

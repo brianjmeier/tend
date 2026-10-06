@@ -28,7 +28,7 @@ capacity note below records the existing contract only.
 
 ## Evidence and scope
 
-The [product contract](../../docs/rebuild-plan.md) defines mail and lifecycle
+The [architecture](../../docs/architecture.md#sessions) defines mail and lifecycle
 semantics; [acceptance scenarios](../../tests/acceptance/) cover collaboration.
 The [architecture review](../../docs/reviews/2026-09-04-architecture-cleanup.md)
 records the recent passing acceptance suite and explicit workflow projections.

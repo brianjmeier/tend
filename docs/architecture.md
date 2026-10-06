@@ -1,12 +1,10 @@
 # Tend architecture
 
-*What is built, how it fits together, and where to change it. The product
-law lives in [`rebuild-plan.md`](rebuild-plan.md); this file explains the
-shipped shape. Vocabulary (station, region, session, card, draw, verb,
-frame, machine, terminal) is defined once in the plan's glossary and used
-here without redefinition.*
+*What is built, how it fits together, and where to change it. Public contracts
+live in the [SDK](../packages/tend/README.md), with focused decisions in
+[ADRs](adr/). Read the sections relevant to the change.*
 
-## 1. The law and the ownership layers
+## 1. The product and the ownership layers
 
 **Tend is a library; the daemon hosts what you define with it.** A user
 writes a workflow as trusted TypeScript — a *station* — and Tend renders
@@ -434,12 +432,12 @@ two per MiB, `request-limits.ts`). Every refusal it raises is a
 another build are logged once per streak, not never.
 
 The accepted [explicit diagnostic context decision](adr/2026-09-07-explicit-diagnostic-context.md)
-reserves a closed transport-only parent carrier. Its implementation is pending:
-shared protocol vocabulary/limits, the native unary adapter and daemon ingress
-will own that boundary; desktop caller wiring stays in its platform adapter. It adds
-no SDK argument, authority, durable invocation identity or exporter. Invalid
-optional station is distinct from invalid operational envelopes; the ADR defines
-the narrow policy and required integration proofs.
+defines the implemented closed transport-only parent carrier. Shared protocol
+vocabulary/limits, the native unary adapter, desktop caller and daemon ingress
+own that boundary. It adds no SDK argument, authority, durable invocation
+identity or exporter. Invalid optional diagnostics are dropped independently
+of strict operational envelopes. The broader tracing, inspection and overhead
+proof remain on [TEL-01–03](../backlog/telemetry/spec.md).
 
 ### The authoring surface
 
@@ -637,8 +635,8 @@ folds snapshots (authoritative) and progress (transient) into one
 the program's description. No module on that path names a program.
 
 `packages/tend/src/terminals.ts` ships zellij and tmux as free defaults written
-purely against the public interface — the file is `rebuild-plan.md` §9
-droppable source, so it reaches Bun/Node only through a locally-typed runtime
+purely against the public interface. It ships as droppable source, so it
+reaches Bun/Node only through a locally-typed runtime
 global and holds
 no private hooks. Both adapters keep private universes
 (`ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`, `tmux -L tend-<uid>`) and both
@@ -786,7 +784,7 @@ Break the build → last working version keeps running under
 `reload-failing`.
 
 **The five shipped UI/session flows.** These are template stations, not Tend
-features: each is full source under the `rebuild-plan.md` §9 deal and proves a
+features: each ships as full source the user owns and proves a
 different composition of loops, actions, views, sessions, and draws.
 
 - [Shells](../examples/stations/shells/tend.station.ts) is the copy-first
@@ -1506,7 +1504,7 @@ features split by lifecycle or responsibility, not to equalize file counts.
   interface, keep the universe private, self-declare an honest `id`. If
   Tend ships it, it ships as droppable source with no private hooks.
 - *A new agent program* is user code against `AgentProgram` and
-  `ChildTransport` (rebuild-plan §10): `command` names the child, `encode`
+  `ChildTransport` (the SDK's typed contracts): `command` names the child, `encode`
   and `decode` are pure and speak Tend's reading vocabulary, `probe` is
   what the daemon trusts it on. Nothing in `apps/daemon/src/conversations`,
   `packages/protocol` or `packages/renderer` learns its words — the

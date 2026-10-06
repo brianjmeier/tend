@@ -17,7 +17,7 @@ The shell's `add-context` palette action opens Settings. It does not start the
 authoring session described above. No Context Builder template was found in
 the shipped examples during cleanup.
 
-- [Product contract, §13](../../docs/rebuild-plan.md).
+- [Station Builder requirements](issues/01-context-builder.md).
 - [Current shell action](../../packages/renderer/src/shell/Shell.tsx).
 - [Shipped context templates](../../examples/contexts/).
 

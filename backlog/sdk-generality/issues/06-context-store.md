@@ -62,7 +62,7 @@ context deletes it.
 - [ ] `tend/testing` provides an in-memory store; one shipped example keeps
   its roster in it; the four hand-rolled stores in Brian's lib have a
   documented one-line replacement.
-- [ ] `docs/rebuild-plan.md` §5 adds the store beside mail with its bounds.
+- [ ] `packages/tend/README.md` documents the store beside mail with its bounds.
 
 ## Open questions / prerequisites
 

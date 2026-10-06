@@ -218,13 +218,13 @@ loop send — stays station-authored, unaffected; switch to id matching anyway).
 `backlog/station.ts:328`, `workers/station.ts:328`) are untouched: requests keep
 `requests.open` authorship (`station-requests.ts:95`). `scanRests` (`supervisor-mail.ts:176`)
 starts matching as designed. `request-rules.ts sameAuthor` is request-side. PRs and Backlog
-read no mail authorship. `rebuild-plan.md` §5 "The station's reach" gets the amendment:
+read no mail authorship. The mail metadata ADR and architecture record:
 "a send made inside an action an agent invoked is authored `{ kind: "agent" }` with
 `meta.via` naming the station".
 
 ### 3.5 Base reach and required delivery
 
-`rebuild-plan.md` §5 "The agent's direct reach" adds mail to any session on its daemon;
+The mail metadata ADR records direct mail to any session on its daemon;
 `handle.ts:757` and the catalogue sentence drop "exact session grant". The grant
 machinery (`admitGrantedCall`) no longer sees `sessions.send`; existing grants that
 name it become inert (no migration needed; grants are revoked on ownership change).

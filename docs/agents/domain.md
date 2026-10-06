@@ -1,23 +1,26 @@
 # Domain Docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase. Layout: **single-station**, rooted at `tend/`.
+Use current source and focused documentation when exploring Tend's domain.
 
-## Before exploring, read these
+## References by task
 
-- **`tend/docs/rebuild-plan.md`** — the law. It is both the glossary (station / session / card / canvas / verb) and the authoritative product contract; treat its sections the way you'd treat ADRs. It absorbed the old `STATION.md` and `core-direction.md`, which were deleted in the 2026-08-02 demolition.
-- **`tend/.scratch/fresh-canvas/map.md`** — what is currently being demolished or rebuilt, and every decision Brian has closed along the way.
-- **`tend/docs/adr/`** — read ADRs that touch the area you're about to work in.
+- [Architecture](../architecture.md) — runtime ownership, domain concepts, extension points and failure behavior; read the relevant section.
+- [Public SDK](../../packages/tend/README.md) — authoring entry points; `packages/tend/src/index.ts` and `catalogue.ts` define the typed surface and its derived tools.
+- [Daemon runtime ownership](../daemon-runtime-ownership.md) — lifecycle owners and their mechanical gate.
+- [Design system](../design-system.md) — tokens, text voices and copy-owned components.
+- [ADRs](../adr/) — decisions relevant to the area being changed.
+- [Backlog](../../backlog/README.md) — outstanding work and its acceptance criteria.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+Historical research and plans describe their recorded revision, not a mandatory workflow for current tasks.
 
-## Use the law's vocabulary
+## Use current vocabulary
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `tend/docs/rebuild-plan.md`. Don't drift to synonyms it explicitly avoids (e.g. "group" is not a Tend concept; "workflow" is user configuration, never a Tend product concept; "attention" is user code drawing, never something Tend can do).
+Use the terms in the SDK and architecture: stations own regions and sessions; cards show sessions; draws carry authored data; verbs write through the shared SDK. Workflow meaning belongs to trusted station code, not Tend core.
 
-If the concept you need isn't in the law yet, that's a signal — either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`). A concept earns a place in Tend only by becoming a new verb Brian adds to the list.
+Describe a new capability explicitly in its ticket and owning interface rather than inventing workflow semantics in shared code.
 
 ## Flag ADR conflicts
 
-If your output contradicts an existing ADR or a section of `rebuild-plan.md`, surface it explicitly rather than silently overriding:
+If a proposal changes an existing contract or relevant ADR, identify the change explicitly:
 
-> _Contradicts rebuild-plan §"Tend interprets nothing" — but worth reopening because…_
+> _Changes the station-request routing ADR's same-daemon rule because…_

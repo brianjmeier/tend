@@ -37,9 +37,9 @@ each other about first run and still say context in the authoring flow.
   require an explicit choice. Saved station state and sessions survive the
   switch. Prove remote and local source custody, reload and rollback.
 - [ ] Update public code, folder names, wire/state migrations, error strings,
-  README, Getting Started and authoring docs through ST-28–34. Amend
-  `docs/rebuild-plan.md` explicitly where its old glossary now conflicts
-  with the approved station contract; do not silently reinterpret it.
+  README, Getting Started and authoring docs through ST-28–34. Keep
+  the public SDK and architecture consistent with the approved station
+  contract.
 - [ ] A fresh user can tell what a station is, customize one, edit it, and
   return to the managed one in a recorded usability run without relying on a
   maintainer's explanation.

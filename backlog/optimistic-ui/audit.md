@@ -35,7 +35,7 @@ Pattern: `useControls` gives every press a `busy` flag, and views then add `disa
 
 - **Chat hold/drain** — `chat-session.ts:1167-1221`: `OutgoingMessages` keeps custody until the transcript witnesses the row (`outgoing-messages.ts:46-55`); `sendPrompt` shows the words at once; `drainWhileBusy` sends when the agent is free. Optimistic `busy` word on compaction (`chat-session.ts:1699-1725`) rolls back if the RPC fails. The compaction pattern is the rollback template.
 - **`pending-work.ts`** (prs) — a view-local intent store with `project(rows)`, `observe(rows)` (settles when the snapshot shows the outcome), draft flips with rollback. It is the prototype of abstraction A; it just lives in one station.
-- **Invocation ids** — every call may carry `invocationId`; the daemon replays stored answers (`docs/architecture.md:399-405`, `rebuild-plan.md:1016-1020`). Sends use it (`protocol/src/client.ts:657-668`); `dispatchAction` (`client.ts:851`) does not yet. Retries of an optimistic action become safe once it does.
+- **Invocation ids** — every call may carry `invocationId`; the daemon replays stored answers (`docs/architecture.md`, wire invocation semantics). Sends use it (`protocol/src/client.ts:657-668`); `dispatchAction` (`client.ts:851`) does not yet. Retries of an optimistic action become safe once it does.
 - **Snapshots are authoritative, progress is paint** (`chat-session.ts` header) — the reconcile rule already stated.
 - **Lanes memory** — `pending`, `reported`, `beforePress` (`lanes/store.ts:291-296`) are a daemon-side intent ledger; `tick` single-flights.
 - **Kit `Wait`/`useWait`** (`kit/src/loader.tsx`) — the leaf never flashes under 300 ms and is paint only. Good for in-place status, wrong as a gate.

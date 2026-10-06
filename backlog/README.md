@@ -24,7 +24,9 @@ a bounded investigation; it does not claim its dependent feature is built. UX ti
 proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) owns their coverage. WC-01 (mailbox capacity) is excluded by Brian; AG-01 (non-Pi support) was excluded earlier and remains in progress under its ticket. PR #282 is closed and historical.
 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
-[triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
+[triage labels](../docs/agents/triage-labels.md). [Rebuild-plan retirement](research/2026-10-02-rebuild-plan-retirement.md) preserves the remaining requirements in their existing tickets.
+
+New ideas become tickets here;
 completed work can be removed once its history is committed, as Brian requested.
 
 ## Current design focus — October 4, 2026

@@ -4,7 +4,7 @@ Brian authorized implementation of the retained backlog on 2026-09-05, with
 coherent, reversible choices recorded here instead of stopping for routine
 questions. This log complements the [product decisions](sweep.md),
 [implementation passes](implementation-passes.md), and
-[product contract](../docs/rebuild-plan.md). It does not claim unbuilt work is done.
+[current architecture](../docs/architecture.md). It does not claim unbuilt work is done.
 
 ## Working agreement
 

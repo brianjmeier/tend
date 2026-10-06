@@ -51,7 +51,7 @@ Do not flag intentional code whose kept comment is a proven external
 exception as guilty merely because the implementation looks unusual.
 
 Respect the caller's exact file fence, applicable AGENTS.md and inherited
-permissions. Read docs/rebuild-plan.md before work in Tend. Do not touch its
+permissions. Read the relevant architecture and SDK documentation for Tend. Do not touch its
 installed configuration or daily-driver application. Remove only source
 comments: Markdown prose, string contents, serialized data and fixture
 expectations are not comments. Preserve executable statements and unrelated

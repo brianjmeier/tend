@@ -71,8 +71,8 @@ the tree is `parentId` on the session, and a model is a chip (SDK-02).
   takes its label from `ActionSection.title` or a presentation field.
 - [ ] Shipped examples updated; Brian's contexts get a one-line mapping each
   in userland.
-- [ ] `docs/rebuild-plan.md` glossary: "mark" and "view" defined; "desk"
-  reserved for the Worker desk feature (DK-*) only.
+- [ ] `docs/architecture.md` explains "mark" and "view"; "desk"
+  remains reserved for the Worker desk feature (DK-*) only.
 
 ## Open questions / prerequisites
 

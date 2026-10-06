@@ -21,7 +21,7 @@ reported difficulty is confirmed; individual causes still need reproduction.
 
 | Foundation | Evidence | Question for the project |
 | --- | --- | --- |
-| Shared tokens, text voices and copy-owned kit components | [Design system](../../docs/design-system.md), [component contract §9](../../docs/rebuild-plan.md) | Can authors discover and compose the right patterns without studying Tend internals? |
+| Shared tokens, text voices and copy-owned kit components | [Design system](../../docs/design-system.md), [shared and authored components](../../docs/design-system.md#shared-and-authored-components) | Can authors discover and compose the right patterns without studying Tend internals? |
 | Arbitrary React region and optional Desk, shared draw types and action dispatch | [Public view types](../../packages/kit/src/view.tsx), [view loader](../../packages/renderer/src/contexts/RegionView.tsx) | Are host sizing, scrolling, action placement and optional capabilities clear and easy to use correctly? |
 | Explicit sidebar/navigation projection through `present` | [Presentation guide](../../examples/ui/presentation.md), [sidebar model](../../packages/renderer/src/shell/sidebar-model.ts) | Can authors keep page, desk, navigation and actions coherent without duplicating logic or learning hidden conventions? |
 | Context-source utility compilation against shared design tokens | [Style compiler](../../apps/daemon/src/contexts/context-view-styles.ts) | Are source scanning, shared imports, style scope and rebuild failures understandable? |

@@ -9,7 +9,7 @@ Adversary's case, 2026-10-01. Read against `feat/pantry` (ff28a3ba9) in `.claude
 ## 1. Tunnels cannot live where Pantry lives
 
 - **Machines.** Tunnels declares `machine: local(...)` (`stations/tunnels/tend.station.ts:40`) because "the tunnel script only runs on this Mac: it holds the IAP ssh -L processes whose local ends Brian opens in a browser" (`:13-14`). Pantry runs "on the machine Workers runs on — a request reaches only stations on the same daemon" (`stations/pantry/station.ts:21-23`; design §2, line 35).
-- **The routing law.** Under the routing ADR, a station declared on a remote machine is hosted by that machine's daemon, and "a request never crosses the machine link" (`docs/adr/2026-09-23-context-request-routing.md:28-40`; `docs/rebuild-plan.md:620-622`). Pantry's whole protocol is requests (`lib/pantry-protocol.ts:1-6`), so it has to sit on the devbox daemon. Tunnels has to sit on the Mac.
+- **The routing law.** Under the routing ADR, a station declared on a remote machine is hosted by that machine's daemon, and "a request never crosses the machine link" (`docs/adr/2026-09-23-station-request-routing.md`; `docs/architecture.md`, station requests). Pantry's whole protocol is requests (`lib/pantry-protocol.ts:1-6`), so it has to sit on the devbox daemon. Tunnels has to sit on the Mac.
 - **What the existing workaround shows.** This gap is the reason `lib/tunnel-requests.ts` exists. It is an ssh-drained mailbox file that the Mac polls every 60 s (`:1-4`, `stations/tunnels/devbox-mailbox.ts:35-44`). The Worker "cannot read the outcome yourself" (`stations/workers/station.ts:87`).
 - **What "absorb tunnels" really means.** It cannot mean one station. It means either a second Pantry on the Mac (design slice 3, line 65: "Pantry per machine (Mac)") still talking to the devbox through the same mailbox, or a Tend core feature for routing requests across daemons, which the ADR explicitly declines (`:35-40`). The first is the tunnels station renamed. The second is a core change made for one station's convenience.
 - **The model does not fit.** A mailbox line is `open <port>` (`devbox-mailbox.ts:22`). It has no holder, no digest, nothing to share and nothing to reap. Pantry's types do not fit it: `LeaseAsk` is `{ kind: "supabase", source, mode, holder }` (`pantry-protocol.ts:21`), and its decoder refuses anything else (`:54-56`). A tunnel's owner is the viewer, not a Worker. Two Workers asking for `:3000` want the same tunnel. Archiving one of them must not close it.
@@ -24,8 +24,8 @@ Adversary's case, 2026-10-01. Read against `feat/pantry` (ff28a3ba9) in `.claude
   - Pantry is allowed to be lossy. Workers' archive hook releases databases with `quietly(...)`, and "renewal is the backstop if this is missed" (`stations/workers/station.ts:484-485`). Leases left unrenewed for 30 min are reaped (`stations/pantry/pool.ts:80`), and idle isolated instances lose their data (§9).
   - That is correct for a pool you can rebuild. Applied to a clone holding unpushed commits, it destroys work.
   - Today, clone removal is synchronous and refusable inside the archive commit. Remove "is the only place a Worker's managed clone is reclaimed, and its refusal is what keeps a Worker visible when cleanup cannot finish" (`:471-475`). `lib/clone-disposal.ts:10-15` queues an intent, removes the clone, proves it is gone, then forgets the intent.
-  - Over a request, the hook would open, wait for Pantry's next 10 s tick (`station.ts:51`), and then poll for the settle. If Pantry is failing to load, "its requests stay pending" (`docs/rebuild-plan.md:631-632`). The archive either hangs or commits without proof.
-- **Sessions move, and clones go with them.** Babysit moves a Worker session to PRs (`stations/workers/station.ts:411`, `stations/prs/station.ts:108`). That move is legal only between stations on the same machine and terminal (`docs/rebuild-plan.md:454-455`), and the clone rides along through the roster's `heldElsewhere` (`lib/clone-retention.ts:24`). With a third owner, every move becomes a three-party handoff with no transaction across it.
+  - Over a request, the hook would open, wait for Pantry's next 10 s tick (`station.ts:51`), and then poll for the settle. If Pantry is failing to load, "its requests stay pending" (`docs/architecture.md`, station requests). The archive either hangs or commits without proof.
+- **Sessions move, and clones go with them.** Babysit moves a Worker session to PRs (`stations/workers/station.ts:411`, `stations/prs/station.ts:108`). That move is legal only between stations on the same machine and terminal (`docs/architecture.md`, session ownership), and the clone rides along through the roster's `heldElsewhere` (`lib/clone-retention.ts:24`). With a third owner, every move becomes a three-party handoff with no transaction across it.
 
 ## 3. Latency on the path that was just made fast
 
@@ -51,7 +51,7 @@ That justifies a shared `lib/docker-projects.ts` (list by label, inspect mounts,
 
 ## 6. The law
 
-`docs/rebuild-plan.md` does not forbid the merge; it is all trusted station code. But requests are the seam between stations, and they are same-daemon only. Routing them across daemons "would need an authenticated forwarding path, a remote owner for the queue and an answer to where the request is durable" (ADR :35-38). "Absorb tunnels" quietly signs up for all three.
+The current architecture permits the merge; it is all trusted station code. But requests are the seam between stations, and they are same-daemon only. Routing them across daemons "would need an authenticated forwarding path, a remote owner for the queue and an answer to where the request is durable" (ADR :35-38). "Absorb tunnels" quietly signs up for all three.
 
 ## The narrower alternative
 

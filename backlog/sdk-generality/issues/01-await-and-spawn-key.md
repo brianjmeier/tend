@@ -83,8 +83,8 @@ never opens the transcript.
 - [ ] One shipped example delegating context runs its wait/revive loop on
   these two changes only; the recipe is documented beside it. Brian's four
   contexts migrate in userland afterwards, not in this ticket.
-- [ ] `docs/rebuild-plan.md` §5 lists the new wait and the key; the glossary
-  gains "key" as a caller-chosen idempotency word.
+- [ ] `packages/tend/README.md` documents the new wait and key, including
+  "key" as a caller-chosen idempotency word.
 
 ## Open questions / prerequisites
 

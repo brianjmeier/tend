@@ -9,6 +9,7 @@ import { startRelay } from "../../../apps/relay/relay"
 import { verifyPackagedDaemon } from "../packaged-daemon"
 import { execute, type Command } from "../native-ui/command"
 import { patchAndroid } from "../../build/mobile-project"
+import { isTendCheckout } from "../tend-checkout"
 
 export type Device = { formFactor: "phone" | "tablet"; avd: string; serial: string; port: number }
 export const devices: readonly Device[] = [
@@ -385,7 +386,7 @@ export async function runDevice(run: string, device: Device, packageName: string
 export async function runFixture(inputs: Inputs) {
   const run = resolve(inputs.run), source = resolve(inputs.source), bundle = resolve(inputs.bundle)
   if (!isAbsolute(inputs.run) || !run.startsWith("/private/tmp/") || existsSync(run)) throw new Error("Use a new absolute /private/tmp run directory")
-  if (!isAbsolute(inputs.source) || !isAbsolute(inputs.bundle) || !existsSync(join(source, "docs/rebuild-plan.md"))) throw new Error("Supply absolute reviewed source and signed Desktop bundle paths")
+  if (!isAbsolute(inputs.source) || !isAbsolute(inputs.bundle) || !isTendCheckout(source)) throw new Error("Supply absolute reviewed source and signed Desktop bundle paths")
   inputs.signal?.throwIfAborted()
   await mkdir(run, { mode: 0o700 })
   const env = androidEnv(run), packageName = qaPackage(randomUUID().replaceAll("-", "").slice(0, 16))

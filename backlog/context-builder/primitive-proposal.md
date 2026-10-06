@@ -83,7 +83,7 @@ The original directory means a path on the configuration-owning machine, the
 Mac in Brian's example. A devbox path is a different resource and must never
 silently be resolved on the Mac or inside the deployed context cache.
 
-Source evidence: [the hosting contract](../../docs/rebuild-plan.md) discovers
+Source evidence: [hosting and remote ownership](../../docs/architecture.md#6-remote-machines-ssh-provisioning-reconciliation) discovers
 source on the configuration-owning machine and distributes fingerprinted context
 snapshots through host.sync/host.activate. An action executes on the daemon
 hosting its context. [Action access](../../packages/tend/src/index.ts)
