@@ -1,0 +1,261 @@
+{
+  "sourceCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+  "sourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+  "sourceFileCount": 2370,
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/source-manifest.json",
+  "status": "passed",
+  "commands": [
+    {
+      "name": "core-types",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:core"
+      ],
+      "pid": 62006,
+      "exitCode": 0,
+      "seconds": 11.58,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/core-types.log",
+      "counts": {},
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true
+    },
+    {
+      "name": "ui-types",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:ui"
+      ],
+      "pid": 62254,
+      "exitCode": 0,
+      "seconds": 8.61,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/ui-types.log",
+      "counts": {},
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true
+    },
+    {
+      "name": "examples-types",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:examples"
+      ],
+      "pid": 62677,
+      "exitCode": 0,
+      "seconds": 9.47,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/examples-types.log",
+      "counts": {},
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true
+    },
+    {
+      "name": "boundaries-runtime",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-deps"
+      ],
+      "pid": 63094,
+      "exitCode": 0,
+      "seconds": 1.2,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/boundaries-runtime.log",
+      "counts": {},
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true,
+      "runtimeCheck": {
+        "name": "runtime-owner-check",
+        "argv": [
+          "/opt/homebrew/bin/bun",
+          "run",
+          "check-runtime"
+        ],
+        "pid": 63151,
+        "exitCode": 0,
+        "seconds": 0.4,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/runtime-owner-check.log",
+        "counts": {},
+        "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+        "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+        "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+        "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+        "sourceStable": true
+      }
+    },
+    {
+      "name": "core-tests",
+      "proof": "retained alpha73; feature implementation unchanged; release literal validated fresh",
+      "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+      "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "core"
+      ],
+      "exitCode": 0,
+      "seconds": 200.57,
+      "counts": {
+        "pass": 3853,
+        "fail": 0,
+        "skip": 40,
+        "todo": 18,
+        "error": 0
+      },
+      "tests": 3911,
+      "files": 253,
+      "assertions": 30406,
+      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testSourceDigestBefore": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "testSourceDigestAfter": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "applicationSourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/core-tests.log",
+      "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha73-final-combined-gates.json",
+      "retainedUnchangedImplementation": true
+    },
+    {
+      "name": "stations-tests",
+      "proof": "retained alpha73; feature implementation unchanged; release literal validated fresh",
+      "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+      "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "stations"
+      ],
+      "exitCode": 0,
+      "seconds": 169.16,
+      "counts": {
+        "pass": 785,
+        "fail": 0,
+        "skip": 0,
+        "todo": 0,
+        "error": 0
+      },
+      "tests": 785,
+      "files": 28,
+      "assertions": 3271,
+      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testSourceDigestBefore": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "testSourceDigestAfter": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "applicationSourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/stations-tests.log",
+      "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha73-final-combined-gates.json",
+      "retainedUnchangedImplementation": true
+    },
+    {
+      "name": "machines-tests",
+      "proof": "fresh",
+      "testedCommit": "784db759b2939fe5252e136a5b321b35d0ba4608",
+      "testedSourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "machines"
+      ],
+      "exitCode": 0,
+      "seconds": 55.78,
+      "counts": {
+        "pass": 1156,
+        "fail": 0,
+        "skip": 79,
+        "todo": 0,
+        "error": 0
+      },
+      "tests": 1235,
+      "files": 78,
+      "assertions": 7995,
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "testSourceDigestBefore": "9831852fb7c5b1be8d3cee6bcfa43cb118f62d7e7078551326a1c27c75a81fdb",
+      "testSourceDigestAfter": "9831852fb7c5b1be8d3cee6bcfa43cb118f62d7e7078551326a1c27c75a81fdb",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "applicationSourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/machines-tests.log",
+      "linuxShellFixture": {
+        "image": "public.ecr.aws/supabase/studio:2026.07.06-sha-66cf431",
+        "receipts": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/owned-linux-shell-containers.jsonl",
+        "policy": "Cached offline GNU Linux shell only; --pull=never --network=none --read-only --rm, owned temporary fixture mounts. TypeScript runs on host reviewed Bun."
+      },
+      "retainedUnchangedImplementation": true
+    },
+    {
+      "name": "ui-tests",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "ui"
+      ],
+      "pid": 63159,
+      "exitCode": 0,
+      "seconds": 46.27,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/ui-tests.log",
+      "counts": {
+        "pass": 3125,
+        "fail": 0
+      },
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true
+    },
+    {
+      "name": "examples-tests",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "examples"
+      ],
+      "pid": 64742,
+      "exitCode": 0,
+      "seconds": 64.63,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/examples-tests.log",
+      "counts": {
+        "pass": 3499,
+        "skip": 5,
+        "fail": 0
+      },
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true
+    }
+  ],
+  "compositeProof": true,
+  "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/main-gates.json",
+  "exactApplicationDelta": [
+    "examples/stations/brian/stations/day/tend.view.tsx",
+    "packages/renderer/src/shell/Shell.test.tsx",
+    "packages/renderer/src/shell/Shell.tsx"
+  ],
+  "scopeDisclosure": "Fresh three-project types, dependency/runtime boundaries, full UI and examples shards. Core, station and machine test rows retain actual successful alpha74/alpha73 tested provenance; exact delta is renderer navigation and one authored button reset."
+}

@@ -690,23 +690,25 @@ export function Shell({
     if (place === null) openTab(pageTab(stationId))
     else openTab(place, "beside")
   }
-  const wantedOpen = useRef<{ readonly id: string; readonly how: OpenHow; readonly at: readonly number[] | undefined } | null>(null)
+  const wantedOpen = useRef<{ readonly id: string; readonly how: OpenHow; readonly at: readonly number[] | undefined; readonly compose?: string } | null>(null)
+  const openSessionNow = useCallback(
+    (id: string, how: OpenHow, at: readonly number[] | undefined, compose?: string) => {
+      const found = sessionsByIdRef.current.get(id)
+      if (found === undefined) {
+        wantedOpen.current = { id, how, at, ...(compose === undefined ? {} : { compose }) }
+        return
+      }
+      wantedOpen.current = null
+      if (compose !== undefined) void client.chat.draft(id, compose).catch(refuse)
+      openTab(sessionDeskTab(found.station.id, id), how, at)
+    },
+    [openTab, client, refuse],
+  )
   useEffect(() => {
     const wanted = wantedOpen.current
-    if (wanted === null) return
-    const found = sessionsById.get(wanted.id)
-    if (found === undefined) return
-    wantedOpen.current = null
-    openTab(sessionDeskTab(found.station.id, wanted.id), wanted.how, wanted.at)
-  }, [sessionsById, openTab])
-  const openSessionNow = useCallback(
-    (id: string, how: OpenHow, at: readonly number[] | undefined) => {
-      const found = sessionsByIdRef.current.get(id)
-      if (found !== undefined) openTab(sessionDeskTab(found.station.id, id), how, at)
-      else wantedOpen.current = { id, how, at }
-    },
-    [openTab],
-  )
+    if (wanted === null || !sessionsById.has(wanted.id)) return
+    openSessionNow(wanted.id, wanted.how, wanted.at, wanted.compose)
+  }, [sessionsById, openSessionNow])
   const openRepairSession = (sessionId: string, stationId: string, at?: readonly number[]) => {
     if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace", at)
     openSessionNow(sessionId, "replace", at)
@@ -934,10 +936,8 @@ export function Shell({
         if (staged !== null) closeTab(staged)
       },
       openSession: (sessionId, how, options) => {
-        const place = sessionPlace(sessionId)
-        if (place === null) return
-        if (options !== undefined) void client.chat.draft(sessionId, options.compose).catch(refuse)
-        openTab(place, how)
+        if (sessionsById.has(sessionId) && !sessionsByIdRef.current.has(sessionId)) return
+        openSessionNow(sessionId, how, undefined, options?.compose)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
       openStation: (stationId, how = "replace") => {

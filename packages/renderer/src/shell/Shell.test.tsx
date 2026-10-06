@@ -1638,6 +1638,128 @@ describe("a view opens a session with words waiting in its composer", () => {
     }
   }
 
+  test.each([
+    { how: "replace", snapshotFirst: true }, { how: "replace", snapshotFirst: false },
+    { how: "tab", snapshotFirst: true }, { how: "tab", snapshotFirst: false },
+    { how: "beside", snapshotFirst: true }, { how: "beside", snapshotFirst: false },
+  ] as const)("an original station stage opens a spawned session once with %o", async ({ how, snapshotFirst }) => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: `/v1/views/workers/async-${how}-${snapshotFirst}`, fingerprint: `async-${how}-${snapshotFirst}` } }
+    const drafts: [string, string][] = []
+    const prompts: string[] = []
+    const result = Promise.withResolvers<object>()
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } }, {
+      chat: composingChat(drafts, prompts),
+      dispatchAction: () => result.promise,
+      fetchViewBundle: async () => [
+        `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+        `export default ({ stage, dispatch }) => runtime.createElement("button", {`,
+        `  onClick: async () => { const reply = await dispatch("spawn", {}); stage.openSession(reply.sessionId, ${JSON.stringify(how)}, { compose: "Review these words" }); },`,
+        `}, "Start and open")`,
+      ].join("\n"),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Start and open" }))
+    const publish = (revision: number) => act(async () => { client.publish({ ...client.getState(), snapshot: {
+      ...state.snapshot!, revision, stations: [workers, boardStation("prs", "Pull requests", [session("spawned", "New review")]), ...state.snapshot!.stations.slice(2)],
+    } }); })
+    if (snapshotFirst) await publish(2)
+    await act(async () => result.resolve({ sessionId: "spawned" }))
+    if (!snapshotFirst) {
+      expect(tabIds(view)).toEqual(["workers"])
+      expect(drafts).toEqual([])
+      await publish(2)
+    }
+    const expected = how === "replace" ? ["d:prs/session:spawned", "workers"] : ["workers", "d:prs/session:spawned"]
+    await waitFor(() => expect(tabIds(view)).toEqual(expected))
+    expect(panes(view)).toBe(how === "beside" ? 2 : 1)
+    expect(readBoardPreferences().workspace?.active).toBe("d:prs/session:spawned")
+    expect(drafts).toEqual([["spawned", "Review these words"]])
+    expect(prompts).toEqual([])
+    await publish(3)
+    await twoFrames()
+    expect(tabIds(view)).toEqual(expected)
+    expect(panes(view)).toBe(how === "beside" ? 2 : 1)
+    expect(drafts).toHaveLength(1)
+  })
+  test("an original station stage uses the current owner of a moved session", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/moved-stage", fingerprint: "moved-stage" } }
+    const result = Promise.withResolvers<object>()
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } }, {
+      dispatchAction: () => result.promise,
+      fetchViewBundle: async () => [
+        `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+        `export default ({ stage, dispatch }) => runtime.createElement("button", { onClick: async () => { await dispatch("hold", {}); stage.openSession("w1", "tab"); } }, "Wait then open")`,
+      ].join("\n"),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Wait then open" }))
+    act(() => client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [
+      { ...workers, sessions: workers.sessions.filter(value => value.id !== "w1") },
+      boardStation("prs", "Pull requests", [session("w1", "Moved review")]), ...state.snapshot!.stations.slice(2),
+    ] } }))
+    await act(async () => result.resolve({}))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:prs/session:w1"]))
+  })
+
+  test("a retired session in an original stage receives no draft and no navigation", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/retired-stage", fingerprint: "retired-stage" } }
+    const drafts: [string, string][] = []
+    const result = Promise.withResolvers<object>()
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } }, {
+      chat: composingChat(drafts, []), dispatchAction: () => result.promise,
+      fetchViewBundle: async () => [
+        `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+        `export default ({ stage, dispatch }) => runtime.createElement("button", { onClick: async () => { await dispatch("hold", {}); stage.openSession("w1", "beside", { compose: "Retired words" }); } }, "Wait then open")`,
+      ].join("\n"),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Wait then open" }))
+    act(() => client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2,
+      stations: [{ ...workers, sessions: workers.sessions.filter(value => value.id !== "w1") }, ...state.snapshot!.stations.slice(1)],
+    } }))
+    await act(async () => result.resolve({}))
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(readBoardPreferences().workspace?.active).toBe("workers")
+    expect(drafts).toEqual([])
+  })
+
+  test("an unknown station-session request cannot open an unrelated snapshot or overtake a later known target", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/unknown-stage", fingerprint: "unknown-stage" } }
+    const drafts: [string, string][] = []
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } }, {
+      chat: composingChat(drafts, []),
+      fetchViewBundle: async () => [
+        `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+        `export default ({ stage }) => runtime.createElement("div", null,`,
+        `  runtime.createElement("button", { onClick: () => stage.openSession("not-yet-known", "beside", { compose: "Unknown words" }) }, "Open unknown"),`,
+        `  runtime.createElement("button", { onClick: () => stage.openSession("w2", "tab") }, "Open known"))`,
+      ].join("\n"),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Open unknown" }))
+    const publish = (id: string, revision: number) => act(async () => { client.publish({ ...client.getState(), snapshot: {
+      ...state.snapshot!, revision, stations: [workers, boardStation("prs", "Pull requests", [session(id, "Other result")]), ...state.snapshot!.stations.slice(2)],
+    } }); })
+    await publish("unrelated", 2)
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(drafts).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Open known" }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"]))
+    await publish("not-yet-known", 3)
+    await twoFrames()
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"])
+    expect(panes(view)).toBe(1)
+    expect(drafts).toEqual([])
+  })
+
   test("openSession with compose puts the words in the session's composer beside the page, and sends nothing", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()

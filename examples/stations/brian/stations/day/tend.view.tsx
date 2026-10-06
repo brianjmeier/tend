@@ -727,7 +727,7 @@ function AllDayShelf({ allDay }: { readonly allDay: CalendarScreen["allDay"] }) 
 	const [open, setOpen] = useState(false);
 	if (allDay.length === 0) return null;
 	return <div data-all-day="" className={cx(BOX, "mb-2 ml-[60px] phone:ml-0")}>
-		<button type="button" aria-expanded={open} className="rounded-press px-3 py-2 text-note text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent" onClick={() => setOpen(!open)}>All day · {allDay.length}</button>
+		<button type="button" aria-expanded={open} className="appearance-none rounded-press border-0 bg-transparent px-3 py-2 text-note text-ink shadow-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent" onClick={() => setOpen(!open)}>All day · {allDay.length}</button>
 		{open ? <div className="max-h-48 overflow-y-auto border-t border-line px-3 pb-2 text-note text-ink">
 			{allDay.map((event) => <div key={event.key} className="truncate py-1" title={event.title}>{event.title}</div>)}
 		</div> : null}

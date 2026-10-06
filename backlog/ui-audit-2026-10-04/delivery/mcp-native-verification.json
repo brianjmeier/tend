@@ -1,16 +1,84 @@
 {
-  "status": "all four native Tend integrations demonstrated; live profile migration and final installed-build QA pending",
+  "status": "All four native Tend integrations demonstrated; daily Pi native profile migrated and five services authenticated; final native QA and navigation follow-up in progress",
   "scope": "Actual installed programs against an isolated real Tend daemon, session credential and public verification action. No fake MCP client in passing calls.",
   "programs": [
-    {"name":"Pi","version":"1.0.0","nativeAction":"passed through model, codemode and native MCP","discoveryAndRevocation":"native scoped catalogue and inactive-tool refusal; daemon refusal independently proven","limitation":"Profiles disabling builtin:mcp cannot connect Tend's native server; enabling/migrating the actual daily profiles remains separate."},
-    {"name":"Claude Code","version":"2.1.290","nativeAction":"passed with exact one-time consent for the isolated verification action","discoveryAndRevocation":"native status/reconnect removed revoked tool; independent daemon refusal","limitation":"No claim of automatic model-cache refresh. The bounded proof turn stopped after its required tool result."},
-    {"name":"Codex","version":"0.157.1","nativeAction":"passed through actual app-server MCP tool call, without inference","discoveryAndRevocation":"scoped catalogue and the same cached native call refused after revocation","limitation":"Explicit status refresh; private runtime MCP table isolated Tend from an unrelated invalid inherited transport configuration."},
-    {"name":"OpenCode","version":"1.18.33","nativeAction":"passed through actual ACP model tool call and native MCP","discoveryAndRevocation":"native list-changed caused a tools/list refresh; daemon refusal independently proven","limitation":"No native cached-call API claim. Exact owned native session rows were deleted and independently verified absent."}
+    {
+      "name": "Pi",
+      "version": "1.0.0",
+      "nativeAction": "passed through model, codemode and native MCP",
+      "discoveryAndRevocation": "native scoped catalogue and inactive-tool refusal; daemon refusal independently proven",
+      "limitation": "Profiles disabling builtin:mcp cannot connect Tend's native server; enabling/migrating the actual daily profiles remains separate."
+    },
+    {
+      "name": "Claude Code",
+      "version": "2.1.290",
+      "nativeAction": "passed with exact one-time consent for the isolated verification action",
+      "discoveryAndRevocation": "native status/reconnect removed revoked tool; independent daemon refusal",
+      "limitation": "No claim of automatic model-cache refresh. The bounded proof turn stopped after its required tool result."
+    },
+    {
+      "name": "Codex",
+      "version": "0.157.1",
+      "nativeAction": "passed through actual app-server MCP tool call, without inference",
+      "discoveryAndRevocation": "scoped catalogue and the same cached native call refused after revocation",
+      "limitation": "Explicit status refresh; private runtime MCP table isolated Tend from an unrelated invalid inherited transport configuration."
+    },
+    {
+      "name": "OpenCode",
+      "version": "1.18.33",
+      "nativeAction": "passed through actual ACP model tool call and native MCP",
+      "discoveryAndRevocation": "native list-changed caused a tools/list refresh; daemon refusal independently proven",
+      "limitation": "No native cached-call API claim. Exact owned native session rows were deleted and independently verified absent."
+    }
   ],
   "providerFailuresRetained": "Unsupported inherited model, insufficient funds and Pi credential-resolver failure occurred before successful replacement canaries. They are recorded separately and are not counted as passes.",
   "cleanup": "Owned processes, temporary roots and OpenCode native session rows were joined or removed. No global profile or auth store was changed by these canaries.",
-  "dailyPiProfile": {"status":"held; current working profile preserved","freshRemoteNativeSchema":"accepted all five existing servers","freshRemoteDiscovery":{"moneta":"connected; 6 tools","posthog":"needs-auth; 0 tools","honeycomb":"needs-auth; 0 tools","fireflies":"needs-auth; 0 tools","slack":"needs-auth; 0 tools"},"required":"Normal native authentication for the four existing services before profile cutover. No token transplant or OAuth was performed.","preservation":"All live configuration and legacy/native auth file hashes unchanged; five owned discovery processes joined and private temporary root removed."},
+  "dailyPiProfile": {
+    "status": "migrated through normal sign-in; all five connected",
+    "verifiedAt": "2026-10-06T12:04:52.284615+00:00",
+    "scope": "Native MCP initialize/list only; no business tool calls",
+    "services": [
+      {
+        "server": "posthog",
+        "tools": 1,
+        "resources": 241
+      },
+      {
+        "server": "honeycomb",
+        "tools": 23,
+        "resourceTemplates": 2
+      },
+      {
+        "server": "fireflies",
+        "tools": 20
+      },
+      {
+        "server": "slack",
+        "tools": 27
+      },
+      {
+        "server": "moneta",
+        "tools": 6
+      }
+    ],
+    "profileAndSettingsBackedUp": true,
+    "nativeAuthStoresNotEdited": true,
+    "limitation": "Discovery was at alpha73 cutover; no fresh all-four-provider model canary on installed alpha74 and no business-service operation claim."
+  },
   "finalAuthorityRepair": "Full-context declaration refresh, bounded precommit base-mail retry, partial-grant rollback and terminal postcommit behavior have a separate 56-test, 285-assertion focused proof; fresh whole-source gates are in progress.",
   "privateEvidence": ".cache/verification/delivery-integration/all-program-mcp-20261006/report.md",
-  "releaseClaim": false
+  "releaseClaim": false,
+  "dailyPiProfileBeforeMigration": {
+    "status": "held; current working profile preserved",
+    "freshRemoteNativeSchema": "accepted all five existing servers",
+    "freshRemoteDiscovery": {
+      "moneta": "connected; 6 tools",
+      "posthog": "needs-auth; 0 tools",
+      "honeycomb": "needs-auth; 0 tools",
+      "fireflies": "needs-auth; 0 tools",
+      "slack": "needs-auth; 0 tools"
+    },
+    "required": "Normal native authentication for the four existing services before profile cutover. No token transplant or OAuth was performed.",
+    "preservation": "All live configuration and legacy/native auth file hashes unchanged; five owned discovery processes joined and private temporary root removed."
+  }
 }

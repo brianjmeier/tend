@@ -1,0 +1,488 @@
+{
+  "buildId": "0.0.1-alpha.74",
+  "sourceCommit": "d3bc4ddb42ff7c602bd064b923820fae0511c4c3",
+  "correctionPr": "https://github.com/brianjmeier/tend/pull/527",
+  "installedFiles": 239,
+  "inventoryMatchesMain": true,
+  "signature": "deep strict ad-hoc verified; no notarization claim",
+  "localColdBackup": "1238 entries /40947298 bytes; source/copy/source fidelity passed",
+  "remoteColdBackup": "complete root18081 entries; bytes/modes/owners/hardlinks/targets match;70 session records",
+  "nativeMcp": {
+    "status": "five existing services authenticated and connected in the recorded native-profile discovery",
+    "verifiedAt": "2026-10-06T12:04:52.284615+00:00",
+    "evidence": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha73-native-profile-activated.json",
+    "servers": [
+      {
+        "server": "posthog",
+        "tools": 1,
+        "resources": 241
+      },
+      {
+        "server": "honeycomb",
+        "tools": 23,
+        "resourceTemplates": 2
+      },
+      {
+        "server": "fireflies",
+        "tools": 20
+      },
+      {
+        "server": "slack",
+        "tools": 27
+      },
+      {
+        "server": "moneta",
+        "tools": 6
+      }
+    ],
+    "allConnected": true,
+    "scope": "Native MCP initialize/list only; no business tool calls",
+    "nativeAuthStoresNotEdited": true,
+    "profileAfterSha256": "0d86c5907861d378632ed142af5f7ac3d9a4547cbfa5d1ddaef527611823eb74",
+    "settingsAfterSha256": "094810f901c71d94d1e864a4ef70ee7826961d706004e005428a58563bd3caf9",
+    "limit": "This is native MCP initialize/list discovery, not business tool execution or a claim that every service was freshly retested after alpha74 installation. Historical native program canary results remain separate."
+  },
+  "currentRemote": {
+    "status": "healthy alpha74 observed after successful normal deployment",
+    "buildId": "0.0.1-alpha.74",
+    "generation": "f8f626e224f72d9fda81eb91330213b99127b448ceaf20de6cfd757313483e68",
+    "generationMatchesPackagedArtifact": true,
+    "evidence": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-preservation-after.json",
+    "observationTime": "2026-10-06T15:02:55.520739+00:00",
+    "readOnlyPointInTime": true
+  },
+  "automaticRetries": {
+    "status": "historical stopped alpha73 coordination superseded by successful alpha74 deployment",
+    "successfulAttemptTrace": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-second-deployment-trace.jsonl",
+    "ownedAttemptJoined": true,
+    "scope": "The trace records transient/recovery command failures as well as deploy-success; no all-commands-zero claim."
+  },
+  "diagnostics": {
+    "recoveryReadonlyClassifier": "beforeexit1,afterexit0",
+    "existingPhoneMetadata": "all checks pass using hashes; no credential transmitted",
+    "compiledExistingPhoneRoute": "exit0 proved; input constructed from existing remote files; phone hashes unchanged",
+    "localPackagedProbeReader": "410019 bytes descriptor-match"
+  },
+  "nativeQa": {
+    "status": "in-progress",
+    "rootOwned": true,
+    "nativeAlpha74ReadyViewsObserved": true,
+    "initialReadyEvidence": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/qa/after-cutover/02-alpha74-ready.png",
+    "pending": "Remaining installed-native workflow/layout/permission/retention cases and final evidence retakes are still being exercised by root. No overall QA completion claim.",
+    "existingReview": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-native-day-visual-review.md"
+  },
+  "tendy": {
+    "status": "separate product work",
+    "deliveryQaComplete": false,
+    "scope": "This rollout record does not claim completion of Tendy implementation or the remaining native QA."
+  },
+  "updatedAt": "2026-10-06T15:41:41.505700+00:00",
+  "status": "deployed-native-qa-in-progress",
+  "complete": false,
+  "sourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+  "deployment": {
+    "status": "deployed",
+    "trace": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-second-deployment-trace.jsonl",
+    "traceSha256": "bfe87e03f956b7e42390dafbb239c15db679c32568bb3c03634451e5db0aa5b7",
+    "traceEvents": 206,
+    "successSequence": 295,
+    "successTime": "2026-10-06T14:32:06.322Z",
+    "skew": false,
+    "cleanupSequence": 298,
+    "cleanupOutcome": "deployed",
+    "joined": true,
+    "ownedTransportDirectoryRemoved": true,
+    "intermediateNonzeroResultsRetained": true,
+    "nonzeroCommandResults": [
+      {
+        "sequence": 5,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 6,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 7,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 8,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 9,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 10,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 11,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 12,
+        "kind": "ssh-command",
+        "label": "ssh:check",
+        "exitCode": 255
+      },
+      {
+        "sequence": 221,
+        "kind": "command-result",
+        "label": "phone:phone-files",
+        "exitCode": 1
+      },
+      {
+        "sequence": 251,
+        "kind": "command-result",
+        "label": "tend-transaction-command",
+        "exitCode": 7
+      },
+      {
+        "sequence": 297,
+        "kind": "ssh-exit",
+        "label": null,
+        "exitCode": 255
+      }
+    ],
+    "limit": "Successful deployment and cleanup do not close the remaining native product QA."
+  },
+  "installed": {
+    "path": "/Applications/Tend.app",
+    "version": "0.0.1-alpha.74",
+    "sourceCommit": "d3bc4ddb42ff7c602bd064b923820fae0511c4c3",
+    "fileCount": 239,
+    "signatureVerified": true,
+    "exactMainInventory": true,
+    "receipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-app-installed.json",
+    "helperStartedApp": false,
+    "nativeReadyViewsEvidence": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/qa/after-cutover/02-alpha74-ready.png",
+    "nativeReadyAttestedByRoot": true,
+    "scope": "Install helper did not launch the app; subsequent root-owned native QA observed alpha74 ready with authored views."
+  },
+  "buildEvidence": {
+    "status": "passed",
+    "sourceKind": "exact merged origin/main checkout",
+    "sourceCommit": "d3bc4ddb42ff7c602bd064b923820fae0511c4c3",
+    "sourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+    "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/source-manifest.json",
+    "receipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/main-build.json",
+    "commands": [
+      {
+        "name": "release-version-check",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/release-version-check.log"
+      },
+      {
+        "name": "mobile-build",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/mobile-build.log"
+      },
+      {
+        "name": "sidecar-build",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/sidecar-build.log"
+      },
+      {
+        "name": "native-source-preparation",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/native-source-preparation.log"
+      },
+      {
+        "name": "native-tests",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/native-tests.log"
+      },
+      {
+        "name": "desktop-release-build",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/desktop-release-build.log"
+      },
+      {
+        "name": "signature-verify",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/signature-verify.log"
+      },
+      {
+        "name": "packaged-daemon",
+        "exitCode": 0,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/packaged-daemon.log"
+      }
+    ],
+    "artifact": {
+      "path": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app",
+      "version": "0.0.1-alpha.74",
+      "bundleVersion": "0.0.1-alpha.74",
+      "identifier": "dev.michiadas.tend",
+      "signature": "ad-hoc; deep strict verified; no notarization claim",
+      "nativeHashes": {
+        "tend-native": "0420d8b7da66964522bcc20ff4c8d89d64bd4b34258c79af94094765fdefbbcb",
+        "tend-daemon": "5200e002b68767a24e4d7c4bdad1347e668a5086ffb329f899bb17f2d7d41e9e",
+        "tend": "cc253d076a00ea3c045fc3393a86de97668a968dcc9073497e8a8f2ed0321241"
+      },
+      "fileCount": 239,
+      "inventory": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/bundle-file-inventory.json",
+      "inventorySha256": "ea6b07c5b27487dcf6594a0bd1b40b8dad3be0c35401c05397ecf068971e3594",
+      "linuxArtifact": {
+        "version": 1,
+        "runtimeArchive": {
+          "sha256": "930d1b46560f8c941091347ff5bfd51df0571b5cb69b85000c646fa0a59aa507",
+          "bytes": 36432698
+        },
+        "runtime": {
+          "sha256": "c6d153a41a5d7c66f2667218e67d36d6b51846b176d097fa0c9e5c46110edbaf",
+          "bytes": 81331680
+        },
+        "daemonBundle": {
+          "sha256": "e60ac8c322b34a895edc8d6211e3cb8dbbb26fad2ede11d4ebf18c816a39a0bd",
+          "bytes": 8081998
+        },
+        "phoneProbeBundle": {
+          "sha256": "3b9e575a4c0b9c0802c2a22f879ef47b5318af62faa82f61dbffdae2b0a2ce6e",
+          "bytes": 410019
+        }
+      },
+      "linuxBundleHeadroomBytes": 306610
+    },
+    "scope": "Actual merged-main mobile, sidecar and offline native release builds, signature check and private packaged-daemon proof passed. Separate installation/deployment/native QA evidence is required and recorded here."
+  },
+  "gateEvidence": {
+    "status": "passed",
+    "receipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/main-gates.json",
+    "mergedMainCommit": "d3bc4ddb42ff7c602bd064b923820fae0511c4c3",
+    "mergedMainDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+    "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/source-manifest.json",
+    "compositeProof": true,
+    "freshCommandNames": [
+      "core-types",
+      "ui-types",
+      "examples-types",
+      "boundaries-runtime",
+      "machines-tests"
+    ],
+    "retainedCommandNames": [
+      "core-tests",
+      "stations-tests",
+      "ui-tests",
+      "examples-tests"
+    ],
+    "commands": [
+      {
+        "name": "core-types",
+        "exitCode": 0,
+        "testedCommit": "784db759b2939fe5252e136a5b321b35d0ba4608",
+        "testedSourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/application-source-manifest.json",
+        "proof": "fresh",
+        "counts": null,
+        "assertions": null,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/core-types.log"
+      },
+      {
+        "name": "ui-types",
+        "exitCode": 0,
+        "testedCommit": "784db759b2939fe5252e136a5b321b35d0ba4608",
+        "testedSourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/application-source-manifest.json",
+        "proof": "fresh",
+        "counts": null,
+        "assertions": null,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/ui-types.log"
+      },
+      {
+        "name": "examples-types",
+        "exitCode": 0,
+        "testedCommit": "784db759b2939fe5252e136a5b321b35d0ba4608",
+        "testedSourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/application-source-manifest.json",
+        "proof": "fresh",
+        "counts": null,
+        "assertions": null,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/examples-types.log"
+      },
+      {
+        "name": "boundaries-runtime",
+        "exitCode": 0,
+        "testedCommit": "784db759b2939fe5252e136a5b321b35d0ba4608",
+        "testedSourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/application-source-manifest.json",
+        "proof": "fresh",
+        "counts": null,
+        "assertions": null,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/boundaries-runtime.log"
+      },
+      {
+        "name": "core-tests",
+        "exitCode": 0,
+        "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+        "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+        "proof": "retained alpha73; feature implementation unchanged; release literal validated fresh",
+        "counts": {
+          "pass": 3853,
+          "fail": 0,
+          "skip": 40,
+          "todo": 18,
+          "error": 0
+        },
+        "assertions": 30406,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/core-tests.log"
+      },
+      {
+        "name": "stations-tests",
+        "exitCode": 0,
+        "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+        "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+        "proof": "retained alpha73; feature implementation unchanged; release literal validated fresh",
+        "counts": {
+          "pass": 785,
+          "fail": 0,
+          "skip": 0,
+          "todo": 0,
+          "error": 0
+        },
+        "assertions": 3271,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/stations-tests.log"
+      },
+      {
+        "name": "machines-tests",
+        "exitCode": 0,
+        "testedCommit": "784db759b2939fe5252e136a5b321b35d0ba4608",
+        "testedSourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/application-source-manifest.json",
+        "proof": "fresh",
+        "counts": {
+          "pass": 1156,
+          "fail": 0,
+          "skip": 79,
+          "todo": 0,
+          "error": 0
+        },
+        "assertions": 7995,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha74/final-gates/machines-tests.log"
+      },
+      {
+        "name": "ui-tests",
+        "exitCode": 0,
+        "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+        "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+        "proof": "retained alpha73; feature implementation unchanged; release literal validated fresh",
+        "counts": {
+          "pass": 3116,
+          "fail": 0,
+          "skip": 0,
+          "todo": 0,
+          "error": 0
+        },
+        "assertions": 20533,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/ui-tests.log"
+      },
+      {
+        "name": "examples-tests",
+        "exitCode": 0,
+        "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+        "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+        "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+        "proof": "retained alpha73; feature implementation unchanged; release literal validated fresh",
+        "counts": {
+          "pass": 3499,
+          "fail": 0,
+          "skip": 5,
+          "todo": 0,
+          "error": 0
+        },
+        "assertions": 14728,
+        "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/examples-tests.log"
+      }
+    ],
+    "exactApplicationDelta": [
+      "apps/daemon/src/machines/provision-transaction-recovery.test.ts",
+      "apps/daemon/src/machines/provision-transaction-recovery.ts",
+      "native/tend-shell/Cargo.lock",
+      "native/tend-shell/Cargo.toml",
+      "native/tend-shell/tauri.android.conf.json",
+      "native/tend-shell/tauri.conf.json",
+      "native/tend-shell/tauri.ios.conf.json",
+      "packages/protocol/src/wire-vocabulary.ts"
+    ],
+    "scope": "Fresh three-project types, boundary/runtime gates and complete machines shard on the final alpha74 source. Core, station, renderer and example implementation tests retained from the complete alpha73 proof; the only shared implementation difference outside the recovery owner is the TEND_BUILD_ID literal. Current machine and packaged-daemon proofs verify the changed release identity. Retained commands preserve their actual tested source manifests and commits.",
+    "limit": "Core/stations/UI/examples implementation shards were tested on alpha73 commit1960346db367e4b542f4eb138b83896fa99e8479; they were not rerun wholesale on installed alpha74. Fresh types/boundary/runtime and full machines tests cover the alpha74 recovery-owner delta and release identity; packaged-main proof validates actual built bytes."
+  },
+  "preservation": {
+    "evidence": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-preservation-after.json",
+    "summary": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-integration/alpha74-preservation-after.md",
+    "readOnly": true,
+    "restorationPerformed": false,
+    "counts": {
+      "coldActive": 70,
+      "currentActive": 68,
+      "coldArchived": 67,
+      "currentArchived": 69
+    },
+    "original68IdsRetained": true,
+    "all137ColdIdsRetained": true,
+    "originalRefsAndProgramsMatch": true,
+    "checkedImmutableDifferences": {},
+    "grantRecords": 1295,
+    "existingGrantImmutableFieldsMatch": true,
+    "existingGrantStatesMatch": true,
+    "activeToArchived": [
+      "sess-e1ef2473-6f5b",
+      "sess-f386831a-fe6f"
+    ],
+    "protectedAssistants": [
+      {
+        "id": "sess-abbfa340-19e7",
+        "resumeIdentityMatches": true,
+        "externalHistoryAnchorVerified": true,
+        "recordedProviderIdPresent": true,
+        "historyNodeCounts": [
+          629
+        ],
+        "coldHistoryByteBaselineAvailable": false
+      },
+      {
+        "id": "sess-c69aeb04-3744",
+        "resumeIdentityMatches": true,
+        "externalHistoryAnchorVerified": true,
+        "recordedProviderIdPresent": true,
+        "historyNodeCounts": [
+          98
+        ],
+        "coldHistoryByteBaselineAvailable": false
+      }
+    ],
+    "limits": [
+      "External protected Claude JSONL histories are outside the daemon cold backup; no cold byte baseline is available, and their mtimes are newer than the cold capture. Reference/file/node-ID continuity is verified, not historical byte equality.",
+      "Two active-to-archive transitions are observed with immutable records retained. Restart alone is not an attribution; user or authored station lifecycle may account for them.",
+      "Current mutable state is a read-only point-in-time sample while native QA and normal daemon work continue."
+    ],
+    "historicalTranscriptByteEqualityClaimed": false
+  },
+  "historicalAlpha73Evidence": {
+    "alpha73-rollout.json": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha73-rollout.json",
+    "alpha73-gates.json": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha73-gates.json",
+    "alpha73-build.json": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha73-build.json",
+    "alpha73-final-combined-gates.json": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha73-final-combined-gates.json"
+  },
+  "evidenceOnlyUpdate": true,
+  "liveAppOrStateMutationByThisTask": false
+}

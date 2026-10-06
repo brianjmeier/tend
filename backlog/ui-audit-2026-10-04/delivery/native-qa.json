@@ -1,0 +1,64 @@
+{
+  "build": "0.0.1-alpha.74",
+  "mainSha": "d3bc4ddb42ff7c602bd064b923820fae0511c4c3",
+  "status": "Native surface pass recorded; isolated session-navigation regression repair in progress",
+  "complete": false,
+  "screenshotCount": 54,
+  "privateGallery": ".cache/release-preflight/main-d3bc4ddb4/qa/after-cutover/index.html",
+  "method": "CUA native installed Tend; actual preserved user state. All source-changing reloads used normal station menu. Private screenshots retained locally only.",
+  "surfaces": {
+    "Day": "Plan/Reviews/Later anchors, full timeline, All day expansion, separate General/Calendars/Assistant settings, permissions picker, Goal draft cancellation and Plan time cancellation. No planning mutations submitted.",
+    "Chat and board": "Existing assistant conversation and board retained; session/pane menus, zoom and colour menus, model picker and native attachment chooser cancellation. Existing composer text untouched. No drawings/messages/model changes.",
+    "Workers and files": "List/settings, provisional New worker draft and repository picker, exact draft discarded; existing Worker region menu, remote file search/tree/source/prose/find. No file edit/save.",
+    "Other stations": "PRs and filters, Backlog list/menu/New ticket, Shells, empty Tunnels and invalid port form cancellation, Retrospective records/menu, Pantry existing state/settings.",
+    "Settings": "Appearance, Stations, Agents, Credentials, Connections, Machines, Keyboard, Updates. No settings, credentials, grants or enrollment changed."
+  },
+  "findings": [
+    {
+      "id": "NQA-01",
+      "severity": "P1",
+      "finding": "Async station spawn can create a session without opening it because stage.openSession uses click-time snapshot. Backlog New ticket reproduced unchanged view.",
+      "disposition": "Source repair green:83Shell tests,444assertions and UI types. Isolated production-renderer proof and final installation pending."
+    },
+    {
+      "id": "NQA-02",
+      "severity": "P2",
+      "finding": "Native All day raw button retains raised browser chrome without an explicit appearance reset.",
+      "disposition": "Actual ai-sharing source corrected/reloaded and before/after captured; canonical source mirrored in75bf09468."
+    },
+    {
+      "id": "NQA-03",
+      "severity": "P2",
+      "finding": "Default model/effort preview unavailable and truncated in Agents.",
+      "disposition": "Retained visible limitation for later bounded clarification; existing chat model picker works."
+    },
+    {
+      "id": "NQA-04",
+      "severity": "P2",
+      "finding": "Workers blank program field does not explain the effective inherited default.",
+      "disposition": "Copy improvement recorded; setting preserved."
+    },
+    {
+      "id": "NQA-05",
+      "severity": "P2",
+      "finding": "Remote language server missing; symbol completion explicitly unavailable.",
+      "disposition": "Dependency state, not an editor rendering failure; no unsolicited dependency install."
+    }
+  ],
+  "limits": [
+    "No exhaustive external business-action claim; destructive/provider actions use retained isolated proof.",
+    "Mobile is prior owned iOS26.5 Safari/WebKit renderer proof, not packaged native enrollment.",
+    "All-four-program Tend MCP canaries retain actual tested provenance; five-service native daily discovery is separate.",
+    "Connections capture intentionally excluded from gallery because it can contain enrollment material.",
+    "External transcript references and files retained; no historical cold-byte baseline."
+  ],
+  "nativeReview": ".cache/verification/delivery-integration/alpha74-native-final-visual-review.md",
+  "historicalMobileProof": "backlog/ui-audit-2026-10-04/delivery/mobile/owned-device.json",
+  "recordedAt": "2026-10-06T15:50:09.409709+00:00",
+  "stateEffects": {
+    "workerDraft": "Exact provisional QA session discarded through its UI; absent from active and archive, station remains14 workers.",
+    "backlogConversation": "New ticket did create one new spec conversation and automatic provider activity despite missed navigation. One user and two assistant transcript nodes observed, no tool calls observed. Conversation preserved; no tracker write proven.",
+    "preservation": "All137 pre-QA identities and original68 sessions retained.",
+    "privateReceipt": ".cache/verification/delivery-integration/alpha74-native-qa-state-effects.json"
+  }
+}

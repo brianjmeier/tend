@@ -1,11 +1,11 @@
 {
-  "sourceCommit": "9b3d11388b83d411f907cca919f59267f7ddce21",
+  "sourceCommit": "d3bc4ddb42ff7c602bd064b923820fae0511c4c3",
   "sourceKind": "exact merged origin/main checkout",
-  "buildId": "0.0.1-alpha.73",
-  "sourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+  "buildId": "0.0.1-alpha.74",
+  "sourceDigest": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
   "sourceFileCount": 2370,
-  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/source-manifest.json",
-  "run": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388",
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/source-manifest.json",
+  "run": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4",
   "memoryPolicy": "One command/shard at a time; Node heap2048MiB; Cargo2jobs",
   "dependencyOverlay": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-dependencies/node_modules",
   "dayDependencies": {
@@ -13,7 +13,7 @@
     "kind": "physical owned directory; no install",
     "fileCount": 1144,
     "digest": "a81192b21a6de02490901f9a68148937ceeee948975232acc356685411b8d50a",
-    "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/day-dependency-manifest.json",
+    "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/day-dependency-manifest.json",
     "inode": 796556751,
     "device": 16777235,
     "cleanupOwner": "Root; untouched"
@@ -27,16 +27,16 @@
         "/opt/homebrew/bin/bun",
         "tooling/release/release.ts",
         "check",
-        "v0.0.1-alpha.73"
+        "v0.0.1-alpha.74"
       ],
-      "pid": 81560,
+      "pid": 76751,
       "exitCode": 0,
-      "seconds": 0.14,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/release-version-check.log",
+      "seconds": 0.15,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/release-version-check.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -46,14 +46,14 @@
         "run",
         "build:mobile"
       ],
-      "pid": 81566,
+      "pid": 76758,
       "exitCode": 0,
-      "seconds": 1.18,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/mobile-build.log",
+      "seconds": 1.33,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/mobile-build.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -63,14 +63,14 @@
         "run",
         "build:sidecar"
       ],
-      "pid": 81590,
+      "pid": 77048,
       "exitCode": 0,
-      "seconds": 12.04,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/sidecar-build.log",
+      "seconds": 12.57,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/sidecar-build.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -80,14 +80,14 @@
         "run",
         "prepare:native-sources"
       ],
-      "pid": 82118,
+      "pid": 77299,
       "exitCode": 0,
-      "seconds": 0.17,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/native-source-preparation.log",
+      "seconds": 0.18,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/native-source-preparation.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -102,14 +102,14 @@
         "--",
         "--test-threads=1"
       ],
-      "pid": 82125,
+      "pid": 77306,
       "exitCode": 0,
-      "seconds": 36.66,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/native-tests.log",
+      "seconds": 51.66,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/native-tests.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -125,14 +125,14 @@
         "--locked",
         "--offline"
       ],
-      "pid": 83414,
+      "pid": 79838,
       "exitCode": 0,
-      "seconds": 51.78,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/desktop-release-build.log",
+      "seconds": 45.11,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/desktop-release-build.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -144,14 +144,14 @@
         "--strict",
         "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app"
       ],
-      "pid": 85959,
+      "pid": 81972,
       "exitCode": 0,
       "seconds": 0.19,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/signature-verify.log",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/signature-verify.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     },
     {
@@ -162,31 +162,31 @@
         "tooling/verification/packaged-daemon.ts",
         "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app"
       ],
-      "pid": 85969,
+      "pid": 81981,
       "exitCode": 0,
-      "seconds": 1.47,
-      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/packaged-daemon.log",
+      "seconds": 1.42,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/packaged-daemon.log",
       "counts": {},
       "assertions": null,
-      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
-      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestBefore": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
+      "sourceDigestAfter": "3a83e39d1c6acdce107aa477a3cd766ebd2446d0c366d6b170e48c612103d979",
       "sourceStable": true
     }
   ],
   "artifact": {
     "path": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app",
-    "version": "0.0.1-alpha.73",
-    "bundleVersion": "0.0.1-alpha.73",
+    "version": "0.0.1-alpha.74",
+    "bundleVersion": "0.0.1-alpha.74",
     "identifier": "dev.michiadas.tend",
     "signature": "ad-hoc; deep strict verified; no notarization claim",
     "nativeHashes": {
-      "tend-native": "10dadd2985f3bd68c506280c2eeacdcdff61aca71299767979c0526ce725b5ac",
-      "tend-daemon": "d1ec2aa5fb602a001e854ef121d17daa972dd63aa7154a141a3d37b526e210bd",
-      "tend": "8d945f1373b5307afbcc5eaddb288fe294a19d8d1c0e166ec8a14d39e4da1eb1"
+      "tend-native": "0420d8b7da66964522bcc20ff4c8d89d64bd4b34258c79af94094765fdefbbcb",
+      "tend-daemon": "5200e002b68767a24e4d7c4bdad1347e668a5086ffb329f899bb17f2d7d41e9e",
+      "tend": "cc253d076a00ea3c045fc3393a86de97668a968dcc9073497e8a8f2ed0321241"
     },
     "fileCount": 239,
-    "inventory": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/bundle-file-inventory.json",
-    "inventorySha256": "536c9a922ed18cfbb496536ed5a74fcf5e27c91a1d9201675fa03129df8bd477",
+    "inventory": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-d3bc4ddb4/bundle-file-inventory.json",
+    "inventorySha256": "ea6b07c5b27487dcf6594a0bd1b40b8dad3be0c35401c05397ecf068971e3594",
     "linuxArtifact": {
       "version": 1,
       "runtimeArchive": {
@@ -198,15 +198,15 @@
         "bytes": 81331680
       },
       "daemonBundle": {
-        "sha256": "f31c859d41eb2231e5cb83a905579e621a11f0a25b1b2ab39ada4d0ca9586816",
-        "bytes": 8079592
+        "sha256": "e60ac8c322b34a895edc8d6211e3cb8dbbb26fad2ede11d4ebf18c816a39a0bd",
+        "bytes": 8081998
       },
       "phoneProbeBundle": {
-        "sha256": "5285662e59a67800ba0a65de6ec3d112e3671998cf0a17a03ead1fd0293851e5",
+        "sha256": "3b9e575a4c0b9c0802c2a22f879ef47b5318af62faa82f61dbffdae2b0a2ce6e",
         "bytes": 410019
       }
     },
-    "linuxBundleHeadroomBytes": 309016
+    "linuxBundleHeadroomBytes": 306610
   },
   "byteComparisonWithInstalled8f": {
     "baselineCommit": "8f53173be956caa02e5f1f9ad5ebc8b4ac8c8639",
@@ -219,22 +219,22 @@
       {
         "path": "Contents/Info.plist",
         "beforeSha256": "fc2155400ec4ec5d0ae6693c4df1cb54e86af35d9ee3031d2b9e9c5b5ef1fa04",
-        "afterSha256": "e13d62b10c44ba301f949ad5aa8a01b9f50ba902f7a2881a4c5fbc93ce0a912e"
+        "afterSha256": "7f8c71dba1bfd446271b676c564f10bec6e21e278bb71b2a650bfc7899b4fdea"
       },
       {
         "path": "Contents/MacOS/tend",
         "beforeSha256": "614b4908064a39a11378d8fd08933471087ba82de6d6211f5f90f471518c8ad4",
-        "afterSha256": "8d945f1373b5307afbcc5eaddb288fe294a19d8d1c0e166ec8a14d39e4da1eb1"
+        "afterSha256": "cc253d076a00ea3c045fc3393a86de97668a968dcc9073497e8a8f2ed0321241"
       },
       {
         "path": "Contents/MacOS/tend-daemon",
         "beforeSha256": "93c9228585cfddf658d3b79c2e27d3a77efeb4284275924a7d0232c5fa60103f",
-        "afterSha256": "d1ec2aa5fb602a001e854ef121d17daa972dd63aa7154a141a3d37b526e210bd"
+        "afterSha256": "5200e002b68767a24e4d7c4bdad1347e668a5086ffb329f899bb17f2d7d41e9e"
       },
       {
         "path": "Contents/MacOS/tend-native",
         "beforeSha256": "1fd21b556c1a3f4cb7fe49226b7ce79f03634c3a53a591aa58ee30a6480bbf91",
-        "afterSha256": "10dadd2985f3bd68c506280c2eeacdcdff61aca71299767979c0526ce725b5ac"
+        "afterSha256": "0420d8b7da66964522bcc20ff4c8d89d64bd4b34258c79af94094765fdefbbcb"
       },
       {
         "path": "Contents/Resources/tend-bun-linux-x64.gz",
@@ -244,17 +244,17 @@
       {
         "path": "Contents/Resources/tend-daemon-linux-x64.mjs",
         "beforeSha256": "278fd0fd03d537804db4b53721a7e575df120edf8ab426f8b0a2c7acdd63c75f",
-        "afterSha256": "f31c859d41eb2231e5cb83a905579e621a11f0a25b1b2ab39ada4d0ca9586816"
+        "afterSha256": "e60ac8c322b34a895edc8d6211e3cb8dbbb26fad2ede11d4ebf18c816a39a0bd"
       },
       {
         "path": "Contents/Resources/tend-linux-x64.artifact.json",
         "beforeSha256": "8824c535d2466b52a770ec4463a8ab117b1a29ec272628a3273f50cbbc82fd5e",
-        "afterSha256": "35b8cbf99b6077122da6e152c06bcdc8a147bce19f3b32d873918b585cba9c02"
+        "afterSha256": "31ce4afbe21f91d0942921dee5a9ed66cfc21ef4fbef7547db9032db0a35a32b"
       },
       {
         "path": "Contents/Resources/tend-phone-probe-linux-x64.mjs",
         "beforeSha256": null,
-        "afterSha256": "5285662e59a67800ba0a65de6ec3d112e3671998cf0a17a03ead1fd0293851e5"
+        "afterSha256": "3b9e575a4c0b9c0802c2a22f879ef47b5318af62faa82f61dbffdae2b0a2ce6e"
       },
       {
         "path": "Contents/Resources/tend-station-sources/guidance/README.md",
@@ -369,103 +369,9 @@
       {
         "path": "Contents/_CodeSignature/CodeResources",
         "beforeSha256": "fd71bb1016a032eb766ef789334fa25fa0a2470f52ffd8586d052748f7a87e90",
-        "afterSha256": "6dc6b246d0281152983673efdbd4fe848719ba388a53592f9e9fe90a87ecd796"
+        "afterSha256": "6b312434293c0d8e845421e36c5dc96898b3449f8cf8b9945ce0d33cd587c4ee"
       }
     ]
   },
-  "scope": "Signed release app built and private packaged daemon startup/shutdown passed; no installed-app, remote, provider, simulator or native UI claim.",
-  "nativeTestScheduling": {
-    "mode": "all native suites, one test at a time; internal concurrency tests unchanged",
-    "results": [
-      {
-        "passed": 225,
-        "failed": 0,
-        "ignored": 3
-      },
-      {
-        "passed": 0,
-        "failed": 0,
-        "ignored": 0
-      },
-      {
-        "passed": 6,
-        "failed": 0,
-        "ignored": 0
-      },
-      {
-        "passed": 19,
-        "failed": 0,
-        "ignored": 1
-      },
-      {
-        "passed": 2,
-        "failed": 0,
-        "ignored": 0
-      },
-      {
-        "passed": 0,
-        "failed": 0,
-        "ignored": 0
-      }
-    ],
-    "originalParallelFailure": {
-      "passed": 224,
-      "failed": 1,
-      "ignored": 3,
-      "case": "connection::tests::a_saved_home_catalog_mounts_every_peer_without_contacting_an_offline_home",
-      "reason": "saved credential-origin port occupied during immediate close/reopen",
-      "evidence": ".cache/release-preflight/main-9b3d11388-native-parallel-failure/",
-      "isolatedUnchangedSourceResult": "1 passed, 0 failed; native-isolated-case.log retained"
-    }
-  },
-  "rollout": {
-    "status": "held; no installation or native daily QA performed",
-    "installedVersion": "0.0.1-alpha.71",
-    "pending": [
-      "Mac unlock for native Tend interaction",
-      "User choice for normal native authorization of existing PostHog, Honeycomb, Fireflies and Slack integrations"
-    ],
-    "preservation": "Installed app and daily Pi profile unchanged; exact 73-path station candidate and profile plans remain private; fresh paired cold backup still required before activation.",
-    "preparedPreservation": {
-      "localBackup": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-9b3d11388/qa/preservation-20261006T044452095535Z",
-      "localCopies": 19,
-      "remoteBackup": "/home/brian_theoai_ai/.local/share/tend-alpha73-profile-before-20261006T044703810144Z",
-      "remoteRecords": 5,
-      "liveWrites": false,
-      "coldStateCaptured": false,
-      "pending": [
-        "Mac unlock",
-        "Native Pi service-auth decision",
-        "Controlled cold local/remote state backup before cutover"
-      ]
-    },
-    "stagedApp": {
-      "sourceCommit": "9b3d11388b83d411f907cca919f59267f7ddce21",
-      "stage": "/Applications/.Tend-alpha73-main-9b3d11388-stage.app",
-      "version": "0.0.1-alpha.73",
-      "fileCount": 239,
-      "inventorySha256": "536c9a922ed18cfbb496536ed5a74fcf5e27c91a1d9201675fa03129df8bd477",
-      "exactInventory": true,
-      "signatureVerified": true,
-      "activated": false,
-      "installedAppChanged": false
-    },
-    "blockingAudit": {
-      "verifiedAt": "2026-10-06T10:53:57.272330+00:00",
-      "consecutiveResumedGoalTurns": 3,
-      "nativeAccess": "Available;12nativebaselinecaptures saved",
-      "authentication": "No native access tokens; existing Pi settings/MCP configuration still match exact before hashes",
-      "requiredUserInput": [
-        "Authorize Google provider/account or take over PostHog sign-in",
-        "Approve or decline three newly requested PostHog permissions"
-      ],
-      "reviewBlock": "Automatic approval review rejected inspecting Google sign-in because provider/account was not explicitly authorized; no workaround attempted",
-      "remaining": [
-        "Complete normal service sign-ins and prove continuity",
-        "Capture paired cold state and apply guarded station/profile integration",
-        "Activate exact-main app and complete daily-driver QA"
-      ],
-      "completionClaim": false
-    }
-  }
+  "scope": "Signed release app built and private packaged daemon startup/shutdown passed; no installed-app, remote, provider, simulator or native UI claim."
 }

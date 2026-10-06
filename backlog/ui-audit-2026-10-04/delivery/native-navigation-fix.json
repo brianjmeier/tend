@@ -1,0 +1,76 @@
+{
+  "status": "All scoped source gates, real isolated CTA proof and Astra review passed; merged-main rebuild/install pending",
+  "sourceCommit": "82c7aa97f",
+  "paths": [
+    "packages/renderer/src/shell/Shell.tsx",
+    "packages/renderer/src/shell/Shell.test.tsx",
+    "examples/stations/brian/stations/day/tend.view.tsx"
+  ],
+  "behavior": "Authored stage.openSession resolves the current session registry through the shared pending opener. It waits for a newly spawned exact target, preserves replace/tab/beside placement, consumes once and fences known-retired callbacks. Compose text waits for its exact registered target.",
+  "regressionRed": {
+    "tests": 9,
+    "pass": 1,
+    "fail": 8
+  },
+  "verification": {
+    "focused": {
+      "pass": 12,
+      "fail": 0,
+      "assertions": 77
+    },
+    "shellFile": {
+      "pass": 83,
+      "fail": 0,
+      "assertions": 444
+    },
+    "uiTypes": "passed",
+    "allDayToggle": {
+      "pass": 1,
+      "assertions": 7
+    },
+    "diffCheck": "passed"
+  },
+  "nativeBefore": ".cache/release-preflight/main-d3bc4ddb4/qa/after-cutover/backlog-new-ticket.png",
+  "styleMirror": "All day receives appearance-none border-0 bg-transparent shadow-none;aria-expanded,focus and handler unchanged.",
+  "scope": "No SDK/wire/version/permissions/session-migration changes; live settings untouched.",
+  "implementationCheckpoint": "75bf09468",
+  "browserProof": {
+    "status": "passed",
+    "feature": "async click-time stage.openSession after real action spawn",
+    "entry": "authored station CTA",
+    "sessionId": "sess-73448676-aa8d",
+    "sessionCount": 1,
+    "selectedDestination": "d:verify-async/session:sess-73448676-aa8d",
+    "conversationEchoVisible": true,
+    "noDuplicateActionOrSession": true,
+    "durable": true,
+    "independentCLI": true,
+    "externalRequests": [],
+    "scope": "Isolated production browser renderer AFTER only; native before is root after-cutover/backlog-new-ticket.png; native Tauri and actual provider behavior excluded.",
+    "evidence": ".cache/verification/delivery-integration/async-navigation-proof/2026-10-06T15-59-04-405Z-be6724be",
+    "cleanup": "passed: browser/Vite/world joined, private socket/scratch removed, borrowed dependencies unchanged"
+  },
+  "review": {
+    "verdict": "CLEAR",
+    "path": ".cache/verification/delivery-integration/async-navigation-review.md",
+    "limit": "One dormant pending intent; count bounded, no timer/poll loop, waits for exact publication or superseding navigation/component retirement."
+  },
+  "finalGates": {
+    "path": "native-navigation-gates.json",
+    "ui": {
+      "pass": 3125,
+      "fail": 0,
+      "assertions": 20595
+    },
+    "examples": {
+      "pass": 3499,
+      "fail": 0,
+      "skip": 5,
+      "assertions": 14727
+    },
+    "types": "all three projects passed",
+    "boundariesRuntime": "passed",
+    "retainedUnchanged": "core/stations/machines retain exact earlier provenance",
+    "sandboxAttempt": "Earlier UI run:3123pass/2fail because private Unix listeners returnedEPERM. Exact same source rerun with listener permission passed."
+  }
+}
