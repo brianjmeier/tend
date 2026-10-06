@@ -1,6 +1,7 @@
 
 import type { StationActionListing } from "../../../../packages/tend/src/handle"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { ActionTool } from "../stations/station-hosting"
 
 export const STATION_ACTIONS_PROCEDURE = "stations.actions"
 
@@ -39,3 +40,32 @@ export const listingsFromMachine = (
     const host = owned.get(listing.station)
     return host === undefined ? [] : [{ ...listing, runsOn: { host } }]
   })
+
+export const remoteAgentActionTools = (
+  value: unknown,
+  listings: readonly StationActionListing[],
+): ActionTool[] => {
+  if (!isRecord(value) || !hasExactKeys(value, ["tools"]) || !Array.isArray(value.tools)) {
+    throw new Error("The remote tools response was refused.")
+  }
+  const tools = new Map<string, Pick<ActionTool, "name" | "description" | "input">>()
+  for (const tool of value.tools) {
+    if (!isRecord(tool) || !hasExactKeys(tool, ["name", "description", "input"]) ||
+      !isLine(tool.name) || typeof tool.description !== "string" || !isRecord(tool.input) || tool.input.type !== "object" || tools.has(tool.name)) {
+      throw new Error("The remote tools response was refused.")
+    }
+    tools.set(tool.name, { name: tool.name, description: tool.description, input: tool.input })
+  }
+  const seen = new Set<string>()
+  return listings.flatMap((listing) => {
+    if (seen.has(listing.operation)) throw new Error("The remote action metadata was refused.")
+    seen.add(listing.operation)
+    if (listing.access !== "all" && !listing.delegable) return []
+    const tool = tools.get(listing.operation)
+    return tool === undefined ? [] : [{
+      ...tool,
+      grantFor: listing.access === "all" ? "session" : "user",
+      ...(listing.grantResource === undefined ? {} : { grantResource: listing.grantResource }),
+    }]
+  })
+}

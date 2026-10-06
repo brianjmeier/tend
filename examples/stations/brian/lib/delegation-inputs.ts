@@ -58,7 +58,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 		node: {
 			type: "string",
 			optional: true,
-			description: "A node of your workflow to start the Worker in (background only): it starts on the node's program, model and effort unless you name others, and moves into the node the moment its session lands. See the worker-workflows skill.",
+			description: "A node of your workflow to start the Worker in (background only): it starts on the node's program, model and effort unless you name others, and moves into the node the moment its session lands. ",
 		},
 		handoff: {
 			type: "object",

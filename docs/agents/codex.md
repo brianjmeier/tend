@@ -19,7 +19,7 @@ export default defineStation({
 Every conversation the station spawns is then a `codex app-server` thread
 under Tend's custody: the card streams its words, reasoning and tool calls,
 its approvals are requests answered from the desktop or the phone, and
-Tend's own tools are one shell command away inside it. The integration is
+Tend's MCP tools are available inside the session. The integration is
 the SDK-03 transport (`packages/tend/src/codex-transport.ts`), pure code
 against the published `ChildTransport` interface, shipped under the same
 copy-and-own deal as the terminal adapters.
@@ -37,18 +37,9 @@ names what only that can settle.
 
 ## Instruction interface
 
-Standing instructions use the shared [skills interface](../adr/2026-10-02-program-instruction-port.md):
-`AgentProgram.skills` for program/station skills, and `conversation.skills`
-for this conversation's own. They reach the program together, through its
-adapter. `guidance: { source }` selects a replacement pairing **skill** with
-name and description frontmatter; it does not append a station brief to the
-system prompt. Omitted or `false` adds no pairing skill for this program.
-Only the short Tend presence paragraph remains always in context.
+Every program receives the same general `tend` skill, which teaches agents to use Tend through its MCP server and current tool catalogue. An authored `guidance: { source }` adds one station or conversation-specific skill beside it. Omitted guidance and `guidance: false` keep the required `tend` skill without adding another source. The short Tend presence note also remains in the program's instructions.
 
-Codex receives the prepared root through `skills/extraRoots/set` before its
-thread opens. Its own developer instructions are preserved; only the short
-Tend presence is appended there. Extra-root discovery was verified with
-`skills/list` on 0.157.1, without a model turn.
+Codex receives the verified skill root through `skills/extraRoots/set` before its thread opens. The adapter first reads Codex's effective developer instructions, then appends Tend's short presence note so the user's configured instructions remain intact. Skill discovery was verified with `skills/list` on Codex 0.157.1.
 
 
 ## Setup
@@ -90,7 +81,7 @@ verifies the native continuation protocol; it is not a real-model smoke.
 | `approvalPolicy` | The provider's own approval policy (`"on-request"`, `"untrusted"`, `"never"`, …), relayed exactly. Omitted, no policy is stated and the program's own `config.toml` decides; a policy the program reports is shown on the card and never rewritten. |
 | `sandbox` | The provider's own sandbox mode (`"read-only"`, `"workspace-write"`, `"danger-full-access"`), relayed exactly. Omitted, no sandbox is stated and the program's own configuration decides. |
 | `effort` | `minimal` … `xhigh`, worn from the first turn (`turn/start.effort`). |
-| `guidance` | `{ source }` selects a pairing SKILL.md, with matching name and description frontmatter. Omitted or `false` adds no pairing skill; Tend’s CLI and board skills remain. |
+| `guidance` | `{ source }` adds an authored skill with matching name and description frontmatter beside the required `tend` skill. Omitted or `false` adds no authored skill. |
 
 Tend grants and limits nothing about the provider's permissions. What the
 program's own configuration allows — its approval policy, its sandbox, its
@@ -112,7 +103,7 @@ on that one process or that one thread:
 
 - The thread's `developerInstructions` at `thread/start`: your own
   configured `developer_instructions` first, then Tend's short presence
-  paragraph naming the `tend-cli` skill, for this thread only. Codex takes a
+  note, for this thread only. Codex takes a
   thread's `developerInstructions` *in place of* the configured value, never
   beside it, so Tend first asks the server what the thread would wear
   (`config/read` of the server's own working directory: your user, project
@@ -120,12 +111,14 @@ on that one process or that one thread:
   thread is started: the spawn refuses with Codex's reason rather than drop
   your instructions.
 - `skills/extraRoots/set` registers this run's verified program and
-  conversation skills. Its acknowledgement is required before the thread
+  conversation skills, including the shared `tend` skill. Its
+  acknowledgement is required before the thread
   starts; a refusal refuses startup rather than omitting instructions.
-- Three `-c mcp_servers.tend.*` overrides naming Tend's MCP server
-  (`tend mcp`), for this process only; never written to `config.toml`.
-- `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
-  environment: the credentialed `tend` launcher, for this process only.
+- Three `-c mcp_servers.tend.*` overrides register Tend's MCP server
+  for this process only; never written to `config.toml`.
+- The private launch path contains the MCP server executable, and the scoped
+  socket path and token are passed to that server. Codex receives the MCP
+  connection; Tend operations are made through its registered tools.
 - A model, approval policy or sandbox only when your declaration names one,
   on the thread and its turns; never written to `config.toml`.
 
@@ -286,25 +279,9 @@ first message.
   call's tokens less its reasoning, against `modelContextWindow`), and the
   sandbox the thread runs in.
 
-## Tend's tools: its MCP server and its shell
+## Tend's MCP tools
 
-Each launch registers Tend's MCP server for that process only — three `-c` overrides after `app-server`: `mcp_servers.tend.command="tend"`, `mcp_servers.tend.args=["mcp"]` and `mcp_servers.tend.env_vars=["TEND_SOCKET","TEND_SESSION_TOKEN"]` (Codex starts MCP servers with a scrubbed environment, so the credential is forwarded by name, never by value). Codex 0.157.1 negotiates 2025-06-18 and does not refetch on `notifications/tools/list_changed`: after a move a tool it still lists is refused by the daemon, and a new one appears at the next launch. `tend mcp` serves this session's catalogue: every `tools/list` is the daemon's catalogue read afresh under the session's credential, every `tools/call` is the same daemon call `tend call` makes, with the same answer and refusal words, and the server refuses to start without a session credential (it never speaks as the user). When a move, a station reload or a revived credential changes what the session may call, it tells the client the list changed (`subscriptions/listen` on 2026-07-28, the legacy notification before it).
-
-The daemon also puts a
-credentialed `tend` launcher on every conversation's `PATH`, with
-`TEND_SOCKET` and `TEND_SESSION_TOKEN` in its environment. The same
-`tend-cli` skill every CLI adapter carries
-(`packages/tend/src/cli-guidance.ts`) tells the program how to use it:
-
-```
-tend tools                                   the catalogue, or one entry's schema
-tend call <name> --input '<json>'            any operation: a verb, a read, actions.<ctx>.<name>
-tend board · tend sessions · tend send · tend prompt
-```
-
-Whatever the agent can do, a shell with the same token can do — and nothing
-more: the daemon scopes both, stamps authorship from the token, and refuses
-an out-of-scope operation with a sentence the program relays.
+Codex registers Tend's MCP server on each thread with `mcp_servers.tend.command`, `args` and `env_vars` launch settings. Codex starts MCP servers with a scrubbed environment, so the adapter forwards `TEND_SOCKET` and `TEND_SESSION_TOKEN` by name. Tend's server reads the current scope-projected catalogue for each `tools/list` and executes each `tools/call` under that credential; schema projection and invocation checks are described in [Providers](providers.md#mcp-catalogue-scopes). Codex 0.157.1 does not refetch its tool list after `notifications/tools/list_changed`; a stale entry is still refused by the daemon, and newly available tools appear on the next launch. Agents use Tend through this MCP server.
 
 ## What reading the provider's own home costs
 

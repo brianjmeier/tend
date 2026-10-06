@@ -45,40 +45,45 @@ export const decodeActiveGenerationIdentity = (
   }
 }
 
-/** The daemon pair keeps its two-line manifest. A separately descriptor-proved
- * phone entry may accompany it, but inventory custody never authorizes that
- * entry's execution. Partial rollback cleanup uses the same named-file fence. */
-const EXACT_GENERATION_INVENTORY = `
-optional_phone_probe_is_private() {
-  generation_probe="$1/phone-probe.mjs"
-  if [ ! -e "$generation_probe" ] && [ ! -L "$generation_probe" ]; then return 0; fi
-  [ -f "$generation_probe" ] || return 1
-  [ ! -L "$generation_probe" ] || return 1
-  [ "$(stat -c %u "$generation_probe")" = "$expected_uid" ] || return 1
-  [ "$(stat -c %a "$generation_probe")" = 600 ] || return 1
-  [ "$(stat -c %h "$generation_probe")" = 1 ] || return 1
-  generation_probe_bytes=$(stat -c %s "$generation_probe") || return 1
-  [ "$generation_probe_bytes" -gt 0 ] || return 1
-  [ "$generation_probe_bytes" -le ${LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES} ] || return 1
+const GENERATION_AUXILIARY_IDENTITY = `
+phone_probe_identity() {
+  auxiliary_directory=$1
+  auxiliary="$auxiliary_directory/phone-probe.mjs"
+  if [ -e "$auxiliary" ] || [ -L "$auxiliary" ]; then
+    [ -f "$auxiliary" ] || return 1
+    [ ! -L "$auxiliary" ] || return 1
+    [ "$(stat -c %u "$auxiliary")" = "$expected_uid" ] || return 1
+    [ "$(stat -c %a "$auxiliary")" = 600 ] || return 1
+    [ "$(stat -c %h "$auxiliary")" = 1 ] || return 1
+    auxiliary_bytes=$(stat -c %s "$auxiliary") || return 1
+    [ "$auxiliary_bytes" -gt 0 ] || return 1
+    [ "$auxiliary_bytes" -le ${LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES} ] || return 1
+    stat -c '%d %i %u %a %h %s %y %z' "$auxiliary" || return 1
+  else
+    printf 'none\\n'
+  fi
 }
-
-generation_entries_are_known() {
-  generation_foreign=$(find "$1" -mindepth 1 -maxdepth 1 \\
-    ! -name runtime ! -name daemon.mjs ! -name manifest ! -name phone-probe.mjs -printf x -quit) || return 1
-  [ -z "$generation_foreign" ] || return 1
-  optional_phone_probe_is_private "$1"
+generation_auxiliary_identity() {
+  auxiliary_entries=$(find "$1" -mindepth 1 -maxdepth 1 -printf x) || return $?
+  auxiliary_proof=$(phone_probe_identity "$1") || return 1
+  if [ "$auxiliary_proof" = none ]; then
+    [ "\${#auxiliary_entries}" = 3 ] || return 1
+  else
+    [ "\${#auxiliary_entries}" = 4 ] || return 1
+  fi
+  printf '%s\\n' "$auxiliary_proof"
 }
 `
 
 export const EXACT_GENERATION_IDENTITY = `
-${EXACT_GENERATION_INVENTORY}
+${GENERATION_AUXILIARY_IDENTITY}
 generation_identity() {
 generation=$1
 [ -d "$generation" ]
 [ ! -L "$generation" ]
 [ "$(stat -c %u "$generation")" = "$expected_uid" ]
 [ "$(stat -c %a "$generation")" = 700 ]
-generation_entries_are_known "$generation"
+auxiliary_identity=$(generation_auxiliary_identity "$generation") || return $?
 for name in runtime daemon.mjs manifest; do
   path="$generation/$name"
   [ -f "$path" ]
@@ -106,6 +111,7 @@ actual=$(sha256sum "$generation/runtime"); actual=\${actual%% *}
 actual=$(sha256sum "$generation/daemon.mjs"); actual=\${actual%% *}
 [ "$actual" = "$bundle_digest" ]
 [ "$(cat "$generation/manifest")" = "runtime $runtime_digest\ndaemon $bundle_digest" ]
+[ "$auxiliary_identity" = "$(generation_auxiliary_identity "$generation")" ] || return 1
 printf '%s %s %s %s\n' "$runtime_digest" "$runtime_bytes" "$bundle_digest" "$bundle_bytes"
 }
 `
@@ -218,22 +224,23 @@ sync -f "$stage"
 
 export const MOVE_ACTIVE_TO_PREVIOUS = `
 set -eu
-${EXACT_GENERATION_INVENTORY}
 active=$1
 previous=$2
 expected_uid=$3
+${GENERATION_AUXILIARY_IDENTITY}
 [ ! -e "$previous" ]
 [ ! -L "$previous" ]
 if [ -e "$active" ] || [ -L "$active" ]; then
   [ -d "$active" ]
   [ ! -L "$active" ]
   [ "$(stat -c %u "$active")" = "$expected_uid" ]
-  generation_entries_are_known "$active"
+  auxiliary_identity=$(generation_auxiliary_identity "$active")
   for name in runtime daemon.mjs manifest; do
     [ -f "$active/$name" ]
     [ ! -L "$active/$name" ]
     [ "$(stat -c %u "$active/$name")" = "$expected_uid" ]
   done
+  [ "$auxiliary_identity" = "$(generation_auxiliary_identity "$active")" ]
   mv -T -- "$active" "$previous"
   sync -f "$(dirname "$active")"
 fi
@@ -244,12 +251,13 @@ set -eu
 stage=$1
 active=$2
 expected_uid=$3
+${GENERATION_AUXILIARY_IDENTITY}
 [ ! -e "$active" ]
 [ ! -L "$active" ]
 [ -d "$stage" ]
 [ ! -L "$stage" ]
 [ "$(stat -c %u "$stage")" = "$expected_uid" ]
-[ "$(find "$stage" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
+auxiliary_identity=$(generation_auxiliary_identity "$stage")
 [ -f "$stage/runtime" ]
 [ ! -L "$stage/runtime" ]
 [ "$(stat -c %u "$stage/runtime")" = "$expected_uid" ]
@@ -268,27 +276,30 @@ expected_uid=$3
 runtime=$(sha256sum "$stage/runtime"); runtime=\${runtime%% *}
 bundle=$(sha256sum "$stage/daemon.mjs"); bundle=\${bundle%% *}
 [ "$(cat "$stage/manifest")" = "runtime $runtime\ndaemon $bundle" ]
+[ "$auxiliary_identity" = "$(generation_auxiliary_identity "$stage")" ]
 mv -T -- "$stage" "$active"
 sync -f "$(dirname "$active")"
 `
 
 export const CLEAN_ACTIVE_PREVIOUS = `
 set -eu
-${EXACT_GENERATION_INVENTORY}
 previous=$1
 expected_uid=$2
+${GENERATION_AUXILIARY_IDENTITY}
 if [ ! -e "$previous" ] && [ ! -L "$previous" ]; then exit 0; fi
 [ -d "$previous" ]
 [ ! -L "$previous" ]
 [ "$(stat -c %u "$previous")" = "$expected_uid" ]
 [ "$(stat -c %a "$previous")" = 700 ]
-generation_entries_are_known "$previous"
+auxiliary_identity=$(generation_auxiliary_identity "$previous")
 for name in runtime daemon.mjs manifest; do
   [ -f "$previous/$name" ]
   [ ! -L "$previous/$name" ]
   [ "$(stat -c %u "$previous/$name")" = "$expected_uid" ]
 done
-rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest" "$previous/phone-probe.mjs"
+[ "$auxiliary_identity" = "$(generation_auxiliary_identity "$previous")" ]
+if [ "$auxiliary_identity" != none ]; then rm -- "$previous/phone-probe.mjs"; fi
+rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest"
 rmdir -- "$previous"
 sync -f "$(dirname "$previous")"
 `
@@ -340,7 +351,7 @@ missing() {
   [ ! -e "$1" ] && [ ! -L "$1" ]
 }
 
-${EXACT_GENERATION_INVENTORY}
+${GENERATION_AUXILIARY_IDENTITY}
 
 generation_is_exact() {
   directory=$1
@@ -352,7 +363,7 @@ generation_is_exact() {
   [ ! -L "$directory" ] || return 1
   [ "$(stat -c %u "$directory")" = "$expected_uid" ] || return 1
   [ "$(stat -c %a "$directory")" = 700 ] || return 1
-  generation_entries_are_known "$directory" || return 1
+  auxiliary_identity=$(generation_auxiliary_identity "$directory") || return 1
   [ -f "$directory/runtime" ] || return 1
   [ ! -L "$directory/runtime" ] || return 1
   [ "$(stat -c %u "$directory/runtime")" = "$expected_uid" ] || return 1
@@ -376,6 +387,7 @@ generation_is_exact() {
   [ "$(stat -c %s "$directory/manifest")" = 145 ] || return 1
   [ "$(stat -c %h "$directory/manifest")" = 1 ] || return 1
   [ "$(cat "$directory/manifest")" = "runtime $runtime_digest\ndaemon $bundle_digest" ] || return 1
+  [ "$auxiliary_identity" = "$(generation_auxiliary_identity "$directory")" ] || return 1
 }
 
 predecessor_is_exact() {
@@ -431,7 +443,10 @@ rejected_cleanup_is_safe() {
   [ ! -L "$directory" ] || return 1
   [ "$(stat -c %u "$directory")" = "$expected_uid" ] || return 1
   [ "$(stat -c %a "$directory")" = 700 ] || return 1
-  generation_entries_are_known "$directory" || return 1
+  foreign=$(find "$directory" -mindepth 1 -maxdepth 1 \
+    ! -name runtime ! -name daemon.mjs ! -name manifest ! -name phone-probe.mjs -printf x -quit) || return 1
+  [ -z "$foreign" ] || return 1
+  auxiliary_identity=$(phone_probe_identity "$directory") || return 1
 
   runtime_present=false
   bundle_present=false
@@ -451,6 +466,7 @@ rejected_cleanup_is_safe() {
 
   if [ "$runtime_present" = true ]; then [ "$bundle_present" = true ]; fi
   if [ "$bundle_present" = true ]; then [ "$manifest_present" = true ]; fi
+  [ "$auxiliary_identity" = "$(phone_probe_identity "$directory")" ] || return 1
 }
 
 classify() {

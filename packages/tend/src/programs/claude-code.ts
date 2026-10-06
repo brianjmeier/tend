@@ -1,9 +1,9 @@
 import type { AgentProgram, AgentWear } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
-import { TEND_CLI_PRESENCE } from "../cli-guidance"
+import { TEND_PRESENCE } from "../agent-guidance"
 import { claudeCodeMcpConfig } from "../mcp-registration"
 import { speakably } from "../refusals"
-import { cliSkillsOf } from "./instructions"
+import { skillsOf } from "./instructions"
 import { expectArgs, expectExecutable, expectOptions } from "./options"
 
 export const CLAUDE_CODE_INSTALL = "install Claude Code (https://code.claude.com/docs/en/setup) where your shell finds it"
@@ -44,8 +44,8 @@ const NO_WEAR: AgentWear = Object.freeze({})
  * - `bare`: `--bare` — no hooks, no CLAUDE.md discovery, no keychain: the
  *   program then authenticates strictly through `ANTHROPIC_API_KEY`
  *   (verified: a subscription login is not read). Default false.
- * - `guidance`: `{ source }` selects a pairing SKILL.md; omitted or
- *   `false` adds none. Tend's own CLI and board skills remain.
+ * - `guidance`: `{ source }` adds an authored skill beside Tend's required
+ *   skill; `false` leaves only Tend's skill.
  *
  * The program keeps your own home — the login and settings you already use:
  * an explicit `CLAUDE_CONFIG_DIR` in the captured environment wins, else
@@ -76,8 +76,8 @@ export const claudeCode = (options?: {
   if (effort !== undefined && (typeof effort !== "string" || !CLAUDE_EFFORTS.includes(effort))) speakably('claudeCode(...) effort takes "low", "medium", "high", "xhigh" or "max".')
   const bare = options?.bare ?? false
   if (typeof bare !== "boolean") speakably("claudeCode(...) bare must be a boolean.")
-  const skills = Object.freeze(cliSkillsOf("claudeCode", options?.guidance))
-  const files = Object.freeze({ "tend-claude-code.md": TEND_CLI_PRESENCE })
+  const skills = Object.freeze(skillsOf("claudeCode", options?.guidance))
+  const files = Object.freeze({ "tend-claude-code.md": TEND_PRESENCE })
   return Object.freeze({
     id: "claude-code",
     label: "Claude Code",

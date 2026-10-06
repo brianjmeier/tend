@@ -133,7 +133,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	const { record, askIdFor } = options;
 	const stationSource: ActionSection<Region, Card> = {
 		description:
-			"Copy a running station's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count, the digest and, when the daemon has a record of one, latestChange — the last change it knows landed on it (its subject, body, author and files; absent without a record, and on a hosting machine it can lag until the next sync). Edit the draft with your ordinary tools, then replaceStation. See the worker-tend-changes skill.",
+			"Copy a running station's source into a draft of your own once, before editing. Answers the absolute path, file count, source digest, and when available the latest landed change. Read its README and relevant tests, edit only the returned draft, then use replaceStation to stage the reviewed change for the person's confirmation. See the MCP catalogue for its inputs and result.",
 		access: "station",
 		delegable: true,
 		input: stationSourceInput,

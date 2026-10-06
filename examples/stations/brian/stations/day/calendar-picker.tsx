@@ -114,14 +114,14 @@ export function CalendarPicker({ selected, choices, busy, error, onToggle, onRef
   const available = new Set(choices.map((choice) => choice.id))
   const rows = [...choices, ...selected.filter((id) => !available.has(id)).map((id) => ({ id, label: `${id} · unavailable` }))]
   return (
-    <section aria-label="Calendars" data-calendar-picker="" className="mx-auto mt-3 w-full max-w-[820px] rounded-card border border-line bg-card pb-2 text-ink">
+    <section aria-label="Calendars" data-calendar-picker="" className="mx-auto mt-3 w-full max-w-[820px] pb-2 text-ink">
       <div className="flex min-h-9 flex-wrap items-center gap-2 px-3 pt-1">
         <Icon name="clock" size={13} className="text-muted" />
         <h3 className="m-0 min-w-0 flex-1 text-row-title font-semibold">Calendars</h3>
         <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" busy={busy} onClick={onRefresh}>Reload list</Press>
       </div>
       <div className="px-3"><Refusal text={error} /></div>
-      {connection === undefined ? null : <div data-calendar-connection="" className="mx-3 mt-1 rounded-card border border-line bg-paper-deep p-3">
+      {connection === undefined ? null : <div data-calendar-connection="" className="mx-3 mt-3 border-t border-line py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1 text-row-title font-medium">Connect {connection.label}</span>
           <Press kind="quiet" size={phone ? "touch" : "sm"} icon="external" busy={authorizationBusy} onClick={() => { void begin() }}>{authorizationCompletion === "poll" ? "Connect Google Calendar" : "Open consent"}</Press>

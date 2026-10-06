@@ -33,12 +33,27 @@ export type AgentPalette = {
 
 export const CHAT_BACKGROUND_RETENTION_MS = 5 * 60_000
 
+type PreparePrompt = (input: Parameters<TendChatPort["prompt"]>[1]) => Parameters<TendChatPort["prompt"]>[1] | Promise<Parameters<TendChatPort["prompt"]>[1]>
+
+type ChatOwner = {
+  readonly controller: ChatController
+  readonly consumers: Map<object, { port: TendChatPort; preparePrompt?: PreparePrompt }>
+  port: TendChatPort
+  preparePrompt?: PreparePrompt
+  expiry: unknown
+  cancelExpiry: () => void
+  dispose: () => void
+}
+
+const chatOwners = new WeakMap<TendChatPort, Map<string, ChatOwner>>()
+
 export const useChatController = (
   port: TendChatPort,
   sessionId: string,
   active = true,
   retentionMs = CHAT_BACKGROUND_RETENTION_MS,
-  preparePrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Parameters<TendChatPort["prompt"]>[1] | Promise<Parameters<TendChatPort["prompt"]>[1]>,
+  preparePrompt?: PreparePrompt,
+  identity: TendChatPort = port,
 ): ChatController | null => {
   const [retained, setRetained] = useState(active)
   const [controller, setController] = useState<ChatController | null>(null)
@@ -60,10 +75,48 @@ export const useChatController = (
       setController(null)
       return
     }
-    const created = createChatController(port, sessionId, { timers, mintId, preparePrompt })
-    setController(created)
-    return () => created.stop()
-  }, [port, sessionId, retained, timers, mintId, preparePrompt])
+    const owners = chatOwners.get(identity) ?? new Map<string, ChatOwner>()
+    chatOwners.set(identity, owners)
+    let owner = owners.get(sessionId)
+    if (owner === undefined) {
+      const route = { port, preparePrompt }
+      const created = createChatController(new Proxy(port, { get: (_target, key) => Reflect.get(route.port, key) }), sessionId, {
+        timers, mintId, preparePrompt: input => route.preparePrompt?.(input) ?? input,
+      })
+      const made: ChatOwner = Object.assign(route, {
+        controller: created, consumers: new Map(), expiry: undefined,
+        cancelExpiry: () => { if (made.expiry !== undefined) timers.clearTimeout(made.expiry); made.expiry = undefined },
+        dispose: () => {
+          if (owners.get(sessionId) !== made || made.consumers.size > 0) return
+          made.cancelExpiry()
+          unwatch()
+          owners.delete(sessionId)
+          created.stop()
+        },
+      })
+      const unwatch = created.subscribe(() => {
+        if (made.expiry !== undefined && !created.hasPendingWork()) made.dispose()
+      })
+      owner = made
+      owners.set(sessionId, owner)
+    }
+    const held = owner
+    const consumer = {}
+    held.consumers.set(consumer, { port, preparePrompt })
+    held.port = port
+    held.preparePrompt = preparePrompt
+    held.cancelExpiry()
+    setController(held.controller)
+    return () => {
+      held.consumers.delete(consumer)
+      const remaining = [...held.consumers.values()].at(-1)
+      if (remaining !== undefined) held.port = remaining.port
+      held.preparePrompt = remaining === undefined ? preparePrompt : remaining.preparePrompt
+      if (remaining !== undefined) return
+      if (!held.controller.hasPendingWork()) { held.dispose(); return }
+      held.expiry = timers.setTimeout(held.dispose, retentionMs)
+    }
+  }, [port, identity, sessionId, retained, timers, mintId, preparePrompt, retentionMs])
   return controller
 }
 

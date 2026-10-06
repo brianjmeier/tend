@@ -10,6 +10,9 @@ import type { ManagedWork, SessionSummary, Tend } from "tend"
 import { requestTestKit } from "tend/testing"
 
 import { ASSISTANT_REF_KIND, PLAN_SUGGESTION } from "./assistant"
+import { dayMailPolicy } from "./mail-policy"
+import { DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { REVIEW_REF_KIND } from "./doubles/review-run"
 import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
@@ -252,6 +255,17 @@ describe("the grants over every worker (ruling 15)", () => {
     expect(scopes.flatMap((scope) => scope.operations)).toEqual(expect.arrayContaining(["actions.day.noteFriction", "actions.day.frictionFacts", "actions.day.proposeRetrospective"]))
     expect(await station.sessionCapabilities!.forSession({ id: "d-1", displayName: "Double", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }, {} as never)).toEqual([{ operations: ["actions.day.noteFriction", "actions.day.frictionFacts"], resources: ["@action"] }])
     expect(await station.sessionCapabilities!.forSession({ id: "c-1", displayName: "Check", alive: true, refs: [{ kind: "double-review", id: "d-1" }] }, {} as never)).toEqual([])
+  })
+
+  test("Day's existing assistant, double and checker refs keep grant-only mail while unrelated sessions keep base mail", () => {
+    const station = dayWith()
+    const mail = station.sessionCapabilities!.mail!
+    expect(mail(assistantSession, {} as never)).toBe("granted")
+    expect(mail({ id: "d-1", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "w-1" }] }, {} as never)).toBe("granted")
+    expect(mail({ id: "c-1", displayName: "Check", alive: true, refs: [{ kind: REVIEW_REF_KIND, id: "d-1" }] }, {} as never)).toBe("granted")
+    expect(mail({ id: "named", displayName: "Day assistant", alive: true, refs: [{ kind: "worker", id: "w-1" }] }, {} as never)).toBe("base")
+    expect(mail({ id: "plain", displayName: "Plain", alive: true }, {} as never)).toBe("base")
+    expect(station.sessionCapabilities!.mail).toBe(dayMailPolicy)
   })
 })
 

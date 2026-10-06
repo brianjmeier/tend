@@ -31,9 +31,9 @@ const quoted = (value: string) => value.replaceAll("'", '"')
 describe("the colour and elevation roles", () => {
   const names = Object.keys(S2_LIGHT) as readonly S2ColourName[]
 
-  test("tokens.ts is the design reference, key for key", () => {
-    expect(referenceLight).toEqual({ ...S2_LIGHT })
-    expect(referenceDark).toEqual({ ...S2_DARK })
+  test("tokens.ts retains the frozen reference with explicit flat surface overrides", () => {
+    expect({ ...referenceLight, paper: "#ffffff", paper_deep: "#ffffff", surface: "#ffffff", card: "#ffffff" }).toEqual(S2_LIGHT)
+    expect({ ...referenceDark, paper: "#202022", paper_deep: "#202022", surface: "#202022", card: "#202022" }).toEqual(S2_DARK)
   })
 
   test("every reference role has a token with the same light value", () => {
@@ -145,11 +145,12 @@ describe("the AA pin (ruling 7 b)", () => {
 })
 
 describe("dark structure (TDA-30 / TDA-31 / TDA-39)", () => {
-  test("the dark card stands off the paper at least as clearly as the light paper-deep off the paper", () => {
-    const lightStep = contrast(rgbOf(S2_LIGHT.paper_deep), rgbOf(S2_LIGHT.paper))
-    const darkStep = contrast(rgbOf(S2_DARK.card), rgbOf(S2_DARK.paper))
-    expect(darkStep).toBeGreaterThanOrEqual(lightStep)
-    expect(darkStep).toBeGreaterThanOrEqual(1.18)
+  test("decorative surface roles share one paper in both appearances", () => {
+    for (const palette of [S2_LIGHT, S2_DARK]) {
+      for (const role of ["paper_deep", "surface", "card"] as const) {
+        expect(palette[role]).toBe(palette.paper)
+      }
+    }
   })
 
   test("the human turn is visibly distinct from the surface it sits on, in both appearances", () => {

@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
+import { reporterOf, type Report } from "../runtime/report"
 
 const MAX_DOCUMENT_BYTES = 256 * 1024
 const MAX_GRANTS = 2_000
@@ -31,6 +32,7 @@ type StoreOptions = {
   path: string
   write?: typeof writeOwnerFile
   id: () => string
+  report?: Report
 }
 export type GrantUse = { sessionId: string; issuer: string; for?: "user" | "session"; operation: string; resource: string }
 
@@ -169,6 +171,19 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
   let recordCount = stored.records.length
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
+  const toolChangeListeners = new Set<() => void>()
+  const report = reporterOf(options.report)
+  const publishToolChange = (): void => {
+    for (const listener of toolChangeListeners) {
+      try { listener() }
+      catch (error) { report("[tend] a session grant subscriber failed:", error) }
+    }
+  }
+  const fence = (): void => {
+    if (fenced) return
+    fenced = true
+    publishToolChange()
+  }
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
     const result = tail.then(work)
     tail = result.then(() => undefined, () => undefined)
@@ -176,7 +191,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
   }
   const save = async (path: string, text: string): Promise<void> => {
     try { await (options.write ?? writeOwnerFile)(path, text, 0o600) }
-    catch (error) { fenced = true; throw error }
+    catch (error) { fence(); throw error }
   }
   const append = async (entry: RecordEntry): Promise<string> => {
     const text = JSON.stringify(entry)
@@ -186,7 +201,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
         await mkdir(directory, { mode: 0o700 })
         await syncOwnerDirectory(dirname(directory))
       }
-    } catch (error) { fenced = true; throw error }
+    } catch (error) { fence(); throw error }
     const path = join(directory, recordName(recordCount, entry))
     await save(path, text)
     recordCount++
@@ -231,6 +246,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       stored.grantPaths.push(path)
       document.grants.push(grant)
       identityById.set(id, { issuer: grant.issuer, epoch: grant.epoch })
+      publishToolChange()
       return { id }
     }),
     revoke: (input: { issuer: string; id: string }): Promise<void> => serialize(async () => {
@@ -238,16 +254,20 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       const index = document.grants.findIndex((grant) => grant.id === input.id && grant.issuer === input.issuer)
       if (index < 0 || document.grants[index]!.state === "revoked") return
       await saveGrant(index, { ...document.grants[index]!, state: "revoked" })
+      publishToolChange()
     }),
     revokeSession: (input: { issuer: string; sessionId: string }): Promise<void> => serialize(async () => {
       if (fenced) throw refused()
       if (!validLabel(input.issuer) || !validLabel(input.sessionId)) throw new Error("Invalid session grant owner.")
+      let changed = false
       for (let index = 0; index < document.grants.length; index += 1) {
         const grant = document.grants[index]!
         if (grant.issuer === input.issuer && grant.sessionId === input.sessionId && grant.state === "active") {
           await saveGrant(index, { ...grant, state: "revoked" })
+          changed = true
         }
       }
+      if (changed) publishToolChange()
     }),
     revokeEpoch: (input: GrantEpoch): Promise<void> => serialize(async () => {
       if (fenced) throw refused()
@@ -256,6 +276,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       if (grant !== undefined) {
         if (grant.state === "revoked") return
         await saveGrant(document.grants.indexOf(grant), { ...grant, state: "revoked" })
+        publishToolChange()
         return
       }
       if (document.revokedEpochs.some((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)) return
@@ -272,6 +293,10 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     },
     resolve,
     authorize: async (use: GrantUse): Promise<boolean> => (await resolve(use)) !== undefined,
+    subscribeToolChanges: (listener: () => void): (() => void) => {
+      toolChangeListeners.add(listener)
+      return () => { toolChangeListeners.delete(listener) }
+    },
   }
 }
 

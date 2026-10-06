@@ -10,7 +10,7 @@ import { findingOrder, latestRun, type DrawnEdit, type DrawnFinding, type DrawnF
 
 type Stage = RegionProps["stage"];
 
-const CARD = "mt-4 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3";
+const CARD = "mt-4 grid gap-2 border-t border-line px-4 py-3";
 const FINDING_ROW = "grid h-[40px] cursor-pointer items-center gap-x-[10px] border-b border-line px-3 [grid-template-columns:56px_30px_96px_minmax(0,2fr)_minmax(0,1fr)_auto] hover:bg-hover";
 
 function RunPress({ controls, kind = "quiet" }: { readonly controls: Controls; readonly kind?: "quiet" | "primary" }) {
@@ -120,7 +120,7 @@ function KeptCard({ run }: { readonly run: DrawnRun }) {
 function RunWord({ run, stage }: { readonly run: DrawnRun; readonly stage: Stage }) {
 	const door = doorTo(run, stage);
 	return (
-		<div data-run-word="" data-state={run.state} className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line-strong bg-surface px-[14px] py-3 shadow-card">
+		<div data-run-word="" data-state={run.state} className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line px-[14px] py-3">
 			<span className="flex min-w-0 flex-col gap-1">
 				<StateWord state={RUN_DOT[run.state]}>{runWordOf(run)}</StateWord>
 				<span className="text-pane-title font-medium text-ink">{RUN_DETAIL[run.state]}</span>

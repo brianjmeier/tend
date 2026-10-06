@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import { TEND_BOARD_DELTA_HEADER } from "../../../../apps/daemon/src/agents/tend-board-skill"
+import { TEND_BOARD_DELTA_HEADER } from "../../../tend/src/agent-guidance"
 import {
   BOARD_DELTA_HEADER,
   BOARD_DELTA_FILE_NAME,

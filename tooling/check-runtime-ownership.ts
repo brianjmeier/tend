@@ -82,10 +82,6 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Pending SSH/provisioner owner (EFF-04): the closeAdmission `void stop()` runs the memoized stop whose failure is latched in `shutdownFailure` and rethrown to every `stop()` caller through the pre-observed `stopping` promise.",
   },
   {
-    file: "apps/daemon/src/agents/pi-extension.ts", pattern: "unowned void", count: 2,
-    reason: "Outside the daemon runtime by the ADR (runs in the Pi host): `refresh(current, false)` catches its own failure and schedules the retry; only `reportFailure` calls surface it.",
-  },
-  {
     file: "apps/daemon/src/stations/station-hosting.ts", pattern: "unowned void", count: 1,
     reason: "Pending hosting owner (EFF-03/04): `settled` maps both arms of the poll pass before the fiber is resumed, so the void-ed then cannot reject; the adapter moves to foreignPromise with the hosting pass.",
   },

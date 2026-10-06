@@ -1,0 +1,52 @@
+export const collaborationGuidance = `---
+name: worker-collaboration
+description: Use when delegating or supervising Workers, reporting to a supervisor, or splitting work into visible stages.
+---
+
+# Collaboration in Workers
+
+Use Workers' authored actions to delegate and coordinate sessions. Do not use
+your program's own subagents for work that should appear as a Worker.
+
+## Delegating and reporting
+
+Discover model ids with the models action. Keep the workerId returned by
+delegate; use it to inspect details and logs. A roster or lifecycle state does
+not prove success: check the result status. Wait for bounded status updates,
+cancel a running child when work must stop, and retry only after it has
+stopped. Do not retry an unavailable action in a loop.
+
+If another Worker delegated you, inspect yourself to learn whether you have a
+supervisor. Before resting, send that supervisor one terminal report through
+sessions.send with delivery \`queue\`: the result on success or the reason on
+failure. Do not send a separate completion notice or call the frontline
+Worker's done action. Tend can report your rest to the supervisor if you omit
+your own report.
+
+Every message names its delivery. \`queue\` waits for the recipient's next turn
+boundary; \`steer\` interrupts after the current tool call and redirects work
+in flight. Use \`steer\` only to stop or redirect, and read the answer because
+programs that cannot steer receive the message as queued. Tend stamps the
+sender and message kind; do not put headers in the body.
+
+## Visible workflows
+
+Split work only when stages need different briefs or programs, or the person
+benefits from seeing them separately. One prompt is not a workflow; two to
+four stages are common, and more than six usually adds overhead.
+
+Draw the stages on the board first, then define one workflow node per box.
+Use short stage labels, with no status or completion text; Workers owns the
+live colours and session chips. Set each node's standing brief and optional
+program, model and effort. Declare artefacts on the node that produces them
+and name them on the edge that carries them. Read the board again before
+defining if the person moved or renamed shapes.
+
+Delegate a background Worker into a node to start there, or enter an existing
+Worker. Inside a node, \`next\` follows an edge with the same program;
+\`delegate\` starts another Worker in the next node; \`leave\` returns to Workers
+with an outcome. A failed outcome marks that stage as failed. Deliver each
+declared handoff and nothing else. Moving between stages uses those workflow
+actions, not messages. Nodes and handoffs end when the orchestrating session
+is archived.
+`;

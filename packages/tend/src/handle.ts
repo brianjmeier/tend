@@ -328,9 +328,13 @@ export type MachineFileUploadInput = {
  *  it advances inputRevision, so a caller holding a revision can revive only
  *  while nobody else has written to or revived the session since. */
 export type SessionReviveOptions = {
+  /** Restart a live idle conversation while keeping its session and history.
+   *  Requires expectedInputRevision so the user's view cannot refresh newer input. */
+  refresh?: boolean
   /** Checked against the session's inputRevision in the same durable write
    *  that revives it; a moved revision refuses it, as sessions.prompt. An
-   *  alive session with this revision is the usual successful no-op. */
+   *  alive session with this revision is the usual successful no-op unless
+   *  refresh is true. */
   expectedInputRevision?: number
 }
 
@@ -428,6 +432,8 @@ export type ConversationTranscriptRow = {
 export type ConversationTranscriptAnswer = {
   epoch: number
   revision: number
+  /** The durable input revision used to guard a later explicit idle refresh. */
+  inputRevision: number
   draft: string
   status: ConversationStatus
   /** The program's own word for an operation that refuses new words. */

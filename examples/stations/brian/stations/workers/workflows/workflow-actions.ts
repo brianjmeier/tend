@@ -224,7 +224,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 
 	const defineWorkflow: ActionSection<Region, Card> = {
 		description:
-			"Turn the stage boxes you drew on your board into a workflow: one node per box, each a station your sub-Workers work in. Give each node its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. Draw the arrows between boxes first; `edges` says what an arrow carries. Call again to change it: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work in a node. See the worker-workflows skill.",
+			"Turn the stage boxes you drew on your board into a workflow: one node per box, each a station your sub-Workers work in. Give each node its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. Draw the arrows between boxes first; `edges` says what an arrow carries. Call again to change it: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work in a node. ",
 		access: "station",
 		input: defineInput,
 		run: async (tend, input: DefineInput, ctx) => {

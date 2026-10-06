@@ -174,11 +174,10 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const surface = (
     <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
-  const { view, advance } = renderWithClock(
-    options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
-    testClock({ startsAt: SURFACE_START }),
-  )
-  return { view, spoken, client, advanceSettled: advance }
+  const element = options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>
+  const clock = testClock({ startsAt: SURFACE_START })
+  const { view, advance } = renderWithClock(element, clock)
+  return { view, spoken, client, advanceSettled: advance, remount: () => renderWithClock(element, clock).view }
 }
 
 const neverVerbs = {
@@ -1278,8 +1277,156 @@ describe("the transcript", () => {
     fireEvent.click(view.getByRole("button", { name: "Edit message" }))
     fireEvent.input(field(view), { target: { value: "edited before leaving" } })
     view.unmount()
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
     answer.resolve()
     await waitFor(() => expect(saved).toContainEqual(["s1", "edited before leaving"]))
+  })
+
+  test("returning before a rewind answers keeps newer typing in the same pending edit", async () => {
+    const answer = Promise.withResolvers<void>()
+    const saved: unknown[] = []
+    const { view, remount, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, { chat: {
+      configure: () => answer.promise, draft: async (id, words) => { saved.push([id, words]) },
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.input(field(view), { target: { value: "before leaving" } })
+    view.unmount()
+    const reopened = remount()
+    await ready(reopened)
+    expect(field(reopened).value).toBe("before leaving")
+    fireEvent.input(field(reopened), { target: { value: "newer after returning" } })
+    expect(field(reopened).value).toBe("newer after returning")
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
+    answer.resolve()
+    await waitFor(() => expect(reopened.queryByText("Restoring earlier message…")).toBeNull())
+    await advanceSettled(350)
+    expect(field(reopened).value).toBe("newer after returning")
+    expect(saved.at(-1)).toEqual(["s1", "newer after returning"])
+  })
+
+  test("returning before a rewind answers still holds an explicit send until the new history arrives", async () => {
+    const answer = Promise.withResolvers<void>()
+    const { view, spoken, remount } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, { chat: {
+      configure: () => answer.promise, draft: async () => {},
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    view.unmount()
+    const reopened = remount()
+    await ready(reopened)
+    fireEvent.input(field(reopened), { target: { value: "send after returning" } })
+    fireEvent.click(reopened.getByRole("button", { name: "Send" }))
+    expect(spoken.prompts).toEqual([])
+    expect(field(reopened).value).toBe("")
+    answer.resolve()
+    await turn()
+    expect(spoken.prompts).toEqual([])
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "send after returning", recall: "send after returning" }]))
+    expect(spoken.forks).toEqual([])
+  })
+
+  test("a refused rewind restores queued attachments with their words", async () => {
+    const answer = Promise.withResolvers<void>()
+    const attached = { type: "file" as const, machine: "dev-brian", id: "edit-file", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const { view, spoken } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, {
+      machineFiles: { upload: async () => attached, discard: async () => {} },
+      chat: { configure: () => answer.promise, draft: async () => {} },
+    })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "notes.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("notes.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "keep the attached edit" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    answer.reject(new Error("The rewind was refused."))
+    await waitFor(() => expect(field(view).value).toBe("keep the attached edit"))
+    expect(view.getByText("notes.txt · 1kb")).toBeDefined()
+    expect(spoken.prompts).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", recall: "keep the attached edit", attachments: [attached] }]))
+  })
+
+  test("leaving during a rewind keeps every queued message and its retry identity after delivery failure", async () => {
+    const answer = Promise.withResolvers<void>()
+    const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
+    const { view, remount, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, { chat: {
+      configure: () => answer.promise, draft: async () => {},
+      prompt: async (_id, input) => { inputs.push(input); if (input.message === "first held message" && inputs.filter(sent => sent.message === input.message).length <= 6) throw new Error("delivery unavailable") },
+    } })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    for (const words of ["first held message", "second held message"]) {
+      fireEvent.input(field(view), { target: { value: words } })
+      fireEvent.click(view.getByRole("button", { name: "Send" }))
+    }
+    view.unmount()
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
+    answer.resolve()
+    await turn()
+    await advanceSettled(31_100)
+    const reopened = remount()
+    await ready(reopened)
+    await waitFor(() => expect(reopened.getByText("delivery unavailable")).toBeDefined())
+    expect(reopened.getByText("first held message")).toBeDefined()
+    expect(reopened.getByText("second held message")).toBeDefined()
+    const firstAttempts = inputs.filter(input => input.message === "first held message")
+    expect(firstAttempts).toHaveLength(6)
+    expect(new Set(firstAttempts.map(input => input.invocationId)).size).toBe(1)
+    expect(inputs.filter(input => input.message === "second held message")).toHaveLength(1)
+    fireEvent.click(reopened.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(inputs.filter(input => input.message === "first held message")).toHaveLength(7))
+    expect(inputs.at(-1)!.invocationId).toBe(firstAttempts[0]!.invocationId)
+  })
+
+  test("a detached rewind delivers its queued input through the authored action with ordinary retry identity", async () => {
+    const answer = Promise.withResolvers<void>()
+    const routed: Parameters<TendChatPort["prompt"]>[1][] = []
+    const attached = { type: "file" as const, machine: "dev-brian", id: "authored-edit-file", name: "worker.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const { view, spoken, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, {
+      machineFiles: { upload: async () => attached, discard: async () => {} },
+      onPrompt: async input => { routed.push(input); if (routed.length === 1) throw new Error("action answer lost") },
+      chat: { configure: () => answer.promise, draft: async () => {} },
+    })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "worker.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("worker.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "reply to my worker" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    view.unmount()
+    act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
+    await act(async () => answer.resolve())
+    await advanceSettled(1_100)
+    expect(spoken.prompts).toEqual([])
+    expect(routed).toHaveLength(2)
+    expect(routed[0]).toMatchObject({ message: "reply to my worker", recall: "reply to my worker", attachments: [attached] })
+    expect(routed[1]).toEqual(routed[0])
+  })
+
+  test("a rewind refused after leaving keeps attachment recovery until its next view", async () => {
+    const answer = Promise.withResolvers<void>()
+    const attached = { type: "file" as const, machine: "dev-brian", id: "refused-detached-edit-file", name: "keep.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const { view, spoken, remount } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }, say("future reply")] }, {
+      machineFiles: { upload: async () => attached, discard: async () => {} },
+      chat: { configure: () => answer.promise, draft: async () => {} },
+    })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Edit message" }))
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "keep.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("keep.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "restore after returning" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    view.unmount()
+    await act(async () => answer.reject(new Error("The rewind was refused.")))
+    const reopened = remount()
+    await ready(reopened)
+    expect(field(reopened).value).toBe("restore after returning")
+    expect(reopened.getByText("keep.txt · 1kb")).toBeDefined()
+    expect(spoken.prompts).toEqual([])
+    fireEvent.click(reopened.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "restore after returning", recall: "restore after returning", attachments: [attached] }]))
   })
 
   test("a delegated child prints as a card at the transcript's end: state chip, goal, age, last line; the click opens it like a row", async () => {

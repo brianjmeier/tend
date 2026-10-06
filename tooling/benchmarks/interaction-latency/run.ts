@@ -51,14 +51,14 @@ try {
   }
   const { id: chatId } = await rpc("actions.latency.start", { name: "Conversation fixture", prompt: "Earlier words." })
   browser = await chromium.launch({ executablePath: process.env.TEND_CHROMIUM ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" })
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-  const page = await context.newPage()
+  const browserSession = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const page = await browserSession.newPage()
   page.setDefaultTimeout(10000)
   const errors: string[] = []
   const external: string[] = []
   page.on("pageerror", error => errors.push(String(error)))
   page.on("request", request => { const url = new URL(request.url()); if (!["127.0.0.1", "localhost"].includes(url.hostname) && !["data:", "blob:"].includes(url.protocol)) external.push(url.href) })
-  await context.tracing.start({ screenshots: true, snapshots: true, sources: true })
+  await browserSession.tracing.start({ screenshots: true, snapshots: true, sources: true })
   await page.goto(manifest.url)
   await page.getByRole("button", { name: "Latency lab", exact: true }).waitFor()
   let counter = 0
@@ -265,8 +265,8 @@ try {
   await writeFile(join(evidence, "browser-errors.json"), JSON.stringify({ errors, external }, null, 2))
   assert.deepEqual(errors, [])
   assert.deepEqual(external, [])
-  await context.tracing.stop({ path: join(evidence, "trace.zip") })
-  await context.close()
+  await browserSession.tracing.stop({ path: join(evidence, "trace.zip") })
+  await browserSession.close()
   console.log(`Audit captured: ${evidence}`)
 } catch (error) { failure = error; await writeFile(join(evidence, "failure.txt"), String(error)); throw error }
 finally {

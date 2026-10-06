@@ -27,6 +27,7 @@ import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
+import { projectAgentActionTools } from "../transport/procedures"
 import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
@@ -73,13 +74,17 @@ const localPolicyHost = {
 
 const world = (options?: {
   readonly localArchived?: unknown[]
+  readonly localTools?: unknown[]
   readonly remoteArchived?: unknown[]
   readonly additionalMachineIds?: string[]
   readonly remoteRpc?: (
     name: string,
     input: Record<string, unknown>,
+    callOptions?: Parameters<DaemonChannelClient["rpc"]>[2],
   ) => Promise<unknown>
   readonly admitAgentAction?: AdmitRemoteAgentAction
+  readonly projectAgentActions?: Parameters<typeof createRemoteProcedureRouter>[0]["projectAgentActions"]
+  readonly report?: Parameters<typeof createRemoteProcedureRouter>[0]["report"]
 }) => {
   const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
@@ -127,7 +132,7 @@ const world = (options?: {
           : { deadlineMs: callOptions.deadlineMs }),
       })
       if (options?.remoteRpc !== undefined) {
-        return options.remoteRpc(name, input)
+        return options.remoteRpc(name, input, callOptions)
       }
       if (name === "sessions.attach") {
         return {
@@ -214,7 +219,7 @@ const world = (options?: {
         if (name === "sessions.deleteArchived") {
           return { deleted: 1, skipped: 0 }
         }
-        if (name === "tools") return { tools: [] }
+        if (name === "tools") return { tools: options?.localTools ?? [] }
         if (name === "credentials.list") {
           return {
             hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: true, stations: [{ id: "jev", writable: false }] }] }],
@@ -254,11 +259,192 @@ const world = (options?: {
     view: merger,
     remote,
     admitAgentAction: options?.admitAgentAction ?? ((_call, forward) => forward()),
+    projectAgentActions: options?.projectAgentActions,
+    report: options?.report,
     localFacts: (stationId) =>
       stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
   })
   return { localCalls, merger, remoteCalls, routed }
 }
+
+test("agent discovery narrows remote actions with the local daemon's exact current grants", async () => {
+  const input = { type: "object" as const, additionalProperties: false, properties: {
+    recordId: { type: "string" as const, enum: ["record-a", "record-b"] },
+    confirmed: { type: "boolean" as const },
+  }, required: ["recordId"] }
+  const action = (station: string, name: string, access = "all", delegable = false) => ({
+    station, stationTitle: station, action: name, operation: `actions.${station}.${name}`,
+    description: name, access, delegable, grantResource: "recordId", confirm: "confirmed", runsOn: "here",
+  })
+  const actions = [action("workers", "granted"), action("workers", "ungranted"), action("workers", "delegated", "station", true), action("workers", "private", "user"), action("stray", "granted")]
+  const tools = actions.map(value => ({ name: value.operation, description: value.description, input }))
+  const projected: string[][] = []
+  const { routed, remoteCalls, merger } = world({
+    remoteRpc: async name => name === "tools" ? { tools } : { actions },
+    projectAgentActions: async candidates => {
+      projected.push(candidates.map(tool => tool.name))
+      return projectAgentActionTools(candidates, [
+        { for: "session", operations: ["actions.workers.granted", "actions.workers.delegated", "actions.workers.private", "actions.stray.granted"], resources: ["record-a", "not-in-schema"] },
+        { for: "user", operations: ["actions.workers.delegated"], resources: ["record-b"] },
+      ])
+    },
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  const answer = await routed.procedures.tools!({}, caller)
+  expect(answer).toEqual({ tools: [
+    { name: "actions.workers.granted", description: "granted", input: { ...input, properties: { ...input.properties, recordId: { ...input.properties.recordId, enum: ["record-a"] } } } },
+    { name: "actions.workers.delegated", description: "delegated", input: { ...input, properties: { ...input.properties, recordId: { ...input.properties.recordId, enum: ["record-b"] } } } },
+  ] })
+  expect(projected).toEqual([["actions.workers.granted", "actions.workers.ungranted", "actions.workers.delegated"]])
+  expect(remoteCalls).toEqual([{ name: "tools", input: {} }, { name: "stations.actions", input: {} }])
+  expect(input.properties.recordId.enum).toEqual(["record-a", "record-b"])
+  merger.stop()
+})
+
+test("an unavailable remote catalogue leaves local discovery usable and reports the omission", async () => {
+  const reports: unknown[] = []
+  const localTools = [{ name: "sessions.archive", description: "Archive this session.", input: { type: "object", properties: {}, required: [] } }]
+  const { routed, merger } = world({
+    localTools,
+    remoteRpc: async () => { throw new Error("remote unavailable") },
+    projectAgentActions: async () => { throw new Error("no remote actions should be projected") },
+    report: (message, detail) => reports.push([message, detail]),
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: localTools })
+  expect(reports).toHaveLength(1)
+  expect(JSON.stringify(reports)).toContain("brian@dev.internal")
+  merger.stop()
+})
+
+test("a disconnected remote without a client cannot remove local tools", async () => {
+  const reports: unknown[] = []
+  const localTools = [{ name: "sessions.archive", description: "Archive this session.", input: { type: "object", properties: {}, required: [] } }]
+  const { routed, merger } = world({
+    localTools,
+    additionalMachineIds: ["offline-machine"],
+    remoteRpc: async name => name === "tools" ? { tools: [] } : { actions: [] },
+    projectAgentActions: async () => { throw new Error("no remote actions should be projected") },
+    report: (message, detail) => reports.push([message, detail]),
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: localTools })
+  expect(reports).toHaveLength(1)
+  expect(JSON.stringify(reports)).toContain("offline-machine")
+  merger.stop()
+})
+
+test("a recovered remote's merged snapshot change makes its granted actions discoverable again", async () => {
+  let online = false
+  const action = { station: "workers", stationTitle: "Workers", action: "run", operation: "actions.workers.run", description: "Run.", access: "all", delegable: false, runsOn: "here" }
+  const tool = { name: action.operation, description: action.description, input: { type: "object" as const, properties: {}, required: [] } }
+  const { routed, merger } = world({
+    remoteRpc: async name => {
+      if (!online) throw new Error("offline")
+      return name === "tools" ? { tools: [tool] } : { actions: [action] }
+    },
+    projectAgentActions: async tools => projectAgentActionTools(tools, [{ for: "session", resources: ["@action"], operations: [action.operation] }]),
+    report: () => {},
+  })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.setState({ kind: "reconnecting", attempt: 1 })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [] })
+  let changes = 0
+  const unsubscribe = merger.subscribe(() => { changes += 1 })
+  online = true
+  machine.setState({ kind: "connected" })
+  expect(changes).toBe(1)
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [tool] })
+  unsubscribe()
+  merger.stop()
+})
+
+test("remote discovery joins both metadata reads on failure and carries only cancellation across the link", async () => {
+  const entered = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const controller = new AbortController()
+  const calls: Array<{ input: unknown; options: unknown }> = []
+  let answered = false
+  const { routed, merger } = world({
+    remoteRpc: async (name, input, options) => {
+      calls.push({ input, options })
+      if (name === "tools") throw new Error("unavailable")
+      entered.resolve()
+      await released.promise
+      return { actions: [] }
+    },
+    projectAgentActions: async tools => [...tools],
+    report: () => {},
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" }, signal: controller.signal }
+  const reading = routed.procedures.tools!({}, caller).finally(() => { answered = true })
+  try {
+    await entered.promise
+    await Bun.sleep(0)
+    expect(answered).toBe(false)
+    expect(calls).toEqual([{ input: {}, options: { signal: controller.signal } }, { input: {}, options: { signal: controller.signal } }])
+  } finally {
+    released.resolve()
+  }
+  await expect(reading).resolves.toEqual({ tools: [] })
+  merger.stop()
+})
+
+test("cancelled remote discovery joins both reads and refuses instead of answering with local tools", async () => {
+  const controller = new AbortController()
+  const entered = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const failure = new Error("discovery cancelled")
+  let answered = false
+  const { routed, merger } = world({
+    remoteRpc: async (name, _input, options) => {
+      if (name === "tools") {
+        await new Promise<void>((_resolve, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))
+        return { tools: [] }
+      }
+      entered.resolve()
+      await released.promise
+      return { actions: [] }
+    },
+    projectAgentActions: async () => { throw new Error("cancelled discovery must not project scopes") },
+    report: () => { throw new Error("cancellation is not a remote outage") },
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" }, signal: controller.signal }
+  const reading = routed.procedures.tools!({}, caller).finally(() => { answered = true })
+  const outcome = reading.then(() => undefined, error => error)
+  try {
+    await entered.promise
+    controller.abort(failure)
+    await Bun.sleep(0)
+    expect(answered).toBe(false)
+  } finally {
+    released.resolve()
+  }
+  expect(await outcome).toBe(failure)
+  merger.stop()
+})
+
+test("remote discovery omits ambiguous ownership and rechecks ownership after scope projection", async () => {
+  const action = { station: "workers", stationTitle: "Workers", action: "run", operation: "actions.workers.run", description: "Run.", access: "all", delegable: false, runsOn: "here" }
+  const tool = { name: action.operation, description: action.description, input: { type: "object" as const, properties: {}, required: [] } }
+  let projected = 0
+  const { routed, merger } = world({
+    remoteRpc: async name => name === "tools" ? { tools: [tool] } : { actions: [action] },
+    projectAgentActions: async tools => {
+      projected += 1
+      const collision = merger.machine("other-machine", "other-host")
+      collision.registerStation("workers", "Conflicting workers")
+      return [...tools]
+    },
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [] })
+  expect(projected).toBe(1)
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [] })
+  expect(projected).toBe(1)
+  merger.stop()
+})
 
 test("an explicitly suspended remote owner keeps session routing while a local replacement owns new work", async () => {
   const local: SnapshotSource = {

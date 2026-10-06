@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
+import { appendFileSync, readFileSync, rmSync } from "node:fs"
 import { expect, test } from "bun:test"
 import {
   chmod,
@@ -12,14 +13,18 @@ import {
   rename,
   rm,
   symlink,
+  truncate,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { dirname, join, relative } from "node:path"
 
-import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
+import { LINUX_DAEMON_BUNDLE_MAX_BYTES, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES } from "./artifact-generation"
+import { publishPersistentPhoneProbeArtifact } from "./persistent-service-candidate"
+import { createRemoteUserServicePlan } from "./remote-user-service"
 import {
   decodeActiveGenerationIdentity,
+  CLEAN_ACTIVE_PREVIOUS,
   MOVE_ACTIVE_TO_PREVIOUS,
   PREPARE_ACTIVE_GENERATION,
   PROMOTE_ACTIVE_GENERATION,
@@ -56,6 +61,40 @@ const generation = (label: string): Generation => {
 
 const oldGeneration = generation("old")
 const newGeneration = generation("new")
+const shellImage = process.env.TEND_LINUX_SHELL_IMAGE
+const hasShellFixture = process.platform === "linux" || shellImage !== undefined
+
+const fixtureCommand = (
+  root: string,
+  argv: readonly string[],
+  stdin?: string,
+  userUid = expectedUid,
+): ReturnType<typeof Bun.spawnSync> => {
+  const options = { stdin: stdin === undefined ? undefined : new TextEncoder().encode(stdin) }
+  if (process.platform === "linux") return Bun.spawnSync([...argv], options)
+  const entrypoint = argv[0]
+  if (shellImage === undefined || entrypoint === undefined) throw new Error("Linux shell fixture is unavailable")
+  const cidFile = join(tmpdir(), `tend-shell-${randomUUID()}.cid`)
+  try {
+    const result = Bun.spawnSync([
+      "docker", "run", "--rm", "--interactive", "--pull=never", "--network=none",
+      "--read-only", "--memory=256m", "--cpus=1", "--cidfile", cidFile,
+      "--user", `${userUid}:${process.getgid?.() ?? 0}`,
+      "--mount", `type=bind,src=${root},dst=${root}`,
+      "--entrypoint", entrypoint, shellImage, ...argv.slice(1),
+    ], options)
+    const receipts = process.env.TEND_LINUX_SHELL_RECEIPTS
+    if (receipts !== undefined) {
+      const containerId = readFileSync(cidFile, "utf8").trim()
+      const absent = Bun.spawnSync(["docker", "inspect", containerId]).exitCode !== 0
+      appendFileSync(receipts, `${JSON.stringify({ containerId, image: shellImage, label: argv[3], exitCode: result.exitCode, removed: absent })}\n`)
+      expect(absent).toBe(true)
+    }
+    return result
+  } finally {
+    rmSync(cidFile, { force: true })
+  }
+}
 
 const activeIdentityWire = (value: Generation): string =>
   `active-generation-v1\nruntime ${value.runtimeDigest} ${value.runtimeBytes}\ndaemon ${value.bundleDigest} ${value.bundleBytes}\n`
@@ -209,12 +248,44 @@ const writeGeneration = async (
   ])
 }
 
+test.skipIf(!hasShellFixture)(
+  "official private phone-probe publication preserves the exact active runtime and daemon identity",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "tend-active-phone-publish-"))
+    const service = createRemoteUserServicePlan({ remoteUid: expectedUid, remoteHome: home, machineId: "brian@dev.internal" })
+    const source = new TextEncoder().encode("export const probe = true;\n")
+    try {
+      await mkdir(service.daemon.root, { recursive: true, mode: 0o700 })
+      await writeGeneration(service.daemon.active.directory, oldGeneration)
+      await publishPersistentPhoneProbeArtifact({
+        service, ownerUid: expectedUid,
+        descriptor: { version: 1, runtimeArchive: { sha256: "a".repeat(64), bytes: 1 }, runtime: { sha256: oldGeneration.runtimeDigest, bytes: oldGeneration.runtimeBytes }, daemonBundle: { sha256: oldGeneration.bundleDigest, bytes: oldGeneration.bundleBytes }, phoneProbeBundle: { sha256: createHash("sha256").update(source).digest("hex"), bytes: source.byteLength } },
+        phoneProbeBundle: source,
+        token: () => "1".repeat(32),
+        runRemote: async (argv, options) => {
+          const result = fixtureCommand(home, argv, options?.stdin)
+          return { exitCode: result.exitCode, stdout: result.stdout?.toString() ?? "", stderr: result.stderr?.toString() ?? "" }
+        },
+      })
+      expect((await readdir(service.daemon.active.directory)).sort()).toEqual(["daemon.mjs", "manifest", "phone-probe.mjs", "runtime"])
+      const before = await snapshot(home)
+      const result = fixtureCommand(home, ["/bin/sh", "-c", READ_ACTIVE_GENERATION_IDENTITY, "tend-active-phone-published", service.daemon.active.directory, expectedUid])
+      expect(outcome(result)).toEqual({ exitCode: 0, stdout: activeIdentityWire(oldGeneration), stderr: "" })
+      expect(await snapshot(home)).toEqual(before)
+    } finally { await rm(home, { recursive: true, force: true }) }
+  },
+)
+
 const run = (
   script: string,
   label: string,
   argv: readonly string[],
-): ReturnType<typeof Bun.spawnSync> =>
-  Bun.spawnSync(["/bin/sh", "-c", script, label, ...argv])
+): ReturnType<typeof Bun.spawnSync> => {
+  const first = argv[0]
+  if (first === undefined) throw new Error("Shell fixture root is missing")
+  const root = script === RESTORE_PREVIOUS_ACTIVE_GENERATION ? first : dirname(first)
+  return fixtureCommand(root, ["/bin/sh", "-c", script, label, ...argv])
+}
 
 const missing = (path: string): Promise<boolean> =>
   lstat(path).then(
@@ -371,7 +442,157 @@ const snapshot = async (root: string): Promise<readonly SnapshotEntry[]> => {
   return entries
 }
 
-test.skipIf(process.platform !== "linux")(
+const writePhoneProbe = (directory: string, label = "fixture"): Promise<void> =>
+  writeFile(join(directory, "phone-probe.mjs"), `export const fixture = '${label}';\n`, { mode: 0o600 })
+
+test.skipIf(!hasShellFixture).each([
+  "unknown-extra", "mode", "symlink", "directory", "hardlink", "empty", "oversize",
+] as const)("unsafe auxiliary %s refuses identity and every generation transition without mutation", async (variant) => {
+  const roots = await rollbackRoot(`phone-refuse-${variant}`)
+  const probe = join(roots.active, "phone-probe.mjs")
+  try {
+    await writeGeneration(roots.active, newGeneration)
+    await writeGeneration(roots.previous, oldGeneration)
+    await writePhoneProbe(roots.active)
+    await writePhoneProbe(roots.previous)
+    if (variant === "unknown-extra") await writeFile(join(roots.active, "foreign"), "foreign\n", { mode: 0o600 })
+    if (variant === "mode") await chmod(probe, 0o644)
+    if (variant === "symlink") {
+      await rm(probe)
+      await symlink(join(roots.active, "daemon.mjs"), probe)
+    }
+    if (variant === "directory") {
+      await rm(probe)
+      await mkdir(probe, { mode: 0o700 })
+    }
+    if (variant === "hardlink") await link(probe, join(roots.root, "phone-probe-link"))
+    if (variant === "empty") await truncate(probe, 0)
+    if (variant === "oversize") await truncate(probe, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES + 1)
+    const before = await snapshot(roots.root)
+    for (const [script, args] of [
+      [READ_ACTIVE_GENERATION_IDENTITY, [roots.active, roots.uid]],
+      [MOVE_ACTIVE_TO_PREVIOUS, [roots.active, join(roots.root, "retired"), roots.uid]],
+      [PROMOTE_ACTIVE_GENERATION, [roots.active, join(roots.root, "promoted"), roots.uid, String(newGeneration.runtimeBytes), String(newGeneration.bundleBytes)]],
+      [CLEAN_ACTIVE_PREVIOUS, [roots.active, roots.uid]],
+      [RESTORE_PREVIOUS_ACTIVE_GENERATION, restoreArguments(roots)],
+    ] as const) {
+      const result = run(script, `tend-phone-refuse-${variant}`, args)
+      expect(result.exitCode).not.toBe(0)
+      expect(result.stdout?.toString()).toBe("")
+      expect(await snapshot(roots.root)).toEqual(before)
+    }
+  } finally {
+    await rm(roots.root, { recursive: true, force: true })
+  }
+}, 30_000)
+
+test.skipIf(!hasShellFixture || (process.platform === "linux" && process.getuid?.() !== 0))(
+  "an auxiliary file owned by another UID is refused without mutation",
+  async () => {
+    const roots = await rollbackRoot("phone-owner")
+    const probe = join(roots.active, "phone-probe.mjs")
+    try {
+      await writeGeneration(roots.active, oldGeneration)
+      await writePhoneProbe(roots.active)
+      const foreignUid = expectedUid === "0" ? "1" : "0"
+      const before = await snapshot(roots.root)
+      const result = fixtureCommand(roots.root, ["/bin/sh", "-c", `
+set -eu
+fixture=/dev/shm/tend-phone-owner-${randomUUID()}
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir -m 700 "$fixture"
+cp -a -- "$1/active" "$fixture/active"
+chown -R -- "$2" "$fixture"
+chown -- "$3" "$fixture/active/phone-probe.mjs"
+[ "$(stat -c %u "$fixture")" = "$2" ]
+[ "$(stat -c %u "$fixture/active/runtime")" = "$2" ]
+[ "$(stat -c %u "$fixture/active/phone-probe.mjs")" = "$3" ]
+set -- "$fixture/active" "$2"
+${READ_ACTIVE_GENERATION_IDENTITY}`, "tend-phone-owner", roots.root, roots.uid, foreignUid], undefined, "0")
+      expect(outcome(result)).toEqual({ exitCode: 1, stdout: "", stderr: "" })
+      expect((await lstat(probe)).uid).toBe(Number(expectedUid))
+      expect(await snapshot(roots.root)).toEqual(before)
+    } finally {
+      await rm(roots.root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(!hasShellFixture)("replacing the auxiliary inode during identity hashing refuses the read", async () => {
+  const roots = await rollbackRoot("phone-replace")
+  const probe = join(roots.active, "phone-probe.mjs")
+  try {
+    await writeGeneration(roots.active, oldGeneration)
+    await writePhoneProbe(roots.active)
+    const inode = (await lstat(probe)).ino
+    const result = run(`
+sha256sum() {
+  if [ ! -e "$root/original-probe" ]; then
+    mv -- "$active/phone-probe.mjs" "$root/original-probe"
+    cp -- "$root/original-probe" "$active/phone-probe.mjs"
+    chmod 600 "$active/phone-probe.mjs"
+  fi
+  command sha256sum "$@"
+}
+${READ_ACTIVE_GENERATION_IDENTITY}`, "tend-phone-inode-replace", [roots.active, roots.uid])
+    expect(outcome(result)).toEqual({ exitCode: 1, stdout: "", stderr: "" })
+    expect((await lstat(probe)).ino).not.toBe(inode)
+    expect(await readFile(probe)).toEqual(await readFile(join(roots.root, "original-probe")))
+  } finally {
+    await rm(roots.root, { recursive: true, force: true })
+  }
+})
+
+test.skipIf(!hasShellFixture)("qualified auxiliary files survive promotion and rollback, and retired cleanup removes only the retired copy", async () => {
+  const roots = await rollbackRoot("phone-lifecycle")
+  try {
+    await writeGeneration(roots.active, oldGeneration)
+    await writePhoneProbe(roots.active, "old")
+    await writeGeneration(roots.rejected, newGeneration)
+    await writePhoneProbe(roots.rejected, "new")
+    expect(run(MOVE_ACTIVE_TO_PREVIOUS, "tend-phone-move", [roots.active, roots.previous, roots.uid]).exitCode).toBe(0)
+    expect(run(PROMOTE_ACTIVE_GENERATION, "tend-phone-promote", [roots.rejected, roots.active, roots.uid, String(newGeneration.runtimeBytes), String(newGeneration.bundleBytes)]).exitCode).toBe(0)
+    expect(outcome(run(RESTORE_PREVIOUS_ACTIVE_GENERATION, "tend-phone-restore", restoreArguments(roots))))
+      .toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
+    expect(await readFile(join(roots.active, "phone-probe.mjs"), "utf8")).toBe("export const fixture = 'old';\n")
+    expect(await missing(roots.previous)).toBe(true)
+    expect(await missing(roots.rejected)).toBe(true)
+    const before = await snapshot(roots.root)
+    expect(run(RESTORE_PREVIOUS_ACTIVE_GENERATION, "tend-phone-restore-again", restoreArguments(roots)).exitCode).toBe(0)
+    expect(await snapshot(roots.root)).toEqual(before)
+    await writeGeneration(roots.previous, newGeneration)
+    await writePhoneProbe(roots.previous, "retired")
+    expect(run(CLEAN_ACTIVE_PREVIOUS, "tend-phone-clean", [roots.previous, roots.uid]).exitCode).toBe(0)
+    expect(await snapshot(roots.root)).toEqual(before)
+  } finally {
+    await rm(roots.root, { recursive: true, force: true })
+  }
+}, 30_000)
+
+test.skipIf(!hasShellFixture).each(["runtime", "daemon.mjs", "manifest"] as const)(
+  "rollback resumes a qualified auxiliary after cleanup has removed %s",
+  async (lastRemoved) => {
+    const roots = await rollbackRoot(`phone-residue-${lastRemoved}`)
+    try {
+      await writeGeneration(roots.active, oldGeneration)
+      await writePhoneProbe(roots.active, "old")
+      await writeGeneration(roots.rejected, newGeneration)
+      await writePhoneProbe(roots.rejected, "candidate")
+      for (const name of ["runtime", "daemon.mjs", "manifest"]) {
+        await rm(join(roots.rejected, name))
+        if (name === lastRemoved) break
+      }
+      expect(outcome(run(RESTORE_PREVIOUS_ACTIVE_GENERATION, "tend-phone-cleanup-resume", restoreArguments(roots))))
+        .toEqual({ exitCode: 0, stdout: "restored-v1\n", stderr: "" })
+      expect(await missing(roots.rejected)).toBe(true)
+      expect(await readFile(join(roots.active, "phone-probe.mjs"), "utf8")).toBe("export const fixture = 'old';\n")
+    } finally {
+      await rm(roots.root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(!hasShellFixture)(
   "the production activation scripts promote the candidate and retain the predecessor, exactly as the rollback cases stand them",
   async () => {
     const production = await rollbackRoot("production")
@@ -407,7 +628,7 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-test.skipIf(process.platform !== "linux")(
+test.skipIf(!hasShellFixture)(
   "restore from a fresh promotion returns the exact predecessor and removes the candidate",
   async () => {
     const roots = await rollbackRoot("fresh")
@@ -434,7 +655,7 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-test.skipIf(process.platform !== "linux")(
+test.skipIf(!hasShellFixture)(
   "a lost restore response adopts the restored topology and changes nothing",
   async () => {
     const roots = await rollbackRoot("clean")
@@ -453,7 +674,7 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-test.skipIf(process.platform !== "linux").each(
+test.skipIf(!hasShellFixture).each(
   Object.keys(cleanupResidues) as CleanupResidue[],
 )(
   "a restore stopped mid-cleanup at %s resumes from the rejected candidate's residue to one clean predecessor",
@@ -475,7 +696,7 @@ test.skipIf(process.platform !== "linux").each(
   },
 )
 
-test.skipIf(process.platform !== "linux")(
+test.skipIf(!hasShellFixture)(
   "active-generation identity is read-only and reports only verified exact bytes",
   async () => {
     for (const variant of ["valid", "probe", "digest", "extra", "symlink"] as const) {
@@ -546,52 +767,47 @@ test.skipIf(process.platform !== "linux")(
   },
 )
 
-test.skipIf(process.platform !== "linux")(
+test.skipIf(!hasShellFixture)(
   "a partial failing active-generation inventory never emits an identity",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-active-read-find-"))
-    const fakeBin = await mkdtemp(join(tmpdir(), "tend-active-read-bin-"))
+    const fakeBin = join(root, "bin")
     const active = join(root, "active")
     const shadowFind = join(fakeBin, "find")
     try {
       await chmod(root, 0o700)
+      await mkdir(fakeBin, { mode: 0o700 })
       await writeGeneration(active, oldGeneration)
       await writeFile(shadowFind, "#!/bin/sh\nprintf xxx\nexit 41\n", {
         mode: 0o700,
       })
       const before = await snapshot(root)
 
-      const executed = Bun.spawnSync(
+      const executed = fixtureCommand(
+        root,
         [
           "/bin/sh",
           "-c",
-          READ_ACTIVE_GENERATION_IDENTITY,
+          `PATH="$3:$PATH"\nexport PATH\nset -- "$1" "$2"\n${READ_ACTIVE_GENERATION_IDENTITY}`,
           "tend-test-active-read-find",
           active,
           expectedUid,
+          fakeBin,
         ],
-        {
-          env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
       )
 
       expect({
         exitCode: executed.exitCode,
-        stdout: executed.stdout.toString(),
+        stdout: executed.stdout?.toString(),
       }).toEqual({ exitCode: 41, stdout: "" })
       expect(await snapshot(root)).toEqual(before)
     } finally {
-      await Promise.all([
-        rm(root, { recursive: true, force: true }),
-        rm(fakeBin, { recursive: true, force: true }),
-      ])
+      await rm(root, { recursive: true, force: true })
     }
   },
 )
 
-test.skipIf(process.platform !== "linux").each(["symlink", "manifest", "extra", "rejected"] as const)(
+test.skipIf(!hasShellFixture).each(["symlink", "manifest", "extra", "rejected"] as const)(
   "foreign or malformed rollback custody is refused without filesystem mutation: %s",
   async (variant) => {
     const roots = await rollbackRoot(`refuse-${variant}`)
@@ -631,7 +847,7 @@ test.skipIf(process.platform !== "linux").each(["symlink", "manifest", "extra", 
   },
 )
 
-test.skipIf(process.platform !== "linux").each([
+test.skipIf(!hasShellFixture).each([
   "foreign",
   "out-of-order",
   "symlink",

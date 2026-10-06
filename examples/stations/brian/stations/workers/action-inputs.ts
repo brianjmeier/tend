@@ -142,7 +142,7 @@ export const addMonitorInput = {
 	source: {
 		type: "string",
 		description:
-			'The body of async function check(api), in TypeScript, returning { status: "ok" | "alert", summary, data? }. No imports; api.run, api.fetch, api.previous, api.signal, api.log.',
+			'The TypeScript body of async function check(api); no imports. Return { status: "ok" | "alert", summary: string, data? }; summary is clipped to one line and 240 characters, data must serialize to at most 4 KiB. api.run(argv, { cwd?, timeoutMs? }) returns { exitCode, stdout, stderr } through the managed runner (default cwd is your workspace); api.fetch(input, init?) is bounded by the monitor timeout; api.previous is the last { status, summary, data?, at } or undefined; api.signal aborts at timeout; api.now() returns epoch milliseconds; api.log(line) stores the last 20 lines, clipped to 200 characters each. Source limit: 8 KiB.',
 	},
 	timeoutSeconds: { type: "number", description: "Whole seconds allowed per run, from 1 to 60." },
 	notify: {

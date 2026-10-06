@@ -1,0 +1,80 @@
+{
+  "headAtStart": "97d78683c0099fc493825e075b3ddcaea99117ab",
+  "sourceDigest": "c90e9f425ff33893751203bfdaab99aa6c365e1ed43eea7e055062360f73cc82",
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-ui-97d78683c/completed-source-manifest.json",
+  "status": "passed",
+  "buildCheckpoint": "No build; Root owns commit/PR/exact-main SHA",
+  "priorResults": {
+    "firstUiShard": {
+      "pass": 3003,
+      "fail": 4,
+      "reason": "Uncarried launcher/reference flat palette"
+    },
+    "paletteFollowup": {
+      "pass": 26,
+      "fail": 0,
+      "assertions": 351,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-ui-97d78683c/palette-followup-final.log"
+    },
+    "authoredViews": {
+      "pass": 486,
+      "fail": 0,
+      "assertions": 2520,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-ui-97d78683c/authored-view-suites.log"
+    },
+    "secondUiShard": {
+      "pass": 3006,
+      "fail": 1,
+      "assertions": 19831,
+      "reason": "Stale terminal palette fixture; Root corrected it"
+    },
+    "terminalFocused": {
+      "pass": 11,
+      "fail": 0,
+      "assertions": 47,
+      "provenance": "Root reported focused confirmation"
+    }
+  },
+  "ownedFollowupPaths": [
+    "apps/mobile/bootstrap/index.html",
+    "packages/kit/src/tokens.ts",
+    "packages/kit/src/tokens.test.ts",
+    "docs/redesign/design/tokens.ts"
+  ],
+  "contrastDecision": "Retired card elevation contrast requirement replaced by approved flat-role equality; all foreground/semantic turn/secondary-grey/edge contrast coverage retained",
+  "commands": [
+    {
+      "name": "completed-ui",
+      "command": "test:ui",
+      "exitCode": 0,
+      "seconds": 38.65,
+      "counts": {
+        "pass": 3007,
+        "fail": 0
+      },
+      "assertions": 19833,
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-ui-97d78683c/completed-ui.log"
+    },
+    {
+      "name": "completed-ui-types",
+      "command": "check-types:ui",
+      "exitCode": 0,
+      "seconds": 8.47,
+      "counts": {},
+      "assertions": null,
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-ui-97d78683c/completed-ui-types.log"
+    },
+    {
+      "name": "completed-example-types",
+      "command": "check-types:examples",
+      "exitCode": 0,
+      "seconds": 9.38,
+      "counts": {},
+      "assertions": null,
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-ui-97d78683c/completed-example-types.log"
+    }
+  ]
+}

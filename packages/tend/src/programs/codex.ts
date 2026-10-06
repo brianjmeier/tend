@@ -1,9 +1,9 @@
 import type { AgentProgram, TranscriptRootsInput } from "../machines"
 import { codexTranscriptRootsOf, codexTransport, REASONING_EFFORTS } from "../codex-transport"
-import { TEND_CLI_PRESENCE } from "../cli-guidance"
+import { TEND_PRESENCE } from "../agent-guidance"
 import { codexMcpOverrides } from "../mcp-registration"
 import { speakably } from "../refusals"
-import { cliSkillsOf } from "./instructions"
+import { skillsOf } from "./instructions"
 import { expectArgs, expectExecutable, expectOptions } from "./options"
 
 export const CODEX_INSTALL = "install Codex (npm install -g @openai/codex) where your shell finds it"
@@ -30,8 +30,8 @@ export const CODEX_INSTALL = "install Codex (npm install -g @openai/codex) where
  *   `"workspace-write"`, `"danger-full-access"`), relayed exactly, or
  *   omitted so the program's own configuration decides.
  * - `effort`: `minimal` … `xhigh`, worn from the first turn.
- * - `guidance`: `{ source }` selects a pairing SKILL.md; omitted or
- *   `false` adds none. Tend's own CLI and board skills remain.
+ * - `guidance`: `{ source }` adds an authored skill beside Tend's required
+ *   skill; `false` leaves only Tend's skill.
  *
  * The program keeps its own home — the launch environment's `CODEX_HOME`,
  * else `$HOME/.codex` — and Tend reads the rollout from there at rest,
@@ -69,9 +69,9 @@ export const codex = (options?: {
     install: CODEX_INSTALL,
     efforts: REASONING_EFFORTS,
     launchWear: { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) },
-    skills: Object.freeze(cliSkillsOf("codex", options?.guidance)),
+    skills: Object.freeze(skillsOf("codex", options?.guidance)),
     transport: codexTransport({
-      guidance: TEND_CLI_PRESENCE,
+      guidance: TEND_PRESENCE,
       ...(model === undefined ? {} : { model }),
       ...(approvalPolicy === undefined ? {} : { approvalPolicy }),
       ...(sandbox === undefined ? {} : { sandbox }),

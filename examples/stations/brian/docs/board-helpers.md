@@ -130,15 +130,12 @@ contract is identical everywhere: every action refuses a session that is not
 the caller's own and not owned by the station it is published in. See Tend's
 [board authoring](../../../../docs/board-authoring.md).
 
-## The drawing skill
+## Agent guidance
 
-`stations/workers/board-guidance.ts` adds a prepared Pi skill (`board-drawing`) to the
-existing Workers agent program in Work and Personal. It preserves the launch command,
-model policy and default Tend guidance. It lays out the practices a good drawing is
-written to — one question a diagram, short labels, the relation on the edge, arrows
-bound to ids, placement beside existing content, a finding as a colour or one more
-node — and then the tools with what each is good at, without ranking them: the agent
-picks. New conversations receive the skill; existing conversations retain their
-prepared launch files, including the earlier `brian-worker-boards.md`.
+The shared `tend` skill now carries general board-reading and drawing practices
+for every agent program. Workers adds only its authored workflow instructions
+through `worker-collaboration`; station-source edits and file cues live in
+`worker-station-changes`. The action catalog remains the source of available
+board operations.
 
 Snapshot verification: `bun run check-types:examples` from the Tend repository root.

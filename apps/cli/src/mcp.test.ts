@@ -16,6 +16,7 @@ import type { StateDocument } from "../../daemon/src/state/state-document"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { realClock } from "../../daemon/src/runtime/timers"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
+import type { ActionTool } from "../../daemon/src/stations/station-hosting"
 
 const TOKEN = "0123456789abcdef0123456789abcdef"
 const ROTATED = "fedcba9876543210fedcba9876543210"
@@ -100,7 +101,7 @@ describe("tend mcp", () => {
   })
 
 
-  const daemon = async () => {
+  const daemon = async (options: { grants?: { resources: string[]; operations: string[] }[] } = {}) => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mcp-"))
     const socketPath = join(directory, "tend.sock")
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, now: () => Date.now() })
@@ -113,27 +114,39 @@ describe("tend mcp", () => {
     const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(directory, "grant-calls.json") })
     const sessions = createSessionHost({ clock: realClock, randomId: () => crypto.randomUUID(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
-    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", resources: ["@tool"], operations: ["actions.workers.delegate", "actions.workers.triage"], epoch: "mcp-test" })
+    const initialGrants = options.grants ?? [
+      { resources: ["@action"], operations: ["actions.workers.delegate"] },
+      { resources: ["worker-1"], operations: ["actions.workers.triage"] },
+    ]
+    for (const [index, grant] of initialGrants.entries()) {
+      await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", ...grant, epoch: `mcp-test-${index}` })
+    }
     sessions.wireConversations({ deliverMail: async () => {} } as never)
-    const offered: Record<string, string> = { workers: "delegate", prs: "review" }
-    const actionOf = (stationId: string) => ({
-      name: `actions.${stationId}.${offered[stationId]}`,
-      description: `The ${stationId} station's action.`,
-      input: { type: "object" as const, additionalProperties: false, properties: {} },
+    const offered: Record<string, string[]> = { workers: ["delegate", "triage"], prs: ["review"] }
+    const actionOf = (stationId: string, action: string): ActionTool => ({
+      name: `actions.${stationId}.${action}`,
+      description: `The ${stationId} station's ${action} action.`,
+      ...(action === "triage" ? { grantResource: "workerId" } : {}),
+      input: (action === "triage"
+        ? { type: "object" as const, additionalProperties: false, required: ["workerId"], properties: { workerId: { type: "string" as const } } }
+        : { type: "object" as const, additionalProperties: false, properties: {} }) as ActionTool["input"],
     })
+    const actionsOf = (stationId: string): ActionTool[] => offered[stationId]!.map((action) => actionOf(stationId, action))
     const server = await startDaemonServer({
       clock: realClock, randomId: () => crypto.randomUUID(),
       scope: runtime.scope("services"),
       socketPath,
       writer,
+      subscribeToolChanges: sessions.subscribeToolChanges,
       procedures: buildProcedures({
         sessions,
         drawStation: async () => {},
-        actionTools: (audience) => audience.kind === "agent" ? [actionOf(audience.stationId)] : [actionOf("workers"), actionOf("prs")],
+        actionTools: (audience) => audience.kind === "agent" ? actionsOf(audience.stationId) : [...actionsOf("workers"), ...actionsOf("prs")],
         releaseMachinePin: async () => {},
         reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
       }),
       resolveAgent: (token) => sessions.resolveAgent(token),
+      resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     })
     open.push(() => server.stop())
     const moveTo = (stationId: string) => writer.write((document) => ({
@@ -153,13 +166,13 @@ describe("tend mcp", () => {
       })),
     }))
     const reloadWorkersOffering = async (action: string) => {
-      offered.workers = action
+      offered.workers = [action]
       await writer.write((document) => ({
         ...document,
         stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
       }))
     }
-    return { socketPath, moveTo, rotate, reloadWorkersOffering }
+    return { socketPath, moveTo, rotate, reloadWorkersOffering, grantStore, writer, sessions }
   }
 
 
@@ -261,6 +274,9 @@ describe("tend mcp", () => {
     const opened = await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
     expect(opened.result?.protocolVersion).toBe(LEGACY)
     expect(opened.result?.capabilities).toEqual({ tools: { listChanged: true } })
+    expect(opened.result?.instructions).toContain("Tend MCP")
+    expect(opened.result?.instructions).toContain("catalogue")
+    expect(opened.result?.instructions).not.toMatch(/CLI|shell|command|skill/i)
     await client.notify("notifications/initialized", {})
 
     const listed = await client.request("tools/list", {})
@@ -317,12 +333,139 @@ describe("tend mcp", () => {
     expect(names).not.toContain("actions.workers.delegate")
   })
 
+  test("a grant-only mint and revoke refreshes the callable MCP tools without a board revision", async () => {
+    const { socketPath, grantStore, writer } = await daemon()
+    const { client, timers } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("server/discover", { ...modernMeta })
+    await client.request("tools/list", { ...modernMeta })
+    void client.request("subscriptions/listen", { ...modernMeta, notifications: { toolsListChanged: true } })
+    await client.notice("notifications/subscriptions/acknowledged")
+    const toolsOf = async () => (await client.request("tools/list", { ...modernMeta })).result?.tools as { name: string; inputSchema: Record<string, any> }[]
+    const resourcesOf = async () => toolsOf().then((tools) => tools.find(({ name }) => name === "actions.workers.triage")?.inputSchema.properties?.workerId?.enum)
+    expect((await toolsOf()).map(({ name }) => name)).toContain("actions.workers.delegate")
+    expect(await resourcesOf()).toEqual(["worker-1"])
+    const revision = writer.current().revision
+
+    const added = await grantStore.mint({ issuer: "workers", sessionId: "sess-plan", for: "session", resources: ["worker-2"], operations: ["actions.workers.triage"], epoch: "grant-only-mint" })
+    await client.notice("notifications/tools/list_changed")
+    expect(await resourcesOf()).toEqual(["worker-1", "worker-2"])
+    expect(writer.current().revision).toBe(revision)
+
+    await grantStore.revoke({ issuer: "workers", id: added.id })
+    timers.runOut()
+    await client.notice("notifications/tools/list_changed")
+    expect(await resourcesOf()).toEqual(["worker-1"])
+    expect(writer.current().revision).toBe(revision)
+  })
+
+  test("the first changes frame reconciles a grant committed between catalogue read and feed subscription", async () => {
+    const { socketPath, grantStore, writer } = await daemon({ grants: [{ resources: ["@action"], operations: ["actions.workers.delegate"] }] })
+    const feedRequested = Promise.withResolvers<void>()
+    const releaseFeed = Promise.withResolvers<void>()
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, async (input, init) => {
+      if (new URL(String(input)).pathname === "/v1/board/changes") {
+        feedRequested.resolve()
+        await releaseFeed.promise
+      }
+      return fetch(input, init)
+    })
+    await feedRequested.promise
+    await served.client.request("server/discover", { ...modernMeta })
+    await served.client.request("tools/list", { ...modernMeta })
+    void served.client.request("subscriptions/listen", { ...modernMeta, notifications: { toolsListChanged: true } })
+    await served.client.notice("notifications/subscriptions/acknowledged")
+    const namesOf = async () => ((await served.client.request("tools/list", { ...modernMeta })).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(await namesOf()).not.toContain("actions.workers.triage")
+    const revision = writer.current().revision
+    await grantStore.mint({ issuer: "workers", sessionId: "sess-plan", for: "session", resources: ["worker-1"], operations: ["actions.workers.triage"], epoch: "between-read-and-feed" })
+    releaseFeed.resolve()
+    await served.client.notice("notifications/tools/list_changed")
+    expect(await namesOf()).toContain("actions.workers.triage")
+    expect(writer.current().revision).toBe(revision)
+  })
+
+  test.each([true, false])("a switching credential bootstraps with no authority from a %s source and refreshes after commit", async (sourceAlive) => {
+    const { socketPath, sessions, writer, grantStore } = await daemon()
+    if (!sourceAlive) {
+      await writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === "sess-plan" ? { ...session, alive: false } : session),
+        })),
+      }))
+    }
+    const grantBaseline = await grantStore.list()
+    const switchedToken = "abcdef0123456789abcdef0123456789"
+    const identity = { sessionId: "sess-plan", stationId: "workers" }
+    const publication = sessions.conversationStartingAgentLifecycle
+    publication.begin(switchedToken, identity)
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: switchedToken })
+    const { client, timers } = served
+    await client.request("server/discover", { ...modernMeta })
+    expect((await client.request("tools/list", { ...modernMeta })).result?.tools).toEqual([])
+    void client.request("subscriptions/listen", { ...modernMeta, notifications: { toolsListChanged: true } })
+    await client.notice("notifications/subscriptions/acknowledged")
+
+    publication.beginCommit(switchedToken)
+    const toolReadsBeforeCommit = served.requests.filter((request) => request.path === "/v1/rpc/tools").length
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === "sess-plan"
+          ? { ...session, alive: true, token: switchedToken }
+          : session),
+      })),
+    }))
+    expect(sessions.resolveAgent(switchedToken)).toEqual(identity)
+    for (let attempt = 0; attempt < 100 && served.requests.filter((request) => request.path === "/v1/rpc/tools").length === toolReadsBeforeCommit; attempt += 1) await Bun.sleep(5)
+    expect(served.requests.filter((request) => request.path === "/v1/rpc/tools").length).toBeGreaterThan(toolReadsBeforeCommit)
+    expect((await client.request("tools/list", { ...modernMeta })).result?.tools).toEqual([])
+    expect(sessions.resolveStartingAgent(switchedToken)).toBeDefined()
+    expect(await grantStore.list()).toEqual(grantBaseline)
+    publication.settle(switchedToken)
+
+    timers.runOut()
+    await client.notice("notifications/tools/list_changed")
+    const tools = ((await client.request("tools/list", { ...modernMeta })).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(tools).toContain("actions.workers.delegate")
+    expect(tools).toContain("actions.workers.triage")
+    const call = await client.request("tools/call", { name: "sessions.draw", arguments: { card: { title: "switched program" } } })
+    expect(call.result?.isError).toBeUndefined()
+    expect(await grantStore.list()).toEqual(grantBaseline)
+  })
+
+  test("a failed provisional switch credential is rejected while the old live session remains callable", async () => {
+    const { socketPath, sessions } = await daemon()
+    const failedToken = "fedcba9876543210fedcba9876543210"
+    sessions.conversationStartingAgentLifecycle.begin(failedToken, { sessionId: "sess-plan", stationId: "workers" })
+    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: failedToken })
+    await client.request("server/discover", { ...modernMeta })
+    expect((await client.request("tools/list", { ...modernMeta })).result?.tools).toEqual([])
+    sessions.conversationStartingAgentLifecycle.settle(failedToken)
+
+    expect(sessions.resolveAgent(failedToken)).toBeUndefined()
+    expect(sessions.resolveAgent(TOKEN)).toEqual({ sessionId: "sess-plan", stationId: "workers" })
+    const rejected = await client.request("tools/list", { ...modernMeta })
+    expect(rejected.error?.message).toBe("The Tend session credential is invalid.")
+    const old = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    const oldTools = (await old.client.request("tools/list", { ...modernMeta })).result?.tools as { name: string }[]
+    expect(oldTools.map(({ name }) => name)).toContain("sessions.draw")
+    expect(oldTools.map(({ name }) => name)).toContain("sessions.archive")
+    const oldCall = await old.client.request("tools/call", { name: "sessions.draw", arguments: { card: { title: "still here" } } })
+    expect(oldCall.result?.isError).toBeUndefined()
+  })
+
   test("a board change that leaves the scope alone is not announced", async () => {
-    const { socketPath, reloadWorkersOffering, rotate } = await daemon()
+    const { socketPath, writer, rotate } = await daemon()
     const { client, timers } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
     await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
     await client.notify("notifications/initialized", {})
-    await reloadWorkersOffering("delegate")
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
+    }))
     await rotate()
     timers.runOut()
     await client.notice("notifications/tools/list_changed")

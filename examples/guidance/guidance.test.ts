@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { pi, TEND_BOARD_SKILL } from "tend/agents"
+import { pi, TEND_SKILL } from "tend/agents"
 
 import authoring from "./authoring"
 import pairing from "./pairing"
@@ -11,20 +11,20 @@ const frontmatterOf = (source: string) => /^---\n([\s\S]*?)\n---\n/.exec(source)
 const bodyOf = (source: string) => source.slice(source.indexOf("\n---\n") + "\n---\n".length)
 const nameOf = (source: string) => /^name: (.+)$/m.exec(frontmatterOf(source))?.[1]
 
-test("each shipped source passes pi() frontmatter validation under a unique name that is not tend-board", () => {
+test("each optional authored preference source has a distinct name outside Tend's general guidance", () => {
   const names = Object.values(sources).map(nameOf)
   expect(names).toEqual(["my-pairing", "my-authoring", "my-workflow"])
   expect(new Set(names).size).toBe(3)
-  expect(names).not.toContain("tend-board")
+  expect(names).not.toContain("tend")
   for (const source of Object.values(sources)) expect(() => pi({ guidance: { source } })).not.toThrow()
 })
 
-test("selecting one source supplies exactly the capability reference plus that source; guidance:false supplies the reference alone", () => {
+test("Tend's general guidance is always present beside optional authored preferences", () => {
   for (const source of Object.values(sources)) {
-    expect(pi({ guidance: { source } }).skills).toEqual({ "tend-board": TEND_BOARD_SKILL, [nameOf(source)!]: source })
+    expect(pi({ guidance: { source } }).skills).toEqual({ tend: TEND_SKILL, [nameOf(source)!]: source })
   }
-  expect(pi({ guidance: false }).skills).toEqual({ "tend-board": TEND_BOARD_SKILL })
-  expect(Object.keys(pi().skills!)).toEqual(["tend-board", "tend-pairing"])
+  expect(pi({ guidance: false }).skills).toEqual({ tend: TEND_SKILL })
+  expect(Object.keys(pi().skills!)).toEqual(["tend"])
 })
 
 test("no source grants a tool or SDK authority", () => {
@@ -33,7 +33,7 @@ test("no source grants a tool or SDK authority", () => {
     expect(keys).toEqual(["description", "name"])
     const body = bodyOf(source)
     expect(body).not.toMatch(/\b(tend|sessions|workflows?|runs?|stages?|board)\.[a-zA-Z]+/)
-    expect(body).not.toMatch(/"command"|--skill|allowed-tools|tools:/)
+    expect(body).not.toMatch(/"command"|allowed-tools|tools:/)
     expect(body).not.toMatch(/\b(must|always|never|mandatory|required)\b/i)
     expect(body).toMatch(/grant\s+no\s+additional\s+authority/)
   }

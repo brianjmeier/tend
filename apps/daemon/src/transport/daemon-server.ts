@@ -222,6 +222,7 @@ export const startDaemonServer = async (options: {
   writer: StateWriter
   snapshots?: SnapshotSource
   gatewaySnapshots?: SnapshotSource
+  subscribeToolChanges?: (listener: () => void) => () => void
   procedures: Record<string, Procedure>
   machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
   /** Private managed-channel grant owner; never part of the SDK or phone arm. */
@@ -382,22 +383,10 @@ export const startDaemonServer = async (options: {
 
   const callerForUnstoredCall = async (
     authorization: ProcedureAuthorization,
-    allowStartingIdentity: boolean,
   ): Promise<ProcedureCaller | undefined> => {
-    const active = activeCallerFor(authorization)
-    if (active !== undefined || authorization.kind !== "agent") return active
+    if (authorization.kind !== "agent") return activeCallerFor(authorization)
     const starting = options.resolveStartingAgent?.(authorization.token)
-    if (starting === undefined) {
-      return activeCallerFor(authorization)
-    }
-    if (allowStartingIdentity) {
-      return {
-        ...authorization,
-        sessionId: starting.sessionId,
-        stationId: starting.stationId,
-      }
-    }
-    await starting.publication
+    if (starting !== undefined) await starting.publication
     return activeCallerFor(authorization)
   }
 
@@ -438,6 +427,7 @@ export const startDaemonServer = async (options: {
     stream: ReadableStream<Uint8Array>,
     keepalive: () => Uint8Array,
     ms: number,
+    onStop?: () => void,
   ): ReadableStream<Uint8Array> => {
     const reader = stream.getReader()
     let handle: unknown
@@ -460,13 +450,23 @@ export const startDaemonServer = async (options: {
       if (kind === "close") out.close()
       if (kind === "error" || kind === "source-error") out.error(reason)
       void (async () => {
+        const failures: unknown[] = []
+        try {
+          onStop?.()
+        } catch (error) {
+          failures.push(error)
+        }
         try {
           if (kind !== "source-error") await reader.cancel(reason)
+        } catch (error) {
+          failures.push(error)
         } finally {
           await reading?.catch(() => undefined)
           reader.releaseLock()
           lifetime.complete()
         }
+        if (failures.length === 1) throw failures[0]
+        if (failures.length > 1) throw new AggregateError(failures, "A kept-alive stream could not finish cleanly.")
       })().then(completion.resolve, completion.reject)
       void finishing.catch(() => undefined)
       return finishing
@@ -555,11 +555,13 @@ export const startDaemonServer = async (options: {
       text.encode(JSON.stringify(envelope.status("ready")) + "\n"),
     ]
     let stopSubscription = () => {}
+    let stopToolChanges = () => {}
     let subscribed = true
     const unsubscribe = () => {
       if (!subscribed) return
       subscribed = false
       stopSubscription()
+      stopToolChanges()
     }
     const latest = createLatestObjectStream({ transferId: options.randomId,
       gzip: objectEncoding.patient,
@@ -572,6 +574,9 @@ export const startDaemonServer = async (options: {
     })
     latest.publish(source.current())
     stopSubscription = source.subscribe(snapshot => latest.publish(snapshot))
+    if (shape === "changes" && options.subscribeToolChanges !== undefined) {
+      stopToolChanges = options.subscribeToolChanges(() => latest.publish(source.current()))
+    }
     const reader = latest.stream.getReader()
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
@@ -583,7 +588,7 @@ export const startDaemonServer = async (options: {
       },
       async cancel() { unsubscribe(); await reader.cancel(); reader.releaseLock() },
     }, { highWaterMark: 0 })
-    return keptAlive(lifetime, body, () => new Uint8Array([0x0a]), keepaliveMs)
+    return keptAlive(lifetime, body, () => new Uint8Array([0x0a]), keepaliveMs, unsubscribe)
   }
 
   const conversationStream = (sessionId: string, lifetime: StreamLifetime): ReadableStream<Uint8Array> | undefined => {
@@ -792,10 +797,14 @@ export const startDaemonServer = async (options: {
       if (hasRetainAnswer || hasAcknowledgeAnswer) {
         return errorResponse("The invocationId must be a non-empty string.")
       }
-      const caller = await callerForUnstoredCall(
-        authorization,
-        name === "tools" && Object.keys(input).length === 0,
-      )
+      const starting = authorization.kind === "agent"
+        ? options.resolveStartingAgent?.(authorization.token)
+        : undefined
+      if (name === "tools" && Object.keys(input).length === 0 && starting !== undefined) {
+        trace?.stage("authorization", "ok", { caller: "agent" })
+        return Response.json({ tools: [] })
+      }
+      const caller = await callerForUnstoredCall(authorization)
       if (caller === undefined) {
         trace?.stage("authorization", "refused")
         return errorResponse("The Tend session credential is invalid.")

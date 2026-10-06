@@ -157,10 +157,10 @@ exactly.
   injects into a spawned session's environment. Every agent call
   carries it; the daemon stamps authorship and enforces the direct
   reach from it.
-- **Program adapter** — per-program glue that reads the credential and
-  registers the derived tools inside the agent. Tend ships one for pi —
-  the coding-agent CLI Tend sessions typically run; any program can
-  speak the wire with the credential directly.
+- **Program adapter** — per-program glue that registers Tend's session-scoped
+  MCP server with the agent and carries its credential. The agent discovers
+  and calls the derived tools through MCP. The standalone CLI is for people
+  and development work, not an agent interface.
 - **The hand / print** — the two rendering voices of the default
   components: the agent's card slot renders in the handwritten face,
   everything else prints. Authorship is wire truth; the voice is a
@@ -248,6 +248,19 @@ The architecture cleanup implements the existing contract with explicit owners:
   needed; the phone only renders output and sends input/resize. Device-bound
   ephemeral leases own bounded streams and attach-client cleanup. This adds no
   durable SDK verb and never restricts an authored shell to Tend files.
+
+### Agent MCP-only amendment — 2026-10-05
+
+Every shipped agent program receives one general `tend` skill and the
+session-scoped Tend MCP server. The agent reads the live session catalogue and
+uses its MCP tools for every Tend operation; the daemon remains the authority
+for names, scope, inputs, and refusals. A station or conversation may add its
+own authored skill beside `tend`. Omitted guidance or `false` keeps the
+general skill. Tend does not inject CLI instructions or a direct wire route
+into an agent's instruction surface. The standalone shell interface remains
+for people and development work (`docs/cli.md`). This amendment supersedes
+older agent-CLI and pi-extension passages below, and §13's earlier description
+of the agent tool surface without naming MCP.
 
 ## 4. Architecture
 
@@ -362,6 +375,13 @@ it may use (amendment, 2026-10-01; ADR
 `2026-10-01-every-ui-action-is-agent-callable.md`). A grant
 can admit an opted-in action in another station while the authenticated
 caller remains the agent; that station's own handle performs any nested work.
+Within `sessionCapabilities`, the optional `mail(session, ctx)` closure
+returns "base" or "granted" for that owned session. Omission preserves the
+ordinary base `sessions.send` reach. "granted" makes every direct agent send
+require an exact active grant for `sessions.send` and its target; the daemon
+never falls back to base send after that grant is revoked, expires or is
+withheld by review. The daemon reevaluates the policy under the current owner,
+session token and station activation generation before admitting a send.
 Direct agent conversation verbs stay closed. `grants.calls` is a trusted-station
 read, added for the issuing station to inspect bounded, redacted daemon journal
 entries even after a grant is revoked; it is absent from user and agent RPC
@@ -677,7 +697,14 @@ export type ManagedWork<T> = {
   itself one admitted input, and `sessions.revive` takes the same
   `expectedInputRevision` (amendment, 2026-10-01), checked in the write that
   revives it: a caller can revive only while nobody else has written to or
-  revived the session since. Station props and the snapshot
+  revived the session since. An explicit `sessions.revive(id, { refresh: true,
+  expectedInputRevision })` restarts the program of a live idle conversation,
+  keeping its session, history, and pinned instructions. It requires the
+  transcript's revision and refuses busy, queued, or pending-request work. The
+  daemon reserves the revision before stopping the old child, then starts the
+  next incarnation through the ordinary revive path. A stale view is refused,
+  and a failed start remains resting and can be revived again. Ordinary revive
+  keeps its existing no-op behavior for a live session. Station props and the snapshot
   expose the revision, without interpreting why an input arrived.
 - **Requests are durable, addressed asks** (amendment, 2026-09-23;
   SDK-08). `requests.open` commits through the one writer and is durable at
@@ -788,12 +815,22 @@ its own inbox. Other
 catalogued tools and actions require exact `for: "session"` grants from its
 current owner. `access: "all"` publishes an action across stations but grants
 no authority by itself. A user-only action requires its own explicit
-`for: "user"` grant and `delegable: true`. Agent tool menus show the granted
-operations; the daemon checks the current resource and operation on every
-call, so a stale menu grants nothing. Ownership changes revoke old grants.
+`for: "user"` grant and `delegable: true`. Agent MCP discovery projects the
+session's current usable authority: an operation without a current scope is
+absent, and an action with `grantResource` exposes that field constrained to
+exact currently granted resource values. An action without `grantResource`
+requires the `@action` scope. Applicable SDK identifiers use field-level
+`enum` or `pattern` constraints where possible. Cross-field conditions stay
+in descriptions and are checked by the daemon. It checks current identity,
+resource and operation on every call. Discovery does not preflight the action's
+current state or promise that a listed call will succeed. Ownership changes
+revoke old grants (amendment, 2026-10-05; PR #517).
 An agent never impersonates an author — authorship is stamped from the
-credential. A sent message is delivered by the daemon once it commits,
-waking a resting recipient. Station authors choose the capabilities their
+credential. The broad base `sessions.send` operation remains available under
+its ordinary session rules; its schema may omit targets that are not currently
+available without explaining why, and need not enumerate every potential
+same-daemon recipient. A sent message is delivered by the daemon once it
+commits, waking a resting recipient. Station authors choose the capabilities their
 sessions need in `sessionCapabilities`; nothing in core names a Worker role.
 
 **The station's reach.** A station closure acts within its own walls:
@@ -810,24 +847,19 @@ authored by the action's caller — `{ kind: "agent" }` for an agent,
 (amendment, 2026-10-01). `move`
 belongs to the session's current owner — and to the user.
 
-**How agents hold it.** At spawn, Tend injects a credential into the
-session's environment: the daemon's socket path and a session-scoped
-token — `TEND_SOCKET` and `TEND_SESSION_TOKEN`. The token is minted at
-spawn and at revive, lives in the state document, and stays valid
-across daemon retirement. The daemon serves the derived tool surface
-against it — the own-session base plus exactly granted tools and actions,
-one tool per entry; opted-in user actions are served only with a matching
-user grant.
-Tool schemas are written once as data beside the `Tend` interface and
-pinned equal to it by test (one list read twice) — what a caller is
-served is its scoped subset of that list; an action's tool schema is
-its own declared `input`. A program adapter registers the tools inside
-the agent; Tend ships the pi adapter — a pi extension, salvaged from
-the archive. The surface follows ownership: the adapter watches the
-stream and re-registers when a move changes its session's owner. The
-adapter is convenience, not privilege: any program in any session can
-speak the wire with the credential directly. Identity rides the token — the daemon
-stamps each write into its author's slot and enforces the reach from it.
+**How agents hold it.** At spawn and revive, Tend makes the daemon socket path
+and session-scoped token available to its MCP server. The token is minted for
+the current session incarnation and resolved by the daemon, which stamps
+writes and enforces direct reach, grants, and station actions. The MCP server
+reads the daemon-derived catalogue and executes each call under that identity.
+Tool schemas are written once as data beside the `Tend` interface and pinned
+equal to it by test. The catalogue and applicable identifier fields reflect
+the caller's current scopes. Every invocation is still checked by the daemon,
+including state-dependent action checks. A committed grant transition that
+changes authority emits an ordinary event on the existing daemon changes
+feed. MCP re-reads the catalogue and notifies a client only if that session's
+effective catalogue changed; no board snapshot or revision is involved. Agent
+programs receive no Tend CLI instructions or direct-wire operation path.
 
 **How the user holds it.** The app is the user's hand on the same SDK:
 the default components ship session affordances — take-over, archive,
@@ -1333,12 +1365,20 @@ unmanaged work when they choose to own its lifetime outside the activation.
 Program instructions follow the same copy-owned deal, through one skill
 interface. `AgentProgram.skills` declares a name-to-`SKILL.md` source map;
 `withSkills` adds station skills to any program; `conversation.skills` at spawn
-adds the conversation's own. The daemon prepares and pins both behind one
-`LaunchSkills` interface. Each program adapter alone owns how its program reads
-those skills. A revive keeps pinned sources; a switch takes the target program's
-skills and carries the conversation's own; a collision refuses. Workers and Day
-use this same route, never program-specific wrappers or a flattened system
-prompt. Only the short presence note for CLI programs stays always in context.
+adds the conversation's own. The daemon pins program skills in `run.skills`
+and conversation-owned skills in the configured launch's `skills` manifest.
+It separately records non-skill launch sources in `run.files` from
+`AgentProgram.files`. A revive verifies and reuses both recorded manifests;
+editing the program does not replace the sources already pinned to a run. A
+legacy run without a skill manifest may acquire the current program skills
+when it is first revived. Each program adapter alone owns how its program reads
+the prepared sources. A same-program selection with no other setting change is
+a no-op. A real switch to another program prepares that target's current
+skills and files and carries the conversation-owned skills. Audit legacy
+conversation-owned guidance before a migration and preserve it explicitly; do
+not silently discard a source that is not in the current program map. Workers
+and Day use this same route, never program-specific wrappers or a flattened
+system prompt. The short Tend presence note stays in context for every program.
 Optional `AgentProgram.files` remains for non-skill sources used by a launch
 or no-session discovery, such as extensions. The existing launch-files owner
 prepares one private immutable lease for a discovery probe; its command receives
@@ -1611,10 +1651,15 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   that succeeds.
 - **Forking branches into a new session; the source is never modified.**
   `sessions.fork({id, entryId})` spawns a *new* session in the same
-  station on the same program, `cwd` and authored environment: the new
-  lane opens on the whole canonical history before the selected user
-  message, with that message restored into its own composer and no
-  provider prompt sent. The history is carried exactly as a switch carries
+  station on the selected program and inherited `cwd` and authored
+  environment. It uses that program's current skills and files, carries the
+  conversation-owned skills, and opens on the canonical history before the
+  selected user message with that message restored into the new composer;
+  no provider prompt is sent. It creates a new session identity: refs and
+  grants attached to the source session are not copied. A fork is therefore
+  not a generic migration for a role-bearing session; use an authored
+  station handoff and verify the destination role and grants. The history is
+  carried exactly as a switch carries
   it (below): into a file of the new lane's own state directory, the
   images the person attached handed on (the branch keeps their files), a
   long history as an inline tail beside a readable
@@ -1639,6 +1684,12 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   the source, and re-checks ownership and the caller's lease at the
   commit. The switch is seamless: it carries the whole history and
   refuses no conversation for its age, its size, its pictures or its rest.
+  Selecting the already-running program without changing another setting is
+  a no-op and does not refresh its sources. A real cross-program switch uses
+  the target program's current `skills` and `files`, keeps the existing
+  session record, and carries its conversation-owned skill sources. It is not
+  a generic role migration: validate the session's refs and current grants
+  after cutover rather than inferring continued authority from the same id.
   - *The source's history, whole.* A standing source re-reads its whole
     transcript first; one running, waiting, busy or holding a pending ask
     is refused, cancelling nothing. A resting source is read from its
@@ -1901,10 +1952,8 @@ default — an MCP server's `elicitation` control request is the person's
 ask like any other (the shared elicitation reading in
 `transport-helpers.ts`; the answer is the MCP result), and a control
 request the adapter does not serve is refused at once through `decode`'s
-`reply` and printed, never left blocking. Tend's tools reach the program through
-the credentialed `tend` CLI on its PATH and a guidance file appended to
-its system prompt — no MCP server, no hook. `docs/agents/claude-code.md`
-is the page.
+`reply` and printed, never left blocking. Tend's tools reach the program
+through its session-scoped MCP server and shared `tend` skill. `docs/agents/claude-code.md` is the provider page.
 
 **Codex** (amendment, 2026-09-16 — AG-02) is the third program, `codex()`
 in `tend/agents`, over `codex app-server`: JSON-RPC over stdio, one object
@@ -2446,9 +2495,11 @@ possible.
     namespace component must be actual owner-held directories, never symlinks.
   - **workers** — a session per assigned ticket, driven to done; the
     cards-and-views proof.
-- **Agents hold the SDK.** Credential injection at spawn, the tool
-  surface derived from the `Tend` interface (direct reach + actions),
-  the pi program adapter, the agent slot wearing the hand.
+- **Agents use Tend through MCP.** Each launch receives the session-scoped
+  Tend MCP server, the one general `tend` skill, and the derived catalogue
+  for its credential. Station or conversation instructions remain authored
+  skills beside the general skill; program adapters own their native skill
+  and MCP registration routes.
 - **Collaboration primitives** (amendment, 2026-08-12). The action
   caller with `access: "user"` enforcement, the mail verb and its two
   reads with the §5 bounds, delivered coordination presented under

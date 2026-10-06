@@ -1,0 +1,111 @@
+{
+  "sourceCommit": "8f53173be956caa02e5f1f9ad5ebc8b4ac8c8639",
+  "sourceKind": "exact detached origin/main",
+  "buildId": "0.0.1-alpha.70",
+  "sourceDigest": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+  "sourceFileCount": 2289,
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/source-manifest.json",
+  "run": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be",
+  "memoryPolicy": "One command/shard at a time; Node heap2048MiB; Cargo2jobs",
+  "dependencyOverlay": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-dependencies/node_modules",
+  "dayDependencies": {
+    "path": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations/day/node_modules",
+    "kind": "physical owned directory; no install",
+    "fileCount": 1144,
+    "digest": "a81192b21a6de02490901f9a68148937ceeee948975232acc356685411b8d50a",
+    "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/day-dependency-manifest.json",
+    "inode": 796556751,
+    "device": 16777235,
+    "cleanupOwner": "Root; untouched"
+  },
+  "noInstallOrLiveMutation": true,
+  "status": "passed",
+  "reusedProof": {
+    "receipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-59fc08d8b/final-gates-receipt.json",
+    "coreGatePass": 174,
+    "guardedGateSkips": 11,
+    "examplesPass": 3497,
+    "examplesAssertions": 14728,
+    "guardedExamplesSkips": 5,
+    "examplesTypes": "passed on208f11dc4",
+    "coreUiTypes": "passed on2deef7e8a",
+    "boundariesRuntime": "passed on2deef7e8a",
+    "uiPass": 2989,
+    "uiAssertions": 19745,
+    "sourceFamilyDelta": [
+      "Seventeen shared chat send/oversized/failure UI files from PR519; full UI shard and UI/examples types rerun on exact main"
+    ],
+    "scope": "No candidate artifact reuse: exact main UI/types and fresh full build below. Prior unchanged core/example results are context only, not claimed as a hosted CI run."
+  },
+  "commands": [
+    {
+      "name": "ui-types",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:ui"
+      ],
+      "pid": 40130,
+      "exitCode": 0,
+      "seconds": 8.13,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/ui-types.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "examples-types",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:examples"
+      ],
+      "pid": 40604,
+      "exitCode": 0,
+      "seconds": 8.93,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/examples-types.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "ui-tests",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "test:ui"
+      ],
+      "pid": 40736,
+      "exitCode": 0,
+      "seconds": 39.24,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/ui-tests.log",
+      "counts": {
+        "pass": 3007,
+        "fail": 0
+      },
+      "assertions": 19830,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    }
+  ],
+  "effectiveCurrentMainProof": {
+    "ui": {
+      "pass": 3007,
+      "fail": 0,
+      "assertions": 19830,
+      "files": 211
+    },
+    "types": [
+      "UI passed",
+      "examples passed"
+    ],
+    "source": "exact8f53173be origin/main",
+    "sourceStable": true,
+    "hostedCIClaim": false
+  }
+}

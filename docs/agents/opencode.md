@@ -20,8 +20,8 @@ Every conversation the station spawns is then an `opencode acp` session
 under Tend's custody — the Agent Client Protocol, JSON-RPC one object per
 line over the child's stdio, which is the ndjson framing the daemon already
 owns. The card streams its words and tool calls, its permission requests are
-Tend requests answered from the desktop or the phone, and Tend's own tools
-are one shell command away inside it. The integration is the SDK-03
+Tend requests answered from the desktop or the phone, and Tend's MCP tools
+are available inside the session. The integration is the SDK-03
 transport (`packages/tend/src/opencode-transport.ts`), pure code against the
 published `ChildTransport` interface, shipped under the same copy-and-own
 deal as the terminal adapters.
@@ -29,18 +29,9 @@ deal as the terminal adapters.
 
 ## Instruction interface
 
-Standing instructions use the shared [skills interface](../adr/2026-10-02-program-instruction-port.md):
-`AgentProgram.skills` for program/station skills, and `conversation.skills`
-for this conversation's own. They reach the program together, through its
-adapter. `guidance: { source }` selects a replacement pairing **skill** with
-name and description frontmatter; it does not append a station brief to the
-system prompt. Omitted or `false` adds no pairing skill for this program.
-Only the short Tend presence paragraph remains always in context.
+Every program receives the same general `tend` skill, which teaches agents to use Tend through its MCP server and current tool catalogue. An authored `guidance: { source }` adds one station or conversation-specific skill beside it. Omitted guidance and `guidance: false` keep the required `tend` skill without adding another source. The short Tend presence note also remains in the program's instructions.
 
-OpenCode receives the prepared root in the captured configuration's
-`skills.paths`, preserving its existing paths and URLs. Invalid inherited
-skill configuration is refused rather than filtered. Discovery was verified
-with `debug skill` on 1.18.33.
+OpenCode receives the prepared skill root in the captured configuration's `skills.paths`, preserving existing paths and URLs. The adapter appends Tend's short presence note to the process instructions. Skill discovery was checked with `debug skill` on OpenCode 1.18.33.
 
 
 ## Setup
@@ -71,7 +62,7 @@ completion never offers this control.
 | `args` | Extra argv carried after `acp` byte-for-byte — `["--pure"]` to run without external plugins. A flag that approves every permission is the user's own decision in their own context file; Tend relays it unchanged and takes no view. What the program accepts stays the program's. |
 | `model` | The model to launch on, as `provider/model` (`"anthropic/claude-sonnet-4-5"`). The lane's worn `model` setting re-applies over it at every revive. |
 | `agent` | The program's agent to run (`"build"`, `"plan"`, one of your own), written as OpenCode's `default_agent`. Your own `agent` definitions are left as they are. The lane's worn `permissionMode` setting (the program's *mode*) re-applies over it. |
-| `guidance` | `{ source }` selects a pairing SKILL.md, with matching name and description frontmatter. Omitted or `false` adds no pairing skill; Tend’s CLI and board skills remain. |
+| `guidance` | `{ source }` adds an authored skill with matching name and description frontmatter beside the required `tend` skill. Omitted or `false` adds no authored skill. |
 
 ## What Tend changes in your setup: nothing
 
@@ -88,8 +79,9 @@ on the launch of that one process:
   (below).
 - Tend's MCP server (`tend mcp`) in the `mcpServers` of `session/new` and
   `session/load`, for that session only; your configured servers stay.
-- `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
-  environment: the credentialed `tend` launcher, for this process only.
+- The private launch path contains the MCP server executable, and the scoped
+  socket path and token are passed to that server. OpenCode receives the MCP
+  connection; Tend operations are made through its registered tools.
 
 The program itself keeps writing its sessions to its own database, as it
 always does (see *The probe writes* below). A test holds this:
@@ -225,25 +217,9 @@ session with the same sentence.
   no plan, mode change or session title over ACP, so the adapter reads
   none; a build that does gets a reading when a recording shows the shape.
 
-## Tend's tools: its MCP server and its shell
+## Tend's MCP tools
 
-Each launch registers Tend's MCP server for that process only — the `mcpServers` entry of `session/new` and `session/load` (`{"name":"tend","command":"tend","args":["mcp"],"env":[]}`), which the program spawns with its own environment. OpenCode 1.18.33 negotiates 2025-11-25. `tend mcp` serves this session's catalogue: every `tools/list` is the daemon's catalogue read afresh under the session's credential, every `tools/call` is the same daemon call `tend call` makes, with the same answer and refusal words, and the server refuses to start without a session credential (it never speaks as the user). When a move, a station reload or a revived credential changes what the session may call, it tells the client the list changed (`subscriptions/listen` on 2026-07-28, the legacy notification before it).
-
-The daemon also puts a credentialed `tend`
-launcher on every conversation's `PATH`, with `TEND_SOCKET` and
-`TEND_SESSION_TOKEN` in its environment. The same `tend-cli` skill every
-CLI adapter carries (`packages/tend/src/cli-guidance.ts`) tells it how to
-use the command:
-
-```
-tend tools                                   the catalogue, or one entry's schema
-tend call <name> --input '<json>'            any operation: a verb, a read, actions.<ctx>.<name>
-tend board · tend sessions · tend send · tend prompt
-```
-
-Whatever the agent can do, a shell with the same token can do — and nothing
-more: the daemon scopes both, stamps authorship from the token, and refuses
-an out-of-scope operation with a sentence the program relays.
+Each launch registers Tend's MCP server in `mcpServers` for `session/new` and `session/load`. OpenCode 1.18.33 negotiates MCP protocol revision 2025-11-25. Tend reads the current scope-projected catalogue for every `tools/list` and executes `tools/call` under the session credential; schema projection and invocation checks are described in [Providers](providers.md#mcp-catalogue-scopes). When a move, station reload or committed grant change changes the available operations, the server emits `notifications/tools/list_changed` (the legacy notification before `subscriptions/listen`, supported since 2026-07-28). Agents use Tend through this MCP server.
 
 ## Limitations
 

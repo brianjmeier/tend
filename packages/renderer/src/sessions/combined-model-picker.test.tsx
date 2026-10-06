@@ -412,6 +412,34 @@ test("another choice during a switch projects immediately and runs after that sw
   await waitFor(() => expect(attempts).toEqual(["claude-code/sonnet", `pi/${rows[0]!.value}`]))
 })
 
+test("a second program choice after remount waits for the first and uses its accepted program", async () => {
+  const firstAnswer = Promise.withResolvers<boolean>()
+  const secondAnswer = Promise.withResolvers<boolean>()
+  const attempts: string[] = []
+  let holds = 0
+  const view = mount({
+    intentScope: {},
+    holdInputs: () => { holds += 1; return () => { holds -= 1 } },
+    loadCatalog: async program => ({ status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }),
+    onModel: async choice => { attempts.push(`model/${choice.value}`); return true },
+    onProgramModel: (program, choice) => { attempts.push(`${program}/${choice.value}`); return program === "pi" ? secondAnswer.promise : firstAnswer.promise },
+  })
+  fireEvent.click(await view.findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await view.findByRole("menuitemradio", { name: /Sonnet 5/ }))
+  view.unmount()
+  const reopened = render(<CombinedModelPicker {...view.props} open />)
+  fireEvent.click(await reopened.findByRole("tab", { name: "Pi" }))
+  fireEvent.click(reopened.getAllByRole("menuitemradio", { name: /DeepSeek/ })[0]!)
+  expect(reopened.getByRole("button", { name: "Provider and model: Pi, DeepSeek V4.1 Flash" })).toBeDefined()
+  expect(attempts).toEqual(["claude-code/sonnet"])
+  expect(holds).toBe(2)
+  await act(async () => firstAnswer.resolve(true))
+  expect(attempts).toEqual(["claude-code/sonnet", `pi/${rows[0]!.value}`])
+  expect(holds).toBe(1)
+  await act(async () => secondAnswer.resolve(true))
+  expect(holds).toBe(0)
+})
+
 test("an intermediate program snapshot cannot withdraw the user's later queued choice", async () => {
   const first = Promise.withResolvers<boolean>()
   const second = Promise.withResolvers<boolean>()

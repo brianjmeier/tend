@@ -295,9 +295,9 @@ conversation runs on is resolved where it spawns, so the Tend-wide default, the
 fallback ladder and each station's override live in that hosting daemon's
 state document (`docs/adr/2026-09-30-agent-policy.md`). The ladder and the
 fallback's rules are the person's configuration, edited in Settings › Agents
-and written to every reachable machine by `agents.configure`; a setup seeds
-them through that same procedure (`tend call agents.configure --input …`),
-never as a second copy. A ladder always carries its rules; no ladder written
+and written to every reachable machine by `agents.configure`; setup uses that
+same procedure, never as a second copy. A ladder always carries its rules;
+no ladder written
 is no fallback, and no rule applies. Stations read the same fallback as
 `ctx.fallback` (its `compactFromPercent` is the one compaction floor). A conversation the
 ladder moved keeps the choice it came from on its record and, when the rules
@@ -928,43 +928,41 @@ into the recorded launch, so the durable document holds the current token
 but a revive always re-mints. The daemon stamps every write with the
 identity the token resolves to and scopes the served tool surface from it:
 the direct reach (draw own card slot, archive self, durable mail the daemon
-delivers to its recipient after the message commits), the owning station's
-station-accessible actions, and every running station's explicitly
-all-access actions. Station-local tools follow a moved session's new owner;
-exported tools remain available across moves.
+delivers to its recipient after the message commits), plus the operations and
+resources its current grants permit. Publishing an action across stations
+does not grant an agent permission to call it. Discovery narrows the declared
+schemas to that session's current scope; execution rechecks authority.
 
 **Provisional identity — why discovery is special.** There is a real
-window where the child process is already running (it got the credential
-at exec) but the session fact is not yet durably committed — the writer
-hasn't accepted the spawn. A fast agent immediately asking for its tools
+window during a terminal start or program switch where the child is running
+with a credential whose publication has not completed. Fresh conversation
+spawn and revive already publish their identity before starting the child.
+A fast agent immediately asking for its tools
 would find its token unknown. The session host therefore publishes a
 *starting* identity (`resolveStartingAgent`) for exactly that window, and
 the daemon server grants it **only the exact plain `tools` discovery
-call** — a read with empty input and no invocation metadata. That one call
-cannot invoke or retain anything, so answering it from a not-yet-durable
-identity is safe even if the spawn is later refused. Everything else —
-any verb, any action, `tools` with an invocation id — first awaits the
+call** — a read with empty input and no invocation metadata. It answers
+`{tools: []}` without evaluating capabilities or minting grants. This lets
+MCP initialize without creating authority or waiting on provider readiness.
+Everything else — any read, verb, action, or `tools` with an invocation id — first awaits the
 starting identity's *publication barrier* (a promise that resolves when
 startup either became durable or was conclusively abandoned) and then
-re-resolves against durable truth. A refused commit therefore leaves no
+re-resolves against durable truth, even if the writer has published the token
+while its starting registration is still held. Removing that registration
+emits a scope-change event so MCP refreshes after the barrier; discovery must
+not rely only on the earlier board publication. A refused commit leaves no
 residue: the pending token settles invalid, and no invocation-store entry
 was ever created under it. This is the general rule made visible:
 **mutation waits for durable publication; only a proof-free read may ride
 a provisional identity.**
 
-The pi program adapter makes tools native. At daemon boot,
-`materializeProgramAdapters` writes the pi extension source and a `bin/pi`
-shim (owner-private, content-verified, atomically replaced) into the state
-directory. Session launches get that bin directory prefixed onto a
-validated PATH plus `TEND_PI_PARENT_PATH`; the shim verifies the exact
-PATH sandwich, restores the parent PATH, and `exec`s the real `pi` with
-`--extension` pointing at the materialized extension — so any `pi`
-invocation resolved through PATH inside a Tend session self-registers its
-tools, while the authored launch stays byte-identical in the durable record.
-The extension watches the
-stream and re-registers when a move changes its session's owner. The
-adapter is convenience, not privilege: any program in any session can
-speak the wire with `curl --unix-socket` and the credential.
+Every shipped agent program registers Tend's MCP server with a session-scoped
+credential. The server derives its tool catalogue from the daemon's current
+authority, reads that catalogue for MCP discovery, and executes calls under
+the same session identity; a move or station reload updates the advertised
+operations. Agents use this MCP connection for Tend operations. The standalone
+shell interface remains a person and development tool (`docs/cli.md`); it is
+not installed as an agent tool surface.
 
 ## 5. Terminal adapters on each hosting machine: private wrappers and cleanup
 

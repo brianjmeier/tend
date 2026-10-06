@@ -3,6 +3,8 @@ const TEST_IDS = testIds(0)
 import { unlinkSessionInDocument } from "../sessions/session-boards"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createSessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { buildProcedures } from "../transport/procedures"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { chmod, realpath, writeFile } from "node:fs/promises"
@@ -290,7 +292,33 @@ const fixtureDirectory = (prefix: string) => {
   return directory
 }
 
-const worlds: { host: ConversationHost; writer: StateWriter; runtime: DaemonRuntime }[] = []
+const worlds: { host: ConversationHost; writer: StateWriter; runtime: DaemonRuntime; cleanupClock?: ManualTimers }[] = []
+
+const disposeWithClock = async (runtime: DaemonRuntime, clock: ManualTimers): Promise<void> => {
+  let stopped = false, settled = false
+  const disposed = runtime.dispose().finally(() => { settled = true })
+  void disposed.catch(() => {})
+  const drive = async () => {
+    let at = performance.now()
+    while (!settled && !stopped) {
+      await Bun.sleep(1)
+      const now = performance.now()
+      const elapsed = now - at
+      at = now
+      if (!settled && !stopped && clock.armed() > 0) await clock.advance(Math.min(elapsed, 50))
+    }
+    await disposed
+  }
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([drive(), new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error("The manual-clock fixture did not dispose within 5 seconds.")), 5_000)
+    })])
+  } finally {
+    stopped = true
+    if (timeout !== undefined) clearTimeout(timeout)
+  }
+}
 
 type WriterFaults = {
   write?: StateWriter["write"]
@@ -309,9 +337,11 @@ const world = async (fileOptions: {
   now?: () => number
   hostClock?: Pick<Clock, "now">
   hostTimers?: Timers
+  cleanupClock?: ManualTimers
   temporaryLeaseMs?: number
   spawnProcess?: Parameters<typeof createConversationHost>[0]["spawnProcess"]
   replayBudget?: Parameters<typeof createConversationHost>[0]["replayBudget"]
+  startingAgentLifecycle?: Parameters<typeof createConversationHost>[0]["startingAgentLifecycle"]
   transcriptFileOps?: Parameters<typeof createConversationHost>[0]["transcriptFileOps"]
   adapterBin?: boolean
   inheritedPath?: string
@@ -357,6 +387,7 @@ const world = async (fileOptions: {
     scope: owner,
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
+    startingAgentLifecycle: fileOptions.startingAgentLifecycle,
     ...(fileOptions.report === undefined ? {} : { report: fileOptions.report }),
     ...(fileOptions.cwd === undefined ? {} : { cwd: fileOptions.cwd }),
     ...(fileOptions.policy === undefined ? {} : { policy: fileOptions.policy }),
@@ -371,7 +402,7 @@ const world = async (fileOptions: {
     files,
     writer: faultable(writer, faults),
   })
-  worlds.push({ host, writer, runtime })
+  worlds.push({ host, writer, runtime, ...(fileOptions.cleanupClock === undefined ? {} : { cleanupClock: fileOptions.cleanupClock }) })
   return { host, writer, runtime, owner, directory, files, faults }
 }
 
@@ -570,8 +601,9 @@ const rawLaunchOf = (writer: StateWriter, id: string) => {
 const detachedGroups: { end(): void }[] = []
 afterEach(async () => {
   for (const group of detachedGroups.splice(0)) group.end()
-  for (const { runtime, writer } of worlds.splice(0)) {
-    await runtime.dispose()
+  for (const { runtime, writer, cleanupClock } of worlds.splice(0)) {
+    if (cleanupClock === undefined) await runtime.dispose()
+    else await disposeWithClock(runtime, cleanupClock)
     await writer.close()
   }
   for (const directory of fixtureDirectories.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -867,6 +899,245 @@ describe("the conversation host", () => {
       `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(recordOf(writer, id)?.inputRevision).toBe(resting + 2)
+  })
+
+  test("an explicit refresh replaces only a settled live incarnation behind its input revision", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Refresh", program: fakeProgram })
+    const before = recordOf(writer, id)!
+    await expect(host.revive(id, { program: fakeProgram, refresh: true })).rejects.toThrow("requires its current input revision")
+    await expect(host.revive(id, { program: fakeProgram, refresh: true, expectedInputRevision: (before.inputRevision ?? 0) + 1 }))
+      .rejects.toThrow("input revision changed")
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await host.revive(id, { program: fakeProgram, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    const after = recordOf(writer, id)!
+    expect(after.alive).toBe(true)
+    expect(after.run?.kind).toBe("conversation")
+    if (after.run?.kind === "conversation") expect(after.run.summary.epoch).toBe(before.run?.kind === "conversation" ? before.run.summary.epoch + 1 : -1)
+    expect(after.inputRevision).toBeGreaterThan(before.inputRevision ?? 0)
+    await host.rest(id)
+  })
+
+  test.each(["active turn", "pending ask", "queued work"] as const)("guarded refresh refuses %s without stopping its child", async condition => {
+    const child = controlledPiChild()
+    let stopped = false
+    const { host, writer } = await world({ spawnProcess: () => ({ ...child.process, kill: () => { stopped = true; child.process.kill() } }) })
+    const program = controlledProgram("refresh-admission")
+    const { id } = await host.spawnInto("workers", { displayName: "Busy refresh", program })
+    if (condition === "active turn") child.speak({ type: "agent_start" })
+    if (condition === "pending ask") child.speak({ type: "extension_ui_request", id: "ask-refresh", method: "confirm", title: "Continue?", message: "Keep this ask." })
+    if (condition === "queued work") child.speak({ type: "queue_update", steeringMessages: [], followUpMessages: ["keep queued work"] })
+    await until(() => {
+      const state = host.transcript(id)
+      return (condition === "active turn" ? state?.status === "running" : condition === "pending ask" ? state?.pendingRequests.length === 1 : state?.queue.length === 1) ? true : undefined
+    }, condition)
+    const before = recordOf(writer, id)!
+    await expect(host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("busy")
+    expect(stopped).toBe(false)
+    expect(recordOf(writer, id)).toMatchObject({ alive: true, token: before.token })
+    expect(recordOf(writer, id)?.inputRevision ?? 0).toBe(before.inputRevision ?? 0)
+    expect(runOf(writer, id).summary.epoch).toBe(before.run?.kind === "conversation" ? before.run.summary.epoch : -1)
+    if (condition === "pending ask") expect(host.transcript(id)?.pendingRequests[0]?.requestId).toBe("ask-refresh")
+    if (condition === "queued work") expect(host.transcript(id)?.queue).toEqual([{ mode: "followUp", message: "keep queued work" }])
+    await host.rest(id)
+  })
+
+  test("guarded refresh stops its child even when the reserved session's summary cannot save", async () => {
+    const child = controlledPiChild()
+    let stopped = false
+    const { host, writer, faults } = await world({ spawnProcess: () => ({ ...child.process, kill: () => { stopped = true; child.process.kill() } }) })
+    const program = controlledProgram("refresh-summary-failure")
+    const { id } = await host.spawnInto("workers", { displayName: "Failed summary", program })
+    const before = recordOf(writer, id)!
+    faults.writeIfChanged = async () => { throw new Error("summary storage refused") }
+    try {
+      await expect(host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("refresh could not finish stopping")
+      expect(stopped).toBe(true)
+      expect(recordOf(writer, id)?.alive).toBe(false)
+      expect(host.transcript(id)).toBeUndefined()
+      await child.process.exited
+    } finally { delete faults.writeIfChanged }
+  })
+
+  test("guarded refresh preserves role refs, pinned sources and completed history", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: own\ndescription: Pinned.\n---\nOriginal rule.\n"
+    const program = { ...fakeProgram, files: { "presence.md": "original presence" }, skills: { own: source } }
+    const { id } = await spawnSettled(host, writer, { displayName: "Day checker", refs: [{ kind: "double-review", id: "owner" }], program }, "remember the evidence")
+    const before = recordOf(writer, id)!
+    const run = runOf(writer, id)
+    const history = host.transcript(id)!.items.map(row => row.item)
+    await host.revive(id, { program: { ...program, files: { "presence.md": "new defaults" }, skills: { own: source.replace("Original", "New") } }, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    expect(recordOf(writer, id)?.id).toBe(id)
+    expect(recordOf(writer, id)?.refs).toEqual(before.refs)
+    expect(recordOf(writer, id)?.launch).toEqual(before.launch)
+    expect(runOf(writer, id).files).toEqual(run.files)
+    expect(runOf(writer, id).skills).toEqual(run.skills)
+    expect(host.transcript(id)!.items.map(row => row.item)).toEqual(history)
+    await host.rest(id)
+  })
+
+  test("guarded refresh publishes the new credential and full granted catalogue before replacement startup", async () => {
+    const children = [controlledPiChild(), controlledPiChild()]
+    const observed: { token: string | undefined; published: string | undefined; alive: boolean | undefined }[] = []
+    let writerAtStart: StateWriter | undefined
+    let starts = 0
+    const catalogues: Promise<unknown>[] = []
+    let discover: ((token: string) => Promise<unknown>) | undefined
+    const { host, writer, runtime, directory } = await world({ spawnProcess: input => {
+      const token = input.env?.TEND_SESSION_TOKEN
+      const record = writerAtStart?.current().stations.flatMap(station => station.sessions).find(session => session.token === token)
+      observed.push({ token, published: record?.token, alive: record?.alive })
+      if (token !== undefined && discover !== undefined) catalogues.push(discover(token))
+      return children[starts++]!.process
+    } })
+    writerAtStart = writer
+    const grantStore = await openSessionGrantStore({ path: join(directory, "refresh-grants.json"), id: TEST_IDS })
+    const sessions = createSessionHost({ randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
+    sessions.wireConversations(host)
+    const procedures = buildProcedures({
+      sessions,
+      drawStation: async () => {},
+      actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
+      releaseMachinePin: async () => {},
+      reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
+    })
+    discover = async token => {
+      const identity = sessions.resolveAgent(token)
+      if (identity === undefined) throw new Error("The child started before its credential was published.")
+      return procedures.tools!({}, { caller: { kind: "agent", token, ...identity } })
+    }
+    const program = controlledProgram("refresh-credential")
+    const { id } = await host.spawnInto("workers", { displayName: "Published token", program })
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "user", resources: ["peer-1"], operations: ["actions.workers.readPeer"], epoch: "kept-role" })
+    const oldToken = recordOf(writer, id)!.token
+    await host.revive(id, { program, refresh: true, expectedInputRevision: recordOf(writer, id)!.inputRevision ?? 0 })
+    expect(observed).toHaveLength(2)
+    expect(observed[1]?.token).not.toBe(oldToken)
+    expect(observed[1]).toEqual({ token: recordOf(writer, id)!.token, published: recordOf(writer, id)!.token, alive: true })
+    const answers = await Promise.all(catalogues)
+    expect(answers[1]).toMatchObject({ tools: expect.arrayContaining([expect.objectContaining({
+      name: "actions.workers.readPeer",
+      input: expect.objectContaining({ properties: expect.objectContaining({ peer: expect.objectContaining({ enum: ["peer-1"] }) }) }),
+    })]) })
+    expect(await sessions.agentGrants(id, "workers")).toEqual(expect.arrayContaining([expect.objectContaining({ epoch: "kept-role", state: "active", resources: ["peer-1"] })]))
+    await host.rest(id)
+  })
+
+  test("guarded refresh hands a prompt admitted after reservation to the replacement", async () => {
+    const children = [controlledPiChild(), controlledPiChild()]
+    let starts = 0
+    const { host, writer, faults } = await world({ spawnProcess: () => children[starts++]!.process })
+    const program = controlledProgram("refresh-queued-prompt")
+    const { id } = await host.spawnInto("workers", { displayName: "Queued after reserve", program })
+    const before = recordOf(writer, id)!
+    const reserved = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const write = writer.write.bind(writer)
+    faults.write = async (update, beforePublish) => {
+      const result = await write(update, beforePublish)
+      if (recordOf(writer, id)?.alive === false) { reserved.resolve(); await release.promise }
+      return result
+    }
+    const refreshing = host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    void refreshing.catch(() => {})
+    try {
+      await reserved.promise
+      const prompted = host.prompt(id, { message: "newer words", recall: null })
+      void prompted.catch(() => {})
+      release.resolve()
+      await Promise.all([refreshing, prompted])
+      expect(children[0]!.written.filter(frame => frame.type === "prompt")).toEqual([])
+      expect(children[1]!.written.find(frame => frame.type === "prompt")).toMatchObject({ message: "newer words" })
+      expect(recordOf(writer, id)?.alive).toBe(true)
+    } finally { release.resolve(); delete faults.write; await host.rest(id) }
+  })
+
+  test.each([["mail", "before"], ["mail", "after"], ["prompt", "before"], ["prompt", "after"]] as const)("guarded refresh arbitrates %s committed %s its reservation", async (kind, when) => {
+    const children = [controlledPiChild(), controlledPiChild()]
+    let starts = 0
+    const program = controlledProgram("refresh-mail-race")
+    const { host, writer, faults, runtime, directory } = await world({ spawnProcess: () => children[starts++]!.process })
+    const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    sessions.wireConversations(host)
+    sessions.wireHosting({
+      declaredFacts: () => ({ machine: "local", terminal: "unused", agent: program.id }),
+      agentProgram: () => program,
+      agentPrograms: () => [program],
+      runArrival: async () => {},
+      declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {},
+      runSessionRestore: async () => {},
+      mailRelations: () => [],
+    })
+    const { id } = await host.spawnInto("workers", { displayName: "Mail racing refresh", program })
+    const before = recordOf(writer, id)!
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const write = writer.write.bind(writer)
+    let armed = true
+    faults.write = async (update, beforePublish) => {
+      const next = update(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)
+      const reservation = armed && next?.alive === false && recordOf(writer, id)?.alive === true
+      if (reservation) {
+        armed = false
+        if (when === "before") { entered.resolve(); await release.promise }
+      }
+      const result = await write(update, beforePublish)
+      if (reservation && when === "after") { entered.resolve(); await release.promise }
+      return result
+    }
+    const refreshing = host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    void refreshing.catch(() => {})
+    try {
+      await entered.promise
+      const message = `human ${kind} during refresh`
+      const input = kind === "mail"
+        ? sessions.mail.send({ id, body: message, delivery: "queue" }, { kind: "user" })
+        : sessions.userVerbs().prompt({ id, message, recall: null })
+      void input.catch(() => {})
+      await until(() => (recordOf(writer, id)?.inputRevision ?? 0) > (before.inputRevision ?? 0) + (when === "after" ? 1 : 0) ? true : undefined, "the input admission")
+      release.resolve()
+      if (when === "before") {
+        await expect(refreshing).rejects.toThrow("input revision changed")
+        expect(recordOf(writer, id)?.token).toBe(before.token)
+      } else {
+        await refreshing
+        expect(recordOf(writer, id)?.token).not.toBe(before.token)
+      }
+      await input
+      await sessions.mailDelivery.settled()
+      const recipient = children[when === "before" ? 0 : 1]!
+      expect(recipient.written.find(frame => frame.type === "prompt" && String(frame.message).includes(message))).toBeDefined()
+      expect(recordOf(writer, id)?.alive).toBe(true)
+      expect(recordOf(writer, id)?.inputRevision).toBe((before.inputRevision ?? 0) + (when === "after" ? 2 : 1))
+    } finally { release.resolve(); delete faults.write; await host.rest(id) }
+  })
+
+  test("a failed refresh start leaves the conversation resting and an ordinary revive can recover it", async () => {
+    const { host, writer } = await world()
+    let starts = 0
+    const flakyProgram = {
+      ...fakeProgram,
+      command: (input: Parameters<typeof fakeProgram.command>[0]) => {
+        starts += 1
+        if (starts === 2) throw new Error("refresh startup failed")
+        return fakeProgram.command(input)
+      },
+    }
+    const { id } = await host.spawnInto("workers", { displayName: "Recover refresh", program: flakyProgram })
+    const before = recordOf(writer, id)!
+    await expect(host.revive(id, {
+      program: flakyProgram,
+      refresh: true,
+      expectedInputRevision: before.inputRevision ?? 0,
+    })).rejects.toThrow("refresh startup failed")
+    const resting = recordOf(writer, id)!
+    expect(resting.alive).toBe(false)
+    expect(resting.inputRevision).toBe((before.inputRevision ?? 0) + 1)
+    await host.revive(id, { program: flakyProgram })
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await host.rest(id)
   })
 
   test("missing or changed prepared source refuses revive instead of silently losing instructions", async () => {
@@ -4097,7 +4368,11 @@ describe("legacy launch storage", () => {
     const conversations = join(directory, "conversations")
     mkdirSync(conversations, { recursive: true, mode: 0o700 })
     const source = pi({ executable: FAKE_PI_BIN })
-    const prepared = await prepareLaunchFiles(conversations, id, source.files)
+    const legacyFiles = {
+      "tend-board.md": "---\nname: tend-board\ndescription: Historical Pi board instructions.\n---\nUse the board tools.\n",
+      "tend-pairing.md": "---\nname: tend-pairing\ndescription: Historical Pi pairing instructions.\n---\nFollow the person's lead.\n",
+    }
+    const prepared = await prepareLaunchFiles(conversations, id, legacyFiles)
     const sessionFile = join(conversations, `${id}.jsonl`)
     writeFileSync(sessionFile, MAIN_PI_SESSION)
     const launch = {
@@ -6759,7 +7034,7 @@ describe("a program switch", () => {
     await host.rest(id)
   }, 60_000)
 
-  test("an idle switch retains the whole history and hands it to the next explicit prompt exactly once", async () => {
+test("an idle switch retains the whole history and hands it to the next explicit prompt exactly once", async () => {
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
@@ -6788,9 +7063,102 @@ describe("a program switch", () => {
     const firstRow = JSON.stringify({ role: "user", parts: [{ kind: "text", text: "first attempt" }] })
     expect(host.transcript(id)!.items.filter(row => JSON.stringify(row.item) === firstRow)).toHaveLength(1)
     await host.rest(id)
-  })
+})
 
-  test("a switch refuses a running or waiting conversation without cancelling anything", async () => {
+test("a switch keeps its new credential provisional through target history and durable publication", async () => {
+  const events: string[] = []
+  let pending: { readonly token: string; readonly sessionId: string; readonly stationId: string } | undefined
+  let targetToken: string | undefined
+  const startingAgentLifecycle: NonNullable<Parameters<typeof createConversationHost>[0]["startingAgentLifecycle"]> = {
+    begin: (token, identity) => { events.push("begin"); targetToken = token; pending = { token, ...identity } },
+    beginCommit: (token) => { expect(pending?.token).toBe(token); events.push("commit") },
+    settle: (token) => { expect(pending?.token).toBe(token); events.push("settle"); pending = undefined },
+  }
+  const { host, writer, faults } = await world({ startingAgentLifecycle })
+  const from = namedFakeAgent("fake-a")
+  const to = namedFakeAgent("fake-b")
+  const { id } = await spawnSettled(host, writer, { displayName: "Provisional switch", program: from }, "remember this")
+  const refs = [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { station: "prs", desk: "15" } }]
+  await writer.write((document) => ({
+    ...document,
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) => session.id === id ? { ...session, refs } : session),
+    })),
+  }))
+  const old = recordOf(writer, id)!
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const backingWrite = writer.write.bind(writer)
+  faults.write = async (update, beforePublish) => {
+    const projected = update(writer.current())
+    const next = projected?.stations.flatMap((station) => station.sessions).find((session) => session.id === id)
+    if (next?.run?.kind === "conversation" && next.run.program === to.id && next.token !== old.token) {
+      entered.resolve()
+      await release.promise
+    }
+    return backingWrite(update, beforePublish)
+  }
+  try {
+    const switching = host.switchProgram(id, to)
+    await entered.promise
+    expect(events).toEqual(["begin", "commit"])
+    expect(pending).toMatchObject({ sessionId: id, stationId: "workers" })
+    expect(recordOf(writer, id)).toMatchObject({ token: old.token, alive: true, run: { program: from.id } })
+    release.resolve()
+    await switching
+    expect(events).toEqual(["begin", "commit", "settle"])
+    expect(recordOf(writer, id)).toMatchObject({ token: targetToken, alive: true, refs, run: { program: to.id } })
+    expect(recordOf(writer, id)!.token).not.toBe(old.token)
+  } finally {
+    release.resolve()
+    delete faults.write
+    await host.rest(id)
+  }
+})
+
+test("a failed target publication settles its token after cleanup and preserves the old live conversation", async () => {
+  const events: string[] = []
+  let pending: { readonly token: string; readonly sessionId: string; readonly stationId: string } | undefined
+  const startingAgentLifecycle: NonNullable<Parameters<typeof createConversationHost>[0]["startingAgentLifecycle"]> = {
+    begin: (token, identity) => { events.push("begin"); pending = { token, ...identity } },
+    beginCommit: (token) => { expect(pending?.token).toBe(token); events.push("commit") },
+    settle: (token) => { expect(pending?.token).toBe(token); events.push("settle"); pending = undefined },
+  }
+  const { host, writer, faults } = await world({ startingAgentLifecycle })
+  const from = namedFakeAgent("fake-a")
+  const to = namedFakeAgent("fake-b")
+  const { id } = await spawnSettled(host, writer, { displayName: "Rejected switch", program: from }, "keep me")
+  const refs = [{ kind: "pr", id: "22", target: { station: "prs", desk: "22" } }]
+  await writer.write((document) => ({
+    ...document,
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) => session.id === id ? { ...session, refs } : session),
+    })),
+  }))
+  const old = recordOf(writer, id)!
+  const backingWrite = writer.write.bind(writer)
+  faults.write = async (update, beforePublish) => {
+    const projected = update(writer.current())
+    const next = projected?.stations.flatMap((station) => station.sessions).find((session) => session.id === id)
+    if (next?.run?.kind === "conversation" && next.run.program === to.id && next.token !== old.token) throw new Error("target publication refused")
+    return backingWrite(update, beforePublish)
+  }
+  try {
+    await expect(host.switchProgram(id, to)).rejects.toThrow("target publication refused")
+    expect(events).toEqual(["begin", "commit", "settle"])
+    expect(pending).toBeUndefined()
+    expect(recordOf(writer, id)).toMatchObject({ token: old.token, alive: true, refs, run: { program: from.id } })
+    expect(host.transcript(id)).toBeDefined()
+    expect(said(host, id)).toContain("You said: keep me")
+  } finally {
+    delete faults.write
+    await host.rest(id)
+  }
+})
+
+test("a switch refuses a running or waiting conversation without cancelling anything", async () => {
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
@@ -7806,7 +8174,7 @@ describe("a usage limit", () => {
   }
 
   const turnedBy = (clock: ManualTimers, startsAt: number) =>
-    ({ hostTimers: clock.timers, hostClock: { now: () => startsAt + clock.now() } })
+    ({ hostTimers: clock.timers, hostClock: { now: () => startsAt + clock.now() }, cleanupClock: clock })
 
   const STAYING: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
 
@@ -8332,10 +8700,14 @@ describe("a stop the person asked for wears stopping until the program has stopp
 
   const statusesWhile = async (writer: StateWriter, id: string, act: () => Promise<unknown>): Promise<string[]> => {
     const statuses: string[] = []
+    let previous = runOf(writer, id).summary.status
     const unsubscribe = writer.subscribe((document) => {
       const run = document.stations.flatMap(station => station.sessions).find(session => session.id === id)?.run
       const status = run?.kind === "conversation" ? run.summary.status : undefined
-      if (status !== undefined && statuses.at(-1) !== status) statuses.push(status)
+      if (status !== undefined && previous !== status) {
+        statuses.push(status)
+        previous = status
+      }
     })
     try { await act() } finally { unsubscribe() }
     return statuses

@@ -180,10 +180,10 @@ export function StationSettings({
     <div
       role={embedded ? "group" : "dialog"}
       aria-label={`Configure ${title}`}
-      className={cx("@container mx-auto w-full max-w-[820px] overflow-hidden rounded-[18px] border border-line-strong bg-surface shadow-card", embedded && "phone:[&_input]:min-h-11 phone:[&_input]:text-base phone:[&_textarea]:text-base phone:[&_button]:min-h-11")}
+      className={cx("@container mx-auto w-full max-w-[820px] overflow-hidden bg-surface", embedded && "phone:[&_input]:min-h-11 phone:[&_input]:text-base phone:[&_textarea]:text-base phone:[&_button]:min-h-11")}
       onKeyDown={onKeyDown}
     >
-      <div className="border-b border-line bg-paper-deep px-6 py-5">
+      <div className="border-b border-line px-6 py-5">
         <p className="m-0 text-eyebrow font-semibold uppercase tracking-[0.08em] text-muted">Station settings</p>
         <h2 className="m-0 mt-1 text-[22px] font-semibold leading-[1.25] text-ink">Configure {title}</h2>
         <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-meta text-muted">
@@ -196,7 +196,7 @@ export function StationSettings({
           const value = draft[key]
           const updateField = (next: FieldValue) => update(key, next)
           if (field.kind === "switch") return (
-            <div key={key} className="min-w-0 rounded-[12px] border border-line bg-paper px-4 py-3 @min-[700px]:col-span-2 [&>label]:w-full [&>label]:justify-between">
+            <div key={key} className="min-w-0 border-b border-line px-0 py-3 @min-[700px]:col-span-2 [&>label]:w-full [&>label]:justify-between">
               <Switch label={field.title} labelClassName="text-[14px] font-medium leading-[1.4] text-ink" on={value === true} onFlip={updateField} />
             </div>
           )
@@ -226,7 +226,7 @@ export function StationSettings({
         })}
         {refusal === undefined ? null : <p role="alert" className="m-0 text-meta text-red @min-[700px]:col-span-2">{refusal}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-paper-deep px-6 py-4">
+      <div className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-4">
         <span className="flex min-w-0 flex-1 items-center gap-1 text-meta text-muted"><Kbd>⌘↵</Kbd> save</span>
         {onFix === undefined ? null : <Press kind="quiet" size="comfortable" icon="sparkles" onClick={onFix}>Fix with an agent</Press>}
         {onCancel === undefined ? null : <Press kind="ghost" size="comfortable" onClick={onCancel}>Cancel</Press>}

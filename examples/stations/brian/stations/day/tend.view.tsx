@@ -24,7 +24,7 @@ import { BlockTimeDialog, DayDialog, GoalDialog, useDaySubmission } from "./day-
 import { DaySectionNav, MeetingReviews, reviewItemCount, type DaySection } from "./day-home";
 
 
-const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
+const BOX = "overflow-hidden border-t border-line";
 
 type Pressed = { readonly id: string; readonly menu: readonly DrawnMenuItem[]; readonly at: { readonly x: number; readonly y: number } };
 type Choosing = { readonly id: string; readonly label: string; readonly action: string; readonly choice: DrawnChoice; readonly at: { readonly x: number; readonly y: number } };
@@ -827,7 +827,7 @@ function GroupBand({ group, label, rail, carried, selected, controls, more, open
 	);
 }
 
-const WRAP_UP_BAND = "border-transparent bg-paper-deep shadow-none";
+const WRAP_UP_BAND = "border-line bg-transparent shadow-none";
 
 const sentenceOf = (headline: string): string => headline.charAt(0).toUpperCase() + headline.slice(1);
 
@@ -1277,6 +1277,7 @@ export default function DayView({ draw, dispatch, stage, sessions }: RegionProps
 	const calendarAuthorizationCompletion = useRef<"poll" | "paste">("paste");
 	const calendarConnection: CalendarConnection | undefined = draw?.calendarConnection === undefined || draw.calendarConnection === null ? undefined : {
 		label: draw.calendarConnection,
+		completion: draw.calendarAuthorizationMode ?? "paste",
 		begin: async () => {
 			const answer = await dispatch("beginCalendarAuthorization", {});
 			if (!("url" in answer) || typeof answer.url !== "string" || answer.url.length === 0) throw new Error("Day returned no consent URL.");

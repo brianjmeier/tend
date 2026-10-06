@@ -285,6 +285,7 @@ export type ActionTool = {
   readonly description: string
   readonly input: ReturnType<typeof expandToJsonSchema>
   readonly grantFor?: "user" | "session"
+  readonly grantResource?: string
 }
 
 export type ActionToolAudience =
@@ -463,6 +464,7 @@ export type StationHost = {
   admitRemoteAgentAction: AdmitRemoteAgentAction
   sessionCapabilityGeneration(stationId: string): string | undefined
   runSessionCapabilities(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]>
+  runSessionMailPolicy(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<import("../../../../packages/tend/src/station-config").SessionMailPolicy>
   runGrantReview(stationId: string, request: import("../../../../packages/tend/src/station-config").GrantReviewRequest): Promise<unknown>
   publicationGeneration(stationId: string): { fingerprint: string; viewStatus: "absent" | "built" | "failed" } | undefined
   declaredFacts(
@@ -680,11 +682,15 @@ export const startStationHosting = (options: {
         name: `actions.${config.id}.${name}`,
         description: action.description,
         input: expandToJsonSchema(action.input),
-        grantFor: action.access === "user" ? "user" : "session",
+        ...(action.grantResource === undefined ? {} : { grantResource: action.grantResource }),
       }
       actionTools.push(tool)
-      if (action.access !== "user" || action.delegable === true) agentActionTools.push(tool)
-      if ((action.access === "all" || action.delegable === true) && !isOwned) globalAgentActionTools.push(tool)
+      if (action.access !== "user" || action.delegable === true) {
+        agentActionTools.push({ ...tool, grantFor: action.access === "user" ? "user" : "session" })
+      }
+      if ((action.access === "all" || action.delegable === true) && !isOwned) {
+        globalAgentActionTools.push({ ...tool, grantFor: action.access === "all" ? "session" : "user" })
+      }
     }
     const sessionVerbsFor = (lease: MutationLease): SessionVerbs => {
       const verbs = options.sessions!.verbsFor(config.id, lease)
@@ -969,6 +975,20 @@ export const startStationHosting = (options: {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
     return await activation.config.sessionCapabilities?.forSession(session, stationProps(activation.config)()) ?? []
+  }
+
+  const runSessionMailPolicy = async (
+    stationId: string,
+    session: import("../../../../packages/tend/src/station-config").SessionSummary,
+  ): Promise<import("../../../../packages/tend/src/station-config").SessionMailPolicy> => {
+    const activation = stopped ? undefined : activationOf(stationId)
+    if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
+    const mail = activation.config.sessionCapabilities?.mail
+    const policy = mail === undefined ? "base" : await mail(session, stationProps(activation.config)())
+    if (policy !== "base" && policy !== "granted") {
+      throw new Error('sessionCapabilities.mail must return "base" or "granted".')
+    }
+    return policy
   }
 
   const runGrantReview = async (
@@ -3829,6 +3849,7 @@ export const startStationHosting = (options: {
     handoffStrategies,
     sessionCapabilityGeneration,
     runSessionCapabilities,
+    runSessionMailPolicy,
     runGrantReview,
     catalogGeneration,
     catalogReadScope,

@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises"
 import { isAbsolute, join, normalize } from "node:path"
 
-import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME, TEND_PAIRING_SKILL } from "./tend-board-skill"
+import { TEND_SKILL, TEND_SKILL_NAME } from "../../../../packages/tend/src/agent-guidance"
 
 import { writeOwnerFile } from "../state/owner-file"
 
@@ -41,13 +41,13 @@ if [ "\${TEND_PI_GUIDANCE_SUPPLIED-}" = "1" ]; then
   exec pi --extension "$adapter_directory/pi-extension.ts" "$@"
 fi
 unset TEND_PI_GUIDANCE_SUPPLIED
-exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_BOARD_SKILL_NAME}" --skill "$adapter_directory/skills/tend-pairing" "$@"
+exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_SKILL_NAME}" "$@"
 `
 
 export type MaterializedProgramAdapters = {
   readonly binDirectory: string
   readonly piExtensionPath: string
-  readonly boardSkillDirectory: string
+  readonly tendSkillDirectory: string
 }
 
 export type ProgramAdapterPathPolicy = {
@@ -187,18 +187,12 @@ export const materializeProgramAdapters = async (options: {
     await writeOwnerFile(piShimPath, PI_SHIM, 0o700)
   }
   const skillsDirectory = join(directory, "skills")
-  const boardSkillDirectory = join(skillsDirectory, TEND_BOARD_SKILL_NAME)
+  const tendSkillDirectory = join(skillsDirectory, TEND_SKILL_NAME)
   await ensurePrivateDirectory(skillsDirectory)
-  await ensurePrivateDirectory(boardSkillDirectory)
-  const boardSkillPath = join(boardSkillDirectory, "SKILL.md")
-  if (!(await hasExactPrivateContents(boardSkillPath, TEND_BOARD_SKILL, 0o600))) {
-    await writeOwnerFile(boardSkillPath, TEND_BOARD_SKILL, 0o600)
-  }
-  const pairingDirectory = join(skillsDirectory, "tend-pairing")
-  await ensurePrivateDirectory(pairingDirectory)
-  const pairingPath = join(pairingDirectory, "SKILL.md")
-  if (!(await hasExactPrivateContents(pairingPath, TEND_PAIRING_SKILL, 0o600))) {
-    await writeOwnerFile(pairingPath, TEND_PAIRING_SKILL, 0o600)
+  await ensurePrivateDirectory(tendSkillDirectory)
+  const tendSkillPath = join(tendSkillDirectory, "SKILL.md")
+  if (!(await hasExactPrivateContents(tendSkillPath, TEND_SKILL, 0o600))) {
+    await writeOwnerFile(tendSkillPath, TEND_SKILL, 0o600)
   }
   if (options.cliLaunch !== undefined) {
     const tendLauncherPath = join(binDirectory, "tend")
@@ -207,7 +201,7 @@ export const materializeProgramAdapters = async (options: {
       await writeOwnerFile(tendLauncherPath, launcher, 0o700)
     }
   }
-  return { binDirectory, piExtensionPath, boardSkillDirectory }
+  return { binDirectory, piExtensionPath, tendSkillDirectory }
 }
 
 export const assertEmbeddedProgramAdapterSources = () => {

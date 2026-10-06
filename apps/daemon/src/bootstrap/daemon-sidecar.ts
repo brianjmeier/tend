@@ -60,7 +60,7 @@ import {
   supervisingPidFromArgument,
   watchSupervisingProcess,
 } from "./daemon-supervisor"
-import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+import { buildProcedures, makeActionProcedureResolver, projectAgentActionTools } from "../transport/procedures"
 import {
   assertEmbeddedProgramAdapterSources,
   createProgramAdapterPathPolicy,
@@ -375,6 +375,7 @@ const boot = bootDaemonWithRollback({
       conversationsDirectory: join(stateDirectory, "conversations"),
       files: machineFiles,
       programAdapterBinDirectory: programAdapters.binDirectory,
+      startingAgentLifecycle: sessions.conversationStartingAgentLifecycle,
       policy: {
         accounts: agentAccounts,
         programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
@@ -660,6 +661,14 @@ const boot = bootDaemonWithRollback({
             remote: remoteStations,
             localFacts: hosting.declaredFacts,
             admitAgentAction: hosting.admitRemoteAgentAction,
+            projectAgentActions: async (tools, execution) => {
+              const caller = execution.caller
+              if (caller?.kind !== "agent" || "forwarded" in caller) {
+                throw new Error("Remote action discovery requires a local session identity.")
+              }
+              await sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
+              return projectAgentActionTools(tools, await sessions.agentGrants(caller.sessionId, caller.stationId))
+            },
           })
         : undefined
 
@@ -685,6 +694,7 @@ const boot = bootDaemonWithRollback({
       writer,
       snapshots: snapshotProjections.desktop,
       gatewaySnapshots: snapshotProjections.phone,
+      subscribeToolChanges: sessions.subscribeToolChanges,
       procedures: routedProcedures?.procedures ?? localProcedures,
       views: {
         get: (stationId, fingerprint) => {

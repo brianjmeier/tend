@@ -225,6 +225,85 @@ lineage stay, and its history goes with it.
 opens with the history up to that message, the same stand-ins, and a note
 only when there is a caveat. The original is left as it was.
 
+Reviving a conversation retains the program sources already pinned to that
+run, including both its skills and non-skill launch files, alongside any
+conversation-owned custom skills. Changes to an `AgentProgram` do not silently
+replace pinned sources for an existing run. Before migrating older
+conversation guidance, audit the recorded sources and preserve any
+conversation-owned custom guidance explicitly.
+
+For the MCP migration, the deprecated `TEND_CLI_*`, `TEND_BOARD_SKILL`,
+`TEND_BOARD_SKILL_NAME`, and `TEND_PAIRING_SKILL` exports remain loadable from
+`tend/agents`. Their content now directs agents only to MCP. Legacy skill
+exports retain their old frontmatter names so existing authored skill maps
+still validate; shipped programs inject only the general `tend` skill. This
+compatibility window ends only after authored import sites have migrated and
+their launch configurations have been checked. It does not rewrite sources
+already pinned inside existing conversations.
+
+Selecting the program a conversation already uses, without another setting
+change, is a no-op and does not refresh its program sources. Switching to a
+different provider uses that provider's current skills and launch files while
+carrying the conversation-owned skills. It keeps the existing session record;
+it does not itself prove that a station-specific role or grant remains usable
+after cutover. Validate those permissions as part of an authored migration.
+
+Forking creates a new session identity. It uses the selected program's current
+skills and files, carries conversation-owned skills, and copies history only
+up to the chosen user message, restoring that message as the new draft. The
+new session does not inherit the source session's refs or grants. Do not use a
+generic fork to migrate a role-bearing session; use the station's own handoff
+and verify the destination role and permissions.
+
+When a provider does not refresh its MCP catalogue after a scope change,
+trusted station code or the person can reconnect its idle program with
+`tend.sessions.revive(id, { refresh: true, expectedInputRevision })`. Read the
+revision from `sessions.transcript` first. The daemon checks it again while
+reserving the restart, refuses active work, queued input and pending questions,
+and publishes the new credential before starting the replacement program.
+This keeps the same session, refs, grants, history and pinned instruction
+sources. It is not an instruction migration. A failed restart leaves the
+session resting for an ordinary revive; it does not silently start a second
+session. Authored flows may use this guarded admission after granting scope
+and before delivering their next prompt, but must handle a refusal.
+
+## MCP catalogue scopes
+
+The Tend MCP server projects discovery from the caller's current session
+authority. An operation without a usable current scope is omitted. For an
+action with `grantResource`, the exposed schema limits that field to exact
+currently granted resource values; an action without one requires the
+`@action` scope. Applicable SDK identifiers use field-level enums or patterns
+to express the same projection when possible. Cross-field conditions remain
+in descriptions and are checked by the daemon; not every recipient must be
+enumerated.
+
+The daemon still checks the caller, target and current grant on every call.
+Station actions also run their ordinary state and input checks at invocation
+time, so appearing in discovery does not guarantee success. A committed grant
+transition that changes authority travels through the existing daemon changes
+feed. The MCP server re-reads its catalogue and sends a list-change notice only
+if that session's effective catalogue changed; no board snapshot is published
+and its revision does not advance.
+The base `sessions.send` operation follows its ordinary same-daemon mail
+rules; its recipient schema may omit currently unavailable targets without
+explaining why, and need not list every possible recipient.
+An owner may return `"granted"` from `sessionCapabilities.mail(session, ctx)`
+to require an exact active mail grant. Such sessions see only currently
+admitted recipient ids, and revocation does not restore base mail. Omitting
+the policy preserves ordinary base mail. Policy evaluation and call admission
+remain in the daemon. A base-mail admission is checked again when the message
+commits; changes to the sampled station/session state make it refuse rather
+than send using an earlier policy.
+
+For stations on another machine, the local daemon reads action schemas and
+access metadata through its trusted paired connection, then applies the same
+current-session grant projection used for local actions. It does not forward
+the agent credential to discover remote tools. Unavailable remote catalogues
+are omitted while local tools remain usable; ownership is rechecked after the
+remote reads and before publication. Calls still pass the existing local and
+remote authorization path.
+
 ## Permissions stay the program's
 
 Each program's approvals, permission requests and MCP servers' questions

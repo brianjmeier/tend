@@ -22,6 +22,8 @@ import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { createElement } from "react"
+import { InMemoryTransport } from "@modelcontextprotocol/server"
+import { runTendMcp, type McpIo } from "../../../cli/src/mcp"
 
 import {
   createBoardStreamConsumer,
@@ -33,7 +35,6 @@ import {
   createTendPiExtension,
   TEND_TOOL_NAME,
   type PiExtensionApi,
-  type PiToolDefinition,
 } from "../agents/pi-extension"
 import type { SessionHost } from "../sessions/session-host"
 import { projectSnapshot } from "../state/state-document"
@@ -1385,85 +1386,77 @@ describe("an action over the wire — §7's complete integration", () => {
     expect(await allowed.json()).toEqual({ closed: true })
   })
 
-  test("the Pi adapter follows a real move through the board stream", async () => {
+  test("Pi's registered MCP server follows a real move and calls the new station action", async () => {
     const world = await openWorld()
     await installMovePair(world)
     const { id, token } = await spawnAgent(world, "Pi")
-    const registered = new Map<string, PiToolDefinition>()
-    let active = ["read", "bash"]
     let start: (() => void | Promise<void>) | undefined
-    let stop: (() => void | Promise<void>) | undefined
-    const commandsOf = (tool: PiToolDefinition): string[] =>
-      tool.description.split("\n").flatMap((line) => {
-        const match = /^- ([^:]+):/.exec(line)
-        return match === null ? [] : [match[1]!]
-      })
-    createTendPiExtension({
-      timers: testClock({ startsAt: 0 }).timers, now: () => 0,
-      environment: {
-        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-        TEND_SOCKET: world.socketPath,
-        TEND_SESSION_TOKEN: token,
-      },
-      tendExecutable: join(import.meta.dir, "../../../cli/bin/tend"),
-    })({
-      registerTool: (tool) => registered.set(tool.name, tool),
+    let serverConfig: unknown
+    const api = {
+      registerMcpServer: (_name: string, config: unknown) => { serverConfig = config },
       registerCommand: () => {},
-      getAllTools: () => [
-        { name: "read" },
-        { name: "bash" },
-        ...[...registered].map(([name]) => ({ name })),
-      ],
-      getActiveTools: () => active,
-      setActiveTools: (names) => {
-        active = names
-      },
-      on: ((event: string, handler: () => void | Promise<void>) => {
-        if (event === "session_start") start = handler
-        if (event === "session_shutdown") stop = handler
-      }) as PiExtensionApi["on"],
-    })
+      on: ((event: string, handler: () => void | Promise<void>) => { if (event === "session_start") start = handler }) as PiExtensionApi["on"],
+    } satisfies PiExtensionApi
+    createTendPiExtension({
+      now: () => 0,
+      environment: { TEND_SOCKET: world.socketPath, TEND_SESSION_TOKEN: token },
+      tendExecutable: "/fixture/tend",
+    })(api)
     await start?.()
-    expect(active).toContain(TEND_TOOL_NAME)
-    expect(commandsOf(registered.get(TEND_TOOL_NAME)!)).toContain(
-      "actions.workers.work",
-    )
+    expect(serverConfig).toMatchObject({ command: "/fixture/tend", args: ["mcp"], exposure: "codemode" })
 
-    const moved = await fetch("http://tend.local/v1/rpc/sessions.move", {
-      method: "POST",
-      unix: world.socketPath,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, stationId: "reviewers" }),
-    })
-    expect(moved.status).toBe(200)
-    const commands = () => commandsOf(registered.get(TEND_TOOL_NAME)!)
-    while (
-      !commands().includes("actions.reviewers.review")
-    ) {
-      await Bun.sleep(10)
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const serverErrors: string[] = []
+    const io: McpIo = {
+      env: { TEND_SOCKET: world.socketPath, TEND_SESSION_TOKEN: token },
+      socketPath: world.socketPath,
+      fetch: fetch as McpIo["fetch"],
+      stderr: (line) => serverErrors.push(line),
+      transport: serverTransport,
+      startTimer: () => () => {},
+      invocationId: () => crypto.randomUUID(),
+      now: () => Date.now(),
     }
-    expect(commands()).not.toContain("actions.workers.work")
-    expect(commands()).toContain("actions.reviewers.review")
-    expect(active).toContain(TEND_TOOL_NAME)
-    expect(JSON.stringify({ active, tools: [...registered] })).not.toContain(
-      token,
-    )
-    expect(
-      await registered.get(TEND_TOOL_NAME)!.execute(
-        "pi-review-1",
-        { command: "actions.reviewers.review", input: { note: "looked" } },
-        undefined,
-      ),
-    ).toEqual({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ stationId: "reviewers", note: "looked" }),
-        },
-      ],
-      details: { stationId: "reviewers", note: "looked" },
-    })
-    await stop?.()
+    const serverExited = runTendMcp(io)
+    let nextId = 0
+    const pending = new Map<number, (message: { result?: any; error?: any }) => void>()
+    clientTransport.onmessage = (message) => {
+      if ("id" in message && typeof message.id === "number") pending.get(message.id)?.(message as never)
+    }
+    const request = async (method: string, params: Record<string, unknown>) => {
+      const id = ++nextId
+      const response = new Promise<{ result?: any; error?: any }>((resolve) => pending.set(id, resolve))
+      await clientTransport.send({ jsonrpc: "2.0", id, method, params })
+      const message = await response
+      pending.delete(id)
+      if (message.error) throw new Error(message.error.message)
+      return message.result
+    }
+    try {
+      await request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "pi-probe", version: "1" } })
+      await clientTransport.send({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })
+      const namesOf = async () => (await request("tools/list", {})).tools.map((tool: { name: string }) => tool.name)
+      expect(await namesOf()).toContain("actions.workers.work")
+      const moved = await fetch("http://tend.local/v1/rpc/sessions.move", {
+        method: "POST", unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, stationId: "reviewers" }),
+      })
+      expect(moved.status).toBe(200)
+      let names = await namesOf()
+      for (let attempt = 0; attempt < 100 && !names.includes("actions.reviewers.review"); attempt += 1) {
+        await Bun.sleep(10)
+        names = await namesOf()
+      }
+      expect(names).not.toContain("actions.workers.work")
+      expect(names).toContain("actions.reviewers.review")
+      const result = await request("tools/call", { name: "actions.reviewers.review", arguments: { note: "looked" } })
+      expect(result.content).toEqual([{ type: "text", text: JSON.stringify({ stationId: "reviewers", note: "looked" }) }])
+      expect(serverErrors.join("\n")).not.toContain(token)
+    } finally {
+      await clientTransport.close()
+      await serverExited
+    }
   })
 })
 

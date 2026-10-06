@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import type { ConversationAskRequest, ConversationItem, ConversationPart, ProgramDescription, UsageLimit } from "../../../tend/src/index"
+import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
 
@@ -45,6 +45,7 @@ const PROGRAM: ProgramDescription = {
 const world = (options?: {
   transcript?: () => Promise<unknown>
   configure?: () => Promise<void>
+  programs?: () => Promise<ConversationProgramsAnswer>
   draft?: (draft: string) => Promise<void>
   draftDebounceMs?: number
   productionReconnect?: boolean
@@ -106,7 +107,7 @@ const world = (options?: {
       calls.push("configure")
       await options?.configure?.()
     },
-    programs: async () => ({ currentProgram: "", programs: [] }),
+    programs: options?.programs ?? (async () => ({ currentProgram: "", programs: [] })),
   }
   const controller: ChatController = createChatController(port, "sess-1", {
     timers: clock.timers,
@@ -353,6 +354,129 @@ test("messages wait for every queued program choice, and releasing a hold twice 
   release()
   await new Promise(resolve => setImmediate(resolve))
   expect(w.prompts.map(prompt => prompt.message)).toEqual(["after all choices"])
+  w.controller.stop()
+})
+
+test("an acknowledged rewind keeps sends held across old-epoch draft snapshots until its replacement snapshot", async () => {
+  const answer = Promise.withResolvers<void>()
+  const w = world({ configure: () => answer.promise })
+  w.emit(snapshotOf(1, [user("original")]))
+  const configured = w.controller.configure({ setting: "fork", value: "entry" })
+  answer.resolve()
+  await configured
+  expect(w.controller.getModel().synced).toBe(false)
+  w.emit(snapshotOf(2, [user("original")], 1, { draft: "old epoch draft echo" }))
+  w.flush()
+  expect(w.controller.getModel().synced).toBe(false)
+  await w.controller.prompt("wait for the rewound history", "wait for the rewound history")
+  expect(w.prompts).toEqual([])
+  w.emit({ kind: "hello", epoch: 2 })
+  await w.controller.prompt("also wait after the greeting", "also wait after the greeting")
+  expect(w.prompts).toEqual([])
+  w.emit({ kind: "snapshot", state: { epoch: 2, revision: 1, status: "idle", items: [], draft: "original", program: PROGRAM } })
+  await w.pass(1)
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["wait for the rewound history", "also wait after the greeting"])
+  w.controller.stop()
+})
+
+for (const targetModel of [undefined, { value: "fake/fake" }]) {
+  test(`an acknowledged current-program ${targetModel === undefined ? "selection" : "and model selection"} admits held words after authoritative same-epoch reconciliation`, async () => {
+    const acknowledgement = Promise.withResolvers<void>()
+    const current = Promise.withResolvers<unknown>()
+    const programFacts = Promise.withResolvers<ConversationProgramsAnswer>()
+    const w = world({ configure: () => acknowledgement.promise, transcript: () => current.promise, programs: () => programFacts.promise })
+    w.emit(snapshotOf(1, [user("standing history")]))
+    const change = w.controller.configure({ setting: "program", value: "fake", ...(targetModel === undefined ? {} : { targetModel }) })
+    await w.controller.prompt("held across a no-op", "held across a no-op")
+    expect(w.prompts).toEqual([])
+    acknowledgement.resolve()
+    expect(await change).toBe(true)
+    w.emit(snapshotOf(2, [user("standing history")], 1, { draft: "unsolicited old-epoch echo" }))
+    w.flush()
+    expect(w.controller.getModel().synced).toBe(false)
+    expect(w.prompts).toEqual([])
+    current.resolve({ epoch: 1, revision: 2, status: "idle", items: [{ item: user("standing history") }], program: PROGRAM })
+    programFacts.resolve({ currentProgram: "fake", programs: [] })
+    await w.pass(1)
+    w.flush()
+    expect(w.controller.getModel().synced).toBe(true)
+    expect(w.prompts.map(prompt => prompt.message)).toEqual(["held across a no-op"])
+    expect(userRows(w).map(row => row.text)).toEqual(["standing history", "held across a no-op"])
+    w.controller.stop()
+  })
+}
+
+test("a delayed no-op program reconciliation cannot release a newer rewind's epoch gate", async () => {
+  const snapshot = Promise.withResolvers<unknown>()
+  const facts = Promise.withResolvers<ConversationProgramsAnswer>()
+  let reads = 0
+  const w = world({
+    transcript: () => ++reads === 1 ? snapshot.promise : Promise.resolve({}),
+    programs: () => facts.promise,
+  })
+  w.emit(snapshotOf(1, [user("original")]))
+  await w.controller.configure({ setting: "program", value: "fake", targetModel: { value: "fake/fake" } })
+  snapshot.resolve({ epoch: 1, revision: 1, status: "idle", items: [{ item: user("original") }], program: PROGRAM })
+  await w.pass(1)
+  await w.controller.configure({ setting: "fork", value: "earlier-entry" })
+  facts.resolve({ currentProgram: "fake", programs: [] })
+  await w.pass(1)
+  w.flush()
+  expect(w.controller.getModel().synced).toBe(false)
+  await w.controller.prompt("keep waiting for the rewind", "keep waiting for the rewind")
+  expect(w.prompts).toEqual([])
+  w.emit({ kind: "hello", epoch: 2 })
+  w.emit(snapshotOf(1, [], 2))
+  await w.pass(1)
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["keep waiting for the rewind"])
+  w.controller.stop()
+})
+
+test("a newer same-epoch draft snapshot cannot strand a no-op while program facts are read", async () => {
+  const current = Promise.withResolvers<unknown>()
+  const facts = Promise.withResolvers<ConversationProgramsAnswer>()
+  const w = world({ transcript: () => current.promise, programs: () => facts.promise })
+  w.emit(snapshotOf(1, [user("standing history")]))
+  await w.controller.configure({ setting: "program", value: "fake", targetModel: { value: "fake/fake" } })
+  await w.controller.prompt("held for the unchanged program", "held for the unchanged program")
+  current.resolve({ epoch: 1, revision: 2, status: "idle", draft: "older draft", items: [{ item: user("standing history") }], program: PROGRAM })
+  await w.pass(1)
+  w.emit(snapshotOf(3, [user("standing history"), say("newer visible reply")], 1, { draft: "newer draft" }))
+  w.flush()
+  expect(w.controller.getModel().synced).toBe(false)
+  expect(w.prompts).toEqual([])
+  facts.resolve({ currentProgram: "fake", programs: [] })
+  await w.pass(1)
+  w.flush()
+  expect(w.controller.getModel().synced).toBe(true)
+  expect(w.controller.getModel().draft).toBe("newer draft")
+  expect(w.controller.getModel().entries.some(entry => entry.kind === "assistant" && entry.textParts.includes("newer visible reply"))).toBe(true)
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["held for the unchanged program"])
+  w.controller.stop()
+})
+
+test("a refused newer rewind does not strand an acknowledged no-op reconciliation", async () => {
+  const current = Promise.withResolvers<unknown>()
+  const facts = Promise.withResolvers<ConversationProgramsAnswer>()
+  let configurations = 0
+  const w = world({
+    configure: async () => { if (++configurations === 2) throw new Error("The selected message is no longer available.") },
+    transcript: () => current.promise,
+    programs: () => facts.promise,
+  })
+  w.emit(snapshotOf(1, [user("standing history")]))
+  await w.controller.configure({ setting: "program", value: "fake", targetModel: { value: "fake/fake" } })
+  current.resolve({ epoch: 1, revision: 2, status: "idle", items: [{ item: user("standing history") }], program: PROGRAM })
+  await w.pass(1)
+  expect(await w.controller.configure({ setting: "fork", value: "missing-entry" })).toBe(false)
+  await w.controller.prompt("after the refused rewind", "after the refused rewind")
+  expect(w.prompts).toEqual([])
+  facts.resolve({ currentProgram: "fake", programs: [] })
+  await w.pass(1)
+  w.flush()
+  expect(w.controller.getModel().synced).toBe(true)
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["after the refused rewind"])
+  expect(userRows(w).map(row => row.text)).toEqual(["standing history", "after the refused rewind"])
   w.controller.stop()
 })
 

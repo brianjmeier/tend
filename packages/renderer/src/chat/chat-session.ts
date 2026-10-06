@@ -403,6 +403,8 @@ export type ChatController = {
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
   configure: (change: TendChatConfigure) => Promise<boolean>
   holdInputs: () => () => void
+  retainWork: () => () => void
+  hasPendingWork: () => boolean
   programs: (signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   seed: () => Promise<void>
   notify: (tone: string, message: string) => void
@@ -497,6 +499,9 @@ export const createChatController = (
   let whileBusy: OutgoingMessage[] = []
   let drainingBusy = false
   let configuring = 0
+  let retainedWork = 0
+  let awaitingConfigurationEpoch: number | null = null
+  let configurationRead = 0
   let liveParts: (LivePart | undefined)[] | null = null
   let liveBytes = 0
   let foldedBytes = 0
@@ -752,7 +757,8 @@ export const createChatController = (
       connection: model.connection === "over" ? "over" : "live",
       status,
       busy,
-      synced: true,
+      synced: awaitingConfigurationEpoch === null ||
+        typeof state.epoch === "number" && state.epoch !== awaitingConfigurationEpoch,
       hasSynced: true,
       interrupted: status === "running" && (model.interrupted === true || state.progressInterrupted === true),
       details: state.page?.details ?? [],
@@ -773,6 +779,7 @@ export const createChatController = (
       exit: state.exit ?? null,
       limit: state.limit ?? null,
     }
+    if (model.synced) awaitingConfigurationEpoch = null
     updateHistoryModel()
     if (model.interrupted || status !== "running") { liveParts = null; liveBytes = 0; liveTools.clear() }
     publish()
@@ -1017,7 +1024,7 @@ export const createChatController = (
     if (stopped) refuse("This conversation is no longer open.")
     if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
     const busy = model.busy !== null
-    const isHeld = busy || configuring > 0 || (consumeDraft !== undefined && !model.synced)
+    const isHeld = busy || configuring > 0 || awaitingConfigurationEpoch !== null || (consumeDraft !== undefined && !model.synced)
     const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? queuedModeOf(model.modes) : mode, busy)
     if (isHeld) whileBusy.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")
@@ -1029,12 +1036,14 @@ export const createChatController = (
 
   const holdInputs = (): (() => void) => {
     configuring += 1
+    publishNow()
     let held = true
     return () => {
       if (!held) return
       held = false
       configuring -= 1
       drainWhileBusy()
+      publishNow()
     }
   }
 
@@ -1512,17 +1521,37 @@ export const createChatController = (
       try {
         await port.configure(sessionId, change)
         accepted = true
-        if ((change.setting === "program" || change.setting === "fork") && model.epoch === askedEpoch) {
+        const configuration = change.setting === "program" || change.setting === "fork" ? ++configurationRead : configurationRead
+        if ((change.setting === "program" || change.setting === "fork") && (model.epoch === askedEpoch || !model.synced)) {
+          awaitingConfigurationEpoch = askedEpoch
           model = { ...model, synced: false }
           publish()
-          void boundedRead({ read: "recent" }).then(answer => {
-            if (stopped || model.epoch !== askedEpoch || typeof answer !== "object" || answer === null) return
+          const fence = readFence
+          const isCurrent = () => !stopped && fence === readFence && configuration === configurationRead && model.epoch === askedEpoch
+          void boundedRead({ read: "recent" }).then(async answer => {
+            if (!isCurrent() || typeof answer !== "object" || answer === null) return
             const snapshot = answer as Partial<ConversationSnapshot>
             if (typeof snapshot.epoch !== "number" || !Array.isArray(snapshot.items)) return
             if (change.setting === "fork" && snapshot.epoch === askedEpoch) return
+            if (change.setting === "program" && snapshot.epoch === askedEpoch) {
+              const revision = snapshot.revision
+              if (typeof revision !== "number") return
+              const programAtHand = () => revision < lastRevision ? model.program : programOf(snapshot.program)
+              const modelMatches = () => change.targetModel === undefined || choiceOf(programAtHand(), "model").value === change.targetModel.value
+              if (!modelMatches()) return
+              const facts = await boundedPrograms()
+              if (!isCurrent() || facts.currentProgram !== change.value || !modelMatches()) return
+              awaitingConfigurationEpoch = null
+              if (revision < lastRevision) {
+                model = { ...model, synced: true }
+                publish()
+                drainWhileBusy()
+                return
+              }
+            }
             applySnapshot(snapshot)
           }).catch(error => {
-            if (!stopped && model.epoch === askedEpoch) notice("error", error instanceof Error ? error.message : "The updated conversation could not be read.")
+            if (isCurrent()) notice("error", error instanceof Error ? error.message : "The updated conversation could not be read.")
           })
         }
       } catch (error) {
@@ -1563,7 +1592,21 @@ export const createChatController = (
     },
     programs: (signal) => boundedPrograms(signal),
     holdInputs,
+    retainWork: () => {
+      retainedWork += 1
+      let retained = true
+      return () => {
+        if (!retained) return
+        retained = false
+        retainedWork -= 1
+        publishNow()
+      }
+    },
+    hasPendingWork: () => retainedWork > 0 || configuring > 0 ||
+      awaitingConfigurationEpoch !== null && (model.epoch === awaitingConfigurationEpoch || !model.synced) ||
+      outgoing.entries().length > 0 || outgoing.queue(isQueuedMode).some(message => message.delivery === "sending" || message.delivery === "failed"),
     stop: () => {
+      if (stopped) return
       draft.flush()
       stopped = true
       wakeSettledLadders()

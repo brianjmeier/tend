@@ -83,7 +83,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "prepareForcedUpdate" | "onCommittedUpdateClose"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "prepareForcedUpdate" | "onCommittedUpdateClose"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -256,6 +256,10 @@ const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
     ...daemon,
     token,
     pendingLookup,
+    resolveAgent: (candidate: string) => candidate === token ? durable : undefined,
+    publishDurable(identity: typeof starting) {
+      durable = identity
+    },
     settle(identity?: typeof starting) {
       durable = identity
       pending = false
@@ -308,6 +312,7 @@ const startSessionDaemon = async (
     scope: runtime.scope("services"),
     socketPath,
     writer,
+    subscribeToolChanges: sessions.subscribeToolChanges,
     procedures: buildProcedures({
       sessions,
       drawStation: async () => {},
@@ -1011,9 +1016,11 @@ describe("POST /v1/rpc/<name>", () => {
 })
 
 describe("starting agent authorization", () => {
-  test("spawn and revive complete when the child discovers tools before terminal result", async () => {
+  test("spawn and revive bootstrap with an empty catalogue, then discover durable tools", async () => {
     const living = new Set<string>()
     const discoveries: unknown[] = []
+    const publishedDiscoveries: unknown[] = []
+    const tokens: string[] = []
     let sequence = 0
     let socketPath = ""
     const terminal: Terminal = {
@@ -1022,10 +1029,11 @@ describe("starting agent authorization", () => {
         sequence += 1
         const terminalSessionId = `terminal-${sequence}`
         const token = launch.env!.TEND_SESSION_TOKEN!
+        tokens.push(token)
         const result = agentRpc(socketPath, token, "tools").then(
           async (response) => {
             if (response.status !== 200) {
-              throw new Error(`tools discovery returned ${response.status}`)
+              throw new Error(`tools discovery returned ${response.status}: ${JSON.stringify(await response.json())}`)
             }
             discoveries.push(await response.json())
             living.add(terminalSessionId)
@@ -1049,13 +1057,19 @@ describe("starting agent authorization", () => {
     socketPath = world.socketPath
     const verbs = world.sessions.verbsFor("workers")
 
-    const { id } = await verbs.spawn({
+    const spawning = verbs.spawn({
       displayName: "Discovery first",
       launch: { executable: "pi" },
     })
+    await world.pendingLookup
+    const { id } = await spawning
+    const spawnedCatalogue = await agentRpc(socketPath, tokens[0]!, "tools")
+    publishedDiscoveries.push(await spawnedCatalogue.json())
     living.clear()
     await world.sessions.pollOnce()
     await verbs.revive(id)
+    const revivedCatalogue = await agentRpc(socketPath, tokens[1]!, "tools")
+    publishedDiscoveries.push(await revivedCatalogue.json())
 
     const directReach = [
       expect.objectContaining({ name: "sessions.draw" }),
@@ -1066,6 +1080,10 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "stations.models" }),
     ]
     expect(discoveries).toEqual([
+      { tools: [] },
+      { tools: [] },
+    ])
+    expect(publishedDiscoveries).toEqual([
       { tools: directReach },
       { tools: directReach },
     ])
@@ -1074,9 +1092,11 @@ describe("starting agent authorization", () => {
     ).toBe("terminal-2")
   })
 
-  test("plain tools discovery may use the pending identity before durable publication", async () => {
+  test("plain tools discovery receives no provisional authority before durable publication", async () => {
+    let runs = 0
     const world = await pendingAgentWorld({
       tools: async (_input, execution) => ({
+        run: ++runs,
         stationId:
           execution?.caller?.kind === "agent"
             ? execution.caller.stationId
@@ -1091,7 +1111,13 @@ describe("starting agent authorization", () => {
     )
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ stationId: "workers" })
+    expect(await response.json()).toEqual({ tools: [] })
+    expect(runs).toBe(0)
+    world.settle({ sessionId: "sess-starting", stationId: "workers" })
+    const published = await agentRpc(world.socketPath, world.token, "tools")
+    expect(published.status).toBe(200)
+    expect(await published.json()).toEqual({ run: 1, stationId: "workers" })
+    expect(runs).toBe(1)
   })
 
   test("malformed tools input cannot borrow the pending discovery identity", async () => {
@@ -1150,6 +1176,27 @@ describe("starting agent authorization", () => {
       run: 1,
       stationId: "reviewers",
     })
+  })
+
+  test("a newly durable identity remains behind pending publication for an unstamped call", async () => {
+    let runs = 0
+    const world = await pendingAgentWorld({
+      "sessions.draw": async (_input, execution) => ({
+        run: ++runs,
+        stationId: execution?.caller?.kind === "agent" ? execution.caller.stationId : undefined,
+      }),
+    })
+    let answered = false
+    const response = agentRpc(world.socketPath, world.token, "sessions.draw", { card: {} }).finally(() => { answered = true })
+    await world.pendingLookup
+    world.publishDurable({ sessionId: "sess-starting", stationId: "workers" })
+    await Bun.sleep(0)
+    expect(world.resolveAgent(world.token)).toEqual({ sessionId: "sess-starting", stationId: "workers" })
+    expect(answered).toBe(false)
+    expect(runs).toBe(0)
+    world.settle({ sessionId: "sess-starting", stationId: "reviewers" })
+    await expect(response.then((reply) => reply.json())).resolves.toEqual({ run: 1, stationId: "reviewers" })
+    expect(runs).toBe(1)
   })
 
   test("tools with invocation metadata waits for durable publication", async () => {
@@ -2535,6 +2582,50 @@ test("server stop removes the board subscription and heartbeat on both arms", as
     expect(unsubscribeCalls).toBe(2)
   } finally {
     await Promise.allSettled([desktop.cancel(), phone.cancel()])
+  }
+})
+
+test("grant-only changes notify the changes feed without changing a snapshot and release on cancel", async () => {
+  const current = { revision: 7, stations: [] }
+  const snapshotListeners = new Set<(snapshot: typeof current) => void>()
+  const toolListeners = new Set<() => void>()
+  let unsubscribeCalls = 0
+  const source: SnapshotSource = {
+    current: () => current,
+    subscribe(listener) { snapshotListeners.add(listener); return () => { snapshotListeners.delete(listener) } },
+  }
+  const { server, socketPath } = await startTestDaemon({}, source, {}, undefined, {
+    subscribeToolChanges(listener) {
+      toolListeners.add(listener)
+      return () => { unsubscribeCalls += 1; toolListeners.delete(listener) }
+    },
+  })
+  try {
+    const snapshots = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/stream"), 3)
+    expect(toolListeners.size).toBe(0)
+    await snapshots.cancel()
+
+    const changes = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes"), 3)
+    expect(changes.lines[2]).toMatchObject({ type: "changed" })
+    expect(toolListeners.size).toBe(1)
+    const next = changes.read(1)
+    for (const listener of toolListeners) listener()
+    expect(await next).toEqual([expect.objectContaining({ type: "changed" })])
+    expect(source.current()).toEqual({ revision: 7, stations: [] })
+    await changes.cancel()
+    for (let attempt = 0; attempt < 50 && toolListeners.size > 0; attempt += 1) await Bun.sleep(10)
+    expect(toolListeners.size).toBe(0)
+    expect(unsubscribeCalls).toBe(1)
+    const shutdownFeed = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes"), 3)
+    expect(toolListeners.size).toBe(1)
+    await server.stop()
+    expect(toolListeners.size).toBe(0)
+    expect(unsubscribeCalls).toBe(2)
+    for (const listener of toolListeners) listener()
+    await Promise.allSettled([shutdownFeed.cancel()])
+    expect(unsubscribeCalls).toBe(2)
+  } finally {
+    await server.stop()
   }
 })
 

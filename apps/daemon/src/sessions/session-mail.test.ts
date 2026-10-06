@@ -109,6 +109,9 @@ type World = {
 
 const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort => ({
   declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+  sessionCapabilityGeneration: () => "fixture-generation",
+  runSessionCapabilities: async () => [],
+  runSessionMailPolicy: async () => "base",
   agentProgram: () => undefined,
   agentPrograms: () => [],
   runArrival: async () => {},
@@ -197,7 +200,22 @@ const becomeConversation = async (
   }))
 
 describe("send", () => {
-  test("a message lands in the mailbox and the snapshot carries its summary", async () => {
+  test("mail reports committed state only after its guarded mailbox write succeeds", async () => {
+  const { host } = await openWorld()
+  const session = await host.verbsFor("workers").spawn({ displayName: "Mailbox", launch: { executable: "sh" } })
+  let committed = 0
+  const refusal = new Error("before mutation")
+  await expect(host.mail.send({ id: session.id, body: "Rejected", delivery: "queue" }, { kind: "user" },
+    { assertLive: () => { throw refusal }, onCommitted: () => { committed++ } })).rejects.toBe(refusal)
+  expect(committed).toBe(0)
+  expect(await host.mail.messages({ id: session.id }, { kind: "user" })).toMatchObject({ messages: [] })
+  await host.mail.send({ id: session.id, body: "Accepted", delivery: "queue" }, { kind: "user" },
+    { onCommitted: () => { committed++ } })
+  expect(committed).toBe(1)
+  expect(await host.mail.messages({ id: session.id }, { kind: "user" })).toMatchObject({ messages: [{ body: "Accepted" }] })
+})
+
+test("a message lands in the mailbox and the snapshot carries its summary", async () => {
     const world = await openWorld()
     const id = await spawn(world)
 

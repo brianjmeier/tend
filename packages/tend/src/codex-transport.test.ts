@@ -30,7 +30,7 @@ import {
   CODEX_THREAD_ID,
   CODEX_USAGE_EXHAUSTED_TAPE,
 } from "./codex-transport.fixtures"
-import { TEND_CLI_PRESENCE } from "./cli-guidance"
+import { TEND_PRESENCE } from "./agent-guidance"
 
 const TEND_MCP_OVERRIDES = [
   "-c", 'mcp_servers.tend.command="tend"',
@@ -952,8 +952,8 @@ describe("codex() is a whole program with its transport", () => {
     expect(program.transport.transcript!.file("/s", { threadId: CODEX_THREAD_ID, rollout: "sessions/a.jsonl" })).toBe("/s/codex/sessions/a.jsonl")
     expect(program.files).toBeUndefined()
     const start = threadRequestOf(program.transport as ChildTransport)
-    expect(start.params.developerInstructions).toBe(TEND_CLI_PRESENCE)
-    expect(threadRequestOf(codex({ guidance: false }).transport as ChildTransport).params.developerInstructions).toBe(TEND_CLI_PRESENCE)
+    expect(start.params.developerInstructions).toBe(TEND_PRESENCE)
+    expect(threadRequestOf(codex({ guidance: false }).transport as ChildTransport).params.developerInstructions).toBe(TEND_PRESENCE)
   })
 
   test("the launch: app-server with the extra args passed exactly, the same argv and no forced environment at every revive", () => {
@@ -1049,7 +1049,7 @@ describe("fake-codex at truth", () => {
       await until(seen => seen.some(event => event.kind === "settled"))
       said = JSON.stringify(seen.filter(event => event.kind === "item"))
     })
-    expect(said).toContain(JSON.stringify(`Your developer instructions: ${mine}\n\n${TEND_CLI_PRESENCE}`).slice(1, -1))
+    expect(said).toContain(JSON.stringify(`Your developer instructions: ${mine}\n\n${TEND_PRESENCE}`).slice(1, -1))
   })
 
   test("the probe, a turn, a command approved, a file change declined, a question chosen, permissions granted for the turn, an MCP form answered, a steer, an interrupt, a compaction — and the rollout the transport reads at rest", async () => {

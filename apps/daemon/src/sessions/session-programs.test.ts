@@ -39,6 +39,9 @@ const program = (id: string): AgentProgram => ({
 const fixtureGeneration = {}
 const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
   declaredFacts: () => ({ machine: "local", terminal: "unused" }),
+  sessionCapabilityGeneration: () => "fixture-generation",
+  runSessionCapabilities: async () => [],
+  runSessionMailPolicy: async () => "base",
   agentProgram: () => undefined,
   agentPrograms: () => [],
   catalogGeneration: () => fixtureGeneration,

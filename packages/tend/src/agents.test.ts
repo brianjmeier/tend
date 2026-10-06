@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { agentProgramsFor, claudeCode, codex, opencode, pi, SHIPPED_AGENT_CATALOG, TEND_CLI_GUIDANCE, TEND_CLI_PAIRING, withSkills } from "./agents"
+import { agentProgramsFor, claudeCode, codex, opencode, pi, SHIPPED_AGENT_CATALOG, withSkills } from "./agents"
 import { local } from "./machines"
 import { fakeAgent } from "./testing"
 import type { AgentProgram } from "./index"
@@ -17,20 +17,21 @@ test("a new native session uses its launch identity source and a resume keeps th
 })
 
 const PROGRAMS = [
-  { name: "pi", make: (guidance?: false | { source: string }) => pi(guidance === undefined ? undefined : { guidance }), pairsByDefault: true },
-  { name: "claudeCode", make: (guidance?: false | { source: string }) => claudeCode(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
-  { name: "codex", make: (guidance?: false | { source: string }) => codex(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
-  { name: "opencode", make: (guidance?: false | { source: string }) => opencode(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
+  { name: "pi", make: (guidance?: false | { source: string }) => pi(guidance === undefined ? undefined : { guidance }), },
+  { name: "claudeCode", make: (guidance?: false | { source: string }) => claudeCode(guidance === undefined ? undefined : { guidance }), },
+  { name: "codex", make: (guidance?: false | { source: string }) => codex(guidance === undefined ? undefined : { guidance }), },
+  { name: "opencode", make: (guidance?: false | { source: string }) => opencode(guidance === undefined ? undefined : { guidance }), },
 ] as const
 
-test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s carries Tend's skills, its pairing default, a replacement pairing skill, or none", (_name, { make, pairsByDefault }) => {
+test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s always carries Tend's skill and can add authored guidance", (_name, { make }) => {
   const custom = "---\nname: my-pairing\ndescription: My pairing preferences.\n---\nAsk before drawing.\n"
-  expect(Object.keys(make().skills!)).toContain("tend-board")
-  expect(Object.hasOwn(make().skills!, "tend-pairing")).toBe(pairsByDefault)
-  expect(Object.hasOwn(make(false).skills!, "tend-pairing")).toBe(false)
+  expect(Object.keys(make().skills!)).toEqual(["tend"])
+  expect(Object.keys(make(false).skills!)).toEqual(["tend"])
+  expect(make(false).skills!.tend).toBe(make().skills!.tend)
   expect(make({ source: custom }).skills!["my-pairing"]).toBe(custom)
+  expect(Object.keys(make({ source: custom }).skills!).sort()).toEqual(["my-pairing", "tend"])
   expect(() => make({ source: "" })).toThrow(/frontmatter/)
-  expect(() => make({ source: custom.replace("my-pairing", "tend-board") })).toThrow(/Tend's own skills/)
+  expect(() => make({ source: custom.replace("my-pairing", "tend") })).toThrow(/other than "tend"/)
 })
 
 test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const))("the launch's skills reach %s by its own route, and none reach it without them", (_id, program) => {
@@ -218,13 +219,11 @@ test("a custom program may bring its own mark: SVG path data only, checked where
   expect(SHIPPED_AGENT_CATALOG.map((program) => program.icon)).toEqual([undefined, undefined, undefined, undefined])
 })
 
-test("the tend-board skill teaches the file card and says plainly how a change made outside Tend reaches the desk (DK-12)", () => {
-  const board = pi().skills!["tend-board"]!
-  expect(board).toContain("`file`: `{id, kind, x, y, w, h, source: {machine, root, path}, range?, revision?}`")
-  expect(board).toMatch(/look before you\s+point/)
-  expect(board).toContain("Tend watches no filesystem, so a change you make on disk is not seen until\nsomething next asks.")
-  expect(board).toContain("not at all while nothing on the desk is looking at the tree")
-  expect(board).toContain("Where the station offers an action for saying you moved the tree, call it")
+test("every shipped program's Tend skill directs Tend operations through MCP", () => {
+  for (const program of SHIPPED_AGENT_CATALOG) {
+    expect(program.skills?.tend).toContain("Use the Tend MCP server")
+    expect(program.skills?.tend).toContain("catalogue")
+  }
 })
 
 test("Claude Code wears the resolved model and effort on its command line over its own options", () => {
@@ -273,13 +272,13 @@ test("OpenCode keeps inherited skill sources and refuses a malformed block rathe
 test.each([
   ["claude-code", claudeCode], ["codex", codex], ["opencode", opencode],
 ] as const)("%s accepts earlier authored Markdown through the same native skill interface", (_name, make) => {
-  const source = `${TEND_CLI_PAIRING}\n\n# Workers\n\nKeep worker notes.`
+  const source = `# Workers\n\nKeep worker notes.`
   const program = make({ guidance: { source } })
   expect(program.skills?.["authored-guidance"]).toStartWith("---\nname: authored-guidance\n")
   expect(program.skills?.["authored-guidance"]).toEndWith(source)
   expect(Object.values(program.files ?? {}).join("\n")).not.toContain("Keep worker notes.")
-  expect(program.skills?.["tend-cli"]).toContain("tend tools")
-  expect(TEND_CLI_GUIDANCE).toContain("tend call")
+  expect(program.skills?.tend).toContain("Use the Tend MCP server")
+  expect(Object.keys(program.skills!).sort()).toEqual(["authored-guidance", "tend"])
   const ruled = "---\n\n# Authored notes\n\nKeep worker notes."
   expect(make({ guidance: { source: ruled } }).skills?.["authored-guidance"]).toEndWith(ruled)
 })

@@ -1,9 +1,9 @@
 import type { AgentProgram } from "../machines"
 import { opencodeTransport } from "../opencode-transport"
-import { TEND_CLI_PRESENCE } from "../cli-guidance"
+import { TEND_PRESENCE } from "../agent-guidance"
 import { speakably } from "../refusals"
 import { skillsFolderOf, type LaunchSkills } from "../skills"
-import { cliSkillsOf } from "./instructions"
+import { skillsOf } from "./instructions"
 import { expectArgs, expectExecutable, expectOptions } from "./options"
 
 export const OPENCODE_INSTALL = "install OpenCode (https://opencode.ai/docs) where your shell finds it"
@@ -72,8 +72,8 @@ const opencodeConfigOf = (
  *   `model` setting re-applies over it at every revive.
  * - `agent`: the program's agent to run (`"build"`, `"plan"`, one of your
  *   own); the lane's worn `permissionMode` setting re-applies over it.
- * - `guidance`: `{ source }` selects a pairing SKILL.md; omitted or
- *   `false` adds none. Tend's own CLI and board skills remain.
+ * - `guidance`: `{ source }` adds an authored skill beside Tend's required
+ *   skill; `false` leaves only Tend's skill.
  *
  * The launch preserves the program's configuration. Any
  * `OPENCODE_CONFIG_CONTENT` already in the environment is read at launch,
@@ -102,7 +102,7 @@ export const opencode = (options?: {
   if (model !== undefined && (typeof model !== "string" || !MODEL_ID.test(model))) speakably('opencode(...) model takes "provider/model".')
   const agent = options?.agent
   if (agent !== undefined && (typeof agent !== "string" || agent === "")) speakably("opencode(...) agent must be a non-empty string.")
-  const files = Object.freeze({ "tend-opencode.md": TEND_CLI_PRESENCE })
+  const files = Object.freeze({ "tend-opencode.md": TEND_PRESENCE })
   return Object.freeze({
     id: "opencode",
     label: "OpenCode",
@@ -110,7 +110,7 @@ export const opencode = (options?: {
     effortSupported: false,
     launchWear: { ...(model === undefined ? {} : { model }) },
     files,
-    skills: Object.freeze(cliSkillsOf("opencode", options?.guidance)),
+    skills: Object.freeze(skillsOf("opencode", options?.guidance)),
     transport: opencodeTransport(),
     modelDiscovery: extra.length === 0 ? {
       protocol: "opencode-models" as const,

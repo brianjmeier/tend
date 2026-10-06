@@ -38,12 +38,12 @@ describe("live terminal rendering", () => {
       else document.documentElement.dataset.shell = previous
     }
   })
-  test("keeps the warm paper defaults without rewriting application ANSI colours", () => {
+  test("keeps the flat paper defaults without rewriting application ANSI colours", () => {
     const terminal = createAttachmentTerminal("light")
 
     try {
       expect(terminal.options.theme).toMatchObject({
-        background: "#f7f7f5",
+        background: "#ffffff",
         foreground: "#1a1a1c",
       })
       expect(terminal.options.theme?.red).toBeUndefined()
@@ -53,7 +53,7 @@ describe("live terminal rendering", () => {
     }
   })
 
-  test("uses warm dark defaults and preserves application colours", () => {
+  test("uses dark paper defaults and preserves application colours", () => {
     const terminal = createAttachmentTerminal("dark")
 
     try {

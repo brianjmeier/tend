@@ -11,7 +11,7 @@ bun tooling/benchmarks/interaction-latency/summarize.ts /absolute/path/to/eviden
 `run.ts` accepts an optional evidence directory. Set `TEND_CHROMIUM` to an
 existing browser executable when Chrome is not at the macOS default path.
 No installation is performed. Each run creates its own HOME, daemon world,
-stations, Unix socket, loopback listener and browser context. It builds and
+stations, Unix socket, loopback listener and browser session. It builds and
 runs the production renderer and page client, using the acceptance world's
 real daemon owners and catalogue routes. Only the agent executable is a double,
 at the shipped Pi transport boundary. It has two labels and one static model.

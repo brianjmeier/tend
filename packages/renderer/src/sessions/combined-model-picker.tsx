@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useIntents, useProgramAvailability, type ProgramIdentity, type ProgramMenuTimers } from "../../../kit/src/index"
 import { PROVIDER_REFRESH_MS } from "../../../kit/src/program-menu"
@@ -61,6 +61,21 @@ const authorityCaughtUp = (choice: AcceptedChoice, facts: VisibleFacts): boolean
 
 type ChoiceRow = { readonly id: string; readonly facts: VisibleFacts; readonly choice: AcceptedChoice | null }
 type Selection = { readonly program: string; readonly model: ModelChoice; readonly choice: AcceptedChoice }
+type ChoiceOwner = { tail: Promise<object> | null; operatingProgram: string; views: number; readonly attach: () => void; readonly retire: () => void }
+
+const choiceOwners = new WeakMap<object, Map<string, ChoiceOwner>>()
+const choiceOwnerFor = (scope: object, sessionId: string, program: string): ChoiceOwner => {
+  const owners = choiceOwners.get(scope) ?? new Map<string, ChoiceOwner>()
+  choiceOwners.set(scope, owners)
+  const known = owners.get(sessionId)
+  if (known !== undefined) return known
+  const owner: ChoiceOwner = { tail: null, operatingProgram: program, views: 0,
+    attach: () => { owners.set(sessionId, owner); owner.views += 1 },
+    retire: () => { if (owner.views === 0 && owner.tail === null && owners.get(sessionId) === owner) owners.delete(sessionId) },
+  }
+  owners.set(sessionId, owner)
+  return owner
+}
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const { sessionId, face, active, busy, blocked, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled, retryTimers } = props
@@ -68,8 +83,9 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const [query, setQuery] = useState("")
   const container = useRef<HTMLDivElement | null>(null)
   const browsed = useRef(false)
-  const tail = useRef<Promise<object> | null>(null)
-  const operatingProgram = useRef(face.program)
+  const scope = props.intentScope ?? loadPrograms
+  const choiceOwner = useMemo(() => choiceOwnerFor(scope, sessionId, face.program), [scope, sessionId])
+  useLayoutEffect(() => { choiceOwner.attach(); return () => { choiceOwner.views -= 1; choiceOwner.retire() } }, [choiceOwner])
   const selectedCurrent = useRef(false)
   const initialProgram = useRef(face.program)
   const faceMoved = useRef(false)
@@ -81,7 +97,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const load = useCallback((signal: AbortSignal) => loadPrograms(signal), [loadPrograms])
   const shownOpen = open && !blocked
   const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load, timers: retryTimers, intervalMs: PROVIDER_REFRESH_MS, preload: true })
-  useLayoutEffect(() => { operatingProgram.current = face.program }, [face.program])
+  useLayoutEffect(() => { if (choiceOwner.tail === null) choiceOwner.operatingProgram = face.program }, [face.program, choiceOwner])
   const intents = useIntents<ChoiceRow>({
     identity: `chat-program-model:${intentScopeKey(props.intentScope ?? loadPrograms)}:${sessionId}`,
     rows: [{ id: sessionId, facts: { program: face.program, modelName, modelValue: currentModel }, choice: null }],
@@ -91,18 +107,19 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       const release = props.holdInputs?.()
       const run = async () => {
         try {
-          const answer = operatingProgram.current === selection.program
+          const answer = choiceOwner.operatingProgram === selection.program
             ? await onModel(selection.model)
             : await onProgramModel(selection.program, selection.model)
           if (answer === false) throw new Error(props.failureReason?.() ?? "Could not change program and model.")
-          operatingProgram.current = selection.program
+          choiceOwner.operatingProgram = selection.program
           availability.accept(selection.program)
           return {}
         } finally { release?.() }
       }
-      const pending = tail.current === null ? run() : tail.current.then(run, run)
-      tail.current = pending
-      void pending.then(() => { if (tail.current === pending) tail.current = null }, () => { if (tail.current === pending) tail.current = null })
+      const pending = choiceOwner.tail === null ? run() : choiceOwner.tail.then(run, run)
+      choiceOwner.tail = pending
+      const settled = () => { if (choiceOwner.tail === pending) { choiceOwner.tail = null; choiceOwner.retire() } }
+      void pending.then(settled, settled)
       return pending
     },
     projectionOf: (_action, input) => {

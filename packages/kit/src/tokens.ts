@@ -1,7 +1,7 @@
 
 export const S2_LIGHT = {
-  paper: "#f7f7f5",
-  paper_deep: "#f0f0ee",
+  paper: "#ffffff",
+  paper_deep: "#ffffff",
   surface: "#ffffff",
   card: "#ffffff",
   ink: "#1a1a1c",
@@ -28,9 +28,9 @@ export const S2_LIGHT = {
 
 export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
   paper: "#202022",
-  paper_deep: "#1a1a1d",
-  surface: "#29292d",
-  card: "#343439",
+  paper_deep: "#202022",
+  surface: "#202022",
+  card: "#202022",
   ink: "#f2f2f4",
   muted: "#c0c0c7",
   faint: "#b2b2bc",

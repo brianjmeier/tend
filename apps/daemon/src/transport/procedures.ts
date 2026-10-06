@@ -30,6 +30,9 @@ import {
   tendToolInputSchema,
   TEND_TOOL_DEFINITIONS,
   agentToolResource,
+  agentToolResourcePaths,
+  agentToolOwnTargetPaths,
+  AGENT_TOOL_RESOURCE,
   AGENT_BASE_TOOLS,
   isAgentBaseCall,
   type ConversationConfigureInput,
@@ -65,6 +68,13 @@ type ReviewedReach =
 const NO_REVIEWED_GRANT: ReviewedReach = { kind: "none" }
 const WITHHELD: ReviewedReach = { kind: "withholds" }
 
+const reviewedReachOf = (grants: readonly GrantScope[], target: string): ReviewedReach => {
+  const covering = grants.filter((grant) => grant.review !== undefined && grant.resources.includes(target))
+  const sending = covering.find((grant) => grant.operations.includes("sessions.send"))
+  if (sending !== undefined) return { kind: "covers", for: sending.for }
+  return covering.length === 0 ? NO_REVIEWED_GRANT : WITHHELD
+}
+
 export const SEND_WITHHELD_BY_REVIEW =
   "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
 
@@ -99,6 +109,107 @@ const expectString = (value: unknown, what: string): string => {
   }
   return value
 }
+
+type GrantScope = {
+  readonly for: "session" | "user"
+  readonly resources: readonly string[]
+  readonly operations: readonly string[]
+  readonly review?: unknown
+}
+
+const unique = (values: readonly string[]): string[] => [...new Set(values)]
+
+const schemaPathHasRequiredRoot = (schema: Record<string, unknown>, path: readonly string[]): boolean =>
+  path.length > 0 && Array.isArray(schema.required) && schema.required.includes(path[0])
+
+const schemaAtPath = (schema: Record<string, unknown>, path: readonly string[]): Record<string, unknown> | undefined => {
+  let current: unknown = schema
+  for (const field of path) {
+    if (!isRecord(current) || !isRecord(current.properties)) return undefined
+    current = current.properties[field]
+  }
+  return isRecord(current) ? current : undefined
+}
+
+const constrainSchemaPath = (
+  schema: Record<string, unknown>,
+  path: readonly string[],
+  values: readonly string[],
+): Record<string, unknown> | undefined => {
+  if (path.length === 0) return schema
+  const [head, ...tail] = path
+  const properties = isRecord(schema.properties) ? schema.properties : {}
+  const existing = properties[head!]
+  if (!isRecord(existing)) return schema
+  const validValues = unique(values).filter((value): boolean => {
+    if (Array.isArray(existing.enum) && !existing.enum.includes(value)) return false
+    if (typeof existing.minLength === "number" && value.length < existing.minLength) return false
+    if (typeof existing.maxLength === "number" && value.length > existing.maxLength) return false
+    if (typeof existing.pattern === "string" && !new RegExp(existing.pattern).test(value)) return false
+    return true
+  })
+  if (tail.length === 0 && validValues.length === 0) {
+    if (Array.isArray(schema.required) && schema.required.includes(head)) return undefined
+    const nextProperties = { ...properties }
+    delete nextProperties[head!]
+    return { ...schema, properties: nextProperties }
+  }
+  const nextChild = tail.length === 0
+    ? { ...existing, enum: validValues }
+    : constrainSchemaPath(existing, tail, validValues)
+  if (nextChild === undefined) {
+    if (Array.isArray(schema.required) && schema.required.includes(head)) return undefined
+    const nextProperties = { ...properties }
+    delete nextProperties[head!]
+    return { ...schema, properties: nextProperties }
+  }
+  return { ...schema, properties: { ...properties, [head!]: nextChild } }
+}
+
+const scopedInputOf = (
+  input: Record<string, unknown>,
+  paths: readonly (readonly string[])[],
+  resources: readonly string[],
+): Record<string, unknown> | undefined => {
+  let projected: Record<string, unknown> | undefined = input
+  for (const path of paths) {
+    if (projected === undefined) break
+    projected = constrainSchemaPath(projected, path, resources)
+  }
+  return projected
+}
+
+const blockedReviewedMailTargets = (grants: readonly GrantScope[]): string[] => {
+  const reviewed = unique(grants.flatMap((grant) => grant.review === undefined ? [] : grant.resources))
+    .filter((resource) => resource !== AGENT_TOOL_RESOURCE && resource !== "@action")
+  return reviewed.filter((resource) => !grants.some((grant) =>
+    grant.review !== undefined && grant.resources.includes(resource) && grant.operations.includes("sessions.send")))
+}
+
+const grantedResourcesFor = (grants: readonly GrantScope[], operation: string, principal: "session" | "user"): string[] =>
+  unique(grants.filter((grant) => grant.for === principal && grant.operations.includes(operation))
+    .flatMap((grant) => grant.resources))
+
+export const projectAgentActionTools = (tools: readonly ActionTool[], grants: readonly GrantScope[]): ActionTool[] =>
+  tools.flatMap((tool): ActionTool[] => {
+    const resources = grantedResourcesFor(grants, tool.name, tool.grantFor ?? "session")
+    if (tool.grantResource === undefined) {
+      return resources.includes("@action") ? [{ name: tool.name, description: tool.description, input: tool.input }] : []
+    }
+    const input = constrainSchemaPath(tool.input as unknown as Record<string, unknown>, [tool.grantResource], resources)
+    if (input === undefined) return []
+    const properties = isRecord(input.properties) ? input.properties : {}
+    const resourceSchema = properties[tool.grantResource]
+    if (!isRecord(resourceSchema) || !Array.isArray(resourceSchema.enum) || resourceSchema.enum.length === 0) return []
+    return [{ name: tool.name, description: tool.description, input: input as ActionTool["input"] }]
+  })
+
+const appendSchemaDescription = (schema: Record<string, unknown>, sentence: string): Record<string, unknown> => {
+  const current = typeof schema.description === "string" ? schema.description.trim() : ""
+  return { ...schema, description: current.length === 0 ? sentence : `${current} ${sentence}` }
+}
+
+const regexLiteral = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const expectSafeInteger = (value: unknown, what: string): number => {
   if (!Number.isSafeInteger(value)) {
@@ -309,6 +420,26 @@ export const buildProcedures = (options: {
     }
     return agents.accounts
   }
+  const sendMail = (input: unknown, execution: Parameters<Procedure>[1], assertLive?: () => void, onCommitted?: () => void) => {
+    const body = input as Record<string, unknown>
+    return options.sessions.mail.send(
+      {
+        id: body.id as string,
+        body: body.body as string,
+        ...(body.to === undefined ? {} : { to: body.to as "user" }),
+        ...(body.requestId === undefined ? {} : { requestId: body.requestId as string }),
+        ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
+        ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
+        delivery: body.delivery as MessageDelivery,
+        ...(body.tags === undefined ? {} : { tags: body.tags as string[] }),
+      },
+      execution?.caller?.kind === "agent"
+        ? { kind: "agent", sessionId: execution.caller.sessionId }
+        : { kind: "user" },
+      assertLive === undefined ? undefined : { assertLive, ...(onCommitted === undefined ? {} : { onCommitted }) },
+    )
+  }
+
   const verbs = {
     "grants.mint": async () => speakably("Session grants are minted only by trusted station code."),
     "grants.revoke": async () => speakably("Session grants are revoked only by trusted station code."),
@@ -336,8 +467,11 @@ export const buildProcedures = (options: {
     },
     "sessions.revive": async (input, execution) => {
       requireUser(execution)
-      const body = input as { id: string; expectedInputRevision?: number }
-      await user.revive(body.id, body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision })
+      const body = input as { id: string; expectedInputRevision?: number; refresh?: boolean }
+      await user.revive(body.id, {
+        ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision }),
+        ...(body.refresh === undefined ? {} : { refresh: body.refresh }),
+      })
     },
     "sessions.move": async (input, execution) => {
       requireUser(execution)
@@ -426,24 +560,7 @@ export const buildProcedures = (options: {
       requireUser(execution)
       await user.configure(input as ConversationConfigureInput)
     },
-    "sessions.send": async (input, execution) => {
-      const body = input as Record<string, unknown>
-      return options.sessions.mail.send(
-        {
-          id: body.id as string,
-          body: body.body as string,
-          ...(body.to === undefined ? {} : { to: body.to as "user" }),
-          ...(body.requestId === undefined ? {} : { requestId: body.requestId as string }),
-          ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
-          ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
-          delivery: body.delivery as MessageDelivery,
-          ...(body.tags === undefined ? {} : { tags: body.tags as string[] }),
-        },
-        execution?.caller?.kind === "agent"
-          ? { kind: "agent", sessionId: execution.caller.sessionId }
-          : { kind: "user" },
-      )
-    },
+    "sessions.send": sendMail,
     "board.patch": async (input, execution) =>
       options.sessions.boards.patch(input, callerOf(execution)),
     "requests.open": async (input, execution) =>
@@ -519,11 +636,7 @@ export const buildProcedures = (options: {
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }
 
   const reviewedGrantOver = async (sessionId: string, issuer: string, target: string): Promise<ReviewedReach> => {
-    const covering = (await options.sessions.agentGrants(sessionId, issuer))
-      .filter((grant) => grant.review !== undefined && grant.resources.includes(target))
-    const sending = covering.find((grant) => grant.operations.includes("sessions.send"))
-    if (sending !== undefined) return { kind: "covers", for: sending.for }
-    return covering.length === 0 ? NO_REVIEWED_GRANT : WITHHELD
+    return reviewedReachOf(await options.sessions.agentGrants(sessionId, issuer), target)
   }
 
   const procedures = Object.create(null) as Record<string, Procedure>
@@ -542,22 +655,39 @@ export const buildProcedures = (options: {
       if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
       if (!("agent" in definition)) speakably("The Tend session credential cannot reach that procedure.")
       const resource = agentToolResource(definition.name, decoded)
-      const reviewed = definition.name === "sessions.send"
-        ? await reviewedGrantOver(caller.sessionId, caller.stationId, resource)
-        : NO_REVIEWED_GRANT
-      if (reviewed.kind === "covers") {
+      let mailAdmission = definition.name === "sessions.send"
+        ? await options.sessions.prepareAgentMail(caller.sessionId, caller.stationId)
+        : undefined
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const admission = mailAdmission
+        const run = () => admission === undefined
+          ? implementation(decoded, execution)
+          : sendMail(decoded, execution, admission.assertIdentityLive)
+        const reviewed = definition.name === "sessions.send"
+          ? await reviewedGrantOver(caller.sessionId, caller.stationId, resource)
+          : NO_REVIEWED_GRANT
+        if (reviewed.kind === "covers") {
+          return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
+            for: reviewed.for, operation: definition.name, resource, input: decoded }, run)
+        }
+        if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
+        if (isAgentBaseCall(definition.name, decoded, caller.sessionId) &&
+            (definition.name !== "sessions.send" || admission?.policy === "base")) {
+          if (definition.name !== "sessions.send") await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
+          if (admission === undefined) return run()
+          let committed = false
+          try {
+            return await sendMail(decoded, execution, admission.assertBaseLive, () => { committed = true })
+          } catch (error) {
+            if (committed || !admission.isSnapshotStale(error) || attempt === 3) throw error
+            mailAdmission = await admission.refresh()
+            continue
+          }
+        }
         return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
-          for: reviewed.for, operation: definition.name, resource, input: decoded },
-        () => implementation(decoded, execution))
+          for: "session", operation: definition.name, resource, input: decoded }, run)
       }
-      if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
-      if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
-        await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
-        return implementation(decoded, execution)
-      }
-      return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
-        for: "session", operation: definition.name, resource, input: decoded },
-      () => implementation(decoded, execution))
+      return speakably("The session mail snapshot kept changing before admission. Retry the send.")
     }
     if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }
@@ -630,25 +760,106 @@ export const buildProcedures = (options: {
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
-      await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
+      const mailPolicy = await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
       const grants = await options.sessions.agentGrants(caller.sessionId, caller.stationId)
-      const hasSessionOperation = (operation: string): boolean => grants.some((grant) =>
-        grant.for === "session" && grant.operations.includes(operation))
+      const discoveredAgentTools = agentTools.flatMap((tool) => {
+        const name = tool.name as TendToolName
+        const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
+        const resources = name === "sessions.send" && mailPolicy === "granted"
+          ? unique(grants.filter(grant => grant.operations.includes(name) && (grant.for === "session" || grant.review !== undefined))
+            .flatMap(grant => grant.resources)).filter(resource => !blockedReviewedMailTargets(grants).includes(resource))
+          : grantedResourcesFor(grants, name, "session")
+        const targetResources = resources.filter((resource) => resource !== AGENT_TOOL_RESOURCE && resource !== "@action")
+        const hasToolResource = resources.includes(AGENT_TOOL_RESOURCE)
+        const paths = agentToolResourcePaths(name)
+        const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailPolicy === "base")
+        const baseDefault = name === "sessions.draw" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
+        const ownPaths = agentToolOwnTargetPaths(name)
+        const ownValues = name === "stations.models" ? [caller.stationId]
+          : name === "sessions.messages" || name === "sessions.await" ? [caller.sessionId]
+          : []
+        const scopedPaths = paths.map((path) => {
+          const ownTarget = ownPaths.some((ownPath) => ownPath.length === path.length && ownPath.every((part, index) => part === path[index]))
+          const values = name === "sessions.messages" ? ownValues
+            : ownTarget ? unique([...targetResources, ...ownValues])
+            : name === "requests.list" && path[0] === "stationId"
+              ? (targetResources.includes(caller.stationId) ? [caller.stationId] : [])
+              : targetResources
+          return { path, values }
+        })
+        const defaultable = paths.some((path) => !schemaPathHasRequiredRoot(definition.input as unknown as Record<string, unknown>, path))
+        const isUsable = base || (paths.length === 0
+          ? hasToolResource
+          : scopedPaths.some(({ values }) => values.length > 0) || (hasToolResource && defaultable))
+        if (!isUsable) return []
+
+        let projectedInput = tool.input as unknown as Record<string, unknown>
+        if (paths.length > 0 && (name !== "sessions.send" || mailPolicy === "granted")) {
+          for (const { path, values } of scopedPaths) {
+            const scoped = scopedInputOf(projectedInput, [path], values)
+            if (scoped === undefined) return []
+            projectedInput = scoped
+          }
+        }
+        const ownOnlyPaths = ownPaths.filter((ownPath) => !paths.some((path) => path.length === ownPath.length && path.every((part, index) => part === ownPath[index])))
+        if (ownOnlyPaths.length > 0) {
+          const scoped = scopedInputOf(projectedInput, ownOnlyPaths, ownValues)
+          if (scoped === undefined) return []
+          projectedInput = scoped
+        }
+        const defaultAllowed = hasToolResource || baseDefault
+        const usablePaths = scopedPaths.filter(({ path }) => {
+          const projected = schemaAtPath(projectedInput, path)
+          return projected !== undefined && Array.isArray(projected.enum) && projected.enum.length > 0
+        })
+        if (!base && !defaultAllowed && paths.length > 0 && usablePaths.length === 0) return []
+        if (!defaultAllowed && usablePaths.length === 1 && !schemaPathHasRequiredRoot(projectedInput, usablePaths[0]!.path)) {
+          const targetField = usablePaths[0]!.path[0]!
+          const required = Array.isArray(projectedInput.required) ? projectedInput.required.filter((value): value is string => typeof value === "string") : []
+          projectedInput = { ...projectedInput, required: unique([...required, targetField]) }
+        } else if (!defaultAllowed && usablePaths.length > 1) {
+          const fields = unique(usablePaths.map(({ path }) => path[0]!))
+          projectedInput = appendSchemaDescription(
+            projectedInput,
+            `Supply at least one of ${fields.map((field) => `\`${field}\``).join(" or ")} to select the granted resource scope.`,
+          )
+        }
+        if (name.startsWith("board.") && paths.length > 1) {
+          const ownerFields = paths.map((path) => path[0]!).filter((field) => isRecord(projectedInput.properties) && Object.hasOwn(projectedInput.properties, field))
+          if (ownerFields.length > 1) {
+            projectedInput = appendSchemaDescription(
+              projectedInput,
+              defaultAllowed
+                ? "When naming an owner, provide only one of session or station; omit both to use the default scope."
+                : "Provide one of session or station as the owner; do not provide both.",
+            )
+          }
+        }
+        if (name === "sessions.send") {
+          const blocked = blockedReviewedMailTargets(grants)
+          if (blocked.length > 0) {
+            const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
+            const id = isRecord(properties.id) ? properties.id : {}
+            const previousPattern = typeof id.pattern === "string" ? `(?=[\\s\\S]*(?:${id.pattern}))` : ""
+            const pattern = `^(?!(?:${blocked.map(regexLiteral).join("|")})$)${previousPattern}[\\s\\S]*$`
+            projectedInput = {
+              ...projectedInput,
+              properties: { ...properties, id: { ...id, pattern } },
+            }
+          }
+        }
+        return [{ ...tool, input: projectedInput }]
+      })
+      const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
       return {
         tools: [
-          ...agentTools.filter((tool) =>
-            AGENT_BASE_TOOLS.includes(tool.name) ||
-            hasSessionOperation(tool.name)),
-          ...options.actionTools({
-            kind: "agent",
-            stationId: caller.stationId,
-          }).filter((tool) => grants.some((grant) => grant.for === (tool.grantFor ?? "session") && grant.operations.includes(tool.name)))
-            .map(({ grantFor: _grantFor, ...tool }) => tool),
+          ...discoveredAgentTools,
+          ...discoveredActions,
         ],
       }
     }
     return {
-      tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, ...tool }) => tool)],
+      tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
     }
   }
   Object.assign(procedures, {

@@ -1,7 +1,8 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { opencode, TEND_CLI_PRESENCE } from "./agents"
+import { opencode } from "./agents"
+import { TEND_PRESENCE } from "./agent-guidance"
 import { OPENCODE_MEMO0, opencodeResumeOf, opencodeTransport, TOOL_OUTPUT_HEAD_BYTES, type OpencodeMemo } from "./opencode-transport"
 import { OPENCODE_LOAD_TAPE, OPENCODE_LOST_TAPE, OPENCODE_TAPE, type OpencodeTapeLine } from "./opencode-transport.fixtures"
 import { expectConversationTransport, type ChildTransport, type ConversationEvent } from "./index"
@@ -415,7 +416,7 @@ describe("opencode() declares the program", () => {
     const program = opencode()
     expect(program.id).toBe("opencode")
     expect(Object.keys(program.files!)).toEqual(["tend-opencode.md"])
-    expect(program.skills?.["tend-cli"]).toContain("tend call")
+    expect(program.skills?.tend).toContain("Use the Tend MCP server")
     expect(program.transport.liveHistory).toBe("events")
     const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files: prepared })
     expect(launch).toEqual({ executable: "opencode", args: ["acp"], env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: ["/private/tend-opencode.md"] }) } })
@@ -434,8 +435,8 @@ describe("opencode() declares the program", () => {
   })
 
   test("the presence rides the launch's instructions file; what to do lives in skills", () => {
-    expect(opencode().files).toEqual({ "tend-opencode.md": TEND_CLI_PRESENCE })
-    expect(opencode({ guidance: false }).files).toEqual({ "tend-opencode.md": TEND_CLI_PRESENCE })
+    expect(opencode().files).toEqual({ "tend-opencode.md": TEND_PRESENCE })
+    expect(opencode({ guidance: false }).files).toEqual({ "tend-opencode.md": TEND_PRESENCE })
   })
 
   test("preserves an inherited OPENCODE_CONFIG_CONTENT: every key stays, instructions keep their order, and only an explicit model or agent replaces one", () => {

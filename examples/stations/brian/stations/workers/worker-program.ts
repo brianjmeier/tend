@@ -1,14 +1,12 @@
 import { local, ssh, skillNameOf, type AgentProgram, type Skills } from "tend";
-import { agentProgramsFor, TEND_PAIRING_SKILL, withSkills } from "tend/agents";
+import { agentProgramsFor, withSkills } from "tend/agents";
 
-import { boardGuidance } from "./board-guidance";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { delegationGuidance } from "./delegation-guidance";
+import { collaborationGuidance } from "./collaboration-guidance";
 import { monitorGuidance } from "./monitor-guidance";
 import { pantryGuidance } from "./pantry-guidance";
 import { withPathFront } from "./supabase-shim";
-import { tendGuidance } from "./tend-guidance";
-import { workflowGuidance } from "./workflow-guidance";
+import { stationChangeGuidance } from "./station-change-guidance";
 
 const skillsNamed = (sources: readonly string[]): Skills =>
 	Object.fromEntries(sources.map((source) => {
@@ -18,7 +16,7 @@ const skillsNamed = (sources: readonly string[]): Skills =>
 	}));
 
 export const workerSkillsOf = (pantry: boolean): Skills =>
-	skillsNamed([TEND_PAIRING_SKILL, boardGuidance, monitorGuidance, delegationGuidance, workflowGuidance, tendGuidance, ...(pantry ? [pantryGuidance] : [])]);
+	skillsNamed([monitorGuidance, collaborationGuidance, stationChangeGuidance, ...(pantry ? [pantryGuidance] : [])]);
 
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.machine();

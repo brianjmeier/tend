@@ -1,5 +1,6 @@
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
+import { readdirSync } from "node:fs"
 import { lstat, readdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -34,6 +35,58 @@ test("mint reuses an identical epoch after retry and a new epoch gets a fresh gr
   await restarted.revoke({ issuer: "station-a", id: first.id })
   expect(await restarted.list()).toMatchObject([{ id: first.id, state: "revoked", epoch: "epoch-1" }, { id: later.id, state: "active", epoch: "epoch-2" }])
   await expect(restarted.mint({ issuer: "station-a", sessionId: "session-a", for: "user", resources: ["ticket:7"], operations: ["answer"], epoch: "epoch-1" })).rejects.toThrow("revoked")
+})
+
+test("tool-change listeners hear committed authority changes once and can unsubscribe", async () => {
+  const path = await setup()
+  let next = 0
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  const events: string[][] = []
+  const unsubscribe = store.subscribeToolChanges(() => {
+    events.push(readdirSync(`${path}.records`).sort())
+  })
+  const grant = await store.mint({ issuer: "station", sessionId: "agent", for: "session", resources: ["@action"], operations: ["actions.work"], epoch: "one" })
+  expect(events).toHaveLength(1)
+  expect(events[0]).toEqual([expect.stringMatching(/^0000000000000000-g-/)])
+  await store.mint({ issuer: "station", sessionId: "agent", for: "session", resources: ["@action"], operations: ["actions.work"], epoch: "one" })
+  await store.revoke({ issuer: "other", id: grant.id })
+  await store.revoke({ issuer: "station", id: "unknown" })
+  expect(events).toHaveLength(1)
+  await store.revoke({ issuer: "station", id: grant.id })
+  expect(events).toHaveLength(2)
+  unsubscribe()
+  await store.mint({ issuer: "station", sessionId: "agent", for: "session", resources: ["@action"], operations: ["actions.work"], epoch: "two" })
+  expect(events).toHaveLength(2)
+})
+
+test("a failing tool-change listener is reported without changing the committed grant result", async () => {
+  const path = await setup()
+  const failures: unknown[] = []
+  const store = await openSessionGrantStore({ path, id: () => "grant-one", report: (_message, detail) => failures.push(detail) })
+  const failure = new Error("subscriber failed")
+  store.subscribeToolChanges(() => { throw failure })
+  await expect(store.mint({ issuer: "station", sessionId: "agent", for: "session", resources: ["@action"], operations: ["actions.work"], epoch: "one" })).resolves.toEqual({ id: "grant-one" })
+  expect(failures).toEqual([failure])
+  expect(await store.authorize({ issuer: "station", sessionId: "agent", for: "session", operation: "actions.work", resource: "@action" })).toBe(true)
+})
+
+test("a partial revoke fences authority and signals subscribers once", async () => {
+  const path = await setup()
+  let revokeWrites = 0
+  let failSecond = false
+  const store = await openSessionGrantStore({ path, id: (() => { let next = 0; return () => `grant-${++next}` })(), write: async (target, contents, mode) => {
+    if (failSecond && ++revokeWrites === 2) throw new Error("second revoke could not commit")
+    await writeOwnerFile(target, contents, mode)
+  } })
+  for (const epoch of ["one", "two"]) {
+    await store.mint({ issuer: "station", sessionId: "agent", for: "session", resources: ["@action"], operations: [`actions.${epoch}`], epoch })
+  }
+  let notifications = 0
+  store.subscribeToolChanges(() => { notifications += 1 })
+  failSecond = true
+  await expect(store.revokeSession({ issuer: "station", sessionId: "agent" })).rejects.toThrow("second revoke")
+  expect(notifications).toBe(1)
+  expect(await store.authorize({ issuer: "station", sessionId: "agent", for: "session", operation: "actions.two", resource: "@action" })).toBe(false)
 })
 
 test("session capabilities stay exact, revocable, and separate from user delegation after restart", async () => {

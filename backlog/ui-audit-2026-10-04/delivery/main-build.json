@@ -1,0 +1,228 @@
+{
+  "sourceCommit": "8f53173be956caa02e5f1f9ad5ebc8b4ac8c8639",
+  "sourceKind": "exact detached origin/main",
+  "buildId": "0.0.1-alpha.70",
+  "sourceDigest": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+  "sourceFileCount": 2289,
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/source-manifest.json",
+  "run": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be",
+  "memoryPolicy": "One command/shard at a time; Node heap2048MiB; Cargo2jobs",
+  "dependencyOverlay": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-dependencies/node_modules",
+  "dayDependencies": {
+    "path": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations/day/node_modules",
+    "kind": "physical owned directory; no install",
+    "fileCount": 1144,
+    "digest": "a81192b21a6de02490901f9a68148937ceeee948975232acc356685411b8d50a",
+    "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/day-dependency-manifest.json",
+    "inode": 796556751,
+    "device": 16777235,
+    "cleanupOwner": "Root; untouched"
+  },
+  "noInstallOrLiveMutation": true,
+  "status": "passed",
+  "commands": [
+    {
+      "name": "release-version-check",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "tooling/release/release.ts",
+        "check",
+        "v0.0.1-alpha.70"
+      ],
+      "pid": 42279,
+      "exitCode": 0,
+      "seconds": 0.14,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/release-version-check.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "mobile-build",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "build:mobile"
+      ],
+      "pid": 42283,
+      "exitCode": 0,
+      "seconds": 1.16,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/mobile-build.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "sidecar-build",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "build:sidecar"
+      ],
+      "pid": 42305,
+      "exitCode": 0,
+      "seconds": 12.03,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/sidecar-build.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "desktop-release-build",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tauri",
+        "build",
+        "--bundles",
+        "app",
+        "--",
+        "--locked",
+        "--offline"
+      ],
+      "pid": 42778,
+      "exitCode": 0,
+      "seconds": 42.6,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/desktop-release-build.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "signature-verify",
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app"
+      ],
+      "pid": 44979,
+      "exitCode": 0,
+      "seconds": 0.21,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/signature-verify.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    },
+    {
+      "name": "packaged-daemon",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/verification/packaged-daemon.ts",
+        "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app"
+      ],
+      "pid": 44987,
+      "exitCode": 0,
+      "seconds": 1.37,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/packaged-daemon.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceDigestAfter": "f9a70175adeddffe985e93e4ab5fd88865d6fab75516f34837a73204d91a3d7a",
+      "sourceStable": true
+    }
+  ],
+  "artifact": {
+    "path": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo/release/bundle/macos/Tend.app",
+    "version": "0.0.1-alpha.70",
+    "bundleVersion": "0.0.1-alpha.70",
+    "identifier": "dev.michiadas.tend",
+    "signature": "ad-hoc; deep strict verified; no notarization claim",
+    "nativeHashes": {
+      "tend-native": "1fd21b556c1a3f4cb7fe49226b7ce79f03634c3a53a591aa58ee30a6480bbf91",
+      "tend-daemon": "93c9228585cfddf658d3b79c2e27d3a77efeb4284275924a7d0232c5fa60103f",
+      "tend": "614b4908064a39a11378d8fd08933471087ba82de6d6211f5f90f471518c8ad4"
+    },
+    "fileCount": 240,
+    "inventory": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/bundle-file-inventory.json",
+    "inventorySha256": "73b2e51bf7182d1f3283ace14ffab5a525c400b229d03220bc08367bedecb9e1",
+    "linuxArtifact": {
+      "version": 1,
+      "runtimeArchive": {
+        "sha256": "e90030a1be2e768a9e1b8f0730f35c14b9acb27df194e56e62350d5f5dc26b0b",
+        "bytes": 36426247
+      },
+      "runtime": {
+        "sha256": "235ad48dc4b4a89d1eec30e541f32824111c6fef78447de7e8ca4f14e5ee791d",
+        "bytes": 81315296
+      },
+      "daemonBundle": {
+        "sha256": "278fd0fd03d537804db4b53721a7e575df120edf8ab426f8b0a2c7acdd63c75f",
+        "bytes": 8368214
+      }
+    },
+    "linuxBundleHeadroomBytes": 20394
+  },
+  "byteParityWith59fc": {
+    "baselineCommit": "59fc08d8b5d941c2725e7daef3d154bcc64a12c6",
+    "baselineInventory": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-59fc08d8b/bundle-file-inventory.json",
+    "baselineFiles": 240,
+    "newFiles": 240,
+    "allFileBytesIdentical": false,
+    "differentFileCount": 5,
+    "differences": [
+      {
+        "path": "Contents/MacOS/tend-daemon",
+        "beforeSha256": "ecf768533dbab3f8ece82973806f79a5183ee07874016b60a73cc7735e73aecc",
+        "afterSha256": "93c9228585cfddf658d3b79c2e27d3a77efeb4284275924a7d0232c5fa60103f"
+      },
+      {
+        "path": "Contents/MacOS/tend-native",
+        "beforeSha256": "397e9110d2b51a31b236b79a42009cbd4ee83c69b47f530437dff38d97f00282",
+        "afterSha256": "1fd21b556c1a3f4cb7fe49226b7ce79f03634c3a53a591aa58ee30a6480bbf91"
+      },
+      {
+        "path": "Contents/Resources/tend-daemon-linux-x64.mjs",
+        "beforeSha256": "6300bed15a46421c3b842928a795386a09e78b9ce3df2afca2dc8c8c5a0f97eb",
+        "afterSha256": "278fd0fd03d537804db4b53721a7e575df120edf8ab426f8b0a2c7acdd63c75f"
+      },
+      {
+        "path": "Contents/Resources/tend-linux-x64.artifact.json",
+        "beforeSha256": "108dd1d44b50e1000791c28cea2b254eb54c67cde904c4d294063ff18a7e2a90",
+        "afterSha256": "8824c535d2466b52a770ec4463a8ab117b1a29ec272628a3273f50cbbc82fd5e"
+      },
+      {
+        "path": "Contents/_CodeSignature/CodeResources",
+        "beforeSha256": "6bf9eb412067edc8202de44e8b16ae2e3b8288b3e32b7b6749d68e8524e2ce64",
+        "afterSha256": "fd71bb1016a032eb766ef789334fa25fa0a2470f52ffd8586d052748f7a87e90"
+      }
+    ]
+  },
+  "scope": "Signed release app built and private packaged daemon startup/shutdown passed; no installed-app, remote, provider, simulator or native UI claim.",
+  "exactMainProof": {
+    "headAndOriginMainAtStart": "8f53173be956caa02e5f1f9ad5ebc8b4ac8c8639",
+    "headAndOriginMainAtCompletion": "8f53173be956caa02e5f1f9ad5ebc8b4ac8c8639",
+    "detachedCheckout": true,
+    "candidateArtifactReused": false,
+    "freshMobileSidecarAndAppBuild": true
+  },
+  "packagedDaemon": {
+    "status": "passed",
+    "evidenceDirectory": "/private/tmp/tend-packaged-daemon-33LemY",
+    "copiedEvidenceDirectory": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/main-8f53173be/packaged-daemon",
+    "pid": 44992,
+    "health": {
+      "protocolVersion": 1,
+      "daemonInstanceId": "fcb244f0-164c-4905-a5a3-41b3c3ac65b9",
+      "buildId": "0.0.1-alpha.70",
+      "status": "ready"
+    },
+    "exitCode": 0,
+    "forcedKill": false,
+    "cleanupErrors": [],
+    "leftEndpoints": [],
+    "resultSha256": "1c63240f6f13fac1422a1de51236442b91aae51f182e8bfc1f4fe9ea0c968957"
+  }
+}

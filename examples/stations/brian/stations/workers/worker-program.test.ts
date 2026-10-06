@@ -11,7 +11,7 @@ import { createWorkersProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { guidedMachine } from "./worker-program"
 
-const SKILLS = ["tend-pairing", "board-drawing", "worker-monitors", "worker-delegation", "worker-workflows", "worker-tend-changes"]
+const SKILLS = ["worker-monitors", "worker-collaboration", "worker-station-changes"]
 
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
   guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra }), stationIoFixture().io))
@@ -26,6 +26,12 @@ const launchOf = (program: AgentProgram) => program.command({ newId: () => "1111
 })
 
 const taughtTo = (program: AgentProgram): readonly string[] => Object.keys(program.skills ?? {})
+const expectGeneralTendSkill = (program: AgentProgram) => {
+  expect(program.skills).toHaveProperty("tend")
+  expect(Object.keys(program.skills ?? {})).not.toContain("tend-board")
+  expect(Object.keys(program.skills ?? {})).not.toContain("tend-pairing")
+  expect(Object.keys(program.skills ?? {})).not.toContain("tend-cli")
+}
 
 test("a station names the program new Workers start on; pi when it names none; an unknown one is refused when the station loads", () => {
   expect(machineOn().agent?.id).toBe("pi")
@@ -51,6 +57,7 @@ test("remote Pi in the dev shell replaces the shipped Pi in one provider slot", 
     expect(candidate.args[1]).toContain("nix develop --command")
   }
   const taught = taughtTo(catalog[0]!)
+  expectGeneralTendSkill(catalog[0]!)
   for (const skill of SKILLS) expect(taught).toContain(skill)
 })
 
@@ -61,6 +68,7 @@ test.each(["claude-code", "codex", "opencode"])("remote %s keeps its own guidanc
     const launch = launchOf(program)
     expect(launch.executable).toBe("/bin/sh")
     expect(launch.args[1]).toContain("nix develop --command")
+    expectGeneralTendSkill(program)
     for (const skill of SKILLS) expect(taughtTo(program)).toContain(skill)
   }
 })
@@ -70,6 +78,7 @@ test.each([undefined, "claude-code", "codex", "opencode"])("on %s, every catalog
   expect(catalog.map((program) => program.id).sort()).toEqual(["claude-code", "codex", "opencode", "pi"])
   for (const program of catalog) {
     const taught = taughtTo(program)
+    expectGeneralTendSkill(program)
     for (const skill of SKILLS) expect(taught).toContain(skill)
   }
 })

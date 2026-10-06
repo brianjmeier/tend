@@ -94,6 +94,7 @@ const SCOPED_WORDS: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^apps\/relay\/worker-owner-migration\.test\.ts$/, /\bcontext(?= = \(storage: Storage, sockets: Socket\[\] = \[\]\) => \(\{ storage, getWebSockets: \(\) => sockets \}\) as unknown as DurableObjectState\b|\(storage(?:, \[(?:homeSocket, foreign, machineSocket|home)\])?\))/g, "Cloudflare's DurableObjectState fixture and its exact calls"],
   [/^tooling\/build\/prepare-wry-android\.ts$/, /zero-context unified diff offset\.|patch context/g, "unified diff hunk terminology"],
   [/^tooling\/build\/wry-main-frame\.gate\.ts$/, /\bbrowser\.newContext(?=\(\))/g, "Playwright's external browser API"],
+  [/^tooling\/benchmarks\/interaction-latency\/run\.ts$/, /\bbrowser\.newContext(?=\(\{ viewport: \{ width: 1440, height: 1000 \} \}\))/g, "Playwright's external browser API in the interaction measurement"],
 ]
 
 const TOKEN = /[A-Za-z0-9_$]*[Cc][Oo][Nn][Tt][Ee][Xx][Tt][A-Za-z0-9_$]*/g
@@ -123,6 +124,7 @@ test("known Cloudflare, unified diff and Playwright words leave unrelated statio
     'tooling/build/prepare-wry-android.ts:79:// This is the standard zero-context unified diff offset.',
     'tooling/build/prepare-wry-android.ts:85:throw refused("patch context")',
     'tooling/build/wry-main-frame.gate.ts:93:const control = await browser.newContext()',
+    'tooling/benchmarks/interaction-latency/run.ts:54:const browserSession = await browser.newContext({ viewport: { width: 1440, height: 1000 } })',
   ]
   for (const row of rows) {
     expect(unplacedRow(row)).toBe(false)

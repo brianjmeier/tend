@@ -5036,6 +5036,44 @@ describe("the walking skeleton", () => {
     expect(await grantJournal!.list()).toMatchObject([{ operation: "actions.workers.review", resource: "@action", outcome: "succeeded" }])
   })
 
+  test("sessionCapabilities.mail returns a validated owner-session policy and omission defaults to base", async () => {
+    const { stationsRoot, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }),
+        sessionCapabilities: {
+          forSession() { return [] },
+          mail(session) { return session.refs?.some((ref) => ref.kind === "pr") ? "granted" : "base" },
+        },
+      })
+    `)
+    await host.reconcileBeforeServing()
+    await host.tick()
+    expect(await host.runSessionMailPolicy("workers", { id: "plain", displayName: "Plain", alive: true })).toBe("base")
+    expect(await host.runSessionMailPolicy("workers", { id: "linked", displayName: "Linked", alive: true, refs: [{ kind: "pr", id: "18" }] })).toBe("granted")
+
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }),
+        sessionCapabilities: { forSession() { return [] }, mail(session) {
+          return (session.id === "undefined" ? undefined : session.id === "null" ? null : "other") as any
+        } },
+      })
+    `)
+    await host.tick()
+    await host.reload("workers")
+    for (const id of ["invalid", "undefined", "null"]) {
+      await expect(host.runSessionMailPolicy("workers", { id, displayName: "Invalid", alive: true }))
+        .rejects.toThrow('sessionCapabilities.mail must return "base" or "granted".')
+    }
+    expect(await host.runSessionMailPolicy("missing", { id: "plain", displayName: "Plain", alive: true }).catch((error) => error.message))
+      .toContain('The station "missing" is not running.')
+  })
+
   test("a Day-owned agent reaches only the granted Workers action and resource", async () => {
     const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
     const source = (id: string, actions: string) => `
@@ -5058,7 +5096,8 @@ describe("the walking skeleton", () => {
     const other = await sessions.userVerbs().spawnInto("workers", { displayName: "Other worker", launch: { executable: "sh" } })
     const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === double.id)!.token
     expect(token).toBeDefined()
-    expect(host.actionTools({ kind: "agent", stationId: "day" }).map((tool) => tool.name)).toContain("actions.workers.answer")
+    const discovered = host.actionTools({ kind: "agent", stationId: "day" }).find((tool) => tool.name === "actions.workers.answer")
+    expect(discovered).toMatchObject({ grantFor: "user", grantResource: "workerId" })
     await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
     const grant = await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id], operations: ["actions.workers.answer", "actions.workers.refuse"], epoch: "afk-one" })
     expect(await host.invokeAction("workers", "answer", { workerId: worker.id }, token)).toEqual({ workerId: worker.id, caller: { kind: "agent", sessionId: double.id } })
@@ -5308,6 +5347,8 @@ describe("the walking skeleton", () => {
     expect(await host.invokeAction("day", "pick", {})).toEqual([
       { station: "workers", stationTitle: "Workers", action: "archive", operation: "actions.workers.archive", description: "Archive a worker.", access: "station", delegable: true, runsOn: "here" },
     ])
+    expect(host.actionTools({ kind: "agent", stationId: "workers" }).find((tool) => tool.name === "actions.workers.archive")?.grantFor).toBe("session")
+    expect(host.actionTools({ kind: "agent", stationId: "day" }).find((tool) => tool.name === "actions.workers.archive")?.grantFor).toBe("user")
     const own = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
     const foreign = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
     const tokenOf = (stationId: string, id: string) => writer.current().stations.find((station) => station.id === stationId)!.sessions.find((session) => session.id === id)!.token

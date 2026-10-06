@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { TEND_BOARD_COMMENTS_HEADER, TEND_BOARD_DELTA_HEADER, TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./tend-board-skill"
+import { TEND_BOARD_COMMENTS_HEADER, TEND_BOARD_DELTA_HEADER, TEND_SKILL } from "../../../../packages/tend/src/agent-guidance"
 
 import {
   assertEmbeddedProgramAdapterSources,
@@ -160,9 +160,7 @@ exit 23
         "arg=<--extension>",
         `arg=<${materialized.piExtensionPath}>`,
         "arg=<--skill>",
-        `arg=<${materialized.boardSkillDirectory}>`,
-        "arg=<--skill>",
-        `arg=<${join(materialized.boardSkillDirectory, "../tend-pairing")}>`,
+        `arg=<${materialized.tendSkillDirectory}>`,
         "arg=<--no-extensions>",
         "arg=<work now>",
         "stdin=<from-stdin>",
@@ -281,69 +279,21 @@ while :; do /bin/sleep 1; done
   })
 })
 
-describe("the tend-board skill", () => {
+describe("the Tend skill", () => {
   test("is written beside the extension, named by the shim, and names the board's contract", async () => {
     const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
     const materialized = await materializeProgramAdapters({ stateDirectory })
-    expect(materialized.boardSkillDirectory).toBe(
-      join(stateDirectory, "program-adapters-v1", "skills", "tend-board"),
+    expect(materialized.tendSkillDirectory).toBe(
+      join(stateDirectory, "program-adapters-v1", "skills", "tend"),
     )
-    const written = readFileSync(join(materialized.boardSkillDirectory, "SKILL.md"), "utf8")
-    expect(written).toBe(TEND_BOARD_SKILL)
+    const written = readFileSync(join(materialized.tendSkillDirectory, "SKILL.md"), "utf8")
+    expect(written).toBe(TEND_SKILL)
     expect(readFileSync(join(materialized.binDirectory, "pi"), "utf8")).toContain(
-      '--skill "$adapter_directory/skills/tend-board"',
+      '--skill "$adapter_directory/skills/tend"',
     )
-    expect(written.startsWith("---\nname: tend-board\ndescription: ")).toBe(true)
-    for (const named of [
-      "board.read",
-      "board.patch",
-      TEND_BOARD_DELTA_HEADER,
-      '"as": "image"',
-      "since",
-      "`kind`, never `type`",
-      "link",
-      "Text fits",
-      "Arrows route themselves",
-      'route: "auto"',
-      'route: "hand"',
-      "flowchart TD",
-      "the node list and the edge list",
-      "One diagram answers one question",
-      "at most 5 words / 40",
-      "A sentence is not a label",
-      "Every node sits on an edge",
-      "bind to shape ids, never to points",
-      "Place beside, never on top",
-      "a colour or one more node",
-      "The tools, and what each is good at",
-      "boardFlowchartSource",
-      "boardFlowchartRevise",
-      "boardMermaid",
-      "pick what suits the drawing",
-      "The same content written twice",
-      TEND_BOARD_COMMENTS_HEADER,
-      "board.comments.reply",
-      "board.comments.resolve",
-      "board.comments.list",
-      '"comment": "<comment id>"',
-      "never see one the person has not sent",
-    ]) {
-      expect(written).toContain(named)
-    }
-    expect(written).toMatch(/Look once at the image/)
-    expect(written).toMatch(/Look at it only at key moments/)
-    expect(written).toMatch(/when the user asks you in plain words/)
-    expect(written).not.toContain("Diagram, don't write")
-    const pairing = readFileSync(join(materialized.boardSkillDirectory, "../tend-pairing/SKILL.md"), "utf8")
-    expect(pairing).toBe(TEND_PAIRING_SKILL)
-    expect(pairing).toContain("Diagram, don't write")
-    expect(pairing).toContain("One idea per box")
-    expect(pairing).toContain("the `tend-board` skill")
-    for (const source of [written, pairing]) {
-      expect(source).not.toMatch(/\b(first|second) way\b/)
-      expect(source).not.toMatch(/at most 12 nodes/i)
-      expect(source).not.toContain("the only way to change a drawing")
-    }
-    expect(pairing).not.toContain("40 characters")
+    expect(written.startsWith("---\nname: tend\ndescription: ")).toBe(true)
+    expect(written).toContain("Use the Tend MCP server")
+    expect(written).toContain("Board comments belong to the person")
+    expect(written).not.toContain("tend-pairing")
   })
 })

@@ -22,7 +22,7 @@ export function AutomaticMeetings({ meetings, dispatch }: { readonly meetings: D
 		);
 	};
 	return (
-		<section data-automatic-meetings="" className="mx-auto mt-3 w-full max-w-[820px] rounded-card border border-line bg-card px-3 py-2">
+		<section data-automatic-meetings="" className="mx-auto mt-3 w-full max-w-[820px] border-t border-line px-3 py-2">
 			<div className="flex items-center gap-2">
 				<Icon name="refresh" size={13} className="text-muted" />
 				<span className="text-pane-title font-semibold text-ink">Meetings read automatically</span>

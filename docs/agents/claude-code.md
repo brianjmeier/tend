@@ -18,8 +18,8 @@ export default defineStation({
 
 Every conversation the station spawns is then a `claude -p` session under
 Tend's custody: the card streams its words and tool calls, its approvals are
-requests answered from the desktop or the phone, and Tend's own tools are one
-shell command away inside it. The integration is the SDK-03 transport
+requests answered from the desktop or the phone, and Tend's MCP tools are
+available inside the session. The integration is the SDK-03 transport
 (`packages/tend/src/claude-code-transport.ts`), pure code against the
 published `ChildTransport` interface, shipped under the same copy-and-own deal
 as the terminal adapters.
@@ -27,17 +27,9 @@ as the terminal adapters.
 
 ## Instruction interface
 
-Standing instructions use the shared [skills interface](../adr/2026-10-02-program-instruction-port.md):
-`AgentProgram.skills` for program/station skills, and `conversation.skills`
-for this conversation's own. They reach the program together, through its
-adapter. `guidance: { source }` selects a replacement pairing **skill** with
-name and description frontmatter; it does not append a station brief to the
-system prompt. Omitted or `false` adds no pairing skill for this program.
-Only the short Tend presence paragraph remains always in context.
+Every program receives the same general `tend` skill, which teaches agents to use Tend through its MCP server and current tool catalogue. An authored `guidance: { source }` adds one station or conversation-specific skill beside it. Omitted guidance and `guidance: false` keep the required `tend` skill without adding another source. The short Tend presence note also remains in the program's instructions.
 
-Claude Code receives the prepared skill plugin with `--plugin-dir`. This
-also registers skills with `--bare` (verified through initialization on
-2.1.288, without a model turn); bare authentication still requires an API key.
+Claude Code receives the adapter-prepared skill plugin through `--plugin-dir`. Its own instructions remain intact; the adapter appends Tend's short presence note for this process. Skill registration was checked with Claude Code 2.1.288 in bare mode without a model turn.
 
 
 ## Setup
@@ -69,7 +61,7 @@ completion never offers this control.
 | `permissionMode` | A non-empty mode, passed as given (`default`, `acceptEdits`, `plan`, `bypassPermissions`, `dontAsk`, `auto` — the CLI's own list). Tend checks only that it is a non-empty string; the program answers for whether it supports the mode. None is supplied by default. |
 | `effort` | `low` … `max` (`--effort`), a launch fact only. The line shows it beside the model from the first describe (as the reserved `effort` setting, a text value: read, never pressed — `/effort` and ⌥↑ ⌥↓ open no picker); omitted, nothing is shown for it — the program's own default is not guessed at, and neither is the effort an earlier incarnation was launched with. |
 | `bare` | `--bare`: no hooks, no `CLAUDE.md` discovery, no keychain. The program then authenticates strictly through `ANTHROPIC_API_KEY` — a subscription login is not read (verified against 2.1.273). Default `false`. |
-| `guidance` | `{ source }` selects a pairing SKILL.md, with matching name and description frontmatter. Omitted or `false` adds no pairing skill; Tend’s CLI and board skills remain. |
+| `guidance` | `{ source }` adds an authored skill with matching name and description frontmatter beside the required `tend` skill. Omitted or `false` adds no authored skill. |
 
 ## What Tend changes in your setup: nothing
 
@@ -77,14 +69,15 @@ Tend writes nothing into Claude Code's home, its settings files or its
 plugins, and copies no credential out of them. Everything Tend adds rides
 on the launch of that one process:
 
-- `--append-system-prompt-file <presence>`: the short presence note naming
-  Tend and its CLI skill, for this process only.
+- `--append-system-prompt-file <presence>`: Tend's short presence note for this process. The required `tend`
+  skill is registered separately.
 - `--plugin-dir <skills-root>`: this run's verified program and conversation
   skills; no user plugin or configuration is changed.
 - `--mcp-config` names Tend's MCP server (`tend mcp`) for this process
   only; your own servers and `.mcp.json` stay as they are.
-- `PATH`, `TEND_SOCKET` and `TEND_SESSION_TOKEN` in the child's
-  environment: the credentialed `tend` launcher, for this process only.
+- The private launch path contains the MCP server executable, and the scoped
+  socket path and token are passed to that server. Claude Code receives the
+  MCP connection; Tend operations are made through its registered tools.
 - The stream-json and permission-prompt flags listed below, which are how
   Tend talks to the program, and `--session-id`/`--resume`.
 
@@ -223,26 +216,9 @@ The conversation's Provider menu lists Claude Code in one of two states:
 - **Chips.** The context reading of the last message against the model's
   window (`29.1k / 1m (3%)`), and the session's running cost.
 
-## Tend's tools: its MCP server and its shell
+## Tend's MCP tools
 
-Each launch registers Tend's MCP server for that process only — `--mcp-config '{"mcpServers":{"tend":{"type":"stdio","command":"tend","args":["mcp"]}}}'`, merged with your own servers (a `--strict-mcp-config` in your `args` keeps only the configs named on the command line, Tend's included). Calls to its tools go through the program's own permission policy like any MCP tool. Claude Code 2.1.287 negotiates protocol revision 2026-07-28 and refetches the list on `notifications/tools/list_changed`. `tend mcp` serves this session's catalogue: every `tools/list` is the daemon's catalogue read afresh under the session's credential, every `tools/call` is the same daemon call `tend call` makes, with the same answer and refusal words, and the server refuses to start without a session credential (it never speaks as the user). When a move, a station reload or a revived credential changes what the session may call, it tells the client the list changed (`subscriptions/listen` on 2026-07-28, the legacy notification before it).
-
-The daemon also puts a credentialed
-`tend` launcher on every conversation's `PATH`, with `TEND_SOCKET` and
-`TEND_SESSION_TOKEN` in its environment, and the `tend-cli` skill (`packages/tend/src/cli-guidance.ts`)
-tells the program how to use it:
-
-```
-tend tools                                   the catalogue, or one entry's schema
-tend call <name> --input '<json>'            any operation: a verb, a read, actions.<ctx>.<name>
-tend board · tend sessions · tend send · tend prompt
-```
-
-Whatever the agent can do, a shell with the same token can do — and nothing
-more: the daemon scopes both, stamps authorship from the token, and refuses
-an out-of-scope operation with a sentence the program relays. The `tend-board`
-skill carries the board practices pi's `tend-board` skill carries, with
-the one translation (`{"command", "input"}` → `tend call <command> --input`).
+Each launch registers Tend's MCP server through Claude Code's `--mcp-config`, merged with the user's configured servers. Calls follow Claude Code's normal permission policy. Claude Code 2.1.287 negotiates protocol revision 2026-07-28 and refreshes the session-scoped catalogue after `notifications/tools/list_changed`. Tend reads the current scope-projected catalogue afresh under the session credential; schema projection and invocation checks are described in [Providers](providers.md#mcp-catalogue-scopes). The daemon checks each call again. Agents use Tend through this MCP server.
 
 ## The provider home
 

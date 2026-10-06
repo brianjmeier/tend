@@ -24,7 +24,9 @@ import {
   MAIL_MAX_TIMEOUT_MS,
 } from "../sessions/session-mail"
 import { INSTALLATION_PROCEDURE_TARGETS, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
-import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
+import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
+import { reporterOf, type Report } from "../runtime/report"
+import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
@@ -284,12 +286,15 @@ export const createRemoteProcedureRouter = (options: {
     stationId: string,
   ) => { machine: string; terminal: string } | undefined
   readonly admitAgentAction: AdmitRemoteAgentAction
+  readonly projectAgentActions?: (tools: readonly ActionTool[], execution: ProcedureExecutionContext) => Promise<readonly ActionTool[]>
+  readonly report?: Report
 }): {
   procedures: Record<string, Procedure>
   resolveProcedure(name: string): Procedure | undefined
 } => {
   const archivedOwners = new Map<string, readonly InstallationArchiveOwner[]>()
   const archives = createInstallationArchiveCache()
+  const report = reporterOf(options.report)
   let collectArchived:
     | ((
         input: unknown,
@@ -793,8 +798,53 @@ export const createRemoteProcedureRouter = (options: {
   const localTools = options.local.tools
   if (localTools !== undefined) {
     procedures.tools = async (input, execution) => {
-      if (execution?.caller?.kind === "agent") return localTools(input, execution)
       const tools = decodeList(await localTools(input, execution), "tools")
+      if (execution?.caller?.kind === "agent") {
+        execution.signal?.throwIfAborted()
+        if (options.projectAgentActions === undefined) return { tools }
+        const candidates = await Promise.all(options.remote.machineIds().map(async machineId => {
+          const client = options.remote.clientForMachine(machineId)
+          if (client === undefined) {
+            report("[tend] remote action discovery omitted an unavailable machine.", { machineId })
+            return []
+          }
+          try {
+            const callOptions = execution.signal === undefined ? {} : { signal: execution.signal }
+            const [catalogue, metadata] = await settleInOrder([
+              client.rpc("tools", {}, callOptions),
+              client.rpc(STATION_ACTIONS_PROCEDURE, {}, callOptions),
+            ])
+            const listings = decodeStationActions(metadata).filter(listing => {
+              const owner = options.view.stationOwner(listing.station)
+              return owner.kind === "machine" && owner.machineId === machineId
+            })
+            const stationFor = new Map(listings.map(listing => [listing.operation, listing.station]))
+            return remoteAgentActionTools(catalogue, listings).map(tool => ({ tool, machineId, stationId: stationFor.get(tool.name)! }))
+          } catch {
+            if (!execution.signal?.aborted) report("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
+            return []
+          }
+        }))
+        execution.signal?.throwIfAborted()
+        const remote = candidates.flat().filter(candidate => {
+          const owner = options.view.stationOwner(candidate.stationId)
+          return owner.kind === "machine" && owner.machineId === candidate.machineId
+        })
+        if (remote.length === 0) return { tools }
+        const projected = await options.projectAgentActions(remote.map(candidate => candidate.tool), execution)
+        execution.signal?.throwIfAborted()
+        const owners = new Map(remote.map(candidate => [candidate.tool.name, candidate]))
+        const names = new Set(tools.flatMap(tool => isRecord(tool) && typeof tool.name === "string" ? [tool.name] : []))
+        for (const tool of projected) {
+          const candidate = owners.get(tool.name)
+          if (candidate === undefined || names.has(tool.name)) continue
+          const owner = options.view.stationOwner(candidate.stationId)
+          if (owner.kind !== "machine" || owner.machineId !== candidate.machineId) continue
+          tools.push(tool)
+          names.add(tool.name)
+        }
+        return { tools }
+      }
       const remoteTools = await settleInOrder(
         options.remote.machineIds().map(async (machineId) => {
           const client = options.remote.clientForMachine(machineId)

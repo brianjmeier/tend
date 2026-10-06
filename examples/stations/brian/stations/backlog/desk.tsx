@@ -23,7 +23,7 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 	const ask = row.ask ?? null;
 	const detail = detailOf(row);
 	return (
-		<div data-next="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", state === "needs" ? NEEDS_BORDER : "border-line-strong")}>
+		<div data-next="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 border-t border-line px-[14px] py-3", state === "needs" ? NEEDS_BORDER : "border-line-strong")}>
 			<span className="inline-flex items-center gap-[6px] pt-[3px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />Next</span>
 			<span className="flex min-w-0 flex-col gap-2">
 				<span className="text-pane-title font-medium text-ink">{stateFactOf(row)}</span>
@@ -76,7 +76,7 @@ function DraftCard({ row, waiting, controls }: { readonly row: DrawnRow; readonl
 	const post = verbOn(row, `post:${waiting.which}`, "Post", "send", { action: "post", input });
 	const discard = verbOn(row, `discard:${waiting.which}`, "Discard", "x", { danger: true, action: "discard", input });
 	return (
-		<section data-draft={row.id} data-proposal={waiting.which} aria-label={`${words.title} for ${row.id}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
+		<section data-draft={row.id} data-proposal={waiting.which} aria-label={`${words.title} for ${row.id}`} className="mt-5 grid gap-2 border-t border-line px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="text-row-title font-semibold text-ink">{words.title}</span>
 				<Chip mono={false}>{draft.kind}</Chip>
@@ -305,7 +305,7 @@ function FirstMessage({ row, controls, words, onWords }: { readonly row: DrawnRo
 	};
 	return (
 		<div className="mt-auto flex flex-col gap-[6px] pt-[22px]" data-first-message={row.id}>
-			<div className="rounded-pane border border-line-strong bg-surface shadow-card" aria-busy={busy || undefined}>
+			<div className="border-t border-line" aria-busy={busy || undefined}>
 				<textarea
 					className="block w-full resize-none border-0 bg-transparent px-[14px] pb-1 pt-3 font-sans text-pane-title font-normal text-ink outline-none placeholder:text-faint"
 					rows={Math.min(6, Math.max(1, words.split("\n").length))}

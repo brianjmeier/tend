@@ -3,6 +3,8 @@ import { describe, expect, expectTypeOf, test } from "bun:test"
 import {
   defineStation,
   decodeTendToolInput,
+  AGENT_TOOL_RESOURCE,
+  agentToolResource,
   isAgentBaseCall,
   local,
   parseEvery,
@@ -141,6 +143,17 @@ void futureTopLevelVerb
 expectTypeOf<"manage">().not.toExtend<TendVerbName>()
 expectTypeOf<"stations.host">().not.toExtend<TendVerbName>()
 expectTypeOf<"stations.release">().not.toExtend<TendVerbName>()
+
+test("agent resource projection keeps target precedence and targetless defaults", () => {
+  expect(agentToolResource("board.read", { session: "session-a", station: "station-b" })).toBe("session-a")
+  expect(agentToolResource("board.read", { station: "station-b" })).toBe("station-b")
+  expect(agentToolResource("requests.list", { id: "request-a", stationId: "station-b" })).toBe("request-a")
+  expect(agentToolResource("requests.list", { stationId: "station-b" })).toBe("station-b")
+  expect(agentToolResource("requests.open", { to: "station-b" })).toBe("station-b")
+  expect(agentToolResource("sessions.await", { session: { id: "session-a", until: "gone" } })).toBe("session-a")
+  expect(agentToolResource("sessions.await", { message: { afterRevision: 3 } })).toBe(AGENT_TOOL_RESOURCE)
+  expect(agentToolResource("stations.models", { stationId: "workers" })).toBe(AGENT_TOOL_RESOURCE)
+})
 
 test("the public tool data names every Tend verb and read exactly once", () => {
   const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
@@ -388,6 +401,8 @@ test("the board catalogue refuses new Mermaid blocks and still describes legacy 
   const patch = entry("board.patch").description
   expect(patch).not.toContain("kind: rect|ellipse|diamond|text|arrow|line|path|file|html|mermaid")
   expect(patch).toContain("refuse new opaque Mermaid blocks")
+  expect(patch).toContain("MCP catalogue")
+  expect(patch).not.toMatch(/tend tools|shell's to answer/i)
   expect(entry("board.read").description).toContain("previously saved mermaid block")
   expect(TEND_TOOL_DEFINITIONS.map(({ name }) => name).filter((name) => name.toLowerCase().includes("mermaid"))).toEqual([])
   for (const name of ["board.patch", "board.read"]) {
@@ -712,12 +727,16 @@ describe("defineStation", () => {
   test("a station may declare per-session capabilities", () => {
     expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: {
       forSession: () => [{ resources: ["@tool"], operations: ["board.read"] }],
+      mail: () => "granted",
     } })).not.toThrow()
     expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: { forSession: 1 } } as never))
       .toThrow("sessionCapabilities must be an object")
     expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: {
       forSession: () => [], key: 1,
     } } as never)).toThrow('sessionCapabilities does not know the key "key"')
+    expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: {
+      forSession: () => [], mail: 1,
+    } } as never)).toThrow("sessionCapabilities.mail must be a closure")
   })
 
   test("a station may review every call made under the grants it issues", () => {

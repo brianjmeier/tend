@@ -69,7 +69,7 @@ export function AssistantReachPicker({ reach, dispatch }: { readonly reach: Draw
 		);
 	};
 	return (
-		<section data-assistant-reach="" className="mx-auto mt-3 w-full max-w-[820px] rounded-card border border-line bg-card pb-1">
+		<section data-assistant-reach="" className="mx-auto mt-3 w-full max-w-[820px] border-t border-line pb-1">
 			<div className="flex min-h-9 items-center gap-2 px-3 pt-1">
 				<Icon name="sparkles" size={13} className="text-muted" />
 				<h3 className="m-0 text-row-title font-semibold text-ink">What the assistant may do</h3>

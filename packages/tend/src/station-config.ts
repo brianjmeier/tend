@@ -125,8 +125,12 @@ export type ArrivalSection<Region, Card> = {
 }
 
 export type SessionCapabilityScope = { resources: string[]; operations: string[] }
+export type SessionMailPolicy = "base" | "granted"
 export type SessionCapabilitiesSection = {
   forSession(session: SessionSummary, ctx: StationProps): readonly SessionCapabilityScope[] | Promise<readonly SessionCapabilityScope[]>
+  /** Narrows this session's direct mail reach while this station owns it.
+   *  Omit to keep the ordinary base mail reach. */
+  mail?(session: SessionSummary, ctx: StationProps): SessionMailPolicy | Promise<SessionMailPolicy>
 }
 
 /** One call awaiting review: the grant it rides, whole, and the call with

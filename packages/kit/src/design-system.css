@@ -43,8 +43,8 @@
   --text-touch: 15px;
   --text-wordmark: 22px;
 
-  --color-paper: #f7f7f5;
-  --color-paper-deep: #f0f0ee;
+  --color-paper: #ffffff;
+  --color-paper-deep: #ffffff;
   --color-surface: #ffffff;
   --color-card: #ffffff;
   --color-ink: #1a1a1c;
@@ -250,9 +250,9 @@
 
 :root[data-appearance="dark"] {
   --color-paper: #202022;
-  --color-paper-deep: #1a1a1d;
-  --color-surface: #29292d;
-  --color-card: #343439;
+  --color-paper-deep: #202022;
+  --color-surface: #202022;
+  --color-card: #202022;
   --color-ink: #f2f2f4;
   --color-muted: #c0c0c7;
   --color-faint: #b2b2bc;

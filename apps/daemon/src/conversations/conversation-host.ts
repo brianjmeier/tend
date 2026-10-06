@@ -929,6 +929,12 @@ export type ConversationHost = {
   stop(): Promise<void>
 }
 
+export type ConversationStartingAgentLifecycle = {
+  begin(token: string, identity: { sessionId: string; stationId: string }): void
+  beginCommit(token: string): void
+  settle(token: string): void
+}
+
 
 const steeringModeOf = (transport: ConversationTransport) =>
   (transport.modes ?? []).find(mode => mode.queued !== true)
@@ -1026,11 +1032,13 @@ export const createConversationHost = (options: {
   randomId: () => string
   cwd?: () => string
   policy?: ConversationPolicy
+  startingAgentLifecycle?: ConversationStartingAgentLifecycle
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const randomId = options.randomId
   const machineFiles = options.files
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
+  const startingAgentLifecycle = options.startingAgentLifecycle
   const timers = options.timers
   const diagnose: Report = options.report ?? defaultReport
   const daemonCwd = options.cwd ?? (() => process.cwd())
@@ -1167,6 +1175,7 @@ export const createConversationHost = (options: {
   const gates = new Map<string, Promise<void>>()
   const nascent = new Map<string, ConversationState>()
   const gateHeld = new Set<string>()
+  const refreshing = new Set<string>()
   const switching = new Set<string>()
   const governing = new Set<string>()
   const warnedWindows = new Map<string, Set<string>>()
@@ -1192,6 +1201,7 @@ export const createConversationHost = (options: {
       return await work()
     } finally {
       gateHeld.delete(id)
+      refreshing.delete(id)
       release()
       if (gates.get(id) === queued) gates.delete(id)
     }
@@ -2266,7 +2276,67 @@ export const createConversationHost = (options: {
   const revive = async (id: string, options?: ReviveOptions): Promise<void> => {
     const inherited = captureInherited()
     const ambientCwd = captureAmbientCwd()
-    return withGate(id, () => reviveHeld(id, options, inherited, ambientCwd))
+    return withGate(id, async () => {
+      if (options?.refresh === true) {
+        refreshing.add(id)
+        if (options.expectedInputRevision === undefined) {
+          speakably("Refreshing a live conversation requires its current input revision.")
+        }
+        const found = requireConversation(id)
+        if (!found.session.alive || running.get(id) === undefined) {
+          speakably(`The conversation "${id}" is no longer live; use ordinary revive instead.`)
+        }
+        const entry = running.get(id)!
+        if (!isSettledState(entry.state) || entry.state.queue.length > 0 || governing.has(id) || switching.has(id)) {
+          speakably(`The conversation "${id}" is busy; wait for it to settle before refreshing.`)
+        }
+        requireExpectedRevision(found.session, options.expectedInputRevision)
+        const reservedRevision = (found.session.inputRevision ?? 0) + 1
+        if (reservedRevision > Number.MAX_SAFE_INTEGER) {
+          speakably(`The session "${id}" input revision cannot advance further.`)
+        }
+        await writer.write((document: StateDocument) => {
+          const { document: next, changed } = mapRecord(document, id, (session) => {
+            if (!session.alive || session.run?.kind !== "conversation" || session.run.summary.epoch !== entry.epoch) {
+              speakably(`The conversation "${id}" changed before refresh.`)
+            }
+            if (!isSettledState(entry.state) || entry.state.queue.length > 0 || governing.has(id) || switching.has(id)) {
+              speakably(`The conversation "${id}" became busy before refresh.`)
+            }
+            requireExpectedRevision(session, options.expectedInputRevision)
+            return { ...session, alive: false, inputRevision: reservedRevision }
+          })
+          if (!changed) speakably(`The conversation "${id}" left the board before refresh.`)
+          return next
+        })
+        running.delete(id)
+        entry.stop = "child"
+        const stopFailures: unknown[] = []
+        try {
+          await writeSummary(entry)
+        } catch (error) {
+          stopFailures.push(error)
+        }
+        try {
+          await takeChild(entry)
+        } catch (error) {
+          stopFailures.push(error)
+        }
+        entry.state = withExit(entry.state, { code: null })
+        broadcast(id, { type: "snapshot", state: entry.state })
+        try {
+          await writeSummary(entry, false)
+        } catch (error) {
+          stopFailures.push(error)
+        }
+        if (stopFailures.length > 0) {
+          throw new AggregateError(stopFailures, `The conversation "${id}" is resting, but refresh could not finish stopping its prior child.`)
+        }
+        await reviveHeld(id, { ...options, expectedInputRevision: reservedRevision }, inherited, ambientCwd, reservedRevision)
+        return
+      }
+      return reviveHeld(id, options, inherited, ambientCwd)
+    })
   }
 
   const reviveHeld = async (
@@ -2274,10 +2344,15 @@ export const createConversationHost = (options: {
     options: ReviveOptions | undefined,
     inherited: Readonly<Record<string, string>>,
     ambientCwd: AmbientCwd,
+    admittedInputRevision?: number,
   ): Promise<void> => {
       if (!scope.accepting) speakably("The daemon is stopping.")
       const found = requireConversation(id)
-      requireExpectedRevision(found.session, options?.expectedInputRevision)
+      if (admittedInputRevision === undefined) {
+        requireExpectedRevision(found.session, options?.expectedInputRevision)
+      } else if ((found.session.inputRevision ?? 0) < admittedInputRevision) {
+        speakably(`The session "${id}" input revision changed before refresh could start.`)
+      }
       if (found.session.alive || running.has(id)) return
       const run = found.session.run
       if (run?.kind !== "conversation") {
@@ -2329,11 +2404,16 @@ export const createConversationHost = (options: {
             ) {
               speakably(`The session "${id}" changed mid-revive.`)
             }
-            requireExpectedRevision(session, options?.expectedInputRevision)
+            if (admittedInputRevision === undefined) {
+              requireExpectedRevision(session, options?.expectedInputRevision)
+            } else if ((session.inputRevision ?? 0) < admittedInputRevision) {
+              speakably(`The session "${id}" input revision changed before refresh could start.`)
+            }
             const inputRevision = session.inputRevision ?? 0
-            if (inputRevision >= Number.MAX_SAFE_INTEGER) {
+            if (admittedInputRevision === undefined && inputRevision >= Number.MAX_SAFE_INTEGER) {
               speakably(`The session "${id}" input revision cannot advance further.`)
             }
+            const nextInputRevision = admittedInputRevision === undefined ? inputRevision + 1 : inputRevision
             const { restedByDaemon: _rested, ...current } = session.run
             const { sessionFile: _oldFile, stateDir: _oldDir, resume: _oldResume, transcriptAccess: _oldAccess, ...rest } = current
             const atHand = options?.program !== undefined && options.program.id === rest.program ? options.program : undefined
@@ -2353,10 +2433,10 @@ export const createConversationHost = (options: {
               if (derived.storage !== "configured") speakably(`The session "${id}" changed mid-revive.`)
               const stateDir = derived.run.stateDir
               if (stateDir === undefined) speakably(`The conversation "${id}" has no state directory to resume.`)
-              return { ...session, alive: true, inputRevision: inputRevision + 1, token, launch: derived.launch, run: { ...nextRun, stateDir } }
+              return { ...session, alive: true, inputRevision: nextInputRevision, token, launch: derived.launch, run: { ...nextRun, stateDir } }
             }
             if (derived.storage !== "raw") speakably(`The session "${id}" changed mid-revive.`)
-            return { ...session, alive: true, inputRevision: inputRevision + 1, token, launch: derived.launch, run: nextRun }
+            return { ...session, alive: true, inputRevision: nextInputRevision, token, launch: derived.launch, run: nextRun }
           },
         )
         if (!changed) speakably(`The session "${id}" left the board mid-revive.`)
@@ -2668,8 +2748,8 @@ export const createConversationHost = (options: {
   const hasStartedTurn = (outcome: CommandOutcome): boolean =>
     outcome.kind === "accepted" && (!("disposition" in outcome) || outcome.disposition === "started")
 
-  const deliverMail = (id: string, message: string, delivery: MessageDelivery = "queue"): Promise<void> =>
-    withGateNow(id, async () => {
+  const deliverMail = (id: string, message: string, delivery: MessageDelivery = "queue"): Promise<void> => {
+    const work = async (): Promise<void> => {
     const entry = requireRunning(id)
     if (entry.handoff !== undefined && entry.handoff.lifecycle !== "sent") {
       speakably("The conversation's retained history has not been delivered to its program yet; send a message from the composer first.")
@@ -2694,7 +2774,9 @@ export const createConversationHost = (options: {
     const outcome = await sendPrompt(entry, { kind: "prompt", message, mode: midTurn.id })
     if (outcome.kind === "refused") speakably(outcome.message)
     if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
-    })
+    }
+    return gateHeld.has(id) && refreshing.has(id) ? withGate(id, work) : withGateNow(id, work)
+  }
 
   const transportOf = (id: string): ConversationTransport | undefined => {
     const entry = running.get(id)
@@ -3098,6 +3180,12 @@ export const createConversationHost = (options: {
         cleanup.push(...(await removeTargetResource(targetDir)))
       }
       const provisional: Provisional = { committed: false, failure: undefined }
+      let startingRegistered = false
+      const settleStarting = (): void => {
+        if (!startingRegistered) return
+        startingRegistered = false
+        startingAgentLifecycle?.settle(token)
+      }
       try {
         const prepared = await prepareSwitchLaunchFiles(id, program.files)
         await mkdir(targetDir, { mode: 0o700 })
@@ -3115,6 +3203,10 @@ export const createConversationHost = (options: {
           environment: childEnv,
           epoch,
         })
+        if (startingAgentLifecycle !== undefined) {
+          startingAgentLifecycle.begin(token, { sessionId: id, stationId: found.stationId })
+          startingRegistered = true
+        }
         const live = await standUpChild({
           sessionId: id,
           epoch,
@@ -3225,12 +3317,14 @@ export const createConversationHost = (options: {
         planned = { handoff, nextRun, overflow: allRetired.slice(0, allRetired.length - retired.length) }
       } catch (error) {
         await abandonTarget()
+        settleStarting()
         if (cleanup.length > 0) throw new AggregateError([error, ...cleanup], "Program switch startup and cleanup failed.")
         throw error
       }
       const adopted = target!
       const plan = planned!
       try {
+        if (startingRegistered) startingAgentLifecycle!.beginCommit(token)
         await writer.write((document) => {
           const owner = requireConversation(id, document)
           if (owner.stationId !== found.stationId) speakably(`The session "${id}" moved to another station mid-switch.`)
@@ -3259,6 +3353,7 @@ export const createConversationHost = (options: {
             try { await takeChild(standing) } catch (cleanupError) { failures.push(cleanupError) }
           }
           try { await takeChild(adopted) } catch (cleanupError) { failures.push(cleanupError) }
+          settleStarting()
           const refusal = new Error("The conversation's program switch could not be confirmed; switch again explicitly before sending.")
           if (failures.length > 0) throw new AggregateError([refusal, ...failures], "Program switch fencing did not finish.")
           throw refusal
@@ -3266,9 +3361,11 @@ export const createConversationHost = (options: {
         const failures: unknown[] = []
         try { await takeChild(adopted) } catch (cleanupError) { failures.push(cleanupError) }
         failures.push(...(await removeTargetResource(targetDir)))
+        settleStarting()
         if (failures.length > 0) throw new AggregateError([error, ...failures], "Program switch commit and cleanup failed.")
         throw error
       }
+      settleStarting()
       provisional.committed = true
       adopted.prefix = carried.rows
       adopted.handoff = plan.handoff

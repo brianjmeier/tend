@@ -106,6 +106,28 @@ type MessageEdit = {
   readonly queued: EditSend[]
 }
 type EditRow = { readonly id: string; readonly model: ChatModel }
+type EditOwner = {
+  current: MessageEdit | null
+  recoveredFiles: readonly TendUploadedFile[]
+  releaseRecovery: (() => void) | undefined
+  version: number
+  readonly subscribe: (listener: () => void) => () => void
+  readonly publish: () => void
+}
+
+const editOwners = new WeakMap<ChatController, EditOwner>()
+const editOwnerFor = (controller: ChatController): EditOwner => {
+  const known = editOwners.get(controller)
+  if (known !== undefined) return known
+  const listeners = new Set<() => void>()
+  const owner: EditOwner = {
+    current: null, recoveredFiles: [], releaseRecovery: undefined, version: 0,
+    subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    publish: () => { owner.version += 1; for (const listener of listeners) listener() },
+  }
+  editOwners.set(controller, owner)
+  return owner
+}
 
 const windowOf = (
   entries: readonly ChatEntry[],
@@ -258,6 +280,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     props.active !== false,
     undefined,
     preparePrompt,
+    props.client.chat,
   )
   const owner = useConversationPresentation(props.station, props.client.fetchViewBundle)
   const parts = resolveConversationPresentation(owner?.presentation, props.presentation)
@@ -293,10 +316,8 @@ function Connected({
   const surfaceActive = active !== false
   const authoritativeModel = useChatModel(controller)
   const mintId = useMintId()
-  const editView = useRef(true)
-  useEffect(() => { editView.current = true; return () => { editView.current = false } }, [])
-  const editing = useRef<MessageEdit | null>(null)
-  const [, paintEdit] = useState(0)
+  const editing = editOwnerFor(controller)
+  useSyncExternalStore(editing.subscribe, () => editing.version)
   const editIntents = useIntents<EditRow>({
     identity: `chat-message-edit:${intentScopeKey(client)}:${sessionId}`,
     rows: [{ id: sessionId, model: authoritativeModel }],
@@ -315,22 +336,22 @@ function Connected({
         if (!accepted) {
           if (edit.changed) {
             const words = edit.queued.map(send => send.recall).concat(edit.text ? [edit.text] : []).join("\n\n")
-            if (editView.current) controller.draft(words)
-            else await client.chat.draft(sessionId, words)
+            editing.recoveredFiles = edit.queued.flatMap(send => send.files)
+            if (editing.recoveredFiles.length > 0) editing.releaseRecovery = controller.retainWork()
+            controller.draft(words)
           }
           editing.current = null
+          editing.publish()
           throw new Error(controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? "The earlier message could not be restored.")
         }
         edit.accepted = true
-        if (editView.current) controller.draft(edit.text)
-        else await client.chat.draft(sessionId, edit.text)
-        for (const send of edit.queued.splice(0)) {
-          if (editView.current) await controller.prompt(send.message, send.recall, send.files.length === 0 ? undefined : [...send.files])
-          else {
-            const prompt = { message: send.message, recall: send.recall, invocationId: mintId(), ...(send.files.length === 0 ? {} : { attachments: send.files }) }
-            await (onPrompt === undefined ? client.chat.prompt(sessionId, prompt) : onPrompt(prompt))
-          }
+        controller.draft(edit.text)
+        while (edit.queued.length > 0) {
+          const send = edit.queued[0]!
+          await controller.prompt(send.message, send.recall, send.files.length === 0 ? undefined : [...send.files])
+          edit.queued.shift()
         }
+        editing.publish()
         return {}
       } finally { release() }
     },
@@ -340,6 +361,7 @@ function Connected({
       return {
         subject: sessionId,
         project: row => {
+          if (edit.accepted && row.model.epoch !== edit.epoch && row.model.synced) return { ...row, model: { ...row.model, draft: edit.text } }
           const point = row.model.entries.findIndex(entry => entry.kind === "user" && entry.entryId === edit.entryId)
           const prefix = point === -1 ? row.model.entries : row.model.entries.slice(0, point)
           const queued: ChatEntry[] = edit.queued.map((send, index) => ({ kind: "user", key: `edit-${edit.entryId}-${index}`, text: send.recall,
@@ -354,7 +376,7 @@ function Connected({
   const editState = editIntents.controls.state("edit")
   const stopState = editIntents.controls.state("stop")
   const model = editIntents.rows[0]?.model ?? authoritativeModel
-  useEffect(() => { if (!editState.busy && editing.current?.accepted) editing.current = null }, [editState.busy])
+  useEffect(() => { if (!editState.busy && editing.current?.accepted) { editing.current = null; editing.publish() } }, [editState.busy, editing])
   const retryDelivery = useCallback((key: string) => {
     const focused = document.activeElement
     const refocus = () => {
@@ -389,12 +411,20 @@ function Connected({
       edit.text = typeof next === "function" ? next(edit.text) : next
       edit.changed = true
       if (edit.accepted) controller.draft(edit.text)
-      paintEdit(value => value + 1)
+      editing.publish()
       return
     }
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  useEffect(() => {
+    if (editing.recoveredFiles.length === 0) return
+    const restored = editing.recoveredFiles
+    editing.recoveredFiles = []
+    setAttachments(held => [...restored.filter(file => !held.some(existing => existing.id === file.id && existing.machine === file.machine)), ...held])
+    editing.releaseRecovery?.()
+    editing.releaseRecovery = undefined
+  }, [editing, editing.version, setAttachments])
   const [continuing, setContinuing] = useState(false)
   const continueInFlight = useRef(false)
   const continueRun = () => {
@@ -670,7 +700,7 @@ function Connected({
         edit.changed = true
         if (edit.accepted) controller.draft("")
         setAttachments([])
-        paintEdit(value => value + 1)
+        editing.publish()
         return true
       }
       if (controller.getModel().draftVersion !== model.draftVersion) return false

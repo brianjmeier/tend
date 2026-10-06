@@ -65,7 +65,7 @@ const SESSION_LIFECYCLE_KEYS = Object.keys({
   remove: true,
   restore: true,
 } satisfies Record<keyof SessionLifecycleSection<unknown, unknown>, true>)
-const SESSION_CAPABILITIES_KEYS = Object.keys({ forSession: true } satisfies Record<keyof SessionCapabilitiesSection, true>)
+const SESSION_CAPABILITIES_KEYS = Object.keys({ forSession: true, mail: true } satisfies Record<keyof SessionCapabilitiesSection, true>)
 const GRANT_REVIEW_KEYS = Object.keys({ review: true } satisfies Record<keyof GrantReviewSection<unknown, unknown>, true>)
 const ACTION_ACCESSES = Object.keys({
   all: true,
@@ -209,6 +209,9 @@ const expectSessionCapabilitiesSection = (section: unknown): void => {
     speakably("sessionCapabilities must be an object with a forSession(session, ctx) closure.")
   }
   refuseUnknownKeys(section, SESSION_CAPABILITIES_KEYS, "sessionCapabilities")
+  if (section.mail !== undefined && typeof section.mail !== "function") {
+    speakably("sessionCapabilities.mail must be a closure returning \"base\" or \"granted\".")
+  }
 }
 
 const expectGrantReviewSection = (section: unknown): void => {

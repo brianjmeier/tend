@@ -136,7 +136,7 @@ function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {
 	readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"];
 }) {
 	const [refusal, setRefusal] = useState<string | null>(null);
-	return <div data-worker-chat-ask="" role="group" aria-label={`Question from ${name}`} className="mx-3 mt-2 flex min-w-0 flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
+	return <div data-worker-chat-ask="" role="group" aria-label={`Question from ${name}`} className="mx-3 mt-2 flex min-w-0 flex-col gap-2 border-t border-line px-3 py-2">
 		<div className="flex items-center gap-2"><StateDot state="needs" /><span className="text-meta font-medium text-ink">Asks you</span></div>
 		<p className="m-0 whitespace-pre-wrap text-prose text-ink [overflow-wrap:anywhere]">{question}</p>
 		<AskAnswer ask={ask} sessionId={sessionId} epoch={epoch} dispatch={dispatch} onOpen={() => {}} onRefusal={setRefusal} full />
@@ -155,7 +155,7 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 		finally { setBusy(null); }
 	};
 	return (
-		<div data-done-ask="" className="mx-3 mt-2 flex flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
+		<div data-done-ask="" className="mx-3 mt-2 flex flex-col gap-2 border-t border-line px-3 py-2">
 			<div className="flex items-center gap-2">
 				<StateDot state="needs" />
 				<span className="text-row-title font-semibold text-ink">done{done.pr === null ? "" : ` · PR #${done.pr}`} · your call</span>

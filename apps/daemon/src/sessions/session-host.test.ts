@@ -219,7 +219,7 @@ test("a paused admission serializes journal commit with revocation and move", as
   expect(ran).toBe(true)
   expect((await journal.list())).toHaveLength(1)
   expect(await grantStore!.authorize(use)).toBe(false)
-  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("no current grant")
+  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("The Tend session credential cannot reach that procedure.")
   expect((await journal.list())).toHaveLength(1)
 })
 
@@ -414,6 +414,330 @@ test("a station re-evaluates an existing session and writes only when exact scop
   expect(await host.resolveGrant({ ...first, resource: "third" })).toBeDefined()
 })
 
+test("session mail policy is reevaluated, defaults only by declaration, and rejects invalid answers", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Mail scope", launch: { executable: "sh" } })
+  let policy: unknown = "granted"
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "workers-activation",
+    runSessionCapabilities: async () => [],
+    runSessionMailPolicy: async (_stationId, current) => {
+      calls += 1
+      expect(current).toMatchObject({ id: session.id, displayName: "Mail scope", alive: true })
+      return policy as "base" | "granted"
+    },
+  }))
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
+  policy = "base"
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("base")
+  policy = "invented"
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow('sessionCapabilities.mail must return "base" or "granted".')
+  expect(calls).toBe(3)
+})
+
+test("snapshot churn reevaluates both capability callbacks before committing fresh scopes", async () => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Stable owner", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let calls = 0, mailCalls = 0
+  const resource = () => writer.current().stations.find(station => station.id === "planner")!.draw === null ? "before" : "after"
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => {
+      const sampled = resource()
+      if (++calls === 1) { entered.resolve(); await release.promise }
+      return [{ resources: [sampled], operations: ["sessions.send"] }]
+    },
+    runSessionMailPolicy: async () => { mailCalls++; return resource() === "before" ? "base" : "granted" },
+  }))
+  const checking = host.ensureAgentCapabilities(session.id, "workers")
+  await entered.promise
+  await writer.write(document => ({ ...document, stations: document.stations.map(station =>
+    station.id === "planner" ? { ...station, draw: { changed: true } } : station) }))
+  release.resolve()
+  expect(await checking).toBe("granted")
+  expect(calls).toBe(2)
+  expect(mailCalls).toBe(2)
+  expect((await grantStore!.list()).filter(grant => grant.state === "active").map(grant => grant.resources))
+    .toEqual([["after"]])
+})
+
+test("prepared mail binds the successful reevaluation snapshot and its own reconciled grants", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const sender = await host.verbsFor("workers").spawn({ displayName: "Sender", launch: { executable: "sh" } })
+  const recipient = await host.verbsFor("workers").spawn({ displayName: "Recipient", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let calls = 0, mailCalls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => { calls++; return [{ resources: ["@tool"], operations: ["board.read"] }] },
+    runSessionMailPolicy: async () => {
+      const changed = writer.current().stations.find(station => station.id === "planner")!.draw !== null
+      if (++mailCalls === 1) { entered.resolve(); await release.promise }
+      return changed ? "base" : "granted"
+    },
+  }))
+  const preparing = host.prepareAgentMail(sender.id, "workers")
+  await entered.promise
+  await writer.write(document => ({ ...document, stations: document.stations.map(station =>
+    station.id === "planner" ? { ...station, draw: { changed: true } } : station) }))
+  release.resolve()
+  const admission = await preparing
+  expect(admission.policy).toBe("base")
+  expect(calls).toBe(2)
+  expect(mailCalls).toBe(2)
+  expect(admission.assertBaseLive).not.toThrow()
+  await host.mail.send({ id: recipient.id, body: "Fresh base mail", delivery: "queue" },
+    { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })
+  expect(sessionsOf(writer, "workers").find(session => session.id === recipient.id)!.mail!.messages).toHaveLength(1)
+  expect(admission.assertBaseLive).toThrow("mail authority changed")
+})
+
+test("repeated snapshot churn refuses bounded reevaluation without any declared grant", async () => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Churn", launch: { executable: "sh" } })
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => {
+      calls++
+      await writer.write(document => ({ ...document, stations: document.stations.map(station =>
+        station.id === "planner" ? { ...station, draw: { calls } } : station) }))
+      return [{ resources: ["target"], operations: ["sessions.send"] }]
+    },
+  }))
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("snapshot kept changing")
+  expect(calls).toBe(4)
+  expect(await grantStore!.list()).toEqual([])
+})
+
+test("snapshot churn during mint revokes the new partial scope before admission can proceed", async () => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Mint race", launch: { executable: "sh" } })
+  let calls = 0, writes = 0, invoked = false
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => {
+      calls++
+      return [{ resources: ["first"], operations: ["sessions.send"] }, { resources: ["second"], operations: ["sessions.send"] }]
+    },
+  }))
+  const mint = grantStore!.mint
+  grantStore!.mint = async input => {
+    const minted = await mint(input)
+    writes++
+    await writer.write(document => ({ ...document, stations: document.stations.map(station =>
+      station.id === "planner" ? { ...station, draw: { writes } } : station) }))
+    return minted
+  }
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("snapshot kept changing")
+  expect(calls).toBe(4)
+  expect((await grantStore!.list()).filter(grant => grant.state === "active")).toEqual([])
+  const use = { issuer: "workers", sessionId: session.id, for: "session" as const, operation: "sessions.send", resource: "first" }
+  expect(await grantStore!.authorize(use)).toBe(false)
+  await expect(host.admitGrantedCall({ ...use, input: {} }, async () => { invoked = true })).rejects.toThrow("snapshot kept changing")
+  expect(invoked).toBe(false)
+  expect((await grantStore!.list()).filter(grant => grant.state === "active")).toEqual([])
+})
+
+test("a rolled-back declaration reevaluates both callbacks and activates only the new snapshot", async () => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Rollback", launch: { executable: "sh" } })
+  let calls = 0, policies = 0, writes = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => {
+      calls++
+      const resource = writer.current().stations.find(station => station.id === "planner")!.draw === null ? "before" : "after"
+      return [{ resources: [resource], operations: ["sessions.send"] }]
+    },
+    runSessionMailPolicy: async () => { policies++; return "base" },
+  }))
+  const mint = grantStore!.mint
+  grantStore!.mint = async input => {
+    const result = await mint(input)
+    if (++writes === 1) await writer.write(document => ({ ...document, stations: document.stations.map(station =>
+      station.id === "planner" ? { ...station, draw: { changed: true } } : station) }))
+    return result
+  }
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("base")
+  expect(calls).toBe(2)
+  expect(policies).toBe(2)
+  expect((await grantStore!.list()).map(grant => ({ resources: grant.resources, state: grant.state })))
+    .toEqual([{ resources: ["before"], state: "revoked" }, { resources: ["after"], state: "active" }])
+})
+
+test.each(["displayName", "subtitle", "refs", "alive"] as const)("capability reevaluation hard-refuses an async %s change", async change => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Original", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => { calls++; entered.resolve(); await release.promise; return [{ resources: ["target"], operations: ["sessions.send"] }] },
+  }))
+  const checking = host.ensureAgentCapabilities(session.id, "workers")
+  await entered.promise
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+    ...station, sessions: station.sessions.map(current => current.id !== session.id ? current
+      : change === "displayName" ? { ...current, displayName: "Changed" }
+      : change === "subtitle" ? { ...current, subtitle: "Changed" }
+      : change === "refs" ? { ...current, refs: [{ kind: "opaque", id: "changed" }] }
+      : { ...current, alive: false }),
+  })) }))
+  release.resolve()
+  await expect(checking).rejects.toThrow("changed during declaration")
+  expect(calls).toBe(1)
+  expect(await grantStore!.list()).toEqual([])
+})
+
+test("session mail policy follows the current owner and is re-evaluated after revive", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Move mail policy", launch: { executable: "sh" } })
+  const policies: string[] = []
+  host.wireHosting(hostingPort({
+    declaredFacts: (stationId) => stationId === "workers" || stationId === "planner" ? { machine: "local", terminal: "fake" } : undefined,
+    sessionCapabilityGeneration: (stationId) => `${stationId}-activation`,
+    runSessionCapabilities: async () => [],
+    runSessionMailPolicy: async (stationId, current) => {
+      policies.push(`${stationId}:${String(current.alive)}`)
+      return stationId === "workers" ? "granted" : "base"
+    },
+  }))
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
+  await host.userVerbs().move(session.id, "planner")
+  expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+  await writer.write((document) => ({
+    ...document,
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((current) => current.id === session.id ? { ...current, alive: false } : current),
+    })),
+  }))
+  const restingToken = sessionsOf(writer, "planner")[0]!.token
+  await host.userVerbs().revive(session.id)
+  const revived = sessionsOf(writer, "planner")[0]!
+  expect(revived.token).not.toBe(restingToken)
+  expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
+  expect(policies).toEqual(["workers:true", "planner:true", "planner:true"])
+})
+
+test("a token or activation change while mail policy is evaluated fails closed", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Stale mail policy", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let generation = "workers-one"
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => generation,
+    runSessionCapabilities: async () => [],
+    runSessionMailPolicy: async () => { entered.resolve(); await release.promise; return "granted" },
+  }))
+  const checking = host.ensureAgentCapabilities(session.id, "workers")
+  await entered.promise
+  generation = "workers-two"
+  await writer.write((document) => ({
+    ...document,
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((current) => current.id === session.id ? { ...current, token: "0123456789abcdef0123456789abcdef" } : current),
+    })),
+  }))
+  release.resolve()
+  await expect(checking).rejects.toThrow("session capability owner changed during declaration")
+})
+
+test("an async mail policy cannot retain base reach after the session's role refs change", async () => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Role changes", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => [{ resources: ["target"], operations: ["sessions.send"] }],
+    runSessionMailPolicy: async (_stationId, current) => {
+      const sampled = current.refs?.some(ref => ref.kind === "restricted") ? "granted" : "base"
+      entered.resolve()
+      await released.promise
+      return sampled
+    },
+  }))
+  const preparing = host.ensureAgentCapabilities(session.id, "workers")
+  const outcome = preparing.then(() => undefined, error => error)
+  await entered.promise
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+    ...station, sessions: station.sessions.map(current => current.id === session.id
+      ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
+  })) }))
+  released.resolve()
+  expect(await outcome).toBeInstanceOf(Error)
+  expect(String(await outcome)).toContain("changed during declaration")
+  expect(await grantStore!.list()).toEqual([])
+})
+
+test("prepared base mail is fenced at the mailbox commit when the policy snapshot changes", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const sender = await host.verbsFor("workers").spawn({ displayName: "Sender", launch: { executable: "sh" } })
+  const recipient = await host.verbsFor("workers").spawn({ displayName: "Recipient", launch: { executable: "sh" } })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const admission = await host.prepareAgentMail(sender.id, "workers")
+  expect(admission.policy).toBe("base")
+  expect(admission.assertBaseLive).not.toThrow()
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+    ...station, sessions: station.sessions.map(current => current.id === sender.id
+      ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
+  })) }))
+  await expect(host.mail.send({ id: recipient.id, body: "Stale base send", delivery: "queue" },
+    { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
+  expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
+  expect(admission.assertIdentityLive).not.toThrow()
+})
+
+test("base mail receipts include later grant changes but start after their own declaration reconciliation", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const sender = await host.verbsFor("workers").spawn({ displayName: "Sender", launch: { executable: "sh" } })
+  const recipient = await host.verbsFor("workers").spawn({ displayName: "Recipient", launch: { executable: "sh" } })
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => [{ resources: ["@tool"], operations: ["board.read"] }],
+  }))
+  const admission = await host.prepareAgentMail(sender.id, "workers")
+  expect(admission.assertBaseLive).not.toThrow()
+  await host.verbsFor("workers").mintGrant!({ sessionId: sender.id, for: "user", resources: [recipient.id],
+    operations: ["actions.workers.answer"], epoch: "new-reviewed-scope", review: "issuer" })
+  await expect(host.mail.send({ id: recipient.id, body: "Cannot skip the new review boundary", delivery: "queue" },
+    { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
+  expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
+  expect(admission.assertIdentityLive).not.toThrow()
+})
+
+test.each(["token", "owner", "activation"] as const)("prepared mail refuses a changed %s at commit", async change => {
+  const { host, writer } = await openWorld({ grants: true })
+  const sender = await host.verbsFor("workers").spawn({ displayName: "Sender", launch: { executable: "sh" } })
+  let generation = "activation-one"
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => generation,
+  }))
+  const admission = await host.prepareAgentMail(sender.id, "workers")
+  if (change === "activation") generation = "activation-two"
+  else if (change === "owner") await host.userVerbs().move(sender.id, "planner")
+  else await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+    ...station, sessions: station.sessions.map(current => current.id === sender.id
+      ? { ...current, token: "0123456789abcdef0123456789abcdef" } : current),
+  })) }))
+  expect(admission.assertBaseLive).toThrow("mail authority changed")
+  if (change === "activation") expect(admission.assertIdentityLive).not.toThrow()
+  else expect(admission.assertIdentityLive).toThrow("mail authority changed")
+})
+
 test("an empty declaration retries when a session is registered after its first call", async () => {
   const { host } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Arriving", launch: { executable: "sh" } })
@@ -603,6 +927,9 @@ test("Back closes the double's grant epoch even if the mint result was lost", as
 const hostingPort = (
   port: Partial<HostingPort> & Pick<HostingPort, "declaredFacts">,
 ): HostingPort => ({
+  sessionCapabilityGeneration: () => "test-activation",
+  runSessionCapabilities: async () => [],
+  runSessionMailPolicy: async () => "base",
   agentProgram: () => undefined,
   agentPrograms: (stationId) => {
     const program = port.agentProgram?.(stationId)
@@ -703,6 +1030,27 @@ describe("spawn", () => {
       stationId: "workers",
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("tool-change subscribers and provisional admission close with the SessionHost owner", async () => {
+    const { writer, host } = await openWorld()
+    let notifications = 0
+    host.subscribeToolChanges(() => { notifications += 1 })
+    const token = "0123456789abcdef0123456789abcdef"
+    host.conversationStartingAgentLifecycle.begin(token, { sessionId: "pending-session", stationId: "workers" })
+    const starting = host.resolveStartingAgent(token)
+    expect(starting).toBeDefined()
+    await host.stop()
+    await starting!.publication
+    expect(host.resolveStartingAgent(token)).toBeUndefined()
+    expect(notifications).toBe(0)
+    expect(() => host.conversationStartingAgentLifecycle.begin("fedcba9876543210fedcba9876543210", {
+      sessionId: "late-session", stationId: "workers",
+    })).toThrow("The terminal adapter did not answer within 5 seconds.")
+    const unsubscribe = host.subscribeToolChanges(() => { notifications += 1 })
+    unsubscribe()
+    expect(notifications).toBe(0)
     await runtime.dispose(); await writer.close()
   })
 

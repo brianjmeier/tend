@@ -1,12 +1,10 @@
 # `tend` — the daemon from a shell
 
-The catalogue, projected a third time. The daemon already describes every
-verb, read, and station action to the agent (as tools) and to the app (as
-affordances); `tend` is the same list for a shell — a cron job, an alias,
-another agent, a person at a terminal. Nothing in it decides anything: each
-command is one call on the user-private socket, and a call without a
-credential is the user, by the daemon's own rule. Projections never fork
-behavior (Brian's ruling on the Orca learnings, 2026-08-25: "do it").
+This standalone shell interface is for a person or development script. Agent
+programs use Tend through their registered MCP server and session-scoped
+catalogue. The CLI is a direct view of the daemon's procedures for human and
+development use; each command is one call on the user-private socket, and a
+call without a credential is the user, by the daemon's rule.
 
 ```
 bin/tend health                              build and status
@@ -38,13 +36,19 @@ bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --expo
 - **Exit status:** 0 ok · 1 the daemon refused (its sentence on stderr) ·
   2 no daemon at the socket · 64 usage.
 - **Credential:** `--token`, else `TEND_SESSION_TOKEN`, else none — the user.
-  With a session token every call is that agent's, scoped by the daemon
-  exactly as the pi adapter's calls are (`agentMayCall`: its own station's
-  actions plus the direct procedures; anything else is refused with the
-  daemon's sentence). The CLI adds no permission of its own.
+  If a caller supplies a session token, the daemon applies that session's
+  scope and refuses anything outside it. The CLI adds no permission of its
+  own.
+- **Catalogue:** With a session token, `tools` returns the same daemon-scoped
+  catalogue as that session's MCP server; without one, it returns the human
+  catalogue with full declared schemas. Session schemas reflect currently
+  available scopes, using field-level enums and patterns where applicable;
+  cross-field conditions remain in descriptions and daemon validation. Each
+  invocation is checked again by the daemon.
+  Discovery does not guarantee that a state-dependent action will succeed.
 - **The person's comments:** `comments`, `reply` and `resolve` are
-  `board.comments.list`, `.reply` and `.resolve` — how an agent answers a
-  batch of board comments by id. With a session token its own board's
+  `board.comments.list`, `.reply` and `.resolve` — how a person works with
+  board comments by id. With a session token the caller's own board's
   session is implied; `--session` names a board it is linked on. A draft —
   the person's unsent comment — is never on any of these, nor on `board` or
   `sessions` read with a token: the daemon serves a credentialed stream
@@ -78,11 +82,9 @@ bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --expo
   ~/bin/tend` (or add `Contents/MacOS` to PATH).
 - **From a checkout.** `tend/bin/tend` runs `bun src/cli-entry.ts`.
 
-## The pi tool is this CLI
+## Agent access
 
-The pi adapter registers one tool, `tend` `{command, input}`, and runs
-`bin/tend call <command> --input <json> --invocation-id <toolCallId>` for
-every call, with the session's `TEND_SOCKET` / `TEND_SESSION_TOKEN` in the
-environment; its `tools` catalogue comes from `bin/tend tools`. Whatever the
-agent can do, a shell with the same token can do — and nothing more: the
-daemon scopes both (`docs/chat-surface-decisions.md` D8).
+Pi, Claude Code, Codex and OpenCode use Tend's session-scoped MCP server.
+The daemon supplies each program with the catalogue for that session, and the
+program calls Tend operations through MCP. This shell CLI remains available
+for human and development use; it is not the agent integration.

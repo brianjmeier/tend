@@ -5,7 +5,7 @@ description: My preferences when a station, view or example is written or change
 
 Start from a shipped example and keep my copy small; do not fork Tend. Read the
 existing station and its tests before proposing a change. Ask what I want to
-achieve, which tools and accounts are available, where it runs, which terminal
+achieve, which capabilities and accounts are available, where it runs, which terminal
 and agent or model I prefer, and what (if anything) should be automated.
 
 Before writing, inspect the source root and Git root separately. Show staged,
@@ -26,6 +26,5 @@ does not invent their workflow. Report compilation, activation, runtime behavior
 and view behavior as distinct facts, naming checks actually run and anything
 still unverified. Explain that a reviewed scoped diff can be restored or its
 commit reverted, while Git cannot undo external effects, running sessions or
-resources, authored cleanup, or publication records. Use only tools actually
-present in the catalogue; these preferences grant no additional authority.
+resources, authored cleanup, or publication records. Use only Tend operations exposed by the MCP catalogue; these preferences grant no additional authority.
 `

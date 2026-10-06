@@ -1,0 +1,194 @@
+{
+  "sourceCommit": "2d2ee8767b348096d56c122112cd098c539db947",
+  "version": "0.0.1-alpha.72",
+  "originMainAtStart": "cf7fe689a8465b7fe0ee2eed942f90af111217e3",
+  "sourceDigest": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+  "sourceFileCount": 2365,
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/source-manifest.json",
+  "applicationSourceDigest": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+  "applicationSourceFileCount": 2364,
+  "applicationSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/application-source-manifest.json",
+  "inventoryPolicy": {
+    "roots": [
+      "apps",
+      "packages",
+      "examples",
+      "native",
+      "tooling",
+      ".cargo"
+    ],
+    "rootFiles": [
+      "package.json",
+      "bun.lock",
+      "tsconfig.json",
+      "tsconfig.base.json",
+      "bunfig.toml"
+    ],
+    "additionalDesignFixture": "docs/redesign/design/tokens.ts",
+    "applicationManifestExcludesOnlyDesignFixture": true,
+    "generatedIgnoredOutputsExcludedByGit": true
+  },
+  "runtime": {
+    "path": "/opt/homebrew/bin/bun",
+    "version": "1.4.2",
+    "sha256": "35d20dd0263e5c950194434b925454fdfa9ba6e4467da960410fa05b08a7a5b5"
+  },
+  "status": "failed",
+  "startedAt": "2026-10-06T02:41:02.703585+00:00",
+  "policy": "Sequential ordinary commands/shards; Node heap2048MiB; existing dependencies only; no source edit/build/install/push/live/remote action",
+  "commands": [
+    {
+      "name": "check-types-core",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:core"
+      ],
+      "exitCode": 0,
+      "seconds": 10.56,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceDigestAfter": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "applicationSourceDigestAfter": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/check-types-core.log"
+    },
+    {
+      "name": "check-types-ui",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:ui"
+      ],
+      "exitCode": 0,
+      "seconds": 8.12,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceDigestAfter": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "applicationSourceDigestAfter": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/check-types-ui.log"
+    },
+    {
+      "name": "check-types-examples",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:examples"
+      ],
+      "exitCode": 0,
+      "seconds": 9.87,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceDigestAfter": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "applicationSourceDigestAfter": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/check-types-examples.log"
+    },
+    {
+      "name": "check-deps",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-deps"
+      ],
+      "exitCode": 0,
+      "seconds": 1.25,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceDigestAfter": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "applicationSourceDigestAfter": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/check-deps.log",
+      "includedChecks": [
+        "tooling/check-boundaries.ts",
+        "tooling/check-runtime-ownership.ts"
+      ]
+    },
+    {
+      "name": "core-shard",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "core"
+      ],
+      "exitCode": 1,
+      "seconds": 292.61,
+      "counts": {
+        "pass": 3816,
+        "fail": 4,
+        "skip": 40,
+        "todo": 18,
+        "error": 0
+      },
+      "tests": 3878,
+      "files": 250,
+      "assertions": 30201,
+      "sourceDigestBefore": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceDigestAfter": "478c6be0f3f8c6107d16f7ea4a51dc3498ab7debedc2198ce5c97bfc60900ad4",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "applicationSourceDigestAfter": "ec2423b5ae5d5a0183b9e08528e2f7d26fd2e1befdef20062d5d85122bd07ca2",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha72/gates/core-shard.log"
+    }
+  ],
+  "failure": "core-shard failed",
+  "finishedAt": "2026-10-06T02:46:25.795902+00:00",
+  "failedCases": [
+    {
+      "name": "a usage limit > once the limit resets > a conversation the person moved after a fallback still goes back once the limit resets: the ladder governs, not the touch",
+      "durationMs": 30358.13,
+      "source": "apps/daemon/src/conversations/conversation-host.test.ts",
+      "line": 8589,
+      "observedFailure": "hook timeout; runtime disposal emitted ForeignWorkUnjoinedError at the 5000ms drain bound"
+    },
+    {
+      "name": "the real daemon admits explicit scenarios, tracks children and mail, then archives and reclaims the tree",
+      "durationMs": 30000.65,
+      "source": "tests/acceptance/fixtures/lifecycle/daemon.test.ts",
+      "line": 95,
+      "observedFailure": "30000ms test timeout without printed assertion mismatch"
+    },
+    {
+      "name": "moving a supervisor detaches its whole remaining subtree under the new root",
+      "durationMs": 30001.18,
+      "source": "tests/acceptance/fixtures/lifecycle/daemon.test.ts",
+      "line": 125,
+      "observedFailure": "30000ms test timeout without printed assertion mismatch"
+    },
+    {
+      "name": "every `context` left in current source is another sense, old data, or an alias",
+      "durationMs": 71.71,
+      "source": "tooling/station-vocabulary.test.ts",
+      "line": 149,
+      "observedFailure": "assertion mismatch: six new legitimate browser-context uses are absent from the vocabulary allowance inventory"
+    }
+  ],
+  "notRun": [
+    "stations-shard",
+    "machines-shard",
+    "ui-shard",
+    "examples-shard"
+  ],
+  "stopReason": "First failing ordinary shard; no later commands launched. No code repairs attempted.",
+  "allCompletedCommandsSourceStable": true,
+  "runnerExitCode": 1,
+  "runtimeCleanupClaim": "Wrapper and ordinary core shard completed; individual timed-out fixture-child cleanup was not independently proved."
+}

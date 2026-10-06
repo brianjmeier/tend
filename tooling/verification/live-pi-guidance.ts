@@ -46,7 +46,7 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
         program,
       })
       const before = skills((await world.conversations.agentInfo(id)).commands)
-      assert.deepEqual(before.map(entry => entry.name).sort(), name === "default" ? ["skill:tend-board", "skill:tend-pairing"] : name === "custom" ? ["skill:authored-pairing", "skill:tend-board"] : ["skill:tend-board"])
+      assert.deepEqual(before.map(entry => entry.name).sort(), name === "default" ? ["skill:tend"] : name === "custom" ? ["skill:authored-pairing", "skill:tend"] : ["skill:tend"])
       await world.restart()
       await world.conversations.revive(id, { program })
       assert.deepEqual(skills((await world.conversations.agentInfo(id)).commands), before)
@@ -74,7 +74,7 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
     await mkdir(actualBin)
     await symlink(executable, join(actualBin, "pi"))
     const terminal = await raw(join(adapters.binDirectory, "pi"), "terminal", createProgramAdapterPathPolicy(adapters.binDirectory).environmentFor(`${actualBin}:${process.env.PATH}`))
-    assert.deepEqual(terminal.map(entry => entry.name).sort(), ["skill:tend-board", "skill:tend-pairing"])
+    assert.deepEqual(terminal.map(entry => entry.name).sort(), ["skill:tend"])
     assert.deepEqual(await raw(executable, "plain-after"), [])
     assert.equal(await Bun.file(authored).text(), `export default ${JSON.stringify(custom)}\n`)
     return { bunVersion: Bun.version, ...summaries, terminal, importedSourceTransferred: true, authoredSourceUnchanged: true, nonTendUnchanged: true, modelPromptSent: false, proof: "skill registration, source identity and revive; not model behavior" }

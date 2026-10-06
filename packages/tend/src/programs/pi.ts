@@ -1,9 +1,8 @@
 import type { AgentProgram } from "../machines"
-import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME, TEND_PAIRING_SKILL } from "../agent-guidance"
+import { skillsOf } from "./instructions"
 import { piSessionFileOf, piTransport } from "../pi-transport"
 import { speakably } from "../refusals"
 import { skillFoldersOf, type LaunchSkills } from "../skills"
-import { pairingSkillsOf } from "./instructions"
 
 export const PI_INSTALL = "install a current pi (@earendil-works/pi-coding-agent) where your shell finds it"
 const PI_KEYS = ["executable", "args", "guidance", "extensions"]
@@ -15,8 +14,7 @@ const PI_KEYS = ["executable", "args", "guidance", "extensions"]
  *   along exactly as it does in a terminal).
  * - `args`: extra argv appended after the session flags, e.g.
  *   `["--model-profile", "sub"]`.
- * - `guidance`: the pairing skill — the default, a replacement `SKILL.md`,
- *   or `false` for none.
+ * - `guidance`: an optional authored skill, added beside Tend's required skill.
  * - `extensions`: pi extensions by file name, each its TypeScript source,
  *   loaded beside pi's own tools.
  */
@@ -46,10 +44,7 @@ export const pi = (options?: {
   if (typeof extensions !== "object" || extensions === null || Object.entries(extensions).some(([name, source]) => !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(name) || typeof source !== "string")) {
     speakably("pi(...) extensions are TypeScript sources by simple file name.")
   }
-  const skills = Object.freeze({
-    [TEND_BOARD_SKILL_NAME]: TEND_BOARD_SKILL,
-    ...pairingSkillsOf("pi", given.guidance, { "tend-pairing": TEND_PAIRING_SKILL }),
-  })
+  const skills = skillsOf("pi", given.guidance)
   return Object.freeze({
     id: "pi",
     label: "Pi",

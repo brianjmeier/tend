@@ -1,12 +1,50 @@
 import { describe, expect, test } from "bun:test"
+import { createHash, randomUUID } from "node:crypto"
+import { appendFileSync, readFileSync, rmSync } from "node:fs"
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import {
   decodePersistentActiveCustody,
   observePersistentActiveCustody,
   persistentStartIntentLine,
+  MARK_PERSISTENT_CANDIDATE_START,
+  CLEAR_PERSISTENT_CANDIDATE_START,
 } from "./persistent-active-custody"
 import { deriveArtifactGeneration } from "./artifact-generation"
 import { createRemoteDaemonPlan } from "./remote-daemon-plan"
+import { expectedUid } from "./test-support/provision-fence"
+import { CLEAN_ACTIVE_PREVIOUS } from "./provision-activation-filesystem"
+
+const shellImage = process.env.TEND_LINUX_SHELL_IMAGE
+const hasShellFixture = process.platform === "linux" || shellImage !== undefined
+
+const fixtureCommand = (root: string, argv: readonly string[]): ReturnType<typeof Bun.spawnSync> => {
+  if (process.platform === "linux") return Bun.spawnSync([...argv])
+  const entrypoint = argv[0]
+  if (shellImage === undefined || entrypoint === undefined) throw new Error("Linux shell fixture is unavailable")
+  const cidFile = join(tmpdir(), `tend-custody-${randomUUID()}.cid`)
+  try {
+    const result = Bun.spawnSync([
+      "docker", "run", "--rm", "--pull=never", "--network=none", "--read-only",
+      "--memory=256m", "--cpus=1", "--cidfile", cidFile,
+      "--user", `${expectedUid}:${process.getgid?.() ?? 0}`,
+      "--mount", `type=bind,src=${root},dst=${root}`,
+      "--entrypoint", entrypoint, shellImage, ...argv.slice(1),
+    ])
+    const receipts = process.env.TEND_LINUX_SHELL_RECEIPTS
+    if (receipts !== undefined) {
+      const containerId = readFileSync(cidFile, "utf8").trim()
+      const removed = Bun.spawnSync(["docker", "inspect", containerId]).exitCode !== 0
+      appendFileSync(receipts, `${JSON.stringify({ containerId, image: shellImage, label: argv[3], exitCode: result.exitCode, removed })}\n`)
+      expect(removed).toBe(true)
+    }
+    return result
+  } finally {
+    rmSync(cidFile, { force: true })
+  }
+}
 
 const root = "/home/brian/.local/share/dev.michiadas.tend"
 const active = {
@@ -54,6 +92,64 @@ const wire = (withPrevious: boolean, startIntent = false): string =>
     : `previous none\n`)
 
 describe("persistent active custody", () => {
+  test.skipIf(!hasShellFixture)("real custody and start receipts retain the official auxiliary without granting it runtime identity", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tend-custody-phone-"))
+    const plan = createRemoteDaemonPlan({ remoteUid: expectedUid, remoteHome: home, machineId: "brian@dev.internal" })
+    const predecessorPath = join(plan.root, "active.previous-0123456789abcdef")
+    const writeGeneration = async (directory: string, label: string) => {
+      const runtime = `runtime-${label}\n`
+      const daemon = `daemon-${label}\n`
+      const identity = {
+        runtimeDigest: createHash("sha256").update(runtime).digest("hex"), runtimeBytes: Buffer.byteLength(runtime),
+        bundleDigest: createHash("sha256").update(daemon).digest("hex"), bundleBytes: Buffer.byteLength(daemon),
+      }
+      await mkdir(directory, { mode: 0o700 })
+      await writeFile(join(directory, "runtime"), runtime, { mode: 0o700 })
+      await writeFile(join(directory, "daemon.mjs"), daemon, { mode: 0o600 })
+      await writeFile(join(directory, "manifest"), `runtime ${identity.runtimeDigest}\ndaemon ${identity.bundleDigest}\n`, { mode: 0o600 })
+      await writeFile(join(directory, "phone-probe.mjs"), "not authorized executable code\n", { mode: 0o600 })
+      return identity
+    }
+    const runRemote = async (argv: readonly string[]) => {
+      const result = fixtureCommand(home, argv)
+      return { exitCode: result.exitCode, stdout: result.stdout?.toString() ?? "", stderr: result.stderr?.toString() ?? "" }
+    }
+    try {
+      await mkdir(plan.root, { recursive: true, mode: 0o700 })
+      const candidateIdentity = await writeGeneration(plan.active.directory, "candidate")
+      const previousIdentity = await writeGeneration(predecessorPath, "previous")
+      const start = {
+        buildId: "0.0.1-alpha.72",
+        generation: deriveArtifactGeneration(candidateIdentity.runtimeDigest, candidateIdentity.bundleDigest),
+        candidateIdentity,
+        previous: { path: predecessorPath, identity: previousIdentity },
+        unit: { kind: "unchanged" } as const,
+      }
+      const line = persistentStartIntentLine(start)
+      const expected = { activeIdentity: candidateIdentity, previous: start.previous }
+      await expect(observePersistentActiveCustody(plan, expectedUid, runRemote)).resolves.toEqual(expected)
+      const marked = await runRemote(["/bin/sh", "-c", MARK_PERSISTENT_CANDIDATE_START, "tend-phone-mark-start", plan.root, expectedUid, predecessorPath, line])
+      expect(marked).toEqual({ exitCode: 0, stdout: "start-intent-v1\n", stderr: "" })
+      await expect(observePersistentActiveCustody(plan, expectedUid, runRemote)).resolves.toEqual({ ...expected, startIntent: { ...start, line } })
+      const probe = join(plan.active.directory, "phone-probe.mjs")
+      await expect(observePersistentActiveCustody(plan, expectedUid, async (argv) => {
+        const script = argv[2]
+        if (script === undefined) throw new Error("Custody command is missing")
+        return runRemote([...argv.slice(0, 2), `chmod 644 "$1/active/phone-probe.mjs"\n${script}`, ...argv.slice(3)])
+      })).rejects.toThrow("custody was refused")
+      expect(await readFile(join(plan.root, "active.start-intent"), "utf8")).toBe(`${line}\n`)
+      expect((await runRemote(["/bin/chmod", "600", probe])).exitCode).toBe(0)
+      expect((await runRemote(["/bin/sh", "-c", CLEAN_ACTIVE_PREVIOUS, "tend-phone-custody-retire", predecessorPath, expectedUid])).exitCode).toBe(0)
+      expect(await runRemote(["/bin/sh", "-c", CLEAR_PERSISTENT_CANDIDATE_START, "tend-phone-clear-start", plan.root, expectedUid, line]))
+        .toEqual({ exitCode: 0, stdout: "start-intent-cleared-v1\n", stderr: "" })
+      await expect(observePersistentActiveCustody(plan, expectedUid, runRemote)).resolves.toEqual({ activeIdentity: candidateIdentity })
+      expect((await readdir(plan.active.directory)).sort()).toEqual(["daemon.mjs", "manifest", "phone-probe.mjs", "runtime"])
+      expect(await readFile(probe, "utf8")).toBe("not authorized executable code\n")
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }, 30_000)
+
   test("decodes clean and sole-predecessor recovery states", () => {
     expect(decodePersistentActiveCustody(root, { exitCode: 0, stdout: wire(false) })).toEqual({
       activeIdentity: active,

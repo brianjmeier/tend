@@ -26,6 +26,7 @@ import { factsOf, factsProseOf } from "./friction"
 import { NO_RETROSPECTS, RETROSPECTS_FILE, type Retrospects } from "./lib/friction"
 import { readRetrospects } from "./lib/retrospects-file"
 import { DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { dayMailPolicy } from "./mail-policy"
 import type { DrawnNeedStation } from "./presentation"
 import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type FlowAuthor, type NeedStations, type ReplacementAsk, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
@@ -969,6 +970,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
     },
     sessionCapabilities: {
+      mail: dayMailPolicy,
       forSession: (session) => {
         const boardOnly = assistantOn ? dayBoardScopesOf(session, dayId) : []
         const own = flowScopesOf(session)

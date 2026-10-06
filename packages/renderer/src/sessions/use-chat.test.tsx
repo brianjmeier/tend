@@ -3,17 +3,22 @@ import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 import { act, cleanup, render, waitFor } from "../../test-support/render"
 
-import type { TendChatPort } from "../../../protocol/src/client"
+import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
+import type { ChatController } from "../chat/chat-session"
 import { modelsFromInfo, paletteOf, useChatController } from "./use-chat"
 import { testClock } from "../../../protocol/src/test-clock"
 import { TimersContext } from "../../../kit/src/clock"
 
-const portWithSubscriptions = () => {
+const portWithSubscriptions = (overrides: Partial<TendChatPort> = {}) => {
   let subscriptions = 0
+  let closes = 0
+  let emit: (line: TendChatStreamLine) => void = () => {}
   const port: TendChatPort = {
-    subscribe: () => {
+    subscribe: (_id, handlers) => {
+      emit = handlers.onLine
       subscriptions += 1
       return () => {
+        closes += 1
         subscriptions -= 1
       }
     },
@@ -25,8 +30,94 @@ const portWithSubscriptions = () => {
     respond: async () => {},
     configure: async () => {},
     programs: async () => ({ currentProgram: "", programs: [] }),
+    ...overrides,
   }
-  return { port, subscriptions: () => subscriptions }
+  return { port, subscriptions: () => subscriptions, closes: () => closes, emit: (line: TendChatStreamLine) => emit(line) }
+}
+
+test("two views share one session owner and its last consumer closes the stream exactly once", async () => {
+  const chat = portWithSubscriptions()
+  const Harness = () => {
+    const controller = useChatController(chat.port, "shared")
+    return <span>{controller === null ? "cold" : "warm"}</span>
+  }
+  const first = render(<Harness />)
+  const second = render(<Harness />)
+  await waitFor(() => expect(chat.subscriptions()).toBe(1))
+  first.unmount()
+  expect(chat.subscriptions()).toBe(1)
+  expect(chat.closes()).toBe(0)
+  second.unmount()
+  expect(chat.subscriptions()).toBe(0)
+  expect(chat.closes()).toBe(1)
+})
+
+test("an explicit work lease retains an unmounted owner for a bounded interval and cleans up once", async () => {
+  const chat = portWithSubscriptions()
+  const clock = testClock({ startsAt: 0 })
+  let current!: ChatController
+  const Harness = () => {
+    const controller = useChatController(chat.port, "leased", true, 300)
+    if (controller !== null) current = controller
+    return <span>{controller === null ? "cold" : "warm"}</span>
+  }
+  const view = render(<TimersContext.Provider value={{ ...clock.timers, now: clock.now }}><Harness /></TimersContext.Provider>)
+  await waitFor(() => expect(chat.subscriptions()).toBe(1))
+  const release = current.retainWork()
+  view.unmount()
+  await act(() => clock.advance(299))
+  expect(chat.subscriptions()).toBe(1)
+  await act(() => clock.advance(1))
+  expect(chat.subscriptions()).toBe(0)
+  expect(chat.closes()).toBe(1)
+  release()
+  release()
+  current.stop()
+  expect(chat.closes()).toBe(1)
+})
+
+for (const returnBeforeAnswer of [true, false]) {
+  test(`a pending program change ${returnBeforeAnswer ? "reattaches to the current prompt route" : "preserves its admitted authored route after unmount"} and keeps its epoch gate`, async () => {
+    const acknowledgement = Promise.withResolvers<void>()
+    const calls: string[] = []
+    const chat = portWithSubscriptions({ configure: () => acknowledgement.promise, prompt: async () => { calls.push("client") } })
+    const clock = testClock({ startsAt: 0 })
+    let current!: ChatController
+    const firstRoute = { ...chat.port, prompt: async () => { calls.push("first view") } }
+    const nextRoute = { ...chat.port, prompt: async (_id, input) => { calls.push(`next view:${input.message}`) } } satisfies TendChatPort
+    const firstPrepare = (input: Parameters<TendChatPort["prompt"]>[1]) => ({ ...input, message: `first:${input.message}` })
+    const nextPrepare = (input: Parameters<TendChatPort["prompt"]>[1]) => ({ ...input, message: `next:${input.message}` })
+    const Harness = ({ next = false }: { next?: boolean }) => {
+      const controller = useChatController(next ? nextRoute : firstRoute, "switching", true, 300, next ? nextPrepare : firstPrepare, chat.port)
+      if (controller !== null) current = controller
+      return <span>{controller === null ? "cold" : "warm"}</span>
+    }
+    const element = (next = false) => <TimersContext.Provider value={{ ...clock.timers, now: clock.now }}><Harness next={next} /></TimersContext.Provider>
+    const view = render(element())
+    await waitFor(() => expect(chat.subscriptions()).toBe(1))
+    act(() => chat.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [] } }))
+    let change!: Promise<boolean>
+    act(() => { change = current.configure({ setting: "program", value: "codex" }) })
+    const retained = current
+    view.unmount()
+    const reopened = returnBeforeAnswer ? render(element(true)) : undefined
+    if (reopened !== undefined) await waitFor(() => expect(reopened.getByText("warm")).toBeDefined())
+    expect(current).toBe(retained)
+    expect(chat.subscriptions()).toBe(1)
+    await act(() => current.prompt("held words", "held words"))
+    expect(calls).toEqual([])
+    await act(async () => { acknowledgement.resolve(); await change })
+    await act(() => chat.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "idle", draft: "stale echo", items: [] } }))
+    expect(calls).toEqual([])
+    await act(() => chat.emit({ kind: "hello", epoch: 2 }))
+    expect(calls).toEqual([])
+    await act(() => chat.emit({ kind: "snapshot", state: { epoch: 2, revision: 1, status: "idle", draft: "", items: [] } }))
+    expect(calls).toEqual(returnBeforeAnswer ? ["next view:next:held words"] : ["first view"])
+    reopened?.unmount()
+    await act(() => clock.advance(300))
+    expect(chat.subscriptions()).toBe(0)
+    expect(chat.closes()).toBe(1)
+  })
 }
 
 test("a fresh background chat stays warm briefly, then releases and reconnects on return", async () => {

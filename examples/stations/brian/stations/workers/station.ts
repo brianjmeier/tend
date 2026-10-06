@@ -293,7 +293,7 @@ export const createWorkersStation = (
 		profile.providers.pantry
 			? {
 					database: {
-						description: "Get a local database for your checkout from the Pantry station and point your clone's .env at it; answers with the URLs. Call it before running the app, tests or migrations, and again after changing a migration. mode isolated for migrations, resets, truncation or bulk data. Never run supabase start/stop/status/db reset yourself. See the worker-databases skill.",
+					description: "Request a local database from Pantry for your checkout. Choose mode explicitly: shared for routine app and test work on the exact schema; isolated for migrations, resets, truncation or bulk data. Pantry points your clone's gitignored .env at the database and returns its URLs. Call before app/tests/migrations, again after changing a migration, and releaseDatabase when finished. A waiting answer tells you to call again to keep your place; Pantry sends a message when it is ready. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
 						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode }, ctx: ActionProps) =>
@@ -783,7 +783,7 @@ export const createWorkersStation = (
 
 			addMonitor: {
 				description:
-					"Reach for this whenever you are waiting on something outside this conversation (CI, a review, a merge, a deploy, a job, a row) instead of polling or sleeping. Adds a monitor: the body of async function check(api) that Tend runs every ~30 s on this machine while you rest, mailing you when its status changes. Compiled and dry-run now; broken code is refused with the error. At most 5 per Worker. See the worker-monitors skill.",
+					'Add an observation check for an external wait instead of polling. Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest. Keep it fast, idempotent and read-only; each Worker may hold at most 5 monitors. Choose notify for status changes, every alert or no messages. A monitor pauses after three consecutive errors; remove it when the wait is over. It is deleted when you are archived.',
 				access: "station",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>

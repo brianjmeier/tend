@@ -4,6 +4,7 @@ import { McpServer, ProtocolError, ProtocolErrorCode, type Transport } from "@mo
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
 
 import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, openTendApi, refusalOf, sessionSpeaker, type Speaker, type TendApi, type UnixFetch } from "./tend-api"
 
@@ -62,6 +63,7 @@ const serverFor = (api: TendApi, io: McpIo): McpServer => {
     { name: MCP_SERVER_NAME, version: TEND_BUILD_ID },
     {
       capabilities: { tools: { listChanged: true } },
+      instructions: TEND_PRESENCE,
       cacheHints: { "tools/list": { ttlMs: 0, cacheScope: "private" } },
     },
   )
@@ -146,8 +148,15 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
     }
   }
 
-  const onBoardChanged = (): void => {
+  const onBoardChanged = (reconcile: boolean): void => {
     if (stopped) return
+    if (reconcile) {
+      stopPace?.()
+      stopPace = undefined
+      if (reading) { readAgain = true; return }
+      refreshing = announceIfChanged()
+      return
+    }
     if (reading || stopPace !== undefined) {
       readAgain = true
       return
@@ -155,7 +164,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
     refreshing = announceIfChanged()
     stopPace = io.startTimer(REFRESH_PACE_MS, () => {
       stopPace = undefined
-      if (readAgain && !reading) onBoardChanged()
+      if (readAgain && !reading) onBoardChanged(false)
     })
   }
 
@@ -207,9 +216,8 @@ const closingWith = (inner: Transport, onClosed: () => void): Transport => {
 }
 
 
-const watchBoardChanges = (io: McpIo, changed: () => void): (() => void) => {
+const watchBoardChanges = (io: McpIo, changed: (reconcile: boolean) => void): (() => void) => {
   let stopped = false
-  let firstOpen = true
   let delayMs = RECONNECT_DELAY_MS
   let hangUp: AbortController | undefined
   let stopRetry: (() => void) | undefined
@@ -226,8 +234,6 @@ const watchBoardChanges = (io: McpIo, changed: () => void): (() => void) => {
 
   const open = async (): Promise<void> => {
     if (stopped) return
-    let isSkippingFirst = firstOpen
-    firstOpen = false
     hangUp = new AbortController()
     try {
       const response = await io.fetch("http://tend.local/v1/board/changes", {
@@ -238,6 +244,7 @@ const watchBoardChanges = (io: McpIo, changed: () => void): (() => void) => {
       if (!response.ok || response.body === null) throw new Error(`The board feed answered ${response.status}.`)
       const decoder = new TextDecoder()
       let buffered = ""
+      let reconcile = true
       for await (const chunk of response.body) {
         buffered += decoder.decode(chunk, { stream: true })
         let newline = buffered.indexOf("\n")
@@ -246,8 +253,8 @@ const watchBoardChanges = (io: McpIo, changed: () => void): (() => void) => {
           buffered = buffered.slice(newline + 1)
           if ((JSON.parse(line) as { type?: unknown }).type === "changed") {
             delayMs = RECONNECT_DELAY_MS
-            if (isSkippingFirst) isSkippingFirst = false
-            else changed()
+            changed(reconcile)
+            reconcile = false
           }
           newline = buffered.indexOf("\n")
         }

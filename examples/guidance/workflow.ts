@@ -11,7 +11,7 @@ first confirm the destination is compatible with both. The destination station
 can change which authored actions are available. For example, if I choose to
 continue a PR-opening session in my PR station, move that same session through
 an available action; creating another worker is a different choice. A Workers
-station can be used without a Planner station if its own tools support my goal.
+station can be used without a Planner station if the operations available through Tend’s MCP support my goal.
 
 For child sessions, confirm that their configured machine, terminal, agent and
 tools fit the work. Give each one an explicit brief and owned files, keep their

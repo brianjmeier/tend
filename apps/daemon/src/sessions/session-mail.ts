@@ -70,11 +70,15 @@ export type MailRelations = (stationId: string, sender: string, recipient: strin
 export const MAIL_TAGS_FROM_WIRE_MESSAGE =
   "Message tags come from a station's configuration; a send over the wire names none."
 
+export class PreCommitSnapshotStaleError extends Error {
+  readonly name = "PreCommitSnapshotStaleError"
+}
+
 export type SessionMail = {
   send(
     input: SessionSendInput,
     sender: MailSender,
-    options?: { assertLive?: () => void },
+    options?: { assertLive?: () => void; onCommitted?: () => void },
   ): Promise<SessionSendAnswer>
   messages(
     input: unknown,
@@ -381,6 +385,7 @@ export const createSessionMail = (options: {
         })),
       }
     })
+    callOptions?.onCommitted?.()
     const isSteered = delivery === "steer" && canSteer(id)
     return { delivery: isSteered ? "steer" : "queue" }
   }

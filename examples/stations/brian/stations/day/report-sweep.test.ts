@@ -13,7 +13,7 @@ const inputs: ReportInputs = {
   workers: [{ slot: "worker-one", sessionId: "worker-session", title: "Build Day", work: "working", ownNeeds: false, word: "working", hand: "Implementing the report", at: new Date(at).toISOString(), lifecycle: "running", children: [] }],
   items: { source: "Tracker · ONE", publishedAt: at, items: [{ kind: "ticket", id: "ticket-one", key: "ONE-1", title: "Build Day", isDone: false, url: "", repository: "tend" }] },
 }
-const transcript = (text: string): ConversationTranscriptAnswer => ({ epoch: 1, revision: 1, draft: "", status: "idle", busy: null, held: true, items: [{ item: { role: "agent", parts: [{ kind: "text", text }] } }], pendingRequests: [], statusLine: null, chips: [], queue: [], modes: [], program: { label: "pi", settings: [], commands: [], chips: [] }, exit: null })
+const transcript = (text: string): ConversationTranscriptAnswer => ({ inputRevision: 0, epoch: 1, revision: 1, draft: "", status: "idle", busy: null, held: true, items: [{ item: { role: "agent", parts: [{ kind: "text", text }] } }], pendingRequests: [], statusLine: null, chips: [], queue: [], modes: [], program: { label: "pi", settings: [], commands: [], chips: [] }, exit: null })
 
 test("the report sweep uses published Worker facts and spawns one keyed report session", async () => {
   const calls: string[] = []

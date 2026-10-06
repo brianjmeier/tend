@@ -1,0 +1,220 @@
+{
+  "sourceCommit": "43d91597ce66e3243c620eab7cf45bb80cf6e270",
+  "originMainAtStart": "3e4318281a08a58b8023ac82a5342d4826766349",
+  "sourceDigest": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/source-manifest.json",
+  "status": "completed: remaining shards passed; prior core failure repaired by bounded affected recheck",
+  "policy": "One command/shard at a time; Node heap2048MiB; existing dependencies only; no source edit/build/install/push/live action",
+  "commands": [
+    {
+      "name": "check-types-core",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:core"
+      ],
+      "exitCode": 0,
+      "seconds": 10.77,
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceDigestAfter": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/check-types-core.log"
+    },
+    {
+      "name": "check-types-ui",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:ui"
+      ],
+      "exitCode": 0,
+      "seconds": 8.73,
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceDigestAfter": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/check-types-ui.log"
+    },
+    {
+      "name": "check-types-examples",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:examples"
+      ],
+      "exitCode": 0,
+      "seconds": 9.34,
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceDigestAfter": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/check-types-examples.log"
+    },
+    {
+      "name": "check-deps",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-deps"
+      ],
+      "exitCode": 0,
+      "seconds": 1.22,
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceDigestAfter": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/check-deps.log"
+    },
+    {
+      "name": "core-shard",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "core"
+      ],
+      "exitCode": 1,
+      "seconds": 205.0,
+      "counts": {
+        "pass": 3795,
+        "skip": 40,
+        "todo": 18,
+        "fail": 1
+      },
+      "assertions": 29602,
+      "sourceDigestBefore": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceDigestAfter": "1b3245d23583b6a1fbe46b4c775a065b0d2a40b5597c0c92d315b8c613a3d412",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/core-shard.log"
+    },
+    {
+      "name": "stations-shard",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "stations"
+      ],
+      "exitCode": 0,
+      "seconds": 168.69,
+      "counts": {
+        "pass": 784,
+        "fail": 0
+      },
+      "assertions": 3261,
+      "sourceDigestBefore": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceDigestAfter": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/stations-shard.log"
+    },
+    {
+      "name": "machines-shard",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "machines"
+      ],
+      "exitCode": 0,
+      "seconds": 31.2,
+      "counts": {
+        "pass": 1059,
+        "skip": 96,
+        "fail": 0
+      },
+      "assertions": 6785,
+      "sourceDigestBefore": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceDigestAfter": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/machines-shard.log"
+    },
+    {
+      "name": "ui-shard",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "ui"
+      ],
+      "exitCode": 0,
+      "seconds": 41.16,
+      "counts": {
+        "pass": 3083,
+        "fail": 0
+      },
+      "assertions": 20279,
+      "sourceDigestBefore": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceDigestAfter": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/ui-shard.log"
+    },
+    {
+      "name": "examples-shard",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "examples"
+      ],
+      "exitCode": 0,
+      "seconds": 66.12,
+      "counts": {
+        "pass": 3497,
+        "skip": 5,
+        "fail": 0
+      },
+      "assertions": 14728,
+      "sourceDigestBefore": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceDigestAfter": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+      "sourceStable": true,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/examples-shard.log"
+    }
+  ],
+  "finalSourceDigest": "e2cefd560522ae95c92604eb4664eb603ef517e15a593eb627b857a46518305c",
+  "finalSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/source-manifest-final.json",
+  "applicationSourceDigest": "ee69801294914ea43b2f00b46eaab45360e00a493d377ba29f44cb9f7b863fde",
+  "applicationSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/flat-rebased-43d91597c/application-source-manifest-final.json",
+  "coreRepair": {
+    "historicalFullShard": {
+      "pass": 3795,
+      "fail": 1,
+      "skip": 40,
+      "todo": 18,
+      "assertions": 29602
+    },
+    "failure": "Reviewed artboard byte ratchet changed after palette reference modification",
+    "rootCorrection": [
+      "docs/redesign/design/tokens.ts restored exactly to origin/main",
+      "packages/kit/src/tokens.test.ts strict reference comparison accepts exactly four approved flat surface-role overrides"
+    ],
+    "focusedRepair": {
+      "pass": 24,
+      "fail": 0,
+      "assertions": 593,
+      "files": 2,
+      "provenance": "Root reported generator+kit recheck"
+    },
+    "wholeCoreShardRerun": false,
+    "interpretation": "Historical full-core failure is preserved; bounded affected repair passed. No clean whole-core rerun claim."
+  },
+  "scope": "Completed rebased flat baseline before newly authorized PR522+PR524 combined integration; not final combined-source proof",
+  "finishedProcess": {
+    "sessionId": 89989,
+    "exitCode": 0,
+    "allRequestedBaselineStepsComplete": true,
+    "noQueuedSubprocessOrBuild": true
+  },
+  "examplesTiming": "Baseline examples finished before Root stop-before-examples steering was delivered; preserve as baseline only and rerun final combined source as directed.",
+  "aggregateHistoricalCounts": {
+    "pass": 12218,
+    "fail": 1,
+    "skip": 141,
+    "todo": 18,
+    "interpretation": "One historical core artboard ratchet failure repaired by Root bounded24/593 recheck; no clean whole-suite rerun claim"
+  }
+}

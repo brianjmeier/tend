@@ -11,7 +11,7 @@ import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/prot
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
-import { createSessionMail, type SessionMail } from "./session-mail"
+import { createSessionMail, PreCommitSnapshotStaleError, type SessionMail } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type MailDelivery } from "./mail-delivery"
@@ -77,6 +77,7 @@ import type {
   Terminal,
   Skills,
 } from "../../../../packages/tend/src/index"
+import type { SessionMailPolicy } from "../../../../packages/tend/src/station-config"
 import { validSkills } from "../../../../packages/tend/src/skills"
 import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
 import {
@@ -91,7 +92,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
+import type { ConversationStartingAgentLifecycle, ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
@@ -324,6 +325,9 @@ export type HostingPort = {
   runSessionCapabilities?(stationId: string, session: {
     id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
   }): Promise<readonly { resources: string[]; operations: string[] }[]>
+  runSessionMailPolicy?(stationId: string, session: {
+    id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
+  }): Promise<SessionMailPolicy>
   runGrantReview?(issuer: string, request: GrantReviewRequest): Promise<unknown>
   declaredFacts(
     stationId: string,
@@ -423,6 +427,14 @@ export type PreparedAdapterRegistry = {
   commit(): void
 }
 
+export type PreparedAgentMail = {
+  readonly policy: SessionMailPolicy
+  assertBaseLive(): void
+  assertIdentityLive(): void
+  isSnapshotStale(error: unknown): boolean
+  refresh(): Promise<PreparedAgentMail>
+}
+
 export type SessionHost = {
   mail: SessionMail
   requests: StationRequests
@@ -439,11 +451,14 @@ export type SessionHost = {
   resolveAgent(token: string): AgentIdentity | undefined
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
-  ensureAgentCapabilities(sessionId: string, issuer: string): Promise<void>
+  ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
+  prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
+  readonly conversationStartingAgentLifecycle: ConversationStartingAgentLifecycle
+  subscribeToolChanges(listener: () => void): () => void
   agentVerbs(sessionId: string, token: string): AgentSessionVerbs
   registerAdapter(stationId: string, terminal: Terminal): void
   unregisterAdapter(stationId: string): void
@@ -490,12 +505,26 @@ export const createSessionHost = (options: {
       settle(): void
     }
   >()
+  const toolChangeListeners = new Set<() => void>()
+  let grantAuthorityGeneration: object = {}
+  const publishToolChange = (): void => {
+    for (const listener of toolChangeListeners) {
+      try { listener() }
+      catch (error) { report("[tend] a session startup subscriber failed:", error) }
+    }
+  }
   const scope = options.scope.child(() => {
     drainMail()
+    toolChangeListeners.clear()
     for (const starting of [...startingAgents.values()]) {
       if (starting.phase === "result") starting.settle()
     }
   })
+  const stopGrantToolChanges = options.grantStore?.subscribeToolChanges(() => {
+    grantAuthorityGeneration = {}
+    publishToolChange()
+  })
+  if (stopGrantToolChanges !== undefined) scope.own(stopGrantToolChanges)
   const catalogReads = new Map<string, { generation: object; read: ReturnType<typeof startRestingModelCatalogRead> }>()
   scope.own(() => {
     for (const active of catalogReads.values()) active.read.abort()
@@ -570,6 +599,7 @@ export const createSessionHost = (options: {
     token: string,
     identity: AgentIdentity,
   ): void => {
+    assertProcessAdmissionOpen()
     let resolvePublication!: () => void
     const publication = new Promise<void>((resolve) => {
       resolvePublication = resolve
@@ -578,8 +608,10 @@ export const createSessionHost = (options: {
       identity: { ...identity, publication },
       phase: "result" as const,
       settle: () => {
-        if (startingAgents.get(token) === starting) startingAgents.delete(token)
+        const wasStarting = startingAgents.get(token) === starting
+        if (wasStarting) startingAgents.delete(token)
         resolvePublication()
+        if (wasStarting) publishToolChange()
       },
     }
     startingAgents.set(token, starting)
@@ -719,48 +751,157 @@ export const createSessionHost = (options: {
     labels.every((label) => typeof label === "string" && label.length > 0 && label.length <= 128 && !/[\u0000-\u001f\u007f]/u.test(label)) &&
     new Set(labels).size === labels.length
 
-  const ensureAgentCapabilities = (sessionId: string, issuer: string): Promise<void> => afterStationMove(issuer, () => withGrantTransition(sessionId, async () => {
+  const capabilitySummary = (sessionId: string, session: SessionRecord) => ({
+    id: sessionId, displayName: session.displayName, alive: session.alive,
+    ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+    ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
+  })
+
+  const declarationBudget = (): (() => boolean) => {
+    let remaining = 4
+    return () => remaining-- > 0
+  }
+
+  type EvaluatedAgentCapabilities = Readonly<{
+    policy: SessionMailPolicy
+    snapshot: StateDocument
+    port: HostingPort | undefined
+    generation: string | undefined
+    grants: object
+  }>
+
+  const evaluateAgentCapabilities = (sessionId: string, issuer: string, admission?: {
+    assertOwnerLive(): void
+    takeRound(): boolean
+  }): Promise<EvaluatedAgentCapabilities> => afterStationMove(issuer, () => withGrantTransition(sessionId, async () => {
+    admission?.assertOwnerLive()
     const port = hostingPort
-    if (port?.sessionCapabilityGeneration === undefined || port.runSessionCapabilities === undefined) return
+    const receipt = (policy: SessionMailPolicy, snapshot: StateDocument, generation?: string): EvaluatedAgentCapabilities =>
+      ({ policy, snapshot, port, generation, grants: grantAuthorityGeneration })
+    if (port === undefined) return receipt("base", writer.current())
+    const hasCapabilityHooks = port.sessionCapabilityGeneration !== undefined ||
+      port.runSessionCapabilities !== undefined || port.runSessionMailPolicy !== undefined
+    if (!hasCapabilityHooks) return receipt("base", writer.current())
+    if (port.sessionCapabilityGeneration === undefined || port.runSessionCapabilities === undefined || port.runSessionMailPolicy === undefined) {
+      return speakably("The station's session capability policy is unavailable.")
+    }
     const current = requireSession(sessionId)
     if (current.stationId !== issuer || !current.session.alive) speakably("The Tend session credential cannot reach that procedure.")
-    const summary = {
-      id: sessionId, displayName: current.session.displayName, alive: current.session.alive,
-      ...(current.session.subtitle === undefined ? {} : { subtitle: current.session.subtitle }),
-      ...(current.session.refs === undefined ? {} : { refs: cloneRefs(current.session.refs) }),
-    }
+    const summaryFingerprint = JSON.stringify(capabilitySummary(sessionId, current.session))
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
-    const scopes = await port.runSessionCapabilities(issuer, summary)
-    if (!Array.isArray(scopes) || scopes.length > 128 || scopes.some((scope) =>
-      scope === null || typeof scope !== "object" || Array.isArray(scope) ||
-      Object.keys(scope).sort().join(",") !== "operations,resources" ||
-      !validScopeLabels(scope.operations) || !validScopeLabels(scope.resources))) {
-      speakably("The sessionCapabilities declaration is invalid.")
-    }
-    const fresh = requireSession(sessionId)
-    const stillDeclared = port.sessionCapabilityGeneration(issuer)
-    if (fresh.stationId !== issuer || fresh.session.token !== current.session.token || !fresh.session.alive ||
-      stillDeclared !== generation) {
-      speakably("The session capability owner changed during declaration.")
+    const changed = (): never => speakably("The session capability owner changed during declaration.")
+    const assertOwnerLive = (): void => {
+      admission?.assertOwnerLive()
+      const fresh = writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+      if (!scope.accepting || hostingPort !== port || fresh === undefined ||
+        fresh.token !== current.session.token || !fresh.alive ||
+        JSON.stringify(capabilitySummary(sessionId, fresh)) !== summaryFingerprint ||
+        port.sessionCapabilityGeneration!(issuer) !== generation) changed()
     }
     const store = options.grantStore
-    if (store === undefined && scopes.length > 0) grantsOr()
-    if (store !== undefined) {
-      const managed = (await store.list()).filter((grant) =>
+    const takeRound = admission?.takeRound ?? declarationBudget()
+    while (takeRound()) {
+      assertOwnerLive()
+      const snapshot = writer.current()
+      const scopes = await port.runSessionCapabilities(issuer, capabilitySummary(sessionId, current.session))
+      assertOwnerLive()
+      if (!Array.isArray(scopes) || scopes.length > 128 || scopes.some((scope) =>
+        scope === null || typeof scope !== "object" || Array.isArray(scope) ||
+        Object.keys(scope).sort().join(",") !== "operations,resources" ||
+        !validScopeLabels(scope.operations) || !validScopeLabels(scope.resources))) {
+        speakably("The sessionCapabilities declaration is invalid.")
+      }
+      const policy = await port.runSessionMailPolicy(issuer, capabilitySummary(sessionId, current.session))
+      assertOwnerLive()
+      if (policy !== "base" && policy !== "granted") {
+        speakably('sessionCapabilities.mail must return "base" or "granted".')
+      }
+      if (writer.current() !== snapshot) continue
+      if (store === undefined && scopes.length > 0) grantsOr()
+      const managed = store === undefined ? [] : (await store.list()).filter((grant) =>
         grant.sessionId === sessionId && grant.issuer === issuer && grant.for === "session" &&
         grant.state === "active" && grant.epoch.startsWith("declared:"))
-      if (exactScopeFingerprint(managed) !== exactScopeFingerprint(scopes)) {
-        for (const grant of managed) {
-          await store.revoke({ issuer, id: grant.id })
+      assertOwnerLive()
+      if (writer.current() !== snapshot) continue
+      const stale = new PreCommitSnapshotStaleError("The session capability snapshot changed before admission.")
+      const assertDeclarationLive = (): void => {
+        assertOwnerLive()
+        if (writer.current() !== snapshot) throw stale
+      }
+      const minted: string[] = []
+      try {
+        assertDeclarationLive()
+        if (store !== undefined && exactScopeFingerprint(managed) !== exactScopeFingerprint(scopes)) {
+          for (const grant of managed) {
+            assertDeclarationLive()
+            await store.revoke({ issuer, id: grant.id })
+            assertDeclarationLive()
+          }
+          for (const capability of scopes) {
+            assertDeclarationLive()
+            const grant = await store.mint({ issuer, sessionId, for: "session", resources: [...capability.resources],
+              operations: [...capability.operations], epoch: `declared:${randomId()}` })
+            minted.push(grant.id)
+            assertDeclarationLive()
+          }
         }
-        for (const scope of scopes) {
-          await store.mint({ issuer, sessionId, for: "session", resources: [...scope.resources],
-            operations: [...scope.operations], epoch: `declared:${randomId()}` })
+        assertDeclarationLive()
+        return receipt(policy, snapshot, generation)
+      } catch (error) {
+        const failures: unknown[] = []
+        for (const id of minted) {
+          try { await store!.revoke({ issuer, id }) }
+          catch (failure) { failures.push(failure) }
         }
+        if (failures.length > 0) throw new AggregateError([error, ...failures], "The capability declaration and its grant cleanup failed.")
+        if (error !== stale) throw error
       }
     }
+    return speakably("The session capability snapshot kept changing during declaration. Retry the call.")
   }))
+
+  const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> =>
+    (await evaluateAgentCapabilities(sessionId, issuer)).policy
+
+  const prepareAgentMail = async (sessionId: string, issuer: string): Promise<PreparedAgentMail> => {
+    const current = requireSession(sessionId)
+    const originalPort = hostingPort
+    const originalGeneration = originalPort?.sessionCapabilityGeneration?.(issuer)
+    const originalSummary = JSON.stringify(capabilitySummary(sessionId, current.session))
+    const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
+    const assertIdentityLive = (): void => {
+      const fresh = writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+      if (!scope.accepting || current.stationId !== issuer || fresh === undefined ||
+        fresh.token !== current.session.token || !fresh.alive) changed()
+    }
+    const assertOwnerLive = (): void => {
+      assertIdentityLive()
+      const fresh = requireSession(sessionId).session
+      if (hostingPort !== originalPort || originalPort?.sessionCapabilityGeneration?.(issuer) !== originalGeneration ||
+        JSON.stringify(capabilitySummary(sessionId, fresh)) !== originalSummary) changed()
+    }
+    const takeRound = declarationBudget()
+    const prepare = async (): Promise<PreparedAgentMail> => {
+      assertOwnerLive()
+      const evaluated = await evaluateAgentCapabilities(sessionId, issuer, { assertOwnerLive, takeRound })
+      assertOwnerLive()
+      const stale = new PreCommitSnapshotStaleError("The session mail authority changed before admission. Retry the send.")
+      return {
+        policy: evaluated.policy,
+        assertIdentityLive,
+        assertBaseLive: () => {
+          assertOwnerLive()
+          if (writer.current() !== evaluated.snapshot || hostingPort !== evaluated.port ||
+            evaluated.port?.sessionCapabilityGeneration?.(issuer) !== evaluated.generation ||
+            grantAuthorityGeneration !== evaluated.grants) throw stale
+        },
+        isSnapshotStale: error => error === stale,
+        refresh: prepare,
+      }
+    }
+    return prepare()
+  }
 
   const resolveCurrentGrant = async (use: GrantUse): Promise<SessionGrant | undefined> => {
     const owner = writer.current().stations.find((station) => station.sessions.some((session) =>
@@ -1360,8 +1501,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       try {
       if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
-      const { run } = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
-      const { stationId } = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+      const owner = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+      const { run, stationId } = owner
+      const inputRevision = owner.session.inputRevision ?? 0
       let source = conversationCustody?.transcript(input.id)
       let held = source !== undefined
       let restingStatus: ConversationStatus | undefined
@@ -1400,7 +1542,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
       if ("kind" in result) return result
       const { progressInterrupted: _mark, ...state } = result
-      return { ...state, status: restingStatus ?? summarizeConversation(source).status, held }
+      return { ...state, status: restingStatus ?? summarizeConversation(source).status, held, inputRevision }
       } finally {
         const next = waitingTranscriptReads.shift()
         if (next) next()
@@ -1983,6 +2125,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ) => {
     const { expectedInputRevision } = options
     requireRevisionShape(expectedInputRevision)
+    if (options.refresh === true && expectedInputRevision === undefined) {
+      speakably("Refreshing a conversation requires its current input revision.")
+    }
     assertProcessAdmissionOpen()
     const found = requireSession(id)
     requireOwnership(
@@ -1992,11 +2137,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       "a station revives only its own sessions",
     )
     requireExpectedRevision(found.session, expectedInputRevision)
-    if (found.session.alive) return
+    if (found.session.alive && options.refresh !== true) return
+    if (options.refresh === true && found.session.run?.kind !== "conversation") {
+      speakably("Only a live conversation can be refreshed.")
+    }
     refuseHeldForRemoval(id, "it can be revived")
     if (found.session.run?.kind === "conversation") {
       await conversationsOr().revive(id, {
         ...programAtHand(found.stationId, found.session.run.program),
+        ...(options.refresh === true ? { refresh: true } : {}),
         ...(expectedInputRevision === undefined ? {} : { expectedInputRevision }),
       })
       return
@@ -3005,6 +3154,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     resolveAgent,
     resolveGrant: resolveCurrentGrant,
     ensureAgentCapabilities,
+    prepareAgentMail,
     admitGrantedCall,
     recordPersonCall,
     readStationCalls,
@@ -3015,6 +3165,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
     },
     resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
+    subscribeToolChanges: (listener) => {
+      if (!scope.accepting) return () => {}
+      toolChangeListeners.add(listener)
+      return () => { toolChangeListeners.delete(listener) }
+    },
+    conversationStartingAgentLifecycle: {
+      begin: beginStartingAgent,
+      beginCommit: beginStartingAgentCommit,
+      settle: settleStartingAgent,
+    },
     agentVerbs: (sessionId, token): AgentSessionVerbs => ({
       archive: () =>
         archiveSession(

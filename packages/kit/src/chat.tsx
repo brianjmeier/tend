@@ -447,7 +447,7 @@ export function Composer({
       {float === undefined ? null : (
         <div className="absolute bottom-full left-4 right-4 z-[3] mb-1">{float}</div>
       )}
-      <div className={cx("rounded-pane border border-line-strong bg-card shadow-card", disabled && "opacity-40")}>
+      <div className={cx("border-t border-line", disabled && "opacity-40")}>
         {chips}
         <textarea
           ref={textareaRef}

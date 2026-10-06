@@ -86,3 +86,15 @@ checked without a model turn: Claude Code 2.1.288 in bare mode, Codex 0.157.1
 through `skills/list`, and OpenCode 1.18.33 through `debug skill`. Lifecycle
 regressions cover pinning, empty sets, source integrity, collisions, revive,
 fork and switch.
+
+## Superseding amendment — 2026-10-05
+
+The original instruction-content paragraph above described Tend CLI and board
+skills. That guidance is superseded: each shipped program carries exactly one
+general `tend` skill, which directs the agent to use Tend only through its
+session-scoped MCP server and live catalogue. Optional authored station or
+conversation skills are additive. Tend presence remains in the program's
+instructions. No Tend CLI commands or direct-wire instructions are supplied to
+agents. The shell CLI remains available to people and development scripts; see
+[`docs/cli.md`](../cli.md). The copy-ownership, pinning, adapter-specific
+skill route, and no-model-read guarantee above remain in force.
