@@ -167,6 +167,14 @@ retirement lets one go. A start's `compactAfterIdleMs` compacts a conversation
 woken after resting that long (`workers.compact`); a compaction the program
 refuses leaves it as it was.
 
+The watchdog times the current work, not the conversation's creation. The
+roster may carry the daemon's `inputRevision`; newly admitted input resets
+both timing budgets even when a poll missed the interval at rest. A resume
+observed after rest also starts a new budget. Timing and revision changes are
+saved so a station reload preserves the current deadline. Activity within
+the same admission keeps the two-hour ceiling, and a report's remaining
+output still belongs to that turn.
+
 ## What a station keeps for itself
 
 The facts and how to read them (`facts.ts`, `PULLS_QUERY`, the Linear

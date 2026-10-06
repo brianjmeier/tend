@@ -1,0 +1,63 @@
+import { expect, test } from "bun:test"
+
+import { emptyMemory, isStalled, type Session } from "./memory"
+import { withRoster } from "./roster"
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const session = (over: Partial<Session> = {}): Session => ({
+  id: "conversation", running: true, checkout: "/checkout", startedAt: 0, lastActiveAt: 0, ...over,
+})
+const memory = (standing: Session) => ({ ...emptyMemory<null, "fix">(), sessions: { fix: standing } })
+
+test("a conversation resumed after resting gets a fresh watchdog deadline", () => {
+  const standing = memory(session({ running: false }))
+  const resumed = withRoster(standing, [session({ lastActiveAt: 24 * HOUR })], true)
+  expect(isStalled(resumed.sessions.fix!, 24 * HOUR + MINUTE)).toBe(false)
+  expect(resumed.sessions.fix!.reported).toBe(false)
+})
+
+test("fresh input resets the deadline even when the roster missed the idle interval", () => {
+  const standing = memory(session({ inputRevision: 4, reported: true }))
+  const resumed = withRoster(standing, [session({ inputRevision: 5, lastActiveAt: 24 * HOUR })], true)
+  expect(isStalled(resumed.sessions.fix!, 24 * HOUR + MINUTE)).toBe(false)
+  expect(resumed.sessions.fix).toMatchObject({ inputRevision: 5, reported: false })
+})
+
+test("old saved lane timing is baselined once when its input revision is first observed", () => {
+  const resumed = withRoster(memory(session()), [session({ inputRevision: 28, lastActiveAt: 24 * HOUR })], true)
+  expect(isStalled(resumed.sessions.fix!, 24 * HOUR + MINUTE)).toBe(false)
+  const stillRunning = withRoster(resumed, [session({ inputRevision: 28, lastActiveAt: 26 * HOUR })], true)
+  expect(isStalled(stillRunning.sessions.fix!, 26 * HOUR + MINUTE)).toBe(true)
+})
+
+test("ordinary activity preserves both the continuous-run ceiling and the silence limit", () => {
+  const standing = memory(session({ inputRevision: 4 }))
+  const active = withRoster(standing, [session({ inputRevision: 4, lastActiveAt: 2 * HOUR })], true)
+  expect(isStalled(active.sessions.fix!, 2 * HOUR + MINUTE)).toBe(true)
+  const silent = withRoster(standing, [session({ inputRevision: 4 })], true)
+  expect(isStalled(silent.sessions.fix!, 21 * MINUTE)).toBe(true)
+})
+
+test("new input starts its silence budget at observation even when the program status has not changed", () => {
+  const resumed = withRoster(memory(session({ inputRevision: 4 })), [session({ inputRevision: 5 })], true, 24 * HOUR)
+  expect(isStalled(resumed.sessions.fix!, 24 * HOUR + MINUTE)).toBe(false)
+})
+
+test("a filed report's remaining output belongs to its current turn", () => {
+  const standing = memory(session({ running: false, reported: true, inputRevision: 4 }))
+  const stillSpeaking = withRoster(standing, [session({ inputRevision: 4, lastActiveAt: MINUTE })], true)
+  expect(stillSpeaking.sessions.fix).toMatchObject({ startedAt: 0, reported: true })
+})
+
+test("input admitted before the program starts still establishes the new deadline", () => {
+  const admitted = withRoster(memory(session({ running: false, inputRevision: 4 })), [session({ running: false, inputRevision: 5 })], true, 24 * HOUR)
+  const running = withRoster(admitted, [session({ inputRevision: 5 })], true, 24 * HOUR + MINUTE)
+  expect(isStalled(running.sessions.fix!, 24 * HOUR + 2 * MINUTE)).toBe(false)
+})
+
+test("a refused or slow abort cannot masquerade as newly admitted work", () => {
+  const stopped = memory(session({ running: false, inputRevision: 4 }))
+  const stillRunning = withRoster(stopped, [session({ inputRevision: 4, lastActiveAt: 24 * HOUR })], true, 24 * HOUR)
+  expect(isStalled(stillRunning.sessions.fix!, 24 * HOUR + MINUTE)).toBe(true)
+})

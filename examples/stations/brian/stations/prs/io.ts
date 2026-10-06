@@ -119,12 +119,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					await tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...(warning === undefined ? [] : [warning])] });
 				}
 			}
-			const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]));
+			const sessionsById = new Map(ctx.sessions.map((session) => [session.id, session]));
 			return projection.workers.flatMap((worker) => {
 				if (worker.sessionId === null || isGone(worker.state)) return [];
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
-				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
+				const live = sessionsById.get(worker.sessionId);
+				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
 			});
 		},
 		workers: {

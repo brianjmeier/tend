@@ -4,12 +4,23 @@ import { sessionsOf, type Memory, type Session } from "./memory"
 const liveOf = (session: Session, roster: readonly Session[]): Session | undefined =>
   roster.find((live) => live.id === session.id) ?? roster.find((live) => session.handle !== undefined && live.handle === session.handle)
 
-export const withRoster = <D, L extends string, C extends string>(memory: Memory<D, L, C>, roster: readonly Session[], keeps = false): Memory<D, L, C> => {
+export const withRoster = <D, L extends string, C extends string>(memory: Memory<D, L, C>, roster: readonly Session[], keeps = false, observedAt?: number): Memory<D, L, C> => {
   const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
     const live = liveOf(session, roster)
     if (live === undefined) return keeps ? [[lane, { ...session, running: false, offBoard: true }]] : []
     const { offBoard: _, ...onBoard } = session
-    return [[lane, { ...onBoard, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt), reported: session.reported === true && live.running, seenLive: true, ...(live.error === undefined ? {} : { error: live.error }) }]]
+    const newInput = live.inputRevision !== undefined && live.inputRevision > (session.inputRevision ?? -1)
+    const newWork = newInput || live.inputRevision === undefined && live.running && !session.running && session.reported !== true
+    const beganAt = newInput ? observedAt ?? live.lastActiveAt : live.lastActiveAt
+    const lastActiveAt = Math.max(live.lastActiveAt, session.lastActiveAt)
+    return [[lane, {
+      ...onBoard, id: live.id, running: live.running,
+      startedAt: newWork ? Math.max(session.startedAt, beganAt) : session.startedAt,
+      lastActiveAt: newWork ? Math.max(lastActiveAt, beganAt) : lastActiveAt,
+      ...(live.inputRevision === undefined ? {} : { inputRevision: Math.max(live.inputRevision, session.inputRevision ?? 0) }),
+      reported: !newWork && session.reported === true && live.running, seenLive: true,
+      ...(live.error === undefined ? {} : { error: live.error }),
+    }]]
   })
   return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>> }
 }

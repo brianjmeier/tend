@@ -4,7 +4,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string }
 

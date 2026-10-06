@@ -143,14 +143,23 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const rosterMemories = async (): Promise<Map<K, Memory<D, L, C>>> => {
     const roster = await io.roster()
-    const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster, keeps)]))
+    const observedAt = io.now()
+    const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster, keeps, observedAt)]))
     for (const [key, memory] of memories) quitsSince(state.memories.get(key), memory, isOwned).forEach(([lane, session]) => noteStopped(key, lane, session))
     return memories
   }
 
+  const timingChanged = (memories: Map<K, Memory<D, L, C>>) => [...memories].some(([key, memory]) =>
+    sessionsOf(memory).some(([lane, session]) => {
+      const before = state.memories.get(key)?.sessions[lane]
+      return before?.running !== session.running || before.startedAt !== session.startedAt || before.inputRevision !== session.inputRevision
+    }))
+
   const syncRoster = async () => {
     const memories = await rosterMemories()
+    const changed = timingChanged(memories)
     state = { ...state, memories, subjects: state.subjects.map((subject) => withMemory(subject, memories.get(source.keyOf(subject)) ?? subject.memory)) }
+    if (changed) await persist()
   }
 
   const stampsOf = (subjects: readonly S[]): Map<K, Stamp> => new Map(subjects.map((subject) => [source.keyOf(subject), source.stampOf(subject)]))
@@ -166,6 +175,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const readAt = stamp()
     const facts = await source.read()
     const synced = await rosterMemories()
+    const newTiming = timingChanged(synced)
     const built = source.build(facts, synced)
     const memories = forgottenAtNewStamps(synced, built)
     const hasForgotten = [...memories].some(([key, memory]) => memory !== synced.get(key))
@@ -175,7 +185,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
     state = { ...state, subjects, memories, refreshedAt: io.now(), step, fingerprint }
-    if (hasForgotten) await persist()
+    if (hasForgotten || newTiming) await persist()
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], pace.floorMs(io.now()))

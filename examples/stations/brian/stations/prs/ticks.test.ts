@@ -223,6 +223,37 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · quit without reporting" });
 	});
 
+	test("a person resumes yesterday's PR conversation without its old watchdog aborting or archiving the fresh turn", async () => {
+		const tend = await standing({ prs: [mine(3662, { remembered: { session: { id: "sess-human", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		tend.wait(24 * 60);
+		tend.worker("sess-human", "running");
+		await tend.tick();
+		await tend.tick();
+		expect(aborted(tend)).toEqual([]);
+		expect(stopped(tend)).toEqual([]);
+		expect(spoken(tend)).toEqual([]);
+		expect((await tend.remembered(3662)).session).toBe("sess-human");
+		expect(tend.isArchived("sess-human")).toBe(false);
+	});
+
+	test("a resumed PR turn keeps its fresh two-hour deadline across a station reload", async () => {
+		const tend = await standing({ prs: [mine(3662, { remembered: { session: { id: "sess-human", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		tend.wait(24 * 60);
+		tend.worker("sess-human", "running");
+		await tend.tick();
+		tend.wait(61);
+		tend.worker("sess-human", "running");
+		await tend.reboot();
+		await tend.tick();
+		expect(aborted(tend)).toEqual([]);
+		tend.wait(61);
+		tend.worker("sess-human", "running");
+		await tend.tick();
+		expect(aborted(tend)).toEqual(["sess-human"]);
+	});
+
 	test("a worker silent for twenty minutes, or two hours old, has its turn aborted and the same conversation woken; the fourth stall leaves the PR to him", async () => {
 		const stalled = await standing({ prs: [red(3260)] });
 		await stalled.press.fix(3260);
