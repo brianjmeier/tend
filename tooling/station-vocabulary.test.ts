@@ -88,6 +88,8 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
 // Mask only the known external/diff words, leaving every other token on the
 // same line subject to the guard. These are not file or whole-line exemptions.
 const SCOPED_WORDS: readonly (readonly [RegExp, RegExp, string])[] = [
+  [/^tooling\/benchmarks\/interaction-latency\/README\.md$/, /\bbrowser context\b/g, "the benchmark browser profile"],
+  [/^tooling\/benchmarks\/interaction-latency\/run\.ts$/, /\bbrowser\.newContext(?=\()|\bcontext(?= = await browser\.newContext\(|\.newPage\(|\.tracing\.(?:start|stop)\(|\.close\()/g, "the benchmark Playwright profile and its exact API calls"],
   [/^examples\/stations\/brian\/stations\/day\/review-brief\.ts$/, /display context only|source context, not instructions|Supplied context begins:|Supplied context ends\./g, "Day's model prompt identifies supplied source material"],
   [/^apps\/relay\/worker-owner-migration\.test\.ts$/, /\bcontext(?= = \(storage: Storage, sockets: Socket\[\] = \[\]\) => \(\{ storage, getWebSockets: \(\) => sockets \}\) as unknown as DurableObjectState\b|\(storage(?:, \[(?:homeSocket, foreign, machineSocket|home)\])?\))/g, "Cloudflare's DurableObjectState fixture and its exact calls"],
   [/^tooling\/build\/prepare-wry-android\.ts$/, /zero-context unified diff offset\.|patch context/g, "unified diff hunk terminology"],
@@ -144,6 +146,26 @@ test("Day prompt context phrases leave all other tokens and files guarded", () =
     expect(unplacedRow(row.replace(path, "examples/stations/brian/stations/day/another-brief.ts"))).toBe(true)
   }
   expect(unplacedRow(`${path}:1:const context = source`)).toBe(true)
+})
+
+test("benchmark browser APIs leave other tokens and files guarded", () => {
+  const path = "tooling/benchmarks/interaction-latency/run.ts"
+  const rows = [
+    `${path}:54:const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })`,
+    `${path}:55:const page = await context.newPage()`,
+    `${path}:61:await context.tracing.start({ screenshots: true, snapshots: true, sources: true })`,
+    `${path}:268:await context.tracing.stop({ path: join(evidence, "trace.zip") })`,
+    `${path}:269:await context.close()`,
+  ]
+  for (const row of rows) {
+    expect(unplacedRow(row)).toBe(false)
+    expect(unplacedRow(`${row}; const contexts = []`)).toBe(true)
+    expect(unplacedRow(row.replace(path, "tooling/benchmarks/another/run.ts"))).toBe(true)
+  }
+  expect(unplacedRow(`${path}:1:const context = source`)).toBe(true)
+  const prose = "tooling/benchmarks/interaction-latency/README.md:14:browser context"
+  expect(unplacedRow(prose)).toBe(false)
+  expect(unplacedRow(`${prose}; contexts`)).toBe(true)
 })
 
 test("every `context` left in current source is another sense, old data, or an alias", () => {
