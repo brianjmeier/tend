@@ -67,7 +67,10 @@ import type { WireStation, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodePublicationProvision } from "./remote-source-publication-protocol"
 import { gatewayDocumentAt } from "../phone/phone-gateway"
-import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
+import { createMachineEndpointLedgerOwner, openMachineEndpointLedger } from "./machine-endpoint-ledger"
+import { createRemoteUserServicePlanAtRung, remoteUserServiceUnitIdentity } from "./remote-user-service"
+import { MACHINE_GRANT_PATH, machineGrantDigest, type MachineGrantReceipt } from "./machine-device-grants"
+import { MACHINE_SEAL_BINDING_PATH } from "./machine-endpoint"
 
 for (const failureAt of ["sync", "activate"] as const) for (const publicationSync of [true, false] as const) test(`unavailable host.${failureAt} with publication=${publicationSync} has the expected outcome`, async () => {
   const machineId = "brian@dev.internal"
@@ -239,6 +242,288 @@ const carriedGateway = (options: {
     uid: process.getuid?.() ?? 0,
     ...options,
   })
+
+/** Exercise the real gateway, pool, provisioner, admission and private client.
+ * The runner supplies an already-owned persistent unit's exact protocol facts;
+ * its forwards terminate at a disposable private HTTP fixture, never SSH. */
+const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert" = "existing") => {
+  const directory = await mkdtemp("/tmp/tend-private-phone-gateway-")
+  const stateDirectory = join(directory, "state")
+  await mkdir(stateDirectory, { mode: 0o700 })
+  const machineId = "brian@dev.internal", installationId = "a".repeat(26)
+  const service = createRemoteUserServicePlanAtRung({ remoteUid: "1000", remoteHome: "/home/brian", machineId }, "current")
+  const unit = remoteUserServiceUnitIdentity(service)
+  const bytes = new Uint8Array([1]), archive = Bun.gzipSync(bytes), bundle = new TextEncoder().encode("private owned daemon")
+  const probe = new TextEncoder().encode("private phone probe")
+  const descriptor = describeLinuxArtifact({ runtime: bytes, runtimeArchive: archive, daemonBundle: bundle, phoneProbeBundle: probe })
+  const generation = deriveArtifactGeneration(descriptor.runtime.sha256, descriptor.daemonBundle.sha256)
+  const artifactPath = join(directory, "artifact.json"), runtimePath = join(directory, "runtime.gz"), bundlePath = join(directory, "tend-daemon-linux-x64.mjs")
+  await Promise.all([writeFile(artifactPath, encodeLinuxArtifactDescriptor(descriptor), { mode: 0o600 }),
+    writeFile(runtimePath, archive, { mode: 0o600 }), writeFile(bundlePath, bundle, { mode: 0o600 }),
+    writeFile(join(directory, "tend-phone-probe-linux-x64.mjs"), probe, { mode: 0o600 })])
+  const home = { enabled: true, port: 7420, devices: [], grantRevision: 0, home: { id: installationId, secret: "d".repeat(64) }, relayUrl: "ws://127.0.0.1:1/hosts" }
+  await gatewayDocumentAt(stateDirectory).save(home)
+  const endpointLedgers = createMachineEndpointLedgerOwner({ stateDirectory, mintIdentity: () => ({ id: "b".repeat(26), secret: "c".repeat(64) }) })
+  const ledger = await endpointLedgers.forInstallation(installationId)
+  await ledger.confirmEnrollment(await ledger.ensure(machineId))
+  const fingerprint = "e".repeat(32)
+  if (phoneState === "existing") await ledger.confirmBinding({ version: 1, machineId, installationId, machineRouteId: "b".repeat(26), fingerprint, daemonInstanceId: "daemon-owned" })
+  const calls: string[] = [], servers: ReturnType<typeof Bun.serve>[] = []
+  const finishers = new Set<() => void>()
+  let receipt: MachineGrantReceipt | undefined, active = true, pid = 4242, lockHeld = false
+  let allowActivation = true, leaseTurns = 0, failStop = false
+  let stoppedReply: ReturnType<typeof Promise.withResolvers<void>> | undefined
+  let stoppedStarted: ReturnType<typeof Promise.withResolvers<void>> | undefined
+  let rpcReply: ReturnType<typeof Promise.withResolvers<Response>> | undefined
+  let rpcStarted: ReturnType<typeof Promise.withResolvers<void>> | undefined
+  let rpcSignal: AbortSignal | undefined
+  const publicStarted = Promise.withResolvers<void>(), publicAbort = Promise.withResolvers<void>(), publicReply = Promise.withResolvers<void>()
+  const bindingRead = Promise.withResolvers<void>()
+  const homeLeaseAbort = new AbortController()
+  let publicCalls = 0
+  const health = () => ({ protocolVersion: 1, daemonInstanceId: `daemon-${pid}`, buildId: TEND_BUILD_ID, artifactGeneration: generation, status: "ready" })
+  const words = (text: string): string[] => {
+    const result: string[] = []; let current = "", quote: string | undefined, started = false
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i]!
+      if (quote === "'") { if (c === "'") quote = undefined; else current += c }
+      else if (c === "\\") { current += text[++i]!; started = true }
+      else if (quote === '"') { if (c === '"') quote = undefined; else current += c }
+      else if (c === "'" || c === '"') { quote = c; started = true }
+      else if (/\s/.test(c)) { if (started) result.push(current); current = ""; started = false }
+      else { current += c; started = true }
+    }
+    if (started) result.push(current)
+    expect(quote).toBeUndefined()
+    let command = result
+    for (;;) {
+      if (command[3] === "tend-user-command") command = command.slice(4)
+      else if (command[3] === "tend-transaction-command") command = command.slice(10)
+      else break
+    }
+    return command
+  }
+  const serve = (socket: string) => {
+    const server = Bun.serve({ unix: socket, fetch: async request => {
+      const path = new URL(request.url).pathname
+      if (path === "/v1/health") return Response.json(health())
+      if (path === MACHINE_GRANT_PATH) {
+        if (request.method === "POST") { const projection = await request.json(); receipt = { version: 1, revision: projection.revision, digest: machineGrantDigest(projection) } }
+        return receipt === undefined ? new Response(null, { status: 403 }) : Response.json(receipt)
+      }
+      if (path === MACHINE_SEAL_BINDING_PATH) { bindingRead.resolve(); return Response.json({ ...await request.json(), fingerprint, daemonInstanceId: health().daemonInstanceId }) }
+      if (path === "/v1/board/stream") {
+        const identity = { protocolVersion: 1, daemonInstanceId: health().daemonInstanceId, streamId: "fixture-stream" }
+        return new Response([ { ...identity, sequence: 0, type: "hello", buildId: TEND_BUILD_ID, artifactGeneration: generation },
+          { ...identity, sequence: 1, type: "status", status: "ready" },
+          { ...identity, sequence: 2, type: "snapshot", snapshot: { revision: 1, stations: [] } },
+        ].map(line => JSON.stringify(line) + "\n").join(""), { headers: { "content-type": "application/x-ndjson" } })
+      }
+      if (path.startsWith("/v1/rpc/")) {
+        if (rpcReply !== undefined) { rpcSignal = request.signal; rpcStarted!.resolve(); return rpcReply.promise }
+        return Response.json({ owned: true })
+      }
+      return new Response(null, { status: 404 })
+    } })
+    servers.push(server)
+    return server
+  }
+  const runner: SshProcessRunner = {
+    run: async argv => {
+      if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+      const operation = argv.includes("-O") ? argv[argv.indexOf("-O") + 1] : undefined
+      if (operation === "forward") { const socket = argv[argv.indexOf("-L") + 1]!.split(":")[0]!; serve(socket); await chmod(socket, 0o600); return sshAnswer(0) }
+      if (operation !== undefined) return sshAnswer(0)
+      const command = words(argv.at(-1)!)
+      const label = command[3] ?? command[0]!
+      calls.push(command[2] === "phone-files" ? `phone-files:${command[5]}` : label)
+      if (command[0] === "uname") return sshAnswer(0, command[1] === "-s" ? "Linux\n" : "x86_64\n")
+      if (command[0] === "id") return sshAnswer(0, "1000\n")
+      if (label === "tend-user-home-probe") return sshAnswer(0, "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n")
+      if (label === "tend-user-environment-probe") return sshAnswer(0, "tend-user-environment-ready\n")
+      if (label === "tend-remote-state-authority") return sshAnswer(0, "persistent-v1\n")
+      if (label === "tend-managed-fresh-intent" || label === "tend-phone-recovery-read") return sshAnswer(0, "missing-v1\n")
+      if (label === "tend-lock-inspect") return sshAnswer(0, lockHeld ? "mine\n" : "missing\n")
+      if (label === "tend-lock-holder-inspect") return sshAnswer(0, lockHeld ? "present\n" : "missing\n")
+      if (label === "tend-recover") return sshAnswer(0, "valid\n")
+      if (label === "tend-user-service-unit-proof") return sshAnswer(0, `${unit.digest} ${unit.bytes}\n`)
+      if (label === "tend-active-generation-proof") return sshAnswer(0, `active-generation-v1\nruntime ${descriptor.runtime.sha256} ${descriptor.runtime.bytes}\ndaemon ${descriptor.daemonBundle.sha256} ${descriptor.daemonBundle.bytes}\n`)
+      if (label === "tend-persistent-active-custody") return sshAnswer(0, `persistent-active-custody-v1\nactive-runtime ${descriptor.runtime.sha256} ${descriptor.runtime.bytes}\nactive-daemon ${descriptor.daemonBundle.sha256} ${descriptor.daemonBundle.bytes}\nstart-intent none\nprevious none\n`)
+      if (command.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) return sshAnswer(0, `UnitFileState=enabled\nLoadState=loaded\nFragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service\nDropInPaths=\nNeedDaemonReload=no\nActiveState=${active ? "active" : "inactive"}\nSubState=${active ? "running" : "dead"}\nMainPID=${active ? pid : 0}\n`)
+      if (command[0] === "loginctl") return sshAnswer(0, "yes\n")
+      if (command[0] === "curl") return active ? sshAnswer(0, JSON.stringify(health()) + "\n200\n") : sshAnswer(7)
+      if (label === "tend-maintenance-private-file-state") return sshAnswer(0, "matching-v1\n")
+      if (command[2] === "phone-files") return phoneState === "existing" ? sshAnswer(1) : sshAnswer(0, "managed-phone-inert-v1\n")
+      if (command[2] === "inert-binding") return sshAnswer(0, "inert-v1\n")
+      if (command[2] === "probe-artifact") return sshAnswer(0, "tend-phone-probe-artifact-v1\n")
+      if (command[2] === "existing-phone-route") return sshAnswer(0, `existing-phone-route-proved-v1 ${fingerprint}\n`)
+      if (command.includes("systemctl") && command.includes("stop")) {
+        calls.push("service-stop")
+        if (stoppedReply !== undefined) { stoppedStarted!.resolve(); await stoppedReply.promise; stoppedReply = undefined }
+        if (failStop) { failStop = false; return sshAnswer(1) }
+        active = false; return sshAnswer(0)
+      }
+      if (command.includes("systemctl") && command.includes("start")) { active = true; pid++; return sshAnswer(0) }
+      return sshAnswer(0)
+    },
+    spawn: (argv, options) => {
+      const complete = Promise.withResolvers<number>()
+      if (options?.holdStdinOpen) lockHeld = true
+      const control = options?.holdStdinOpen ? undefined : argv.includes("-S") ? argv[argv.indexOf("-S") + 1] : undefined
+      const server = control === undefined ? undefined : serve(control)
+      if (control !== undefined) void chmod(control, 0o600)
+      const finish = () => { if (options?.holdStdinOpen) lockHeld = false; if (server !== undefined) void server.stop(true); complete.resolve(0); finishers.delete(finish) }
+      finishers.add(finish)
+      return { exited: complete.promise, kill: finish, releaseStdin: finish }
+    },
+  }
+  const gateway = createSshMachineGateway({ runtime, timers: realClock, now: realClock.now, runner,
+    uid: process.getuid?.() ?? 0, runtimeDirectory: join(directory, "ssh"), stateDirectory, endpointLedgers,
+    linuxRuntimePath: runtimePath, linuxDaemonBundlePath: bundlePath, linuxArtifactDescriptorPath: artifactPath,
+    automaticPhoneActivation: true, canActivateMachinePhone: () => allowActivation,
+    probePhoneEndpoint: async input => { publicCalls++; publicStarted.resolve(); input.signal?.addEventListener("abort", () => publicAbort.resolve(), { once: true }); await publicReply.promise },
+  })
+  gateway.setHomeGrantLease(async (_expected, work) => { try { return await work(homeLeaseAbort.signal) } finally { leaseTurns++ } })
+  return { gateway, calls, ledger, bindingRead: bindingRead.promise, publicStarted: publicStarted.promise, publicAbort: publicAbort.promise,
+    publicCalls: () => publicCalls, finishPublic: publicReply.resolve, refusePublic: publicReply.reject,
+    leaseTurns: () => leaseTurns, preventActivation: () => { allowActivation = false }, failFirstStop: () => { failStop = true },
+    allowActivation: () => { allowActivation = true },
+    holdFirstStop: () => { stoppedReply = Promise.withResolvers<void>(); stoppedStarted = Promise.withResolvers<void>(); return { started: stoppedStarted.promise, finish: stoppedReply.resolve } },
+    holdRpc: () => { rpcReply = Promise.withResolvers<Response>(); rpcStarted = Promise.withResolvers<void>(); return {
+      started: rpcStarted.promise, signal: () => rpcSignal, finish: () => { const reply = rpcReply!; rpcReply = undefined; reply.resolve(Response.json({ owned: true })) },
+    } },
+    close: async () => { homeLeaseAbort.abort(); publicReply.resolve(); stoppedReply?.resolve(); rpcReply?.resolve(Response.json({ owned: true })); await gateway.stop(); for (const finish of [...finishers]) finish(); await Promise.all(servers.map(server => server.stop(true))); await rm(directory, { recursive: true, force: true }) },
+  }
+}
+
+const waitPrivateFixture = async (ready: () => boolean): Promise<void> => {
+  for (let turn = 0; turn < 200; turn++) { if (ready()) return; await Bun.sleep(5) }
+  throw new Error("The owned private gateway condition did not settle.")
+}
+
+test("private SSH deployment and reads do not await a slow optional public phone proof", async () => {
+  const world = await privatePhoneGatewayFixture()
+  try {
+    const machine = await world.gateway.resolve("dev")
+    const deployment = machine.deployDaemon()
+    await world.bindingRead
+    expect(await Promise.race([deployment.then(() => "private-ready"), Bun.sleep(100).then(() => "held")])).toBe("private-ready")
+    const client = await deployment
+    await world.publicStarted
+    expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
+    let snapshots = 0
+    await client.readSnapshots({ onOpen: () => {}, onSnapshot: () => { snapshots++ }, onClosed: () => {} })
+    expect(snapshots).toBe(1)
+    world.refusePublic(new Error("owned relay unavailable"))
+    expect(await (await machine.deployDaemon()).rpc("stations.list", {})).toEqual({ owned: true })
+    expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
+  } finally { await world.close() }
+})
+
+test("optional phone activation leaves a busy real gateway RPC and reader in their private epoch", async () => {
+  const world = await privatePhoneGatewayFixture("inert")
+  try {
+    const machine = await world.gateway.resolve("dev")
+    const client = await machine.deployDaemon()
+    const hold = world.holdRpc(), writing = client.rpc("stations.list", {})
+    await hold.started
+    const before = world.leaseTurns()
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => world.leaseTurns() > before)
+    expect(hold.signal()?.aborted).toBe(false)
+    expect(world.calls).not.toContain("service-stop")
+    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+    let snapshots = 0
+    await client.readSnapshots({ onOpen: () => {}, onSnapshot: () => { snapshots++ }, onClosed: () => {} })
+    expect(snapshots).toBe(1)
+    hold.finish()
+    expect(await writing).toEqual({ owned: true })
+  } finally { await world.close() }
+})
+
+test("a home without its own machine greeting capability keeps optional activation inert and SSH usable", async () => {
+  const world = await privatePhoneGatewayFixture("inert")
+  try {
+    world.preventActivation()
+    const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon()
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => world.calls.some(call => call === "phone-files:prepare"))
+    expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
+    expect(world.calls).not.toContain("service-stop")
+    expect(world.publicCalls()).toBe(0)
+    expect(world.ledger.entries()[0]?.fingerprint).toBeUndefined()
+    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+  } finally { await world.close() }
+})
+
+test("new home machine capability rearms one optional cutover without a reconnect or grant change", async () => {
+  const world = await privatePhoneGatewayFixture("inert")
+  try {
+    world.preventActivation()
+    const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon()
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => world.calls.filter(call => call === "phone-files:prepare").length >= 2)
+    expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
+    expect(world.calls).not.toContain("service-stop")
+    world.failFirstStop()
+    const stop = world.holdFirstStop()
+    world.allowActivation()
+    world.gateway.rearmPhoneAccess()
+    world.gateway.rearmPhoneAccess()
+    await stop.started
+    expect(world.calls.filter(call => call === "service-stop")).toHaveLength(1)
+    expect(world.ledger.entries()[0]?.phoneActivationPending).toBe(true)
+    world.preventActivation()
+    stop.finish()
+    await waitPrivateFixture(() => world.leaseTurns() > 0)
+    expect(world.calls.filter(call => call === "service-stop")).toHaveLength(2)
+    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+  } finally { await world.close() }
+})
+
+test("failed optional activation reissues only a newly proved private client after exact inert recovery", async () => {
+  const world = await privatePhoneGatewayFixture("inert")
+  try {
+    const machine = await world.gateway.resolve("dev"), old = await machine.deployDaemon()
+    world.failFirstStop()
+    const before = world.leaseTurns()
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => world.leaseTurns() > before)
+    world.preventActivation()
+    expect(world.calls).toContain("service-stop")
+    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+    expect(() => old.rpc("stations.list", {})).toThrow(/fenced/)
+    const proofs = world.calls.filter(call => call === "tend-active-generation-proof").length
+    const fresh = await machine.deployDaemon()
+    expect(fresh).toBeDefined()
+    expect(fresh).not.toBe(old)
+    expect(world.calls.filter(call => call === "tend-active-generation-proof").length).toBeGreaterThan(proofs)
+    expect(await fresh.rpc("stations.list", {})).toEqual({ owned: true })
+  } finally { await world.close() }
+})
+
+test("optional public proof coalesces across aliases and shutdown joins its retired callback", async () => {
+  const world = await privatePhoneGatewayFixture()
+  try {
+    const first = await world.gateway.resolve("dev"), alias = await world.gateway.resolve("alias")
+    expect(alias).toBe(first)
+    await first.deployDaemon()
+    await world.publicStarted
+    await Promise.all([first.deployDaemon(), alias.deployDaemon()])
+    world.gateway.activationCommitted(first.id)
+    expect(world.publicCalls()).toBe(1)
+    let stopped = false
+    const stopping = world.gateway.stop().then(() => { stopped = true })
+    await world.publicAbort
+    expect(stopped).toBe(false)
+    world.finishPublic()
+    await stopping
+    expect(stopped).toBe(true)
+    expect(world.publicCalls()).toBe(1)
+    await expect(alias.deployDaemon()).rejects.toBeInstanceOf(MachineUnavailable)
+    expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
+  } finally { await world.close() }
+})
 
 const heldLookupRunner = () => {
   const lookupStarted = Promise.withResolvers<void>()

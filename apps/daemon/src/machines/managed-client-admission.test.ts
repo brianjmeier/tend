@@ -12,6 +12,62 @@ const client = (overrides: Partial<DaemonChannelClient> = {}): DaemonChannelClie
   ...overrides,
 })
 
+test("optional cutover defers without retiring or aborting an active RPC", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const reply = Promise.withResolvers<object>()
+  let signal: AbortSignal | undefined
+  try {
+    const issued = admission.issue(client({ rpc: async (_name, _input, options) => {
+      signal = options?.signal
+      return reply.promise
+    } }))
+    const writing = issued.rpc("host.sync", {})
+    expect(await admission.tryFenceWhenIdle()).toBeUndefined()
+    expect(signal?.aborted).toBe(false)
+    expect(await issued.view("workers", "a".repeat(64))).toBe("view")
+    reply.resolve({ committed: true })
+    expect(await writing).toEqual({ committed: true })
+    const held = await admission.tryFenceWhenIdle()
+    expect(held).toBeDefined()
+    expect(() => issued.view("workers", "a".repeat(64))).toThrow(/fenced/)
+    admission.release(held!)
+    expect(await admission.issue(client()).rpc("host.sync", {})).toEqual({ ok: true })
+  } finally { reply.resolve({}); await runtime.dispose() }
+})
+
+test("optional cutover defers atomically while a private forward is active", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const reply = Promise.withResolvers<void>()
+  try {
+    const forwarding = admission.runForward(async () => { await reply.promise; return "forwarded" })
+    expect(await admission.tryFenceWhenIdle()).toBeUndefined()
+    expect(await admission.issue(client()).view("workers", "a".repeat(64))).toBe("view")
+    reply.resolve()
+    expect(await forwarding).toBe("forwarded")
+    const held = await admission.tryFenceWhenIdle()
+    expect(held).toBeDefined()
+    admission.release(held!)
+  } finally { reply.resolve(); await runtime.dispose() }
+})
+
+test("optional cutover cannot turn a genuinely uncertain fence into a deferred open client", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const reply = Promise.withResolvers<object>()
+  try {
+    const issued = admission.issue(client({ rpc: () => reply.promise }))
+    const writing = issued.rpc("host.sync", {})
+    const held = admission.fence()
+    reply.resolve({ committed: true })
+    await writing.catch(() => undefined)
+    await expect(held).rejects.toThrow(/uncertain write/)
+    await expect(admission.tryFenceWhenIdle()).rejects.toThrow(/uncertain write/)
+    expect(() => admission.issue(client())).toThrow(/fenced/)
+  } finally { reply.resolve({}); await runtime.dispose() }
+})
+
 test("a retained client rejects new RPC, view, binding and streams immediately after fence, while a fresh epoch works", async () => {
   const runtime = createDaemonRuntime()
   const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })

@@ -3,7 +3,8 @@ import { Effect } from "effect"
 import { createHash } from "node:crypto"
 import { lstat } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import type { DaemonRuntime } from "../runtime/daemon-runtime"
+import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
+import { foreignPromise } from "../runtime/foreign-work"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import type { ViewStore } from "../stations/station-view-store"
@@ -84,6 +85,9 @@ import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { decodeMachineSealBinding, type MachineSealBinding, type MachineSealBindingRequest } from "./machine-endpoint"
 import { deriveArtifactGeneration } from "./artifact-generation"
 import { createManagedClientAdmission, type ManagedClientFence } from "./managed-client-admission"
+import { ManagedPhoneActivationDeferred } from "./managed-phone-activation"
+
+type ManagedPhoneOutcome = "off" | "inert" | "ready" | "deferred"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -206,7 +210,7 @@ export const reconcileManagedMachinePhone = async (input: {
   readonly refreshClient: () => Promise<void>
   readonly readBinding: (request: MachineSealBindingRequest, signal: AbortSignal) => Promise<MachineSealBinding>
   readonly probe: (prepared: ManagedPersistentPhonePreparation, binding: MachineSealBinding, relayUrl: string, signal: AbortSignal) => Promise<void>
-}): Promise<"off" | "inert" | "ready"> => {
+}): Promise<ManagedPhoneOutcome> => {
   let home = await input.readHome()
   if (!home.enabled || home.home === undefined) return "off"
   let prepared = await input.prepare()
@@ -216,7 +220,11 @@ export const reconcileManagedMachinePhone = async (input: {
   }
   if (prepared.phoneState === "inert") {
     if (input.automaticPhoneActivation !== true || input.activationCommitted !== true) return "inert"
-    await input.activate(prepared, synchronizeHeld)
+    try { await input.activate(prepared, synchronizeHeld) }
+    catch (error) {
+      if (error instanceof ManagedPhoneActivationDeferred) return "deferred"
+      throw error
+    }
     await input.refreshClient()
     prepared = await input.prepare()
     if (prepared.phoneState !== "existing") throw new Error("The managed machine remained phone-inert after activation.")
@@ -256,6 +264,7 @@ const proveManagedMachinePhoneRoute = async (input: ManagedMachinePhoneControlle
 
 export type ManagedSshMachinePhonePorts = Readonly<{
   activationCommitted(machineId: string): void
+  rearmPhoneAccess(): void
   fenceManagedClient(machineId: string): Promise<ManagedClientFence>
   releaseManagedClient(machineId: string, token: ManagedClientFence): void
   setHomeGrantLease(lease: HomeGrantLease | undefined): void
@@ -283,6 +292,9 @@ export const createSshMachineGateway = (options: {
   readonly endpointLedgers?: MachineEndpointLedgerOwner
   /** Release preparation keeps first phone activation off until the D038 proof. */
   readonly automaticPhoneActivation?: boolean
+  /** The current authenticated home's greeting, not a global relay mode. */
+  readonly canActivateMachinePhone?: () => boolean
+  readonly probePhoneEndpoint?: typeof probePhoneEndpoint
 }): RemoteMachineGateway & PhoneGrantConvergence & ManagedSshMachinePhonePorts => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
@@ -307,13 +319,16 @@ export const createSshMachineGateway = (options: {
       readonly grantSync: () => ReturnType<typeof createHomeMachineGrantSync> | undefined
       readonly admission: ReturnType<typeof createManagedClientAdmission>
       readonly retireClient: () => void
-      readonly reconcilePhone: () => Promise<"off" | "inert" | "ready">
+      readonly reconcilePhone: () => Promise<ManagedPhoneOutcome>
     }
   >()
   const activatedMachines = new Set<string>()
   let stopped = false
   let shutdownDrain: Promise<void> | undefined
-  const scope = options.runtime.scope("services").child(beginShutdown)
+  const phoneAbort = new AbortController()
+  let phoneWork: DaemonScope
+  const scope = options.runtime.scope("services").child(beginShutdown, () => phoneWork?.close())
+  phoneWork = scope.child(() => phoneAbort.abort())
   const resolutions = scope.child()
   const phoneTransitions = createManagedPhoneTransitionGate({ scope })
   let provisionerStops: Promise<ShutdownOutcome[]> | undefined
@@ -349,6 +364,7 @@ export const createSshMachineGateway = (options: {
     }
   }
   const changed = (): void => {
+    if (!phoneWork.accepting) return
     for (const { grantSync, reconcilePhone } of machines.values()) {
       const sync = grantSync()
       if (sync === undefined) continue
@@ -400,7 +416,7 @@ export const createSshMachineGateway = (options: {
 
   const pool = createSshConnectionPool({
     scope,
-    beforeStop: async () => { await stopProvisioners() },
+    beforeStop: async () => { await phoneWork.close(); await stopProvisioners() },
     runner: options.runner ?? createBunSshProcessRunner(),
     timers: options.timers,
     ...(options.uid === undefined ? {} : { uid: options.uid }),
@@ -422,13 +438,16 @@ export const createSshMachineGateway = (options: {
     void shutdownDrain.catch(() => undefined)
     stopped = true
     const resolving = settleShutdown(() => resolutions.close())
-    const provisioners = stopProvisioners()
+    const phoneWasActive = phoneWork.activeChildren > 0
+    const phones = settleShutdown(() => phoneWork.close())
+    const provisioners = phoneWasActive ? undefined : stopProvisioners()
     void (async () => {
-      const provisionerOutcomes = await provisioners
+      const phoneOutcome = await phones
+      const provisionerOutcomes = await (provisioners ?? stopProvisioners())
       const poolOutcome = await settleShutdown(() => pool.stop())
       const resolverOutcome = await resolving
       throwShutdownFailures(
-        [...provisionerOutcomes, poolOutcome, resolverOutcome],
+        [phoneOutcome, ...provisionerOutcomes, poolOutcome, resolverOutcome],
         "Remote machine shutdown failed.",
       )
     })().then(completion.resolve, completion.reject)
@@ -483,7 +502,7 @@ export const createSshMachineGateway = (options: {
     let client: DaemonChannelClient | undefined
     let grantSync: ReturnType<typeof createHomeMachineGrantSync> | undefined
     let skew: BuildSkew | undefined
-    let phoneReconciliation: Promise<"off" | "inert" | "ready"> | undefined
+    let phoneReconciliation: Promise<ManagedPhoneOutcome> | undefined
     let phoneRequests = 0
     let pendingRecovery: Promise<void> | undefined
     const makeGrantSync = async (connectedClient: DaemonChannelClient) => {
@@ -492,8 +511,8 @@ export const createSshMachineGateway = (options: {
       const stateDirectory = options.stateDirectory
       return createHomeMachineGrantSync({
         projection: async () => machineGrantProjectionOf(await gatewayDocumentAt(stateDirectory).load(), connection.id, grant.authority.installationId),
-        send: projection => connectedClient.replaceMachineGrants!(projection, grant.token),
-        status: () => connectedClient.readMachineGrantStatus!(grant.token),
+        send: projection => connectedClient.replaceMachineGrants!(projection, grant.token, { signal: phoneAbort.signal }),
+        status: () => connectedClient.readMachineGrantStatus!(grant.token, { signal: phoneAbort.signal }),
         onConverged: async (projection, receipt) => { if (!await grantStore!.acknowledge(projection, receipt)) throw new Error("The machine grant acknowledgment was refused.") },
       })
     }
@@ -560,7 +579,7 @@ export const createSshMachineGateway = (options: {
             refreshClient: async () => {}, readBinding: (request, signal) => privateClient.readMachineSealBinding!(request, { signal }),
             probe: async (facts, binding, relayUrl, signal) => {
               const base = new URL(relayUrl); base.protocol = base.protocol === "wss:" ? "https:" : "http:"; base.pathname = `/i/${binding.installationId}/m/${binding.machineRouteId}/`
-              await probePhoneEndpoint({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
+              await (options.probePhoneEndpoint ?? probePhoneEndpoint)({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
                 expectedGeneration: deriveArtifactGeneration(facts.activeIdentity.runtimeDigest, facts.activeIdentity.bundleDigest) })
             },
           }, { ...prepared, phoneState: "existing" }, home, signal, true)
@@ -573,23 +592,33 @@ export const createSshMachineGateway = (options: {
         () => { if (pendingRecovery === started) pendingRecovery = undefined })
       return started
     }
-    const reconcilePhone = (): Promise<"off" | "inert" | "ready"> => {
+    const reconcilePhone = (): Promise<ManagedPhoneOutcome> => {
+      if (!phoneWork.accepting) return Promise.resolve("off")
       phoneRequests += 1
       if (phoneReconciliation !== undefined) return phoneReconciliation
       if (options.stateDirectory === undefined || endpointLedgers === undefined || options.remoteRoot !== undefined || homeGrantLease === undefined) return Promise.resolve("off")
       const stateDirectory = options.stateDirectory
-      const runOnce = () => reconcileManagedMachinePhone({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
-        automaticPhoneActivation: options.automaticPhoneActivation, activationCommitted: activatedMachines.has(connection.id),
-        readHome: () => gatewayDocumentAt(stateDirectory).load(),
+      const runOnce = (signal: AbortSignal) => reconcileManagedMachinePhone({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
+        automaticPhoneActivation: options.automaticPhoneActivation === true && options.canActivateMachinePhone?.() === true,
+        activationCommitted: activatedMachines.has(connection.id),
+        readHome: async () => { signal.throwIfAborted(); const home = await gatewayDocumentAt(stateDirectory).load(); signal.throwIfAborted(); return home },
         readRelay: home => home.relayUrl === undefined ? relayUrlForStateDirectory(stateDirectory, process.env) : Promise.resolve(home.relayUrl),
-        withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
-        prepare: () => provisioner.prepareManagedPhone(),
+        withHomeGrantLease: (expected, work) => homeGrantLease!(expected, leased => work(AbortSignal.any([leased, signal]))),
+        prepare: async () => { signal.throwIfAborted(); const prepared = await provisioner.prepareManagedPhone(); signal.throwIfAborted(); return prepared },
         synchronize: async () => { if (grantSync === undefined) throw new Error("The managed machine grant channel is unavailable."); return grantSync.synchronize() },
         activate: async (prepared, synchronizeHeld) => {
+          signal.throwIfAborted()
           await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath,
-            transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
+            transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, leased => work(AbortSignal.any([leased, signal]))),
             synchronizeGrants: async () => synchronizeHeld(),
-            fenceManagedClient: async () => { client = undefined; grantSync = undefined; return admission.fence() },
+            fenceManagedClient: async () => {
+              signal.throwIfAborted()
+              const held = await admission.tryFenceWhenIdle()
+              if (held === undefined) throw new ManagedPhoneActivationDeferred()
+              client = undefined
+              grantSync = undefined
+              return held
+            },
             restoreManagedClient: async token => { admission.release(token) },
           })
         },
@@ -602,24 +631,28 @@ export const createSshMachineGateway = (options: {
           const base = new URL(relayUrl)
           base.protocol = base.protocol === "wss:" ? "https:" : "http:"
           base.pathname = `/i/${binding.installationId}/m/${binding.machineRouteId}/`
-          await probePhoneEndpoint({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
+          await (options.probePhoneEndpoint ?? probePhoneEndpoint)({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
             expectedGeneration: deriveArtifactGeneration(prepared.activeIdentity.runtimeDigest, prepared.activeIdentity.bundleDigest) })
         },
       })
-      const started = Promise.resolve().then(async (): Promise<"off" | "inert" | "ready"> => {
-        try {
-          let outcome: "off" | "inert" | "ready" = "inert"
-          for (let round = 0; round < 4; round += 1) {
-            const request = phoneRequests
-            outcome = await runOnce()
-            if (request === phoneRequests) return outcome
-          }
-          return outcome
-        } finally {
-          if (phoneReconciliation === started) phoneReconciliation = undefined
-        }
-      })
+      const reply = Promise.withResolvers<ManagedPhoneOutcome>()
+      void reply.promise.catch(() => undefined)
+      const started = reply.promise
       phoneReconciliation = started
+      const clearCurrent = () => { if (phoneReconciliation === started) phoneReconciliation = undefined }
+      phoneWork.runFork(Effect.gen(function*() {
+        let round = 0
+        for (;;) {
+          const request = phoneRequests
+          const outcome = yield* foreignPromise(runOnce, "settled")
+          if (outcome === "deferred") { yield* Effect.sleep(250); continue }
+          round += 1
+          if (request === phoneRequests || round >= 4) { clearCurrent(); reply.resolve(outcome); return }
+        }
+      }).pipe(
+        Effect.catchAll(error => Effect.sync(() => { clearCurrent(); reply.reject(error) })),
+        Effect.ensuring(Effect.sync(clearCurrent)),
+      ), () => reply.reject(unavailable(connection.id)))
       return started
     }
     const machine: RemoteMachineHandle = {
@@ -627,6 +660,7 @@ export const createSshMachineGateway = (options: {
       label: host,
       skew: () => skew,
       deployDaemon: async () => {
+        if (!scope.accepting) throw unavailable(connection.id)
         let pending: boolean
         try { pending = await phoneActivationPending(connection.id) }
         catch (error) {
@@ -639,6 +673,7 @@ export const createSshMachineGateway = (options: {
           await recoverPendingPhone()
           if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")
         }
+        if (!scope.accepting) throw unavailable(connection.id)
         let channel: Awaited<ReturnType<typeof provisioner.deploy>>
         try {
           channel = await admission.runForward(() => provisioner.deploy())
@@ -699,9 +734,12 @@ export const createSshMachineGateway = (options: {
           try {
             const outcome = await grantSync.onReconnect()
             if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
-            else if (phoneReconciliation === undefined) await reconcilePhone()
+            else if (phoneReconciliation === undefined) {
+              void reconcilePhone().catch(error => defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error))
+            }
           } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
         }
+        if (client === undefined || !admission.isOpen()) throw unavailable(connection.id)
         return client
       },
       wrapAttach: (command) => connection.wrapAttach(command),
@@ -718,6 +756,12 @@ export const createSshMachineGateway = (options: {
       if (managed === undefined) return
       activatedMachines.add(machineId)
       void managed.reconcilePhone().catch(error => defaultReport(`[tend] phone access for "${machineId}" remains pending:`, error))
+    },
+    rearmPhoneAccess: () => {
+      if (!phoneWork.accepting) return
+      for (const managed of machines.values()) {
+        void managed.reconcilePhone().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
+      }
     },
     prepare,
     status: grantStatus,

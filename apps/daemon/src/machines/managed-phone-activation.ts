@@ -7,6 +7,15 @@
 
 import type { MachineSealBinding } from "./machine-endpoint"
 
+/** Optional activation has not crossed a custody boundary. A busy private
+ * client keeps its current epoch; the same owner may retry when it is idle. */
+export class ManagedPhoneActivationDeferred extends Error {
+  constructor() {
+    super("Machine phone activation is waiting for an idle private client.")
+    this.name = "ManagedPhoneActivationDeferred"
+  }
+}
+
 export type ManagedPhoneActivationPort = Readonly<{
   proveHomeEnabled(): Promise<void>
   ensureEnrollment(): Promise<void>

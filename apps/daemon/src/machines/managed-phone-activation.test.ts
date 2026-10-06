@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { runManagedPhoneActivation, runPendingPhoneReproof, runPendingPhoneRetreat,
+import { ManagedPhoneActivationDeferred, runManagedPhoneActivation, runPendingPhoneReproof, runPendingPhoneRetreat,
   type ManagedPhoneActivationPort } from "./managed-phone-activation"
 import type { MachineSealBinding } from "./machine-endpoint"
 
@@ -86,6 +86,17 @@ const harness = (failure?: string, recoveryFails = false) => {
   }
   return { port, calls, state: () => ({ marker, pin, pending, fenced, released, transientJoined }) }
 }
+
+test("optional busy admission defers before the pending marker or any phone cutover", async () => {
+  const { port, calls, state } = harness()
+  await expect(runManagedPhoneActivation({ ...port,
+    fenceManagedClient: async () => { throw new ManagedPhoneActivationDeferred() },
+  })).rejects.toBeInstanceOf(ManagedPhoneActivationDeferred)
+  expect(calls).not.toContain("pending fsynced")
+  expect(calls).not.toContain("stop, stopped, marker fsynced and observed, phone files published")
+  expect(calls).not.toContain("exact inert recovery")
+  expect(state()).toMatchObject({ marker: false, pin: false, pending: false, fenced: false })
+})
 
 test("first activation holds the grant lease from final recheck through inert probe, pin, marker clear and normal-route reproof", async () => {
   const { port, calls, state } = harness()

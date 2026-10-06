@@ -122,5 +122,16 @@ export const createManagedClientAdmission = (input: {
     token = undefined
     fencing = undefined
   }
-  return { issue, runForward, fence, release }
+  /** An optional cutover must not manufacture an uncertain write merely by
+   * retiring a busy healthy client. Checking and closing are one synchronous
+   * turn; an already-standing fence keeps its exact outcome. */
+  const tryFenceWhenIdle = (): Promise<ManagedClientFence | undefined> => {
+    if (fencing !== undefined) return fencing
+    assertOpen()
+    if ([...pending].some(entry => entry.kind === "write")) return Promise.resolve(undefined)
+    return fence()
+  }
+  return { issue, runForward, fence, tryFenceWhenIdle, release,
+    isOpen: () => !fenced && input.scope.accepting,
+  }
 }
