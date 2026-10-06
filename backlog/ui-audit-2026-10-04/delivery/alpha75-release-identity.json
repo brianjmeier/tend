@@ -1,0 +1,18 @@
+{
+  "status": "source identity verified; final gates/build/install pending",
+  "reason": "docs/rebuild-plan.md section12 requires synchronized identities before each install; alpha74 follow-up reused the old identity and is superseded",
+  "buildId": "0.0.1-alpha.75",
+  "mobileBuild": 1117,
+  "changedMetadataPaths": 6,
+  "behaviorChanges": "none",
+  "verification": {
+    "releaseCheck": "passed for v0.0.1-alpha.75",
+    "identityAndWireTests": 45,
+    "failedTests": 0,
+    "assertions": 129,
+    "mobileParity": "passed"
+  },
+  "nativeBeforeCorrection": "main03alpha74 localready; remote retainedgenerationf8 and stationsreconnecting. No final delivery claim.",
+  "finalGates": "passed: three-project types, boundaries/runtime and1156machine tests;79platform skips",
+  "gates": "alpha75-gates.json"
+}

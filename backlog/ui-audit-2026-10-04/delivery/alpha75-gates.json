@@ -1,0 +1,324 @@
+{
+  "sourceCommit": "fbd85ab46e616a9c398d7c7cdb3d28f2f33603ca",
+  "version": "0.0.1-alpha.75",
+  "originMainAtStart": "03ae8fcdbf3f635968acca3dbab991007c3ef091",
+  "sourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+  "sourceFileCount": 2370,
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+  "testSourceDigest": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+  "testSourceFileCount": 2371,
+  "testSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/source-manifest.json",
+  "applicationSourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+  "applicationSourceFileCount": 2370,
+  "applicationSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+  "inventoryPolicy": {
+    "roots": [
+      "apps",
+      "packages",
+      "examples",
+      "native",
+      "tooling",
+      ".cargo"
+    ],
+    "rootFiles": [
+      "package.json",
+      "bun.lock",
+      "tsconfig.json",
+      "tsconfig.base.json",
+      "bunfig.toml"
+    ],
+    "additionalDesignFixture": "docs/redesign/design/tokens.ts",
+    "applicationManifestExcludesOnlyDesignFixture": true,
+    "generatedIgnoredOutputsExcludedByGit": true
+  },
+  "runtime": {
+    "path": "/opt/homebrew/bin/bun",
+    "version": "1.4.2",
+    "sha256": "35d20dd0263e5c950194434b925454fdfa9ba6e4467da960410fa05b08a7a5b5"
+  },
+  "status": "passed",
+  "startedAt": "2026-10-06T16:38:04.162069+00:00",
+  "compositeProof": true,
+  "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/native-navigation-gates.json",
+  "scopeDisclosure": "Fresh three-project types, boundary/runtime gates and complete machines shard on the final alpha75 source. Renderer/example implementation tests retain the completed navigation proof; core/station tests retain their explicit earlier provenance. Exact delta from the navigation source is six synchronized release metadata lines, including TEND_BUILD_ID. Current machine and packaged-daemon proofs verify the changed release identity. Retained commands preserve their actual tested source manifests and commits.",
+  "priorAlpha72Receipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/alpha72-gates.json",
+  "exactOnceShardPolicy": true,
+  "ownerPid": 43854,
+  "policy": "Sequential ordinary commands/shards; Node heap2048MiB; existing dependencies only; no source edit/build/install/push/live/remote action",
+  "commands": [
+    {
+      "name": "core-types",
+      "proof": "fresh",
+      "testedCommit": "fbd85ab46e616a9c398d7c7cdb3d28f2f33603ca",
+      "testedSourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:core"
+      ],
+      "exitCode": 0,
+      "seconds": 11.32,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "sourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testSourceDigestBefore": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "testSourceDigestAfter": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "applicationSourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/core-types.log"
+    },
+    {
+      "name": "ui-types",
+      "proof": "fresh",
+      "testedCommit": "fbd85ab46e616a9c398d7c7cdb3d28f2f33603ca",
+      "testedSourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:ui"
+      ],
+      "exitCode": 0,
+      "seconds": 8.55,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "sourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testSourceDigestBefore": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "testSourceDigestAfter": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "applicationSourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/ui-types.log"
+    },
+    {
+      "name": "examples-types",
+      "proof": "fresh",
+      "testedCommit": "fbd85ab46e616a9c398d7c7cdb3d28f2f33603ca",
+      "testedSourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:examples"
+      ],
+      "exitCode": 0,
+      "seconds": 9.08,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "sourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testSourceDigestBefore": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "testSourceDigestAfter": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "applicationSourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/examples-types.log"
+    },
+    {
+      "name": "boundaries-runtime",
+      "proof": "fresh",
+      "testedCommit": "fbd85ab46e616a9c398d7c7cdb3d28f2f33603ca",
+      "testedSourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-deps"
+      ],
+      "exitCode": 0,
+      "seconds": 1.72,
+      "counts": null,
+      "tests": null,
+      "files": null,
+      "assertions": null,
+      "sourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "sourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testSourceDigestBefore": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "testSourceDigestAfter": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "applicationSourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/boundaries-runtime.log",
+      "includedChecks": [
+        "tooling/check-boundaries.ts",
+        "tooling/check-runtime-ownership.ts"
+      ]
+    },
+    {
+      "name": "core-tests",
+      "proof": "retained earlier actual provenance; implementation unchanged except synchronized release identity validated fresh",
+      "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+      "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "core"
+      ],
+      "exitCode": 0,
+      "seconds": 200.57,
+      "counts": {
+        "pass": 3853,
+        "fail": 0,
+        "skip": 40,
+        "todo": 18,
+        "error": 0
+      },
+      "tests": 3911,
+      "files": 253,
+      "assertions": 30406,
+      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testSourceDigestBefore": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "testSourceDigestAfter": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "applicationSourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/core-tests.log",
+      "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/native-navigation-gates.json",
+      "retainedUnchangedImplementation": true
+    },
+    {
+      "name": "stations-tests",
+      "proof": "retained earlier actual provenance; implementation unchanged except synchronized release identity validated fresh",
+      "testedCommit": "1960346db367e4b542f4eb138b83896fa99e8479",
+      "testedSourceDigest": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "stations"
+      ],
+      "exitCode": 0,
+      "seconds": 169.16,
+      "counts": {
+        "pass": 785,
+        "fail": 0,
+        "skip": 0,
+        "todo": 0,
+        "error": 0
+      },
+      "tests": 785,
+      "files": 28,
+      "assertions": 3271,
+      "sourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "sourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "testSourceDigestBefore": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "testSourceDigestAfter": "0da16b9d2eaaaa8c36fbf58ac1e24f81db606883160697617b2b3c9dedf1ced5",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "applicationSourceDigestAfter": "38ced464ccc8187921aef566e4e89d8e57fa200bdd8169c6025c0e06b4e9232e",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha73/final-gates/stations-tests.log",
+      "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/native-navigation-gates.json",
+      "retainedUnchangedImplementation": true
+    },
+    {
+      "name": "machines-tests",
+      "proof": "fresh",
+      "testedCommit": "fbd85ab46e616a9c398d7c7cdb3d28f2f33603ca",
+      "testedSourceDigest": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testedSourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/application-source-manifest.json",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "machines"
+      ],
+      "exitCode": 0,
+      "seconds": 56.69,
+      "counts": {
+        "pass": 1156,
+        "fail": 0,
+        "skip": 79,
+        "todo": 0,
+        "error": 0
+      },
+      "tests": 1235,
+      "files": 78,
+      "assertions": 7995,
+      "sourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "sourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "testSourceDigestBefore": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "testSourceDigestAfter": "8c16c80fe4362fc09c6ef0b491254904959eacea770fd96b34d901e661c472d6",
+      "sourceStable": true,
+      "applicationSourceDigestBefore": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "applicationSourceDigestAfter": "a7cc452fafcdbfec14fee4f5dbd9649b7c437e15183c17cec817ce085fb2e828",
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/machines-tests.log",
+      "linuxShellFixture": {
+        "image": "public.ecr.aws/supabase/studio:2026.07.06-sha-66cf431",
+        "receipts": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/combined-alpha75/final-gates/owned-linux-shell-containers.jsonl",
+        "policy": "Cached offline GNU Linux shell only; --pull=never --network=none --read-only --rm, owned temporary fixture mounts. TypeScript runs on host reviewed Bun."
+      }
+    },
+    {
+      "name": "ui-tests",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "ui"
+      ],
+      "pid": 63159,
+      "exitCode": 0,
+      "seconds": 46.27,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/ui-tests.log",
+      "counts": {
+        "pass": 3125,
+        "fail": 0
+      },
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true,
+      "proof": "retained earlier actual provenance; implementation unchanged except synchronized release identity validated fresh",
+      "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/native-navigation-gates.json"
+    },
+    {
+      "name": "examples-tests",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "tooling/test-shards.ts",
+        "examples"
+      ],
+      "pid": 64742,
+      "exitCode": 0,
+      "seconds": 64.63,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/navigation-followup/examples-tests.log",
+      "counts": {
+        "pass": 3499,
+        "skip": 5,
+        "fail": 0
+      },
+      "testedCommit": "d540fa6466e4d0236ede2860f1ce182014459d6e",
+      "testedSourceDigest": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestBefore": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceDigestAfter": "056d5bd9cf391e9306d2daa6e310b52e4583b06456d86c9c559afeeaf25a6034",
+      "sourceStable": true,
+      "proof": "retained earlier actual provenance; implementation unchanged except synchronized release identity validated fresh",
+      "retainedReceipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/delivery/native-navigation-gates.json"
+    }
+  ],
+  "exactApplicationDelta": [
+    "native/tend-shell/Cargo.lock",
+    "native/tend-shell/Cargo.toml",
+    "native/tend-shell/tauri.android.conf.json",
+    "native/tend-shell/tauri.conf.json",
+    "native/tend-shell/tauri.ios.conf.json",
+    "packages/protocol/src/wire-vocabulary.ts"
+  ],
+  "finishedAt": "2026-10-06T16:39:32.227422+00:00"
+}
