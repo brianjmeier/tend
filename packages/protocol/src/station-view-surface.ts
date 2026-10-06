@@ -119,6 +119,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "readWidgetHeading",
     "readWidgetLine",
     "DefaultConversationToolBody",
+    "DefaultConversationToolHeading",
     "Confirm",
     "EmptyState",
     "BOARD_CARD_DRAG_TYPE",
